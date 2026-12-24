@@ -261,7 +261,7 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
         return 1
     }
     if let e = collector.failure {
-        errOut?.pointee = cdup("http: \(e.localizedDescription) [\((e as NSError).code)]")     // mã NSURLError: lcurl.lua đổi sang mã libcurl
+        errOut?.pointee = cdup("http: \(e.localizedDescription) [\((e as NSError).code)]")     // the number: NSURLError
         return 1
     }
     if let http = collector.response as? HTTPURLResponse {

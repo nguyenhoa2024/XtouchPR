@@ -1,0 +1,1030 @@
+--- a/lib/altsvc.c
++++ b/lib/altsvc.c
+@@ -40,6 +40,7 @@
+ #include "connect.h"
+ #include "escape.h"
+ #include "urlapi-int.h"
++#include "mocpath.h" /* XtouchPR: files of scripts */
+ 
+ #define MAX_ALTSVC_LINE    4095
+ #define MAX_ALTSVC_DATELEN 17
+--- a/lib/cf-h1-proxy.c
++++ b/lib/cf-h1-proxy.c
+@@ -778,7 +778,7 @@
+       curlx_safefree(data->req.newurl);
+       h1_tunnel_go_state(cf, ts, H1_TUNNEL_FAILED, data);
+       failf(data, "CONNECT tunnel failed, response %d", data->req.httpcode);
+-      return CURLE_COULDNT_CONNECT;
++      return CURLE_RECV_ERROR; /* XtouchPR: as 7.85.0 */
+     }
+   }
+   /* 2xx response, SUCCESS! */
+--- a/lib/cookie.c
++++ b/lib/cookie.c
+@@ -41,6 +41,7 @@
+ #include "curlx/dynbuf.h"
+ #include "llist.h"
+ #include "curlx/strparse.h"
++#include "mocpath.h" /* XtouchPR: files of scripts */
+ 
+ /* number of seconds in 400 days */
+ #define COOKIES_MAXAGE (400 * 24 * 3600)
+--- a/lib/curl_addrinfo.c
++++ b/lib/curl_addrinfo.c
+@@ -50,6 +50,7 @@
+ #include "fake_addrinfo.h"
+ #include "curlx/inet_pton.h"
+ #include "curlx/strparse.h"
++#include "moc_curl.h" /* XtouchPR */
+ 
+ /*
+  * Curl_freeaddrinfo()
+@@ -500,7 +501,11 @@
+   struct sockaddr_un *sa_un;
+   size_t path_len;
+ 
++  char mapped[4096]; /* XtouchPR */
++
+   *paddr = NULL;
++  if(!abstract)
++    path = moc_curl_path(path, mapped);
+ 
+   /* sun_path must be able to store the null-terminated path */
+   path_len = strlen(path) + 1;
+--- a/lib/curl_fopen.c
++++ b/lib/curl_fopen.c
+@@ -29,6 +29,7 @@
+ #include "urldata.h"
+ #include "rand.h"
+ #include "curl_fopen.h"
++#include "mocpath.h" /* XtouchPR: files of scripts */
+ 
+ /* The dirslash() function breaks a null-terminated pathname string into
+    directory and filename components then returns the directory component up
+--- a/lib/curlx/wait.c
++++ b/lib/curlx/wait.c
+@@ -35,6 +35,7 @@
+ 
+ #include "curlx/timediff.h"
+ #include "curlx/wait.h"
++#include "moc_curl.h" /* XtouchPR */
+ 
+ /*
+  * Internal function used for waiting a specific amount of ms in
+@@ -77,10 +78,7 @@
+ #else
+   /* avoid using poll() for this since it behaves incorrectly with no sockets
+      on Apple operating systems */
+-  {
+-    struct timeval pending_tv;
+-    r = select(0, NULL, NULL, NULL, curlx_mstotv(&pending_tv, timeout_ms));
+-  }
++  r = moc_curl_wait(timeout_ms); /* XtouchPR: ends on Stop */
+ #endif /* _WIN32 */
+   if(r) {
+     if((r == -1) && (SOCKERRNO == SOCKEINTR))
+--- a/lib/easy.c
++++ b/lib/easy.c
+@@ -79,6 +79,7 @@
+ #include "curlx/version_win32.h" /* for curlx_verify_windows_init() */
+ 
+ #include "easy_lock.h"
++#include "moc_curl.h" /* XtouchPR */
+ 
+ /* true globals -- for curl_global_init() and curl_global_cleanup() */
+ static unsigned int initialized;
+@@ -725,6 +726,9 @@
+ 
+     mresult = curl_multi_poll(multi, NULL, 0, 1000, NULL);
+ 
++    if(MOC_CURL_STOPPING()) /* XtouchPR */
++      return CURLE_ABORTED_BY_CALLBACK;
++
+     if(!mresult)
+       mresult = curl_multi_perform(multi, &still_running);
+ 
+--- a/lib/file.c
++++ b/lib/file.c
+@@ -62,6 +62,7 @@
+ #include "parsedate.h" /* for the week day and month names */
+ #include "curlx/win32-fopen.h"
+ #include "curl_range.h"
++#include "mocpath.h" /* XtouchPR: files of scripts */
+ 
+ #if defined(_WIN32) || defined(MSDOS)
+ #define DOS_FILESYSTEM 1
+--- a/lib/getinfo.c
++++ b/lib/getinfo.c
+@@ -120,6 +120,21 @@
+   return CURLE_OK;
+ }
+ 
++/* XtouchPR: "HTTP", not "http", as 7.85.0 */
++static const char *moc_upper_scheme(const char *name)
++{
++  static const char * const names[] = {
++    "HTTP", "HTTPS", "FTP", "FTPS", "FILE", "SMTP", "SMTPS", "IMAP", "IMAPS",
++    "POP3", "POP3S", "RTSP", "TELNET", "TFTP", "MQTT", "MQTTS", "DICT",
++    "GOPHER", "GOPHERS", "SFTP", "SCP"
++  };
++  size_t i;
++  for(i = 0; name && i < CURL_ARRAYSIZE(names); i++)
++    if(curl_strequal(names[i], name))
++      return names[i];
++  return name;
++}
++
+ static CURLcode getinfo_char(struct Curl_easy *data, CURLINFO info,
+                              const char **param_charp)
+ {
+@@ -198,7 +213,7 @@
+ #endif
+     break;
+   case CURLINFO_SCHEME:
+-    *param_charp = data->info.conn_scheme;
++    *param_charp = moc_upper_scheme(data->info.conn_scheme); /* XtouchPR */
+     break;
+   case CURLINFO_CAPATH:
+ #ifdef CURL_CA_PATH
+@@ -340,14 +355,14 @@
+     if(CUR_IP_QUAD_HAS_PORTS(&data->info.primary))
+       *param_longp = data->info.primary.remote_port;
+     else
+-      *param_longp = -1;
++      *param_longp = 0; /* XtouchPR: as 7.85.0 */
+     break;
+   case CURLINFO_LOCAL_PORT:
+     /* Return the local port of the most recent (primary) connection */
+     if(CUR_IP_QUAD_HAS_PORTS(&data->info.primary))
+       *param_longp = data->info.primary.local_port;
+     else
+-      *param_longp = -1;
++      *param_longp = 0; /* XtouchPR: as 7.85.0 */
+     break;
+   case CURLINFO_PROXY_ERROR:
+     *param_longp = (long)data->info.pxcode;
+--- a/lib/hsts.c
++++ b/lib/hsts.c
+@@ -37,6 +37,7 @@
+ #include "curl_share.h"
+ #include "curlx/strparse.h"
+ #include "curlx/strcopy.h"
++#include "mocpath.h" /* XtouchPR: files of scripts */
+ 
+ #define MAX_HSTS_LINE    4095
+ #define MAX_HSTS_HOSTLEN 2048
+--- a/lib/http.c
++++ b/lib/http.c
+@@ -2277,13 +2277,28 @@
+   /* not reached */
+ }
+ 
++/* XtouchPR: uploads go on from an offset, as in 7.85.0. libcurl did so until
++   8.22.0; this is its code. A form has no offset, it is sent whole. */
+ static CURLcode http_resume(struct Curl_easy *data, Curl_HttpReq httpreq)
+ {
+-  if((HTTPREQ_POST == httpreq || HTTPREQ_POST_FORM == httpreq ||
+-      HTTPREQ_POST_MIME == httpreq || HTTPREQ_PUT == httpreq) &&
++  if((HTTPREQ_POST == httpreq || HTTPREQ_PUT == httpreq) &&
+      data->state.resume_from) {
+-    failf(data, "HTTP upload cannot be resumed");
+-    return CURLE_BAD_FUNCTION_ARGUMENT;
++    if(data->state.resume_from < 0)
++      data->state.resume_from = 0; /* the size there is not asked for */
++    if(data->state.resume_from && !data->req.authneg) {
++      struct Curl_creader *reader = data->req.reader.stack;
++      CURLcode result;
++      while(reader && reader->phase != CURL_CR_CLIENT)
++        reader = reader->next;
++      result = reader ? reader->crt->resume_from(data, reader,
++                                                 data->state.resume_from) :
++        CURLE_READ_ERROR;
++      if(result) {
++        failf(data, "Unable to resume from offset %" FMT_OFF_T,
++              data->state.resume_from);
++        return result;
++      }
++    }
+   }
+   return CURLE_OK;
+ }
+@@ -2358,7 +2373,9 @@
+        Expect: 100-continue to the headers which actually speeds up post
+        operations (as there is one packet coming back from the web server) */
+     curl_off_t client_len = Curl_creader_client_length(data);
+-    if(client_len > EXPECT_100_THRESHOLD || client_len < 0) {
++    if(client_len > EXPECT_100_THRESHOLD || client_len < 0 ||
++       /* XtouchPR: as 7.85.0, every PUT with a body */
++       (client_len && data->state.httpreq == HTTPREQ_PUT)) {
+       result = curlx_dyn_addn(r, STRCONST("Expect: 100-continue\r\n"));
+       if(result)
+         return result;
+@@ -2448,6 +2465,33 @@
+ 
+ #ifndef CURL_DISABLE_COOKIES
+ 
++/* XtouchPR: 7.85.0 sent CURLOPT_COOKIE to every host a redirection led to.
++   Now to the same host on any port or scheme (http to https is what most
++   redirections are) and between a host and its subdomains, not to strangers. */
++static bool moc_cookie_allowed(struct Curl_easy *data)
++{
++  const char *a, *b;
++  size_t la, lb;
++  if(Curl_auth_allowed_to_host(data) || !data->state.initial_origin ||
++     !data->state.origin)
++    return TRUE;
++  a = data->state.initial_origin->hostname;
++  b = data->state.origin->hostname;
++  la = strlen(a);
++  lb = strlen(b);
++  if(la < lb) {
++    const char *t = a;
++    size_t lt = la;
++    a = b;
++    la = lb;
++    b = t;
++    lb = lt;
++  }
++  if(!curl_strequal(a + (la - lb), b))
++    return FALSE;
++  return la == lb || (a[la - lb - 1] == '.' && strchr(b, '.'));
++}
++
+ static CURLcode http_cookies(struct Curl_easy *data,
+                              struct dynbuf *r)
+ {
+@@ -2456,7 +2500,7 @@
+   bool linecap = FALSE;
+   if(CURL_EASY_STR(data, STRING_COOKIE) &&
+      !Curl_checkheaders(data, STRCONST("Cookie")) &&
+-     Curl_auth_allowed_to_host(data))
++     moc_cookie_allowed(data))
+     addcookies = CURL_EASY_STR(data, STRING_COOKIE);
+ 
+   if(data->cookies || addcookies) {
+@@ -2681,6 +2725,8 @@
+   }
+   if(!result && (rlen < curlx_dyn_len(req)))
+     result = curlx_dyn_addn(req, STRCONST("\r\n"));
++  if(!result && data->state.http_hd_te) /* XtouchPR */
++    result = curlx_dyn_add(req, "TE: gzip\r\n");
+   if(result)
+     return result;
+ 
+@@ -2795,7 +2841,7 @@
+     if(!Curl_checkheaders(data, STRCONST("TE")) &&
+        data->set.http_transfer_encoding) {
+       data->state.http_hd_te = TRUE;
+-      result = curlx_dyn_add(req, "TE: gzip\r\n");
++      /* XtouchPR: goes behind "Connection: TE", as in 7.85.0 */
+     }
+ #endif
+     break;
+--- a/lib/mime.c
++++ b/lib/mime.c
+@@ -43,6 +43,7 @@
+ #include "rand.h"
+ #include "slist.h"
+ #include "curlx/dynbuf.h"
++#include "mocpath.h" /* XtouchPR: files of scripts */
+ 
+ #define MAX_MIME_LEVELS 40 /* avoid deep nesting */
+ 
+@@ -1265,9 +1266,9 @@
+     mime->lastpart = NULL;
+ 
+     memset(mime->boundary, '-', MIME_BOUNDARY_DASHES);
+-    if(Curl_rand_alnum(easy,
+-                       (unsigned char *)&mime->boundary[MIME_BOUNDARY_DASHES],
+-                       MIME_RAND_BOUNDARY_CHARS + 1)) {
++    if(Curl_rand_hex(easy, /* XtouchPR: as 7.85.0 */
++                     (unsigned char *)&mime->boundary[MIME_BOUNDARY_DASHES],
++                     MIME_RAND_BOUNDARY_CHARS + 1)) {
+       /* failed to get random separator, bail out */
+       curlx_free(mime);
+       return NULL;
+--- a/lib/mime.h
++++ b/lib/mime.h
+@@ -28,7 +28,8 @@
+ struct Curl_frzn_strs;
+ 
+ #define MIME_BOUNDARY_DASHES            24  /* leading boundary dashes */
+-#define MIME_RAND_BOUNDARY_CHARS        22  /* Nb. of random boundary chars. */
++#define MIME_RAND_BOUNDARY_CHARS        16  /* Nb. of random boundary chars.
++                                               XtouchPR: as 7.85.0 */
+ #define MAX_ENCODED_LINE_LENGTH         76  /* Maximum encoded line length. */
+ #define ENCODING_BUFFER_SIZE            256 /* Encoding temp buffers size. */
+ 
+--- a/lib/netrc.c
++++ b/lib/netrc.c
+@@ -43,6 +43,7 @@
+ #include "curl_get_line.h"
+ #include "curlx/win32-fopen.h"
+ #include "curlx/strparse.h"
++#include "mocpath.h" /* XtouchPR: files of scripts */
+ 
+ 
+ /* .netrc is not really a standard. The GNU definition can be found here:
+--- a/lib/progress.c
++++ b/lib/progress.c
+@@ -29,6 +29,7 @@
+ #include "progress.h"
+ #include "transfer.h"
+ #include "curlx/strcopy.h"
++#include "moc_curl.h" /* XtouchPR */
+ 
+ #ifndef CURL_DISABLE_PROGRESS_METER
+ /* Provide a string that is 7 letters long (plus the zero byte).
+@@ -659,6 +660,11 @@
+  */
+ static CURLcode pgrsupdate(struct Curl_easy *data, bool showprogress)
+ {
++  if(MOC_CURL_STOPPING()) { /* XtouchPR */
++    failf(data, "Script stopped");
++    return CURLE_ABORTED_BY_CALLBACK;
++  }
++
+   if(!data->progress.hide) {
+     int rc;
+     if(data->set.fxferinfo) {
+--- a/lib/select.c
++++ b/lib/select.c
+@@ -35,6 +35,7 @@
+ #include "curl_trc.h"
+ #include "curlx/timediff.h"
+ #include "curlx/wait.h"
++#include "moc_curl.h" /* XtouchPR */
+ 
+ #ifndef HAVE_POLL  /* use select() */
+ /*
+@@ -225,7 +226,7 @@
+     pending_ms = -1;
+   else
+     pending_ms = 0;
+-  r = poll(ufds, nfds, pending_ms);
++  r = moc_curl_poll(ufds, nfds, pending_ms); /* XtouchPR: ends on Stop */
+   if(r <= 0) {
+     if((r == -1) && (SOCKERRNO == SOCKEINTR))
+       /* make EINTR from select or poll not a "lethal" error */
+--- a/lib/strerror.c
++++ b/lib/strerror.c
+@@ -31,6 +31,7 @@
+ #include "strerror.h"
+ #include "curlx/strcopy.h"
+ 
++/* XtouchPR: the words of curl 7.85.0, which scripts compare */
+ const char *curl_easy_strerror(CURLcode error)
+ {
+ #ifdef CURLVERBOSE
+@@ -52,13 +53,13 @@
+            " this libcurl due to a build-time decision.";
+ 
+   case CURLE_COULDNT_RESOLVE_PROXY:
+-    return "Could not resolve proxy name";
++    return "Couldn't resolve proxy name";
+ 
+   case CURLE_COULDNT_RESOLVE_HOST:
+-    return "Could not resolve hostname";
++    return "Couldn't resolve host name";
+ 
+   case CURLE_COULDNT_CONNECT:
+-    return "Could not connect to server";
++    return "Couldn't connect to server";
+ 
+   case CURLE_WEIRD_SERVER_REPLY:
+     return "Weird server reply";
+@@ -85,19 +86,19 @@
+     return "FTP: unknown 227 response format";
+ 
+   case CURLE_FTP_CANT_GET_HOST:
+-    return "FTP: cannot figure out the host in the PASV response";
++    return "FTP: can't figure out the host in the PASV response";
+ 
+   case CURLE_HTTP2:
+     return "Error in the HTTP2 framing layer";
+ 
+   case CURLE_FTP_COULDNT_SET_TYPE:
+-    return "FTP: could not set file type";
++    return "FTP: couldn't set file type";
+ 
+   case CURLE_PARTIAL_FILE:
+     return "Transferred a partial file";
+ 
+   case CURLE_FTP_COULDNT_RETR_FILE:
+-    return "FTP: could not retrieve (RETR failed) the specified file";
++    return "FTP: couldn't retrieve (RETR failed) the specified file";
+ 
+   case CURLE_QUOTE_ERROR:
+     return "Quote command returned error";
+@@ -133,10 +134,10 @@
+     return "SSL connect error";
+ 
+   case CURLE_BAD_DOWNLOAD_RESUME:
+-    return "Could not resume download";
++    return "Couldn't resume download";
+ 
+   case CURLE_FILE_COULDNT_READ_FILE:
+-    return "Could not read a file:// file";
++    return "Couldn't read a file:// file";
+ 
+   case CURLE_LDAP_CANNOT_BIND:
+     return "LDAP: cannot bind";
+@@ -172,7 +173,7 @@
+     return "Can not set SSL crypto engine as default";
+ 
+   case CURLE_SSL_ENGINE_INITFAILED:
+-    return "Failed to initialize SSL crypto engine";
++    return "Failed to initialise SSL crypto engine";
+ 
+   case CURLE_SEND_ERROR:
+     return "Failed sending data to the peer";
+@@ -184,7 +185,7 @@
+     return "Problem with the local SSL certificate";
+ 
+   case CURLE_SSL_CIPHER:
+-    return "Could not use specified SSL cipher";
++    return "Couldn't use specified SSL cipher";
+ 
+   case CURLE_PEER_FAILED_VERIFICATION:
+     return "SSL peer certificate or SSH remote key was not OK";
+@@ -291,6 +292,12 @@
+   case CURLE_UNRECOVERABLE_POLL:
+     return "Unrecoverable error in select/poll";
+ 
++  case CURLE_OBSOLETE34: /* XtouchPR */
++    return "Internal problem setting up the POST";
++
++  case CURLE_OBSOLETE41: /* XtouchPR */
++    return "A required function in the library was not found";
++
+   case CURLE_TOO_LARGE:
+     return "A value or data field grew larger than allowed";
+ 
+@@ -437,7 +444,7 @@
+     return "Port number was not a decimal number between 0 and 65535";
+ 
+   case CURLUE_UNSUPPORTED_SCHEME:
+-    return "Unsupported URL scheme";
++    return "This libcurl build doesn't support the given URL scheme";
+ 
+   case CURLUE_URLDECODE:
+     return "URL decode error, most likely because of rubbish in the input";
+@@ -452,34 +459,34 @@
+     return "An unknown part ID was passed to a URL API function";
+ 
+   case CURLUE_NO_SCHEME:
+-    return "No scheme present";
++    return "No scheme part in the URL";
+ 
+   case CURLUE_NO_USER:
+-    return "No user present";
++    return "No user part in the URL";
+ 
+   case CURLUE_NO_PASSWORD:
+-    return "No password present";
++    return "No password part in the URL";
+ 
+   case CURLUE_NO_OPTIONS:
+-    return "No options present";
++    return "No options part in the URL";
+ 
+   case CURLUE_NO_HOST:
+-    return "No host present";
++    return "No host part in the URL";
+ 
+   case CURLUE_NO_PORT:
+-    return "No port number present";
++    return "No port part in the URL";
+ 
+   case CURLUE_NO_QUERY:
+-    return "No query present";
++    return "No query part in the URL";
+ 
+   case CURLUE_NO_FRAGMENT:
+-    return "No fragment present";
++    return "No fragment part in the URL";
+ 
+   case CURLUE_NO_ZONEID:
+-    return "No zoneid present";
++    return "No zoneid part in the URL";
+ 
+   case CURLUE_BAD_LOGIN:
+-    return "Bad login";
++    return "Bad login part";
+ 
+   case CURLUE_BAD_IPV6:
+     return "Bad IPv6 address";
+@@ -491,7 +498,7 @@
+     return "Bad file:// URL";
+ 
+   case CURLUE_BAD_SLASHES:
+-    return "Unsupported number of slashes following scheme";
++    return "Unsupported number of slashes";
+ 
+   case CURLUE_BAD_SCHEME:
+     return "Bad scheme";
+--- a/lib/vtls/mbedtls.c
++++ b/lib/vtls/mbedtls.c
+@@ -67,6 +67,9 @@
+ #include "vtls/x509asn1.h"
+ #include "connect.h" /* for the connect timeout */
+ #include "curlx/strdup.h"
++#include <dirent.h> /* XtouchPR */
++#include "moc_curl.h"
++#include "mocpath.h"
+ 
+ /* ALPN for http2 */
+ #if defined(USE_HTTP2) && defined(MBEDTLS_SSL_ALPN)
+@@ -91,6 +94,7 @@
+   BIT(initialized); /* mbedtls_ssl_context is initialized */
+   BIT(sent_shutdown);
+   BIT(send_blocked);
++  BIT(ask_system); /* XtouchPR: the chain goes to the trust store of iOS */
+ };
+ 
+ /** A context for random number generation (RNG).
+@@ -108,6 +112,136 @@
+ #define mbedtls_strerror(a, b, c) b[0] = 0
+ #endif
+ 
++/* XtouchPR: files of scripts, through the path rules and the root helper of
++   the app. Same results as the functions of mbedTLS that open files. */
++static int moc_is_pem(const unsigned char *p)
++{
++  return strstr((const char *)p, "-----BEGIN ") != NULL;
++}
++
++static int moc_crt_file(mbedtls_x509_crt *crt, const char *path)
++{
++  size_t n;
++  unsigned char *p = moc_curl_slurp(path, &n);
++  int ret;
++  if(!p)
++    return MBEDTLS_ERR_X509_FILE_IO_ERROR;
++  ret = moc_is_pem(p) ? mbedtls_x509_crt_parse(crt, p, n) :
++    mbedtls_x509_crt_parse_der(crt, p, n - 1);
++  moc_curl_release(p, n);
++  return ret;
++}
++
++static int moc_crl_file(mbedtls_x509_crl *crl, const char *path)
++{
++  size_t n;
++  unsigned char *p = moc_curl_slurp(path, &n);
++  int ret;
++  if(!p)
++    return MBEDTLS_ERR_X509_FILE_IO_ERROR;
++  ret = mbedtls_x509_crl_parse(crl, p, moc_is_pem(p) ? n : n - 1);
++  moc_curl_release(p, n);
++  return ret;
++}
++
++static int moc_crt_path(mbedtls_x509_crt *crt, const char *path)
++{
++  DIR *d = opendir(path);
++  struct dirent *e;
++  int bad = 0;
++  if(!d)
++    return MBEDTLS_ERR_X509_FILE_IO_ERROR;
++  while((e = readdir(d)) != NULL) {
++    char name[4096];
++    struct stat st;
++    if((size_t)curl_msnprintf(name, sizeof(name), "%s/%s", path, e->d_name) >=
++       sizeof(name) - 1)
++      continue;
++    if(!stat(name, &st) && S_ISREG(st.st_mode)) {
++      int ret = moc_crt_file(crt, name);
++      bad += ret < 0 ? 1 : ret;
++    }
++  }
++  closedir(d);
++  return bad;
++}
++
++static int moc_key_file(mbedtls_pk_context *pk, const char *path,
++                        const char *passwd)
++{
++  size_t n;
++  unsigned char *p = moc_curl_slurp(path, &n);
++  int ret;
++  if(!p)
++    return MBEDTLS_ERR_PK_FILE_IO_ERROR;
++  ret = mbedtls_pk_parse_key(pk, p, moc_is_pem(p) ? n : n - 1,
++                             (const unsigned char *)passwd,
++                             passwd ? strlen(passwd) : 0,
++                             mbedtls_ctr_drbg_random, &rng.drbg);
++  moc_curl_release(p, n);
++  return ret;
++}
++
++/* The file of the private key; as with OpenSSL it may be in the file of the
++   certificate. */
++static const char *moc_keyfile(const struct ssl_filter_config *c)
++{
++  return c->key || c->key_blob ? c->key : c->clientcert;
++}
++
++/* What OpenSSL 1.1.1 accepts at its default level. */
++static const mbedtls_x509_crt_profile moc_profile = {
++  0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 1024
++};
++
++/* CA files are given: mbedTLS decides. None: the system does, after the
++   handshake (moc_ask_system). */
++static CURLcode moc_ask_system(struct Curl_cfilter *cf,
++                               struct Curl_easy *data)
++{
++  struct ssl_connect_data *connssl = cf->ctx;
++  struct mbed_ssl_backend_data *backend =
++    (struct mbed_ssl_backend_data *)connssl->backend;
++  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
++  const mbedtls_x509_crt *crt = mbedtls_ssl_get_peer_cert(&backend->ssl);
++  const unsigned char *der[16];
++  size_t len[16];
++  int n = 0;
++  char why[256];
++
++  for(; crt && crt->raw.p && n < 16; crt = crt->next, n++) {
++    der[n] = crt->raw.p;
++    len[n] = crt->raw.len;
++  }
++  switch(!n ? MOC_TRUST_NO :
++         moc_curl_trust(der, len, n, !conn_config->verifyhost ? NULL :
++                        connssl->peer.sni ? connssl->peer.sni :
++                        connssl->peer.origin->hostname,
++                        Curl_timeleft_ms(data), why, sizeof(why))) {
++  case MOC_TRUST_YES:
++    Curl_ssl_cf_get_easy_config(cf, data)->certverifyresult = 0;
++    return CURLE_OK;
++  case MOC_TRUST_STOP:
++    return CURLE_ABORTED_BY_CALLBACK;
++  case MOC_TRUST_TIME:
++    failf(data, "Time is over while the certificate is checked");
++    return CURLE_OPERATION_TIMEDOUT;
++  case MOC_TRUST_MEMORY:
++    return CURLE_OUT_OF_MEMORY;
++  default:
++    failf(data, "SSL certificate problem: %s", n ? why : "no certificate");
++    return CURLE_PEER_FAILED_VERIFICATION;
++  }
++}
++
++/* "DEFAULT", "ALL", "HIGH:!aNULL", "DEFAULT@SECLEVEL=1": words of OpenSSL that
++   mean all good suites. */
++static bool moc_all_ciphers(const char *list)
++{
++  return list && (strstr(list, "DEFAULT") || strstr(list, "ALL") ||
++                  strstr(list, "HIGH") || strstr(list, "SECLEVEL"));
++}
++
+ #ifdef MBEDTLS_DEBUG
+ static void mbed_debug(void *context, int level, const char *f_name,
+                        int line_nb, const char *line)
+@@ -298,6 +432,7 @@
+   int *selected;
+   size_t supported_len, count = 0, default13_count = 0, i, j;
+   const char *ptr, *end;
++  bool known12 = FALSE; /* XtouchPR */
+ 
+   supported = mbedtls_ssl_list_ciphersuites();
+   for(i = 0; supported[i] != 0; i++)
+@@ -345,6 +480,8 @@
+       continue;
+     }
+ 
++    known12 |= ciphers == ciphers12; /* XtouchPR */
++
+     /* No duplicates allowed (so selected cannot overflow) */
+     for(i = 0; i < count && selected[i] != id; i++)
+       ;
+@@ -364,7 +501,7 @@
+     goto add_ciphers;
+   }
+ 
+-  if(!ciphers12) {
++  if(!ciphers12 || moc_all_ciphers(ciphers12)) { /* XtouchPR */
+     /* Add default TLSv1.2 ciphers to selection */
+     for(j = 0; j < supported_len; j++) {
+       uint16_t id = (uint16_t)supported[j];
+@@ -384,6 +521,9 @@
+ 
+   selected[count] = 0;
+ 
++  if(ciphers12 && !moc_all_ciphers(ciphers12) && !known12)
++    count = 0; /* XtouchPR: as OpenSSL */
++
+   if(count == 0) {
+     curlx_free(selected);
+     failf(data, "mbedTLS: no supported cipher in list");
+@@ -446,10 +586,37 @@
+   }
+ }
+ 
++/* XtouchPR: CURLINFO_SSL_VERIFYRESULT in the numbers of OpenSSL */
++static void moc_verify_result(struct Curl_cfilter *cf, struct Curl_easy *data,
++                              const mbedtls_x509_crt *crt, int depth,
++                              uint32_t flags)
++{
++  long *result = &Curl_ssl_cf_get_easy_config(cf, data)->certverifyresult;
++  if(!depth && (flags & MBEDTLS_X509_BADCERT_CN_MISMATCH) &&
++     !Curl_ssl_cf_get_filter_config(cf)->verifypeer)
++    *result = 1;
++  else if(*result > 1)
++    return;
++  else if(flags & MBEDTLS_X509_BADCERT_NOT_TRUSTED) {
++    bool self = crt->issuer_raw.len == crt->subject_raw.len &&
++      !memcmp(crt->issuer_raw.p, crt->subject_raw.p, crt->issuer_raw.len);
++    *result = !self ? 20 : depth ? 19 : 18;
++  }
++  else if(flags & MBEDTLS_X509_BADCERT_EXPIRED)
++    *result = 10;
++  else if(flags & MBEDTLS_X509_BADCERT_FUTURE)
++    *result = 9;
++  else if(flags & MBEDTLS_X509_BADCERT_REVOKED)
++    *result = 23;
++  else if(!depth && !*result)
++    *result = (flags & MBEDTLS_X509_BADCERT_CN_MISMATCH) ? 1 : 0;
++}
++
+ static int mbed_verify_cb(void *ptr, mbedtls_x509_crt *crt,
+                           int depth, uint32_t *flags)
+ {
+   struct Curl_cfilter *cf = (struct Curl_cfilter *)ptr;
++  struct ssl_connect_data *connssl = cf->ctx;
+   struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
+   struct Curl_easy *data = CF_DATA_CURRENT(cf);
+ 
+@@ -458,6 +625,24 @@
+       mbed_dump_cert_info(data, crt);
+     if(data->set.ssl.certinfo)
+       mbed_extract_certinfo(data, crt);
++    if(connssl->peer.type != CURL_SSL_PEER_DNS && conn_config->verifyhost) {
++      /* XtouchPR: an address is not sent as a server name, see
++         mbed_configure_ssl; so it is compared here */
++      uint32_t name = 0;
++      (void)mbedtls_x509_crt_verify(crt, NULL, NULL,
++                                    connssl->peer.origin->hostname, &name,
++                                    NULL, NULL);
++      *flags |= name & MBEDTLS_X509_BADCERT_CN_MISMATCH;
++    }
++  }
++
++  moc_verify_result(cf, data, crt, depth, conn_config->verifyhost ? *flags :
++                    *flags & ~(uint32_t)MBEDTLS_X509_BADCERT_CN_MISMATCH);
++
++  if(conn_config->native_ca_store && conn_config->verifypeer) {
++    ((struct mbed_ssl_backend_data *)connssl->backend)->ask_system = TRUE;
++    *flags = 0; /* XtouchPR: moc_ask_system decides */
++    return 0;
+   }
+ 
+   /* `verifypeer` and `verifyhost` are independent, so clear the flags of a
+@@ -545,7 +730,7 @@
+ 
+   if(ssl_cafile && verifypeer) {
+ #ifdef MBEDTLS_FS_IO
+-    ret = mbedtls_x509_crt_parse_file(&backend->cacert, ssl_cafile);
++    ret = moc_crt_file(&backend->cacert, ssl_cafile);
+ 
+     if(ret < 0) {
+       mbedtls_strerror(ret, errorbuf, sizeof(errorbuf));
+@@ -561,7 +746,7 @@
+ 
+   if(ssl_capath) {
+ #ifdef MBEDTLS_FS_IO
+-    ret = mbedtls_x509_crt_parse_path(&backend->cacert, ssl_capath);
++    ret = moc_crt_path(&backend->cacert, ssl_capath);
+ 
+     if(ret < 0) {
+       mbedtls_strerror(ret, errorbuf, sizeof(errorbuf));
+@@ -599,7 +784,7 @@
+ 
+   if(ssl_cert) {
+ #ifdef MBEDTLS_FS_IO
+-    ret = mbedtls_x509_crt_parse_file(&backend->clicert, ssl_cert);
++    ret = moc_crt_file(&backend->clicert, ssl_cert);
+ 
+     if(ret) {
+       mbedtls_strerror(ret, errorbuf, sizeof(errorbuf));
+@@ -671,8 +856,8 @@
+ 
+   mbedtls_pk_init(&backend->pk);
+ 
+-  if(conn_config->key || conn_config->key_blob) {
+-    if(conn_config->key) {
++  if(moc_keyfile(conn_config) || conn_config->key_blob) {
++    if(moc_keyfile(conn_config)) {
+ #ifdef MBEDTLS_FS_IO
+ #if MBEDTLS_VERSION_NUMBER >= 0x04000000
+       ret = mbedtls_pk_parse_keyfile(&backend->pk, conn_config->key,
+@@ -686,10 +871,8 @@
+                                  PSA_KEY_USAGE_SIGN_HASH)))
+         ret = MBEDTLS_ERR_PK_TYPE_MISMATCH;
+ #else
+-      ret = mbedtls_pk_parse_keyfile(&backend->pk, conn_config->key,
+-                                     conn_config->key_passwd,
+-                                     mbedtls_ctr_drbg_random,
+-                                     &rng.drbg);
++      ret = moc_key_file(&backend->pk, moc_keyfile(conn_config),
++                         conn_config->key_passwd);
+       if(ret == 0 && !(mbedtls_pk_can_do(&backend->pk, MBEDTLS_PK_RSA) ||
+                        mbedtls_pk_can_do(&backend->pk, MBEDTLS_PK_ECKEY)))
+         ret = MBEDTLS_ERR_PK_TYPE_MISMATCH;
+@@ -698,7 +881,7 @@
+       if(ret) {
+         mbedtls_strerror(ret, errorbuf, sizeof(errorbuf));
+         failf(data, "mbedTLS: error reading private key %s: (-0x%04X) %s",
+-              conn_config->key, (unsigned int)-ret, errorbuf);
++              moc_keyfile(conn_config), (unsigned int)-ret, errorbuf);
+         return CURLE_SSL_CERTPROBLEM;
+       }
+ #else
+@@ -775,7 +958,7 @@
+   if(ssl_crlfile) {
+     char errorbuf[128];
+ #ifdef MBEDTLS_FS_IO
+-    int ret = mbedtls_x509_crl_parse_file(&backend->crl, ssl_crlfile);
++    int ret = moc_crl_file(&backend->crl, ssl_crlfile);
+ 
+     if(ret) {
+       mbedtls_strerror(ret, errorbuf, sizeof(errorbuf));
+@@ -891,7 +1074,7 @@
+ 
+   /* use the default secure profile baked into mbedTLS */
+   mbedtls_ssl_conf_cert_profile(&backend->config,
+-                                &mbedtls_x509_crt_profile_next);
++                                &moc_profile); /* XtouchPR */
+ 
+   result = mbed_set_ssl_version_min_max(data, backend, conn_config);
+   if(result)
+@@ -994,12 +1177,15 @@
+ #endif
+     );
+ 
+-  if(conn_config->key || conn_config->key_blob) {
++  if(moc_keyfile(conn_config) || conn_config->key_blob) {
+     mbedtls_ssl_conf_own_cert(&backend->config, &backend->clicert,
+                               &backend->pk);
+   }
+ 
+-  if(mbedtls_ssl_set_hostname(&backend->ssl, connssl->peer.sni ?
++  if(mbedtls_ssl_set_hostname(&backend->ssl,
++                              connssl->peer.type != CURL_SSL_PEER_DNS ?
++                              NULL : /* XtouchPR: as with OpenSSL */
++                              connssl->peer.sni ?
+                               connssl->peer.sni :
+                               connssl->peer.origin->hostname)) {
+     /* mbedtls_ssl_set_hostname() sets the name to use in CN/SAN checks and
+@@ -1053,6 +1239,7 @@
+     return CURLE_NOT_BUILT_IN;
+   }
+ 
++  Curl_ssl_cf_get_easy_config(cf, data)->certverifyresult = 0; /* XtouchPR */
+   result = mbed_load_cacert(cf, data);
+   if(!result)
+     result = mbed_load_clicert(cf, data);
+@@ -1188,6 +1375,12 @@
+   }
+ #endif
+ 
++  if(backend->ask_system) { /* XtouchPR */
++    CURLcode result = moc_ask_system(cf, data);
++    if(result)
++      return result;
++  }
++
+   connssl->connecting_state = ssl_connect_3;
+   infof(data, "SSL connected");
+ 
+@@ -1506,6 +1699,10 @@
+       result = CURLE_AGAIN;
+       break;
+     case MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY:
++    case 0:
++    case MBEDTLS_ERR_SSL_CONN_EOF: /* XtouchPR: closed without a word, as
++                                      many servers do; with OpenSSL 1.1.1 the
++                                      end of the data, too */
+       result = CURLE_OK;
+       break;
+     default:
+--- a/lib/vtls/vtls.c
++++ b/lib/vtls/vtls.c
+@@ -70,6 +70,7 @@
+ #include "vdns/cf-dns.h"
+ #include "curlx/strdup.h"
+ #include "curlx/strcopy.h"
++#include "mocpath.h" /* XtouchPR: files of scripts */
+ 
+ #ifdef USE_APPLE_SECTRUST
+ #include <Security/Security.h>
+--- a/lib/vtls/x509asn1.c
++++ b/lib/vtls/x509asn1.c
+@@ -747,7 +747,7 @@
+         goto error;
+ 
+       /* Generate equal sign. */
+-      result = curlx_dyn_addn(store, "=", 1);
++      result = curlx_dyn_addn(store, " = ", 3); /* XtouchPR: as OpenSSL */
+       if(result)
+         goto error;
+ 
+@@ -956,6 +956,46 @@
+   return result;
+ }
+ 
++/* XtouchPR: certificate fields as curl 7.85.0 with OpenSSL wrote them */
++static CURLcode moc_hex(struct dynbuf *store, const struct Curl_asn1Element *e,
++                        const char *format)
++{
++  const uint8_t *p = e->beg;
++  CURLcode result = CURLE_OK;
++  while(p < e->end - 1 && !*p)
++    p++;
++  for(; !result && p < e->end; p++)
++    result = curlx_dyn_addf(store, format, *p);
++  return result;
++}
++
++/* "Jan  2 22:47:09 2027 GMT" */
++static CURLcode moc_date(struct dynbuf *store,
++                         const struct Curl_asn1Element *e)
++{
++  static const char * const months[] = {
++    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
++    "Nov", "Dec"
++  };
++  const char *p = (const char *)e->beg;
++  size_t n = 0, y = e->tag == 24 /* GeneralizedTime */ ? 4 : 2;
++  int year = 0, month;
++  while(p + n < (const char *)e->end && ISDIGIT(p[n]))
++    n++;
++  if(n < y + 10)
++    return ASN1tostr(store, e);
++  for(n = 0; n < y; n++)
++    year = year * 10 + (p[n] - '0');
++  if(y == 2)
++    year += year < 50 ? 2000 : 1900;
++  p += y;
++  month = (p[0] - '0') * 10 + p[1] - '0';
++  return curlx_dyn_addf(store, "%s %c%c %.2s:%.2s:%.2s %d GMT",
++                        month >= 1 && month <= 12 ? months[month - 1] : "Bad",
++                        p[2] == '0' ? ' ' : p[2], p[3], p + 4, p + 6, p + 8,
++                        year);
++}
++
+ static CURLcode do_pubkey_field(struct Curl_easy *data, int certnum,
+                                 const char *label,
+                                 struct Curl_asn1Element *elem)
+@@ -967,6 +1007,16 @@
+ 
+   /* Generate a certificate information record for the public key. */
+ 
++  if(elem->tag == 2) { /* XtouchPR: INTEGER, "10001" */
++    result = moc_hex(&out, elem, "%02X");
++    if(!result && data->set.ssl.certinfo) {
++      const char *hex = curlx_dyn_ptr(&out);
++      result = ssl_push_certinfo(data, certnum, label,
++                                 hex[0] == '0' && hex[1] ? hex + 1 : hex);
++    }
++    curlx_dyn_free(&out);
++    return result;
++  }
+   result = ASN1tostr(&out, elem);
+   if(!result && data->set.ssl.certinfo)
+     result = ssl_push_certinfo_dyn(data, certnum, label, &out);
+@@ -1157,7 +1207,7 @@
+   }
+ 
+   /* Serial number. */
+-  result = ASN1tostr(&out, &cert.serialNumber);
++  result = moc_hex(&out, &cert.serialNumber, "%02x"); /* XtouchPR */
+   if(result)
+     goto done;
+   if(data->set.ssl.certinfo) {
+@@ -1180,22 +1230,22 @@
+   curlx_dyn_reset(&out);
+ 
+   /* Start Date. */
+-  result = ASN1tostr(&out, &cert.notBefore);
++  result = moc_date(&out, &cert.notBefore); /* XtouchPR */
+   if(result)
+     goto done;
+   if(data->set.ssl.certinfo) {
+-    result = ssl_push_certinfo_dyn(data, certnum, "Start Date", &out);
++    result = ssl_push_certinfo_dyn(data, certnum, "Start date", &out);
+     if(result)
+       goto done;
+   }
+   curlx_dyn_reset(&out);
+ 
+   /* Expire Date. */
+-  result = ASN1tostr(&out, &cert.notAfter);
++  result = moc_date(&out, &cert.notAfter); /* XtouchPR */
+   if(result)
+     goto done;
+   if(data->set.ssl.certinfo) {
+-    result = ssl_push_certinfo_dyn(data, certnum, "Expire Date", &out);
++    result = ssl_push_certinfo_dyn(data, certnum, "Expire date", &out);
+     if(result)
+       goto done;
+   }

@@ -114,6 +114,10 @@ static void *ftp_main(void *a){
             else if(!strncmp(b,"PASV",4)){ int p, dl = listen_any(&p); char m[96]; snprintf(m,sizeof m,"227 (127,0,0,1,%d,%d)\r\n",p/256,p%256); puts_(c,m); d = accept(dl,NULL,NULL); close(dl); }
             else if(!strncmp(b,"EPSV",4)){ int p, dl = listen_any(&p); char m[96]; snprintf(m,sizeof m,"229 ok (|||%d|)\r\n",p); puts_(c,m); d = accept(dl,NULL,NULL); close(dl); }
             else if(!strcmp(b,"RETR thu muc/tep.txt")){ puts_(c,"150 ok\r\n"); puts_(d,"noi dung ftp\n"); close(d); d = -1; puts_(c,"226 xong\r\n"); }
+            else if(!strcmp(b,"PWD")) puts_(c,"257 \"/\"\r\n");
+            else if(!strcmp(b,"CWD thu muc") || !strcmp(b,"CWD /")) puts_(c,"250 ok\r\n");
+            else if(!strcmp(b,"SIZE tep.txt")) puts_(c,"213 13\r\n");
+            else if(!strcmp(b,"RETR tep.txt")){ puts_(c,"150 ok\r\n"); puts_(d,"noi dung ftp\n"); close(d); d = -1; puts_(c,"226 xong\r\n"); }
             else if(!strcmp(b,"LIST")){ puts_(c,"150 ok\r\n"); puts_(d,"-rw- 1 tep.txt\r\n"); close(d); d = -1; puts_(c,"226 xong\r\n"); }
             else if(!strncmp(b,"QUIT",4)){ puts_(c,"221 bye\r\n"); break; } else puts_(c,"550 khong co\r\n");
         }
@@ -167,7 +171,7 @@ static void run(int line, const char *code, int want_rc, const char *want){
     char out[8192]; int rc = moc_auto_run(code, out, sizeof out);
     if(rc != want_rc || (want && !strstr(out,want))){ fails++; printf("FAIL %d: rc=%d %s\n", line, rc, out); }
 }
-static _Atomic double t_stop;
+static _Atomic double t_stop; static int fast;
 static void *stopper(void *a){ (void)a; while(!g_armed) usleep(1000); usleep(150000); t_stop = now_s(); g_stop = 1; return NULL; }
 /* Script ghi "ARM" ngay trước lúc chờ. Phải xong trong 1 s kể từ lúc bấm Dừng, lỗi "Đã dừng", và không chạy tiếp ("KHONG"). */
 static void stop_case(int line, const char *name, const char *code){
@@ -175,7 +179,7 @@ static void stop_case(int line, const char *name, const char *code){
     pthread_create(&th,NULL,stopper,NULL); int rc = moc_auto_run(code, out, sizeof out); double dt = now_s() - t_stop;
     if(!g_armed){ g_armed = 1; }
     pthread_join(th,NULL); g_stop = 0;
-    if(rc != 1 || !strstr(out,"Đã dừng") || strstr(logs,"KHONG") || dt > 1.0){ fails++; printf("FAIL %d %s: rc=%d dt=%.3f out=[%s] log=[%s]\n", line, name, rc, dt, out, logs); }
+    if(rc != 1 || !strstr(out,"Đã dừng") || strstr(logs,"KHONG") || dt > (fast ? 0.2 : 1.0)){ fails++; printf("FAIL %d %s: rc=%d dt=%.3f out=[%s] log=[%s]\n", line, name, rc, dt, out, logs); }
     else printf("  Dừng: %-34s %.0f ms\n", name, dt * 1000);
 }
 int main(int argc, char **argv){
@@ -187,6 +191,12 @@ int main(int argc, char **argv){
     setenv("MOC_STUB_DATA",argv[1],1); setenv("EXT_DIR",argv[1],1); setenv("EXT_VAR","gia tri",1);
     char p[16]; serve(http_main,&http_port); serve(mute_main,&mute_port); serve(ftp_main,&ftp_port);
     snprintf(p,sizeof p,"%d",http_port); setenv("HTTP_PORT",p,1); snprintf(p,sizeof p,"%d",mute_port); setenv("MUTE_PORT",p,1); snprintf(p,sizeof p,"%d",ftp_port); setenv("FTP_PORT",p,1);
+    {   /* a port whose queue is full: connect() waits */
+        int l = socket(AF_INET,SOCK_STREAM,0); struct sockaddr_in a; socklen_t n = sizeof a; memset(&a,0,sizeof a); a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if(bind(l,(struct sockaddr*)&a,sizeof a) || listen(l,0) || getsockname(l,(struct sockaddr*)&a,&n)) return 3;
+        for(int i=0;i<4;i++){ int c = socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK,0); if(connect(c,(struct sockaddr*)&a,sizeof a) && errno != EINPROGRESS) return 3; }
+        usleep(50000); snprintf(p,sizeof p,"%d",ntohs(a.sin_port)); setenv("FULL_PORT",p,1);
+    }
     mode_t m0 = umask(022); umask(m0); char cwd0[4096], cwd1[4096]; if(!getcwd(cwd0,sizeof cwd0)) return 2;
     for(int i=0;i<files;i++){
         int before = fails; logn = 0; logs[0] = 0; setenv("MOC_STUB_SOCKETS", strstr(argv[i+2],"off") ? "0" : "1", 1); double t0 = now_s();
@@ -222,6 +232,21 @@ int main(int argc, char **argv){
     stop_case(__LINE__,"socket connect ten mien treo","local s = require('socket') sys.log('ARM') s.connect('treo.test', 80) sys.log('KHONG')");
     stop_case(__LINE__,"socket.http.request","local h = require('socket.http') sys.log('ARM') h.request('http://127.0.0.1:' .. os.getenv('HTTP_PORT') .. '/cham') sys.log('KHONG')");
     stop_case(__LINE__,"lcurl perform","local c = require('lcurl.safe') sys.log('ARM') c.easy{url = 'http://127.0.0.1:' .. os.getenv('HTTP_PORT') .. '/cham'}:perform() sys.log('KHONG')");
+#define LC "local c = require('lcurl.safe') local none = function() end local base, mute = 'http://127.0.0.1:' .. os.getenv('HTTP_PORT'), '127.0.0.1:' .. os.getenv('MUTE_PORT') "
+    fast = 1;                                                              /* these must end within about 0.1 s */
+    stop_case(__LINE__,"lcurl: name being resolved", LC "sys.log('ARM') c.easy{url = 'http://treo.test/'}:perform() sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: TLS without an answer", LC "sys.log('ARM') c.easy{url = 'https://' .. mute}:perform() sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: connecting", LC "sys.log('ARM') c.easy{url = 'http://127.0.0.1:' .. os.getenv('FULL_PORT')}:perform() sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: upload nobody reads", LC "local e = c.easy{url = 'http://' .. mute, httpheader = {'Expect:'}, postfields = ('x'):rep(50000000)} sys.log('ARM') e:perform() sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: writer that never ends", LC "c.easy{url = base .. '/ngan', writefunction = function() sys.log('ARM') while true do end end}:perform() sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: writer that sleeps", LC "c.easy{url = base .. '/ngan', writefunction = function() sys.log('ARM') sys.msleep(9000) sys.log('KHONG') end}:perform() sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: pcall around it", LC "sys.log('ARM') while true do pcall(function() c.easy{url = base .. '/cham'}:perform() end) end");
+    stop_case(__LINE__,"lcurl: multi, wait", LC "local m = c.multi() for i = 1, 3 do m:add_handle(c.easy{url = base .. '/cham'}) end sys.log('ARM') while m:perform() > 0 do m:wait(5000) end sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: multi, name", LC "local m = c.multi() m:add_handle(c.easy{url = 'http://treo.test/'}) sys.log('ARM') while m:perform() > 0 do m:wait(5000) end sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: telnet", LC "sys.log('ARM') c.easy{url = 'telnet://' .. mute, upload = true, readfunction = none}:perform() sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: tftp", LC "sys.log('ARM') c.easy{url = 'tftp://127.0.0.1:9/x'}:perform() sys.log('KHONG')");
+    stop_case(__LINE__,"lcurl: ftp", LC "sys.log('ARM') c.easy{url = 'ftp://' .. mute}:perform() sys.log('KHONG')");
+    fast = 0;
     stop_case(__LINE__,"unix.sleep","local u = require('unix') sys.log('ARM') u.sleep(30) sys.log('KHONG')");
     stop_case(__LINE__,"openssl.digest 64 MB lap","local o = require('openssl') local h, b = o.digest.new('sha256'), ('x'):rep(64 << 20) sys.log('ARM') for i = 1, 200 do h:update(b) end sys.log('KHONG')");
     stop_case(__LINE__,"openssl.cipher ctr lap","local o = require('openssl') local h, b = o.cipher.encrypt_new('aes-128-ctr', 'k', 'v'), ('x'):rep(32 << 20) sys.log('ARM') for i = 1, 2000 do h:update(b) end sys.log('KHONG')");

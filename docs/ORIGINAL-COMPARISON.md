@@ -24,7 +24,7 @@ The recorded answers are kept as tests: `tests/compat/observed_1223.lua`, `obser
 - `%s` with a NUL keeps the whole string, tonumber of 2^63 and more is a float, string.random with an odd pool works, `for` up to math.maxinteger ends: the original loses data, fails or hangs
 - deep_copy shares metatables (the original copies them); unpack, coroutine.close, warn, crypto exist here only
 - the original runs the script inside a coroutine (coroutine.isyieldable() is true in the main chunk)
-- openssl: no DES, no engine-specific calls; RSA keys under 1024 bits; objects are tables. lcurl.multi runs transfers one after the other; share/url missing
+- openssl: no DES, no engine-specific calls; RSA keys under 1024 bits; objects are tables.
 - ev constants are integers (floats there); errors inside bundled modules show other paths
 
 
@@ -229,3 +229,22 @@ and slanted text, a whole screen; lists, languages, engines, data_path, binariza
 - A language without a file is read by Vision when Vision knows it and the script did not name the engine; Vietnamese always. The original raises an error.
 - Corners of the region in any order: the original reads the right part but counts the places from the wrong corner. Ours counts them from the corner of the screen.
 - `ddddocr` and TouchSprite's ocrText keep Vision; the list of characters of `ddddocr` works again.
+
+
+# lcurl, cURL (24 December)
+
+The modules are the real ones now: Lua-cURLv3 0.3.13, as in the original, on libcurl 8.24.0 with mbedTLS (the original: libcurl 7.85.0 with OpenSSL 1.1.1q). Compared: the recorded answers of the original (39 results of the network comparison, 102 of two more
+scripts), 700 names and constants, and 282 cases against curl 7.85.0 with OpenSSL built on the PC, which had given the same 141 answers as the original (tests/compat_net/lcurl.lua; bytes of the requests included).
+
+## Fixed
+- `ssl_verifypeer = false`, redirections only when asked for, mime, proxies (HTTP, CONNECT, SOCKS4/5), cookie files, `maxredirs`, resumed transfers, digest, transfers of a multi at the same time, share, url; every getinfo value
+- request headers byte for byte, answers in their own pieces, the status line and header lines as sent, a broken connection leaves what has arrived and its own error
+- `version_info`, floats as constants, `cURL.easy` objects, error objects with `==`
+- HTTPS without a CA of the script: works for servers iOS trusts. The original has no store and refuses all of them, with the words we use for bad certificates
+
+## Stays different
+- no SFTP, SCP (needs libssh2), SMB, NTLM (removed from libcurl), TLS 1.0/1.1; `version()` tells our versions; INFO_TEXT lines of the debug function have other words; `getinfo_certinfo` has no "X509v3 …" lines
+- `cookie = "…"` goes along with a redirection to the same host and its subdomains, not to strangers (the original sends it everywhere)
+- an upload that ends before `infilesize` is READ_ERROR at once (there: waits for the time limit); a chain of more than 30 redirections ends (there: never, unless `maxredirs` is set); cookies last 400 days at most
+- closing a handle inside its own callback, a closed multi and similar mistakes are errors of the script (there the script process crashes)
+- module `path` (lua-path) exists there only

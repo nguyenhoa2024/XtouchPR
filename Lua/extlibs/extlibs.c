@@ -1,5 +1,5 @@
 /* Thư viện nguồn mở của handbook (xem extlibs.h): nạp module, khối băm, AES theo chế độ, hàm hệ thống cho unix.
-   Tự viết. API tương thích nằm ở openssl.lua / lcurl.lua / unix.lua; ở đây chỉ có phần cần C. */
+   Tự viết. API tương thích nằm ở openssl.lua / unix.lua; ở đây chỉ có phần cần C. lcurl: third_party/lua-curl. */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE 1
 #endif
@@ -34,6 +34,9 @@ extern int luaopen_iconv(lua_State *L) __attribute__((weak));
 extern int luaopen_socket_core(lua_State *L) __attribute__((weak));
 extern int luaopen_mime_core(lua_State *L) __attribute__((weak));
 extern void moc_luasocket_set_stop(int (*f)(void)) __attribute__((weak));
+extern int luaopen_lcurl(lua_State *L) __attribute__((weak));               /* Lua-cURLv3 on libcurl: third_party/lua-curl, third_party/curl */
+extern int luaopen_lcurl_safe(lua_State *L) __attribute__((weak));
+extern void moc_lcurl_set_host(int (*stopping)(void), int (*check)(lua_State *)) __attribute__((weak));
 /* AES-ECB không đệm của nền tảng (iOS: CommonCrypto; test: libcrypto). keylen 16/24/32, n chia hết cho 16; 0 = xong. */
 extern int moc_host_aes_ecb(int encrypt, const unsigned char *key, size_t keylen, const unsigned char *in, size_t n, unsigned char *out) __attribute__((weak));
 
@@ -577,7 +580,7 @@ static void ext_class(lua_State *L, const char *mt, const luaL_Reg *fns){
     if(luaL_newmetatable(L, mt)){ luaL_setfuncs(L, fns, 0); lua_pushvalue(L,-1); lua_setfield(L,-2,"__index"); lua_pushboolean(L,0); lua_setfield(L,-2,"__metatable"); }
     lua_pop(L,1);
 }
-/* Bảng hàm nội bộ dùng chung cho openssl/lcurl/unix (không lộ cho script). */
+/* Bảng hàm nội bộ dùng chung cho openssl/unix (không lộ cho script). */
 extern void moc_openssl_pk(lua_State *L);                                  /* openssl_pk.c: keys, big numbers, certificates; pushes nil without mbedTLS */
 static void ext_natives(lua_State *L){
     static const char key = 0;
@@ -659,8 +662,13 @@ static int ext_iconv(lua_State *L){
     if(!luaopen_iconv) return luaL_error(L, "require('iconv'): bản dựng này không có lua-iconv");
     return luaopen_iconv(L);
 }
+static int ext_lcurl(lua_State *L){                                        /* lcurl, lcurl.safe, curl, curl.safe; cURL is Lua on top (third_party/lua-curl/lua) */
+    size_t n; const char *name = luaL_checklstring(L, 1, &n); int safe = n > 5 && !strcmp(name + n - 5, ".safe");
+    if(!luaopen_lcurl || !luaopen_lcurl_safe || !moc_lcurl_set_host) return luaL_error(L, "require('%s'): bản dựng này không có libcurl", name);
+    moc_lcurl_set_host(H->stopping, H->check); lua_settop(L,0); return safe ? luaopen_lcurl_safe(L) : luaopen_lcurl(L);
+}
 void moc_extlibs_register(lua_State *L, const MocExtHost *host){
-    static const luaL_Reg c[] = {{"socket.core",ext_socket_core},{"mime.core",ext_mime_core},{"sqlite3",ext_sqlite},{"lsqlite3",ext_sqlite},{"iconv",ext_iconv},{NULL,NULL}};
+    static const luaL_Reg c[] = {{"socket.core",ext_socket_core},{"mime.core",ext_mime_core},{"sqlite3",ext_sqlite},{"lsqlite3",ext_sqlite},{"iconv",ext_iconv},{"lcurl",ext_lcurl},{"lcurl.safe",ext_lcurl},{"curl",ext_lcurl},{"curl.safe",ext_lcurl},{NULL,NULL}};
     static const char *const tls[] = {"ssl", "ssl.https"};
     H = host;
     for(const MocLuaModule *m = MOC_LUASOCKET_LUA; m->name; m++){ lua_pushlightuserdata(L,(void*)(uintptr_t)m); lua_pushcclosure(L, ext_socket_lua, 1); lua_setfield(L,-2,m->name); }
@@ -671,5 +679,6 @@ void moc_extlibs_register(lua_State *L, const MocExtHost *host){
 void moc_extlibs_end(void){
     if(moc_luasocket_set_stop) moc_luasocket_set_stop(NULL);
     if(moc_lsqlite_set_host) moc_lsqlite_set_host(NULL, NULL);
+    if(moc_lcurl_set_host) moc_lcurl_set_host(NULL, NULL);
     if(g_umask_set){ umask(g_umask); g_umask_set = 0; }
 }
