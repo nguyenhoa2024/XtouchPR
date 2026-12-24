@@ -689,7 +689,11 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
     guard let rgba, let out, w > 0, h > 0, cap > 1 else { return 1 }
     let fast = orientation & 256 != 0, correct = !detail || orientation & 512 != 0, turn = orientation & 255       // flags of ocr_text: level = "fast", correction = true
     let tongue = orientation & 1024 == 0                                // the language of every line: tens of milliseconds a screen, ocr_text does not show it
-    guard let cg = visionPicture(rgba, w, h, space: CGColorSpaceCreateDeviceRGB()) else { return 1 }
+    // A copy: after Stop the recognition may still read it for a moment, and the engine frees its picture.
+    guard let ctx = CGContext(data: nil, width: Int(w), height: Int(h), bitsPerComponent: 8, bytesPerRow: Int(w) * 4, space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let own = ctx.data else { return 1 }
+    memcpy(own, rgba, Int(w) * Int(h) * 4)
+    guard let cg = ctx.makeImage() else { return 1 }
     let req = VNRecognizeTextRequest()
     req.recognitionLevel = fast ? .fast : .accurate
     req.usesLanguageCorrection = correct                                // off for ocr_text: the same letters and confidences as in the original
