@@ -84,7 +84,7 @@ private struct EngineRows: View {
 }
 private struct EngineTail: View {
     @ObservedObject private var output = AutomationHost.shared.output
-    var body: some View { ForEach(Array(output.lines.suffix(5).enumerated()), id: \.offset) { Text(verbatim: $0.element).font(.caption.monospaced()).lineLimit(3) } }
+    var body: some View { ForEach(Array(output.lines.suffix(5).enumerated()), id: \.offset) { Text(verbatim: LogBuffer.row($0.element, limit: 1000)).font(.caption.monospaced()).lineLimit(3) } }
 }
 
 struct Studio: View {

@@ -61,7 +61,7 @@ struct LogViewer: View {
         lines.enumerated().compactMap { i, s in
             let bad = s.contains("⛔︎")
             guard !onlyErrors || bad || s.localizedCaseInsensitiveContains("error") || s.localizedCaseInsensitiveContains(word), query.isEmpty || s.localizedCaseInsensitiveContains(query) else { return nil }
-            return Row(id: i, text: LogTail.readable(s), bad: bad)
+            return Row(id: i, text: LogBuffer.row(LogTail.readable(s)), bad: bad)
         }
     }
 }

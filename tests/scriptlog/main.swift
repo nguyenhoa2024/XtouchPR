@@ -85,4 +85,16 @@ check(tail(Data((String(repeating: "é", count: 50) + "z\n").utf8), 10).lines ==
 check((try? LogTail.read(root: root, ["không có"])) == nil, "không có tệp")
 try! fm.createSymbolicLink(at: root.appendingPathComponent("lk.log"), withDestinationURL: outside); check((try? LogTail.read(root: root, ["lk.log"])) == nil && (try? LogTail.read(root: root, ["..", "x"])) == nil, "không đọc xuyên liên kết / ra ngoài")
 let huge = tail(Data(repeating: 0x0A, count: 500_000), 1 << 20); check(huge.lines.count == LogTail.maxLines && huge.truncated, "nửa triệu dòng trống: có trần số dòng")
+// A flood: lines from several threads, faster than the disk. The memory stays bounded and the last lines are in the file.
+do {
+    let r = root.appendingPathComponent("flood"); try! fm.createDirectory(at: r, withIntermediateDirectories: true)
+    let log = ScriptLog(root: r), big = String(repeating: "x", count: 200_000), t0 = Date()
+    for i in 0 ..< 600 { log.append((0 ..< 10).map { "\(i).\($0) " + big }) }
+    let queued = Date().timeIntervalSince(t0)
+    log.append(["the end"]); log.flush()
+    check(queued < 2 && ((try? String(contentsOf: r.appendingPathComponent("log/sys.log"), encoding: .utf8)) ?? "").hasSuffix("the end\n"), "flood")
+    DispatchQueue.concurrentPerform(iterations: 8) { k in for i in 0 ..< 200 { log.append(["\(k) \(i)"], to: "error.log") } }
+    log.flush()
+    check(((try? String(contentsOf: r.appendingPathComponent("log/error.log"), encoding: .utf8)) ?? "").split(separator: "\n").count == 1600, "eight threads")
+}
 if fails == 0 { print("SCRIPTLOG OK") } else { print("SCRIPTLOG: \(fails) lỗi"); exit(1) }

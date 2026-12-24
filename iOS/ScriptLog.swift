@@ -30,11 +30,30 @@ final class ScriptLog {
     /// Thêm các dòng (dòng nhiều hàng được thụt vào để vẫn đọc ra là một mục). Lỗi ghi (hết chỗ…) bị bỏ qua: nhật ký không được làm hỏng lần chạy.
     func append(_ lines: [String], to name: String = ScriptLog.main, at date: Date = Date()) {
         guard !lines.isEmpty else { return }
-        queue.async { [self] in
-            let head = stamp.string(from: date) + "  "
-            let text = lines.map { head + $0.replacingOccurrences(of: "\n", with: "\n    ") + "\n" }.joined()
-            try? write(name, text)
-        }
+        let size = lines.reduce(0) { $0 + $1.utf8.count }
+        lock.lock()
+        waiting.append((name, lines, date, size)); held += size
+        // A script that logs faster than the disk writes: the oldest lines go, the file would not keep them either.
+        while held > Self.maxHeld, waiting.count > 1 { held -= waiting.removeFirst().size }
+        let first = !writing
+        writing = true
+        lock.unlock()
+        if first { queue.async { [self] in while let b = next() { add(b.name, b.lines, b.date) } } }
+    }
+    private static let maxHeld = 16 << 20
+    private let lock = NSLock()
+    private var waiting: [(name: String, lines: [String], date: Date, size: Int)] = [], held = 0, writing = false       // under lock
+    private func next() -> (name: String, lines: [String], date: Date, size: Int)? {
+        lock.lock(); defer { lock.unlock() }
+        guard !waiting.isEmpty else { writing = false; return nil }
+        let b = waiting.removeFirst()
+        held -= b.size
+        return b
+    }
+    private func add(_ name: String, _ lines: [String], _ date: Date) {
+        let head = stamp.string(from: date) + "  "
+        let text = lines.map { head + $0.replacingOccurrences(of: "\n", with: "\n    ") + "\n" }.joined()
+        try? write(name, text)
     }
     /// Chờ mọi lần ghi đã xếp hàng (test, trước khi mở trình xem).
     func flush() { queue.sync {} }

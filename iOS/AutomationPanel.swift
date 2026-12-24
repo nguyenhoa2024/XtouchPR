@@ -85,7 +85,7 @@ private struct RunLogRows: View {
                 Text(tr("Chưa có")).foregroundStyle(.secondary)
             } else {
                 ForEach(output.lines.indices, id: \.self) { i in
-                    if i < output.lines.count { Text(output.lines[i]).font(.caption.monospaced()) }      // asked for a row of the list before the log was cleared
+                    if i < output.lines.count { Text(verbatim: LogBuffer.row(output.lines[i])).font(.caption.monospaced()) }      // asked for a row of the list before the log was cleared
                 }
                 Button(tr("Xóa nhật ký"), role: .destructive) { AutomationHost.shared.clear() }
             }
