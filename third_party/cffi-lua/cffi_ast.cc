@@ -852,6 +852,10 @@ void c_type::do_serialize(
         case C_BUILTIN_RECORD:
             p_crec->do_serialize(o, cont, data);
             break;
+        case C_BUILTIN_ENUM: /* XtouchPR: name() is null for an enum, tostring of such a value ended the process */
+            add_cv(o, val.cv, true);
+            p_cenum->do_serialize(o, cont, data);
+            break;
         default:
             add_cv(o, val.cv, true);
             o.append(name());
