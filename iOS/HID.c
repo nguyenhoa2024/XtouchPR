@@ -61,15 +61,18 @@ static IOHIDEventSystemClientRef gClient;
    with a fifth of a millisecond in between), and a missed "up" leaves a finger on such a page: the queue keeps a distance. */
 #if __has_include(<dispatch/dispatch.h>)
 #include <dispatch/dispatch.h>
+enum { AHEAD = 256 };                                                      /* events that may wait, less than REMEMBERED. Without an end a script that only moves would leave minutes of touches behind, after Stop too */
+static dispatch_semaphore_t gRoom;
 static void send_now(void *e) {
     static const struct timespec distance = {0, 200000};
     p_dispatch(gClient, (IOHIDEventRef)e); CFRelease(e);
-    nanosleep(&distance, NULL);
+    nanosleep(&distance, NULL); dispatch_semaphore_signal(gRoom);
 }
-static void make_line(void *line) { *(dispatch_queue_t *)line = dispatch_queue_create("com.xtouchpr.touch", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)); }
+static void make_line(void *line) { gRoom = dispatch_semaphore_create(AHEAD); *(dispatch_queue_t *)line = dispatch_queue_create("com.xtouchpr.touch", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)); }
 static void send_event(IOHIDEventRef e) {                                  /* takes over the event */
     static dispatch_queue_t line; static dispatch_once_t once;
     dispatch_once_f(&once, &line, make_line);
+    (void)dispatch_semaphore_wait(gRoom, dispatch_time(DISPATCH_TIME_NOW, 2 * (int64_t)NSEC_PER_SEC));
     dispatch_async_f(line, e, send_now);
 }
 #else
