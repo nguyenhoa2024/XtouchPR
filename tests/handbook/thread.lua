@@ -17,9 +17,9 @@ log = {} local a = thread.dispatch(function() put('a1' .. thread.current_id()) s
 eq(thread.wait(a), true) eq(table.concat(log, ' '), 'a1' .. a .. ' b1 b2 a2') eq(thread.wait(b), true) eq(thread.wait(99999), true)
 local slow = thread.dispatch(function() sys.msleep(5000) end) local t0 = get_elapsed_ms() eq(thread.wait(slow, 0.03), false) assert(get_elapsed_ms() - t0 < 500) thread.kill(slow)
 t0 = get_elapsed_ms() for _ = 1, 20 do sys.msleep(0.5) end t0 = get_elapsed_ms() - t0 assert(t0 >= 10 and t0 < 200, t0) sys.msleep(-1) sys.msleep(0) assert(not pcall(sys.msleep) and not pcall(sys.msleep, 'x')) sys.msleep('1')
--- lỗi: có hàm xử lý thì gọi hàm đó, không có thì ném ra script
+-- lỗi: có hàm xử lý thì gọi hàm đó, không có thì cả script dừng với lỗi đó (tests/handbook.c)
 local seen thread.dispatch(function() sys.msleep(1) error({ ma = 7 }) end, function(e) sys.msleep(1) seen = e.ma end) sys.msleep(20) eq(seen, 7)
-thread.dispatch(function() error('hỏng') end) local ok, e = pcall(sys.msleep, 5) eq(ok, false) assert(tostring(e):find('hỏng')) eq(thread.pump(), 0)
+local ok, e
 eid = thread.register_event('loi', function() error('trong sự kiện') end, function(err) seen = err end) proc_queue_push('loi', '1') sys.msleep(20) assert(seen:find('trong sự kiện')) eq(thread.unregister_event('loi', eid), nil) eq(thread.unregister_event('loi', eid), nil)
 -- giá trị đến dồn dập giữ đúng thứ tự dù hàm xử lý có ngủ; hai hàm cùng tên đều nhận
 log = {} local e1 = thread.register_event('q', function(v) sys.msleep(2) put(v) end) local e2 = thread.register_event('q', function(v) put('*' .. v) end) for i = 1, 5 do proc_queue_push('q', tostring(i)) end

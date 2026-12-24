@@ -403,6 +403,7 @@ final class WebControlServer: ObservableObject {
         // Any method, as the original: 200 and a page that goes on to the scripts. Programs look here whether the phone answers and do not follow a redirection.
         case (_, "/"), (_, "/index.html"): respond(conn, HTTPResponse.html(WebApiCompat.frontPage))
         case (_, let p) where WebConsolePage.names.contains(p): respond(conn, HTTPResponse.html(WebConsolePage.html))
+        case ("GET", let p) where WebScripts.files[p] != nil: respond(conn, HTTPResponse.data(Data(WebScripts.files[p]!.utf8), type: "application/javascript"))      // pages of webview.show ask for them
         case (_, "/snapshot"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in self.picture(conn, req.query, gen: gen) }
         case ("GET", "/app_icon"):

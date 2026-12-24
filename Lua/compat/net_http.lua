@@ -11,14 +11,14 @@ local function text(v, name) if type(v) == 'number' then v = tostring(v) end if 
 local Raw = {} Raw.__index = Raw
 local DEFAULT_IDLE = 60                                                                             -- seconds without data; assumption: URLRequest's own default
 local function clock() return sys.mtime() end
-local function open(session, method, o)
-  local url, headers, body = P.http_prepare(method, o, method ~= 'GET' and method ~= 'HEAD', o.raw == true) if not url then return nil, headers end
+local function open(session, method, o, name)                                                        -- `raw` does nothing here: the address is always escaped
+  local url, headers, body = P.http_prepare(method, o, method ~= 'GET' and method ~= 'HEAD', false, name) if not url then return nil, headers end
   local spec = { method = method, url = url, timeout = tonumber(o.timeout) or DEFAULT_IDLE, body = method ~= 'GET' and method ~= 'HEAD' }
   local h, any = {}, false for k, v in pairs(headers) do k, v = tostring(k), tostring(v) if not (k .. v):find('[\r\n%z]') then h[k] = v any = true end end if any then spec.headers = h end
   return N.net_open(json.encode(spec), body, session)
 end
-local function raw_stream(session, method, o)
-  local req, e = open(session, method, o)
+local function raw_stream(session, method, o, name)
+  local req, e = open(session, method, o, name)
   return setmetatable({ __closed = false, __poll_interval_ms = math.max(1, math.tointeger(tonumber(o.poll_interval_ms)) or 10), __req = req or nil, __failed = not req and tostring(e) or nil, __response_ready = false }, Raw)
 end
 local function pump(s)                                                                              -- one look at the request: data | nil; sets the response and __end
@@ -26,7 +26,7 @@ local function pump(s)                                                          
   local ready, done, status, lines, data, failure = s.__req:poll()
   if lines then local h = {} for l in lines:gmatch('[^\n]+') do local k, v = l:match('^(.-): ?(.*)$') if k then h[k] = v end end s.__response_headers = h end
   if ready and not s.__response_ready then s.__response_ready, s.__response_code, s.__response_headers = true, status, s.__response_headers or {} end
-  if done then s.__end = failure and 'network_error:' .. failure or 'eof' end
+  if done then s.__end = failure and 'network_error:' .. P.english_error(failure) or 'eof' end
   return data
 end
 local function wait(s, timeout, look)                                                               -- timeout in ms; none or negative: no limit
@@ -38,7 +38,7 @@ local function wait(s, timeout, look)                                           
   end
 end
 function Raw:close(reason)
-  if not self.__closed then self.__closed, self.__close_reason = true, reason == nil and 'closed' or tostring(reason) local r = self.__req self.__req = nil if r then r:close() end end
+  if not self.__closed then self.__closed, self.__close_reason = true, reason == nil and 'closed' or reason local r = self.__req self.__req = nil if r then r:close() end end
   return true
 end
 Raw.__gc = function(self) local r = rawget(self, '__req') if r then r:close() end end
@@ -65,17 +65,17 @@ local function options(o, name)
 end
 -- Shared by both listen(): `check` may refuse the response, `step` gives the next item.
 local function listen(s, o, item_cb, check, step)
-  if s.__closed then return nil, s.__close_reason end
+  if s.__closed then if type(o.on_close) == 'function' then pcall(o.on_close, s.__close_reason, s) end return nil, s.__close_reason end
   local function call(f, ...) if type(f) ~= 'function' then return end local ok, r = pcall(f, ...) if not ok then return 'callback_error:' .. tostring(r) end if r == true then return 'stopped' end end
   local function finish(reason)
     s:close(reason) reason = s.__close_reason local good = reason == 'eof' or reason == 'stopped'
-    if not good and not s.__own_close and type(o.on_error) == 'function' then pcall(o.on_error, reason, s) end
+    if not good and type(o.on_error) == 'function' then pcall(o.on_error, reason, s) end
     if type(o.on_close) == 'function' then pcall(o.on_close, reason, s) end
     if good then return true, reason end return nil, reason
   end
   local code, headers = s:response() local e = call(o.on_response, code, headers, s) or check and check(code, headers) if e then return finish(e) end
   while true do
-    if s.__closed then s.__own_close = true return finish() end
+    if s.__closed then return finish() end
     local d, why = step(s) if not d then return finish(why) end
     e = call(item_cb, d, s) if e and not s.__closed then return finish(e) end
   end
@@ -84,30 +84,28 @@ function Raw:listen(o) o = options(o, 'http_raw_stream.listen') return listen(se
 
 -- ---------- server-sent events ----------
 local Sse = {} Sse.__index = Sse
-local function connect(s) s.__raw = s.__build_stream() s.__buffer, s.__data_lines, s.__raw_lines, s.__events, s.__event_bytes = '', {}, {}, {}, 0 s.__closed, s.__close_reason, s.__event, s.__id, s.__cr, s.__own_close = false, nil, nil, nil, nil, nil end
+local function connect(s) s.__raw = s.__build_stream() s.__buffer, s.__data_lines, s.__raw_lines, s.__events, s.__event_bytes = '', {}, {}, {}, 0 s.__closed, s.__close_reason, s.__event, s.__id, s.__retry = false, nil, nil, nil, nil end
 local function dispatch(s)
   if #s.__data_lines > 0 then
-    if s.__id then s.__last_event_id = s.__id end
-    s.__events[#s.__events + 1] = { event = s.__event or 'message', data = table.concat(s.__data_lines, '\n'), id = s.__id, raw = table.concat(s.__raw_lines, '\n') }
+    s.__events[#s.__events + 1] = { event = s.__event or 'message', data = table.concat(s.__data_lines, '\n'), id = s.__id, retry = s.__retry, raw = table.concat(s.__raw_lines, '\n') }
   end
-  s.__data_lines, s.__raw_lines, s.__event_bytes, s.__event, s.__id = {}, {}, 0, nil, nil
+  s.__data_lines, s.__raw_lines, s.__event_bytes, s.__event, s.__id, s.__retry = {}, {}, 0, nil, nil, nil
 end
-local function feed(s, chunk)                                                                       -- nil, or the reason to give up
-  if s.__cr and chunk:sub(1, 1) == '\n' then chunk = chunk:sub(2) end s.__cr = chunk:sub(-1) == '\r'
+local function line(s, l)                                                                           -- nil, or the reason to give up
+  if l:sub(-1) == '\r' then l = l:sub(1, -2) end if l == '' then return dispatch(s) end
+  s.__raw_lines[#s.__raw_lines + 1] = l local f, v = l:match('^([^:]*): ?(.*)$') if not f then f, v = l, '' end
+  if f == 'data' then s.__data_lines[#s.__data_lines + 1] = v s.__event_bytes = s.__event_bytes + #v if s.__event_bytes > s.__max_event_bytes then return 'event_too_large' end
+  elseif f == 'event' then s.__event = v elseif f == 'id' and not v:find('\0', 1, true) then s.__id, s.__last_event_id = v, v elseif f == 'retry' then s.__retry = math.tointeger(tonumber(v)) end
+end
+local function feed(s, chunk)                                                                       -- only LF ends a line there, a CR in front of it is taken off
   local b, from = s.__buffer .. chunk, 1
   while true do
-    local i, j = b:find('\r?\n', from) local k = b:find('\r', from, true) if k and (not i or k < i) then i, j = k, k end if not i then break end
-    local l = b:sub(from, i - 1) from = j + 1
-    if l == '' then dispatch(s)
-    else
-      s.__raw_lines[#s.__raw_lines + 1] = l local f, v = l:match('^([^:]*): ?(.*)$') if not f then f, v = l, '' end
-      if f == 'data' then s.__data_lines[#s.__data_lines + 1] = v s.__event_bytes = s.__event_bytes + #v if s.__event_bytes > s.__max_event_bytes then return 'event_overflow' end   -- assumption: this name
-      elseif f == 'event' and v ~= '' then s.__event = v elseif f == 'id' and not v:find('\0', 1, true) then s.__id = v end
-    end
+    local i = b:find('\n', from, true) if not i then break end local l = b:sub(from, i - 1) from = i + 1
+    local why = line(s, l) if why then return why end
   end
   s.__buffer = b:sub(from) if #s.__buffer > s.__max_buffer_bytes then return 'buffer_overflow' end
 end
-function Sse:close(reason) if not self.__closed then self.__closed, self.__close_reason = true, reason == nil and 'closed' or tostring(reason) self.__raw:close(self.__close_reason) end return true end
+function Sse:close(reason) if not self.__closed then self.__closed, self.__close_reason = true, reason == nil and 'closed' or reason self.__raw:close(self.__close_reason) end return true end
 Sse.__gc = function(self) local r = rawget(self, '__raw') if r then r:close() end end
 function Sse:is_closed() return self.__closed end
 function Sse:last_event_id() return self.__last_event_id end
@@ -117,16 +115,16 @@ function Sse:next(timeout)
   while true do
     if #self.__events > 0 then return table.remove(self.__events, 1) end
     local d, why = self.__raw:read(timeout and math.max(0, timeout - (clock() - from)))
-    if not d then if why == 'timeout' then return nil, why end self:close(why) return nil, self.__close_reason end
+    if not d then if why == 'timeout' then return nil, why end if self.__buffer ~= '' then line(self, self.__buffer) self.__buffer = '' end self:close(why) return nil, self.__close_reason end
     why = #d > self.__max_buffer_bytes and 'buffer_overflow' or feed(self, d) if why then self:close(why) return nil, why end
   end
 end
 function Sse:reconnect() self.__raw:close() connect(self) return true end
 function Sse:listen(o)
-  o = options(o, 'http_sse_stream.listen')
+  o = options(o, 'sse_stream.listen')
   return listen(self, o, type(o.on_event) == 'function' and o.on_event or o.on_message, function(code, headers)
-    if code == -1 then return end if self.__require_ok_status and (code < 200 or code > 299) then return 'invalid_status:' .. code end
-    if not self.__require_event_stream then return end local ct = '' for k, v in pairs(headers) do if k:lower() == 'content-type' then ct = v end end
+    if self.__require_ok_status and (code < 200 or code > 299) then return 'invalid_status:' .. code end
+    if not self.__require_event_stream then return end local ct for k, v in pairs(headers) do if k:lower() == 'content-type' then ct = v end end ct = tostring(ct)
     if not ct:lower():find('^%s*text/event%-stream') then return 'invalid_content_type:' .. ct end
   end, self.next)
 end
@@ -137,13 +135,13 @@ local function stream_args(name, method, ...)
   local o = a[n] if type(o) ~= 'table' then bad(n, 'options', name, 'table', n > a.n and 'no value' or type(o)) end
   if type(o.url) ~= 'string' then bad(n, 'options.url', name, 'string', type(o.url)) end return session, method:upper(), o
 end
-function M.stream(name, method) return function(...) local s, m, o = stream_args(name, method, ...) return raw_stream(s, m, o), nil end end
+function M.stream(name, method) return function(...) local s, m, o = stream_args(name, method, ...) return raw_stream(s, m, o, name:match('[^.]*$')), nil end end
 function M.sse(...)
   local session, _, o = stream_args('http.sse', 'GET', ...)
   local s = setmetatable({ __poll_interval_ms = math.max(1, math.tointeger(tonumber(o.poll_interval_ms)) or 10), __max_buffer_bytes = tonumber(o.max_buffer_bytes) or 1048576, __max_event_bytes = tonumber(o.max_event_bytes) or 262144,
-    __require_ok_status = o.require_ok_status ~= false, __require_event_stream = o.require_event_stream ~= false, __last_event_id = o.last_event_id ~= nil and tostring(o.last_event_id) or nil }, Sse)
+    __require_ok_status = o.require_ok_status ~= false, __require_event_stream = o.require_event_stream ~= false, __last_event_id = type(o.last_event_id) == 'string' and o.last_event_id or nil }, Sse)
   s.__build_stream = function()
-    local q, seen = {}, {} for k, v in pairs(o) do q[k] = v end q.headers = {} for k, v in pairs(type(o.headers) == 'table' and o.headers or {}) do q.headers[k] = v seen[tostring(k):lower()] = true end
+    local q, seen = {}, {} for k, v in pairs(o) do q[k] = v end q.headers = {} for k, v in pairs(P.http_headers(o.headers)) do local low = tostring(k):lower() seen[low] = true if low ~= 'last-event-id' then q.headers[k] = v end end
     if not seen.accept then q.headers.Accept = 'text/event-stream' end if not seen['cache-control'] then q.headers['Cache-Control'] = 'no-cache' end
     if s.__last_event_id then q.headers['Last-Event-ID'] = s.__last_event_id end
     return raw_stream(session, type(o.method) == 'string' and o.method:upper() or 'GET', q)
@@ -157,7 +155,7 @@ local function session_request(method, session, url, timeout, headers, data, raw
   if type(url) ~= 'table' then
     if type(url) ~= 'string' then bad(2, 'url', name, 'string.table', url == nil and 'no value' or type(url)) end
     if timeout ~= nil and not tonumber(timeout) then bad(3, 'timeout', name, 'opt.number', type(timeout)) end
-    if method == 'GET' or method == 'HEAD' then raw, data = data, nil end o = { url = url, timeout = timeout, headers = type(headers) == 'table' and headers or nil, data = data, raw = raw }
+    if method == 'GET' or method == 'HEAD' then raw, data = data, nil end o = { url = url, timeout = timeout, headers = (type(headers) == 'table' or type(headers) == 'string') and headers or nil, data = data, raw = raw }
   elseif type(o.url) ~= 'string' then error(("bad argument #2 to field '%s' (field `url` must be a string)"):format(method:lower()), 0) end
   local limit = (tonumber(o.timeout) or 10) * 1000 if limit <= 0 then return -1, nil, nil end
   local q = setmetatable({ timeout = limit / 1000 }, { __index = o }) local s, from = raw_stream(session, method, q), clock()
@@ -165,11 +163,11 @@ local function session_request(method, session, url, timeout, headers, data, raw
   while true do
     local left = limit - (clock() - from) if left <= 0 then s:close() return -1, nil, nil end
     local d, why = s:read(left)
-    if d then size = size + #d parts[#parts + 1] = d if size > 64 * 1024 * 1024 then s:close() return -1, '', 'http: more than 64 MB, use http.download' end
+    if d then size = size + #d parts[#parts + 1] = d if size > 200 << 20 then s:close() return -1, '', 'http: more than 200 MB, use http.download' end
     elseif why == 'timeout' then s:close() return -1, nil, nil
     elseif why ~= 'eof' then if s.__response_code ~= -1 and why:find('Code=-1001', 1, true) then return -1, nil, nil end return -1, '', (why:gsub('^network_error:', '')) else break end
   end
-  local body = method == 'HEAD' and '' or table.concat(parts)
+  local body = table.concat(parts)
   if o.download_file then if not file.write(o.download_file, body) then error(("bad argument #1 to field '%s' (field `download_file` must be a valid path)"):format(method:lower()), 0) end body = o.download_file end
   return s.__response_code, P.header_json(s.__response_headers), body
 end
@@ -202,7 +200,7 @@ M.text = setmetatable({}, { __mode = 'k' })
 function M.cookies_for_url(u) return N.net_cookies(text(u, 'http.cookies_for_url'), false) end
 function M.delete_cookies_for_url(u) N.net_cookies(text(u, '?'), true) return true end
 function M.escape(s) return (text(s, 'http.escape'):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
-local function unescape(s) return (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end
+local function unescape(s) if not utf8.len(s) then return '' end return (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end      -- as there: a text that is no UTF-8 gives nothing
 function M.unescape(s) return unescape(text(s, 'http.unescape')) end
 local function arrays(t)                                                                            -- keys "0".."n-1" -> a list
   local n = 0 for k, v in pairs(t) do n = n + 1 if type(v) == 'table' then t[k] = arrays(v) end end
@@ -214,10 +212,9 @@ function M.form_urlencoded_to_table(s)
   for pair in text(s, 'http.form_urlencoded_to_table'):gmatch('[^&]+') do
     local k, v = pair:match('^([^=]+)=(.*)$')
     if k then
-      k, v = unescape(k), unescape(v) local base, rest = k:match('^([^%[%]]+)(%[.*%])$') local t, last, depth = out, base or k, 0
-      for sub in (rest or ''):gmatch('%[([^%[%]]*)%]') do
-        if sub == '' then break end depth = depth + 1 if depth > 32 then break end
-        if type(t[last]) ~= 'table' then t[last] = {} end t, last = t[last], sub
+      k, v = unescape(k):match('^%Z*'), unescape(v):match('^%Z*') local base, rest = k:match('^([^%[]+)(%[.*)$') local t, last, depth = out, base or k, 0
+      for sub in (rest or ''):gmatch('%[([^%[%]]*)') do                                        -- "a[b" counts like "a[b]", "[]" is no step
+        if sub ~= '' then depth = depth + 1 if depth > 32 then break end if type(t[last]) ~= 'table' then t[last] = {} end t, last = t[last], sub end
       end
       t[last] = v
     end

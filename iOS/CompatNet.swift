@@ -34,7 +34,7 @@ final class NetStream: HttpReceiver, @unchecked Sendable {
     private var finished = false, paused = false, headersTaken = false, received: Int64 = 0
 
     init(_ request: URLRequest, _ store: NetSession?) {
-        let s = (store?.pool ?? .standard).take()
+        let s = (store?.pool ?? .plain).take()
         session = s
         s.start(request, self)
     }

@@ -208,12 +208,15 @@ do
   end
   local function object(page, usage) return setmetatable({ _page = page, _usage = usage }, K) end
   local function hardware(page) local kb = S.global return kb and page == 7 and kb._device and kb end
-  local function send_down(page, usage) local kb = hardware(page) if kb then routed[usage] = kb return kb:down(page, usage) end return down0(page, usage) end
+  local boxed = {}                                                                           -- keys an open box of this script has taken
+  local function send_down(page, usage) if page == 7 and P.box_key and P.box_key(usage) then boxed[usage] = true return true end local kb = hardware(page) if kb then routed[usage] = kb return kb:down(page, usage) end return down0(page, usage) end
   local function send_up(page, usage)
+    if page == 7 and boxed[usage] then boxed[usage] = nil return true end
     local kb = page == 7 and routed[usage] if kb then routed[usage] = nil if not kb._device then return true end return kb:up(page, usage) end      -- released with its keyboard
     kb = hardware(page) if kb then return kb:up(page, usage) end return up0(page, usage)
   end
   local function send_press(page, usage, ms)
+    if page == 7 and P.box_key and P.box_key(usage) then return true end
     local kb = hardware(page) if kb then return kb:press(page, usage, ms) end
     if usage then return press0(page, usage, ms or 0) end return press0(page, ms or 0)
   end
@@ -328,7 +331,7 @@ do
     if c.width and c.width < 0 then c.x, c.width = (c.x or 0) + c.width, -c.width end if c.height and c.height < 0 then c.y, c.height = (c.y or 0) + c.height, -c.height end
     if c.alpha then c.alpha = max(0, min(1, c.alpha)) end for _, k in ipairs { 'corner_radius', 'animation_duration' } do if c[k] then c[k] = max(0, c[k]) end end
     if c.rotate then c.rotate = floor(c.rotate / 90 + 0.5) * 90 % 360 end
-    local ok, e = place(c, layout(c, false)) if not ok then return nil, e end                  -- nothing when it is shown, as in the original
+    local ok, e = place(c, layout(c)) if not ok then return nil, e end                  -- nothing when it is shown, as in the original
   end
   -- x, y, width, height in points and the level, as UIKit has them.
   function webview.frame(...)
@@ -347,7 +350,7 @@ do
   function webview.eval(...)
     local n, js, id = select('#', ...), ... if type(js) == 'number' and type(id) == 'string' and not tonumber(id) then js, id = id, js end      -- (id, js): older form of XtouchPR
     if type(js) == 'number' then js = tostring(js) end if type(js) ~= 'string' then bad(1, '1(js)', 'webview.eval', 'string', got(n, 1, js)) end id = id_of(n, 2, id, 'webview.eval', 'wv_id')
-    if not views[id] then local ok, e = place({ id = id, empty = true }, layout({ width = 0, height = 0 }, false)) if not ok then return nil, e end end
+    if not views[id] then local ok, e = place({ id = id, empty = true }, layout { width = 0, height = 0 }) if not ok then return nil, e end end
     local result, e = eval(views[id].id, js) if type(result) ~= 'userdata' then return result, e end
     local job <close> = result while not job:done() do sleep(4) end
     return eval(job)

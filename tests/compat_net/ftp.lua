@@ -2,7 +2,7 @@
 local F = 'ftp://127.0.0.1:' .. os.getenv('FTP_PORT')
 local function eq(a, b, n) if a ~= b then error(('%s: %q, expected %q'):format(n, tostring(a), tostring(b)), 2) end end
 local function two(n, x, y, a, b) eq(a, x, n) eq(b, y, n .. ' (2)') end
-eq(ftp.list(F .. '/d/'), '-rw-r--r-- 1 u g        9 Jan  1 2020 b.txt\r\ndrwxr-xr-x 1 u g        0 Jan  1 2020 sub\r\n', 'list d/')
+eq(ftp.list(F .. '/d/'), '-rw-r--r-- 1 u g        9 Jan  1 2020 b.txt\ndrwxr-xr-x 1 u g        0 Jan  1 2020 sub\n', 'list d/')
 eq(ftp.list(F .. '/d'), ftp.list(F .. '/d/'), 'list without the last slash') eq(ftp.list(F .. '/d', 5), ftp.list(F .. '/d/'), 'list, timeout')
 two('list none', nil, 'Access denied to remote resource', ftp.list(F .. '/zz/')) two('list login', nil, 'Login denied', ftp.list((F .. '/d/'):gsub('//', '//bad:pw@', 1), nil))
 two('list refused', nil, "Couldn't connect to server", ftp.list('ftp://127.0.0.1:1/'))

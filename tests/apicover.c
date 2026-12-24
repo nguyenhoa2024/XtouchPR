@@ -45,11 +45,11 @@ int main(void){
         "assert(order[1]=='a1' and order[2]=='a2', 'order='..tostring(order[1])..','..tostring(order[2]))\n"
         "assert(hits>=2, 'timer hits='..hits)\n"                                 /* ít nhất vài lần lặp */
         "assert(thread.current_id()==1)\n"                                       /* ngoài task = main */
-        /* ---- tác vụ lỗi: có hàm xử lý -> gọi hàm đó; không có -> ném ra script (như handbook); tác vụ tốt vẫn chạy tiếp ---- */
+        /* ---- tác vụ lỗi: có hàm xử lý -> gọi hàm đó; không có -> cả script dừng (tests/handbook.c); tác vụ tốt vẫn chạy tiếp ---- */
         "local good=false\n"
-        "local caught thread.dispatch(function() error('loi thread co y') end, function(e) caught=e end) thread.dispatch(function() error('khong ai bat') end)\n"
+        "local caught thread.dispatch(function() error('loi thread co y') end, function(e) caught=e end)\n"
         "thread.dispatch(function() sys.msleep(1) good=true end)\n"
-        "do local ok,e=pcall(thread.run_loop,30) assert(not ok and tostring(e):find('khong ai bat')) thread.run_loop(30) end assert(caught:find('loi thread co y'))\n"
+        "thread.run_loop(30) assert(caught:find('loi thread co y'))\n"
         "assert(good==true, 'thread tốt phải chạy xong dù thread khác lỗi')\n"
         /* ---- như gốc: luồng chạy trong sys.msleep của luồng chính; task sys.msleep = nhường ---- */
         "do local log={}\n"
@@ -299,7 +299,7 @@ int main(void){
         "  package.preload.nil_mod=function() end assert(require('nil_mod')==true) end\n"
         "assert(math.abs(math.cosh(0)-1)<1e-12 and math.sinh(0)==0 and math.tanh(100)==1.0 and unpack==table.unpack)\n"
         "assert(XXT_HOME_PATH=='/stub/Documents' and XXT_SCRIPTS_PATH=='/stub/Documents/lua/scripts' and XXT_CONF_FILE_NAME=='/stub/Documents/1ferver.conf')\n"
-        "assert(package.path=='' or package.path:find('/stub/Documents/lua/scripts/?.lua',1,true)==1)\n"
+        "assert(package.path:find('./?.lua;./?/init.lua',1,true)==1 and (XXT_HOME_PATH==nil or package.path:find(';/stub/Documents/lua/?.lua;.*;/stub/Documents/lua/scripts/%?%.lua') or package.path:find('/stub/Documents/lua/?.lua;',1,true)))\n"
         "sys.log('APICOVER OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     if(rc){ fprintf(stderr,"apicover LỖI: %s\n", out); return 1; }

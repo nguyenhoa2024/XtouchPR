@@ -469,6 +469,8 @@ private struct NetLibraryCredits: View {
             Section("lua-websockets 2.2") { Text(verbatim: Self.mit("Copyright (c) 2012 by Gerhard Lipp")).textSelection(.enabled) }
             Section("lyaml 6.2.9") { Text(verbatim: Self.mit("Copyright (C) 2013-2026 Gary V. Vaughan")).textSelection(.enabled) }
             Section("libyaml 0.2.5") { Text(verbatim: Self.mit("Copyright (c) 2017-2020 Ingy döt Net\nCopyright (c) 2006-2016 Kirill Simonov")).textSelection(.enabled) }
+            Section("jQuery 2.2.3") { Text(verbatim: Self.mit("Copyright jQuery Foundation and other contributors, https://jquery.org/")).textSelection(.enabled) }
+            Section("jQuery JSON plugin 2.5.1") { Text(verbatim: Self.mit("Copyright 2009-2011 Brantley Harris, 2010-2014 Timo Tijhof")).textSelection(.enabled) }
         }
         Group {
             Section("lua-zlib 1.4") { Text(verbatim: Self.mit("Copyright (c) 2025 Brian Maher")).textSelection(.enabled) }

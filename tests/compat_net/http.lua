@@ -7,7 +7,7 @@ local function echo(...) local c, h, b = ... eq(c, 200, 'code') return json.deco
 -- requests
 local r, h, text = echo(http.get(B .. '/echo?a=x y&u=你好&p=%41%zz#f')) eq(r.path, '/echo?a=x%20y&u=%E4%BD%A0%E5%A5%BD&p=%41%25zz', 'escaped') eq(h['Content-Type'], 'application/json', 'header') assert(text:find('^{\n  "') and text:find('"Content-Type" : "application\\/json"', 1, true), text)
 eq(echo(http.get(B .. '/echo?a=x%20y', 5, {}, true)).path, '/echo?a=x%20y', 'raw')
-r = echo(http.get(B .. '/echo', 5, { ['User-Agent'] = 'UA1', Cookie = 'a=1; b=2', ['X-Num'] = 12 })) eq(r.headers['user-agent'] .. r.headers.cookie .. r.headers['x-num'], 'UA1a=1; b=212', 'headers')
+r = echo(http.get(B .. '/echo', 5, { ['User-Agent'] = 'UA1', Cookie = 'a=1; b=2', ['X-Num'] = 12 })) eq(r.headers['user-agent'] .. r.headers.cookie .. tostring(r.headers['x-num']), 'UA1a=1; b=2nil', 'headers')
 eq(echo(http.get { url = B .. '/echo', params = { arr = { 1, 2 } } }).path, '/echo?arr%5B0%5D=1&arr%5B1%5D=2', 'params') eq(echo(http.get { url = B .. '/echo?z=1', params = { hello = 'world' } }).path, '/echo?z=1&hello=world', 'params added')
 eq(echo(http.get { url = B .. '/echo', data = 'D' }).body, '', 'get has no body')
 r = echo(http.post(B .. '/echo', 5, {}, { b = 'x y' })) eq(r.body .. r.headers['content-type'], 'b=x%20yapplication/x-www-form-urlencoded', 'form')

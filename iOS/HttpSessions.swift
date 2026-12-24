@@ -9,9 +9,12 @@ protocol HttpReceiver: AnyObject {
     func answered(_ task: URLSessionDataTask, _ response: URLResponse) -> Bool
     func got(_ task: URLSessionDataTask, _ data: Data)
     func sent(_ task: URLSessionTask)
+    /// Before `ended`: the request went out completely and nothing at all came back.
+    func unanswered(_ yes: Bool)
     /// Last call.
     func ended(_ task: URLSessionTask, _ error: Error?)
 }
+extension HttpReceiver { func unanswered(_ yes: Bool) {} }
 
 /// A URLSession that is used again, by one request at a time. iOS keeps 10 to 15 KB of every session that ever was, also of those that ended properly: a script that asks a server every second
 /// must not make one for each request. It also saves the new connection.
@@ -65,7 +68,9 @@ final class HttpSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     #if canImport(Darwin)
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
         let kept = metrics.transactionMetrics.last?.isReusedConnection == true
-        lock.lock(); reused = kept; lock.unlock()
+        lock.lock(); reused = kept; let r = receiver; lock.unlock()
+        let last = metrics.transactionMetrics.last
+        r?.unanswered(last?.requestEndDate != nil && last?.responseStartDate == nil)
     }
     #endif
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -97,6 +102,13 @@ final class HttpPool: @unchecked Sendable {
         c.timeoutIntervalForResource = Double(Int32.max)                    // each request has its own limits
         return c
     }
+    /// Streams of scripts (http.*_stream, http.sse): they neither send nor keep the shared cookies, as in the original.
+    static let plain = HttpPool {
+        let c = URLSessionConfiguration.default
+        c.urlCache = nil; c.httpCookieStorage = nil; c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never
+        c.timeoutIntervalForResource = Double(Int32.max)
+        return c
+    }
     private static let most = 8
     private(set) var made = 0                                               // for the tests, under lock
     private let lock = NSLock()
@@ -123,4 +135,4 @@ final class HttpPool: @unchecked Sendable {
 
 /// A script has ended. One session stays: a script that is started every minute must not make one every minute.
 @_cdecl("moc_host_net_end")
-func moc_host_net_end() { HttpPool.standard.rest(1) }
+func moc_host_net_end() { HttpPool.standard.rest(1); HttpPool.plain.rest(0) }

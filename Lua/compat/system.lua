@@ -284,6 +284,7 @@ do
   sys.set_language, sys.set_locale = global('sys.set_language', 'AppleLanguages'), global('sys.set_locale', 'AppleLocale')
   -- The Escape key of a keyboard chooses "Cancel" in a system alert. Nothing is sent when none is shown.
   function sys.dismiss_alerts()
+    if P.close_boxes then P.close_boxes() end                                                -- those of this script, opened by another task
     if not N.alert_shown then return false, missing('sys.dismiss_alerts') end
     for _ = 1, 5 do local shown = N.alert_shown() if shown == nil then return false, missing('sys.dismiss_alerts') end if not shown then return end key.press('ESCAPE') msleep(400) end
     if N.alert_shown() == false then return end return false, 'sys.dismiss_alerts: hộp thoại vẫn còn'

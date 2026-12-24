@@ -474,7 +474,7 @@ do
     if tasks[id] ~= t then close(t) if not ok and P.is_ctl(y) then error(y, 0) end return end                               -- đã bị thread.kill trong lúc chạy
     if not ok then
       tasks[id] = nil close(t) if P.is_ctl(y) then error(y, 0) end
-      if not t.onerr then error(y, 0) end                                                -- documented: without an error callback the script gets the error
+      if not t.onerr then P.die(y) end                                                   -- without an error callback the script ends with the error, whatever pcall it is in
       local u = { co = coroutine.create(t.onerr), wake = 0, args = table.pack(y), daemon = t.daemon, timer = t.timer } tasks[id] = u return step(id, u)      -- the same task goes on in the callback: same number, thread.wait waits for it too
     elseif coroutine.status(t.co) == 'dead' then
       tasks[id] = nil if t.timer then rung(id) end if y == true and t.event then thread.unregister_event(t.event, t.handler) end                               -- listener returned true: stop listening
@@ -725,21 +725,21 @@ add(screen, 'unrotate_xy', function(x, y, orien)
   return P.unrotate(x, y, math.max(0, math.min(3, orien)))
 end)
 add(sys, 'ctlbyname', P.sysctl)
-do local list, busy = {}, false
+do local list, order, busy = {}, {}, false
   local function wrong(i, want, v, n) local at = getinfo(2, 'n') error(("bad argument #%d to %s (%s expected, got %s)"):format(i, at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'register_atexit'", want, n < i and 'no value' or math.type(v) or type(v)), 3) end
   function register_atexit(...)
     local name, callback = ... local n = select('#', ...) if type(name) ~= 'string' then wrong(1, 'string', name, n) end if n < 2 or callback ~= nil and type(callback) ~= 'function' then wrong(2, 'function.nil', callback, n) end
-    local old = list[name] list[name] = callback return old
+    local old = list[name] if not order[name] then order[#order + 1] = name order[name] = true end list[name] = callback return old
   end
-  P.atexit(function() if busy then return end busy = true for name, fn in pairs(list) do local ok, e = pcall(fn) if not ok then sys.log('register_atexit "' .. name .. '": ' .. tostring(e)) end end end)
+  P.atexit(function() if busy then return end busy = true for _, name in ipairs(order) do local fn = list[name] local ok, e if fn then ok, e = pcall(fn) end if fn and not ok then sys.log('register_atexit "' .. name .. '": ' .. tostring(e)) end end end)
 end
 
 -- ---------- http / ftp ----------
 do
-  function P.escape_url(url)
+  function P.escape_url(url, plain)                                                               -- plain: "'" stays, as curl sends it
     -- Chỉ giữ dấu % khi đi cùng hai chữ số hex.
-    return (url:gsub("()([^%w%-_%.!~%*'%(%);/%?:@&=%+%$,#%[%]])", function(i, c)
-      if c == '%' and url:sub(i+1, i+2):match('^%x%x$') then return c end
+    return (url:gsub("()([^%w%-_%.!~%*%(%);/%?:@&=%+%$,#%[%]])", function(i, c)
+      if plain and c == "'" or c == '%' and url:sub(i+1, i+2):match('^%x%x$') then return c end
       return percent[c]
     end))
   end
@@ -748,60 +748,85 @@ do
     local q = http.table_to_form_urlencoded(params)
     if q == '' then return url end
     local base, frag = url:match('^([^#]*)(.*)$')
-    local sep = not base:find('?', 1, true) and '?' or (base:match('[?&]$') and '' or '&')
+    local sep = base:find('?', 1, true) and '&' or '?'
     return base .. sep .. q .. frag
   end
   local function payload(o, name)
     if o.multipart then
       local boundary, parts = 'Moc-' .. utils.gen_uuid(), {}
       for k, v in pairs(o.multipart) do
-        local name = tostring(k):gsub('[\r\n"%z]', percent):gsub('\\', '\\\\')
-        parts[#parts+1] = '--' .. boundary .. '\r\nContent-Disposition: form-data; name="' .. name .. '"\r\n\r\n' .. tostring(v) .. '\r\n'
+        v = tostring(v)                                                                             -- the name goes out as it is; a value that is no text is marked
+        parts[#parts+1] = '--' .. boundary .. '\r\nContent-Disposition: form-data; name="' .. tostring(k) .. '"\r\n' .. (utf8.len(v) and '' or 'Content-Type: application/octet-stream\r\n') .. '\r\n' .. v .. '\r\n'
       end
       parts[#parts+1] = '--' .. boundary .. '--\r\n'
-      return table.concat(parts), 'multipart/form-data; boundary=' .. boundary
+      return table.concat(parts), 'multipart/form-data; boundary=' .. boundary, true               -- true: a Content-Type of the script does not count
     elseif type(o.data) == 'table' then
-      return http.table_to_form_urlencoded(o.data), 'application/x-www-form-urlencoded'
+      return http.table_to_form_urlencoded(o.data), 'application/x-www-form-urlencoded', true
     elseif o.data ~= nil then
       return str(o.data, 4, 'http')
     elseif o.json ~= nil then
-      local text, e = json.encode(o.json) if not text then return nil, e end return text, 'application/json'
+      local text, e = require 'json2'.encode(o.json) if not text then return nil, e end return text, 'application/json', true      -- as NSJSONSerialization writes it, some servers sign the text
     elseif o.upload_file then
       local data = file.read(o.upload_file) if not data then error(("bad argument #1 to field '%s' (field `upload_file` must be a valid file path)"):format(name), 0) end
       return data, 'application/octet-stream'
     end
     return ''
   end
-  local function prepare(method, o, has_body, raw)                                                -- url, headers, body
+  -- Wrong options, in the words of the original. `name`: the function without its table.
+  local function misuse(name, field, want) local l = P.outside(1) local by = getinfo(l + 1, 'l') error(("bad argument #1 to field '%s' (field `%s` must be a %s)"):format(name, field, want), by and by.currentline > 0 and l + 1 or 0) end
+  local function options(o, name)
+    for _, k in ipairs { 'params', 'multipart', 'json' } do if o[k] ~= nil and type(o[k]) ~= 'table' then misuse(name, k, 'table') end end
+    if o.headers ~= nil and type(o.headers) ~= 'table' and type(o.headers) ~= 'string' then misuse(name, 'headers', 'table or string') end
+    if o.data ~= nil and type(o.data) ~= 'table' and type(o.data) ~= 'string' and type(o.data) ~= 'number' then misuse(name, 'data', 'string or table') end
+  end
+  local function header_table(h)                                                                  -- a text is the JSON of a table, as the functions return it
+    if type(h) == 'string' then h = h:find('^%s*{') and require 'json2'.decode(h) end return type(h) == 'table' and h or {}
+  end
+  -- Header texts as they go out there: nothing with a line break, no broken UTF-8; the system writes other than ASCII as \u1ebf.
+  local function field(v)
+    if type(v) ~= 'string' or v:find('[\r\n]') or not utf8.len(v) or v:find('\237[\160-\191]') then return nil end
+    return (v:gsub('[\194-\244][\128-\191]*', function(c) local n = utf8.codepoint(c) if n < 0x10000 then return ('\\u%04x'):format(n) end n = n - 0x10000 return ('\\u%04x\\u%04x'):format(0xD800 + (n >> 10), 0xDC00 + (n & 1023)) end))
+  end
+  local function prepare(method, o, has_body, raw, name)                                          -- url, headers, body
+    options(o, name or method:lower())
     local url = with_query(str(o.url, 1, 'http'), o.params)
-    local headers, body, mime = {}, nil, nil
+    local headers, body, mime, fixed = {}, nil, nil, nil
     if has_body then
-      body, mime = payload(o, method:lower())
+      body, mime, fixed = payload(o, method:lower())
       if not body then return nil, mime or 'http: không đọc được tệp' end
     end
     local lang = not (sys.language() or ''):find('^zh') and 'en-US,en;q=0.9' or nil               -- the original asks in English (its app knows English and Chinese); a script expects the same pages
-    for k,v in pairs(o.headers or {}) do
-      local low = tostring(k):lower() if low == 'accept-language' then lang = nil end
-      if low ~= 'content-type' then headers[k] = v
-      elseif not o.multipart then headers[k], mime = v, nil end
+    for k,v in pairs(header_table(o.headers)) do
+      k, v = field(k), field(v) local low = k and v and k:lower() if low == 'accept-language' then lang = nil end                 -- numbers and the like are not sent
+      if not low then
+      elseif low ~= 'content-type' then headers[k] = v
+      elseif not fixed then headers[k], mime = v, nil end
+      if low == 'cookie' and P.net then P.net.net_cookies(o.url, true) end                       -- those kept for this address are forgotten, as in the original
     end
     if mime then headers['Content-Type'] = mime end if lang then headers['Accept-Language'] = lang end
     return raw and url or P.escape_url(url), headers, body
   end
-  P.http_prepare = prepare
+  P.http_prepare, P.http_headers = prepare, header_table
   local function send(method, o, has_body, raw)
+    if method ~= 'HEAD' and o.download_file then
+      local to = o.download_file local dir = type(to) == 'string' and (to:match('^(.*)/[^/]*$') or '.')
+      if not dir or lfs.attributes(dir == '' and '/' or dir, 'mode') ~= 'directory' or lfs.attributes(to, 'mode') == 'directory' then error(("bad argument #1 to field '%s' (field `download_file` must be a valid path)"):format(method:lower()), 0) end
+    end
     local url, headers, body = prepare(method, o, has_body, raw) if not url then return nil, headers end
-    local progress = o.progress
-    local job <close>, err = P.http(method, url, headers, body, o.timeout or 10,
-      method ~= 'HEAD' and o.download_file or nil, progress and (o.progress_interval_ms or 0) or nil)
+    local progress = type(o.progress) == 'function' and o.progress or nil
+    local job <close>, err = P.http(method, url, headers, body, tonumber(o.timeout) or 10,
+      method ~= 'HEAD' and o.download_file or nil, progress and 0 or nil)
     if not job then return nil, err end
+    local every, last = tonumber(o.progress_interval_ms) or 100, sys.mtime() if every ~= every or every < 1 then every = 1 end
+    local at = {count_of_bytes_sent=0, count_of_bytes_expected_to_send=0, count_of_bytes_received=0, count_of_bytes_expected_to_receive=0}
     while not job:done() do
-      if progress then
+      if progress then                                                                            -- asked by the clock, also while nothing moves: this is where a script gives up waiting
         local sent, total, received, expected = job:event()
-        if sent then
-          progress{count_of_bytes_sent=sent, count_of_bytes_expected_to_send=total,
-                   count_of_bytes_received=received, count_of_bytes_expected_to_receive=math.tointeger(expected) or expected}
-          job:ack(false)
+        if sent then at = {count_of_bytes_sent=sent, count_of_bytes_expected_to_send=total, count_of_bytes_received=received, count_of_bytes_expected_to_receive=math.tointeger(expected) or expected} job:ack(false) end
+        if sys.mtime() - last >= every then
+          last = sys.mtime() local copy = {} for k, v in pairs(at) do copy[k] = v end local ok, stop = pcall(progress, copy)
+          if not ok then if P.is_ctl(stop) then error(stop, 0) end sys.log('http progress: ' .. tostring(stop)) end                     -- an error in it does not end the request, true does
+          if ok and stop == true then return nil, 'http: hết thời gian chờ' end
         end
       end
       sys.msleep(4)
@@ -820,8 +845,17 @@ do
     ['-1014'] = 'zero byte resource', ['-1015'] = 'cannot decode raw data', ['-1016'] = 'cannot decode content data', ['-1017'] = 'cannot parse response', ['-1018'] = 'International roaming is currently off.', ['-1020'] = 'A data connection is not currently allowed.',
     ['-1022'] = 'The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.', ['-1100'] = 'The requested URL was not found on this server.', ['-1102'] = 'You do not have permission to access the requested resource.',
     ['-1200'] = 'An SSL error has occurred and a secure connection to the server cannot be made.', ['-1201'] = 'The certificate for this server has expired.', ['-1202'] = 'The certificate for this server is invalid.', ['-1203'] = 'The certificate for this server was signed by an unknown certifying authority.', ['-1204'] = 'The certificate for this server is not yet valid.' }
+  local function words(no, url)
+    local w = WORDS[no] if not w or not no:find('^%-120[1-4]$') then return w end                 -- certificates: with the name of the server
+    return ('%s You might be connecting to a server that is pretending to be “%s” which could put your confidential information at risk.'):format(w, url:match('^%a[%w+.-]*://([^/:?#]*)') or url)
+  end
+  function P.english_error(e)                                                                     -- the text of an NSError in the language of the phone
+    local no, what = e:match('^Error Domain=NSURLErrorDomain Code=(%-%d+) "(.-)" UserInfo=') local w = no and words(no, e:match('NSErrorFailingURLStringKey=([^,}]*)') or '')
+    if not w or w == what or what == '' then return e end
+    local out, from = {}, 1 while true do local i, j = e:find(what, from, true) if not i then break end out[#out + 1] = e:sub(from, i - 1) .. w from = j + 1 end return table.concat(out) .. e:sub(from)
+  end
   function P.url_error(e, url)                                                                    -- the description of an NSError, as the original returns it
-    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') what = WORDS[no] or what if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
+    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') what = words(no, tostring(url)) or what if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
     return ('Error Domain=NSURLErrorDomain Code=%s "%s" UserInfo={NSLocalizedDescription=%s, NSErrorFailingURLStringKey=%s, NSErrorFailingURLKey=%s}'):format(no, what, what, tostring(url), tostring(url))
   end
   local function limited(v, name)                                                                 -- argument 2: seconds
@@ -841,13 +875,13 @@ do
       if type(url) == 'table' and type(url.url) ~= 'string' then error(("bad argument #1 to field '%s' (field `url` must be a string)"):format(name), 2) end
       local o = url
       if type(url) ~= 'table' then
-        if headers ~= nil and type(headers) ~= 'table' and type(timeout) ~= 'table' and type(timeout) ~= 'string' then headers = nil end      -- the original looks at a table only
+        if headers ~= nil and type(headers) ~= 'table' and type(headers) ~= 'string' and type(timeout) ~= 'table' and type(timeout) ~= 'string' then headers = nil end      -- the original looks at a table, or at a text with JSON
         if type(timeout) == 'table' and (not has_body or method == 'DELETE') then
           return send(method, {url=url, headers=timeout, timeout=headers or 30}, false, true)
         elseif type(timeout) == 'string' and (method == 'POST' or method == 'PUT') then
           return send(method, {url=url, headers=headers, data=timeout, timeout=data or 30}, true, true)
         end
-        if not has_body then raw = data end
+        if not has_body then raw, data = data, nil end
         o = {url=url, timeout=limited(timeout, name), headers=headers, data=data}
       end
       if o.timeout and tonumber(o.timeout) and tonumber(o.timeout) <= 0 then return -1, nil, nil end
@@ -856,7 +890,7 @@ do
         if tostring(code):find('hết thời gian chờ', 1, true) then return -1, nil, nil end
         return -1, '', P.url_error(code, o.url)
       end
-      return code, P.header_json(h), method == 'HEAD' and '' or body
+      return code, P.header_json(h), body                                                              -- a HEAD that is sent on by 303 becomes a GET and has one
     end
   end
   for _, method in ipairs{'GET','HEAD','POST','PUT','DELETE','PATCH','OPTIONS','TRACE','MKCOL','COPY','MOVE','LOCK','UNLOCK','PROPFIND','PROPPATCH'} do
@@ -887,7 +921,7 @@ function http.download(url, path, timeout, resume, callback, chunk)
   end
   if P.http_file and (scheme == 'http' or scheme == 'https') then
     local lines = {} for k, v in pairs(headers or {}) do k, v = tostring(k), tostring(v) if k ~= '' and not (k .. v):find('[\r\n%z]') and not k:find('[:%s]') then lines[#lines + 1] = k .. ': ' .. v .. '\r\n' end end table.sort(lines)
-    local job <close>, err = P.http_file(P.escape_url(url), table.concat(lines), path, math.ceil(math.min(timeout, 2000000) * 1000), resume or false, callback ~= nil, chunk or 0)
+    local job <close>, err = P.http_file(P.escape_url(url, true), table.concat(lines), path, math.ceil(math.min(timeout, 2000000) * 1000), resume or false, callback ~= nil, chunk or 0)
     if job then
       local function info(total, start, count, speed) return { resource_size = total, start_pos = start, size_download = count, speed_download = speed < 1e18 and math.floor(speed) or 0 } end local stopped
       while not job:done() do
@@ -931,14 +965,14 @@ end
 add(http, 'table_to_form_urlencoded', function(t)
   if type(t) ~= 'table' then return nil end
   local out = {}
-  local function enc(v) if type(v) == 'boolean' then v = v and '1' or '0' end return (tostring(v):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
+  local function enc(v) if type(v) == 'boolean' then v = v and '1' or '0' elseif v == json.null then v = '<null>' elseif math.type(v) == 'float' then v = math.tointeger(v) or ('%.16g'):format(v) end return (tostring(v):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
   local function put(key, v, depth)
+    if type(v) == 'function' or type(v) == 'thread' or type(v) == 'userdata' and v ~= json.null then return end
     if type(v) ~= 'table' then out[#out + 1] = enc(key) .. '=' .. enc(v) return end
     if depth > 32 then error('http.table_to_form_urlencoded: lồng quá sâu', 3) end
-    -- Integer keys 1..n are renumbered from 0 as in the docs (holes keep their index); every other key is sent too.
-    local nums, ks, by = {}, {}, {} for k, x in pairs(v) do if math.type(k) == 'integer' and k >= 1 then nums[#nums + 1] = k else k = tostring(k) ks[#ks + 1] = k by[k] = x end end
-    table.sort(nums) table.sort(ks)
-    for _, i in ipairs(nums) do put(('%s[%d]'):format(key, i - 1), v[i], depth + 1) end
+    -- As observed: a list (whole numbers above 0 as the only keys) counts from 0 as far as # goes; everything else is sent with its own keys.
+    local list, ks, by = true, {}, {} for k, x in pairs(v) do if math.type(k) ~= 'integer' or k < 1 then list = false end k = tostring(k) ks[#ks + 1] = k by[k] = x end
+    if list then for i = 1, #v do if v[i] ~= nil then put(('%s[%d]'):format(key, i - 1), v[i], depth + 1) end end return end table.sort(ks)
     for _, k in ipairs(ks) do put(('%s[%s]'):format(key, k), by[k], depth + 1) end
   end
   local ks, by = {}, {} for k, v in pairs(t) do k = tostring(k) ks[#ks + 1] = k by[k] = v end table.sort(ks)                 -- thứ tự khoá cố định (tài liệu không quy định)
@@ -1401,19 +1435,27 @@ do
 end
 
 -- ---------- dialog / sys.alert / sys.input_box ----------
-local open_boxes = setmetatable({}, { __mode = 'k' })
+local open_boxes, opened = setmetatable({}, { __mode = 'k' }), 0
 -- Hộp thoại chạy trên luồng của host; script chờ bằng sys.msleep nên tác vụ khác vẫn chạy, Dừng thì hộp thoại tự đóng.
 local function ask(kind, spec, network)
   local req, e = json.encode(spec) if not req then return nil, e end
   local job <close>, why = P.dialog(kind, req, network) if not job then return nil, why end
-  local me = {} open_boxes[me] = kind == 'alert' or nil
+  opened = opened + 1 local me = { at = opened, spec = spec, returns = 0 } open_boxes[me] = kind == 'alert' or nil
   if not job:wait(20) then repeat sys.msleep(10) until job:done() or me.closed end
-  open_boxes[me] = nil if me.closed and not job:done() then return { timed_out = true, texts = {} } end      -- sys.dismiss_alerts() of another task; leaving closes the box
+  open_boxes[me] = nil if me.closed and not job:done() then return me.answer or { timed_out = true, dismissed = true, texts = {} } end      -- a key, or sys.dismiss_alerts() of another task; leaving closes the box
   local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
   local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, 'hộp thoại: kết quả host không hợp lệ' end
   return t
 end
 function P.close_boxes() local n = 0 for b in next, open_boxes do b.closed = true n = n + 1 end return n end
+-- A key another task presses while a box of this script is open (recorded on the original): RETURN is the first button, with two fields only the second time; ESCAPE the second of exactly two.
+-- The windows belong to a process of their own that no keyboard reaches, so the key is answered here. true: used up. Texts are those the box began with: fingers and a key together are not expected.
+function P.box_key(usage)
+  local me for b in next, open_boxes do if not b.closed and (not me or b.at > me.at) then me = b end end if not me or usage ~= 0x28 and usage ~= 0x29 then return false end
+  local fields, buttons_ = me.spec.fields or {}, me.spec.buttons or {} local button
+  if usage == 0x28 then me.returns = me.returns + 1 button = me.returns >= #fields and 1 or nil else button = #buttons_ == 2 and 2 or nil end
+  if button then local t = {} for i, f in ipairs(fields) do t[i] = f.text end me.answer = { button = button, texts = t } me.closed = true end return true
+end
 local function seconds(v, fn) if v == nil then return 0 end v = tonumber(v) if not v or not (v >= 0 and v <= 86400) then error(fn .. ': số giây tự đóng phải trong 0..86400', 3) end return v end
 local function buttons(t, fn)
   if type(t) ~= 'table' then return nil end if #t > 16 then error(fn .. ': tối đa 16 nút', 3) end
@@ -1452,7 +1494,7 @@ end
 function sys.alert(message, timeout, title, b0, b1, b2)
   timeout = seconds(timeout, 'sys.alert') local labels, map = three(b0, b1, b2)
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), nil, labels, timeout) if not res then return nil, e end
-  if res.timed_out then return 3 end return map[res.button]
+  if res.timed_out then return res.dismissed and 3.0 or 3 end return map[res.button]
 end
 function sys.input_box(...)
   local a = table.pack(...) local timeout = 0
@@ -1464,7 +1506,7 @@ function sys.input_box(...)
   local fields = {} for i = 1, two and 2 or 1 do fields[i] = { hint = word(hint[i]), text = word(text[i]) } end
   local labels, map = three(a[5], a[6], a[7])
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), fields, labels, timeout) if not res then return nil, e end
-  local got, choice = not res.timed_out and res.texts or {}, res.timed_out and 3 or map[res.button]      -- time over: empty texts and 3, as in the original
+  local got, choice = not res.timed_out and res.texts or {}, res.dismissed and 3.0 or res.timed_out and 3 or map[res.button]      -- time over: empty texts and 3, as in the original
   if two then return got[1] or '', got[2] or '', choice end return got[1] or '', choice
 end
 

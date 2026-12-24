@@ -57,8 +57,13 @@ def req(method, path, body=None, **headers):
     return raw(head(method, path, {k.replace("_", "-") if k != "spawn_args" else k: v for k, v in headers.items()}, None if body is None else len(body)) + (body or b""))
 def post(path, body=b"", **h): return req("POST", path, body, **h)
 def calls(): return [x for x in tell("calls").split("|") if x]
+def page_scripts():
+    for name, size in (("jquery.min.js", 85659), ("jquery.json.min.js", 1925)):      # pages of webview.show load them; without a login, byte for byte the published files
+        r = req("GET", "/js/" + name); check(r.status == 200 and len(r.body) == size and "javascript" in r.h.get("content-type", ""), "/js/%s: %s, %d bytes" % (name, r.reason, len(r.body)))
+    check(req("GET", "/js/none.js").status == 404, "a script that is not there")
 def run():
     tell("start"); check(until(lambda: tell("state").startswith("true")), "starts: " + tell("state")); calls()
+    page_scripts()
     for name in sorted(n for n in globals() if n.startswith("test_")):
         if len(sys.argv) > 2 and not any(w in name for w in sys.argv[2:]): continue
         try: globals()[name]()

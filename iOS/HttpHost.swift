@@ -9,7 +9,7 @@ import FoundationNetworking
 // Mọi con trỏ out (resp_headers/resp_body/err) do host malloc, ENGINE tự free().
 //
 // An toàn (theo review Codex d33c8a3):
-//  - Giới hạn kích thước thân phản hồi (mặc định 64 MiB) bằng DELEGATE, hủy khi vượt — tránh
+//  - Giới hạn kích thước thân phản hồi (200 MiB) bằng DELEGATE, hủy khi vượt — tránh
 //    URLSession gom toàn bộ body ngoài trần RAM 256 MiB của Lua và giết tiến trình.
 //  - Vòng chờ NGẮT ĐƯỢC: kiểm `moc_host_should_stop()` và DEADLINE tổng (không chỉ timeout nghỉ
 //    của URLRequest) theo nhịp ngắn, hủy task khi dừng/hết giờ.
@@ -20,7 +20,7 @@ import Darwin
 import Glibc
 #endif
 
-private let kHttpMaxBody = 64 * 1024 * 1024   // trần thân phản hồi
+private let kHttpMaxBody = 200 << 20           // the original has no limit: 70 MB came through there
 
 // Cấp phát bản sao C (malloc, NUL-terminated) cho một chuỗi Swift. nil nếu malloc fail.
 private func cdup(_ s: String) -> UnsafeMutablePointer<CChar>? {
@@ -66,6 +66,8 @@ private final class HttpCollector: HttpReceiver, @unchecked Sendable {
     var response: URLResponse?
     var failure: Error?
     var overflow = false
+    var asked = true                          // false: no connection, or an answer had begun (only known on Apple systems)
+    func unanswered(_ yes: Bool) { asked = yes }
     var completedAt: DispatchTime?            // mốc đơn điệu ngay lúc delegate báo xong
     let sem = DispatchSemaphore(value: 0)
     init(cap: Int) { self.cap = cap }
@@ -195,8 +197,9 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
         for line in hs.split(separator: "\n", omittingEmptySubsequences: true) {
             if let colon = line.firstIndex(of: ":") {
                 let k = line[line.startIndex..<colon].trimmingCharacters(in: .whitespaces)
-                let v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-                if !k.isEmpty { req.setValue(v, forHTTPHeaderField: k) }
+                var v = line[line.index(after: colon)...]
+                if v.first == " " { v.removeFirst() }                       // the engine's own; other blanks are the script's and are sent
+                if !k.isEmpty { req.setValue(String(v), forHTTPHeaderField: k) }
             }
         }
     }
@@ -231,7 +234,11 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
             break
         }
         if offset >= 0 && collector.connected.wait(timeout: .now()) == .success { deadline = .distantFuture }
-        if waitUntil == deadline { timedOut = true; session.cancel(); break }
+        if waitUntil == deadline {
+            timedOut = true; session.cancel()
+            consumed = collector.sem.wait(timeout: .now() + .milliseconds(300)) == .success                 // then `asked` is known
+            break
+        }
         if (notify?(context, 0, nil, 0, 0, 0, 0) ?? moc_host_should_stop()) != 0 {
             stopped = true; session.cancel(); break
         }
@@ -243,9 +250,9 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
         errOut?.pointee = cdup("http: đã dừng theo yêu cầu")
         return 1
     }
-    if !timedOut, collector.response != nil, (collector.failure as NSError?)?.code == NSURLErrorTimedOut { timedOut = true }      // the system's timer may win the race
+    if !timedOut, (collector.failure as NSError?)?.code == NSURLErrorTimedOut { timedOut = true }      // the system's timer may win the race
     if timedOut {
-        errOut?.pointee = cdup(collector.response == nil ? "http: The request timed out. [-1001]" : "http: hết thời gian chờ (\(Int(total))s)")   // no answer at all: the system's own error
+        errOut?.pointee = cdup(collector.response == nil && collector.asked ? "http: The request timed out. [-1001]" : "http: hết thời gian chờ (\(Int(total))s)")   // no answer at all: the system's own error
         return 1
     }
     if collector.refused != 0 {
