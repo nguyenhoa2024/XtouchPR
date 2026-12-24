@@ -6,13 +6,13 @@
 #include <string.h>
 #include <stdio.h>
 
-typedef struct {size_t used; int ticks;} Budget;
+typedef struct {size_t used; int ticks; size_t most;} Budget;
 
 static void *limited(void *ctx, void *p, size_t old, size_t n) {
     Budget *b = ctx;
     if (!p) old = 0;
     if (!n) { free(p); b->used -= old; return NULL; }
-    if (n > 8388608 - (b->used - old)) return NULL;
+    if (n > b->most - (b->used - old)) return NULL;
     void *q = realloc(p,n);
     if (q) b->used = b->used - old + n;
     return q;
@@ -26,7 +26,7 @@ static void tick(lua_State *L, lua_Debug *ar) {
 }
 
 int moc_run(const char *code, const char *input, char *out, size_t capacity) {
-    Budget budget = {0, 1000};
+    Budget budget = {0, 1000, 8388608};
     lua_State *L = lua_newstate(limited,&budget);
     if (!L) { snprintf(out,capacity,"Thiếu bộ nhớ"); return 1; }
     luaL_requiref(L,"_G",luaopen_base,1);
@@ -67,8 +67,8 @@ int moc_run(const char *code, const char *input, char *out, size_t capacity) {
 int moc_check_syntax(const char *code, char *out, size_t capacity) {
     if (!code || !out || !capacity) return 1;
     out[0] = 0;
-    if (strlen(code) > 262144) return 1;
-    Budget budget = {0, 0};
+    if (strlen(code) > 2097152) return 1;                       // the editor takes 2 MiB
+    Budget budget = {0, 0, 134217728};
     lua_State *L = lua_newstate(limited, &budget);
     if (!L) return 1;
     int status = luaL_loadbufferx(L, code, strlen(code), "Moc", "t");
@@ -77,5 +77,5 @@ int moc_check_syntax(const char *code, char *out, size_t capacity) {
         if (reason) snprintf(out, capacity, "%s", reason);
     }
     lua_close(L);
-    return status;
+    return status == LUA_ERRMEM ? 0 : status;                       // says nothing about the text
 }

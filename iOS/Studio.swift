@@ -120,6 +120,7 @@ struct Studio: View {
     /// Kept a moment after typing stops: storing it at every key would build this form twice.
     @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
 
+    private var limit: Int { file.map(TextDocument.limit) ?? mocScriptLimit }
     private var dirty: Bool { loaded && !EditorCore.same(saved, script) }
     private var draft: DraftStore.Draft? { dirty ? .init(text: script, original: saved) : nil }
     private func keep() { if loaded, let file { DraftStore.shared.checkpoint(file, draft) } }
@@ -213,7 +214,7 @@ struct Studio: View {
     // Tách khối: ViewBuilder của SDK cũ nhận tối đa 10 mục, và biểu thức lớn làm trình biên dịch quá thời gian.
     private var library: some View {
         NavigationLink(tr("Đoạn mã mẫu")) {
-            SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home, locked: locked)
+            SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home, limit: limit, locked: locked)
         }
     }
     @ViewBuilder private var editorRows: some View {
@@ -241,14 +242,14 @@ struct Studio: View {
     }
     @ViewBuilder private var toolRows: some View {
         NavigationLink(tr("Công cụ soạn thảo")) {
-            EditorPanel(script: editable, width: indent, locked: locked)
+            EditorPanel(script: editable, width: indent, limit: limit, locked: locked)
         }
         NavigationLink(tr("Danh sách hàm Lua")) { FunctionsView(source: script) }
     }
     private var syntaxRow: some View {
         Button(tr("Kiểm tra cú pháp")) {
             let source = script
-            Task { let e = await Task.detached { LuaRunner.syntaxError(source) }.value; if source.utf8.elementsEqual(script.utf8) { output = e ?? tr("Cú pháp hợp lệ") } }
+            Task { let e = await Task.detached { LuaRunner.syntaxError(ScriptSource.normalize(source)) }.value; if source.utf8.elementsEqual(script.utf8) { output = e ?? tr("Cú pháp hợp lệ") } }
         }.disabled(!loaded)
     }
     @ViewBuilder private var previewRows: some View {
@@ -276,7 +277,7 @@ struct Studio: View {
     @ViewBuilder private var saveFileRow: some View {
         if let file {
             Button(loaded && !dirty ? tr("Đã lưu") : tr("Lưu thay đổi")) {
-                guard script.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
+                guard script.utf8.count <= limit else { output = TextDocument.tooLarge(limit); return }
                 // Lưu ngoài main (R10-02); chụp bản đang lưu — người dùng gõ tiếp vẫn còn "chưa lưu".
                 let text = script, original = saved
                 keep()                                                                  // ứng dụng bị tắt giữa lúc lưu vẫn còn đúng bản này
@@ -330,7 +331,7 @@ struct Studio: View {
 
     private func appendLine() {
         let suffix = "\n" + SourceOutline.indent(after: script, width: indent, soft: softTabs, automatic: autoIndent)
-        guard script.utf8.count + suffix.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
+        guard script.utf8.count + suffix.utf8.count <= limit else { output = TextDocument.tooLarge(limit); return }
         script += suffix
     }
 

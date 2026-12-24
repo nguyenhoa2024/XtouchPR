@@ -81,7 +81,7 @@ if let last = hitsC.hits.indices.last {
 let tmpDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("doctools-\(getpid())")
 try? FileManager.default.removeItem(at: tmpDir)
 try! FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-for (size, ok) in [(100_000, true), (mocScriptLimit, true), (mocScriptLimit + 1, false), (300_000, false)] {
+for (size, ok) in [(100_000, true), (mocScriptLimit + 1, true), (TextDocument.textLimit, true), (TextDocument.textLimit + 1, false)] {
     let f = tmpDir.appendingPathComponent("f\(size).lua")
     try! Data(String(repeating: "ồ", count: size / 3).utf8 + Data(repeating: 0x61, count: size % 3)).write(to: f)
     let got = try? DocumentTools.preview(f)
@@ -149,7 +149,18 @@ let exDir = FileManager.default.temporaryDirectory.appendingPathComponent("excer
 func excerpt(_ d: Data, _ n: Int) -> DocumentTools.Excerpt? { let u = exDir.appendingPathComponent("a.txt"); try! d.write(to: u); return try? DocumentTools.excerpt(u, limit: n) }
 check(excerpt(Data("abc".utf8), 3) == .init(text: "abc", truncated: false) && excerpt(Data("abcd".utf8), 3) == .init(text: "abc", truncated: true) && excerpt(Data(), 3) == .init(text: "", truncated: false), "xem trước: đúng ở biên")
 for (n, want) in [(3, "aé"), (2, "a"), (4, "aé"), (6, "aé€"), (7, "aé€"), (9, "aé€"), (10, "aé€😀")] { check(excerpt(Data("aé€😀z".utf8), n)?.text == want, "không cắt giữa ký tự (\(n)): \(String(describing: excerpt(Data("aé€😀z".utf8), n)))") }
-check(excerpt(Data([0x61, 0xFF, 0x62]), 10) == nil && excerpt(Data([0xFF, 0xFE] + Array(repeating: 0x61, count: 50)), 10) == nil, "không phải UTF-8 phải báo lỗi")
+check(excerpt(Data([0x61, 0xFF, 0x62]), 10) == nil && excerpt(Data([0x61, 0x00, 0xC4, 0x62]), 10) == nil, "neither UTF-8, GBK nor UTF-16")
+// Old scripts in GBK, files of Windows in UTF-16: read, and saved as they were.
+let gbk = Data([0x2D, 0x2D, 0x20, 0xC4, 0xE3, 0xBA, 0xC3, 0x0D, 0x0A] + Array("print('x')".utf8))
+check(excerpt(gbk, 100)?.text == "-- 你好\r\nprint('x')" && excerpt(gbk, 4)?.text == "-- " && excerpt(gbk.dropFirst(3) + gbk.dropFirst(3), 13)?.text == "你好\r\nprint('" && excerpt(Data([0xC4, 0xE3, 0xBA, 0xC3, 0xC4, 0xE3]), 5)?.text == "你好", "GBK, cut")
+let coded = exDir.appendingPathComponent("old.lua")
+for (raw, text) in [(gbk, "-- 你好\r\nprint('x')"), (Data([0xFF, 0xFE, 0x61, 0x00, 0x60, 0x4F]), "a你"), (Data([0xFE, 0xFF, 0x00, 0x61, 0x4F, 0x60]), "a你"), (Data([0xEF, 0xBB, 0xBF, 0x61]), "\u{FEFF}a")] {
+    try! raw.write(to: coded)
+    let got = try? DocumentTools.preview(coded)
+    check(got.map { Array($0.unicodeScalars) } == Array(text.unicodeScalars), "read \(raw as NSData): \(got ?? "nil")")
+    check((try? TextDocument.save(text, to: coded, original: got ?? "")) != nil && (try? Data(contentsOf: coded)) == raw, "saved unchanged")
+    check((try? TextDocument.save(text + "ế好😀", to: coded, original: text)) != nil && (try? DocumentTools.read(coded)).map { $0.text == text + "ế好😀" } == true && ((try? Data(contentsOf: coded)) ?? Data()).starts(with: raw), "changed, same encoding")
+}
 check(excerpt(Data(repeating: 0x61, count: 5 << 20), 16 << 10)?.text.utf8.count == 16 << 10, "tệp lớn hơn trần soạn thảo vẫn xem trước được")
 check((try? DocumentTools.excerpt(exDir)) == nil && (try? DocumentTools.excerpt(exDir.appendingPathComponent("không"))) == nil, "thư mục / tệp không có")
 try? FileManager.default.removeItem(at: exDir)

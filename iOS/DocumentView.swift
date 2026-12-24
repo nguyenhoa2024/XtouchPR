@@ -190,6 +190,7 @@ private struct JSONStructure: View {
 struct SnippetLibrary: View {
     @Binding var source: String
     let directory: URL
+    var limit = mocScriptLimit
     /// Mã đang khoá (chỉ đọc): xem và lưu mã thành đoạn mẫu được, không chèn vào mã.
     var locked = false
     @State private var urls: [URL]?
@@ -246,7 +247,7 @@ struct SnippetLibrary: View {
             do {
                 let snippet = try await OffMain.run { try DocumentTools.preview(url) }
                 let result = source + (source.isEmpty || source.hasSuffix("\n") ? "" : "\n") + snippet
-                guard result.utf8.count <= mocScriptLimit else { error = tr("Mã vượt 256 KiB"); return }
+                guard result.utf8.count <= limit else { error = TextDocument.tooLarge(limit); return }
                 source = result
                 // Khung soạn ở chế độ chỉ đọc lặng lẽ bỏ qua việc ghi: không được đóng màn hình như thể đã chèn.
                 guard TextDocument.same(source, result) else { error = tr("Đang ở chế độ chỉ đọc — chưa chèn gì."); return }
