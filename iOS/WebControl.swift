@@ -247,12 +247,19 @@ final class WebControlServer: ObservableObject {
 
     // Theo dõi kết nối để huỷ khi stop.
     private func track(_ conn: WebLink, gen: Int, touchElf: Bool? = nil) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard gen == epoch, connections.count < 64 else { return false }
-        connections.append(conn)
-        links[ObjectIdentifier(conn)] = Link(touchElf: touchElf)
-        return true
+        lock.lock()
+        // All places taken: one that has its answer and only has to close, else the one that has been thinking about its request for longest, makes room. Idle computers must not lock out the others.
+        let full = gen == epoch && connections.count >= Self.places, now = ProcessInfo.processInfo.systemUptime
+        func oldest(_ fits: (Link) -> Bool) -> WebLink? { connections.first { c in links[ObjectIdentifier(c)].map(fits) == true } }
+        let leaving = full ? oldest { $0.answered } ?? oldest { $0.asking && now - $0.opened > 1 } : nil
+        if let leaving { connections.removeAll { $0 === leaving }; links[ObjectIdentifier(leaving)] = nil }
+        let room = gen == epoch && connections.count < Self.places
+        if room { connections.append(conn); links[ObjectIdentifier(conn)] = Link(touchElf: touchElf) }
+        lock.unlock()
+        leaving?.forceCancel()
+        return room
     }
+    private static let places = 64
     private func untrack(_ conn: WebLink) {
         lock.lock(); connections.removeAll { $0 === conn }; links[ObjectIdentifier(conn)] = nil; lock.unlock()
     }
@@ -269,6 +276,7 @@ final class WebControlServer: ObservableObject {
         var unread = false                      // the client may still be sending (see `end`)
         var ending = HttpHead.Ending.server     // who closes after the answer
         var answered = false                    // all is sent, now it closes
+        var asking = true                       // its request is not complete yet
     }
     private var links: [ObjectIdentifier: Link] = [:]
     private func note(_ conn: WebLink, _ change: (inout Link) -> Void) {
@@ -365,7 +373,7 @@ final class WebControlServer: ObservableObject {
             self.note(conn) { $0.unread = reader.unread; $0.ending = reader.ending; $0.english = reader.english }
             let age = self.link(conn).map { ProcessInfo.processInfo.systemUptime - $0.opened } ?? 0
             self.allow(conn, min(30, 600 - age))
-            func answering() { self.allow(conn, nil) }
+            func answering() { self.note(conn) { $0.asking = false }; self.allow(conn, nil) }
             switch step {
             case .stream(let head, let rest): answering(); self.beginUpload(conn, head, rest: rest, gen: gen)       // written while it comes, not collected in memory
             case .refused(let head): answering(); self.requireRole(conn, HTTPRequest(head), gen: gen, min: .admin) { _ in self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn"))) }

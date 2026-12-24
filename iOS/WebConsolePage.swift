@@ -147,8 +147,8 @@ pre.out{color:#dbe5f3}
 nav a{letter-spacing:-.15px}
 button:disabled{opacity:1;color:var(--mute)!important;background:var(--bg)!important;border-color:var(--line)!important}
 @media(max-width:760px){
-header .t{flex:1;max-width:none;font-size:13px}
-.chip{flex:none}.chip.on span{position:absolute;clip-path:inset(100%);width:1px}
+header button{flex:none}header .t{flex:1 1 40px;min-width:40px;max-width:none;font-size:13px}
+.chip{flex:0 1 auto;min-width:28px;max-width:30vw}.chip.on span{position:absolute;clip-path:inset(100%);width:1px}
 .files .sp{display:none}.files .bar{gap:5px}.files .bar input{flex:1}
 .script_edit .bar b{flex-basis:100%}.script_edit .bar button{flex:auto}
 .app .m{margin:0}

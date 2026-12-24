@@ -81,6 +81,10 @@ for name, w, h in [("phone", 390, 800), ("small", 320, 560), ("pc", 1280, 800)]:
         r = v.js("var o=[];document.querySelectorAll('header *,main *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect();if(q.width&&q.right>innerWidth+1)o.push(e.tagName+'.'+e.className)});"
                  "return {err:__err,over:o.slice(0,4),sw:document.documentElement.scrollWidth,on:document.querySelectorAll('nav a.on').length,main:document.getElementById('main').children.length};")
         check(r.get("err") == [] and not r.get("over") and r.get("sw", 9e9) <= w and r.get("on") == 1 and r.get("main"), "%s @ %s: %s" % (p, name, r)); v.shot(p + "_" + name)
+name_ = DATA["/get_selected_script_file"]; DATA["/get_selected_script_file"] = {"filename": "một script có cái tên rất là dài để thử bề ngang 😀.lua"}
+for w in (390, 320):                                         # a long name must not push the Stop button off a phone
+    v = View(w, 700); v.load("/script_edit.html?file=/lua/scripts/main.lua"); r = v.js("return [].map.call(document.querySelectorAll('header button'),function(b){return Math.round(b.getBoundingClientRect().right)});"); check(r and max(r) <= w and len(r) == 5, "buttons in the head at %d: %s" % (w, r)); v.shot("long_name_%d" % w)
+DATA["/get_selected_script_file"] = name_
 v = View(1280, 800); v.load("/script_choose.html"); lang = v.js("localStorage.moc_lang='en';return 1;"); seen.clear()
 v.load("/script_choose.html"); check([b for b in sent("/file_list")] == [{"directory": "/lua/scripts"}], "list request %s" % sent("/file_list"))
 check(v.js("return [].map.call(document.querySelectorAll('.row .n'),function(e){return e.textContent});")[:2] == ["demo.xpp", "lib"] , "folders first")

@@ -121,6 +121,11 @@ def test_many_clients():
     [t.start() for t in ts]; [t.join() for t in ts]; check(out == [0] * 50, "50 at once: %s" % out)
     calls(); ts = [threading.Thread(target=lambda: out.append(req("GET", "/snapshot?ext=jpg&t=%d" % i).status)) for i in range(20)]; t0 = time.time()
     [t.start() for t in ts]; [t.join() for t in ts]; n = calls().count("capture"); check(out[50:] == [200] * 20 and n <= 6, "20 watchers share pictures: %d captures" % n)
+def test_idle_clients_make_room():
+    idle = [connect() for _ in range(64)]; [c.sendall(b"GET /is_running HTTP/1.1\r\nHost: x\r\n") for c in idle]; check(until(lambda: tell("open") == "64"), "64 unfinished requests: " + tell("open")); time.sleep(1.1)
+    out = []; ts = [threading.Thread(target=lambda: out.append(post("/is_running").j.get("code"))) for _ in range(20)]; [t.start() for t in ts]; [t.join() for t in ts]; check(out == [0] * 20, "others are served while 64 clients do not finish their request: %s" % out)
+    [c.close() for c in idle]; check(until(lambda: tell("open") == "0"), "all closed: " + tell("open"))
+    done = [connect() for _ in range(64)]; [c.sendall(head("GET", "/is_running", {}, None)) for c in done]; [c.recv(2000) for c in done]; check(post("/is_running").j.get("code") == 0, "clients that keep an answered connection make room"); [c.close() for c in done]; until(lambda: tell("open") == "0")
 def test_nothing_waits_for_the_disk():
     tell("hold 1500"); t = time.time(); r = post("/is_running"); p = post("/proc_get", {"key": "nn"}); l = post("/file_list", {"directory": "/"}); check(time.time() - t < 1 and r.status == l.status == 200, "commands while a large file is written: %.1f s" % (time.time() - t))
     tell("password admin right"); t = time.time(); ts = [threading.Thread(target=lambda: post("/api/login", {"password": "wrong"})) for _ in range(3)]; [x.start() for x in ts]; time.sleep(0.05)

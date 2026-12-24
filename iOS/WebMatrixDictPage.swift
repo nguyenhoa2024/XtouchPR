@@ -68,8 +68,8 @@ enum WebMatrixDictPage {
     <input type="url" id="url" placeholder="http://IP:cổng/snapshot?ext=png" style="flex:1">
     <button class="secondary" id="urlBtn">Tải ảnh từ địa chỉ</button>
   </div>
-  <p class="muted">Dán ảnh từ bộ nhớ tạm cũng được. Ảnh từ máy khác: máy đó phải cho phép CORS. Chụp màn hình của
-  chính máy này cần quyền chụp màn hình hệ thống (chờ Apple) — chưa có.</p>
+  <p class="muted">Dán ảnh từ bộ nhớ tạm cũng được. Địa chỉ có sẵn là màn hình của máy này; ảnh từ máy khác: máy đó phải
+  cho phép CORS.</p>
   <p id="imgMsg" class="muted">Chưa có ảnh.</p>
 </section>
 
@@ -686,6 +686,13 @@ enum WebMatrixDictPage {
     im.onerror = function () { if (revoke) { URL.revokeObjectURL(u); } if (my === loadSeq) { setMsg("imgMsg", "Không tải được ảnh (sai địa chỉ, không phải ảnh, hoặc máy nguồn không cho phép CORS)", "err"); } };
     im.src = u;
   }
+  // The screen of this device: with the session, a picture tag cannot send it.
+  function loadOwn(u) {
+    var my = ++loadSeq, t = ""; try { t = sessionStorage.getItem("moc_token") || ""; } catch (e) {}
+    setMsg("imgMsg", "Đang tải ảnh…");
+    fetch(u + (u.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(), { headers: t ? { "Authorization": "Bearer " + t } : {} }).then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.blob(); })
+      .then(function (b) { if (my === loadSeq) { loadBlob(b); } }, function () { if (my === loadSeq) { setMsg("imgMsg", "Không tải được ảnh (sai địa chỉ, không phải ảnh, hoặc máy nguồn không cho phép CORS)", "err"); } });
+  }
   function loadBlob(b) { loadURL(URL.createObjectURL(b), true); }
   function imgPt(ev) {
     var r = $("cv").getBoundingClientRect();
@@ -1162,8 +1169,10 @@ enum WebMatrixDictPage {
   $("urlBtn").addEventListener("click", function () {
     var u = $("url").value.trim();
     if (!/^https?:\/\//i.test(u)) { setMsg("imgMsg", "Địa chỉ phải bắt đầu bằng http:// hoặc https://", "err"); return; }
-    loadURL(u, false);
+    if (OWN && u.indexOf(OWN + "/") === 0) { loadOwn(u); } else { loadURL(u, false); }
   });
+  var OWN = typeof location === "object" && location && location.origin || "";
+  if (OWN && !$("url").value) { $("url").value = OWN + "/snapshot?ext=png"; }
   document.addEventListener("paste", function (ev) {
     var a = document.activeElement;
     if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) { return; }
