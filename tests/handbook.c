@@ -335,7 +335,7 @@ int main(int argc, char **argv){
 #endif
 #ifndef HB_ORT
     {   /* mọi thứ script bật đều tắt khi xong, kể cả khi bật trong __gc lúc đóng máy ảo hoặc khi lần tắt đầu bị từ chối */
-        OK("assert(device.flash(true))"); quiet(__LINE__); OK("assert(device.flash_on()) device.play_sound('/a.mp3', -1) assert(thread.unregister_event('x') == nil)"); quiet(__LINE__);
+        OK("assert(device.flash(true))"); quiet(__LINE__); OK("assert(device.flash_on()) device.play_sound('/a.mp3', -1) assert(thread.unregister_event('x', 1) == nil)"); quiet(__LINE__);
         torch_stuck = 1; OK("assert(device.flash_on()) assert(device.flash_off() == false)"); quiet(__LINE__);
         OK("x = setmetatable({}, { __gc = function() device.play_sound('/a.mp3', -1) end }) y = setmetatable({}, { __gc = function() device.flash_on() end }) z = setmetatable({}, { __gc = function() thread.register_event('xxtouch.call_callback', function() end) end })"); quiet(__LINE__);
         logn = 0; logs[0] = 0; g_stop = 1; run(__LINE__, "sys.log('da chay')", 1, "Đã dừng"); g_stop = 0; if(strstr(logs,"da chay")){ fails++; printf("FAIL: Dừng trước khi chạy mà script vẫn chạy\n"); }

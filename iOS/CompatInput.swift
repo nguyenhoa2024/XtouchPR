@@ -485,7 +485,7 @@ final class ScriptForm: UIViewController {
         return cell([b])
     }
     private func rows(_ i: Int) -> [UIView] {
-        let d = items[i], title = d["title"] as? String ?? "", words = d["text"] as? String ?? "", ink = color("labelColor", .label), options = (d["options"] as? [Any] ?? []).map { "\($0)" }
+        let d = items[i], title = d["label"] as? String ?? d["title"] as? String ?? "", words = d["text"] as? String ?? "", ink = color("labelColor", .label), options = (d["options"] as? [Any] ?? []).map { "\($0)" }
         func number(_ k: String) -> Double? { (d[k] as? NSNumber)?.doubleValue }
         switch d["type"] as? String {
         case "label": return [cell([text(words, 16, ink)])]

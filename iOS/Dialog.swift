@@ -161,7 +161,7 @@ private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [S
 #endif
 
 // ===== dialog(): form of Lua/compat/input.lua, drawn by ScriptForm in a window of its own (iOS/CompatInput.swift), above other applications too =====
-// Spec: {"id","title","close_title","submit_title","theme":{…},"timeout","items":[{type,title,text,options,min,max,step,default,png,…}],"frame"?}.
+// Spec: {"id","title","close_title","submit_title","theme":{…},"timeout","items":[{type,title,label?(shown instead of title),text,options,min,max,step,default,png,…}],"frame"?}.
 // Result: {"confirmed":bool,"values":{title: value},"timed_out":bool}; nil when it could not be shown or the script was stopped.
 #if os(iOS)
 private func runForm(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {

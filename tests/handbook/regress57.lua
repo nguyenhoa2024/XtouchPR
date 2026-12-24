@@ -22,8 +22,8 @@ eq(file.remove(dir .. 'sym/.'), false) eq(file.read(dir .. 'target/x'), 'ok', 'n
 eq(file.remove(dir .. 'sym/'), true) eq(file.read(dir .. 'target/x'), 'ok', 'gỡ liên kết không đụng đích')
 
 -- số rất dài trong table.load_string: một lượt
-t0 = os.clock() eq(math.type(table.load_string('return {' .. ('1'):rep(1 << 20) .. '}')[1]), 'integer') assert(os.clock() - t0 < 1, 'số dài')
-eq(table.concat(table.load_string('return { 12, .5, 1.25e3, 7e-2, 3., 0x1F, -4, 1e2 }'), ' '), '12 0.5 1250.0 0.07 3.0 31 -4 100.0') eq(table.load_string('return { 1e }'), nil) eq(table.load_string('return { . }'), nil)
+t0 = os.clock() eq(math.type(table.load_string('{' .. ('1'):rep(1 << 20) .. '}')[1]), 'integer') assert(os.clock() - t0 < 1, 'số dài')
+eq(table.concat(table.load_string('{ 12, .5, 1.25e3, 7e-2, 3., 0x1F, -4, 1e2 }'), ' '), '12 0.5 1250.0 0.07 3.0 31 -4 100.0') eq(table.load_string('{ 1e }'), nil) eq(table.load_string('{ . }'), nil)
 
 -- plist nhị phân: tham chiếu chung lồng nhau không bung theo hàm mũ; mức lồng ghi được thì đọc được
 local function shared(k)

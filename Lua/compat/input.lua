@@ -44,7 +44,7 @@ do
   local held, T = {}, {} T.__index = T
   local function free(lv) for i = 1, 29 do if not held[i] then return i end end if not held[0] then return 0 end error('finger pool overflow', lv + 1) end
   local function finger(v, fn)
-    local id = tonumber(v) if not id then bad(2, '1(id)', fn, 'number[0~29]', type(v)) end
+    local id = tonumber(v) if not id then bad(2, '1(id)', fn, 'number', type(v)) end
     id = finite(id) and floor(id) or -1 if id < 0 or id > 29 then bad(2, '1(id)', fn, 'number[0~29]', 'number:' .. tostring(v)) end
     return id
   end
@@ -58,9 +58,9 @@ do
 
   -- (x, y) -> an object that takes a free finger; (finger, x, y) -> the finger.
   local function on(...)
-    local n, a, b, c = select('#', ...), ...
+    local n, a, b, c, force = select('#', ...), ... if n == 1 then bad(1, '2(y)', 'touch.on', 'number', 'no value') end
     if n < 3 then local x, y = point(n, 1, 'touch.on', a, b) return begin(x, y, 2) end
-    local id = finger(a, 'touch.on') local x, y = point(n, 2, 'touch.on', b, c)
+    local id = finger(a, 'touch.on') local x, y = point(n, 2, 'touch.on', b, c) if force ~= nil and not num(force) then bad(1, '4(pressure)', 'touch.on', 'number', type(force)) end
     local ok, e = press_down(id, x, y) if not ok then return nil, e end return id
   end
   local function moved(id, x, y, force)                                                       -- a finger that is not down lands there
@@ -120,7 +120,7 @@ do
   end
   function T:off(...)
     local n, x, y = select('#', ...), ...
-    if n > 0 and x ~= nil then x, y = point(n, 1, ':up', x, y) else x, y = self._x, self._y end
+    if n == 1 and x ~= nil then bad(1, '2(y)', ':up', 'number', 'no value') end if n > 0 and x ~= nil then x, y = point(n, 1, ':up', x, y) else x, y = self._x, self._y end
     local id = self._id if id then self._id, self._x, self._y = nil, x, y local ok, e = lift(id, x, y) if not ok then error(e, 2) end end
     return self
   end
@@ -193,7 +193,7 @@ do
   local function code(lv, n, a, b, fn)                                                       -- -> page, usage, or the name alone when this host cannot translate it
     if type(a) == 'number' then local u = num(b) if not u then error(fmt("bad argument #2(key_code) to 'key' (number expected, got %s)", plain(n, 2, b)), lv + 2) end return floor(a), floor(u) end
     if type(a) ~= 'string' then bad(lv + 1, '1(key_code)', fn, 'string.number', plain(n, 1, a)) end
-    local page, usage = N.key(a) if page == false or a == '' then bad(lv + 1, '1(key_code)', fn, 'key_code string', "invalid keycode '" .. a .. "'") end
+    local page, usage = N.key(a) if page == false or a == '' then bad(lv + 1, '1(key_code)', fn, 'key_code string', "invalid keycode '" .. a:upper() .. "'") end
     if not page then return a end return page, usage
   end
   local function object(page, usage) return setmetatable({ _page = page, _usage = usage }, K) end
@@ -215,8 +215,7 @@ do
   function key.up(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.up') return result(object(a, b), send_up(a, b)) end
   function key.press(...)                                                                    -- a third value (second after a name): milliseconds to hold, extension of XtouchPR
     local n, a, b, c = select('#', ...), ... local hold if type(a) == 'number' then hold = c else hold = b end
-    if hold ~= nil and not num(hold) then error('key.press: thời gian giữ phải là số mili-giây', 2) end
-    a, b = code(1, n, a, b, 'key.press') return result(object(a, b), send_press(a, b, num(hold)))
+    a, b = code(1, n, a, b, 'key.press') if hold ~= nil and not num(hold) then error('key.press: thời gian giữ phải là số mili-giây', 2) end return result(object(a, b), send_press(a, b, num(hold)))
   end
   setmetatable(key, { __call = function(_, ...) local n, a, b = select('#', ...), ... return object(code(1, n, a, b, 'key')) end })
 
@@ -242,7 +241,7 @@ do
   end
   local function pauses(fn, n, delay, shift)
     local d, s = delay == nil and 0 or num(delay), shift == nil and 0 or num(shift)
-    if not d then bad(2, '2(delay)', fn, 'opt.number', got(n, 2, delay)) end if not s then bad(2, '3(shift_delay)', fn, 'opt.number', got(n, 3, shift)) end
+    if not d then bad(2, '2(type_delay)', fn, 'opt.number', got(n, 2, delay)) end if not s then bad(2, '3(shift_delay)', fn, 'opt.number', got(n, 3, shift)) end
     return max(0, d), max(0, s)
   end
   function key.send_text(...)
@@ -282,7 +281,7 @@ do
     if name ~= HID then return end if on then listeners[id] = true return end
     if listeners[id] then listeners[id] = nil if not next(listeners) then N.feed(false) end end
   end
-  function hid_start_record(form) local ok, e = N.record(form ~= nil) if not ok then return false, e end return true end      -- with any argument: one "RA(milliseconds,function,…)" line per event instead of Lua statements
+  function hid_start_record(form) if N.recording() then return false end local ok, e = N.record(form ~= nil) if not ok then return false, e end return true end      -- with any argument: one "RA(milliseconds,function,…)" line per event instead of Lua statements
   function hid_recording() return N.recording() end
   function hid_stop_record() return N.recorded() end
 end
@@ -292,7 +291,7 @@ end
 do
   local show, eval, frame, hide, destroy, layout = webview.show, webview.eval, webview.frame, webview.hide, webview.destroy, webview._layout webview._layout = nil
   local views = {}
-  local function id_of(n, i, v, fn, name) if v == nil then return 1 end local id = math.type(v) == 'integer' and v if not id then bad(2, i .. '(' .. name .. ')', fn, 'opt.integer', got(n, i, v)) end return id end
+  local function id_of(n, i, v, fn, name) if v == nil then return 1 end local id = math.tointeger(tonumber(v)) if not id then bad(2, i .. '(' .. name .. ')', fn, 'opt.integer', got(n, i, v)) end return id end
   local NUMBERS = { 'x', 'y', 'width', 'height', 'level', 'alpha', 'corner_radius', 'animation_duration', 'rotate' }
   local function place(o, p)                                                                 -- p: layout of the options
     local v = views[o.id or 1]
@@ -313,8 +312,8 @@ do
       end
       bad(1, '1(config)', 'webview.show', 'table', got(n, 1, o))
     end
-    if o.id ~= nil and math.type(o.id) ~= 'integer' then bad(1, '1(config.id)', 'webview.show', 'opt.integer', type(o.id)) end
-    local c = {} for k, v in pairs(o) do c[k] = v end
+    local id = math.tointeger(tonumber(o.id)) if o.id ~= nil and not id then bad(1, '1(config.id)', 'webview.show', 'opt.integer', type(o.id)) end
+    local c = {} for k, v in pairs(o) do c[k] = v end c.id = id
     for _, k in ipairs(NUMBERS) do if c[k] ~= nil then local v = num(c[k]) if not v then bad(1, '1(config.' .. k .. ')', 'webview.show', 'opt.number', type(c[k])) end c[k] = v end end
     if c.width and c.width < 0 then c.x, c.width = (c.x or 0) + c.width, -c.width end if c.height and c.height < 0 then c.y, c.height = (c.y or 0) + c.height, -c.height end
     if c.alpha then c.alpha = max(0, min(1, c.alpha)) end for _, k in ipairs { 'corner_radius', 'animation_duration' } do if c[k] then c[k] = max(0, c[k]) end end
@@ -336,8 +335,8 @@ do
   function webview.service_state() return ask('input_ui', {}, true) end
   -- The value as text: objects as JSON, true as "1", nothing as "", an exception as its description.
   function webview.eval(...)
-    local n, js, id = select('#', ...), ... if type(js) == 'number' and type(id) == 'string' then js, id = id, js end
-    if type(js) ~= 'string' then bad(1, '1(js)', 'webview.eval', 'string', got(n, 1, js)) end id = id_of(n, 2, id, 'webview.eval', 'wv_id')
+    local n, js, id = select('#', ...), ... if type(js) == 'number' and type(id) == 'string' and not tonumber(id) then js, id = id, js end      -- (id, js): older form of XtouchPR
+    if type(js) == 'number' then js = tostring(js) end if type(js) ~= 'string' then bad(1, '1(js)', 'webview.eval', 'string', got(n, 1, js)) end id = id_of(n, 2, id, 'webview.eval', 'wv_id')
     if not views[id] then local ok, e = place({ id = id, empty = true }, layout({ width = 0, height = 0 }, false)) if not ok then return nil, e end end
     local result, e = eval(views[id].id, js) if type(result) ~= 'userdata' then return result, e end
     local job <close> = result while not job:done() do sleep(4) end
@@ -354,14 +353,16 @@ do
     labelColor = '#4C4C4C', valueColor = '#808080', textColor = '#4C4C4C', placeholderColor = '#AAAAAA', caretColor = '#2C3E50', disclosureIndicatorColor = '#BDBDBD', onTintColor = '#2C3E50', offTintColor = '#CCCCCC', thumbColor = '#FFFFFF' } }
   for k, v in pairs(S.dialog_defaults) do dialog[k] = v end
   package.loaded.xui_dialog = dialog
+  local function raise(i, want, v) local at = getinfo(2, 'n') error(fmt("bad argument #%d to %s (%s expected, got %s)", i, at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'?'", want, type(v)), 3) end
   setmetatable(dialog, { __call = function(_, message, timeout)
-    if message ~= nil and type(timeout) == 'table' then return sys.alert(message, timeout.timeout or 0, timeout.title, timeout.button) end      -- TouchSprite: dialog(text, { timeout =, title =, button = })
-    if message ~= nil then return sys.alert(message, timeout) end                            -- dialog('text', seconds): a message
+    if message ~= nil then                                                                   -- dialog('text', seconds): a message
+      if type(message) ~= 'string' and type(message) ~= 'number' then raise(1, 'string', message) end if timeout ~= nil and not tonumber(timeout) then raise(2, 'opt.number', timeout) end return sys.alert(message, timeout)
+    end
     if not S.new_dialog then more('dialog') end return S.new_dialog()
   end })
-  -- The original only answers true; what it does with a recording of the screen is not known, and here nothing depends on it.
-  function register_record_notification() return true end
-  function unregister_record_notification() return true end
+  -- Nothing comes back; what the original does with a recording of the screen is not known, and here nothing depends on it.
+  function register_record_notification() end
+  function unregister_record_notification() end
   dialog.register_record_notification, dialog.unregister_record_notification = register_record_notification, unregister_record_notification
   -- A builder dialog -> submitted; false for any other table.
   function xui_dialog_show(...) local n, t = select('#', ...), ... if type(t) ~= 'table' then cbad(1, 'xui_dialog_show', 'table', plain(n, 1, t)) end return S.show_dialog ~= nil and S.show_dialog(t) end
@@ -376,13 +377,13 @@ do
   function xui.get(...) local n, d, k = select('#', ...), ... d = text(n, 1, 'defaults', 'xui.get', d) k = text(n, 2, 'key', 'xui.get', k) return X.get(d, k) end
   function xui.set(...)
     local n, d, k, v = select('#', ...), ... d = text(n, 1, 'defaults', 'xui.set', d) k = text(n, 2, 'key', 'xui.set', k)
-    local t = type(v) if t ~= 'string' and t ~= 'number' and t ~= 'table' and t ~= 'boolean' then bad(1, '3(value)', 'xui.set', 'string.number.table.boolean', got(n, 3, v)) end return X.set(d, k, v)
+    local t = type(v) if t ~= 'string' and t ~= 'number' and t ~= 'table' and t ~= 'boolean' then bad(1, '3(value)', 'xui.set', 'string.number.table.boolean', got(n, 3, v)) end if t == 'number' and not finite(v) then bad(1, '3(value)', 'xui.set', 'string.number.table.boolean', tostring(v)) end return X.set(d, k, v)
   end
   function xui.read(...) local n, d = select('#', ...), ... return X.read(text(n, 1, 'defaults', 'xui.read', d)) end
   function xui.write(...) local n, d, t = select('#', ...), ... d = text(n, 1, 'defaults', 'xui.write', d) if type(t) ~= 'table' then bad(1, '2(key-values)', 'xui.write', 'table', got(n, 2, t)) end return X.write(d, t) end
   function xui.clear(...) local n, d = select('#', ...), ... d = text(n, 1, 'defaults', 'xui.clear', d) return X.clear(d) or d ~= '' and #d <= 200 and not d:find('^%.') and not d:find('[/%c]') and not file.exists(tostring(XXT_HOME_PATH) .. '/uicfg/' .. d .. '.plist') end      -- a part that was never saved counts as cleared
   function xui.setup(...) local n, p = select('#', ...), ... return X.setup(text(n, 1, 'xui_path', 'xui.setup', p)) end
-  function xui.show(...) local _, p = select('#', ...), ... if p ~= nil and type(p) ~= 'string' then bad(1, '1(xui_name)', 'xui.show', 'opt.string', math.type(p) or type(p)) end if p == nil or p == '' then return X.dismiss() end return X.show(p) end      -- no name: only the application opens
+  function xui.show(...) local _, p = select('#', ...), ... if p ~= nil and type(p) ~= 'string' then bad(1, '1(xui_name)', 'xui.show', 'opt.string', math.type(p) or type(p)) end local lock = select(2, ...) if lock ~= nil and type(lock) ~= 'boolean' then bad(1, '2(interactive)', 'xui.show', 'opt.boolean', math.type(lock) or type(lock)) end if p == nil or p == '' then return X.dismiss() end return X.show(p) end      -- no name: only the application opens
   function xui.reload(...) local _, t = select('#', ...), ... if t ~= nil and type(t) ~= 'table' then bad(1, '1(key-values)', 'xui.reload', 'opt.table', math.type(t) or type(t)) end return X.reload() end
   xpp.xui = xui xpp.show_ui, xpp.ui_show, xpp.setup_ui, xpp.ui_setup, xpp.reload_ui, xpp.ui_reload, xpp.dismiss_ui, xpp.ui_dismiss = xui.show, xui.show, xui.setup, xui.setup, xui.reload, xui.reload, xui.dismiss, xui.dismiss
   local resource = xpp.resource_path
@@ -393,7 +394,7 @@ end
 -- ---------- short messages ----------
 do
   function toast(s) if type(s) ~= 'string' and type(s) ~= 'number' then bad(1, '1(text)', 'toast', 'string', type(s)) end sys.toast(tostring(s)) end
-  function local_toast(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'local_toast', 'string', plain(n, 1, s)) end sys.toast(tostring(s)) end
+  function local_toast(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'local_toast', 'string', plain(n, 1, s)) end local at = select(2, ...) if at ~= nil and not tonumber(at) then cbad(2, 'local_toast', 'number', type(at)) end sys.toast(tostring(s)) end
   function toast_service_start(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'toast_service_start', 'string', plain(n, 1, s)) end end      -- messages need no service here
   local function portrait(x, y)                                                              -- inverse of screen.rotate_xy, a turn and a shift
     local o = screen.current_init_orien() local ax, ay = screen.rotate_xy(0, 0, o) local bx, by = screen.rotate_xy(1, 0, o) local cx, cy = screen.rotate_xy(0, 1, o) x, y = x - ax, y - ay

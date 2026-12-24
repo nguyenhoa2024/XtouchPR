@@ -24,7 +24,7 @@ eq(table.load_string [[ {
     a = os.boom('reboot'), -- không được chạy
 } ]], nil) eq(ran, false) os.boom = nil
 for _, bad in ipairs { '{print()}', '{', '{"a}', '{1,,2}', 'return {} x', '{[nil]=1}', '{a=1}..""', '{[[x]}', '{0x}', '{1..2}', '{-"a"}' } do local v, e = table.load_string(bad) assert(v == nil and type(e) == 'string', bad) end
-t = assert(table.load_string('return { 1, -2, 0x1F, 1e3, .5, 1.25, "a\\n\\65\\u{4f60}\\z   b", \'q"\', [==[ ]] x]==], true, false; nil, k = {}, ["a b"] = "x", [10] = 5, [-1] = 6, [true] = 7, --[[ chú thích ]] --[=[ ]] ]=] e = 1, -- cuối\n }'))
+t = assert(table.load_string('{ 1, -2, 0x1F, 1e3, .5, 1.25, "a\\n\\65\\u{4f60}\\z   b", \'q"\', [==[ ]] x]==], true, false; nil, k = {}, ["a b"] = "x", [10] = 5, [-1] = 6, [true] = 7, --[[ chú thích ]] --[=[ ]] ]=] e = 1, -- cuối\n }'))
 eq(t[1], 1) eq(t[2], -2) eq(t[3], 31) eq(t[4], 1000.0) eq(t[5], .5) eq(t[6], 1.25) eq(t[7], 'a\nA你b') eq(t[8], 'q"') eq(t[9], ' ]] x') eq(t[10], true) eq(t[11], false) eq(t[12], nil) eq(next(t.k), nil) eq(t['a b'], 'x') eq(t[-1], 6) eq(t[true], 7) eq(t.e, 1)
 local src = { 1, 2, { 'x', y = { z = 'dòng\n"hai"\0\r' } }, [100] = 1.5, [-3] = 'âm', [2.5] = true, ['từ khoá'] = false, inf = math.huge, ninf = -math.huge, min = math.mininteger, max = math.maxinteger, big = 1e100, f = 2.0 }
 local function same(a, b) if type(a) ~= 'table' then return a == b and math.type(a) == math.type(b) end for k, v in pairs(a) do if not same(v, b[k]) then return false, k end end for k in pairs(b) do if a[k] == nil then return false, k end end return true end

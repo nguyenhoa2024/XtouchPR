@@ -124,13 +124,13 @@ enum ScriptWeb {
     /// The original runs in English on every phone.
     private static func words(_ error: Error) -> String {
         let e = error as NSError
-        guard e.domain == "WKErrorDomain", e.code == 4 else { return e.description }
-        return e.description.replacingOccurrences(of: e.localizedDescription, with: "A JavaScript exception occurred")
+        guard e.domain == "WKErrorDomain", let english = [4: "A JavaScript exception occurred", 5: "JavaScript execution returned a result of an unsupported type"][e.code] else { return e.description }
+        return e.description.replacingOccurrences(of: e.localizedDescription, with: english)
     }
     /// A result as the original gives it: text, objects as JSON, true as "1", nothing as "".
     private static func text(_ value: Any?) -> String {
         switch value {
-        case nil, is NSNull: return ""
+        case nil, is NSNull, is Date: return ""                              // a date too: that is what the original answers
         case let s as String: return s
         case let n as NSNumber: return n.stringValue
         case let v?:

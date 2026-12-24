@@ -17,7 +17,8 @@ eq(touchDown(10, 20), 1) eq(touchMove(11, 21), 1) touchUp(12, 22) eq(told(), 'on
 touchDown(1, 10, 20) touchDown(2, 30, 40) touchMove(1, 11, 21) touchUp(2) touchUp(1, 11, 21) eq(told(), 'on 2 10 20; on 3 30 40; move 2 11 21 0; off 3 nil nil; off 2 11 21')
 touchMove(5, 1, 1) touchUp(1, 1) eq(touchUp(), 1) eq(told(), '')                      -- no such finger: nothing happens
 touchDown(3, 1, 2) touchDown(3, 5, 6) touchUp(3) eq(told(), 'on 4 1 2; off 4 nil nil; on 5 5 6; off 5 nil nil')
-for _, f in ipairs { touchDown, touchMove, tap, moveTo, randomTap, moveTowards, moveZoomIn } do local ok, e = pcall(f) assert(not ok and e == "bad argument #1 to '?' (number expected, got no value)", e) end
+for f, name in pairs { [touchDown] = 'touch.down', [touchMove] = 'touch.move', [tap] = 'touch.tap' } do local ok, e = pcall(f) assert(not ok and e == "bad argument #1(x) to '" .. name .. "' (number expected, got no value)", e) end
+for _, f in ipairs { moveTo, randomTap, moveTowards, moveZoomIn } do local ok, e = pcall(f) assert(not ok and e == "bad argument #1 to '?' (number expected, got no value)", e) end
 tap(100, 200) tap(100, 200, 80, '1.png', 1) tap(100, 200, { ms = 5 }) eq(told(), 'on 6 100 200; off 6 nil nil; on 7 100 200; off 7 nil nil; on 8 100 200; off 8 nil nil')
 for _ = 1, 40 do randomTap(100, 200, 10) local x, y = told():match('on %d+ (%-?%d+) (%-?%d+)') assert(math.abs(x - 100) <= 10 and math.abs(y - 200) <= 10) end
 moveTo(100, 100, 300, 100, 20, 70) assert(told():match('^on %d+ 100 100; move %d+ 300 100 20; off %d+ nil nil$'))
@@ -64,7 +65,7 @@ eq(inputText('Welcome.#ENTER#'), false) inputText('a\nb') inputText('x', 2) inpu
 pressHomeKey(0) pressHomeKey(1) pressHomeKey() eq(told(), 'down HOMEBUTTON; up HOMEBUTTON; press HOMEBUTTON') doublePressHomeKey() eq(told(), 'press HOMEBUTTON 60; press HOMEBUTTON 60')
 sys.alert = function(...) note('alert', ...) return 1 end sys.input_box = function(t, m, h, d, k) if type(h) == 'table' then return h[1] .. '!', h[2] .. '?', 0 end return h .. '.' .. k, 0 end
 eq(dialogRet('t', 'A', 'B', 0, 30), 1) eq(told(), 'alert t 30  A B ') eq(dialogInput('t', 'name', 'ok'), 'name.ok') eq(table.concat({ dialogInput('t', 'a#b') }, ','), 'a!,b?')
-dialog('m', { timeout = 3, title = 'T', button = 'B' }) dialog('m', 4) eq(told(), 'alert m 3 T B; alert m 4') copyText('hi') eq(clipText(), 'hi') writePasteboard(12) eq(readPasteboard(), '12') clearPasteboard() eq(readPasteboard(), '')
+assert(not pcall(dialog, 'm', { timeout = 3, title = 'T', button = 'B' }), 'the original takes no table here') dialog('m', 4) eq(told(), 'alert m 4') copyText('hi') eq(clipText(), 'hi') writePasteboard(12) eq(readPasteboard(), '12') clearPasteboard() eq(readPasteboard(), '')
 
 -- applications
 app.run = function(q) return q == 'a' and 0 or 7 end app.is_running = function(q) return q == 'a' end app.front_bid = function() return 'a' end record(app, 'close', true) record(app, 'quit', true) record(app, 'install', true) record(app, 'open_url', true)

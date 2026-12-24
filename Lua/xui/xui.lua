@@ -171,6 +171,16 @@ local function changed(d) if P.host then P.host('changed', d) end end
 local function need(d, fn) if type(d) ~= 'string' then error(fn .. ': phân vùng cấu hình phải là chuỗi', 3) end return partition(d) end
 local function need_key(k, fn) if type(k) ~= 'string' or k == '' then error(fn .. ': khoá cấu hình phải là chuỗi khác rỗng', 3) end return k end
 
+-- Values as the store of the original gives them back: text ends at a NUL, whole numbers are integers, a list with named fields becomes a table with text keys. Bytes that are no UTF-8 are kept as data.
+local function stored(v, depth)
+  local t = type(v) depth = depth or 0
+  if t == 'number' then return math.tointeger(v) or v end
+  if t == 'string' then v = v:match('^%Z*') if utf8.len(v) then return v end return P.plist.data and P.plist.data(v) or v end
+  if t ~= 'table' or depth > 32 or getmetatable(v) ~= nil then return v end
+  local n, all, o = #v, 0, {} for _ in next, v do all = all + 1 end if all == 0 then return v end
+  for k, x in next, v do o[all ~= n and math.type(k) and tostring(k) or k] = stored(x, depth + 1) end return o
+end
+
 -- xui.get(phân vùng, khoá) -> giá trị | nil. Không lọc kiểu (gọi xui.setup trước nếu cần đúng kiểu).
 function xui.get(d, k)
   local p = need(d, 'xui.get') need_key(k, 'xui.get')
@@ -184,7 +194,7 @@ end
 function xui.set(d, k, v)
   local p = need(d, 'xui.set') need_key(k, 'xui.set')
   if not p then return false end
-  local ok = edit(p, function(t) t[k] = v end)
+  local ok = edit(p, function(t) t[k] = stored(v) end)
   if ok then changed(p) end
   return ok
 end
@@ -200,8 +210,7 @@ function xui.write(d, t)
   local p = need(d, 'xui.write')
   if type(t) ~= 'table' then error('xui.write: cần bảng khoá/giá trị', 2) end
   if not p then return false end
-  for k in next, t do if type(k) ~= 'string' then return false end end
-  local f, s = path_of(p), pack(t)
+  local f, s = path_of(p), pack(stored(t))
   local ok = f ~= nil and s ~= nil and P.swap(f, false, s) == true
   if ok then changed(p) end
   return ok

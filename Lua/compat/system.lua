@@ -414,9 +414,10 @@ do
     end
   end
   text(sys, 'alert', 'sys.alert', true) text(sys, 'toast', 'sys.toast') text(sys, 'input_text', 'sys.input_text', nil, true)
-  local toast, alert = sys.toast, sys.alert
-  function sys.toast(...) local o = select(2, ...) if o ~= nil and type(o) ~= 'number' and type(o) ~= 'table' and not tonumber(o) then error(("bad argument #2(options) to 'sys.toast' (opt.integer.table expected, got %s)"):format(type(o)), 2) end return toast(...) end
-  function sys.alert(...) local s = select(2, ...) if s ~= nil and type(s) ~= 'number' and type(s) ~= 'string' then error(("bad argument #2(timeout) to 'sys.alert' (opt.opt.number expected, got %s)"):format(type(s)), 2) end return alert(...) end
+  local toast, alert, input_text = sys.toast, sys.alert, sys.input_text
+  function sys.input_text(...) local o = select(2, ...) if o ~= nil and type(o) ~= 'boolean' then error(("bad argument #2(need_enter) to 'sys.input_text' (opt.boolean.nil expected, got %s)"):format(math.type(o) or type(o)), 2) end return input_text(...) end
+  function sys.toast(...) local o = select(2, ...) if o ~= nil and type(o) ~= 'table' and not math.tointeger(tonumber(o)) then error(("bad argument #2(options) to 'sys.toast' (opt.integer.table expected, got %s)"):format(math.type(o) or type(o)), 2) end return toast(...) end
+  function sys.alert(...) local s = select(2, ...) if s ~= nil and not tonumber(s) then error(("bad argument #2(timeout) to 'sys.alert' (opt.opt.number expected, got %s)"):format(type(s)), 2) end return alert(...) end
   local ocr = screen.ocr_text
   function screen.ocr_text(l, ...) if type(l) == 'string' and not tonumber(l) or type(l) == 'boolean' then error(("bad argument #1(start_x) to 'screen.ocr_text' (number expected, got %s)"):format(type(l)), 2) end return ocr(l, ...) end
   -- Scripts compare this number to know what they may use: the version whose functions are here. The version of XtouchPR: XTOUCHPR_VERSION.

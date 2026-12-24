@@ -20,13 +20,17 @@ end
 local builtin = S.builtin
 local function options(v, i, fn) if v == nil then return {} end if type(v) == 'table' then local o = {} for k, x in pairs(v) do o[k] = x end return o end if num(v) then return { pid = v } end error(fmt("bad argument #%d to 'ui_element_builtin.%s' (expected integer or table)", i, fn), 3) end
 -- A third result says why (the original gives two).
-function builtin.list_text_elements(v) local o = options(v, 1, 'list_text_elements') o.x, o.y = nil, nil local list, e = fetch(o) if not list or #list == 0 then return nil, 'cannot get app ui elements', e end return list end
-function builtin.text_element_at_position(...)
+function builtin.list_text_elements(v) local o = options(v, 1, 'list_text_elements') o.x, o.y = nil, nil if (num(o.pid) or -1) < 0 then o.pid = nil end local list, e = fetch(o) if not list or #list == 0 then return nil, 'cannot get app ui elements', e end return list end
+local function element_at(...)
   local n, x, y, v = select('#', ...), ... local a, b = num(x), num(y)
   if not a then cbad(1, 'ui_element_builtin.text_element_at_position', 'number', plain(n, 1, x)) end if not b then cbad(2, 'ui_element_builtin.text_element_at_position', 'number', plain(n, 2, y)) end
   local o = options(v, 3, 'text_element_at_position') o.x, o.y = a, b if a < 0 or b < 0 then return nil, 'cannot get ui element at position' end
   local list, e = fetch(o) if not (list and list[1]) and o.pid == nil then o.pid = app.front_pid() if o.pid then list, e = fetch(o) end end      -- nobody in front there: the application in front
   if not list or not list[1] then return nil, 'cannot get ui element at position', e end return list[1]
+end
+function builtin.text_element_at_position(...)                                               -- whole places only; two results when there is none
+  local n, x, y = select('#', ...), ... for i, q in ipairs { x or false, y or false } do if not num(q) then cbad(i, 'ui_element_builtin.text_element_at_position', 'number', plain(n, i, q or nil)) end end x, y = num(x), num(y) if x ~= floor(x) or y ~= floor(y) then error(fmt("bad argument #%d to 'text_element_at_position' (number has no integer representation)", x ~= floor(x) and 1 or 2), 2) end
+  local item, e = element_at(...) if item then return item end return nil, e
 end
 -- The original counts how often it had to restart its helper process; there is none here.
 function builtin.get_auto_restart_call_count() return 0 end
@@ -68,7 +72,7 @@ local function finish(list, o)
 end
 local function opts(o) if o == nil then return {} end if type(o) == 'table' then return o end return { pid = num(o) } end
 function U.list_text_elements(o) local list, e, why = builtin.list_text_elements(o) if not list then return nil, e, why end return finish(list, opts(o)) end
-function U.text_element_at_position(x, y, o) local item, e, reason = builtin.text_element_at_position(x, y, o) if not item then return nil, e, reason end local l, why = finish({ item }, opts(o)) return l and l[1], why end
+function U.text_element_at_position(x, y, o) local item, e, reason = element_at(x, y, o) if not item then return nil, e, reason end local l, why = finish({ item }, opts(o)) return l and l[1], why end
 function U.snapshot(o)
   local c = {} for k, v in pairs(opts(o)) do c[k] = v end if c.max_level == nil then c.max_level = 1 end c.x, c.y = nil, nil                                         -- x, y of the options: where an action touches
   local list, e = fetch(c, true) if not list then return nil, e or 'cannot get app ui elements' end list, e = finish(list, c) if not list then return nil, e end
@@ -89,7 +93,7 @@ local function target(ui, v, o, fn)
 end
 local function xy(x, y) return screen.rotate_xy(x, y, screen.current_init_orien()) end                                  -- elements are in portrait pixels, touches in the script's orientation
 -- An alert of the system above the application would take the touch.
-local function covered(e) if not e.traits or not e.bundleId then return false end local top = builtin.text_element_at_position(e.centerPoint.x, e.centerPoint.y) return top ~= nil and top.bundleId == 'com.apple.springboard' and e.bundleId ~= top.bundleId end
+local function covered(e) if not e.traits or not e.bundleId then return false end local top = element_at(e.centerPoint.x, e.centerPoint.y) return top ~= nil and top.bundleId == 'com.apple.springboard' and e.bundleId ~= top.bundleId end
 local function tap(e) if covered(e) then return nil, 'target not hittable' end local x, y = xy(e.centerPoint.x, e.centerPoint.y) local _, why = touch.tap(x, y) if why then return nil, why end return true, { method = 'touch', x = e.centerPoint.x, y = e.centerPoint.y } end
 local function drag(x1, y1, x2, y2, ms) local a, b = xy(x1, y1) local c, d = xy(x2, y2) local ok, why = touch.swipe(a, b, c, d, ms or 300, 20) if not ok then return nil, why end return true, { method = 'touch', from = { x = x1, y = y1 }, to = { x = x2, y = y2 } } end
 local A = {}

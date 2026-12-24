@@ -64,7 +64,7 @@ eq(#package.searchers, 4) bad("module 'khong.co' not found:", require, 'khong.co
 
 -- argchecker, make_print, table_deep, functor, print.limit
 -- the first three, functor and print: observed_cx.lua, compared with the original
-eq(require('table_deep').deep_copy, table.deep_copy) eq(table.load_string('return ' .. require('table_deep').dump_t { 1, a = 2 }).a, 2)
+eq(require('table_deep').deep_copy, table.deep_copy) eq(table.load_string(require('table_deep').dump_t { 1, a = 2 }).a, 2)
 
 -- thread
 local log = {} local id = thread.dispatch(function() log[#log + 1] = 1 thread.sleep(30) log[#log + 1] = 2 end) sys.msleep(5) eq(#log, 1) thread.notify(id) sys.msleep(5) eq(#log, 1) thread.wait(id) eq(#log, 2) thread.dispatch(function() log[#log + 1] = 3 thread.exit() log[#log + 1] = 4 end) sys.msleep(5) eq(#log, 3)
