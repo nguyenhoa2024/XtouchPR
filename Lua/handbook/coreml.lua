@@ -905,7 +905,7 @@ local function onnx()
   local function raw(v, name)
     if is_tensor(v) then return v elseif is(v, Str) then return { kind = 'string', shape = v._s, data = v._d } elseif is(v, Opt) then return raw(v._v, name)
     elseif is(v, Seq) then local d = { kind = 'sequence' } for i, x in ipairs(v._d) do d[i] = raw(x, name) end return d
-    elseif is(v, Map) then local ks, vs = v:keys(), {} local n = #ks if n == 0 then fail('"%s": map rỗng', name) end for i, k in ipairs(ks) do vs[i] = v._d[k] end return { kind = 'map', keys = v._k == 'string' and { kind = 'string', shape = { n }, data = ks } or N.from(ks, { n }, 'int64', true), values = v._v == 'string' and { kind = 'string', shape = { n }, data = vs } or N.from(vs, { n }, v._v, true) }
+    elseif is(v, Map) then local ks, vs = v:keys(), {} local n = #ks for i, k in ipairs(ks) do vs[i] = v._d[k] end return { kind = 'map', keys = v._k == 'string' and { kind = 'string', shape = { n }, data = ks } or N.from(ks, { n }, 'int64', true), values = v._v == 'string' and { kind = 'string', shape = { n }, data = vs } or N.from(vs, { n }, v._v, true) }
     elseif is(v, Sparse) then return { kind = 'sparse', shape = v._s, values = v._v, indices = #v._s > 1 and N.cast(N.binary('sub', v:indices(), 1), 'int64') or N.from(v._f, { #v._f }, 'int64', true) } end          -- 2 chiều: gửi toạ độ, nhiều phép của ORT chỉ nhận dạng đó
     return raw(value(v), name)
   end
@@ -937,7 +937,7 @@ local function onnx()
   local EP = { cpu = 'cpu', cpuexecutionprovider = 'cpu', coreml = 'coreml', coremlexecutionprovider = 'coreml' }
   local COMPUTE = { all = 'ALL', cpuonly = 'CPUOnly', cpuandgpu = 'CPUAndGPU', cpuandneuralengine = 'CPUAndNeuralEngine' }
   local function coreml_options(o)
-    local r, units = {}, o.coreml_compute_units if units ~= nil then units = COMPUTE[(tostring(units):lower():gsub('[_%s]', ''):gsub('^mlcomputeunits', ''))] or fail('coreml_compute_units không hợp lệ: %s', tostring(units)) end
+    local r, units = {}, o.coreml_compute_units if units ~= nil then units = COMPUTE[(tostring(units):lower():gsub('[_%s]', ''):gsub('^mlcomputeunits', ''))] or fail('field `coreml_compute_units` must be one of `all`, `cpu_only`, `cpu_and_gpu`, `cpu_and_neural_engine`') end
     local f = o.coreml_flags and integer(o.coreml_flags) or 0
     local function want(u) if units and units ~= u then fail('các tuỳ chọn đơn vị tính của CoreML mâu thuẫn nhau: %s và %s', units, u) end units = u end
     if o.coreml_use_cpu_only or f & 1 ~= 0 then want('CPUOnly') end if o.coreml_use_cpu_and_gpu or f & 32 ~= 0 then want('CPUAndGPU') end if (o.coreml_only_enable_device_with_ane or f & 4 ~= 0) then if units == 'CPUOnly' or units == 'CPUAndGPU' then fail('coreml_only_enable_device_with_ane không đi cùng %s', units) end units = units or 'CPUAndNeuralEngine' end
@@ -946,17 +946,24 @@ local function onnx()
   end
   local LEVELS, MODES = { disable = 0, basic = 1, extended = 2, all = 99 }, { sequential = 0, parallel = 1 }
   local function session_options(o)
-    o = options(o) if o.custom_op_libraries ~= nil then fail('%s', no_ops) end local r = { config = o.config_entries, fallback = o.fallback_to_cpu ~= false, shared = o.disable_per_session_threads, dims = {}, providers = {} }
-    for k, v in pairs { intra = 'intra_op_num_threads', inter = 'inter_op_num_threads', severity = 'session_log_severity_level', verbosity = 'session_log_verbosity_level' } do if o[v] ~= nil then r[k] = integer(o[v]) end end
-    for k, v in pairs { log_id = 'log_id', optimized = 'optimized_model_path', profile = 'profile_file_prefix' } do if o[v] ~= nil then if type(o[v]) ~= 'string' then fail('%s phải là chuỗi', v) end r[k] = o[v] end end
+    o = options(o) if o.custom_op_libraries ~= nil then fail('%s', no_ops) end local function yes(...) for _, k in ipairs { ... } do if o[k] ~= nil and type(o[k]) ~= 'boolean' then fail('field `%s` must be a boolean', k) end end end yes('deterministic_compute', 'enable_cpu_mem_arena', 'enable_mem_pattern', 'disable_per_session_threads')
+    if o.config_entries ~= nil then if type(o.config_entries) ~= 'table' then fail('field `config_entries` must be a table') end for k, v in pairs(o.config_entries) do if type(k) ~= 'string' or type(v) ~= 'string' then fail('field `config_entries` must contain string keys and values') end end end
+    if o.free_dimension_overrides ~= nil and type(o.free_dimension_overrides) ~= 'table' then fail('field `free_dimension_overrides` must be an array table') end
+    local r = { config = o.config_entries, fallback = o.fallback_to_cpu ~= false, shared = o.disable_per_session_threads, dims = {}, providers = {} }
+    for k, v in pairs { intra = 'intra_op_num_threads', inter = 'inter_op_num_threads', severity = 'session_log_severity_level', verbosity = 'session_log_verbosity_level' } do if o[v] ~= nil then r[k] = math.type(o[v]) == 'integer' and o[v] or fail('field `%s` must be an integer', v) end end
+    for k, v in pairs { log_id = 'log_id', optimized = 'optimized_model_path', profile = 'profile_file_prefix' } do if o[v] ~= nil then if type(o[v]) ~= 'string' and type(o[v]) ~= 'number' then fail('field `%s` must be a string', v) end r[k] = tostring(o[v]) end end
     r.deterministic, r.arena, r.pattern = o.deterministic_compute, o.enable_cpu_mem_arena, o.enable_mem_pattern
-    if o.graph_optimization_level ~= nil then r.level = LEVELS[o.graph_optimization_level] or fail('graph_optimization_level không hợp lệ') end if o.execution_mode ~= nil then r.parallel = MODES[o.execution_mode] or fail('execution_mode không hợp lệ') end
-    for i, d in ipairs(o.free_dimension_overrides or {}) do if d.by ~= 'name' and d.by ~= 'denotation' or type(d.key) ~= 'string' then fail('free_dimension_overrides[%d] không hợp lệ', i) end r.dims[i] = { d.by == 'name', d.key, integer(d.value) } end
-    local ps = first(o, 'providers', 'provider') if type(ps) == 'string' then ps = { ps } end for i, p in ipairs(ps or {}) do r.providers[i] = EP[tostring(p):lower()] or fail('unsupported execution provider `%s`', tostring(p)) end r.coreml = coreml_options(o) return r
+    if o.graph_optimization_level ~= nil then r.level = LEVELS[o.graph_optimization_level] or fail('field `graph_optimization_level` must be disable/basic/extended/all') end if o.execution_mode ~= nil then r.parallel = MODES[o.execution_mode] or fail('field `execution_mode` must be sequential or parallel') end
+    for i, d in ipairs(o.free_dimension_overrides or {}) do if type(d) ~= 'table' then fail('free_dimension_overrides entries must be tables') end if d.by ~= 'name' and d.by ~= 'denotation' then fail('free_dimension_overrides field `by` must be name or denotation') end if type(d.key) ~= 'string' then fail('free_dimension_overrides field `key` must be a string') end r.dims[i] = { d.by == 'name', d.key, integer(d.value) } end
+    local ps = first(o, 'providers', 'provider') if ps ~= nil and type(ps) ~= 'table' then ps = { ps } end for i, p in ipairs(ps or {}) do local e = EP[tostring(p):lower()] or fail('unsupported execution provider `%s`', tostring(p)) if r.providers[#r.providers] ~= 'cpu' then r.providers[#r.providers + 1] = e end end r.coreml = coreml_options(o) return r
   end
   local function finish_job(j, e) if not j then fail('%s', tostring(e)) end local job <close> = j if not job:wait(3) then while not job:done() do msleep(4) end end local r, why = R.result(job) if r == nil then fail('%s', tostring(why)) end return r end
   local function open(path, bytes, o)
-    local s = { h = finish_job(R.open(path, bytes, session_options(o))) } for i, k in ipairs { 'input', 'output', 'overridable_initializer' } do local l = R.features(s.h, i - 1) s[k] = l for _, x in ipairs(l) do l[x.name] = x end end
+    -- With Core ML: networks that may use the GPU did not open in the application (see LoadedModel in CoreMLHost.swift). Then on Core ML's processor part, then without Core ML.
+    local set = session_options(o) local ok, h = pcall(finish_job, R.open(path, bytes, set)) local ml = false for _, p in ipairs(set.providers) do ml = ml or p == 'coreml' end
+    if not ok and ml and set.coreml.MLComputeUnits ~= 'CPUOnly' then set.coreml.MLComputeUnits = 'CPUOnly' local ok2, h2 = pcall(finish_job, R.open(path, bytes, set)) if ok2 then ok, h = true, h2 end end
+    if not ok and ml and set.fallback then set.providers = {} local ok2, h2 = pcall(finish_job, R.open(path, bytes, set)) if ok2 then ok, h = true, h2 end end if not ok then error(h, 0) end
+    local s = { h = h } for i, k in ipairs { 'input', 'output', 'overridable_initializer' } do local l = R.features(s.h, i - 1) s[k] = l for _, x in ipairs(l) do l[x.name] = x end end
     return new(SESSION, s)
   end
   O.session = safe(function(p, o) if type(p) == 'number' then p = tostring(p) end if type(p) ~= 'string' then arg(1, 'string expected, got ' .. got(p)) end if o ~= nil and type(o) ~= 'table' then arg(2, 'expected options table') end local ok, r = pcall(open, p, nil, o) if not ok then fail('%s', file_there(p) and tostring(r) or 'model file not found: ' .. p) end return r end)
@@ -974,21 +981,22 @@ local function onnx()
   Session.close = safe(function(self) local s = live(self) R.close(s.h) s.h = nil return true end) SESSION.__gc = function(self) local s = hidden[self] if s and s.h then R.close(s.h) s.h = nil end end
 
   -- Giá trị có đúng loại mô hình khai không: ORT không kiểm hết, vài phép đọc thẳng vùng nhớ của giá trị sai loại hoặc rỗng.
+  local function other(v, want, name) fail("input with name: '%s' expected to be of type: %d but received a %s", name, want, is(v, Seq) and 'tensor sequence' or is(v, Map) and 'map' or is(v, Sparse) and 'sparse tensor' or 'tensor') end
   local function fits(v, x, name)
     local k = x.onnx_type if is(v, Opt) then v = v._v end if k == 'optional' then return fits(v, x.element, name) end
     if k == 'tensor' then
-      if not is_tensor(v) and not is(v, Str) then fail('đầu vào "%s" cần tensor %s', name, x.data_type) end local ty, n if is(v, Str) then ty, n = 'string', #v._d else ty, n = N.info(v) end
+      if not is_tensor(v) and not is(v, Str) then other(v, 2, name) end local ty, n if is(v, Str) then ty, n = 'string', #v._d else ty, n = N.info(v) end
       if ty ~= x.data_type then local function T(k) return ({ float32 = 'float' })[k] or k end fail('Unexpected input data type. Actual: (tensor(%s)) , expected: (tensor(%s))', T(ty), T(x.data_type)) end if x.has_shape and #x.shape == 0 and n ~= 1 then fail('đầu vào "%s" là một số (shape {}), nhận %d phần tử', name, n) end
-    elseif k == 'sequence' then if not is(v, Seq) then fail('đầu vào "%s" cần onnxruntime.sequence', name) end for i, e in ipairs(v._d) do fits(e, x.element, name .. '[' .. i .. ']') end
-    elseif k == 'map' then if not is(v, Map) or v._k ~= x.key_type or v._v ~= x.value.data_type then fail('đầu vào "%s" cần onnxruntime.map("%s", "%s")', name, x.key_type, x.value.data_type) end
+    elseif k == 'sequence' then if not is(v, Seq) then other(v, 3, name) end for i, e in ipairs(v._d) do fits(e, x.element, name .. '[' .. i .. ']') end
+    elseif k == 'map' then if not is(v, Map) then other(v, 1, name) end if v._k ~= x.key_type or v._v ~= x.value.data_type then local function T(k) return k == 'float32' and 'float' or k end fail('Unexpected input data type. Actual: ((map(%s,tensor(%s)))) , expected: ((map(%s,tensor(%s))))', v._k, T(v._v), x.key_type, T(x.value.data_type)) end
     elseif k == 'sparse_tensor' then if not is(v, Sparse) or v._t ~= x.data_type then fail('đầu vào "%s" cần sparse tensor %s', name, x.data_type) end end
   end
   local function feed(s, inputs)
-    table_arg(inputs, 2) local list, names = {}, {} for _, k in ipairs { 'input', 'overridable_initializer' } do for _, x in ipairs(s[k]) do names[#names + 1] = x end end
+    table_arg(inputs, 2) local list, names = {}, {} for _, k in ipairs { 'input', 'overridable_initializer' } do for _, x in ipairs(s[k]) do names[#names + 1] = x end end if #inputs > #names then fail('sequential inputs count exceeds model input count') end
     for i, x in ipairs(names) do
       local v = inputs[x.name] if v == nil then v = inputs[i] end
       if v == nil or is(v, Opt) and v._v == nil then if i <= #s.input and x.onnx_type ~= 'optional' then fail(#inputs > 0 and 'sequential inputs count does not cover all required model inputs' or 'missing input `%s`', x.name) end
-      else if not known(v) then fail('inputs must contain only onnxruntime values') end v = value(v) if N.kind(v) == 0 then v = N.cast(v, nil, true) end fits(v, x, x.name) list[#list + 1] = { x.name, raw(v, x.name) } end
+      else if not known(v) or N.kind(v) == 0 then fail('inputs must contain only onnxruntime values') end fits(v, x, x.name) list[#list + 1] = { x.name, raw(v, x.name) } end
     end return list
   end
   local function go(s, inputs, names, ro)
@@ -998,21 +1006,23 @@ local function onnx()
   end
   local function store(to, from, name)                                                          -- ghi kết quả vào tensor có sẵn, trả chính nó
     if is(to, Str) and is(from, Str) then if table.concat(to._s, ',') ~= table.concat(from._s, ',') then fail('đầu ra "%s": shape không khớp', name) end to._d = from._d return to end
-    if N.kind(to) ~= 1 or N.kind(from) ~= 1 then fail('đầu ra "%s": cần tensor của onnxruntime', name) end local a, _, s = N.info(to) local b, _, q = N.info(from) if a ~= b or table.concat(s, ',') ~= table.concat(q, ',') then fail('đầu ra "%s": tensor có sẵn là %s [%s], mô hình trả %s [%s]', name, a, table.concat(s, ', '), b, table.concat(q, ', ')) end N.copy_into(to, from) return to
+    if N.kind(to) ~= 1 then fail('output `%s` must be an onnxruntime.tensor', name) end if N.kind(from) ~= 1 then fail('output `%s` is no tensor', name) end local a, _, s = N.info(to) local b, _, q = N.info(from) local function T(k) return k == 'float32' and 'float' or k end
+    if a ~= b then fail('Unexpected output data type. Actual: (tensor(%s)) , expected: (tensor(%s))', T(a), T(b)) end if #s ~= #q then fail('Invalid rank for output: %s Got: %d Expected: %d Please fix either the inputs/outputs or the model.', name, #s, #q) end
+    if table.concat(s, ',') ~= table.concat(q, ',') then fail('Got invalid dimensions for output: %s Got: {%s} Expected: {%s}', name, table.concat(s, ','), table.concat(q, ',')) end N.copy_into(to, from) return to
   end
   Session.run = safe(function(self, inputs, names, ro) local s = live(self) return (go(s, feed(s, inputs), names, ro)) end)
-  Session.run_into = safe(function(self, inputs, outputs, ro)
-    local s = live(self) table_arg(outputs, 3) local names = {} for i, x in ipairs(s.output) do local t = outputs[x.name] if t == nil then t = outputs[i] end if t ~= nil then names[#names + 1] = x.name end end if #names == 0 then fail('outputs rỗng hoặc sai tên') end
-    local out = go(s, feed(s, inputs), names, ro) for i, n in ipairs(names) do local k for j, x in ipairs(s.output) do if x.name == n then k = j end end local t = outputs[n] if t == nil then t = outputs[k] end out[i] = store(t, out[n], n) out[n] = out[i] end return out
+  Session.run_into = safe(function(self, inputs, outputs, ro)                                      -- the tensors given by name are filled, every other output is a new one, as from run()
+    local s = live(self) table_arg(outputs, 3) for _, x in ipairs(s.output) do local t = outputs[x.name] if t ~= nil and N.kind(t) ~= 1 and not is(t, Str) then fail('output `%s` must be an onnxruntime.tensor', x.name) end end
+    local out = go(s, feed(s, inputs), nil, ro) for i, x in ipairs(s.output) do local t = outputs[x.name] if t ~= nil then out[i] = store(t, out[i], x.name) out[x.name] = out[i] end end return out
   end)
   Session.create_io_binding = safe(function(self) local s = live(self) return new(BINDING, { s = s, i = {}, o = {}, r = {} }) end)
   Session.run_with_iobinding = safe(function(self, b, ro)
-    local s, x = live(self), mine(b, BINDING) and hidden[b] or arg(2, 'onnxruntime.io_binding expected, got ' .. got(b)) if x.s ~= s then fail('binding thuộc session khác') end local names = {} for i, o in ipairs(x.o) do names[i] = o[1] end if #names == 0 then fail('chưa bind_output') end
+    local s, x = live(self), mine(b, BINDING) and hidden[b] or arg(2, 'onnxruntime.io_binding expected, got ' .. got(b)) if x.s ~= s then fail('binding thuộc session khác') end local names = {} for i, o in ipairs(x.o) do names[i] = o[1] end if #names == 0 then fail('At least one output should be requested.') end for _, n in ipairs(names) do if not s.output[n] then fail('Invalid output name: %s', n) end end
     local out = go(s, feed(s, x.i), names, ro) for i, o in ipairs(x.o) do if o[2] then out[i] = store(o[2], out[i], o[1]) out[o[1]] = out[i] end end x.r = out return out
   end)
-  Binding.bind_input = safe(function(self, name, v) local x = hidden[self] if not (x.s.input[name] or x.s.overridable_initializer[name]) then fail('Failed to find input name in the mapping: %s', tostring(name)) end if v == nil or is(v, Opt) and v._v == nil then fail('bind_input không nhận giá trị rỗng') end x.i[name] = value(v) return true end)
+  Binding.bind_input = safe(function(self, name, v) local x = hidden[self] if type(name) ~= 'string' then arg(2, 'string expected, got ' .. got(name)) end if not known(v) or N.kind(v) == 0 then fail('inputs must contain only onnxruntime values') end if not (x.s.input[name] or x.s.overridable_initializer[name]) then fail('Failed to find input name in the mapping: %s', tostring(name)) end x.i[name] = v return true end)
   Binding.bind_output = safe(function(self, name, spec)                                          -- mode = "device": kết quả vẫn nằm ở bộ nhớ chung, CPU đọc được
-    local x = hidden[self] if not x.s.output[name] then fail('mô hình không có đầu ra %s', tostring(name)) end local t if is_tensor(spec) or is(spec, Str) then t = spec elseif type(spec) == 'table' and spec.shape then t = O.tensor(spec.type or spec.data_type or 'float32', spec.shape) or fail('spec không hợp lệ') elseif spec ~= nil and not (type(spec) == 'table' and (spec.mode == 'device' or spec.mode == 'cpu')) then fail('bind_output: spec không hợp lệ') end
+    local x = hidden[self] if type(name) ~= 'string' then arg(2, 'string expected, got ' .. got(name)) end local t if is_tensor(spec) or is(spec, Str) then t = spec elseif type(spec) == 'table' and spec.shape then t = O.tensor(spec.type or spec.data_type or 'float32', spec.shape) or fail('spec không hợp lệ') elseif spec ~= nil and not (type(spec) == 'table' and (spec.mode == 'device' or spec.mode == 'cpu')) then fail('bind_output: spec không hợp lệ') end
     for _, o in ipairs(x.o) do if o[1] == name then o[2] = t return t or true end end x.o[#x.o + 1] = { name, t } return t or true
   end)
   function Binding:clear_inputs() hidden[self].i = {} return true end function Binding:clear_outputs() hidden[self].o, hidden[self].r = {}, {} return true end

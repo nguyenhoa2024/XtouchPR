@@ -56,7 +56,7 @@ func moc_host_qr_encode(_ utf8: UnsafePointer<CChar>?, _ scale: Int32,
     guard let data = text.data(using: .utf8),
           let filter = CIFilter(name: "CIQRCodeGenerator") else { return 1 }
     filter.setValue(data, forKey: "inputMessage")
-    filter.setValue("M", forKey: "inputCorrectionLevel")
+    filter.setValue("L", forKey: "inputCorrectionLevel")                      // measured on the original: level L, the same mask
     guard let ci = filter.outputImage else { return 1 }
     let s = CGFloat(scale)
     let scaled = ci.transformed(by: CGAffineTransform(scaleX: s, y: s))
