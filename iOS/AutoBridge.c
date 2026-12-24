@@ -2876,7 +2876,7 @@ static int l_file_list(lua_State *L){
 static int l_file_find(lua_State *L){
     const char *pat = luaL_checkstring(L,1); NameList a = {0}; OwnBox *ob = ownbox_new(L);
     glob_t g; memset(&g,0,sizeof g);
-    int rc = glob(pat, GLOB_NOESCAPE, NULL, &g), bad = 0;             /* chỉ * ? [...] là ký tự đặc biệt */
+    int rc = glob(pat, GLOB_NOESCAPE | GLOB_NOSORT, NULL, &g), bad = 0;             /* only * ? [...] are special; the order of the folder, as in the original */
     if(rc!=0 && rc!=GLOB_NOMATCH){
         globfree(&g);
         lua_pushnil(L);

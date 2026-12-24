@@ -245,7 +245,7 @@ end
 local link_info, fs = lfs.symlinkattributes, {}
 local function stop(m) error(m, 0) end
 local function check(ok, e, code) if not ok then stop { text = tostring(e), no = code } end end                 -- a table: an error of the system, worded by `explain`
-local function names(dir) local t = {} for n in lfs.dir(dir) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end table.sort(t) return t end
+local function names(dir, as_is) local t = {} for n in lfs.dir(dir) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end if not as_is then table.sort(t) end return t end
 local function kind(p) local a = link_info(p) return a and a.mode end
 local function inside(a, b) return b == a or b:sub(1, #a + 1) == (a == '/' and '/' or a .. '/') end          -- b là a hoặc nằm trong a
 local function real(p) return normalize((path.resolve_symlinks(file.dir(p)) or '.') .. '/' .. file.name(p)) end
@@ -302,7 +302,7 @@ local function transfer(fn, src, dst, mode, move)
     if not from then if merge then stop('Source path does not exist') end local no = below_file(src) and 20 or 2 stop { text = no == 20 and 'Not a directory' or 'No such file or directory', no = no } end
     if from ~= 'directory' and (not to or mode ~= 'm' and to ~= 'directory' and not same) then return (to and fs.replace or fs.put)(src, dst, move) end      -- a file: neither can be inside the other
     local a, b = real(src), real(dst)
-    if not to then if from == 'directory' and inside(a, b) then stop('đích nằm trong nguồn') end return fs.put(src, dst, move) end
+    if not to then if from == 'directory' and inside(a, b) then stop { text = 'Invalid argument', no = 22 } end return fs.put(src, dst, move) end
     local folders = from == 'directory' and file.is_dir(dst)
     if inside(a, b) or inside(b, a) and not (merge and folders) then stop('nguồn và đích trùng hoặc chứa nhau') end                         -- a folder may be merged into one above it
     if mode == 'o' or mode == 'om' and not folders then return fs.replace(src, dst, move) end
@@ -380,7 +380,7 @@ function file.find(...)
     local t = parts[i] if not t then if dir ~= '' then out[#out + 1] = dir end return end
     local base = dir == '' and (abs and '/' or '') or dir .. '/'
     if type(t) == 'string' then if kind(base .. t) then go(base .. t, i + 1) end return end
-    local ok, list = pcall(names, base == '' and '.' or base) if not ok then return end
+    local ok, list = pcall(names, base == '' and '.' or base, true) if not ok then return end
     for _, n in ipairs(list) do if t(n) then go(base .. n, i + 1) end end
   end
   go('', 1) return out
