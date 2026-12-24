@@ -266,8 +266,7 @@ enum WebApiCompat {
             quality = min(1, max(0.1, compress ?? 0.8))
             orient = number("orient").map { Int(max(-1, min($0, 4))) }.flatMap { (0 ... 3).contains($0) ? $0 : nil } ?? 0
             zoom = min(3, max(0.05, number("zoom").flatMap { $0 > 0 ? $0 : nil } ?? 1))
-            left = pixel("left") ?? 0; top = pixel("top") ?? 0
-            if let r = pixel("right"), let b = pixel("bottom"), r > 0 || b > 0 { right = r; bottom = b }
+            if let r = pixel("right"), let b = pixel("bottom"), r > 0 || b > 0 { left = pixel("left") ?? 0; top = pixel("top") ?? 0; right = r; bottom = b }          // else the whole screen, whatever left and top say
         }
         /// Size after `zoom`: parts of a pixel count as one, as in the original (1334 x 0.3 = 401).
         func scaled(_ n: Int) -> Int { max(1, Int((Double(n) * zoom - 1e-6).rounded(.up))) }
@@ -327,7 +326,12 @@ enum WebApiCompat {
         return (true, put?.notifyStop ?? nil)
     }
 
-    // MARK: vai trò route tương thích (POST, 1ferver gốc). Bảng DUY NHẤT — WebControlServer.compatRoutes trỏ vào đây.
+    /// The page the original answers for a file it cannot send.
+    static func errorPage(_ code: Int, _ text: String) -> HTTPResponse {
+        HTTPResponse.html("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>HTTP Error \(code)</title></head><body><h1>HTTP Error \(code): \(text)</h1><h3></h3></body></html>", status: code)
+    }
+
+    // MARK: vai trò route tương thích (mọi phương thức, 1ferver gốc). Bảng DUY NHẤT — WebControlServer.compatRoutes trỏ vào đây.
     // Đọc = viewer; mọi route ghi/chạy/đổi cấu hình = admin.
     static let compatRoutes: [String: WebRole] = [
         "/deviceinfo": .viewer, "/file_list": .viewer, "/read_file": .viewer,
@@ -359,6 +363,24 @@ enum WebApiCompat {
         static var stopping: String { tr("Script sắp dừng") }
         static var syntax: String { tr("Cú pháp đúng") }
         static var cleaned: String { tr("Đã dọn xong") }
+        /// The same sentence as the original says it. The last five were not seen there.
+        static func original(_ s: String) -> String {
+            switch s {
+            case done, cleaned: return "Operation succeeded"
+            case argument: return "Argument error"
+            case unreadable: return "File cannot be read"
+            case list: return "Failed to retrieve file list"
+            case running: return "A script is running already"
+            case started: return "Script launching"
+            case stopping: return "Script stopping"
+            case syntax: return "Syntax detection passed"
+            case failed: return "Operation failed"
+            case unwritable: return "File cannot be written"
+            case missing: return "File or directory does not exist"
+            case exists: return "File or directory already exists"
+            default: return s
+            }
+        }
     }
     /// "level" 0.0…1.0 của /set_brightness; nil = sai tham số (-> 8).
     static func level(_ body: Data) -> Double? {

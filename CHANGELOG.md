@@ -9,6 +9,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `ssl.https` đi theo chuyển hướng tới đường dẫn tương đối; `getsockname` trả cổng là số; websocket `connect` thành công chỉ trả `true`, khung rỗng (ping) không còn làm lệch dữ liệu; câu báo lỗi TLS như bản gốc.
 - **Các module chưa từng so với bản gốc nay chạy đúng như bản gốc** (`argchecker`, `functor`, `minirsa`, `dpopen`, `sys.task`, `file(đường dẫn)`, `print`/`make_print`, tuỳ chọn của `thread`, giới hạn thời gian của `os.run`; module `secureview` mới, phần gắn vào cửa sổ thật chưa so được): sửa `sys.lchmod(p, "0644")` đặt sai quyền, `print(bảng)` in cả nội dung, `sys.task():stdout():read()` biết chờ dữ liệu; câu báo sai đối số gọi tên hàm như dòng script gọi; `is_running` trả lỗi của script vừa chạy; thêm 1399 câu trả lời của bản gốc làm bài kiểm.
 
+- **Lệnh điều khiển qua mạng nội bộ như bản gốc**: nhận mọi phương thức (`http://máy:46980/is_running` mở thẳng bằng GET), câu trả lời tiếng Anh như bản gốc cho phần mềm điều khiển (trình duyệt tiếng Việt vẫn thấy tiếng Việt), `/download_file` trả 404/415, `/snapshot` thiếu cạnh thì lấy cả màn hình, có địa chỉ `.local`. Trang web lạ không điều khiển được máy qua đường dẫn ảnh.
+- `md5`, `sha1`, `sha256`, `crc32`, `base64_encode` nhanh hơn 2–10 lần (dùng lệnh của bộ xử lý như bản gốc).
+
 ## 0.16 (build 15) — 2026-12-24
 
 - `launch_submit`, `launch_start_lua_daemon` và script nền trong thư mục `daemons` khởi động được trên máy có RootHide: nơi giữ tệp của job được chọn bằng cách ghi thử (trước đây báo `Read-only file system`).

@@ -265,6 +265,7 @@ final class WebControlServer: ObservableObject {
         /// Uptime at which it is cut off: the request stopped coming or the answer stopped leaving. Without end while the app works on the answer.
         var limit = Double.infinity
         var headOnly = false                    // HEAD: the same answer without its body
+        var english = false                     // the sentences of the original instead of ours
         var unread = false                      // the client may still be sending (see `end`)
         var ending = HttpHead.Ending.server     // who closes after the answer
         var answered = false                    // all is sent, now it closes
@@ -384,6 +385,8 @@ final class WebControlServer: ObservableObject {
     private func route(_ conn: WebLink, _ request: HTTPRequest, gen: Int) {
         var req = request
         if req.method == "HEAD" { req.method = "GET"; note(conn) { $0.headOnly = true } }
+        // Programs that steer phones know the original's sentences; a browser that asks for Vietnamese gets ours.
+        if req.headers["accept-language"]?.lowercased().contains("vi") != true { note(conn) { $0.english = true } }
         if touchElfTrust(conn) != nil, touchElfHandshake(conn, req.path) { return }
         switch (req.method, req.path) {
         case ("OPTIONS", _):
@@ -401,7 +404,7 @@ final class WebControlServer: ObservableObject {
                     self.respond(conn, HTTPResponse.data(png, type: "image/png"))
                 }
             }
-        case ("POST", let p) where WebConsoleApi.routes[p] != nil:
+        case (_, let p) where WebConsoleApi.routes[p] != nil:
             requireRole(conn, req, gen: gen, min: WebConsoleApi.routes[p] ?? .admin) { _ in
                 LiveScreen.wake()
                 (p == "/touch" || p == "/press" ? WebControlServer.touchQueue : WebApiCompat.readQueue).async {
@@ -502,7 +505,7 @@ final class WebControlServer: ObservableObject {
             requireRole(conn, req, gen: gen, min: req.method == "GET" ? .viewer : .admin) { _ in
                 self.work(conn, gen) { self.handleApiPattern(p, conn, req, gen: gen) }
             }
-        case ("POST", let p) where WebControlServer.compatRoutes[p] != nil:
+        case (_, let p) where WebControlServer.compatRoutes[p] != nil:                                 // any method, as in the original: http://phone:46980/is_running in a browser or a script
             requireRole(conn, req, gen: gen, min: WebControlServer.compatRoutes[p] ?? .admin) { _ in
                 self.work(conn, gen) { self.handleCompat(p, conn, req, gen: gen) }
             }
@@ -795,9 +798,10 @@ final class WebControlServer: ObservableObject {
     private func handleRawRead(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let q = req.query, download = req.path == "/download_file"
         func missing(_ dir: Bool) {
-            if download { respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.missing, "message": tr("Tệp không tồn tại")])) }
+            if download { respond(conn, WebApiCompat.errorPage(dir ? 415 : 404, dir ? "File is a directory" : "File not found")) }
             else { respond(conn, HTTPResponse.failure(dir ? 415 : 404, ["message": dir ? "File is a directory" : "File not found"])) }
         }
+        if download, q["filename"] == nil { respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.badArgument, "message": WebApiCompat.Say.original(WebApiCompat.Say.argument)])); return }
         guard let url = Self.compatPath(q["filename"]), let comps = WebApiCompat.anchored(url, root: Explorer.home), !comps.contains(where: WebDav.isPrivate) else { missing(false); return }
         WebApiCompat.readQueue.async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
@@ -1359,7 +1363,7 @@ extension WebControlServer {
     /// Where this server is found: by number and by the name the local network knows.
     static var addresses: [String: Any] {
         var b = [CChar](repeating: 0, count: 256); gethostname(&b, b.count - 1)
-        let s = shared, scheme = s.useTLS ? "https" : "http", name = String(cString: b), host = PathBytes.hasSuffix(name, ".local") ? name : ""
+        let s = shared, scheme = s.useTLS ? "https" : "http", name = String(cString: b), host = PathBytes.hasSuffix(name, ".local") ? name : name.isEmpty || name == "localhost" || name.contains(".") ? "" : name + ".local"
         return ["webserver_url": "\(scheme)://\(WebControlPanel.wifiIPv4() ?? "127.0.0.1"):\(s.port)/", "bonjour_name": PathBytes.dropSuffix(host, ".local") ?? "",
                 "bonjour_webserver_url": host.isEmpty ? "" : "\(scheme)://\(host):\(s.port)/"]
     }
@@ -1372,9 +1376,9 @@ extension WebControlServer {
 
     private static var scriptsDir: URL { Explorer.home.appendingPathComponent("lua/scripts") }
 
-    private func compatReply(_ conn: WebLink, _ code: Int, _ message: String, data: Any? = nil, detail: String? = nil,
+    private func compatReply(_ conn: WebLink, _ code: Int, _ message: String, data: Any? = nil, detail: Any? = nil,
                              cors: Bool? = nil) {
-        var obj: [String: Any] = ["code": code, "message": message]
+        var obj: [String: Any] = ["code": code, "message": link(conn)?.english == true ? WebApiCompat.Say.original(message) : message]
         if let data { obj["data"] = data }
         if let detail { obj["detail"] = detail }
         let bytes = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{\"code\":-1,\"message\":\"\"}".utf8)
@@ -1949,7 +1953,7 @@ extension WebControlServer {
             compatReply(conn, 0, done, data: ["list": list])
         case "/read_file":
             guard let url = path("filename") else { refuse(); return }
-            guard let data = WebApiCompat.readRegular(url, limit: WebControlServer.compatReadLimit) else { compatReply(conn, Code.missing, Say.unreadable); return }
+            guard let data = WebApiCompat.readRegular(url, limit: WebControlServer.compatReadLimit) else { compatReply(conn, Code.missing, Say.unreadable, detail: ["filename": url.path]); return }
             compatReply(conn, 0, done, data: data.base64EncodedString())
         case "/write_file":
             guard let url = path("filename"), let b64 = body["data"] as? String, let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { refuse(); return }
@@ -2178,8 +2182,8 @@ struct HTTPResponse {
     static func redirect(_ to: String) -> HTTPResponse {
         make(302, contentType: "text/html; charset=utf-8", body: Data(), extra: ["Location": to])
     }
-    static func html(_ s: String) -> HTTPResponse {
-        make(200, contentType: "text/html; charset=utf-8", body: Data(s.utf8))
+    static func html(_ s: String, status: Int = 200) -> HTTPResponse {
+        make(status, contentType: "text/html; charset=utf-8", body: Data(s.utf8))
     }
     static func data(_ body: Data, type: String) -> HTTPResponse {
         make(200, contentType: type, body: body)

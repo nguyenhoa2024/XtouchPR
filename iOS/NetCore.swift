@@ -529,6 +529,12 @@ enum LocalTrust {
     static func allows(peer address: String?, headers: [String: String]) -> Bool {
         // Old tools send no Host at all. Browsers always do, so a page that points a foreign name at this device is still found out.
         guard let address, peer(address), headers["host"] == nil || host(headers["host"]) else { return false }
+        // A picture or a link of a foreign page asks without Origin; browsers say so in Sec-Fetch-Site, older ones in Referer. Tools send neither.
+        if let site = headers["sec-fetch-site"]?.lowercased(), site == "cross-site" { return false }
+        if headers["origin"] == nil, let page = headers["referer"].flatMap({ URL(string: $0) }), let from = page.host {
+            let whole = page.port.map { "\(from):\($0)" } ?? from
+            if whole.lowercased() != headers["host"]?.lowercased() { return false }
+        }
         return origin(headers["origin"], host: headers["host"])
     }
 }

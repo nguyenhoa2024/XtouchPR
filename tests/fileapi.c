@@ -274,9 +274,9 @@ int main(int argc, char **argv){
         /* sys.statvfs */
         "local vf=sys.statvfs(d) assert(type(vf)=='table' and vf.bsize>0 and vf.blocks>0)\n"
         /* sys.lchown: đổi về CHÍNH uid/gid hiện tại (được phép kể cả non-root) */
-        "assert(sys.lchown(d..'/st.txt', stt.st_uid, stt.st_gid)==true)\n"
+        "assert(sys.lchown(d..'/st.txt', stt.st_uid, stt.st_gid)==0)\n"
         /* sys.lchmod: đặt 0644 rồi kiểm lại mode & 0777 */
-        "assert(sys.lchmod(d..'/st.txt', 420)==true)\n"        /* 420 = 0644 */
+        "assert(sys.lchmod(d..'/st.txt', 420)==0)\n"        /* 420 = 0644 */
         "assert((sys.stat(d..'/st.txt').st_mode & 511)==420)\n"  /* 511 = 0777 */
         /* plist.write/read: round-trip ra tệp thật */
         "assert(plist.write(d..'/cfg.plist', {app='XtouchPR', ver=138, on=true, tags={'a','b'}}))\n"
