@@ -814,7 +814,7 @@ static int l_screen_keep(lua_State *L){                                     /* s
 static int l_screen_orientation(lua_State *L){ lua_pushinteger(L, gOrien); return 1; }
 static int l_screen_rotate(lua_State *L){ return set_orien(L,scaled(luaL_checknumber(L,1),1)); }
 static int l_screen_set_scale(lua_State *L){
-    double x = arg_number(L,1,"x_scale","screen.set_scale","number"), y = lua_isnoneornil(L,2) ? x : arg_number(L,2,"y_scale","screen.set_scale","number");
+    double x = arg_number(L,1,"x_scale","screen.set_scale","number"), y = arg_number(L,2,"y_scale","screen.set_scale","number");
     if(!(x > 0 && x < 1000 && y > 0 && y < 1000)) return luaL_error(L,"screen.set_scale: tỉ lệ phải lớn hơn 0");
     gScaleX = x; gScaleY = y; return 0;
 }
@@ -1774,7 +1774,7 @@ static int l_sys_getppid(lua_State *L){ lua_pushinteger(L,(lua_Integer)getppid()
 static int l_sys_realpath(lua_State *L){
     const char *p=luaL_checkstring(L,1);
     char resolved[PATH_MAX];                 /* buffer stack -> không malloc -> không rò khi Lua OOM */
-    if(!realpath(p,resolved)){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    if(!realpath(p,resolved)){ lua_pushnil(L); return 1; }               /* one nil, as in the original */
     lua_pushstring(L,resolved); return 1;
 }
 static int l_sys_utsname(lua_State *L){
@@ -2737,7 +2737,7 @@ static int l_file_mkdir(lua_State *L){ /* tạo đệ quy mọi cấp */
 static int lfs_done(lua_State *L, int rc){ if(!rc){ lua_pushboolean(L,1); return 1; } int e = errno; lua_pushnil(L); lua_pushstring(L,strerror(e)); lua_pushinteger(L,e); return 3; }
 static int l_lfs_mkdir(lua_State *L){ return lfs_done(L, mkdir_one(path_arg(L,1))); }
 static int l_lfs_rmdir(lua_State *L){ return lfs_done(L, rmdir(path_arg(L,1))); }
-#define FILE_LIST_MAX_ITEMS 200000
+#define FILE_LIST_MAX_ITEMS 4000000
 /* Everything below a folder in one step (Lua/moctree.c): the records, owned by a userdata on the stack. Returns errno. */
 static int tree_read(lua_State *L, const char *path, int depth, const char **from, const char **end){
     char *b = NULL; size_t n = 0; OwnBox *ob = ownbox_new(L); int e = moc_fs_list(path, depth, FILE_LIST_MAX_ITEMS, &b, &n);
@@ -6403,6 +6403,32 @@ static int l_zip_add_file(lua_State *L){
     if(rc) return luaL_error(L,"zip:add_file thất bại");
     lua_pushboolean(L,1); return 1;
 }
+#include "ZipStream.h"
+/* zip:pack(name, path [, "folder"]): a file of any size with its rights and its date, or the entry of a folder. Read and written in pieces; Stop ends it. */
+#define ZIP_PIECE (256*1024)
+static int l_zip_pack(lua_State *L){
+    Zip *z = check_zip(L,1); const char *name = luaL_checkstring(L,2), *src = luaL_checkstring(L,3); int folder = lua_toboolean(L,4); struct stat own;
+    if(!*name || strlen(name)!=lua_rawlen(L,2) || strlen(src)!=lua_rawlen(L,3)) return luaL_error(L,"zip: tên không hợp lệ");
+    FILE *f = NULL;
+    if(!folder){
+        const char *why = special_path(src); if(why) return luaL_error(L,"%s", why);
+        if(!(f = moc_safe_fopen(src,"rb"))) return luaL_error(L,"%s", strerror(errno));
+    }
+    if(lstat(src,&own) && stat(src,&own)){ int e = errno; if(f) fclose(f); return luaL_error(L,"%s", strerror(e)); }
+    if(moc_host_zip_put(z->h,name,(int64_t)own.st_mtime,(uint32_t)own.st_mode,folder)){ if(f) fclose(f); return luaL_error(L,"không ghi được tệp ZIP"); }
+    int bad = 0, stopped = 0;
+    if(f){
+        char *buf = (char*)malloc(ZIP_PIECE); size_t n;
+        if(!buf) bad = 1;
+        while(!bad && (n = fread(buf,1,ZIP_PIECE,f)) > 0){ if((stopped = stop_now())) break; if(moc_host_zip_put_data(z->h,buf,(int)n)) bad = 1; }
+        if(!bad && !stopped && ferror(f)) bad = 2;
+        free(buf); fclose(f);
+    }
+    if(moc_host_zip_put_end(z->h) && !bad) bad = 1;
+    if(stopped) return stop_error(L);
+    if(bad) return luaL_error(L, bad == 2 ? "đọc tệp thất bại" : "không ghi được tệp ZIP (hết chỗ trống?)");
+    lua_pushboolean(L,1); return 1;
+}
 extern int moc_host_zip_locked(void *h) __attribute__((weak));
 /* zip:locked() -> why the archive cannot be read with the password it was opened with, nil = it can. */
 static int l_zip_locked(lua_State *L){
@@ -6420,6 +6446,105 @@ static void zip_plain_name(char *nm){
         r += n;
     }
     *w = 0;
+}
+/* "a/../c" -> "c", "../x" -> "x": the rest of zip_plain_name, for file.unzip. */
+static void zip_real_name(char *nm){
+    char *w = nm, *r = nm;
+    while(*r){
+        while(*r=='/') r++;
+        size_t n = strcspn(r,"/"); int more = r[n]=='/';
+        if(n==2 && r[0]=='.' && r[1]=='.'){ if(w>nm) w--; while(w>nm && w[-1]!='/') w--; }
+        else if(n && !(n==1 && r[0]=='.')){ memmove(w,r,n); w += n; if(more) *w++ = '/'; }
+        r += n;
+    }
+    *w = 0;
+}
+/* The folders of `path` below `from`. A new one that gets another folder inside keeps `when` as its date, as in the original. */
+static void zip_folders(char *path, size_t from, int64_t when){
+    size_t made[256]; int n = 0;
+    for(size_t i = from; ; i++) if(path[i]=='/' || !path[i]){
+        char c = path[i]; path[i] = 0;
+        if(i > from && mkdir(path,0755)==0 && n < 256) made[n++] = i;
+        path[i] = c; if(!c) break;
+    }
+    for(int k = n-2; k >= 0; k--){ char c = path[made[k]]; struct utimbuf t = { (time_t)when, (time_t)when }; path[made[k]] = 0; (void)utime(path,&t); path[made[k]] = c; }
+}
+static int zip_said(lua_State *L, const char *domain, int code, const char *text){
+    lua_pushboolean(L,0); lua_pushfstring(L,"Error Domain=%s Code=%d \"%s\" UserInfo={NSLocalizedDescription=%s}", domain, code, text, text); return 2;
+}
+/* zip:unpack(folder) -> true, or false and the reason. The work of file.unzip, entry by entry in pieces, so neither the size nor the number of entries matters. What the original does with each kind of
+   entry was observed on 24 Dec 2026: dates are kept, links are made, "\\" is "/", "__MACOSX/" is left out, a name that cannot be written (a folder is in its place) is passed over, a file with a wrong
+   checksum stays and ends the work. Its folders and files get 0755 and the user "mobile" at the end, the ones that were there before included. A link that exists is replaced (the original stops there). */
+static int l_zip_unpack(lua_State *L){
+    Zip *z = check_zip(L,1); size_t base; const char *given = luaL_checklstring(L,2,&base); if(strlen(given)!=base) return luaL_argerror(L,2,"đường dẫn chứa byte NUL");
+    int n = 0; if(moc_host_zip_count(z->h,&n)) return zip_said(L,"SSZipArchiveErrorDomain",-1,"failed to open zip file");
+    char pm[MOC_PATH_MAX]; given = moc_path_map(given,pm); base = strlen(given); while(base>1 && given[base-1]=='/') base--;
+    char *full = (char*)lua_newuserdatauv(L, base + 65536 + 8, 0), *buf = (char*)lua_newuserdatauv(L, ZIP_PIECE, 0); if(base+2 > MOC_PATH_MAX) return luaL_argerror(L,2,"đường dẫn quá dài");
+    memcpy(full,given,base); full[base] = 0; { char *s = full; if(*s=='/') s++; zip_folders(full, (size_t)(s-full), (int64_t)time(NULL)); }
+    full[base] = '/'; char *name = full+base+1;
+    int *dated = NULL, count = 0, room = 0, rc = 0;                      /* folders with an entry of their own: their dates come last */
+    for(int i=0; i<n && !rc; i++){
+        MocZipItem it; if(stop_now()){ free(dated); return stop_error(L); }
+        if(moc_host_zip_item(z->h,i,&it)){ rc = 2; break; }
+        size_t ln = strlen(it.name); if(ln > 65535) ln = 65535;
+        memcpy(name,it.name,ln); name[ln] = 0; for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
+        if(!strncmp(name,"__MACOSX/",9)) continue;
+        int folder = ln && name[ln-1]=='/';
+        zip_real_name(name); ln = strlen(name); while(ln && name[ln-1]=='/') name[--ln] = 0;
+        if(!ln) continue;
+        if(folder){
+            zip_folders(full, base+1, it.mtime);
+            if(count==room){ int *more = (int*)realloc(dated,(size_t)(room = room ? room*2 : 64)*sizeof *more); if(!more){ free(dated); return luaL_error(L,"not enough memory"); } dated = more; }
+            dated[count++] = i; continue;
+        }
+        char *cut = strrchr(name,'/'); if(cut){ *cut = 0; zip_folders(full, base+1, it.mtime); *cut = '/'; }
+        if(moc_host_zip_item_open(z->h)){ rc = 2; break; }
+        if(it.link){
+            size_t have = 0; int got; while(have < ZIP_PIECE-1 && (got = moc_host_zip_item_read(z->h,buf+have,(int)(ZIP_PIECE-1-have))) > 0) have += (size_t)got;
+            buf[have] = 0; int wrong = moc_host_zip_item_close(z->h); struct stat s;
+            if(wrong) rc = 3; else { if(!lstat(full,&s) && !S_ISDIR(s.st_mode)) (void)unlink(full); (void)symlink(buf,full); }
+            continue;
+        }
+        int fd = open(full, O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NONBLOCK, 0644), got = 0, full_disk = fd < 0 && errno == ENOSPC;
+        if(fd < 0 && errno == EACCES){ (void)unlink(full); fd = open(full, O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644); }
+        while(!full_disk && fd >= 0 && (got = moc_host_zip_item_read(z->h,buf,ZIP_PIECE)) > 0){
+            if(stop_now()){ close(fd); free(dated); return stop_error(L); }
+            for(int done=0; done<got; ){ ssize_t w = write(fd,buf+done,(size_t)(got-done)); if(w<0 && errno==EINTR) continue; if(w<=0){ full_disk = 1; break; } done += (int)w; }
+        }
+        if(fd >= 0){ if(close(fd)) full_disk = 1; struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t); }
+        int wrong = moc_host_zip_item_close(z->h);
+        if(full_disk) rc = 5; else if(fd >= 0 && (got < 0 || wrong)) rc = got < 0 && !wrong ? 4 : 3;
+    }
+    if(!rc) for(int k=0; k<count; k++){
+        MocZipItem it; if(moc_host_zip_item(z->h,dated[k],&it)) break;
+        size_t ln = strlen(it.name); if(ln > 65535) ln = 65535;
+        memcpy(name,it.name,ln); name[ln] = 0; for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
+        zip_real_name(name); struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t);
+    }
+    free(dated);
+    if(rc==2) return zip_said(L,"SSZipArchiveErrorDomain",-2,"failed to open file in zip file");
+    if(rc==3) return zip_said(L,"SSZipArchiveErrorDomain",-3,"crc check failed for file");
+    if(rc==4) return zip_said(L,"SSZipArchiveErrorDomain",-4,"failed to read data in zip file");
+    if(rc==5) return zip_said(L,"SSZipArchiveErrorDomain",-5,"failed to write file (check your free space)");
+    full[base] = 0; { char at[1024]; struct stat s; if(!stat(full,&s) && S_ISDIR(s.st_mode)) { (void)moc_fs_attr(full, MOC_TREE_MODE, 0755, 0, 0, at); (void)moc_fs_attr(full, MOC_TREE_OWNER, 0, 501, 501, at); } }
+    lua_pushboolean(L,1); return 1;
+}
+/* zip:item(i) -> name, size, st_mode (0 = not told), date. zip:each(i, f): f gets the data in pieces, false from f ends it -> true, or nil and "crc" or "data". For the shell's unzip. */
+static int l_zip_item(lua_State *L){
+    Zip *z = check_zip(L,1); MocZipItem it; if(moc_host_zip_item(z->h,zip_idx0(L,z,2),&it)) return luaL_error(L,"zip: thư mục trung tâm hỏng");
+    lua_pushstring(L,it.name); lua_pushinteger(L,it.size); lua_pushinteger(L,it.mode); lua_pushinteger(L,it.mtime); return 4;
+}
+static int l_zip_each(lua_State *L){
+    Zip *z = check_zip(L,1); MocZipItem it; int i = zip_idx0(L,z,2), got = 0; luaL_checktype(L,3,LUA_TFUNCTION);
+    char *b = (char*)lua_newuserdatauv(L,ZIP_PIECE,0); int go = 1;
+    if(moc_host_zip_item(z->h,i,&it) || moc_host_zip_item_open(z->h)){ lua_pushnil(L); lua_pushliteral(L,"data"); return 2; }
+    while(go && (got = moc_host_zip_item_read(z->h,b,ZIP_PIECE)) > 0){
+        if(stop_now()) return stop_error(L);
+        lua_pushvalue(L,3); lua_pushlstring(L,b,(size_t)got); lua_call(L,1,1); go = !lua_isboolean(L,-1) || lua_toboolean(L,-1); lua_pop(L,1);
+        if(z->closed || !z->h) return luaL_error(L,"zip: archive đã đóng");
+    }
+    int wrong = moc_host_zip_item_close(z->h); if(go && (got < 0 || wrong)){ lua_pushnil(L); lua_pushstring(L, wrong ? "crc" : "data"); return 2; }
+    lua_pushboolean(L,1); return 1;
 }
 /* zip:extract(destdir) → số file đã giải nén. Chống zip-slip + ngân sách tổng + số entry. */
 static int l_zip_extract(lua_State *L){
@@ -7873,7 +7998,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         {"count",l_zip_count},{"num_entries",l_zip_count},
         {"name",l_zip_name},{"size",l_zip_size},{"read",l_zip_read},
         {"add",l_zip_add},{"add_file",l_zip_add_file},
-        {"extract",l_zip_extract},{"locked",l_zip_locked},{"close",l_zip_close},{NULL,NULL}};
+        {"extract",l_zip_extract},{"unpack",l_zip_unpack},{"item",l_zip_item},{"each",l_zip_each},{"pack",l_zip_pack},{"locked",l_zip_locked},{"close",l_zip_close},{NULL,NULL}};
     luaL_newmetatable(L, ZIP_MT);
     lua_pushcfunction(L, zip_gc); lua_setfield(L,-2,"__gc");
     lua_newtable(L); luaL_setfuncs(L, zipmethods, 0); lua_setfield(L,-2,"__index");

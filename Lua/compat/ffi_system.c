@@ -235,7 +235,7 @@ static int l_throw(lua_State *L) {
     id e = SEND(id, id, id, id)((id)objc_getClass("NSException"), sel_registerName("exceptionWithName:reason:userInfo:"), text(name), text(reason), NULL);
     return moc_objc_raise(L, (void *)objc_retain(e));
   }
-  id e = (id)moc_ptr_arg(L, 1);
+  id e = (id)(lua_isinteger(L, 1) ? (void *)(intptr_t)lua_tointeger(L, 1) : moc_ptr_arg(L, 1));      /* the original takes the address as a number */
   luaL_argcheck(L, e, 1, "exception expected");
   return moc_objc_raise(L, (void *)objc_retain(e));
 }
@@ -245,26 +245,28 @@ static void push_caught(lua_State *L) {
   lua_pop(L, 1);
   if (same) { lua_pop(L, 1); lua_pushlightuserdata(L, (void *)last); }
 }
-static int l_try_catch(lua_State *L) {                                   /* (function [, catch [, finally]]) -> results of the function, or of catch */
+static int caught_object(lua_State *L) { int same = lua_rawgetp(L, LUA_REGISTRYINDEX, &k_exception) == LUA_TSTRING && lua_rawequal(L, -1, -2) && last; lua_pop(L, 1); return same; }
+static int l_try_catch(lua_State *L) {                                   /* (function, catch [, finally]): an exception goes to catch, an error of Lua goes on to the caller */
   luaL_checktype(L, 1, LUA_TFUNCTION);
-  for (int i = 2; i <= 3; i++) if (!lua_isnoneornil(L, i)) luaL_checktype(L, i, LUA_TFUNCTION);
+  luaL_checktype(L, 2, LUA_TFUNCTION);
+  if (!lua_isfunction(L, 3)) { lua_settop(L, 2); lua_pushnil(L); }
   lua_settop(L, 3);
   lua_pushvalue(L, 1);
-  int rc = lua_pcall(L, 0, LUA_MULTRET, 0);
-  if (rc && !lua_isnil(L, 2)) {
+  int rc = lua_pcall(L, 0, 0, 0);
+  if (rc && caught_object(L)) {
     push_caught(L);
     lua_pushvalue(L, 2); lua_insert(L, -2);
-    rc = lua_pcall(L, 1, LUA_MULTRET, 0);
+    rc = lua_pcall(L, 1, 0, 0);
   }
   if (!lua_isnil(L, 3)) { lua_pushvalue(L, 3); lua_call(L, 0, 0); }
-  return rc ? lua_error(L) : lua_gettop(L) - 3;
+  return rc ? lua_error(L) : 0;                                          /* results are not passed on, as in the original */
 }
-static int l_try_only(lua_State *L) {                                    /* (function, ...) -> true, results or false, exception */
+static int l_try_only(lua_State *L) {                                    /* (function, ...) -> true or false, exception */
   luaL_checktype(L, 1, LUA_TFUNCTION);
-  int rc = lua_pcall(L, lua_gettop(L) - 1, LUA_MULTRET, 0);
+  int rc = lua_pcall(L, lua_gettop(L) - 1, 0, 0);
   if (rc) push_caught(L);
   lua_pushboolean(L, !rc); lua_insert(L, 1);
-  return lua_gettop(L);
+  return rc ? 2 : 1;
 }
 
 /* objc_choose(class name) -> objects of the class and its subclasses in this process. Looks through the app's own heap with malloc's enumerators. */
@@ -321,21 +323,24 @@ static uint32_t opt32(lua_State *L, int i) { return (uint32_t)luaL_optinteger(L,
 static int push_event(lua_State *L, void *e) { if (!e) { lua_pushnil(L); lua_pushliteral(L, "cannot create the event"); return 2; } lua_pushlightuserdata(L, e); return 1; }
 static int l_hid_digitizer(lua_State *L) {                               /* (allocator, time, transducer, index, identity, mask, buttons, x, y, z, pressure, barrel pressure, range, touch, options) */
   HID(void *, EventCreateDigitizerEvent, void *, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, Bool, Bool, uint32_t);
+  void *allocator = moc_ptr_opt(L, 1);
   uint64_t time = (uint64_t)luaL_checkinteger(L, 2);
-  return push_event(L, EventCreateDigitizerEvent(moc_ptr_opt(L, 1), time, u32(L, 3), u32(L, 4), u32(L, 5), u32(L, 6), u32(L, 7), luaL_checknumber(L, 8), luaL_checknumber(L, 9), luaL_checknumber(L, 10),
+  return push_event(L, EventCreateDigitizerEvent(allocator, time, u32(L, 3), u32(L, 4), u32(L, 5), u32(L, 6), u32(L, 7), luaL_checknumber(L, 8), luaL_checknumber(L, 9), luaL_checknumber(L, 10),
     luaL_checknumber(L, 11), luaL_checknumber(L, 12), (Bool)lua_toboolean(L, 13), (Bool)lua_toboolean(L, 14), opt32(L, 15)));
 }
 static int l_hid_finger(lua_State *L) {                                  /* (allocator, time, index, identity, mask, x, y, z, pressure, twist, minor, major, quality, density, irregularity, range, touch, options) */
   HID(void *, EventCreateDigitizerFingerEventWithQuality, void *, uint64_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, double, double, double, double, double, Bool, Bool, uint32_t);
+  void *allocator = moc_ptr_opt(L, 1);
   uint64_t time = (uint64_t)luaL_checkinteger(L, 2);
-  return push_event(L, EventCreateDigitizerFingerEventWithQuality(moc_ptr_opt(L, 1), time, u32(L, 3), u32(L, 4), u32(L, 5), luaL_checknumber(L, 6), luaL_checknumber(L, 7), luaL_checknumber(L, 8),
+  return push_event(L, EventCreateDigitizerFingerEventWithQuality(allocator, time, u32(L, 3), u32(L, 4), u32(L, 5), luaL_checknumber(L, 6), luaL_checknumber(L, 7), luaL_checknumber(L, 8),
     luaL_checknumber(L, 9), luaL_checknumber(L, 10), luaL_checknumber(L, 11), luaL_checknumber(L, 12), luaL_checknumber(L, 13), luaL_checknumber(L, 14), luaL_checknumber(L, 15),
     (Bool)lua_toboolean(L, 16), (Bool)lua_toboolean(L, 17), opt32(L, 18)));
 }
 static int l_hid_keyboard(lua_State *L) {                                /* (allocator, time, usage page, usage, down, options) */
   HID(void *, EventCreateKeyboardEvent, void *, uint64_t, uint32_t, uint32_t, Bool, uint32_t);
+  void *allocator = moc_ptr_opt(L, 1);
   uint64_t time = (uint64_t)luaL_checkinteger(L, 2);
-  return push_event(L, EventCreateKeyboardEvent(moc_ptr_opt(L, 1), time, u32(L, 3), u32(L, 4), (Bool)lua_toboolean(L, 5), opt32(L, 6)));
+  return push_event(L, EventCreateKeyboardEvent(allocator, time, u32(L, 3), u32(L, 4), (Bool)lua_toboolean(L, 5), opt32(L, 6)));
 }
 static int l_hid_append(lua_State *L) { HID(void, EventAppendEvent, void *, void *, uint32_t); void *e = event_arg(L, 1); EventAppendEvent(e, event_arg(L, 2), opt32(L, 3)); return 0; }
 static int l_hid_remove(lua_State *L) { HID(void, EventRemoveEvent, void *, void *, uint32_t); void *e = event_arg(L, 1); EventRemoveEvent(e, event_arg(L, 2), opt32(L, 3)); return 0; }
@@ -401,7 +406,7 @@ static void hid_cancel(void *p) {
 static int l_hid_register(lua_State *L) {
   luaL_checktype(L, 2, LUA_TFUNCTION);
   HID(void *, EventSystemClientCreate, void *); HID(void, EventSystemClientScheduleWithRunLoop, void *, Ref, Ref); HID(void, EventSystemClientRegisterEventCallback, void *, EventCallback, void *, void *);
-  Ref loop = moc_ptr_opt(L, 1);
+  Ref loop = lua_isuserdata(L, 1) ? moc_ptr_opt(L, 1) : NULL;               /* anything else is ignored, as in the original */
   void *client = EventSystemClientCreate(NULL);
   if (!client) { lua_pushnil(L); lua_pushliteral(L, "no HID event client"); return 2; }
   HidWatch *w = malloc(sizeof *w);
@@ -421,74 +426,94 @@ extern void CFNotificationCenterAddObserver(Ref center, const void *observer, No
 extern void CFNotificationCenterPostNotification(Ref center, Ref name, const void *object, Ref info, Bool now);
 extern uint32_t notify_post(const char *name);
 static Ref distributed(void) { Ref (*get)(void) = (Ref(*)(void))symbol(NULL, "CFNotificationCenterGetDistributedCenter"); return get ? get() : NULL; }
-static Ref center_named(lua_State *L, const char *name) {
-  if (!strcmp(name, "local")) return CFNotificationCenterGetLocalCenter();
-  if (!strcmp(name, "darwin")) return CFNotificationCenterGetDarwinNotifyCenter();
-  if (!strcmp(name, "distributed")) return distributed();
-  luaL_error(L, "notification center must be 'local', 'darwin' or 'distributed'");
-  return NULL;
+/* The functions take and give what the original does (observed 2026-12-24 with every centre, with and without a table). */
+static Ref center_named(const char *name) {
+  return !strcmp(name, "local") ? CFNotificationCenterGetLocalCenter() : !strcmp(name, "darwin") ? CFNotificationCenterGetDarwinNotifyCenter() : distributed();
 }
-typedef struct { Ref center, name, info; const void *object; } Post;
-static void do_post(void *p) { Post *n = p; CFNotificationCenterPostNotification(n->center, n->name, n->object, n->info, 1); }
-/* (name [, object] [, table]) */
-static int post(lua_State *L, Ref center) {
+static int center_known(const char *name) { return !strcmp(name, "local") || !strcmp(name, "darwin") || !strcmp(name, "distributed"); }
+typedef struct { Ref center, name, info; } Post;
+static void do_post(void *p) { Post *n = p; CFNotificationCenterPostNotification(n->center, n->name, NULL, n->info, 1); }
+static Ref dictionary(lua_State *L, int i) {                             /* a list has no names to give its values: they become "1", "2", ... */
+  lua_newtable(L);
+  for (lua_pushnil(L); lua_next(L, i);) {
+    if (lua_isfunction(L, -1) || lua_isthread(L, -1)) { lua_pop(L, 1); continue; }      /* cannot be sent */
+    lua_pushvalue(L, -2);
+    if (lua_type(L, -1) != LUA_TSTRING) luaL_tolstring(L, -1, NULL), lua_remove(L, -2);
+    lua_insert(L, -2); lua_rawset(L, -4);
+  }
+  Ref r = moc_to_object(L, lua_gettop(L));
+  lua_pop(L, 1);
+  return r;
+}
+static int post(lua_State *L, Ref center, int name, int info) {
+  Post n = {center, moc_string_ref(L, name), lua_istable(L, info) && (lua_pushnil(L), lua_next(L, info)) ? (lua_pop(L, 2), dictionary(L, info)) : NULL};
+  if (center) moc_unlocked(L, do_post, &n);
+  CFRelease(n.name); if (n.info) CFRelease(n.info);
+  return 0;
+}
+static int l_note_post(lua_State *L) {                                   /* (center, name [, table]) */
+  const char *which = luaL_checkstring(L, 1);
+  luaL_checkstring(L, 2);
+  if (!center_known(which)) return luaL_argerror(L, 1, "center must be 'darwin', 'distributed', or 'local'");
+  if (!lua_isnoneornil(L, 3) && !lua_istable(L, 3)) return luaL_argerror(L, 3, "user_info must be a table or nil");
+  return post(L, center_named(which), 2, 3);
+}
+static int l_note_post_distributed(lua_State *L) {                       /* (name, table) */
   luaL_checkstring(L, 1);
-  int t = lua_istable(L, 2) ? 2 : 3;
-  if (!lua_isnoneornil(L, t)) luaL_checktype(L, t, LUA_TTABLE);
-  if (!center) { lua_pushboolean(L, 0); lua_pushliteral(L, "no notification center"); return 2; }
-  Post n = {center, NULL, NULL, t == 3 && lua_type(L, 2) == LUA_TLIGHTUSERDATA ? lua_touserdata(L, 2) : NULL};
-  Ref object = t == 3 && lua_type(L, 2) == LUA_TSTRING ? moc_string_ref(L, 2) : NULL;
-  n.info = moc_to_object(L, t); n.name = moc_string_ref(L, 1);
-  if (object) n.object = object;
-  moc_unlocked(L, do_post, &n);
-  CFRelease(n.name); if (n.info) CFRelease(n.info); if (object) CFRelease(object);
-  lua_pushboolean(L, 1);
-  return 1;
+  if (!lua_istable(L, 2)) return luaL_argerror(L, 2, "user_info must be a dictionary");
+  return post(L, distributed(), 1, 2);
 }
-static int l_note_post(lua_State *L) { return post(L, CFNotificationCenterGetLocalCenter()); }
-static int l_note_post_distributed(lua_State *L) { return post(L, distributed()); }
 static int l_notify_post(lua_State *L) { lua_pushinteger(L, notify_post(luaL_checkstring(L, 1))); return 1; }
 
-/* notification_center_register_callback({"name", ..., center = "local"|"darwin"|"distributed"}, function) or ({name = function, ...}). The function gets (name, object, table). */
-typedef struct { Ref name, info; const void *object; } Note;
-static int note_push(lua_State *L, void *arg) { Note *n = arg; moc_push_object(L, n->name); moc_ptr_push(L, n->object); moc_push_object(L, n->info); return 3; }
-static void note_run(MocKept *k, Ref name, const void *object, Ref info, int again) {
-  Note n = {name, info, object};
+/* notification_center_register_callback({center = "local"|"darwin"|"distributed" or a center, name = , object = }, function) -> handle. The function gets the table that was sent, or nil. The handle
+   must be kept: when it is collected, or after handle:release(), nothing arrives any more. */
+typedef struct { Ref info; } Note;
+static int note_push(lua_State *L, void *arg) { Note *n = arg; if (n->info) moc_push_object(L, n->info); else lua_pushnil(L); return 1; }
+static void note_run(MocKept *k, Ref info, int again) {
+  Note n = {info};
   MocKeptCall c = {k, note_push, NULL, 0, &n};
   if (moc_kept_run(&c, moc_lock_on_main() && !again ? 50 : again ? 2000 : -1) >= 0) return;
-  if (name) CFRetain(name);
-  if (info) CFRetain(info);                                              /* not the object: its owner may not live that long */
-  dispatch_async(dispatch_get_global_queue(0, 0), ^{ note_run(k, name, NULL, info, 1); if (name) CFRelease(name); if (info) CFRelease(info); });
+  if (info) CFRetain(info);
+  dispatch_async(dispatch_get_global_queue(0, 0), ^{ note_run(k, info, 1); if (info) CFRelease(info); });
 }
-static void note_arrived(Ref center, void *observer, Ref name, const void *object, Ref info) { (void)center; note_run(observer, name, object, info, 0); }
+static void note_arrived(Ref center, void *observer, Ref name, const void *object, Ref info) { (void)center; (void)name; (void)object; note_run(observer, info, 0); }
 typedef struct { Ref center; MocKept *kept; } Observer;
 static void note_cancel(void *p) { Observer *o = p; CFNotificationCenterRemoveEveryObserver(o->center, o->kept); free(o); }
-static void observe(lua_State *L, Ref center, int name, int fn, const void *object) {      /* stack indices */
+#define NOTE_HANDLE "_LuaCFNotificationCenterCallbackHandle"
+static int l_note_release(lua_State *L) {
+  void **h = luaL_checkudata(L, 1, NOTE_HANDLE), *o = *h;
+  *h = NULL;
+  if (o) moc_cancel_registration(o);                                     /* unknown when the script ended already: it was cancelled then */
+  return 0;
+}
+static int l_note_register(lua_State *L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  Ref center = NULL;
+  int kind = lua_getfield(L, 1, "center");
+  if (kind == LUA_TLIGHTUSERDATA) center = lua_touserdata(L, -1);
+  else if (!lua_isstring(L, -1)) return luaL_argerror(L, 1, "field `center` must be a lightuserdata or a string");
+  else if (!center_known(lua_tostring(L, -1))) return luaL_argerror(L, 1, "field `center` must be 'darwin', 'distributed', or 'local'");
+  else center = center_named(lua_tostring(L, -1));
+  if (!(lua_getfield(L, 1, "name"), lua_isstring(L, -1))) return luaL_argerror(L, 1, "field `name` must be a string");
+  int name = lua_gettop(L);
+  luaL_checktype(L, 2, LUA_TFUNCTION);
+  const void *object = lua_getfield(L, 1, "object") == LUA_TLIGHTUSERDATA ? lua_touserdata(L, -1) : NULL;
+  void **handle = lua_newuserdata(L, sizeof *handle);
+  *handle = NULL;
+  if (luaL_newmetatable(L, NOTE_HANDLE)) {
+    lua_newtable(L); lua_pushcfunction(L, l_note_release); lua_setfield(L, -2, "release"); lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, l_note_release); lua_setfield(L, -2, "__gc");
+  }
+  lua_setmetatable(L, -2);
+  if (!center) return 1;
   Observer *o = malloc(sizeof *o);
-  if (!o) luaL_error(L, "not enough memory");
-  *o = (Observer){center, moc_keep(L, fn)};
+  if (!o) return luaL_error(L, "not enough memory");
+  *o = (Observer){center, moc_keep(L, 2)};
   Ref n = moc_string_ref(L, name);
   CFNotificationCenterAddObserver(center, o->kept, note_arrived, n, object, 4);      /* deliver immediately */
   CFRelease(n);
   moc_push_registration(L, note_cancel, o);
-}
-static int l_note_register(lua_State *L) {
-  luaL_checktype(L, 1, LUA_TTABLE);
-  lua_settop(L, 2);
-  const char *which = "local";
-  if (lua_getfield(L, 1, "center") == LUA_TSTRING) which = lua_tostring(L, -1);
-  Ref center = center_named(L, which);
-  const void *object = lua_getfield(L, 1, "object") == LUA_TLIGHTUSERDATA ? lua_touserdata(L, -1) : NULL;
-  if (!center) { lua_pushboolean(L, 0); lua_pushliteral(L, "no notification center"); return 2; }
-  int n = 0;
-  if (lua_getfield(L, 1, "name") == LUA_TSTRING && lua_isfunction(L, 2)) { observe(L, center, lua_gettop(L), 2, object); n++; }
-  lua_settop(L, 4);
-  for (lua_pushnil(L); lua_next(L, 1); lua_settop(L, 5)) {
-    if (lua_type(L, 5) == LUA_TNUMBER && lua_type(L, 6) == LUA_TSTRING) { luaL_checktype(L, 2, LUA_TFUNCTION); observe(L, center, 6, 2, object); n++; }
-    else if (lua_type(L, 5) == LUA_TSTRING && lua_isfunction(L, 6)) { lua_pushvalue(L, 5); observe(L, center, 7, 6, object); n++; }
-  }
-  if (!n) return luaL_argerror(L, 1, "no notification name");
-  lua_pushboolean(L, 1);
+  *handle = o;
   return 1;
 }
 
@@ -544,9 +569,9 @@ static void do_call(void *p) {
 }
 static int no_center(lua_State *L) { lua_pushboolean(L, 0); lua_pushliteral(L, "CPDistributedMessagingCenter: not available on this iOS version"); return 2; }
 static int message_send(lua_State *L, int reply) {                       /* (center, message [, table]) */
-  Call c = {.center = center(L, 1), .what = reply};
   const char *name = luaL_checkstring(L, 2);
-  if (!lua_isnoneornil(L, 3)) luaL_checktype(L, 3, LUA_TTABLE);
+  Call c = {.center = center(L, 1), .what = reply};
+  if (!lua_istable(L, 3)) return luaL_argerror(L, 3, "user_info must be a dictionary");
   if (!c.center) return no_center(L);
   c.info = (id)(uintptr_t)moc_to_object(L, 3); c.name = text(name);
   moc_unlocked(L, do_call, &c);
@@ -574,7 +599,7 @@ static void server_stop(void *p) { Call c = {.center = (id)p, .what = 4}; do_cal
 static int server(lua_State *L, int what) {
   Call c = {.center = center(L, 1), .what = what};
   if (!c.center) return no_center(L);
-  if (what == 4) { moc_cancel_registration((void *)c.center); lua_pushboolean(L, 1); return 1; }
+  if (what == 4) { moc_cancel_registration((void *)c.center); return 0; }
   moc_unlocked(L, do_call, &c);
   moc_push_registration(L, server_stop, (void *)objc_retain(c.center));
   lua_pushboolean(L, 1);
@@ -591,7 +616,7 @@ static int l_sb_ping(lua_State *L) {                                     /* Spri
 }
 extern void NSLog(id format, ...);
 static int l_nslog(lua_State *L) { id s = (id)(uintptr_t)moc_to_object(L, 1); NSLog(text("%@"), s); if (s) CFRelease((Ref)s); return 0; }
-static int l_nothing(lua_State *L) { (void)L; return 0; }
+static int l_msgtest(lua_State *L) { lua_pushnil(L); lua_pushliteral(L, "need more arg"); return 2; }
 void moc_system_leave(void) { if (last) { objc_release(last); last = NULL; } }
 #else
 void moc_system_leave(void) {}
@@ -627,7 +652,7 @@ const luaL_Reg MOC_SYSTEM_FNS[] = {
   {"notification_center_post", l_note_post}, {"notification_center_register_callback", l_note_register}, {"notify_post", l_notify_post}, {"post_distributed_notification", l_note_post_distributed},
   {"cpdistributed_messaging_center_register_callback", l_msg_register}, {"cpdistributed_messaging_center_run_server", l_msg_run}, {"cpdistributed_messaging_center_run_server_on_current_thread", l_msg_run_here},
   {"cpdistributed_messaging_center_send_message", l_msg_send}, {"cpdistributed_messaging_center_send_message_and_receive_reply", l_msg_ask}, {"cpdistributed_messaging_center_stop_server", l_msg_stop},
-  {"sb_ping", l_sb_ping}, {"msgtest", l_nothing}, {"_nslog", l_nslog},
+  {"sb_ping", l_sb_ping}, {"msgtest", l_msgtest}, {"_nslog", l_nslog},
 #endif
   {NULL, NULL}};
 #else

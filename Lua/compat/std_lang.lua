@@ -1837,10 +1837,10 @@ function L.shown(st, e)                                                  -- for 
 end
 
 -- Commands. How a command of ours reads: STREAM gets the Reader, the names in QUIET never read, the others get all of the input as one text.
-local STREAM = set 'sort sed cut awk head read cat tr grep egrep fgrep mapfile readarray'
+local STREAM = set 'sort sed cut awk head read cat tr grep egrep fgrep mapfile readarray unzip zip'
 local QUIET = set [[: true false echo printf test [ cd pwd set shift export readonly unset local return break continue exit eval . source exec trap type command hash alias unalias getopts times ulimit umask let kill wait jobs
   basename dirname mkdir rmdir rm cp mv ln touch chmod chown ls find seq date sleep which uname id whoami hostname readlink realpath stat du df mktemp expr yes ps pgrep pkill pidof killall uptime env nohup nice sudo ionice time timeout
-  launchctl uiopen open uicache unzip zip plutil defaults sysctl reboot ldrestart sbreload respring curl wget declare typeset shopt builtin chdir fg bg bash sh]]
+  launchctl uiopen open uicache plutil defaults sysctl reboot ldrestart sbreload respring curl wget declare typeset shopt builtin chdir fg bg bash sh]]
 local PASS = set 'eval . source command exec env nohup nice sudo ionice time timeout bash sh builtin'     -- these run other commands with the same input
 L.STREAM, L.QUIET, L.PASS = STREAM, QUIET, PASS
 function L.input(st, name, argv)                                         -- the third argument of a command
@@ -1906,7 +1906,7 @@ local function call_function(st, f, argv)
 end
 -- One command with its arguments -> exit code. plain: no functions (command, xargs, find -exec).
 local WRITERS = set 'echo printf : true false read shift'                -- these cannot look at a file that is still in the buffer
-local DIRECT = set 'cat tee yes env nohup nice sudo ionice time timeout bash sh xargs find'      -- these pass on what others write, or write at once
+local DIRECT = set 'cat tee yes env nohup nice sudo ionice time timeout bash sh xargs find unzip zip'      -- these pass on what others write, or write at once
 local function invoke(st, argv, plain)
   local name = argv[1]
   step()

@@ -90,7 +90,7 @@ end
 local function xy(x, y) return screen.rotate_xy(x, y, screen.current_init_orien()) end                                  -- elements are in portrait pixels, touches in the script's orientation
 -- An alert of the system above the application would take the touch.
 local function covered(e) if not e.traits or not e.bundleId then return false end local top = builtin.text_element_at_position(e.centerPoint.x, e.centerPoint.y) return top ~= nil and top.bundleId == 'com.apple.springboard' and e.bundleId ~= top.bundleId end
-local function tap(e) if covered(e) then return nil, 'target not hittable' end local x, y = xy(e.centerPoint.x, e.centerPoint.y) local ok, why = touch.tap(x, y) if not ok then return nil, why end return true, { method = 'touch', x = e.centerPoint.x, y = e.centerPoint.y } end
+local function tap(e) if covered(e) then return nil, 'target not hittable' end local x, y = xy(e.centerPoint.x, e.centerPoint.y) local _, why = touch.tap(x, y) if why then return nil, why end return true, { method = 'touch', x = e.centerPoint.x, y = e.centerPoint.y } end
 local function drag(x1, y1, x2, y2, ms) local a, b = xy(x1, y1) local c, d = xy(x2, y2) local ok, why = touch.swipe(a, b, c, d, ms or 300, 20) if not ok then return nil, why end return true, { method = 'touch', from = { x = x1, y = y1 }, to = { x = x2, y = y2 } } end
 local A = {}
 function A.click(ui, v, o) local e, why = target(ui, v, o, 'click') if not e then return nil, why end return tap(e) end
@@ -109,7 +109,7 @@ local function chord(k) key.down('LEFTCOMMAND') sleep(30) local _, why = key.pre
 local function editing(o) for _ = 1, 10 do sleep(100) local list = fetch { pid = opts(o).pid } if list and search(list, { traits = 'IsEditing' }, {})[1] then return true end end return false end      -- the keyboard is there; some applications never say so
 local function write(e, s, replace, o)
   local ok, info = tap(e) if not ok then return nil, info end editing(o) if replace then local why = chord('A') if why then return nil, why end sleep(100) key.press('BACKSPACE') sleep(100) end
-  if s ~= '' then local why ok, why = key.input_text(s) if not ok then ok, why = sys.input_text(s) if not ok then return nil, why end end end
+  if s ~= '' then local why ok, why = key.input_text(s) if not ok then ok, why = sys.input_text(s) if why then return nil, why end end end
   info.text = s return true, info
 end
 local function words(v, fn) if type(v) ~= 'string' and type(v) ~= 'number' then error(fmt("bad argument #2 to 'ui_element.%s' (string expected, got %s)", fn, type(v)), 3) end return tostring(v) end

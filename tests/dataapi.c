@@ -177,17 +177,17 @@ int main(void){
         "for _,v in ipairs(ifs) do assert(type(v)=='table' and type(v[1])=='string' and type(v[2])=='string') end\n"
         "local lip=sys.local_ip() assert(lip==nil or (type(lip)=='string' and lip:find('%d+%.%d+%.%d+%.%d+') and not lip:starts_with('127.')))\n"
         /* device actions (host giả): success + clamp + đường lỗi (nil,err + free err) */
-        "assert(device.set_brightness(0.3)==true)\n"
-        "assert(device.set_brightness(5)==true)\n"       /* clamp ->1 => success, chứng minh clamp chặn lỗi [0,1] */
-        "assert(device.set_brightness(-2)==true)\n"      /* clamp ->0 */
+        "assert(select('#',device.set_brightness(0.3))==0)\n"
+        "assert(select('#',device.set_brightness(5))==0)\n"       /* clamp ->1 => success, chứng minh clamp chặn lỗi [0,1] */
+        "assert(select('#',device.set_brightness(-2))==0)\n"      /* clamp ->0 */
         "assert(device.flash(true)==true and device.flash(false)==true)\n"
-        "assert(device.vibrate()==true and device.reset_idle(true)==true)\n"
-        "local vn,ve=device.vibrate(-1) assert(vn==nil and type(ve)=='string')\n"
-        "assert(device.type()=='iPhone14,2' and device.play_sound(1)==true)\n"
+        "assert(select('#',device.vibrate())==0 and select('#',device.reset_idle(true))==0)\n"
+        "local vn,ve=device.vibrate(-1) assert(vn==false and type(ve)=='string')\n"
+        "assert(device.type()=='iPhone14,2' and select('#',device.play_sound(1))==0)\n"
         /* play_sound(tệp) gốc: Linux không có AVAudioPlayer -> nil, lý do (không giả true); stop_sound tương tự */
-        "do local ok,e=device.play_sound('/tmp/khong-co.mp3') assert(ok==nil and type(e)=='string')\n"
+        "do assert(select('#',device.play_sound('/tmp/khong-co.mp3'))==0)\n"
         "  assert(not pcall(device.play_sound,'/tmp/a.mp3',5000) and not pcall(device.play_sound,'a\\0b'))\n"
-        "  local s,e2=device.stop_sound() assert(s==nil and type(e2)=='string') end\n"
+        "  local s,e2=device.stop_sound() assert(s==false and type(e2)=='string') end\n"
         "assert(screen.scale_factor()==3.0)\n"
         "local slw,slh=screen.logical() assert(slw==390 and slh==844)\n"
         /* http (stub echo — kiểm marshaling method/body/headers/status) */

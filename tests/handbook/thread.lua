@@ -20,7 +20,7 @@ t0 = get_elapsed_ms() for _ = 1, 20 do sys.msleep(0.5) end t0 = get_elapsed_ms()
 -- lỗi: có hàm xử lý thì gọi hàm đó, không có thì ném ra script
 local seen thread.dispatch(function() sys.msleep(1) error({ ma = 7 }) end, function(e) sys.msleep(1) seen = e.ma end) sys.msleep(20) eq(seen, 7)
 thread.dispatch(function() error('hỏng') end) local ok, e = pcall(sys.msleep, 5) eq(ok, false) assert(tostring(e):find('hỏng')) eq(thread.pump(), 0)
-eid = thread.register_event('loi', function() error('trong sự kiện') end, function(err) seen = err end) proc_queue_push('loi', '1') sys.msleep(20) assert(seen:find('trong sự kiện')) eq(thread.unregister_event('loi', eid), true) eq(thread.unregister_event('loi', eid), true)
+eid = thread.register_event('loi', function() error('trong sự kiện') end, function(err) seen = err end) proc_queue_push('loi', '1') sys.msleep(20) assert(seen:find('trong sự kiện')) eq(thread.unregister_event('loi', eid), nil) eq(thread.unregister_event('loi', eid), nil)
 -- giá trị đến dồn dập giữ đúng thứ tự dù hàm xử lý có ngủ; hai hàm cùng tên đều nhận
 log = {} local e1 = thread.register_event('q', function(v) sys.msleep(2) put(v) end) local e2 = thread.register_event('q', function(v) put('*' .. v) end) for i = 1, 5 do proc_queue_push('q', tostring(i)) end
 t0 = get_elapsed_ms() while #log < 10 and get_elapsed_ms() - t0 < 2000 do sys.msleep(5) end eq(table.concat(log, ' '), '*1 1 *2 2 *3 3 *4 4 *5 5') thread.unregister_event('q', e1) thread.unregister_event('q', e2)

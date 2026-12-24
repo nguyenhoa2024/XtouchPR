@@ -414,6 +414,16 @@ int moc_host_zip_add(void *h, const char *name, const unsigned char *data, size_
     ZArc *a=h; if(!a||!name||(!data&&len)) return 1; if(a->n>=20000) return 1;
     return zarc_push(a,name,data?data:(const unsigned char*)"",len);
 }
+/* entries in pieces (iOS/ZipStream.h), on the same simple archive */
+#include "ZipStream.h"
+static int z_item = -1; static size_t z_at; static char *z_name; static unsigned char *z_data; static size_t z_len;
+int moc_host_zip_item(void *h, int i, MocZipItem *o){ ZArc *a=h; if(!a||!o||i<0||i>=a->n) return 1; z_item=i; *o=(MocZipItem){a->e[i].name,(int64_t)a->e[i].len,1600000000,0,0}; return 0; }
+int moc_host_zip_item_open(void *h){ (void)h; z_at=0; return z_item<0; }
+int moc_host_zip_item_read(void *h, void *b, int room){ ZArc *a=h; size_t n=a->e[z_item].len-z_at; if(n>(size_t)room) n=(size_t)room; memcpy(b,a->e[z_item].data+z_at,n); z_at+=n; return (int)n; }
+int moc_host_zip_item_close(void *h){ (void)h; return 0; }
+int moc_host_zip_put(void *h, const char *name, int64_t t, uint32_t mode, int folder){ (void)h;(void)t;(void)mode;(void)folder; free(z_name); free(z_data); z_name=strdup(name); z_data=NULL; z_len=0; return !z_name; }
+int moc_host_zip_put_data(void *h, const void *b, int n){ (void)h; unsigned char *m=realloc(z_data,z_len+(size_t)n+1); if(!m) return 1; z_data=m; memcpy(m+z_len,b,(size_t)n); z_len+=(size_t)n; return 0; }
+int moc_host_zip_put_end(void *h){ int r=moc_host_zip_add(h,z_name,z_data?z_data:(const unsigned char*)"",z_len); free(z_name); free(z_data); z_name=NULL; z_data=NULL; z_len=0; return r; }
 int moc_host_zip_close(void *h, int discard){
     ZArc *a=h; if(!a) return 1;
     int rc=0;

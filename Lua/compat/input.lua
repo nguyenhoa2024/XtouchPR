@@ -139,7 +139,7 @@ do
     local ms, rest = hold == nil and 15 or num(hold), after == nil and 0 or num(after)
     if not ms then bad(1, '3interval', 'touch.tap', 'opt.number', type(hold)) end if not rest then bad(1, '4delay', 'touch.tap', 'opt.number', type(after)) end
     local ok, e = gesture(x, y, function(id) if ms > 0 then sleep(ms) end return lift(id, x, y) end)
-    if not ok then return nil, e end if rest > 0 then sleep(rest) end return true
+    if not ok then return nil, e end if rest > 0 then sleep(rest) end return nil      -- one nil, as in the original; a second value is the reason why nothing was tapped
   end
   touch.click = touch.tap
   function touch.swipe(x1, y1, x2, y2, ms, steps)                                             -- extension of XtouchPR
@@ -166,8 +166,8 @@ do
   function touch.set_accuracy(...) local n, v = select('#', ...), ... local a = num(v) if not a then cbad(1, 'touch.set_accuracy', 'number', plain(n, 1, v)) end N.accuracy(a) end
   -- The original varies pressure and angle at random in mode 0 and sends plain values in mode 1. Ours are plain in every mode.
   function touch.set_mode(...) local n, v = select('#', ...), ... if not num(v) then cbad(1, 'touch.set_mode', 'number', plain(n, 1, v)) end end
-  local pose = touch.show_pose
-  function touch.show_pose(...) local n, on = select('#', ...), ... if type(on) ~= 'boolean' then bad(1, '1(show)', 'touch.show_pose', 'boolean', got(n, 1, on)) end return pose(on) end
+  local pose, shown = touch.show_pose, false
+  function touch.show_pose(...) local n, on = select('#', ...), ... if type(on) ~= 'boolean' then bad(1, '1(show)', 'touch.show_pose', 'boolean', got(n, 1, on)) end local was = shown local ok, e = pose(on) if not ok and e then return false, e end shown = on return was end      -- what it was before
   touch.set_show_pose = touch.show_pose
   function touch.hand_begin() N.hand(true) end
   function touch.hand_end() N.hand(false) end
@@ -247,9 +247,9 @@ do
   end
   function key.send_text(...)
     local n, s, delay, shift = select('#', ...), ... s = text(n, 1, 'text', 'key.send_text', s) delay, shift = pauses('key.send_text', n, delay, shift)
-    local kb = hardware(7) if kb then return kb:send_text(s, delay, shift) end
-    if not N.ascii(97) then return type0(s, floor(shift)) end
-    return type_text(s, delay, shift, function(u) return down0(7, u) end, function(u) return up0(7, u) end)
+    local ok, e local kb = hardware(7) if kb then ok, e = kb:send_text(s, delay, shift) elseif not N.ascii(97) then ok, e = type0(s, floor(shift))
+    else ok, e = type_text(s, delay, shift, function(u) return down0(7, u) end, function(u) return up0(7, u) end) end
+    if not ok then return nil, e end                                                          -- nothing when it was typed, as in the original
   end
   app.input_text = key.send_text
   -- Text of any language, sent like the choice of an input method; the pasteboard is not used. "\b" deletes.

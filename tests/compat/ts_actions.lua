@@ -60,7 +60,7 @@ loaded = {} eq(table.concat({ findImageInRegionFuzzy('/1.png,/2.png,/3.png', 90,
 
 -- text, keys, dialogs
 record(sys, 'input_text', true) record(key, 'send_text', true) record(key, 'press', true) record(key, 'down', true) record(key, 'up', true)
-eq(select('#', inputText('Welcome.#ENTER#')), 0) inputText('a\nb') inputText('x', 2) inputStr('y') inputText('\b') eq(told(), 'input_text Welcome.; send_text \n; input_text a; send_text \n; input_text b; send_text x; input_text y; input_text \b')
+eq(inputText('Welcome.#ENTER#'), false) inputText('a\nb') inputText('x', 2) inputStr('y') inputText('\b') eq(told(), 'input_text Welcome.; send_text \n; input_text a; send_text \n; input_text b; send_text x; input_text y; input_text \b')
 pressHomeKey(0) pressHomeKey(1) pressHomeKey() eq(told(), 'down HOMEBUTTON; up HOMEBUTTON; press HOMEBUTTON') doublePressHomeKey() eq(told(), 'press HOMEBUTTON 60; press HOMEBUTTON 60')
 sys.alert = function(...) note('alert', ...) return 1 end sys.input_box = function(t, m, h, d, k) if type(h) == 'table' then return h[1] .. '!', h[2] .. '?', 0 end return h .. '.' .. k, 0 end
 eq(dialogRet('t', 'A', 'B', 0, 30), 1) eq(told(), 'alert t 30  A B ') eq(dialogInput('t', 'name', 'ok'), 'name.ok') eq(table.concat({ dialogInput('t', 'a#b') }, ','), 'a!,b?')
@@ -68,7 +68,7 @@ dialog('m', { timeout = 3, title = 'T', button = 'B' }) dialog('m', 4) eq(told()
 
 -- applications
 app.run = function(q) return q == 'a' and 0 or 7 end app.is_running = function(q) return q == 'a' end app.front_bid = function() return 'a' end record(app, 'close', true) record(app, 'quit', true) record(app, 'install', true) record(app, 'open_url', true)
-eq(runApp('a'), 0) eq(runApp('b'), 7) eq(appIsRunning('a'), 1) eq(appRunning('b'), 0) eq(isFrontApp('a'), 1) eq(isFrontApp('b'), 0) eq(frontAppBid(), 'a')
+eq(runApp('a'), 0) eq(runApp('b'), 7) eq(appIsRunning('a'), 1) eq(appRunning('b'), false) eq(isFrontApp('a'), 1) eq(isFrontApp('b'), 0) eq(frontAppBid(), 'a')
 eq(select('#', closeApp('a')), 0) closeApp('*', 1) closeApp('a', 1) appKill('a') openURL("'https://x/'") eq(ipaInstall('/a.ipa'), 1) eq(told(), 'close a; quit *; quit a; close a; open_url https://x/; install /a.ipa')
 for _, f in ipairs { closeApp, appKill, ipaUninstall } do local r, e = f('') assert((r == nil or r == 0) and type(e) == 'string') end eq(told(), '')
 app.bundles = function() return { 'u', 's' } end app.bundle_path = function(q) return q == 'u' and '/private/var/containers/Bundle/Application/X/U.app' or '/Applications/S.app' end eq(table.concat(getUserApp(), ','), 'u') eq(#getInstalledApps(), 2)
@@ -78,7 +78,7 @@ app.all_procs = function() return { { pid = 5, name = 'n' } } end eq(getProcess(
 device.wifi_on, device.wifi_off = nil record(device, 'turn_on_wifi', true) record(device, 'turn_off_wifi', false, 'refused') eq(select('#', setWifiEnable(true)), 0) local r, e = setWifiEnable(false) assert(r == nil and e == 'refused') eq(told(), 'turn_on_wifi; turn_off_wifi')
 record(device, 'wifi_on', true) setWifiEnable(true) eq(told(), 'wifi_on') device.wifi_on = nil assert(not pcall(setWifiEnable, 1) and not pcall(setAirplaneMode))
 record(device, 'airplane_mode_on', true) setAirplaneMode(true) eq(told(), 'airplane_mode_on') record(device, 'lock_orien', true) setRotationLockEnable(true) eq(told(), 'lock_orien')
-device.is_screen_locked = function() return true end eq(deviceIsLock(), 1) device.is_screen_locked = function() return nil, 'unknown' end r, e = deviceIsLock() assert(r == nil and e == 'unknown')
+device.is_screen_locked = function() return true end eq(deviceIsLock(), 0) device.is_screen_locked = function() return nil, 'unknown' end r, e = deviceIsLock() assert(r == nil and e == 'unknown')
 device.battery_level = function() return 0.505 end device.battery_state = function() return 'Charging' end eq(batteryStatus().charging, 1) eq(batteryStatus().level, 51)
 device.type = function() return 'iPad13,1' end eq(getDeviceType(), 2) device.type = function() return 'iPod9,1' end eq(getDeviceType(), 0)
 record(device, 'set_brightness', true) setBacklightLevel(0.4) setBacklightLevel(5) eq(told(), 'set_brightness 0.4; set_brightness 1') r, e = pcall(setBacklightLevel) assert(not r and e:find("bad argument #1 to 'setBacklightLevel' (number expected, got no value)", 1, true))

@@ -306,7 +306,7 @@ int main(int argc, char **argv){
        "assert(utils.qr_encode('hỏng') == nil and not pcall(utils.qr_encode, 'x', {size = 5}) and not pcall(utils.qr_encode, 'x', 'y'))\n"
        "assert(utils.add_contacts{{firstName = '小', lastName = '明', phoneNumbers = {'13800001111', 13800002222}, emails = {'a@b.c'}}, {firstName = '小', lastName = '红'}} == true)");
     if(!strstr(contacts,"\"family\":\"小\"") || !strstr(contacts,"\"given\":\"明\"") || !strstr(contacts,"[\"13800001111\",\"13800002222\"]") || !strstr(contacts,"\"emails\":[]")){ fails++; printf("FAIL contacts: %s\n", contacts); }
-    OK("assert(device.join_wifi('Tenda_9B3F', '12345678') == true) local ok, e = device.join_wifi('sai', '') assert(ok == false and e == 'từ chối') assert(device.forget_wifi('x') == true and device.wifi_info().SSID == 'home' and device.wifi_info().ok == nil and device.set_volume(0.5) == true and not pcall(device.set_volume)) assert(device.join_wifi('a', 'b', 0) == false)\n"
+    OK("assert(device.join_wifi('Tenda_9B3F', '12345678') == true) local ok, e = device.join_wifi('sai', '') assert(ok == false and e == 'từ chối') assert(device.forget_wifi('x') == true and device.wifi_info().SSID == 'home' and device.wifi_info().ok == nil and select('#', device.set_volume(0.5)) == 0 and not pcall(device.set_volume)) assert(device.join_wifi('a', 'b', 0) == false)\n"
        "assert(vpnconf.create{dispName = 'DemoVPN', VPNType = 'IKEv2', server = 'vpn.example.com', authorization = 'u', password = 'p', VPNCertificate = '\\0\\1'} == true) assert(vpnconf.create('x') == false) assert(#vpnconf.list() == 9 and vpnconf.select('sai') == false and vpnconf.select('DemoVPN') == true and vpnconf.connect() == true)\n"
        "local s = vpnconf.status() assert(s.state == 'connecting' and s.disconnected == true and s.connected == false and type(s.text) == 'string') assert(vpnconf.delete('DemoVPN') == true and vpnconf.select('Shadowrocket') == true and vpnconf.disconnect() == true)");
     if(strcmp(net_last,"vpn_disconnect {}")){ fails++; printf("FAIL network: %s\n", net_last); }
@@ -335,7 +335,7 @@ int main(int argc, char **argv){
 #endif
 #ifndef HB_ORT
     {   /* mọi thứ script bật đều tắt khi xong, kể cả khi bật trong __gc lúc đóng máy ảo hoặc khi lần tắt đầu bị từ chối */
-        OK("assert(device.flash(true))"); quiet(__LINE__); OK("assert(device.flash_on()) assert(device.play_sound('/a.mp3', -1)) assert(thread.unregister_event('x') == true)"); quiet(__LINE__);
+        OK("assert(device.flash(true))"); quiet(__LINE__); OK("assert(device.flash_on()) device.play_sound('/a.mp3', -1) assert(thread.unregister_event('x') == nil)"); quiet(__LINE__);
         torch_stuck = 1; OK("assert(device.flash_on()) assert(device.flash_off() == false)"); quiet(__LINE__);
         OK("x = setmetatable({}, { __gc = function() device.play_sound('/a.mp3', -1) end }) y = setmetatable({}, { __gc = function() device.flash_on() end }) z = setmetatable({}, { __gc = function() thread.register_event('xxtouch.call_callback', function() end) end })"); quiet(__LINE__);
         logn = 0; logs[0] = 0; g_stop = 1; run(__LINE__, "sys.log('da chay')", 1, "Đã dừng"); g_stop = 0; if(strstr(logs,"da chay")){ fails++; printf("FAIL: Dừng trước khi chạy mà script vẫn chạy\n"); }

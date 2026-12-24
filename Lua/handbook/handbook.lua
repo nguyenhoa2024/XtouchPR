@@ -369,9 +369,9 @@ function file.find(...)
 end
 
 local function walk(dir)                                                   -- a link to a file is packed as that file, one to a folder as an empty folder, a broken one not at all
-  local all, e = P.tree(dir, 64) if not all then error(e, 0) end if #all > 20000 then error('quá nhiều mục hoặc quá sâu', 0) end
+  local all, e = P.tree(dir, 4096) if not all then error(e, 0) end
   local out = {} for _, x in ipairs(all) do local t, at = x[2] & 0xF000, dir .. '/' .. x[1] if t == 0xA000 then local m = lfs.attributes(at, 'mode') t = m == 'file' and 0x8000 or m == 'directory' and 0x4000 end
-    if t == 0x4000 then out[#out + 1] = { false, x[1] .. '/' } elseif t == 0x8000 then out[#out + 1] = { at, x[1] } end end return out
+    if t == 0x4000 then out[#out + 1] = { false, x[1] .. '/', at } elseif t == 0x8000 then out[#out + 1] = { at, x[1] } end end return out
 end
 local function entry_name(s) local t = {} for c in s:gmatch('[^/]+') do if c ~= '.' and c ~= '..' then t[#t + 1] = c end end return table.concat(t, '/') end                   -- what every unpacker makes of it: relative, never upwards
 add(file, 'zip', function(target, list, password)
@@ -386,15 +386,16 @@ add(file, 'zip', function(target, list, password)
     elseif type(given[1]) == 'string' then
       local p = given[1]:gsub('(.)/+$', '%1') local mode, name = lfs.attributes(p, 'mode'), entry_name(type(given[2]) == 'string' and given[2] or base(p))
       if mode == 'directory' then local ok, got = pcall(walk, p) if not ok then if P.is_ctl(got) then error(got, 0) end return false, tostring(got) end
-        if name ~= '' then all[#all + 1] = { false, name .. '/' } name = name .. '/' end
-        for _, x in ipairs(got) do if x[1] ~= target and x[1] ~= tmp then all[#all + 1] = { x[1], name .. x[2] } end end
+        if name ~= '' then all[#all + 1] = { false, name .. '/', p } name = name .. '/' end
+        for _, x in ipairs(got) do if x[1] ~= target and x[1] ~= tmp then all[#all + 1] = { x[1], name .. x[2], x[3] } end end
       elseif mode and name ~= '' then all[#all + 1] = { p, name } end
     end
   end
   file.remove(tmp)
-  local z = zip.open(tmp, zip.CREATE | zip.TRUNCATE, password) if not z then return false, 'Failed to open .zip' end
+  local z = zip.open(tmp, zip.CREATE | zip.TRUNCATE, password, false) if not z then                  -- a password: the classic encryption, as in the original
+    return false, 'Failed to open .zip' end
   for _, e in ipairs(all) do
-    local ok, a, b if e[1] then ok, a, b = pcall(z.add_file, z, e[2], e[1]) else ok, a, b = pcall(z.add, z, e[2], '') end      -- thư mục: mục rỗng tên kết bằng "/"
+    local ok, a, b = pcall(z.pack, z, e[2], e[1] or e[3] or '/', not e[1])                              -- a folder: an empty entry whose name ends with "/"
     if not ok or not a then z:close(true) file.remove(tmp) if not ok and P.is_ctl(a) then error(a, 0) end return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
   end
   local ok, a, b = pcall(z.close, z) if not ok or a == false then file.remove(tmp) return false, tostring(ok and b or a) end
@@ -410,8 +411,7 @@ add(file, 'unzip', function(source, target, password)
   local z = zip.open(source, zip.RDONLY, password) if not z then return false, 'Error Domain=SSZipArchiveErrorDomain Code=-1 "failed to open zip file" UserInfo={NSLocalizedDescription=failed to open zip file}' end
   local why = z:locked() if why then z:close() return false, why end                                -- before anything is written
   if z:count() == 0 then z:close() return true end                                                  -- nothing in it: no folder either
-  local made, e = P.mkdir_p(target, 493) if not made then z:close() return false, e end
-  local ok, a, b = pcall(z.extract, z, target, 493) z:close()                                           -- 0755 như tài liệu
+  local ok, a, b = pcall(z.unpack, z, target) pcall(z.close, z)
   if not ok then if P.is_ctl(a) then error(a, 0) end return false, tostring(a) end if not a then return false, tostring(b) end
   return true
 end)
@@ -425,6 +425,7 @@ do
   local off, strict, lone, working = false, false, false, nil                          -- thread.disable, set_strict_sleep, the script itself as a daemon; working() = something keeps the script alive
   local IDLE = 10                                                                      -- ms until a task that called coroutine.yield() goes on
   local function newid() nid = nid + 1 return nid end
+  local listeners = 0
   local function wrong(i, label, fn, want, v, n) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, label, fn, want, n < i and 'no value' or type(v)), 3) end      -- the words of the original
   local function ids(t) local l = {} for id in next, t do l[#l + 1] = id end table.sort(l) return l end
   local function spawn(fn, onerr, ...) local id = newid() tasks[id] = { co = coroutine.create(fn), wake = 0, onerr = onerr, args = table.pack(...) } return id end
@@ -526,13 +527,14 @@ do
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.register_event', 'function', onerr, 3) end
     if name:find('^xxtouch%.') or name:find('^1ferver%.') then local ok, why = P.event_source(name) if not ok then sys.log(('thread.register_event("%s"): %s'):format(name, why)) end end
     local ev = events[name] if not ev then ev = { list = {} } events[name] = ev end
-    local id = newid() ev.list[id] = { fn = fn, onerr = onerr } if P.watching then P.watching(name, id, true) end return id
+    listeners = listeners + 1 local id = listeners ev.list[id] = { fn = fn, onerr = onerr }      -- counted from 1, apart from the tasks, as in the original
+    if P.watching then P.watching(name, id, true) end return id
   end
-  function thread.unregister_event(...)                                                 -- true also when there is nothing to take away; without the number (extension): every function of the name
+  function thread.unregister_event(...)                                                 -- nothing is returned, as in the original; without the number (extension): every function of the name
     local name, id = ... if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.unregister_event', 'string', name, select('#', ...)) end
-    if id and P.watching then P.watching(name, id, false) end local ev = events[name] if not ev then return true end
-    if id == nil then events[name] = nil return true end
-    ev.list[id] = nil if next(ev.list) == nil then events[name] = nil end return true
+    if id and P.watching then P.watching(name, id, false) end local ev = events[name] if not ev then return end
+    if id == nil then events[name] = nil return end
+    ev.list[id] = nil if next(ev.list) == nil then events[name] = nil end
   end
   -- Phần mở rộng của XtouchPR
   function thread.emit(name, ...)
@@ -675,7 +677,7 @@ IS_TROLLSTORE_EDITION = P.trollstore == true XXT_IS_TROLLSTORE_EDITION = IS_TROL
 -- ---------- sys / screen / môi trường ----------
 get_elapsed_ms = get_elapsed_ms or P.elapsed                                                        -- không tính thời gian tạm dừng
 jbroot = jbroot or function(p) if p == nil then return '/' end if type(p) ~= 'string' and type(p) ~= 'number' then error(("bad argument #1 to 'jbroot' (string expected, got %s)"):format(type(p)), 2) end return tostring(p) end                                                         -- như bản TrollStore của XXTouch: trả nguyên đường dẫn
-rootfs = rootfs or function(...) local p = ... if type(p) ~= 'string' and type(p) ~= 'number' then error(("bad argument #1 to 'rootfs' (string expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(p)), 2) end return tostring(p) end
+rootfs = rootfs or function(...) local p = ... if p == nil then return '/' end if type(p) ~= 'string' and type(p) ~= 'number' then error(("bad argument #1 to 'rootfs' (string expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(p)), 2) end return tostring(p) end
 add(screen, 'unrotate_xy', function(x, y, orien)
   x, y, orien = tonumber(x), tonumber(y), math.tointeger(tonumber(orien))
   if not x or not y or not orien then error('screen.unrotate_xy: cần (x, y, hướng 0..3)', 2) end

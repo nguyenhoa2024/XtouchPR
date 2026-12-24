@@ -68,7 +68,7 @@ fails("bad argument #1(key_code) to 'key' (string.number expected, got no value)
 for _, n in ipairs { 'f12', 'PAUSE', 'INSERT', 'pageup', 'END', 'LEFTSHIFT', 'RIGHTALT', 'CAPSLOCK', 'UPARROW', 'NUMLOCK', 'PRINTSCREEN' } do eq(type(key.press(n)), 'table', n) end
 do local k = key('F12') eq(k:down(), k) eq(k:up(), k) eq(k:press(), k) end
 eq(sent(function() key.press('F11') key.down('LEFTSHIFT') key.up('leftshift') key.press(7, 69) end), 'key.down(7,68)\nkey.up(7,68)\nkey.down(7,225)\nkey.up(7,225)\nkey.down(7,69)\nkey.up(7,69)\n') near(timed(function() key.press('F11') end), 0, 15, 'press does not wait')
-eq(sent(function() eq(key.send_text('aB'), true) end), 'key.down(7,4)\nkey.up(7,4)\nkey.down(7,225)\nkey.down(7,5)\nkey.up(7,5)\nkey.up(7,225)\n') eq(key.send_text(1), true) local ok, note = key.send_text('a\1你') eq(ok, true) assert(note:find('2', 1, true), note) eq(sent(key.send_text, '\1'), '')
+eq(sent(function() eq(select('#', key.send_text('aB')), 0) end), 'key.down(7,4)\nkey.up(7,4)\nkey.down(7,225)\nkey.down(7,5)\nkey.up(7,5)\nkey.up(7,225)\n') eq(select('#', key.send_text(1)), 0) eq(select('#', key.send_text('a\1你')), 0) eq(sent(key.send_text, '\1'), '')
 near(timed(function() key.send_text('ab', 50) end), 150, 260, 'half the pause down, the pause after') near(timed(function() key.send_text('AB', 20, 30) end), 180, 300, 'with Shift') near(timed(function() key.send_text('AB', 0, 40) end), 160, 280, 'Shift only')
 eq(sent(function() assert(key.input_text('你好\b', true)) end), 'key.down(7,42)\nkey.up(7,42)\nkey.down(7,40)\nkey.up(7,40)\n') eq(key.input_text('\xff'), false) eq(key.input_text('refused'), false) eq(key.input_text(''), true)
 

@@ -10,7 +10,7 @@ local SPECIAL = L.SPECIAL
 -- True builtins have no path. Every other command of ours answers as the program it stands for: /usr/bin/<name>, also with the other usual folders in front, as long as no real file is there.
 local BUILTIN, TWIN, FOLDER = set '[ alias bg cd chdir command echo false fc fg getopts hash jobs kill local printf pwd read test true type ulimit umask unalias wait let source declare typeset shopt mapfile readarray builtin', set '[ echo false kill printf pwd test true', {}
 for w in next, SPECIAL do BUILTIN[w] = true end
-for w in gmatch('/bin/ /sbin/ /usr/bin/ /usr/sbin/ /usr/local/bin/', '%S+') do FOLDER[w] = true FOLDER['/var/jb' .. w] = true end
+for w in gmatch('/bin/ /sbin/ /usr/bin/ /usr/sbin/ /usr/local/bin/', '%S+') do FOLDER[w] = true FOLDER['/var/jb' .. w] = true FOLDER['/rootfs' .. w] = true FOLDER['/bootstrap' .. w] = true end      -- where jailbreaks keep them
 local BASHONLY = set 'let source declare typeset shopt mapfile readarray builtin'
 local function ours(path)                                                -- "/bin/sed" -> "sed" when that is a command of ours and not a file
   local dir, name = match(path, '^(/.*/)([^/]+)$')

@@ -53,6 +53,6 @@ eq(plist.load(plist.dump({ a = { 'x', 'y' } }, 'openstep')).a[2], 'y')
 -- tác vụ chết vì lỗi: <close> chạy TRƯỚC hàm xử lý lỗi
 local order = {} thread.dispatch(function() local r <close> = setmetatable({}, { __close = function() order[#order + 1] = 'đóng' end }) sys.msleep(1) error('hỏng') end, function(e) order[#order + 1] = tostring(e):match('hỏng$') end) thread.run_loop(200) eq(table.concat(order, ','), 'đóng,hỏng')
 -- cử chỉ bị thread.kill giữa chừng phải nhả ngón
-for i = 1, 40 do local id = thread.dispatch(function() touch.tap(10, 10, 5000) end) thread.pump() assert(thread.kill(id)) end assert(touch.tap(5, 5, 1)) for i = 1, 40 do assert(not pcall(touch.swipe, 1, 1, 'x', 2)) assert(touch.swipe(1, 1, 2, 2, 1, 1)) end
+for i = 1, 40 do local id = thread.dispatch(function() touch.tap(10, 10, 5000) end) thread.pump() assert(thread.kill(id)) end assert(not select(2, touch.tap(5, 5, 1))) for i = 1, 40 do assert(not pcall(touch.swipe, 1, 1, 'x', 2)) assert(touch.swipe(1, 1, 2, 2, 1, 1)) end
 -- hẹn giờ một lần còn chờ thì script chưa kết thúc (tests/handbook.c kiểm dòng này); hẹn giờ lặp thì không giữ
 timer.every(5, function() end) timer.after(60, function() sys.log('HẸN GIỜ xong') end)

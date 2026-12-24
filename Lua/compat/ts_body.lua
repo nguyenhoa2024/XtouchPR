@@ -211,11 +211,11 @@ local function gesture(x, y, body)
 end
 function I.tap(...)                                                          -- documented: (x, y[, ms = 50[, picture[, finger]]]) or (x, y, { ms = })
   local x, y, ms = ... local n = select('#', ...) x, y = num(1, x, n), num(2, y, n) if type(ms) == 'table' then ms = ms.ms end ms = optnum(3, ms, n, 50)
-  return gesture(x, y, function() sys.msleep(ms) end)
+  local _, e = gesture(x, y, function() sys.msleep(ms) end) return nil, e
 end
 function I.randomTap(...)                                                    -- documented: (x, y[, r = 5[, picture[, finger[, ms = 50]]]])
   local x, y, r, _, _, ms = ... local n = select('#', ...) x, y, r, ms = num(1, x, n), num(2, y, n), floor(math.abs(optnum(3, r, n, 5))), optnum(6, ms, n, 50)
-  return I.tap(math.max(0, x + math.random(-r, r)), math.max(0, y + math.random(-r, r)), ms)
+  return quiet(I.tap(math.max(0, x + math.random(-r, r)), math.max(0, y + math.random(-r, r)), ms))
 end
 local function slide(x1, y1, x2, y2, step, ms, stop)
   if step <= 0 then step = 10 end
@@ -263,21 +263,24 @@ end
 function I.doublePressHomeKey() local ok, e = key.press('HOMEBUTTON', 60) if not ok then return nil, e end sys.msleep(80) return quiet(key.press('HOMEBUTTON', 60)) end
 function I.lockDevice() return quiet(use('lockDevice', device, 'lock_screen')()) end
 function I.unlockDevice(...)                                                 -- documented: the passcode is typed when one is given
-  local code = ... code = optstr(1, code, select('#', ...)) local ok, e = use('unlockDevice', device, 'unlock_screen')() if ok or not code or code == '' then return quiet(ok, e) end
-  ok, e = key.send_text(code, 40) if not ok then return nil, e end key.send_text('\n') sys.msleep(600) if device.is_screen_locked() == false then return end return nil, 'unlockDevice: the device is still locked'
+  local code = ... code = optstr(1, code, select('#', ...)) local open, e = use('unlockDevice', device, 'unlock_screen')() if open or not code or code == '' or device.is_screen_locked() == false then return open, e end
+  local _, why = key.send_text(code, 40) if why then return nil, why end key.send_text('\n') sys.msleep(600) if device.is_screen_locked() == false then return open end return nil, 'unlockDevice: the device is still locked'
 end
-function I.deviceIsLock() local v, e = device.is_screen_locked() if v == nil then return nil, e end return v and 1 or 0 end
+-- 1 = open, 0 = locked: what the original answers (seen with the screen locked and unlocked, 2026-12-24), the other way round than TouchSprite's own documentation.
+function I.deviceIsLock() local v, e = device.is_screen_locked() if v == nil then return nil, e end return v and 0 or 1 end
 function I.resetIDLETimer() return quiet(device.reset_idle()) end
 function I.shakeDevice() local a = M.accelerometer return quiet(use('shakeDevice', a, 'shake')()) end
 function I.inputText(...)                                                    -- documented: \b, \r, \n and #ENTER# are keys; kind 2 types with the keyboard instead of pasting
-  local s, how = ... local n = select('#', ...) s, how = str(1, s, n):gsub('#ENTER#', '\n'):gsub('\r\n?', '\n'), optnum(2, how, n, 0)
+  local s, how = ... local n = select('#', ...) s = str(1, s, n):gsub('#ENTER#', '\n'):gsub('\r\n?', '\n')
+  if type(how) == 'boolean' then s, how = how and s .. '\n' or s, 0 else how = optnum(2, how, n, 0) end      -- the original takes true or false here: whether the return key follows
   if how == 2 then return quiet(key.send_text(s)) end
   local at = 1 while at <= #s do
     local a = s:find('\n', at, true) local part = s:sub(at, (a or #s + 1) - 1)
-    if part ~= '' then local ok, e = sys.input_text(part) if not ok then return nil, e end end
+    if part ~= '' then local _, e = sys.input_text(part) if e then return nil, e end end
     if not a then break end if part ~= '' then sys.msleep(60) end
-    local ok, e = key.send_text('\n') if not ok then return nil, e end at = a + 1
+    local _, e = key.send_text('\n') if e then return nil, e end at = a + 1
   end
+  return false
 end
 function I.inputStr(...) local s = ... return quiet(sys.input_text(str(1, s, select('#', ...)))) end
 function I.copyText(...) local s = ... return quiet(clipboard.set(str(1, s, select('#', ...)))) end
@@ -290,8 +293,8 @@ end
 function I.clearPasteboard() return quiet(clear.pasteboard()) end
 
 -- ---------- applications ----------
-function I.runApp(...) local b = cstr('runApp', ..., select('#', ...)) return app.run(b) end                        -- 0 = started
-function I.appRun(...) local b = ... return app.run(str(1, b, select('#', ...))) end
+function I.runApp(...) local b = cstr('runApp', ..., select('#', ...)) return (app.run(b)) end                      -- 0 = started
+function I.appRun(...) local b = ... app.run(str(1, b, select('#', ...))) end                                        -- nothing, started or not
 function I.closeApp(...)                                                     -- documented: kind 1 = leave it as from the app switcher, "*" = all
   local b, how = ... local n = select('#', ...) b, how = str(1, b, n), optnum(2, how, n, 0) if b == '' then return nil, 'closeApp: empty bundle identifier' end
   if how == 1 or b == '*' then return quiet(app.quit(b)) end return quiet(app.close(b))
@@ -299,11 +302,12 @@ end
 function I.appKill(...) local b = ... b = str(1, b, select('#', ...)) if b == '' then return nil, 'appKill: empty bundle identifier' end return quiet(app.close(b)) end
 local function bit(v, e) if v == nil then return nil, e end return v and 1 or 0 end
 function I.appIsRunning(...) local b = ... return bit(app.is_running(str(1, b, select('#', ...)))) end
-I.appRunning = I.appIsRunning
+function I.appRunning(...) local b = ... return app.is_running(str(1, b, select('#', ...))) end                       -- true or false, where appIsRunning says 1 or 0
 function I.frontAppBid() return app.front_bid() or '' end
 function I.isFrontApp(...) local b = ... b = str(1, b, select('#', ...)) local f, e = app.front_bid() if not f then return nil, e end return f == b and 1 or 0 end
-function I.appBundlePath(...) local b = ... return app.bundle_path(str(1, b, select('#', ...))) end
-function I.appDataPath(...) local b = ... return app.data_path(str(1, b, select('#', ...))) or '' end
+local function strict(fn, v, n) if type(v) ~= 'string' then return named(1, 'bundle_id', fn, 'string', v, n) end return v end
+function I.appBundlePath(...) local b = ... return (app.bundle_path(strict('app.bundle_path', b, select('#', ...)))) end
+function I.appDataPath(...) local b = ... return (app.data_path(strict('app.data_path', b, select('#', ...)))) end
 function I.getAppName(...) return app.localized_name(cstr('getAppName', ..., select('#', ...))) end
 function I.getInstalledApps() return app.bundles() end
 function I.getUserApp()                                                      -- documented: identifiers of the applications the user installed
@@ -341,7 +345,7 @@ function I.setVolumeLevel(...) return quiet(device.set_volume(cnum('setVolumeLev
 function I.setAutoLockTime(...) local m = ... return quiet(device.set_autolock_time(floor(num(1, m, select('#', ...))))) end
 function I.vibrator() return quiet(use('vibrator', device, 'vibrator', 'vibrate')()) end
 function I.notifyVibrate() return I.vibrator() end
-local function play(p) if p == '' then return quiet(device.stop_sound()) end return quiet(device.play_sound(resource(p))) end
+local function play(p) if p == '' then device.stop_sound() else device.play_sound(resource(p)) end end      -- a file that is not there: silence
 function I.playAudio(...) local p = ... return play(str(1, p, select('#', ...))) end                                  -- documented: "" stops
 function I.notifyVoice(...) local p = ... return play(str(1, p, select('#', ...))) end
 function I.getOSVer() return sys.version() end
@@ -441,7 +445,7 @@ end
 function I.jsonEncode(...)
   if select('#', ...) == 0 then error("bad argument #1 to 'jsonEncode' (expected 1 argument)", 2) end return json.encode((...))
 end
-function I.jsonDecode(...) local s = ... if type(s) ~= 'string' then named(1, 'json', 'json.decode', 'string', s, select('#', ...)) end return json.decode(s) end
+function I.jsonDecode(...) local s = ... if type(s) ~= 'string' and type(s) ~= 'number' then named(1, 'json', 'json.decode', 'string', s, select('#', ...)) end return json.decode(s) end
 function I.strSplit(...)                                                     -- (text[, separator[, number of the first piece kept]]); the pieces before it move to 0, -1…
   local s, sep, first = ... local n = select('#', ...) s, sep, first = str(1, s, n), optstr(2, sep, n, '@'), optnum(3, first, n, 1)
   if sep == '' then error("bad argument #1 to 'split' (separator cannot be empty)", 0) end
@@ -543,8 +547,8 @@ I['pos.gmatchUI'] = function(...)                                            -- 
   return nil
 end
 local function self_of(fn, p) if not pos.is(p) then error(("bad argument #1 to '%s' (pos expected)"):format(fn), 3) end return pos.unpack(p) end
-I['pos.click'] = function(p, ...) local x, y = self_of('click', p) return I.tap(x, y, ...) end
-I['pos.dbclick'] = function(p, ...) local x, y = self_of('dbclick', p) local ok, e = I.tap(x, y, ...) if e then return ok, e end sys.msleep(80) return I.tap(x, y, ...) end
+I['pos.click'] = function(p, ...) local x, y = self_of('click', p) return quiet(I.tap(x, y, ...)) end
+I['pos.dbclick'] = function(p, ...) local x, y = self_of('dbclick', p) local ok, e = I.tap(x, y, ...) if e then return ok, e end sys.msleep(80) return quiet(I.tap(x, y, ...)) end
 I['pos.double_click'] = I['pos.dbclick']
 I['pos.touch_move_to'] = function(p, q, ...) local x, y = self_of('touch_move_to', p) local a, b, step, ms if pos.is(q) then a, b = pos.unpack(q) step, ms = ... else a, b, step, ms = tonumber(q), ... b = tonumber(b) if not a or not b then error(("bad argument #%d to 'touch_move_to' (number expected, got %s)"):format(a and 2 or 1, a and type((...)) or type(q)), 2) end end return slide(x, y, a, b, tonumber(step) or 10, tonumber(ms) or 50) end
 I['pos.touchMoveTo'] = I['pos.touch_move_to']

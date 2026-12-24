@@ -3185,6 +3185,234 @@ do  -- funzip, zipinfo
   end)
 end
 
+-- ---------- unzip 6.00, zip 3.0 (Info-ZIP): the words, the rights and the codes of the real programs ----------
+do
+  local fnm=function(w,n,fold) if fold then w,n=w:lower(),n:lower() end return require('posix.fnmatch').fnmatch(w,n,0)==0 end
+  local function central(p)                                               -- the list at the end of the archive -> entries, or nil and whether the file is there
+    local h=io.open(p,'rb') if not h then return nil end
+    local size=h:seek('end') local from=math.max(0,size-65557) h:seek('set',from) local t=h:read('a') or ''
+    local e for i=#t-21,1,-1 do if t:byte(i)==80 and t:sub(i,i+3)=='PK\5\6' then e=i break end end
+    if not e then h:close() return nil,true end
+    local n,len,pos=string.unpack('<I2I4I4',t,e+10) local note=t:sub(e+22,e+21+string.unpack('<I2',t,e+20))
+    if pos==0xffffffff or n==0xffff or len==0xffffffff then local l=e-20 if l>0 and t:sub(l,l+3)=='PK\6\7' then h:seek('set',(string.unpack('<I8',t,l+8))) local r=h:read(56) or '' if r:sub(1,4)=='PK\6\6' then n,len,pos=string.unpack('<I8I8I8',r,33) end end end
+    h:seek('set',pos) local c=h:read(len) or '' h:close()
+    local out,i={note=note,size=size},1
+    for k=1,n do
+      if c:sub(i,i+3)~='PK\1\2' or #c<i+45 then return nil,true end
+      local ver,host,_,flag,method,time,date,crc,csize,usize,nl,xl,cl,_,int,ext=string.unpack('<I1I1I2I2I2I2I2I4I4I4I2I2I2I2I2I4',c,i+4)
+      local name,extra=c:sub(i+46,i+45+nl),c:sub(i+46+nl,i+45+nl+xl) local j=1
+      while j+3<=#extra do local id,m=string.unpack('<I2I2',extra,j) if id==1 then local o=j+4 if usize==0xffffffff and o+7<=#extra then usize=string.unpack('<I8',extra,o) o=o+8 end if csize==0xffffffff and o+7<=#extra then csize=string.unpack('<I8',extra,o) end end j=j+4+m end
+      i=i+46+nl+xl+cl
+      out[k]={i=k,name=name,flag=flag,method=method,time=time,date=date,crc=crc,csize=csize,size=usize,mode=(host==3 or host==19) and ext>>16 or 0,host=host,folder=name:find('[/\\]$')~=nil}
+    end
+    return out
+  end
+  local function when(e) return ('%04d-%02d-%02d %02d:%02d'):format((e.date>>9)+1980,e.date>>5&15,e.date&31,e.time>>11,e.time>>5&63) end
+  local function stamp(e) return os.time{year=(e.date>>9)+1980,month=math.max(1,e.date>>5&15),day=math.max(1,e.date&31),hour=e.time>>11,min=e.time>>5&63,sec=(e.time&31)*2} end
+  local USAGE='Usage: unzip [-Z] [-opts[modifiers]] file[.zip] [list] [-x xlist] [-d exdir]\n'
+  def('unzip',nil,nil,function(x,v)
+    local f,k,dir={q=0},2,nil
+    while v[k] and v[k]:sub(1,1)=='-' and v[k]~='-' do
+      local s,j=v[k],2
+      if s:sub(1,2)=='-Z' then return C.zipinfo(x.st,{'zipinfo',s~='-Z' and '-'..s:sub(3) or nil,unpack(v,k+1)},x.input,x.out,x.raw) end
+      while j<=#s do local c=s:sub(j,j)
+        if c=='d' or c=='P' then local w=s:sub(j+1) if w=='' then k=k+1 w=v[k] end if not w then x.raw('error:  must specify directory to which to extract with -d option\n') return 10 end if c=='d' then dir=w else f.P=w end break
+        elseif c=='q' then f.q=f.q+1 elseif ('plftuvznoajcCLXKUVMbTDW:^sO'):find(c,1,true) then f[c]=true else x.raw(USAGE) return 10 end j=j+1
+      end k=k+1
+    end
+    local p=v[k] if not p then x.out('UnZip 6.00 of 20 April 2009, by Info-ZIP.  XtouchPR.\n\n'..USAGE) return f.v and 0 or 0 end
+    local want,leave,to={},{},nil to=want k=k+1
+    while v[k] do if v[k]=='-x' then to=leave elseif v[k]=='-d' then k=k+1 dir=v[k] elseif v[k]:sub(1,2)=='-d' and #v[k]>2 and to==want then dir=v[k]:sub(3) else to[#to+1]=v[k] end k=k+1 end
+    local file_ for _,n in ipairs{p,p..'.zip',p..'.ZIP'} do if attr(n,'mode')=='file' then file_=n break end end
+    if not file_ then x.raw('unzip:  cannot find or open '..p..', '..p..'.zip or '..p..'.ZIP.\n') return 9 end
+    local list=central(file_) local quiet=f.p or f.q>0
+    if not quiet then x.out('Archive:  '..file_..'\n') end
+    if not list then
+      x.flush() x.raw((quiet and '['..file_..']\n' or '')..'  End-of-central-directory signature not found.  Either this file is not\n  a zipfile, or it constitutes one disk of a multi-part archive.  In the\n  latter case the central directory and zipfile comment will be found on\n  the last disk(s) of this archive.\n')
+      x.raw('unzip:  cannot find zipfile directory in one of '..p..' or\n        '..p..'.zip, and cannot find '..p..'.ZIP, period.\n') return 9
+    end
+    if f.z then x.out(list.note..(list.note~='' and '\n' or '')) return 0 end
+    if not quiet and list.note~='' then x.out(list.note..'\n') end
+    local hit,chosen={},{}
+    for _,e in ipairs(list) do
+      local yes=not want[1] for i,w in ipairs(want) do if fnm(w,e.name,f.C) then yes=true hit[i]=true end end
+      if yes then for i,w in ipairs(leave) do if fnm(w,e.name,f.C) then yes=false hit[-i]=true end end end
+      if yes then chosen[#chosen+1]=e end
+    end
+    local code=0 local function worse(c) if c>code then code=c end end
+    local function missed() for i,w in ipairs(want) do if not hit[i] then x.flush() x.raw('caution: filename not matched:  '..w..'\n') worse(11) end end for i,w in ipairs(leave) do if not hit[-i] then x.flush() x.raw('caution: excluded filename not matched:  '..w..'\n') end end end
+    if f.l or f.v then
+      local un,comp=0,0 local head=f.q<2
+      local function cut(a,b) return a==0 and 0 or math.floor((a-b)*100/a+0.5) end
+      if f.v then
+        if head then x.out(' Length   Method    Size  Cmpr    Date    Time   CRC-32   Name\n--------  ------  ------- ---- ---------- ----- --------  ----\n') end
+        for _,e in ipairs(chosen) do un,comp=un+e.size,comp+e.csize x.out(('%8d  %-7s%8d %3d%% %s %08x  %s\n'):format(e.size,e.method==0 and 'Stored' or e.method==8 and 'Defl:'..({[0]='N','X','F','S'})[e.flag>>1&3] or ('Unk:%03d'):format(e.method),e.csize,cut(e.size,e.csize),when(e),e.crc,e.name)) end
+        if head then x.out(('--------          -------  ---                            -------\n%8d         %8d %3d%%                            %d file%s\n'):format(un,comp,cut(un,comp),#chosen,#chosen==1 and '' or 's')) end
+      else
+        if head then x.out('  Length      Date    Time    Name\n---------  ---------- -----   ----\n') end
+        for _,e in ipairs(chosen) do un=un+e.size x.out(('%9d  %s   %s\n'):format(e.size,when(e),e.name)) end
+        if head then x.out(('---------                     -------\n%9d                     %d file%s\n'):format(un,#chosen,#chosen==1 and '' or 's')) end
+      end
+      missed() return code
+    end
+    local z=zip.open(file_,zip.RDONLY,f.P) if not z then x.raw('error:  '..file_..': '..(io.open(file_,'rb') and 'bad zipfile' or 'cannot open')..'\n') return 3 end
+    local locked=z:locked()
+    local function shut() for _,e in ipairs(chosen) do if e.flag&1>0 and locked and not e.folder then x.flush() x.raw(('   skipping: %-22s  %s\n'):format(e.name,f.P and 'incorrect password' or 'unable to get password')) e.skip=true worse(f.P and 1 or 5) end end end
+    if f.p or f.c then
+      shut() for _,e in ipairs(chosen) do if not e.folder and not e.skip then
+        if f.c and not f.p and not quiet then x.out((e.method==0 and ' extracting: ' or '  inflating: ')..('%-22s  \n'):format(e.name)) end
+        local ok,why=z:each(e.i,function(s) x.out(s) end) if f.c and not f.p then x.out('\n') end if not ok then x.flush() x.raw(('%-22s bad CRC\n'):format(e.name)) worse(2) end end end
+      z:close() missed() return code
+    end
+    if f.t then
+      shut() local bad=0
+      for _,e in ipairs(chosen) do if not e.skip then
+        if not quiet then x.out(('    testing: %-22s  '):format(e.name)) end
+        local crc=0 local ok=e.folder or z:each(e.i,function(s) crc=N.crc32(s,crc) end)
+        if ok then if not quiet then x.out(' OK\n') end else bad=bad+1 worse(2) x.out(quiet and ('%-22s  bad CRC %08x  (should be %08x)\n'):format(e.name,crc,e.crc) or (' bad CRC %08x  (should be %08x)\n'):format(crc,e.crc)) end end end
+      if bad>0 then x.out('At least one error was detected in '..file_..'.\n') elseif f.q<2 then x.out(#chosen==#list and 'No errors detected in compressed data of '..file_..'.\n' or ('No errors detected in %s for the %d file%s tested.\n'):format(file_,#chosen,#chosen==1 and '' or 's')) end
+      z:close() missed() return code
+    end
+    if dir and dir~='' then dir=dir:gsub('(.)/+$','%1') if attr(dir,'mode')~='directory' and not lfs.mkdir(dir) then x.flush() x.raw('checkdir:  cannot create extraction directory: '..dir..'\n           '..(attr(dir,'mode') and 'File exists' or 'No such file or directory')..'\n') z:close() return 2 end end
+    local base=dir and dir~='' and dir..'/' or ''
+    local links,folders,all,none,slashes={},{},f.o,f.n,false
+    local function parents(path) local at=#base+1 while true do local i=path:find('/',at,true) if not i then return end local d=path:sub(1,i-1) if d~='' and not attr(d,'mode') then lfs.mkdir(d) sys.lchmod(d,493) end at=i+1 end end
+    local function answer() local l,more=stdin(x):line() if l~='' or more then return l end end
+    for _,e in ipairs(chosen) do
+      tick()
+      local name=e.name
+      if name:find('\\',1,true) and not name:find('/',1,true) then if not slashes then slashes=true x.flush() x.raw('warning:  '..file_..' appears to use backslashes as path separators\n') worse(1) end name=name:gsub('\\','/') end
+      if name:sub(1,1)=='/' then x.flush() x.raw('warning:  stripped absolute path spec from '..e.name..'\n') worse(1) name=name:gsub('^/+','') end
+      local parts,up={},false for w in name:gmatch('[^/]+') do if w=='..' then up=true elseif w~='.' then parts[#parts+1]=w end end
+      if up then x.flush() x.raw('warning:  skipped "../" path component(s) in '..e.name..'\n') worse(1) end
+      name=concat(parts,'/') if f.j then name=parts[#parts] or '' end if f.L then name=name:lower() end
+      local path=base..name
+      if name=='' then
+      elseif e.folder then
+        if not f.j then
+          if attr(path,'mode')~='directory' and not f.f then parents(path) if lfs.mkdir(path) then sys.lchmod(path,493) if not quiet then x.out('   creating: '..path..'/\n') end end end
+          folders[#folders+1]={path,e}
+        end
+      elseif e.flag&1>0 and locked then x.flush() x.raw(('   skipping: %-22s  %s\n'):format(e.name,f.P and 'incorrect password' or 'unable to get password')) worse(f.P and 1 or 5)
+      else
+        local old,go=(lfs.symlinkattributes(path) or {}),true
+        if old.mode then
+          if f.u or f.f then go=stamp(e)>(old.modification or 0) end
+          if go and not all then
+            if none then go=false else
+              while true do
+                x.flush() x.raw('replace '..path..'? [y]es, [n]o, [A]ll, [N]one, [r]ename: ') local a=answer()
+                if not a then x.raw(' NULL\n(EOF or read error, treating as "[N]one" ...)\n') none=true go=false worse(1) break end
+                local c=a:sub(1,1) if c=='y' or c=='Y' then break elseif c=='n' then go=false break elseif c=='A' then all=true break elseif c=='N' then none=true go=false break elseif c=='r' or c=='R' then x.raw('new name: ') local w=answer() if w and w~='' then path=base..w old={} break end
+                else x.raw('error:  invalid response ['..a..']\n') end
+              end
+            end
+          end
+        elseif f.f then go=false end
+        if go then
+          parents(path) local link=e.mode&0xF000==0xA000 local word=(e.method==0 and link and '    linking: ' or e.method==0 and ' extracting: ' or '  inflating: ')..('%-22s '):format(path)
+          if old.mode=='directory' then x.flush() x.raw('error:  cannot delete old '..path..'\n        Is a directory\n') worse(50)
+          else
+            if old.mode then os.remove(path) end
+            if link then
+              local t={} local ok=z:each(e.i,function(s) t[#t+1]=s end) local target=concat(t) if not quiet then x.out(word..' -> '..target..' \n') end if not ok then worse(2) end links[#links+1]={path,target}
+            else
+              local h,why=io.open(path,'wb')
+              if not h then x.flush() x.raw('error:  cannot create '..path..'\n        '..tostring(why):gsub('^.*: ','')..'\n') worse(50)
+              else
+                local crc,full=0,false local ok=z:each(e.i,function(s) if not h:write(s) then full=true return false end crc=N.crc32(s,crc) end) if not h:close() then full=true end
+                if not quiet then x.out(word) end
+                if full then x.flush() x.raw('\n'..path..':  write error (disk full?).  Continue? (y/n/^C) \nwarning:  '..path..' is probably truncated\n') z:close() return 50 end
+                if ok then if not quiet then x.out(' \n') end else worse(2) x.out((quiet and path or '')..('  bad CRC %08x  (should be %08x)\n'):format(crc,e.crc)) end
+                sys.lchmod(path,e.mode~=0 and e.mode&511 or 420) local t=stamp(e) lfs.touch(path,t,t)
+              end
+            end
+          end
+        end
+      end
+    end
+    z:close()
+    if links[1] then if not quiet then x.out('finishing deferred symbolic links:\n') end for _,l in ipairs(links) do if not quiet then x.out(('  %-22s -> %s\n'):format(l[1],l[2])) end lfs.link(l[2],l[1],true) end end
+    for i=#folders,1,-1 do local p,e=folders[i][1],folders[i][2] if e.mode~=0 then sys.lchmod(p,e.mode&511) end local t=stamp(e) lfs.touch(p,t,t) end
+    missed() return code
+  end)
+  -- An archive that exists is kept: files of the same name are replaced, the others stay (what comes from it is unpacked and packed again).
+  def('zip',nil,nil,function(x,v)
+    local f,files,out,inc,k={},{},{},{},2
+    local takes=nil
+    while v[k] do local s=v[k]
+      if s=='-x' or s=='-i' then takes=s=='-x' and out or inc
+      elseif s:match('^%-[xi].') then local t=s:sub(2,2)=='x' and out or inc t[#t+1]=s:sub(3) takes=t
+      elseif s=='@' and takes then takes=nil
+      elseif s=='-P' or s=='-b' or s=='-t' or s=='-n' or s=='-tt' or s=='-s' or s=='-O' or s=='--out' then k=k+1 f[s:gsub('^%-+','')]=v[k] or ''
+      elseif s=='--password' then k=k+1 f.P=v[k] elseif s=='--symlinks' then f.y=true elseif s=='--recurse-paths' then f.r=true elseif s=='--junk-paths' then f.j=true elseif s=='--quiet' then f.q=true
+      elseif s=='-FS' then f.FS=true elseif s=='-sf' then f.sf=true
+      elseif s:sub(1,1)=='-' and #s>1 then takes=nil for c in s:sub(2):gmatch('.') do f[c]=true end if s:find('P') and #s>2 then k=k+1 f.P=v[k] end
+      elseif takes then takes[#takes+1]=s else files[#files+1]=s end
+      k=k+1
+    end
+    local dest=remove(files,1)
+    local function failed(code,m) x.flush() x.raw('\nzip error: '..m..'\n') return code end
+    if not dest then x.out('Copyright (c) 1990-2008 Info-ZIP - Type \'zip "-L"\' for software license.\nZip 3.0 (July 5th 2008). Usage:\nzip [-options] [-b path] [-t mmddyyyy] [-n suffixes] [zipfile list] [-xi list]\n') return 0 end
+    if not dest:match('[^/]%.[^/]*$') then dest=dest..'.zip' end
+    if f['@'] then for l in text(x):gmatch('[^\n]+') do files[#files+1]=l end end
+    local old=attr(dest,'mode')=='file' and central(dest)
+    if attr(dest,'mode')=='file' and not old and attr(dest,'size')>0 then return failed(3,"Zip file structure invalid ("..dest..")") end
+    local have,entries={},{}
+    for _,e in ipairs(old or {}) do have[e.name]=e entries[#entries+1]={name=e.name,old=e} end
+    local function match(list,n) for _,w in ipairs(list) do if fnm(w,n) then return true end end end
+    local function plain(p) p=p:gsub('^/+','') local t={} for w in p:gmatch('[^/]+') do if w=='..' and not t[1] then elseif w~='.' then t[#t+1]=w end end return concat(t,'/') end
+    local work=N.tmpname()..'.d' local at_={} for i,e in ipairs(entries) do at_[e.name]=i end
+    if f.d then                                                          -- delete entries
+      local n=0 for i=#entries,1,-1 do if match(files,entries[i].name) then n=n+1 if not f.q then out[#out+1]=entries[i].name end remove(entries,i) end end
+      if n==0 then for _,w in ipairs(files) do x.raw('\tzip warning: name not matched: '..w..'\n') end return failed(12,'Nothing to do! ('..dest..')') end
+      for i=#out,1,-1 do x.out('deleting: '..out[i]..'\n') end
+    else
+      local added=0
+      local function put(path,name,folder)
+        if name=='' or out[1] and match(out,name) or inc[1] and not match(inc,name) then return end
+        if path==dest then return end
+        local e=have[name] if e and (f.u or f.f) and stamp(e)>=(attr(path,'modification') or 0)-1 or f.f and not e then return end
+        added=added+1 local at=at_[name] local new={name=name,path=path,folder=folder,new=true,update=e~=nil}
+        if at then entries[at]=new else entries[#entries+1]=new at_[name]=#entries end
+      end
+      local function add(p,name)
+        tick() local mode=attr(p,'mode')
+        if mode=='directory' then
+          if not f.j then name=name:gsub('/+$','') if name~='' and not f.D then put(p,name..'/',true) end end
+          if f.r then local l={} for n in lfs.dir(p) do if n~='.' and n~='..' then l[#l+1]=n end end table.sort(l) for _,n in ipairs(l) do local q=(p:gsub('/+$',''))..'/'..n add(p=='.' and n or q,f.j and n or name=='' and n or name..'/'..n) end end
+        elseif mode=='file' then put(p,f.j and p:match('[^/]*$') or name) end
+      end
+      for _,p in ipairs(files) do
+        if not attr(p,'mode') then x.flush() x.raw('\tzip warning: name not matched: '..p..'\n') else add(p,plain(p)) end
+      end
+      if not files[1] and not f['@'] then if not old then return failed(12,'Nothing to do! ('..dest..')') end return 0 end
+      if added==0 then if f.u or f.f then return 0 end return failed(12,'Nothing to do! ('..(f.r and 'try: zip -r '..dest..' . -i '..concat(files,' ') or dest)..')') end
+    end
+    if f.d and not entries[1] then os.remove(dest) x.out('\tzip warning: zip file empty\n') return 0 end
+    local old_z=old and zip.open(dest,zip.RDONLY,f.P) local list={}
+    for i,e in ipairs(entries) do
+      if e.new then list[#list+1]=e.folder and {false,e.name,e.path} or {e.path,e.name}
+      else
+        local t=work..'/'..i file.mkdir_p(work)
+        if e.old.folder then lfs.mkdir(t) else local h=io.open(t,'wb') local ok=h and old_z:each(e.old.i,function(s) h:write(s) end) if h then h:close() end if not ok then old_z:close() file.remove(work) return failed(3,'cannot read '..e.name..' in '..dest) end end
+        if e.old.mode~=0 then sys.lchmod(t,e.old.mode&511) end local w=stamp(e.old) lfs.touch(t,w,w) list[#list+1]=e.old.folder and {false,e.name,t} or {t,e.name}
+      end
+    end
+    if old_z then old_z:close() end
+    local ok,why=file.zip(dest,list,f.P) if attr(work,'mode') then file.remove(work) end
+    if not ok then return failed(15,'Could not create output file ('..dest..'): '..tostring(why)) end
+    sys.lchmod(dest,420)
+    if not f.q and not f.d then
+      local now={} for _,e in ipairs(central(dest) or {}) do now[e.name]=e end
+      for _,e in ipairs(entries) do if e.new then local c=now[e.name] or {size=0,csize=0} local less=c.size>c.csize and (1+200*(c.size-c.csize)//c.size)//2 or 0
+        x.out((e.update and 'updating: ' or '  adding: ')..e.name..(less>0 and (' (deflated %d%%)\n'):format(less) or ' (stored 0%)\n')) end end
+    end
+    if f.m then for i=#entries,1,-1 do local e=entries[i] if e.new then if e.folder then lfs.rmdir(e.path) else os.remove(e.path) end end end end
+    return 0
+  end)
+end
+
 -- ---------- openssl: digests, enc, base64, rand ----------
 do
   local MD={md5='MD5',sha1='SHA1',sha224='SHA2-224',sha256='SHA2-256',sha384='SHA2-384',sha512='SHA2-512'}

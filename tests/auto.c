@@ -78,7 +78,7 @@ int main(void){
         "local wx,wy = screen.wait_color(10,20,30,0,1000) sys.log('wc '..tostring(wx)..','..tostring(wy))\n"
         "sys.log('wcn '..tostring(screen.wait_color(1,2,3,0,80)))\n"
         "sys.log('tc '..tostring(screen.tap_color(10,20,30)))\n"
-        "assert(device.lock_screen() == true, 'lock_screen')\n"
+        "assert(select('#', device.lock_screen()) == 0, 'lock_screen')\n"
         "touch.move(7, 333, 444)\n";   /* move ngón 7 KHÔNG down: HID vẫn nhận, overlay KHÔNG (R9-06) */   /* nhấn LOCK qua HID (stub ghi K LOCK 1/0) */
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\n--- records ---\n%s", rc, out, rec);

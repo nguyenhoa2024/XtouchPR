@@ -38,8 +38,8 @@ answers({ error = 'canvas: width and height from 1 to 16384 expected' }, 22) do 
 answers { width = 0, height = 0, ours = false } eq(device.reset_resolution(), true) eq(asked 'canvas'['do'], 'read') eq(_test_respring(), 1, 'nothing to reset') answers { width = 5, height = 5, ours = true } eq(device.reset_resolution(), true) eq(asked 'canvas'['do'], 'reset') eq(_test_respring(), 2)
 answers({ error = 'reboot3: no' }, 1) do local ok, e = sys.halt() eq(ok, false) eq(e, 'sys.halt: reboot3: no') eq(asked 'power'.how, 'halt') eq(sys.reboot(), false) eq(asked 'power'.how, 'reboot') eq(sys.reboot('userspace'), false) eq(asked 'power'.how, 'userspace') end err("bad argument #1(how) to 'sys.reboot'", sys.reboot, 'now')
 
-answers { value = 1 } eq(device.turn_on_wifi(), true) eq((_test_root()), '', 'the application may') require('posix').setenv('SYS_REFUSED', '1')
-eq(device.turn_on_wifi(), true) do local t = asked 'setting' eq(t.name, 'wifi') eq(t.value, 1) end eq(device.airplane_mode_off(), true) do local t = asked 'setting' eq(t.name, 'airplane') eq(t.value, 0) end eq(device.set_name('é'), true) eq(asked 'setting'.text, 'é') eq(device.set_autolock_time(2), true) eq(asked 'setting'.value, 120)
+answers { value = 1 } eq(select('#', device.turn_on_wifi()), 0) eq((_test_root()), '', 'the application may') require('posix').setenv('SYS_REFUSED', '1')
+eq(select('#', device.turn_on_wifi()), 0) do local t = asked 'setting' eq(t.name, 'wifi') eq(t.value, 1) end eq(select('#', device.airplane_mode_off()), 0) do local t = asked 'setting' eq(t.name, 'airplane') eq(t.value, 0) end eq(select('#', device.set_name('é')), 0) eq(asked 'setting'.text, 'é') eq(select('#', device.set_autolock_time(2)), 0) eq(asked 'setting'.value, 120)
 answers({ error = 'wifi: no' }, 45) eq(select(2, device.data_off()), 'wifi: no') _test_root(-1) eq(select(2, device.data_off()), 'refused') require('posix').setenv('SYS_REFUSED', nil)
 
 -- ---------- clear ----------

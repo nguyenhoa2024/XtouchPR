@@ -2,6 +2,32 @@
 -- std_lang.lua is the language, std_builtins.lua the commands that belong to it, this file has the programs (the C table below); other names are looked for in PATH.
 -- A command: C.name = function(state, argv, input, out, err) -> exit code. input: a text, or a Reader for the names in L.STREAM; out, err: functions that take a text.
 local P, N = ...
+-- Jailbreaks that hide themselves (RootHide) show their shell the real disk as "/rootfs", so scripts written there say `rm -rf /rootfs/var/mobile/...` in os.execute and io.popen (file.* and io.open take the
+-- plain path there too). On a system without that folder the name means the disk itself: every command of this shell, redirections, patterns and `cd` included. All parts of the shell see these libraries.
+if not lfs.attributes('/rootfs', 'mode') then
+  local function real(p) if type(p) == 'string' and p:sub(1, 7) == '/rootfs' and (#p == 7 or p:byte(8) == 47) then return #p < 9 and '/' or p:sub(8) end return p end
+  local function one(f) return f and function(p, ...) return f(real(p), ...) end end
+  local function two(f) return f and function(p, q, ...) return f(real(p), real(q), ...) end end
+  local function with(lib, ones, twos)
+    local t = {} for n in ones:gmatch('%S+') do t[n] = one(lib[n]) end for n in (twos or ''):gmatch('%S+') do t[n] = two(lib[n]) end return setmetatable(t, { __index = lib })
+  end
+  local env, zip, resolve, load = _ENV, file.zip, sys.realpath, require
+  env.lfs = with(lfs, 'attributes symlinkattributes dir mkdir rmdir chdir touch setmode', 'link')
+  env.io, env.os = with(io, 'open lines'), with(os, 'remove', 'rename')
+  env.file = with(file, 'reads writes appends exists remove mkdir_p is_dir is_file is_symlink is_readable is_writable is_executable is_deletable list size attrs lattrs md5 sha1 touch', 'copy move link unzip')
+  function env.file.zip(to, list, ...)
+    if type(list) == 'table' then local t = {} for k, v in next, list do if type(v) == 'table' then v = { real(v[1]), table.unpack(v, 2) } else v = real(v) end t[k] = v end list = t end return zip(real(to), real(list), ...)
+  end
+  env.zip = with(_ENV.zip, 'open')
+  env.sys = with(sys, 'lchmod lchmod_r lchown lchown_r lchownmod_r chmod chown mkdir_p clear_dir rm_rf remove_all_xattrs')
+  function env.sys.realpath(p) local r, e = resolve(real(p)) if r and real(p) ~= p then r = '/rootfs' .. (r == '/' and '' or r) end return r, e end
+  local modules = { ['posix.stdlib'] = { 'mkstemp mkdtemp' }, ['posix.sys.statvfs'] = { 'statvfs' }, ['posix.sys.stat'] = { 'chmod mkfifo mkdir stat lstat' }, ['posix.unistd'] = { 'truncate chown unlink access readlink rmdir chdir', 'link' }, sqlite3 = { 'open' } }
+  function env.require(name) local m, w = load(name), modules[name] if w and type(m) == 'table' then if not w.made then w.made = with(m, w[1], w[2]) end return w.made end return m end
+  local spawn, xattr = N.spawn, N.more_attr
+  N = with(N, 'access mtime_ns which')
+  function N.spawn(prog, argv, o) local t = {} for k, v in next, argv do t[k] = real(v) end return spawn(real(prog), t, o) end
+  function N.more_attr(op, p, ...) return xattr(op, real(p), ...) end
+end
 local S, C = {}, {}
 local attr, sattr = lfs.attributes, lfs.symlinkattributes
 local L = N.part('lang')(P, N, C)
@@ -135,7 +161,8 @@ local function account(id,group)
   return id==501 and 'mobile' or tostring(id)
 end
 C.ls = function(_, argv, _, out, err)
-  local f, a = opts(argv) local code = 0 if #a == 0 then a[1] = '.' end
+  local given = {} for i, w in ipairs(argv) do if w == '--' then table.move(argv, i, #argv, #given + 1, given) break end if i > 1 and w:match('^%-[^%-]') then w = w:gsub('1', '') end if w ~= '-' then given[#given + 1] = w end end      -- "-1": what it does anyway
+  local f, a = opts(given) local code = 0 if #a == 0 then a[1] = '.' end
   local function listing(names,dir)
     local rows,widths,blocks={},{0,0,0,0},0
     for _,name in ipairs(names) do
@@ -534,16 +561,6 @@ C.date=function(_,argv,_,out)
   if not ok then return 1 end
   out(v..'\n')
 end
-C.zip=function(_,argv,_,_,err)
-  local f,a=opts(argv,{P=true})
-  local dest=table.remove(a,1)
-  if not dest or not a[1] then return 1 end
-  if not dest:match('%.zip$') then dest=dest..'.zip' end
-  local entries={}
-  for _,p in ipairs(a) do entries[#entries+1]={p,f.j and file.name(p) or p} end
-  local ok,e=file.zip(dest,entries,f.P)
-  if not ok then err('zip: '..tostring(e)..'\n') return 1 end
-end
 C.sqlite3=function(_,argv,input,out,err)
   local f,a=opts(argv,{separator=true})
   if not a[1] then return 1 end
@@ -876,7 +893,6 @@ C.killall = function(_, a, _, _, err) local s = signal(a) if #a < 2 then err('ki
 C.uiopen = function(_, a, _, _, err) if not a[2] then err('usage: uiopen URL\n') return 1 end local ok, e = app.open_url(a[2]) if ok == false or ok == nil then err('uiopen: ' .. tostring(e) .. '\n') return 1 end end
 C.open = function(_, a, _, _, err) if not a[2] then err('usage: open BUNDLE_ID\n') return 1 end local ok, e = app.run(a[2]) if ok == false or ok == nil or (type(ok) == 'number' and ok ~= 0) then err('open: ' .. tostring(e or 'failed') .. '\n') return 1 end end
 C.uicache = function(_, _, _, _, err) local ok, e = P.root('package', { ['do'] = 'refresh' }) if ok then return 0 end err('uicache: ' .. e .. '\n') return 1 end      -- by TrollStore, which registers its applications again; SpringBoard restarts
-C.unzip = function(_, argv, _, _, err) local f, a = opts(argv, { d = true, P = true }) local ok, e = file.unzip(a[1] or '', f.d or '.', f.P) if not ok then err('unzip: ' .. tostring(e) .. '\n') return 1 end end
 C.sh = function(st, a, input, out, err)                                  -- sh [-c] [-exu…] [-o name] [text | file] [arguments]
   local bash, k, opt, text, inline, stdin = a[1]:match('bash$') ~= nil, 2, {}, nil, false, false
   while a[k] and a[k]:match('^[-+].') do
@@ -969,7 +985,7 @@ C.xargs = function(st, argv, input, out, err)                            -- -n -
 end
 -- std_more.lua: loaded when one of these is called first. They take a pipeline's Reader as it is.
 for name in ([[
-  arch b2sum base32 basenc chflags chgrp chroot clear compress csplit dd diff3 dir dircolors dmesg expand factor fmt funzip getconf getent getopt groups halt hostid hostinfo join jot last link locate
+  unzip zip arch b2sum base32 basenc chflags chgrp chroot clear compress csplit dd diff3 dir dircolors dmesg expand factor fmt funzip getconf getent getopt groups halt hostid hostinfo join jot last link locate
   logname lzcat lzma machine md5sum memory_pressure mkfifo mknod nproc numfmt openssl pagesize pathchk pinky pr printenv ptx renice reset run-parts savelog sdiff sha1sum sha224sum sha256sum sha384sum
   sha512sum shred shuf shutdown stdbuf stty sum sw_vers taskpolicy tempfile tput truncate tsort tty umask uncompress unexpand unlink unlzma unxz updatedb users vdir w wait4path who xattr xz xzcat
   zcat zcmp zdiff zegrep zfgrep zforce zgrep zipinfo zless zmore znew ps uptime sysctl uname]]):gmatch('%S+') do

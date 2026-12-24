@@ -57,7 +57,7 @@ do
   function app.data_path(...)
     if select('#', ...) == 0 then return old.data_path() end
     local bid = text('app.data_path', 1, 'bundle_id', ...) local p, e = old.data_path(bid) if not p then p = info(bid, 'home') end      -- a system application without a container: /var/mobile
-    if p then return p end return nil, e
+    if p or e == nil then return p end return nil, e
   end
   -- What the home screen can show: without services and view services, as in the original.
   function app.bundles()
@@ -133,8 +133,8 @@ do
   function app.plugin_info(...) return list(info(text('app.plugin_info', 1, nil, ...), 'plugins') or {}) end
   function app.notification_permissions(...) local bid = text('app.notification_permissions', 1, nil, ...) return N.notifications and N.notifications(bid) or nil end
   function app.now_playing_bid() return N.playing and N.playing() or '' end
-  function app.set_badge(...)                                                                          -- '' or '0' takes the badge away; SpringBoard does not say whether it obeyed: nothing is returned, as in the original
-    local bid, value = text('app.set_badge', 1, nil, ...), text('app.set_badge', 2, nil, ...) if N.badge and N.badge(bid, value == '0' and '' or value) then return end return false, missing('app.set_badge')
+  function app.set_badge(...)                                                                          -- '' or '0' takes the badge away. Nothing is returned, as in the original. iOS 15 has no call for it any more: neither the original nor this shows a badge there
+    local bid, value = text('app.set_badge', 1, nil, ...), text('app.set_badge', 2, nil, ...) if N.badge then N.badge(bid, value == '0' and '' or value) return end return false, missing('app.set_badge')
   end
   if N.procs then function app.all_procs() local t = N.procs() if t then return t end return old.all_procs() end end
   function app.lsof(...)
@@ -170,7 +170,7 @@ do
   function device.is_bluetooth_on() local t, e = ask('sys_switch', { name = 'bluetooth', value = -1 }) if not t then return false, e end return t.on == true end
   local function put(fn, name, on) return function()
     local v if N.switch then v = N.switch(name, on) end if v == nil then return false, missing(fn) end
-    if v ~= on then return false, fn .. ': hệ thống không đổi trạng thái' end return true
+    if v ~= on then return false, fn .. ': hệ thống không đổi trạng thái' end
   end end
   for fn, name in pairs { reduce_motion_slide = 'slide', auto_brightness = 'auto_brightness', mute = 'mute' } do device[fn .. '_on'], device[fn .. '_off'] = put('device.' .. fn .. '_on', name, true), put('device.' .. fn .. '_off', name, false) end
   device.lock_orien, device.unlock_orien = put('device.lock_orien', 'rotation', true), put('device.unlock_orien', 'rotation', false)
@@ -180,21 +180,29 @@ do
     for _, i in ipairs(t or {}) do i.name, i.ip, i.mac = i[1], i[2], mac[i[1]] end return t
   end
   -- Home: the names the original has besides key.press('HOMEBUTTON').
-  function device.home_tap() local ok, e = key.press('HOMEBUTTON') if ok then return true end return false, e end
-  function device.home_double_tap() local ok, e = key.press('HOMEBUTTON') if not ok then return false, e end msleep(120) ok, e = key.press('HOMEBUTTON') if ok then return true end return false, e end
+  function device.home_tap() local ok, e = key.press('HOMEBUTTON') if not ok then return false, e end end
+  function device.home_double_tap() local ok, e = key.press('HOMEBUTTON') if not ok then return false, e end msleep(120) ok, e = key.press('HOMEBUTTON') if not ok then return false, e end end
 
   -- What the system refuses to this user is asked again by root (iOS/RootSystem.c, "setting"), which looks at the result.
   local function or_root(ok, e, name, value, words) if ok then return true end local t, why, code = P.root('setting', { name = name, value = value, text = words }) if t then return true end return false, code == -1 and e or why end
+  -- The original returns nothing from the functions that set something. Here the reason is returned when it could not be done.
+  local function done(ok, e) if not ok and e ~= nil then return false, e end end
   for _, n in ipairs { 'wifi', 'airplane', 'data' } do for how, v in pairs { on = 1, off = 0 } do
     local full, short, first = 'turn_' .. how .. '_' .. n, (n == 'airplane' and 'airplane_mode' or n) .. '_' .. how, old['turn_' .. how .. '_' .. n]
-    device[full] = function() local ok, e = first() return or_root(ok, e, n, v) end device[short] = device[full]
+    device[full] = function() local ok, e = first() return done(or_root(ok, e, n, v)) end device[short] = device[full]
   end end
-  function device.set_brightness(...) local v = number('setBacklightLevel', 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return or_root(ok, e, 'brightness', math.max(0, math.min(1, v))) end
-  function device.set_volume(...) return old.set_volume(number('setVolumeLevel', 1, nil, ...)) end
+  function device.set_brightness(...) local v = number('setBacklightLevel', 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return done(or_root(ok, e, 'brightness', math.max(0, math.min(1, v)))) end
+  function device.set_volume(...) return done(old.set_volume(number('setVolumeLevel', 1, nil, ...))) end
   function device.volume(...) if (...) == nil then return old.volume() end return N.volume and N.volume(text('device.volume', 1, nil, ...)) or old.volume() end      -- ([category]): "Ringtone"
-  function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return or_root(ok, e, 'name', nil, s) end
-  function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0) end
-  function device.play_sound(...) local v = ... if type(v) ~= 'number' then text('device.play_sound', 1, 'file_name', ...) end return old.play_sound(...) end      -- a number is a system sound, an extension
+  function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return done(or_root(ok, e, 'name', nil, s)) end
+  function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return done(or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0)) end
+  function device.play_sound(...) local v = ... if type(v) ~= 'number' then text('device.play_sound', 1, 'file_name', ...) end old.play_sound(...) end      -- a number is a system sound, an extension; a file that is not there: silence, as in the original
+  for n in ('turn_on_bluetooth turn_off_bluetooth bluetooth_on bluetooth_off assistive_touch_on assistive_touch_off reduce_motion_on reduce_motion_off lock_screen stop_sound vibrator vibrate reset_idle'):gmatch('%S+') do
+    local f = device[n] if f then device[n] = function(...) return done(f(...)) end end
+  end
+  -- What the original answers: whether the screen was open already. The caller looks at device.is_screen_locked() for the rest.
+  local unlock = device.unlock_screen
+  function device.unlock_screen() local open = device.is_screen_locked() == false local ok, e = unlock() if not ok and e ~= nil then return false, e end return open end
   function device.forget_wifi(...) return old.forget_wifi(text('device.forget_wifi', 1, nil, ...)) end
   -- The size the display service draws at. In use after the respring that follows; a restart of the device brings the display's own size back (iOS/RootSystem.c). The other application's coordinates change with it.
   local function canvas(fn, how, w, h)
@@ -272,8 +280,8 @@ do
   -- The Escape key of a keyboard chooses "Cancel" in a system alert. Nothing is sent when none is shown.
   function sys.dismiss_alerts()
     if not N.alert_shown then return false, missing('sys.dismiss_alerts') end
-    for _ = 1, 5 do local shown = N.alert_shown() if shown == nil then return false, missing('sys.dismiss_alerts') end if not shown then return true end key.press('ESCAPE') msleep(400) end
-    if N.alert_shown() == false then return true end return false, 'sys.dismiss_alerts: hộp thoại vẫn còn'
+    for _ = 1, 5 do local shown = N.alert_shown() if shown == nil then return false, missing('sys.dismiss_alerts') end if not shown then return end key.press('ESCAPE') msleep(400) end
+    if N.alert_shown() == false then return end return false, 'sys.dismiss_alerts: hộp thoại vẫn còn'
   end
   function sys.hide_keyboard() local ok, e = key.press(0x0C, 0x1AE) if not ok then return false, e end end                         -- the key "show or hide the keyboard on the screen"
 end
@@ -360,8 +368,9 @@ end
 
 -- ---------- accelerometer ----------
 do
-  local simulate = accelerometer.simulate
-  function accelerometer.simulate(...) for i, n in ipairs { 'x', 'y', 'z' } do number('accelerometer.simulate', i, n, ...) end return simulate(...) end
+  -- iOS 15 takes no sensor values from a program: measured on the same device, the calls of the original move nothing and return nothing. The same here.
+  function accelerometer.simulate(...) for i, n in ipairs { 'x', 'y', 'z' } do number('accelerometer.simulate', i, n, ...) end end
+  for _, n in ipairs { 'shake', 'rotate_home_on_top', 'rotate_home_on_bottom', 'rotate_home_on_left', 'rotate_home_on_right' } do accelerometer[n] = function() end end
 end
 
 -- ---------- global names ----------
@@ -396,13 +405,14 @@ end
 do
   _VERSION = 'Lua 5.3'
   -- a call without its text is an error and must not wait in an empty box
-  local function text(t, k, fn, any)
+  local function text(t, k, fn, any, silent)
     local f = t[k] t[k] = function(...)
       local n, v = select('#', ...), ... if n == 0 and any then error(("bad argument #1(text) to '%s' (value expected)"):format(fn), 2) end
-      if not any and type(v) ~= 'string' and type(v) ~= 'number' then error(("bad argument #1(text) to '%s' (string expected, got %s)"):format(fn, n == 0 and 'no value' or type(v)), 2) end return f(...)
+      if not any and type(v) ~= 'string' and type(v) ~= 'number' then error(("bad argument #1(text) to '%s' (string expected, got %s)"):format(fn, n == 0 and 'no value' or type(v)), 2) end
+      if not silent then return f(...) end local ok, e = f(...) if not ok and e ~= nil then return ok, e end      -- nothing when it was done, as in the original
     end
   end
-  text(sys, 'alert', 'sys.alert', true) text(sys, 'toast', 'sys.toast') text(sys, 'input_text', 'sys.input_text')
+  text(sys, 'alert', 'sys.alert', true) text(sys, 'toast', 'sys.toast') text(sys, 'input_text', 'sys.input_text', nil, true)
   local toast, alert = sys.toast, sys.alert
   function sys.toast(...) local o = select(2, ...) if o ~= nil and type(o) ~= 'number' and type(o) ~= 'table' and not tonumber(o) then error(("bad argument #2(options) to 'sys.toast' (opt.integer.table expected, got %s)"):format(type(o)), 2) end return toast(...) end
   function sys.alert(...) local s = select(2, ...) if s ~= nil and type(s) ~= 'number' and type(s) ~= 'string' then error(("bad argument #2(timeout) to 'sys.alert' (opt.opt.number expected, got %s)"):format(type(s)), 2) end return alert(...) end

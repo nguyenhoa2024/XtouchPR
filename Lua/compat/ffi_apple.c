@@ -203,16 +203,17 @@ static int l_rl_wake(lua_State *L) { CFRunLoopWakeUp(loop_arg(L, 1)); return 0; 
 static int l_rl_waiting(lua_State *L) { lua_pushboolean(L, CFRunLoopIsWaiting(loop_arg(L, 1))); return 1; }
 static int l_rl_common(lua_State *L) { Ref loop = loop_arg(L, 1), mode = mode_arg(L, 2); CFRunLoopAddCommonMode(loop, mode); CFRelease(mode); return 0; }
 static int l_rl_next(lua_State *L) { Ref loop = loop_arg(L, 1), mode = mode_arg(L, 2); lua_pushnumber(L, CFRunLoopGetNextTimerFireDate(loop, mode)); CFRelease(mode); return 1; }
-#define ITEM_FN(name, call) static int name(lua_State *L) { Ref loop = loop_arg(L, 1), item = item_arg(L, 2), mode = mode_arg(L, 3); call(loop, item, mode); CFRelease(mode); return 0; }
-#define ITEM_TEST(name, call) static int name(lua_State *L) { Ref loop = loop_arg(L, 1), item = item_arg(L, 2), mode = mode_arg(L, 3); lua_pushboolean(L, call(loop, item, mode)); CFRelease(mode); return 1; }
+/* The item is looked at before the loop, as in the original: which message a wrong call gets. */
+#define ITEM_FN(name, call) static int name(lua_State *L) { Ref item = item_arg(L, 2), loop = loop_arg(L, 1), mode = mode_arg(L, 3); call(loop, item, mode); CFRelease(mode); return 0; }
+#define ITEM_TEST(name, call) static int name(lua_State *L) { Ref item = item_arg(L, 2), loop = loop_arg(L, 1), mode = mode_arg(L, 3); lua_pushboolean(L, call(loop, item, mode)); CFRelease(mode); return 1; }
 ITEM_FN(l_rl_add_source, CFRunLoopAddSource) ITEM_FN(l_rl_add_observer, CFRunLoopAddObserver) ITEM_FN(l_rl_add_timer, CFRunLoopAddTimer)
 ITEM_FN(l_rl_rm_source, CFRunLoopRemoveSource) ITEM_FN(l_rl_rm_observer, CFRunLoopRemoveObserver) ITEM_FN(l_rl_rm_timer, CFRunLoopRemoveTimer)
 ITEM_TEST(l_rl_has_source, CFRunLoopContainsSource) ITEM_TEST(l_rl_has_observer, CFRunLoopContainsObserver) ITEM_TEST(l_rl_has_timer, CFRunLoopContainsTimer)
 
 /* The original gives a timer function eight pointers: the timer and whatever was in the other registers. Here the others are NULL. */
 static int l_timer_create(lua_State *L) {
-  luaL_checktype(L, 6, LUA_TFUNCTION);
   Ref allocator = moc_ptr_opt(L, 1);
+  luaL_checktype(L, 6, LUA_TFUNCTION);
   Time date = luaL_optnumber(L, 2, CFAbsoluteTimeGetCurrent()), interval = luaL_optnumber(L, 3, 0);
   lua_Integer flags = luaL_optinteger(L, 4, 0), order = luaL_optinteger(L, 5, 0);
   prune();
@@ -224,8 +225,8 @@ static int l_timer_create(lua_State *L) {
   return 1;
 }
 static int l_observer_create(lua_State *L) {
-  luaL_checktype(L, 5, LUA_TFUNCTION);
   Ref allocator = moc_ptr_opt(L, 1);
+  luaL_checktype(L, 5, LUA_TFUNCTION);
   lua_Integer activities = luaL_optinteger(L, 2, 0x0FFFFFFF), order = luaL_optinteger(L, 4, 0);
   Bool repeats = (Bool)lua_toboolean(L, 3);
   prune();
@@ -240,8 +241,8 @@ static int l_observer_create(lua_State *L) {
 static void source_perform(void *info) { if (info) moc_kept_call(info, 0, 0, NULL); }
 /* (allocator, order, context): a CFRunLoopSourceContext made with ffi, or (XtouchPR) a function to run when the source is signalled. */
 static int l_source_create(lua_State *L) {
-  lua_Integer order = luaL_checkinteger(L, 2);
   Ref allocator = moc_ptr_opt(L, 1);
+  lua_Integer order = luaL_checkinteger(L, 2);
   SourceContext own = {0}, *context = &own;
   if (lua_isfunction(L, 3)) { own.info = moc_keep(L, 3); own.perform = source_perform; }
   else if (lua_isnoneornil(L, 3)) own.perform = source_perform;
@@ -253,8 +254,9 @@ static int l_source_create(lua_State *L) {
   return 1;
 }
 static int l_perform_block(lua_State *L) {
+  Ref loop = loop_arg(L, 1);
   luaL_checktype(L, 3, LUA_TFUNCTION);
-  Ref loop = loop_arg(L, 1), mode = mode_arg(L, 2);
+  Ref mode = mode_arg(L, 2);
   MocKept *k = moc_keep(L, 3);
   CFRunLoopPerformBlock(loop, mode, ^{ moc_kept_call(k, 1, 0, NULL); });
   CFRelease(mode);
@@ -283,12 +285,13 @@ static dispatch_queue_t queue_arg(lua_State *L, int i) {
 }
 static void *attr_arg(lua_State *L, int i, int strings, const char *message) {
   if (lua_type(L, i) == LUA_TLIGHTUSERDATA) return lua_touserdata(L, i);
-  if (lua_isinteger(L, i)) { lua_Integer v = lua_tointeger(L, i); return v == 1 ? (void *)DISPATCH_QUEUE_CONCURRENT : (void *)(intptr_t)v; }      /* 0 serial, 1 concurrent, or a pointer as a number */
-  if (strings && lua_type(L, i) == LUA_TSTRING) {
+  if (strings && lua_isstring(L, i)) {                                   /* a number is taken as text, as in the original: neither of the two words */
     const char *s = lua_tostring(L, i);
-    if (strstr(s, "oncurrent") || strstr(s, "CONCURRENT")) return (void *)DISPATCH_QUEUE_CONCURRENT;
-    if (!*s || strstr(s, "erial") || strstr(s, "SERIAL")) return (void *)DISPATCH_QUEUE_SERIAL;
+    if (!strcmp(s, "concurrent")) return (void *)DISPATCH_QUEUE_CONCURRENT;
+    if (!strcmp(s, "serial")) return (void *)DISPATCH_QUEUE_SERIAL;
+    luaL_argerror(L, i, "attr must be 'serial' or 'concurrent'");
   }
+  if (!strings && lua_isinteger(L, i)) return (void *)(intptr_t)lua_tointeger(L, i);      /* a pointer as a number */
   luaL_argerror(L, i, message);
   return NULL;
 }
@@ -298,10 +301,13 @@ static int l_queue_main(lua_State *L) { lua_pushlightuserdata(L, (void *)dispatc
 static int l_queue_global(lua_State *L) { lua_pushlightuserdata(L, (void *)dispatch_get_global_queue((intptr_t)luaL_optinteger(L, 1, 33 /* user interactive */), 0)); return 1; }
 static int l_queue_current(lua_State *L) { lua_pushlightuserdata(L, (void *)dispatch_get_current_queue()); return 1; }
 static const char k_work = 0;
-static int l_queue_work(lua_State *L) {                                  /* one serial queue per script */
-  if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_work) == LUA_TLIGHTUSERDATA) return 1;
-  lua_pushlightuserdata(L, (void *)dispatch_queue_create("xxtouch.luastate.work.queue", DISPATCH_QUEUE_SERIAL));
-  lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_work);
+static int l_queue_work(lua_State *L) {                                  /* ([name]): one serial queue per script and name */
+  const char *name = luaL_optstring(L, 1, "xxtouch.luastate.work.queue");
+  if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_work) != LUA_TTABLE) { lua_pop(L, 1); lua_newtable(L); lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_work); }
+  if (lua_getfield(L, -1, name) == LUA_TLIGHTUSERDATA) return 1;
+  lua_pop(L, 1);
+  lua_pushlightuserdata(L, (void *)dispatch_queue_create(name, DISPATCH_QUEUE_SERIAL));
+  lua_pushvalue(L, -1); lua_setfield(L, -3, name);
   return 1;
 }
 static int l_queue_create(lua_State *L) {
@@ -311,19 +317,22 @@ static int l_queue_create(lua_State *L) {
 }
 static int l_queue_create_target(lua_State *L) {
   const char *label = luaL_checkstring(L, 1);
-  void *attr = attr_arg(L, 2, 1, ATTR_ANY), *target = moc_ptr_opt(L, 3);
+  void *attr = attr_arg(L, 2, 1, ATTR_ANY), *target = NULL;
+  if (lua_type(L, 3) == LUA_TLIGHTUSERDATA) target = lua_touserdata(L, 3);
+  else if (lua_isinteger(L, 3)) target = (void *)(intptr_t)lua_tointeger(L, 3);
+  else luaL_argerror(L, 3, "target_queue must be an integer, or a lightuserdata");
   lua_pushlightuserdata(L, (void *)dispatch_queue_create_with_target(label, attr, (dispatch_queue_t)target));
   return 1;
 }
 static int l_attr_inactive(lua_State *L) { lua_pushlightuserdata(L, (void *)dispatch_queue_attr_make_initially_inactive(attr_arg(L, 1, 0, ATTR_NUM))); return 1; }
 static int l_attr_autorelease(lua_State *L) {
   void *attr = attr_arg(L, 1, 0, ATTR_NUM);
-  lua_pushlightuserdata(L, (void *)dispatch_queue_attr_make_with_autorelease_frequency(attr, (dispatch_autorelease_frequency_t)luaL_checkinteger(L, 2)));
+  lua_pushlightuserdata(L, (void *)dispatch_queue_attr_make_with_autorelease_frequency(attr, (dispatch_autorelease_frequency_t)luaL_optinteger(L, 2, 0)));
   return 1;
 }
 static int l_attr_qos(lua_State *L) {
+  lua_Integer qos = luaL_optinteger(L, 2, 0), priority = lua_isinteger(L, 3) ? lua_tointeger(L, 3) : 0;
   void *attr = attr_arg(L, 1, 1, ATTR_ANY);
-  lua_Integer qos = luaL_checkinteger(L, 2), priority = luaL_optinteger(L, 3, 0);
   lua_pushlightuserdata(L, (void *)dispatch_queue_attr_make_with_qos_class(attr, (QosClass)qos, (int)priority));
   return 1;
 }

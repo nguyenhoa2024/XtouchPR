@@ -102,7 +102,7 @@ X.functor = functor                                                      -- the 
 -- ---------- programs in the background ----------
 local function program(cmd, opts)                                        -- a shell command (string) or {program, argument, …} -> pid | nil, message, errno
   if type(cmd) == 'table' then local a = {} for i = 1, #cmd do a[i] = tostring(cmd[i]) end if #a == 0 then return nil, 'no program given' end return N.spawn(a[1], a, opts) end
-  local sh = H.shell() if sh then return N.spawn(sh, { sh, '-c', cmd }, opts) end
+  local sh = H.shell(cmd) if sh then return N.spawn(sh, { sh, '-c', cmd }, opts) end
   local a, plain = {}, not cmd:find('[^%w%s%./_%-=,:@%%%+]') if plain then for w in cmd:gmatch('%S+') do a[#a + 1] = w end end
   if plain and a[1] and N.which(a[1]) then return N.spawn(a[1], a, opts) end
   return nil, 'no shell on this device: only a program with plain arguments can run in the background'
@@ -208,7 +208,7 @@ do
     if not pid then N.close(mine) return nil, path .. ': ' .. e, c end return N.popen_file(mine, 'd', pid)
   end
   local function open(cmd)
-    local sh = H.shell() if sh then return two_way(sh, { sh, '-c', cmd }) end
+    local sh = H.shell(cmd) if sh then return two_way(sh, { sh, '-c', cmd }) end
     return N.duo(function(input) local code, out, err = H.own_shell().run(cmd, input) if err ~= '' then io.stderr:write(err) end return out, code end)
   end
   function M.open(...) local c = ... if type(c) ~= 'string' and type(c) ~= 'number' then cbad(1, 'dpopen.open', 'string', select('#', ...), c) end return open(tostring(c)) end

@@ -125,7 +125,7 @@ do
     pretty = pretty or new() pretty.encode_indent((' '):rep(tointeger(how) or 2)) return pretty.encode(v)
   end
   function json.decode(...)                                              -- older XtouchPR scripts: a second argument false drops null fields
-    local s = check(1, 'json', 'json.decode', 'string', ...) if s:byte(1) == 0xEF then s = string.strip_utf8_bom(s) end
+    local s = ... if type(s) == 'number' then s = tostring(s) else check(1, 'json', 'json.decode', 'string', ...) end if s:byte(1) == 0xEF then s = string.strip_utf8_bom(s) end
     if select(2, ...) == false then return old_decode(s, false) end return decode(s)
   end
   json.EMPTY_ARRAY, json.EMPTY_OBJECT = setmetatable({}, json.empty_array_mt), {}                                          -- names of older XtouchPR scripts
@@ -231,7 +231,10 @@ package.loaded.bit32 = bit32
 -- ---------- processes: os.execute, os.run, io.popen, dpopen ----------
 local shell = N.find_shell()
 SHELL_EXE_PATH = shell or '/bin/sh'                                       -- the other constants of this kind: system.lua
-local function sh() if not os.getenv('MOC_NO_SHELL') then return shell end end     -- the variable forces the built-in shell (tests)
+local rootfs = lfs.attributes('/rootfs', 'mode')
+local function sh(cmd)                                                    -- the variable forces the built-in shell (tests); so does "/rootfs", which only that shell knows where the folder does not exist
+  if not os.getenv('MOC_NO_SHELL') and not (cmd and not rootfs and cmd:find('/rootfs', 1, true)) then return shell end
+end
 local builtin                                                            -- the shell written in Lua, for systems without one (std_shell.lua)
 local function own_shell() builtin = builtin or N.part('shell')(P, N) return builtin end
 local function status(how, code) return how == 'exit' and code == 0, how, code end
@@ -241,7 +244,7 @@ local function run(cmd, input, limit)                                    -- a co
     argv = {} for i = 1, #cmd do argv[i] = tostring(cmd[i]) end if not argv[1] then return false, 'exit', 127, '', 'no program given' end
     if not N.which(argv[1]) then for i = 1, #argv do argv[i] = quoted(argv[i]) end cmd, argv = table.concat(argv, ' '), nil end      -- a name only the shell knows, or its message
   end
-  local shell = sh() if not shell and not argv then
+  local shell = sh(cmd ~= nil and type(cmd) == 'string' and cmd or nil) if not shell and not argv then
     if not limit then local code, out, err = own_shell().run(cmd, input or '') return code == 0, 'exit', code, out, err end
     local t0 = N.mach_ms() local code, out, err = own_shell().run(('timeout %.3f sh -c %s'):format(limit, quoted(cmd)), input or '')
     if code == 124 and N.mach_ms() - t0 >= limit * 1000 then return false, 'killed', 9, out, err end return code == 0, 'exit', code, out, err
@@ -257,7 +260,7 @@ end
 function os.execute(...)
   local cmd = check(1, 'command', 'os.execute', 'opt.string', ...)
   if cmd == nil then return true end                                     -- a shell is available: the system's or the built-in one
-  local shell = sh() if not shell then local ok, how, code = run(cmd) return ok, how, code end
+  local shell = sh(cmd) if not shell then local ok, how, code = run(cmd) return ok, how, code end
   local pid, e = N.spawn(shell, { shell, '-c', cmd }, { stdin = 0, stdout = 1, stderr = 2 }) if not pid then return false, 'exit', 127 end
   return status(N.wait(pid))
 end
@@ -266,7 +269,7 @@ function os.run(...) local cmd, limit = check(1, nil, nil, 'string.table', ...),
 function io.popen(...)
   local cmd, mode = check(1, nil, nil, 'string', ...), check(2, nil, nil, 'opt.string', select(2, ...)) or 'r'
   if mode ~= 'r' and mode ~= 'w' then error("bad argument #2 to 'popen' (invalid mode)", 2) end
-  local shell = sh() if not shell then
+  local shell = sh(cmd) if not shell then
     if mode == 'w' then return N.popen_temp(function(text) local code = own_shell().run(cmd, text) if code == 0 then return true, 'exit', 0 end return nil, 'exit', code end) end
     local code, out = own_shell().run(cmd, '') return N.popen_temp(function() if code == 0 then return true, 'exit', 0 end return nil, 'exit', code end, out)
   end
