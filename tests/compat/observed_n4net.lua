@@ -53,4 +53,12 @@ do
   eq(d('a[b=1').a.b, '1') eq(d('a=%00b').a, '') eq(d('a[][b]=1&a[][b]=2').a.b, '2') eq(d('a[]=1&a[]=2').a, '2') eq(d('a[1]=x&a[2]=y').a['1'], 'x') eq(d('a[0]=x&a[1]=y').a[1], 'x') eq(http.unescape '%FF', '\xFF') eq(http.unescape '\xFF', '') eq(http.unescape '%41%zz%', 'A%zz%')
 end
 eq(x509_verify(), true)
+
+-- keys of another task answer an open box; sys.dismiss_alerts closes it (without that a box with no time limit stayed for ever)
+do
+  local function with(press, f, ...) local w = thread.dispatch(function() sys.msleep(60) press() end) local from = sys.mtime() local r = table.pack(f(...)) thread.kill(w) if sys.mtime() - from > 2000 then error('nobody closed it', 2) end for i = 1, r.n do r[i] = (math.type(r[i]) or '') .. tostring(r[i]) end return table.concat(r, '|') end
+  local function K(k, n) return function() for _ = 1, n or 1 do key.press(k) sys.msleep(20) end sys.msleep(300) sys.dismiss_alerts() end end local N = 'nobody answers'
+  for i = 1, 3 do eq(with(K 'RETURN', sys.alert, N, 5, 't', table.unpack({ 'A', 'B', 'C' }, 1, i)), 'integer0', 'return ' .. i) end eq(with(K 'ESCAPE', sys.alert, N, 5, 't', 'A', 'B'), 'integer1') eq(with(K 'ESCAPE', sys.alert, N, 5, 't', 'A'), 'float3.0') eq(with(K 'ESCAPE', sys.alert, N, 5, 't', 'A', 'B', 'C'), 'float3.0')
+  eq(with(K 'RETURN', sys.input_box, 't', N, 'h', 'dflt', 'OK', 'No'), 'dflt|integer0') eq(with(K 'ESCAPE', sys.input_box, 't', N, 'h', 'dflt', 'OK', 'No'), 'dflt|integer1') eq(with(K 'RETURN', sys.input_box, 't', N, { 'h1', 'h2' }, { 'x', 'y' }, 'OK', 'No'), '||float3.0') eq(with(K('RETURN', 2), sys.input_box, 't', N, { 'h1', 'h2' }, { 'x', 'y' }, 'OK', 'No'), 'x|y|integer0')
+end
 print 'OBSERVED N4NET OK'

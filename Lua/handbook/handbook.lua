@@ -1434,19 +1434,27 @@ do
 end
 
 -- ---------- dialog / sys.alert / sys.input_box ----------
-local open_boxes = setmetatable({}, { __mode = 'k' })
+local open_boxes, opened = setmetatable({}, { __mode = 'k' }), 0
 -- Hộp thoại chạy trên luồng của host; script chờ bằng sys.msleep nên tác vụ khác vẫn chạy, Dừng thì hộp thoại tự đóng.
 local function ask(kind, spec, network)
   local req, e = json.encode(spec) if not req then return nil, e end
   local job <close>, why = P.dialog(kind, req, network) if not job then return nil, why end
-  local me = {} open_boxes[me] = kind == 'alert' or nil
+  opened = opened + 1 local me = { at = opened, spec = spec, returns = 0 } open_boxes[me] = kind == 'alert' or nil
   if not job:wait(20) then repeat sys.msleep(10) until job:done() or me.closed end
-  open_boxes[me] = nil if me.closed and not job:done() then return { timed_out = true, texts = {} } end      -- sys.dismiss_alerts() of another task; leaving closes the box
+  open_boxes[me] = nil if me.closed and not job:done() then return me.answer or { timed_out = true, dismissed = true, texts = {} } end      -- a key, or sys.dismiss_alerts() of another task; leaving closes the box
   local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
   local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, 'hộp thoại: kết quả host không hợp lệ' end
   return t
 end
 function P.close_boxes() local n = 0 for b in next, open_boxes do b.closed = true n = n + 1 end return n end
+-- A key another task presses while a box of this script is open (recorded on the original): RETURN is the first button, with two fields only the second time; ESCAPE the second of exactly two.
+-- The windows belong to a process of their own that no keyboard reaches, so the key is answered here. true: used up. Texts are those the box began with: fingers and a key together are not expected.
+function P.box_key(usage)
+  local me for b in next, open_boxes do if not b.closed and (not me or b.at > me.at) then me = b end end if not me or usage ~= 0x28 and usage ~= 0x29 then return false end
+  local fields, buttons_ = me.spec.fields or {}, me.spec.buttons or {} local button
+  if usage == 0x28 then me.returns = me.returns + 1 button = me.returns >= #fields and 1 or nil else button = #buttons_ == 2 and 2 or nil end
+  if button then local t = {} for i, f in ipairs(fields) do t[i] = f.text end me.answer = { button = button, texts = t } me.closed = true end return true
+end
 local function seconds(v, fn) if v == nil then return 0 end v = tonumber(v) if not v or not (v >= 0 and v <= 86400) then error(fn .. ': số giây tự đóng phải trong 0..86400', 3) end return v end
 local function buttons(t, fn)
   if type(t) ~= 'table' then return nil end if #t > 16 then error(fn .. ': tối đa 16 nút', 3) end
@@ -1485,7 +1493,7 @@ end
 function sys.alert(message, timeout, title, b0, b1, b2)
   timeout = seconds(timeout, 'sys.alert') local labels, map = three(b0, b1, b2)
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), nil, labels, timeout) if not res then return nil, e end
-  if res.timed_out then return 3 end return map[res.button]
+  if res.timed_out then return res.dismissed and 3.0 or 3 end return map[res.button]
 end
 function sys.input_box(...)
   local a = table.pack(...) local timeout = 0
@@ -1497,7 +1505,7 @@ function sys.input_box(...)
   local fields = {} for i = 1, two and 2 or 1 do fields[i] = { hint = word(hint[i]), text = word(text[i]) } end
   local labels, map = three(a[5], a[6], a[7])
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), fields, labels, timeout) if not res then return nil, e end
-  local got, choice = not res.timed_out and res.texts or {}, res.timed_out and 3 or map[res.button]      -- time over: empty texts and 3, as in the original
+  local got, choice = not res.timed_out and res.texts or {}, res.dismissed and 3.0 or res.timed_out and 3 or map[res.button]      -- time over: empty texts and 3, as in the original
   if two then return got[1] or '', got[2] or '', choice end return got[1] or '', choice
 end
 

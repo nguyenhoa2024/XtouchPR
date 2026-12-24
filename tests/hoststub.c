@@ -206,13 +206,13 @@ static char *moc_stub_text(const char *spec, int index){                  /* gi√
     return NULL;
 }
 __attribute__((weak)) int moc_host_dialog(const char *kind, const char *spec, char **out, void *ctx, int (*cancelled)(void *)){
-    (void)ctx; (void)cancelled;
     if(!strcmp(kind,"form") && strstr(spec,"\"title\":\"stub\"")){                          /* tests/compat/input.lua: the first item is a button and is tapped, then "in" is typed and the dialog submitted */
         const char *id = strstr(spec, "\"id\":\""); char name[128] = ""; if(id) sscanf(id + 6, "%127[^\"]", name);
         moc_proc_queue_push(name, "{\"item\":1}"); moc_proc_queue_push(name, "{\"item\":2,\"value\":\"typed\"}"); usleep(80000);
         *out = strdup("{\"confirmed\":true,\"timed_out\":false,\"values\":{\"in\":\"typed\",\"sw\":5}}"); return 0;
     }
     if(strcmp(kind,"alert")) return 1;
+    if(strstr(spec,"\"message\":\"nobody answers\"")){ for(int i = 0; i < 400 && !(cancelled && cancelled(ctx)); i++) usleep(10000); }      /* open until the engine closes it, 4 s at most */
     const char *b = strstr(spec, "\"buttons\":["), *t = strstr(spec, "\"timeout\":"); int n = 0; double limit = t ? atof(t + 10) : 0;
     if(b) for(b += 11; *b && *b != ']'; b++) if(*b == '"'){ n++; b = strchr(b + 1, '"'); if(!b) break; }
     char *a = moc_stub_text(spec, 0), *c = moc_stub_text(spec, 1); size_t cap = strlen(spec) + 200; *out = malloc(cap);

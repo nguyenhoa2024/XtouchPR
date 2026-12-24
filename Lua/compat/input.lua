@@ -208,12 +208,15 @@ do
   end
   local function object(page, usage) return setmetatable({ _page = page, _usage = usage }, K) end
   local function hardware(page) local kb = S.global return kb and page == 7 and kb._device and kb end
-  local function send_down(page, usage) local kb = hardware(page) if kb then routed[usage] = kb return kb:down(page, usage) end return down0(page, usage) end
+  local boxed = {}                                                                           -- keys an open box of this script has taken
+  local function send_down(page, usage) if page == 7 and P.box_key and P.box_key(usage) then boxed[usage] = true return true end local kb = hardware(page) if kb then routed[usage] = kb return kb:down(page, usage) end return down0(page, usage) end
   local function send_up(page, usage)
+    if page == 7 and boxed[usage] then boxed[usage] = nil return true end
     local kb = page == 7 and routed[usage] if kb then routed[usage] = nil if not kb._device then return true end return kb:up(page, usage) end      -- released with its keyboard
     kb = hardware(page) if kb then return kb:up(page, usage) end return up0(page, usage)
   end
   local function send_press(page, usage, ms)
+    if page == 7 and P.box_key and P.box_key(usage) then return true end
     local kb = hardware(page) if kb then return kb:press(page, usage, ms) end
     if usage then return press0(page, usage, ms or 0) end return press0(page, ms or 0)
   end
