@@ -6,8 +6,8 @@ options:
 # project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
 # Version of the app and its extensions. scripts/release/release-tipa.sh raises both; the MARKETING_VERSION the workflows pass on the command line is not used.
 settings:
-  APP_VERSION: "0.18"
-  APP_BUILD: "17"
+  APP_VERSION: "0.19"
+  APP_BUILD: "18"
 targets:
   Moc:
     type: application
