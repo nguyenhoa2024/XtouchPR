@@ -21,9 +21,7 @@ private func hfRgbaContext(_ buf: UnsafeMutableRawPointer, _ w: Int, _ h: Int) -
 }
 
 private func hfKeyWindow() -> UIWindow? {
-    let windows = UIApplication.shared.connectedScenes
-        .compactMap { $0 as? UIWindowScene }
-        .flatMap { $0.windows }
+    let windows = AppState.scenes.flatMap { $0.windows }
     return windows.first { $0.isKeyWindow } ?? windows.first
 }
 
@@ -352,13 +350,22 @@ func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
     if EngineProcess.alone { setErr(EngineProcess.unavailable); return 1 }
     if open == 0 {   // đóng scanner nếu đang mở (fire-and-forget, không chặn)
-        DispatchQueue.main.async { hfScanner?.stop() }
+        if ServiceProcess.on { ServiceProcess.order("scan_close", [:]) } else { closeCodeScanner() }
+        return 0
+    }
+    if ServiceProcess.on {                                             // the camera shows its picture in the application
+        guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
+        guard let got = ServiceProcess.call("scan", [:], front: true, stop: { moc_host_should_stop() != 0 }) else { setErr(moc_host_should_stop() != 0 ? "đã dừng" : tr("Không mở được trình quét — hãy thử lại.")); return 1 }
+        let rc = Int32(truncatingIfNeeded: got["rc"] as? Int ?? 1)
+        if rc != 0 { setErr(got["error"] as? String ?? ""); return rc }
+        if hfCopyOut(out, outcap, got["text"] as? String ?? "") { setErr(tr("Mã vừa quét quá dài.")); return 1 }
         return 0
     }
     return codeScanner(out, outcap, err, errcap, stopped: { moc_host_should_stop() != 0 })
 }
 
-private func codeScanner(_ out: UnsafeMutablePointer<CChar>?, _ outcap: Int, _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int, stopped: () -> Bool) -> Int32 {
+func closeCodeScanner() { DispatchQueue.main.async { hfScanner?.stop() } }
+func codeScanner(_ out: UnsafeMutablePointer<CChar>?, _ outcap: Int, _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int, stopped: () -> Bool) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
     guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
     // yêu cầu quyền camera

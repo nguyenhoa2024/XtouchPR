@@ -98,6 +98,11 @@ static void wait_exit(pid_t pid) {
     else while (kill(pid, 0) == 0 || errno == EPERM) sleep(2);
     if (kq >= 0) close(kq);
 }
+void moc_springboard_exit(void) {
+    pid_t pid; while (!(pid = springboard())) sleep(1);
+    wait_exit(pid);
+    while (!springboard()) usleep(500000);
+}
 static void leave_lock_screen(void) {
     int free_for = 0;                                                     /* quarter seconds without a lock screen: it can appear a moment after SpringBoard answers */
     for (int i = 0; i < 240 && moc_sys_locked() < 0; i++) usleep(250000);  /* SpringBoard is starting */

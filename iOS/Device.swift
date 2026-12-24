@@ -66,17 +66,20 @@ enum ScreenFacts {
     private static func number(_ key: String) -> Double { guard let p = moc_sys_answer(key) else { return 0 }; defer { free(p) }; return Double(String(cString: p)) ?? 0 }
     static let pixels = CGSize(width: number("main-screen-width"), height: number("main-screen-height"))
     static let scale = number("main-screen-scale")
+    /// Pixels of the display held upright. Main thread.
+    static var native: CGSize { AppState.none ? pixels : UIScreen.main.nativeBounds.size }
 }
 
 private func deviceNumberValue(_ key: String) -> Double? {
-    if EngineProcess.alone {
+    if AppState.none {
         let size = ScreenFacts.pixels, scale = ScreenFacts.scale
         switch key {
         case "logical_w": return scale > 0 && size.width > 0 ? Double(size.width) / scale : nil
         case "logical_h": return scale > 0 && size.height > 0 ? Double(size.height) / scale : nil
         case "screen_scale": return scale > 0 ? scale : nil
         case "brightness": let v = moc_sys_brightness(); return v >= 0 ? v : nil
-        case "protected_data", "interface_orientation": return nil
+        case "protected_data": let v = moc_sys_locked(); return v >= 0 ? Double(1 - v) : nil
+        case "interface_orientation": let n = ServiceProcess.on ? WebControlServer.frontOrientation() : 4; return n < 4 ? Double(n) : nil
         default: break
         }
     }
@@ -97,8 +100,7 @@ private func deviceNumberValue(_ key: String) -> Double? {
     case "logical_h": return Double(UIScreen.main.bounds.size.height)
     case "screen_scale": return Double(UIScreen.main.scale)
     case "interface_orientation":                    // 0 home dưới · 1 home phải · 2 home trái · 3 home trên; nil = chưa có cửa sổ
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        switch (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.interfaceOrientation {
+        switch (AppState.scenes.first { $0.activationState == .foregroundActive } ?? AppState.scenes.first)?.interfaceOrientation {
         case .portrait: return 0
         case .landscapeRight: return 1
         case .landscapeLeft: return 2
@@ -164,7 +166,7 @@ func moc_host_device_str(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePoint
 func moc_host_device_screen(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutablePointer<Double>?) -> Int32 {
     #if os(iOS)
     guard let w, let h else { return 1 }
-    if EngineProcess.alone {
+    if AppState.none {
         guard let lw = deviceNumberValue("logical_w"), let lh = deviceNumberValue("logical_h") else { return 1 }
         w.pointee = lw; h.pointee = lh
         return 0
@@ -211,6 +213,7 @@ enum MocIdle {
     /// Effective state = user setting OR script (device.reset_idle/keep awake) OR Web Control running. Call on main.
     static func apply() {
         guard Thread.isMainThread else { DispatchQueue.main.async { apply() }; return }
+        if AppState.none { return }                                      // the application does it, on the same settings
         UIApplication.shared.isIdleTimerDisabled = preferred || deviceKeepAwake || WebControlServer.shared.running
     }
 }
@@ -218,13 +221,12 @@ enum MocIdle {
 /// Main thread. The system's own way works whatever application is in front; UIScreen only for the application in front.
 func setScreenBrightness(_ level: Double) -> Bool {
     if moc_sys_set_brightness(level) == 0 { return true }
-    if EngineProcess.alone { return false }
-    guard UIApplication.shared.applicationState != .background else { return false }
+    if AppState.behind { return false }
     UIScreen.main.brightness = CGFloat(level)
     return true
 }
 
-private func deviceActionError(_ key: String, _ arg: Double) -> String? {
+func deviceActionError(_ key: String, _ arg: Double) -> String? {
     if EngineProcess.alone, key == "reset_idle" { return EngineProcess.unavailable }
     switch key {
     case "set_brightness":
@@ -267,6 +269,7 @@ private func deviceActionError(_ key: String, _ arg: Double) -> String? {
         AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
         #endif
     case "reset_idle":
+        if ServiceProcess.on { ServiceProcess.order("idle", ["value": arg]); return nil }
         if arg < 0 {
             // Đặt lại bộ đếm tự khóa: bật rồi trả isIdleTimerDisabled (iOS khởi động lại bộ đếm). Chỉ hiệu lực khi app foreground.
             if !deviceKeepAwake && !MocIdle.preferred {

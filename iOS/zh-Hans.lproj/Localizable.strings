@@ -414,7 +414,7 @@
 "Đã gỡ gắn thiết bị này. Nhập mã để kích hoạt lại." = "此设备已解绑。请输入密钥重新激活。";
 "Giữ màn hình sáng khi mở app" = "应用打开时保持屏幕常亮";
 "Thông báo khi script kết thúc" = "脚本结束时提示";
-"Chỉ có hiệu lực khi XtouchPR đang mở ở foreground (iOS không cho app nền giữ màn hình sáng hay hiện thông báo phủ)." = "仅在 XtouchPR 前台打开时有效（iOS 不允许后台应用保持屏幕常亮或显示浮层）。";
+"Giữ màn hình sáng chỉ có hiệu lực khi XtouchPR đang mở. Thông báo và điểm chạm hiện trên mọi ứng dụng." = "保持屏幕常亮仅在 XtouchPR 打开时有效。通知和触摸点会显示在所有应用之上。";
 "Script đã kết thúc" = "脚本已结束";
 "Script dừng do lỗi" = "脚本因错误停止";
 "URL không hợp lệ (cần http/https)." = "URL 无效（需要 http/https）。";
@@ -873,7 +873,7 @@
 "Phiên bản iOS này không có lệnh đó." = "此 iOS 版本没有该命令。";
 "Phím tắt" = "快捷键";
 "Phím âm lượng" = "音量键";
-"Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình. Khi script đang chạy, các phím này cũng dừng được script lúc ứng dụng khác ở trước." = "XtouchPR 在屏幕上打开时，音量键可运行、停止所选脚本或打开其菜单。脚本运行时，即使其他应用在前台，也可用音量键停止脚本。";
+"Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn ở mọi ứng dụng, kể cả khi đã đóng XtouchPR." = "音量键可在任何应用中运行、停止所选脚本或打开其菜单，关闭 XtouchPR 后也有效。";
 "Sao chép mã ứng dụng" = "复制应用标识符";
 "Sao chép đường dẫn dữ liệu" = "复制数据路径";
 "Sao chép đường dẫn ứng dụng" = "复制应用路径";
@@ -934,15 +934,15 @@
 "Tải" = "下载";
 "Đã lưu “%@” vào “Script của tôi”." = "已将“%@”保存到“我的脚本”。";
 "Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; đưa sang bằng Tạo mới → Duyệt…." = "主文件夹现为“%@”。旧版本的文件仍在“%@”；可通过“创建 → 浏览…”导入。";
-"Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác. Khi XtouchPR đang mở, màn hình được giữ sáng." = "切换到其他应用时服务器会继续运行。XtouchPR 打开时屏幕保持常亮。";
-"Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn chuyển sang ứng dụng khác, và dùng chung mật khẩu admin/viewer của nó." = "这些服务随 Web Control 服务器一起运行（切换到其他应用时也是），并共用其 admin/viewer 密码。";
+"Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác hoặc đóng XtouchPR. Khi XtouchPR đang mở, màn hình được giữ sáng." = "切换到其他应用或关闭 XtouchPR 后，服务器会继续运行。XtouchPR 打开时屏幕保持常亮。";
+"Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn đóng XtouchPR, và dùng chung mật khẩu admin/viewer của nó." = "这些服务随 Web Control 服务器一起运行（关闭 XtouchPR 后也是），并共用其 admin/viewer 密码。";
 "Xoá tệp nhật ký này?" = "删除此日志文件？";
 "Truy cập từ xa đang tắt nên không có dịch vụ nào để khởi động lại." = "远程访问已关闭，没有可重启的服务。";
 "Đang khởi động lại dịch vụ…" = "正在重启服务…";
 "Dịch vụ chưa chạy lại được." = "服务未能重新启动。";
 "Script khởi động" = "启动脚本";
 "Chạy script khi mở XtouchPR" = "打开 XtouchPR 时运行脚本";
-"Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "XtouchPR 每次启动且授权有效时运行一次。设备开机后，请打开一次 XtouchPR。";
+"Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "后台服务每次启动时（设备开机或安装新版本后）且授权有效时运行一次。设备开机后，请打开一次 XtouchPR。";
 "Lưu %ld ảnh gốc vào thư mục này" = "将 %ld 张原图保存到此文件夹";
 "%ld ảnh không lưu được: %@" = "%ld 张照片无法保存：%@";
 "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "此端口正被其他应用使用。请更换端口或关闭该应用。";
@@ -959,3 +959,6 @@
 "Đóng ứng dụng" = "关闭应用";
 "Để sau" = "稍后";
 "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "应用仍在运行旧版本。请关闭后重新打开以使用新版本。正在运行的脚本会停止。";
+"Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "任务会按时运行，关闭 XtouchPR 后也是。设备开机后，请打开一次 XtouchPR。";
+"Tiến trình nền đã dừng." = "后台服务已停止。";
+"Không dựng được tiến trình nền (%@): script và truy cập từ xa sẽ dừng khi đóng ứng dụng." = "无法启动后台服务（%@）：关闭应用后脚本和远程访问将停止。";

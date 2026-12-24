@@ -86,6 +86,7 @@ struct AppListScreen: View {
         var title: String { self == .menu ? tr("Mở menu") : self == .toggle ? tr("Chạy hoặc dừng script") : tr("Không làm gì") }
     }
     nonisolated static let enabledKey = "volumeShortcut", pressUp = "clickVolumeUp", pressDown = "clickVolumeDown", holdUp = "holdVolumeUp", holdDown = "holdVolumeDown"
+    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     /// A volume button ends the running script: no other button is needed over the pages of the script (WebStop).
     nonisolated static var canStop: Bool {
         let u = UserDefaults.standard
@@ -100,6 +101,7 @@ struct AppListScreen: View {
 
     /// Follows the switch in Settings (default on, as the original) and the app: the buttons only count while it is on the screen or a script runs, and a listener is woken by every touch in every application.
     func apply() {
+        if ServiceProcess.on { follows = true; hidden = !ServiceProcess.appActive; listen(); return }
         if !follows {
             follows = true
             for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {
@@ -109,13 +111,15 @@ struct AppListScreen: View {
                 }
             }
         }
-        hidden = UIApplication.shared.applicationState == .background
+        hidden = AppState.behind
         listen()
     }
     /// A script started or ended.
     func scriptChanged() { if follows, hidden { listen() } }
     private func listen() {
-        let on = (!hidden || AutomationHost.shared.running) && (UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true)
+        // One of the two processes listens: the application while it can be seen, else the service.
+        let mine = ServiceProcess.on ? hidden : !hidden || AutomationHost.shared.running && !ServiceClient.linked
+        let on = mine && Self.enabled
         if !on { gesture = VolumeGesture() }                            // the release of a button that is down now will not be seen
         Self.line.async {
             let code = on ? moc_hid_watch_volume { usage, down in Task { @MainActor in VolumeKeys.shared.changed(Int(usage), down != 0) } } : moc_hid_watch_volume(nil)
@@ -137,7 +141,7 @@ struct AppListScreen: View {
 
     private func act(_ button: Int, _ kind: VolumeGesture.Kind) {
         // Without a confirmed licence the buttons only change the volume, like every other way to start a script. A script that runs can always be ended: a page of it may cover every other button.
-        guard AutomationHost.shared.running || UIApplication.shared.applicationState == .active && Scheduler.shared.isEligibleNow() else { return }
+        guard AutomationHost.shared.running || (ServiceProcess.on || AppState.active) && Scheduler.shared.isEligibleNow() else { return }
         let up = button == 0xE9, key = kind == .press ? (up ? Self.pressUp : Self.pressDown) : (up ? Self.holdUp : Self.holdDown)
         let fallback = kind == .press ? Action.menu : Action.none
         switch Action(rawValue: UserDefaults.standard.object(forKey: key) as? Int ?? fallback.rawValue) ?? fallback {
@@ -169,7 +173,19 @@ struct AppListScreen: View {
         }
     }
 
+    private func offerStart() {
+        guard !asking, let url = AutomationHost.shared.selectedScriptURL else { return }
+        asking = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let start = SystemAlert.show(title: "XtouchPR", message: url.lastPathComponent, buttons: [tr("Chạy script"), tr("Hủy")], fields: [], seconds: 15, stop: { AutomationHost.shared.occupied })?.button == 1
+            Task { @MainActor in
+                VolumeKeys.shared.asking = false
+                if start, !AutomationHost.shared.running { VolumeKeys.shared.toggle() }
+            }
+        }
+    }
     private func menu() {
+        if ServiceProcess.on { offerStart(); return }
         guard let top = topViewController(), !(top is UIAlertController) else { return }
         let host = AutomationHost.shared, name = host.selectedScriptURL?.lastPathComponent ?? tr("Chưa chọn script")
         let box = UIAlertController(title: "XtouchPR", message: name, preferredStyle: .alert)
@@ -193,7 +209,7 @@ struct ShortcutScreen: View {
             Section {
                 Toggle(isOn: $enabled) { MoreRow(title: tr("Bật phím tắt"), symbol: "switch.2") }.frame(minHeight: 48)
                 if !keys.problem.isEmpty { Text(keys.problem).font(.footnote).foregroundColor(.red) }
-            } footer: { Text(tr("Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình. Khi script đang chạy, các phím này cũng dừng được script lúc ứng dụng khác ở trước.")) }
+            } footer: { Text(tr("Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn ở mọi ứng dụng, kể cả khi đã đóng XtouchPR.")) }
             Section(tr("Phím âm lượng")) {
                 choice(tr("Nhấn “Âm lượng +”"), $pressUp)
                 choice(tr("Nhấn “Âm lượng −”"), $pressDown)

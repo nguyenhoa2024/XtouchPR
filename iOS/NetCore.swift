@@ -201,6 +201,7 @@ struct PeerTrust: Equatable {
     static let maxPending = 8
     private(set) var pending: [String] = []
     private(set) var allowed: [String: Date] = [:]
+    init(pending: [String] = [], allowed: [String: Date] = [:]) { self.pending = pending; self.allowed = allowed }
 
     /// true = được phục vụ. false = ghi vào danh sách chờ duyệt.
     mutating func check(_ ip: String, now: Date = Date()) -> Bool {

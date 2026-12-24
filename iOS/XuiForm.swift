@@ -58,6 +58,15 @@ final class XuiPresenter {
 func moc_host_xui(_ op: UnsafePointer<CChar>?, _ arg: UnsafePointer<CChar>?, _ bundle: UnsafePointer<CChar>?) {
     guard let op, let arg, let bundle, !EngineProcess.alone else { return }
     let what = String(cString: op), text = String(cString: arg), path = String(cString: bundle)
+    if ServiceProcess.on {                                                       // the pages are in the application
+        let m: [String: Any] = ["do": what, "arg": text, "bundle": path]
+        if what == "show", !Thread.isMainThread { _ = ServiceProcess.call("xui", m, front: true, stop: { moc_host_should_stop() != 0 }) } else { ServiceProcess.order("xui", m) }
+        if what == "error" { AutomationHost.shared.appendLog("⛔︎ " + text) }
+        return
+    }
+    showXui(what, text, path)
+}
+func showXui(_ what: String, _ text: String, _ path: String) {
     DispatchQueue.main.async {
         switch what {
         case "show":

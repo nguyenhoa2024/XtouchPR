@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "SystemControl.h"
 #include "RespringWatch.h"
+#include "Service.h"
 #include "RootHelper.h"
 int moc_fs_take(const char *path, const char *home);            /* gives what belongs to root inside `home` to the app: the folders down to `path`, and `path` with its content. 1 = done */
 int moc_fs_remove(const char *path, int keep, char *at);     /* Lua/mocroot.h: a whole folder (keep 1: only what is inside), with the root helper when needed. 0 or errno; at: 1024 bytes or NULL */

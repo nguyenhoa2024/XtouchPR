@@ -29,6 +29,8 @@ enum RespringWatch {
             default: break
             }
         }
+        if words.count == 3, words[1] == MOC_SERVICE_ARGUMENT { exit(moc_service_main(words[2])) }
+        if words.count == 3, words[1] == MOC_SERVICE_RUN_ARGUMENT { ServiceProcess.main(words[2]) }
         if words.count == 3, words[1] == MOC_WATCH_ARGUMENT { exit(moc_watch_main(words[2])) }
         if words.count == 2, words[1] == MOC_UI_ARGUMENT { ScriptUIHelper.main() }
         if words.count == 2, words[1] == MOC_ROOT_ARGUMENT { exit(moc_root_main()) }

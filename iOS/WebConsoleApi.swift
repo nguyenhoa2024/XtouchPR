@@ -99,7 +99,7 @@ enum WebConsoleApi {
         case "/reboot2": return system(moc_sys_reboot())
         case "/halt": return system(moc_sys_halt())
         case "/restart":
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WebControlServer.shared.suspend(); WebControlServer.shared.resume(); NetServices.shared.reload() }        // after this reply is sent
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WebControlServer.shared.restart() }        // after this reply is sent
             return ok()
         case "/uicache", "/clear_all":
             var buf = [CChar](repeating: 0, count: 512)

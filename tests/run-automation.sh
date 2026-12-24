@@ -246,6 +246,9 @@ cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tes
 # Process that draws the windows of scripts: the line to it, its life (no orphan, crash, Stop, full line), and which report of a finger counts.
 cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
 "$dir/scriptui" | tail -1 | grep -q "SCRIPT UI OK"
+# The service that goes on when the application is closed: its keeper, with real processes.
+cc -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -Wno-format-truncation -Wno-unused-result tests/service.c iOS/Service.c -ldl -lpthread -o "$dir/service"
+"$dir/service" | tail -1 | grep -q "SERVICE OK"
 # System functions that need root (jobs, application data, keychain, identifiers, canvas size, packages), in a folder of its own, without root.
 cc -std=c11 -D_GNU_SOURCE -DMOC_ROOT_TEST -O1 -g -Wall -Wextra -Werror -Wno-format-truncation -fsanitize=address,undefined tests/rootsys.c iOS/RootSystem.c iOS/RootJobs.c -ldl -lpthread -o "$dir/rootsys"
 mkdir -p "$dir/rootsys.d"; "$dir/rootsys" "$dir/rootsys.d" | tail -1 | grep -q "ROOT SYSTEM OK"
@@ -582,6 +585,9 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O -import-objc-header tests/scriptui/bridge.h iOS/Localization.swift iOS/ScriptUILink.swift tests/scriptui/main.swift "$dir/scriptui.o" -o "$dir/scriptuilink"
   "$dir/scriptuilink" | tail -1 | grep -q "SCRIPTUI OK"
   echo "PASS: tiến trình vẽ cửa sổ của script (khởi động lười, chết/treo/từ chối thì dùng cách cũ, kết thúc script và Dừng dọn hết cửa sổ)"
+  swiftc -O iOS/HostLink.swift tests/hostlink/main.swift -o "$dir/hostlink"
+  "$dir/hostlink" | tail -1 | grep -q "HOSTLINK OK"
+  echo "PASS: đường nối giữa ứng dụng và dịch vụ nền (thứ tự, đứt nối, cài đặt đổi ở một bên)"
   swiftc -O iOS/RunGate.swift tests/rungate/main.swift -o "$dir/rungate"
   "$dir/rungate" | tail -1 | grep -q "RUNGATE OK"
   echo "PASS: RunGate (một script mỗi lúc, giữ chỗ trước khi nạp mã, Dừng/Tạm dừng lúc đang nạp hoặc chờ os.restart)"

@@ -9,12 +9,14 @@ import SwiftUI
     @Published private(set) var items: [Notice] = []
 
     func begin(_ text: String) -> UUID {
+        if ServiceProcess.on { return UUID() }
         let n = Notice(id: UUID(), kind: .running, text: text)
         items.append(n)
         return n.id
     }
 
     func finish(_ id: UUID, _ kind: Kind, _ text: String) {
+        if ServiceProcess.on { if kind == .failed { AutomationHost.shared.appendLog("⛔︎ " + text) }; MocToast.show(text, orien: 0); return }          // the service has no screen of its own
         if let i = items.firstIndex(where: { $0.id == id }) { items[i].kind = kind; items[i].text = text } else { items.append(Notice(id: id, kind: kind, text: text)) }
         // Lỗi dồn lại quá nhiều: bỏ lỗi cũ nhất, giữ việc đang chạy.
         while items.count > 5, let i = items.firstIndex(where: { $0.kind != .running }) { items.remove(at: i) }

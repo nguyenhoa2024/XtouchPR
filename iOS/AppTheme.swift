@@ -53,7 +53,7 @@ enum AppTheme {
     /// 0 = as the system, 1 = light, 2 = dark. `preferredColorScheme` colours the pages only: menus and questions of iOS 15 ask the window.
     @MainActor static func wear(_ theme: Int) {
         let style: UIUserInterfaceStyle = theme == 1 ? .light : theme == 2 ? .dark : .unspecified
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes { for window in scene.windows { window.overrideUserInterfaceStyle = style } }
+        for scene in AppState.scenes { for window in scene.windows { window.overrideUserInterfaceStyle = style } }
     }
 
     /// Colour of the label band on a file badge.

@@ -52,6 +52,7 @@ final class NetServices: ObservableObject {
 
     /// Gọi một lần khi ứng dụng khởi động: theo trạng thái máy chủ Web Control.
     func attach() {
+        guard ServiceClient.phase == .alone else { ServiceClient.order { if !$0 { self.attach() } }; return }
         guard sink == nil else { return }
         sink = WebControlServer.shared.$running.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] on in
             self?.stopAll()
@@ -63,15 +64,47 @@ final class NetServices: ObservableObject {
 
     /// Cài đặt có thể đã đổi: chỉ dựng lại dịch vụ mà cấu hình của CHÍNH nó đổi, không đụng kết nối của dịch vụ khác.
     func reload() {
+        if ServiceClient.phase != .alone { return }                // it sees the settings change
         guard WebControlServer.shared.running else { return }
         apply()
     }
 
     /// Mở lại một dịch vụ vừa lỗi (cổng bận…).
     func retry(_ s: Service) {
+        if ServiceClient.linked { ServiceClient.shared.send(["op": "net", "retry": s.rawValue]); return }
         guard WebControlServer.shared.running else { return }
         applied[s] = nil
         apply()
+    }
+
+    // MARK: the services of the service process (iOS/ServiceClient.swift)
+
+    func described() -> [String: Any] {
+        var all: [String: Any] = [:]
+        for (s, state) in states {
+            switch state {
+            case .starting: all[s.rawValue] = ["is": "starting"]
+            case .reopening: all[s.rawValue] = ["is": "reopening"]
+            case .running(let port, let note): all[s.rawValue] = ["is": "running", "port": port, "note": note]
+            case .failed(let why): all[s.rawValue] = ["is": "failed", "why": why]
+            }
+        }
+        return ["states": all, "pending": trust.pending, "allowed": trust.allowed.mapValues(\.timeIntervalSince1970)]
+    }
+    func follow(_ m: [String: Any]) {
+        var now: [Service: State] = [:]
+        for (name, value) in m["states"] as? [String: [String: Any]] ?? [:] {
+            guard let s = Service(rawValue: name) else { continue }
+            switch value["is"] as? String {
+            case "reopening": now[s] = .reopening
+            case "running": now[s] = .running(port: value["port"] as? Int ?? 0, note: value["note"] as? String ?? "")
+            case "failed": now[s] = .failed(value["why"] as? String ?? "")
+            default: now[s] = .starting
+            }
+        }
+        if now != states { states = now }
+        let t = PeerTrust(pending: m["pending"] as? [String] ?? [], allowed: (m["allowed"] as? [String: Double] ?? [:]).mapValues { Date(timeIntervalSince1970: $0) })
+        if t != trust { trust = t }
     }
 
     // MARK: vòng đời (main)
@@ -384,10 +417,12 @@ final class NetServices: ObservableObject {
 
     // MARK: máy tin cậy (TouchElf)
     func allow(_ ip: String) {
+        if ServiceClient.linked { ServiceClient.shared.send(["op": "net", "allow": ip]); return }
         trust.allow(ip)
         DispatchQueue.main.asyncAfter(deadline: .now() + PeerTrust.lifetime + 1) { [weak self] in self?.trust.expire() }
     }
     func revoke(_ ip: String) {
+        if ServiceClient.linked { ServiceClient.shared.send(["op": "net", "revoke": ip]); return }
         trust.revoke(ip)
         WebControlServer.shared.dropTouchElf(peer: ip)
     }
@@ -428,7 +463,7 @@ struct NetServicesPanel: View {
                       systemImage: server.running ? "checkmark.circle.fill" : "info.circle")
                     .foregroundColor(server.running ? AppTheme.good : .secondary)
                 NavigationLink(tr("Web Control")) { WebControlPanel() }
-            } footer: { Text(tr("Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn chuyển sang ứng dụng khác, và dùng chung mật khẩu admin/viewer của nó.")) }
+            } footer: { Text(tr("Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn đóng XtouchPR, và dùng chung mật khẩu admin/viewer của nó.")) }
 
             Section {
                 Toggle(tr("Cho máy khác tìm thấy thiết bị này"), isOn: $discovery)

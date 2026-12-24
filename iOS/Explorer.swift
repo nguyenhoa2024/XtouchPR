@@ -96,7 +96,7 @@ struct Preferences: View {
                         #endif
                     }
             } header: { Text(tr("Tự động hóa")) } footer: {
-                Text(tr("Chỉ có hiệu lực khi XtouchPR đang mở ở foreground (iOS không cho app nền giữ màn hình sáng hay hiện thông báo phủ)."))
+                Text(tr("Giữ màn hình sáng chỉ có hiệu lực khi XtouchPR đang mở. Thông báo và điểm chạm hiện trên mọi ứng dụng."))
             }
             Section { Toggle(tr("Cho script dùng socket mạng (LuaSocket)"), isOn: $scriptSockets) } footer: {   // đọc ở moc_host_app_str("script_sockets")
                 Text(tr("Khi bật, script mở được kết nối TCP/UDP trực tiếp tới máy bất kỳ. Chỉ bật cho script bạn tin tưởng."))

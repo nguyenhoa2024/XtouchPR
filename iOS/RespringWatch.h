@@ -7,4 +7,5 @@ int moc_watch_stop(const char *lock);
 int moc_watch_running(const char *lock);        /* 1 = running */
 /* The helper itself. Returns only when it has nothing to do. */
 int moc_watch_main(const char *lock);
+void moc_springboard_exit(void);                /* returns when SpringBoard has ended and another one runs */
 #endif

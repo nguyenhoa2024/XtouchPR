@@ -414,7 +414,7 @@
 "Đã gỡ gắn thiết bị này. Nhập mã để kích hoạt lại." = "Đã gỡ gắn thiết bị này. Nhập mã để kích hoạt lại.";
 "Giữ màn hình sáng khi mở app" = "Giữ màn hình sáng khi mở app";
 "Thông báo khi script kết thúc" = "Thông báo khi script kết thúc";
-"Chỉ có hiệu lực khi XtouchPR đang mở ở foreground (iOS không cho app nền giữ màn hình sáng hay hiện thông báo phủ)." = "Chỉ có hiệu lực khi XtouchPR đang mở ở foreground (iOS không cho app nền giữ màn hình sáng hay hiện thông báo phủ).";
+"Giữ màn hình sáng chỉ có hiệu lực khi XtouchPR đang mở. Thông báo và điểm chạm hiện trên mọi ứng dụng." = "Giữ màn hình sáng chỉ có hiệu lực khi XtouchPR đang mở. Thông báo và điểm chạm hiện trên mọi ứng dụng.";
 "Script đã kết thúc" = "Script đã kết thúc";
 "Script dừng do lỗi" = "Script dừng do lỗi";
 "URL không hợp lệ (cần http/https)." = "URL không hợp lệ (cần http/https).";
@@ -873,7 +873,7 @@
 "Phiên bản iOS này không có lệnh đó." = "Phiên bản iOS này không có lệnh đó.";
 "Phím tắt" = "Phím tắt";
 "Phím âm lượng" = "Phím âm lượng";
-"Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình. Khi script đang chạy, các phím này cũng dừng được script lúc ứng dụng khác ở trước." = "Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình. Khi script đang chạy, các phím này cũng dừng được script lúc ứng dụng khác ở trước.";
+"Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn ở mọi ứng dụng, kể cả khi đã đóng XtouchPR." = "Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn ở mọi ứng dụng, kể cả khi đã đóng XtouchPR.";
 "Sao chép mã ứng dụng" = "Sao chép mã ứng dụng";
 "Sao chép đường dẫn dữ liệu" = "Sao chép đường dẫn dữ liệu";
 "Sao chép đường dẫn ứng dụng" = "Sao chép đường dẫn ứng dụng";
@@ -934,15 +934,15 @@
 "Tải" = "Tải";
 "Đã lưu “%@” vào “Script của tôi”." = "Đã lưu “%@” vào “Script của tôi”.";
 "Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; đưa sang bằng Tạo mới → Duyệt…." = "Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; đưa sang bằng Tạo mới → Duyệt….";
-"Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác. Khi XtouchPR đang mở, màn hình được giữ sáng." = "Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác. Khi XtouchPR đang mở, màn hình được giữ sáng.";
-"Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn chuyển sang ứng dụng khác, và dùng chung mật khẩu admin/viewer của nó." = "Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn chuyển sang ứng dụng khác, và dùng chung mật khẩu admin/viewer của nó.";
+"Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác hoặc đóng XtouchPR. Khi XtouchPR đang mở, màn hình được giữ sáng." = "Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác hoặc đóng XtouchPR. Khi XtouchPR đang mở, màn hình được giữ sáng.";
+"Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn đóng XtouchPR, và dùng chung mật khẩu admin/viewer của nó." = "Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn đóng XtouchPR, và dùng chung mật khẩu admin/viewer của nó.";
 "Xoá tệp nhật ký này?" = "Xoá tệp nhật ký này?";
 "Truy cập từ xa đang tắt nên không có dịch vụ nào để khởi động lại." = "Truy cập từ xa đang tắt nên không có dịch vụ nào để khởi động lại.";
 "Đang khởi động lại dịch vụ…" = "Đang khởi động lại dịch vụ…";
 "Dịch vụ chưa chạy lại được." = "Dịch vụ chưa chạy lại được.";
 "Script khởi động" = "Script khởi động";
 "Chạy script khi mở XtouchPR" = "Chạy script khi mở XtouchPR";
-"Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần.";
+"Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần.";
 "Lưu %ld ảnh gốc vào thư mục này" = "Lưu %ld ảnh gốc vào thư mục này";
 "%ld ảnh không lưu được: %@" = "%ld ảnh không lưu được: %@";
 "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó.";
@@ -959,3 +959,6 @@
 "Đóng ứng dụng" = "Đóng ứng dụng";
 "Để sau" = "Để sau";
 "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng.";
+"Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần.";
+"Tiến trình nền đã dừng." = "Tiến trình nền đã dừng.";
+"Không dựng được tiến trình nền (%@): script và truy cập từ xa sẽ dừng khi đóng ứng dụng." = "Không dựng được tiến trình nền (%@): script và truy cập từ xa sẽ dừng khi đóng ứng dụng.";

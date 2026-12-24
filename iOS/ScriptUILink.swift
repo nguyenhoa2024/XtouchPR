@@ -56,7 +56,7 @@ enum ScriptUI {
     static func expect(_ code: String) {
         func speaks(_ words: [String]) -> Bool { code.withCString { text in words.contains { strstr(text, $0) != nil } } }
         let web = speaks(["webview"])
-        guard web || speaks(["dialog", "alert", "input_box"]), usable("") else { return }
+        guard web || speaks(["dialog", "alert", "input_box", "toast"]), usable("") else { return }
         _ = prepared
         DispatchQueue.global(qos: .utility).async { _ = exchange(text(["op": "warm", "web": web, "run": 0]), 20, MOC_UI_AGAIN, { false }) }
     }
@@ -100,6 +100,20 @@ enum ScriptUI {
         moc_ui_why(&b, b.count)
         return String(cString: b)
     }
+
+    // ---------- small things without a window, for a process that has no screen ----------
+    private static let small = DispatchQueue(label: "vn.moc.script-ui.small", qos: .userInitiated)
+    private static var latest: [String: Any]?                                     // the toast that waits
+    /// A toast above every application. Returns at once; of several that wait only the last one is shown. `otherwise` when the helper cannot.
+    static func toast(_ words: String, _ orien: Int, otherwise: @escaping () -> Void = {}) {
+        guard locked({ defer { latest = ["text": words, "orien": orien] }; return latest == nil }) else { return }
+        small.async {
+            guard let m = locked({ defer { latest = nil }; return latest }) else { return }
+            if (m["text"] as? String)?.isEmpty != false { tell("toast", m) } else if (try? ask("toast", m, seconds: 5, stop: { false })) == nil { otherwise() }
+        }
+    }
+    /// Dots where a script touches (MocPose).
+    static func mark(_ m: [String: Any]) { small.async { if moc_ui_pid() != 0 { tell("mark", m) } else if m["phase"] as? Int == 0 { _ = try? ask("mark", m, seconds: 5, stop: { false }) } } }
 
     private static let line = DispatchQueue(label: "vn.moc.script-ui")
     /// Without an answer, in order, only when a helper runs. Any thread.

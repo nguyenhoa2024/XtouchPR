@@ -412,7 +412,7 @@
 "Đã gỡ gắn thiết bị này. Nhập mã để kích hoạt lại." = "This device was unbound. Enter a key to activate again.";
 "Giữ màn hình sáng khi mở app" = "Keep screen awake while open";
 "Thông báo khi script kết thúc" = "Notify when a script ends";
-"Chỉ có hiệu lực khi XtouchPR đang mở ở foreground (iOS không cho app nền giữ màn hình sáng hay hiện thông báo phủ)." = "Only works while XtouchPR is open in the foreground (iOS does not let background apps keep the screen awake or show overlays).";
+"Giữ màn hình sáng chỉ có hiệu lực khi XtouchPR đang mở. Thông báo và điểm chạm hiện trên mọi ứng dụng." = "Keeping the screen awake only works while XtouchPR is open. Notices and touch marks are shown above every app.";
 "Script đã kết thúc" = "Script finished";
 "Script dừng do lỗi" = "Script stopped with an error";
 "URL không hợp lệ (cần http/https)." = "Invalid URL (http/https required).";
@@ -871,7 +871,7 @@
 "Phiên bản iOS này không có lệnh đó." = "This iOS version does not have that command.";
 "Phím tắt" = "Shortcuts";
 "Phím âm lượng" = "Volume buttons";
-"Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình. Khi script đang chạy, các phím này cũng dừng được script lúc ứng dụng khác ở trước." = "The volume buttons run, stop or open the menu of the selected script while XtouchPR is open on screen. While a script runs they also stop it when another app is in front.";
+"Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn ở mọi ứng dụng, kể cả khi đã đóng XtouchPR." = "The volume buttons run, stop or open the menu of the selected script in every app, also when XtouchPR is closed.";
 "Sao chép mã ứng dụng" = "Copy app identifier";
 "Sao chép đường dẫn dữ liệu" = "Copy data path";
 "Sao chép đường dẫn ứng dụng" = "Copy app path";
@@ -932,15 +932,15 @@
 "Tải" = "Download";
 "Đã lưu “%@” vào “Script của tôi”." = "Saved “%@” in “My Scripts”.";
 "Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; đưa sang bằng Tạo mới → Duyệt…." = "The home folder is now “%@”. Files of the earlier version are still in “%@”; bring them over with Create → Browse….";
-"Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác. Khi XtouchPR đang mở, màn hình được giữ sáng." = "The server keeps running when you switch to another app. While XtouchPR is open, the screen stays on.";
-"Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn chuyển sang ứng dụng khác, và dùng chung mật khẩu admin/viewer của nó." = "The services run together with the Web Control server, also when you switch to another app, and use its admin/viewer passwords.";
+"Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác hoặc đóng XtouchPR. Khi XtouchPR đang mở, màn hình được giữ sáng." = "The server keeps running when you switch to another app or close XtouchPR. While XtouchPR is open, the screen stays on.";
+"Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn đóng XtouchPR, và dùng chung mật khẩu admin/viewer của nó." = "The services run together with the Web Control server, also when you close XtouchPR, and use its admin/viewer passwords.";
 "Xoá tệp nhật ký này?" = "Delete this log file?";
 "Truy cập từ xa đang tắt nên không có dịch vụ nào để khởi động lại." = "Remote access is off, so there is no service to restart.";
 "Đang khởi động lại dịch vụ…" = "Restarting the service…";
 "Dịch vụ chưa chạy lại được." = "The service has not started again.";
 "Script khởi động" = "Start-up script";
 "Chạy script khi mở XtouchPR" = "Run a script when XtouchPR starts";
-"Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Runs once each time XtouchPR starts with a valid license. After switching the device on, open XtouchPR once.";
+"Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Runs once each time the background service starts (after switching the device on or installing a new version) with a valid license. After switching the device on, open XtouchPR once.";
 "Lưu %ld ảnh gốc vào thư mục này" = "Save %ld original photo(s) to this folder";
 "%ld ảnh không lưu được: %@" = "%ld photo(s) could not be saved: %@";
 "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "Another app is using this port. Change the port or close that app.";
@@ -957,3 +957,6 @@
 "Đóng ứng dụng" = "Close the app";
 "Để sau" = "Later";
 "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "The app is still running the old version. Close it and open it again to use the new one. A running script stops.";
+"Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Tasks run on time, also when XtouchPR is closed. After switching the device on, open XtouchPR once.";
+"Tiến trình nền đã dừng." = "The background service has stopped.";
+"Không dựng được tiến trình nền (%@): script và truy cập từ xa sẽ dừng khi đóng ứng dụng." = "The background service could not be started (%@): scripts and remote access will stop when the app is closed.";

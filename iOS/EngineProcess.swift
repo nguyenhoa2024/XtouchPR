@@ -55,7 +55,7 @@ enum EngineProcess {
         worker.start()
         // The main thread serves work that belongs to it (Bluetooth, pasteboard, location).
         RunLoop.main.add(Port(), forMode: .common)
-        while true { CFRunLoopRun() }
+        while true { autoreleasepool { _ = RunLoop.main.run(mode: .default, before: .distantFuture) } }          // one turn each: no UIApplication here that would empty a pool
     }
     private static func stop(_ queue: DispatchQueue) {
         stopping = true

@@ -36,7 +36,7 @@ struct SchedulerPanel: View {
                 }
             }
         } header: { Text(tr("Script khởi động")) } footer: {
-            Text(tr("Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần."))
+            Text(tr("Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần."))
         }
     }
 
@@ -44,7 +44,7 @@ struct SchedulerPanel: View {
         List {
             startupSection
             Section {
-                Text(tr("Tác vụ chạy khi app đang mở. Muốn chạy cả lúc ứng dụng khác ở trước, bật mục “Chạy nền” bên dưới; nếu không, tác vụ tới hạn chạy bù lúc mở lại."))
+                Text(ServiceClient.linked ? tr("Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần.") : tr("Tác vụ chạy khi app đang mở. Muốn chạy cả lúc ứng dụng khác ở trước, bật mục “Chạy nền” bên dưới; nếu không, tác vụ tới hạn chạy bù lúc mở lại."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
@@ -58,7 +58,7 @@ struct SchedulerPanel: View {
                         }
                 }
             }
-            backgroundSection
+            if !ServiceClient.linked { backgroundSection }
 
             Section(tr("Tác vụ đã lên lịch")) {
                 if scheduler.isLoading { ProgressView() }

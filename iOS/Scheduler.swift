@@ -33,7 +33,12 @@ final class Scheduler: ObservableObject {
     }
 
     /// The timer goes on in the background: the user wants it and a task waits.
-    var staysAwake: Bool { backgroundEnabled && tasks.contains { $0.enabled } }
+    var staysAwake: Bool {
+        #if os(iOS)
+        if ServiceProcess.on { return tasks.contains { $0.enabled } }                 // the service always goes on
+        #endif
+        return backgroundEnabled && tasks.contains { $0.enabled }
+    }
 
     // Cổng hợp lệ (license) ĐỘC LẬP với foreground: app ghi mốc này mỗi khi xác minh đổi.
     // Mở khoá (không server) -> distantFuture; có license -> hạn license; chưa xác minh/hết hạn -> quá khứ.
@@ -60,6 +65,13 @@ final class Scheduler: ObservableObject {
         let dir = Scheduler.supportDir()
         tasksURL = dir.appendingPathComponent("scheduler-tasks.json")
         historyURL = dir.appendingPathComponent("scheduler-history.json")
+        load()
+    }
+    /// What the files say, also after the other process wrote them (iOS/ServiceProcess.swift). Nothing is written back.
+    func reload() { if !loading { loading = true; load() } }
+    /// This process has saved the tasks or the history.
+    var saved: () -> Void = {}
+    private func load() {
         storage.async { [tasksURL, historyURL] in
             let tasks = Self.read(ScheduledTask.self, from: tasksURL)
             let records = Self.read(RunRecord.self, from: historyURL)
@@ -96,6 +108,9 @@ final class Scheduler: ObservableObject {
     // MARK: - Vòng đời timer (gắn với trạng thái hoạt động của app)
 
     func start() {
+        #if os(iOS)
+        if ServiceClient.phase != .alone { return }           // the service looks at the clock
+        #endif
         guard timer == nil else { return }
         let t = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
             // Installed exclusively on RunLoop.main.
@@ -260,7 +275,7 @@ final class Scheduler: ObservableObject {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                         withIntermediateDirectories: true)
                 try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
-                DispatchQueue.main.async { if self.storageError != nil, !self.damaged { self.storageError = nil } }          // an earlier failure is over
+                DispatchQueue.main.async { self.saved(); if self.storageError != nil, !self.damaged { self.storageError = nil } }          // an earlier failure is over
             } catch {
                 DispatchQueue.main.async { self.storageError = tr("Không lưu được dữ liệu lịch.") }
             }

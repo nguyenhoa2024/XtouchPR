@@ -153,6 +153,16 @@ final class BackgroundScheduler: ObservableObject {
         }
 
         submitFallbackRefresh()
+        guard ServiceClient.phase == .alone else {                            // being started was enough: the service is up and looks at the schedule
+            ServiceClient.order { [weak self] there in
+                guard !there else { if refresh.claim() { self?.submitNextRefreshOnMain(); task.setTaskCompleted(success: true) }; return }
+                self?.run(task, refresh)
+            }
+            return
+        }
+        run(task, refresh)
+    }
+    @MainActor private func run(_ task: BGTask, _ refresh: Refresh) {
         WebConsoleApi.startupInBackground()
         Scheduler.shared.whenLoaded { [weak self] in
             guard !refresh.finished else { return }

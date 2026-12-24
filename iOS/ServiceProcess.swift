@@ -1,0 +1,234 @@
+#if os(iOS)
+import Combine
+import Foundation
+import UIKit
+
+/// State of the application for code that also runs where there is none: in the service, in an engine of its own (EngineProcess).
+enum AppState {
+    /// This process has no UIApplication.
+    static var none: Bool { EngineProcess.alone || ServiceProcess.on }
+    /// Main thread, as everything below.
+    static var active: Bool { !none && UIApplication.shared.applicationState == .active }
+    static var behind: Bool { none || UIApplication.shared.applicationState == .background }
+    static var scenes: [UIWindowScene] { none ? [] : UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene } }
+}
+
+/// `XtouchPR --service-run <folder>`: what the daemon of the original is. Scripts, the web server, its network services, the schedule and the volume buttons live here, with the rights and the files
+/// of the application but without a screen; it goes on when the application is closed. Kept by iOS/Service.c. The application is a window onto it: iOS/ServiceClient.swift.
+@MainActor enum ServiceProcess {
+    /// This process is the service.
+    nonisolated(unsafe) private(set) static var on = false
+    /// Folder of its files, also for the application.
+    nonisolated static let folder: String = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Bundle.main.bundleIdentifier ?? "XtouchPR", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.path
+    }()
+    nonisolated static var socket: String { folder + "/service.sock" }
+
+    private static var app: HostLink?                                   // the application, while it is open
+    /// It is on the screen.
+    private(set) static var appActive = false
+    private static var appShown = false                                 // not in the background: only then it is told what goes on, a sleeping application does not listen
+    private static var sinks: Set<AnyCancellable> = [], ending: DispatchSourceSignal?, idle = 0, leaving = false
+    private static var stale = false                                    // SpringBoard is another one than at the start
+    private static var confirmed = false                                // the licence, see `licence`
+    private static var settings = SettingsDiff([:]), planned: Set<String> = [], lastState = Data(), cursor = LogStream.Cursor(era: -1, total: 0)
+
+    nonisolated static func main(_ dir: String) -> Never {
+        on = true
+        signal(SIGPIPE, SIG_IGN); signal(SIGTERM, SIG_IGN)
+        moc_service_follow(); moc_service_stay()
+        DispatchQueue.main.async { MainActor.assumeIsolated { begin(dir) } }
+        RunLoop.main.add(Port(), forMode: .common)
+        while true { autoreleasepool { _ = RunLoop.main.run(mode: .default, before: .distantFuture) } }          // one turn each: no UIApplication here that would empty a pool
+    }
+    private static func begin(_ dir: String) {
+        let s = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        s.setEventHandler { MainActor.assumeIsolated { leave(Int32(MOC_SERVICE_DONE)) } }
+        s.resume(); ending = s
+        CrashMarkers.install()
+        HomeAccess.take = { moc_fs_take($0, AppScope.documents.path) == 1 }
+        settings = SettingsDiff(domain)
+        guard HostLink.listen(dir + "/service.sock", { l in DispatchQueue.main.async { MainActor.assumeIsolated { adopt(l) } } }) else { exit(1) }
+        NetServices.shared.attach()
+        VolumeKeys.shared.apply()
+        // Whatever changes is told to the application, once per turn of the main loop.
+        let host = AutomationHost.shared, web = WebControlServer.shared, net = NetServices.shared, plan = Scheduler.shared
+        for p in [host.objectWillChange, web.objectWillChange, net.objectWillChange] { p.sink { _ in soon("state") { tellState() } }.store(in: &sinks) }
+        host.output.objectWillChange.sink { _ in soon("log", 0.1) { tellLog() } }.store(in: &sinks)
+        plan.objectWillChange.sink { _ in soon("schedule", 0.3) { schedule() } }.store(in: &sinks)
+        plan.saved = { soon("saved", 0.1) { tell(["op": "schedule"]) } }
+        if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) }
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { soon("settings", 0.2) { tellSettings() } } }
+        DispatchQueue.global(qos: .userInitiated).async { moc_root_begin(); moc_auto_warm(); _ = InputHost.marker }
+        licence()
+        Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in MainActor.assumeIsolated { autoreleasepool { look() } } }.tolerance = 5
+        watchSpringBoard()
+    }
+    private static func soon(_ what: String, _ wait: Double = 0, _ work: @escaping () -> Void) {
+        guard planned.insert(what).inserted else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { planned.remove(what); work() }
+    }
+
+    // ---------- its own life ----------
+    private static var licensed: Bool { confirmed && Scheduler.shared.isEligibleNow() }
+    /// The date the application noted when the licence was confirmed, and what the Keychain says about it (nothing there: the application asks no server, or the device was not unlocked yet; then the
+    /// date alone counts).
+    private static func licence() {
+        confirmed = LicenseVault.load().flatMap { m in (try? Credentials.load()).map { m.session(device: $0.device, key: $0.key, now: Date()) != nil } } ?? true
+        if licensed { WebControlServer.shared.serveAsWanted(); startupScript() } else {
+            WebControlServer.shared.stop()
+            if AutomationHost.shared.running { AutomationHost.shared.requestStop() }
+        }
+        schedule()
+    }
+    /// The script chosen for the start of the device, and the scripts of the folder "daemons": once for each keeper, not again when it brings a service back that broke.
+    private static func startupScript() {
+        let key = "startupDone", now = "\(moc_service_born())"
+        guard UserDefaults.standard.string(forKey: key) != now else { return }
+        UserDefaults.standard.set(now, forKey: key)
+        WebConsoleApi.startupIfNeeded()
+    }
+    private static func schedule() {
+        let on = licensed && Scheduler.shared.staysAwake
+        if on { Scheduler.shared.start(); BackgroundKeeper.shared.begin(.schedule) } else { Scheduler.shared.stop(); BackgroundKeeper.shared.end(.schedule) }
+    }
+    private static func look() {
+        let running = AutomationHost.shared.running
+        if !licensed, WebControlServer.shared.running || running { licence() }
+        guard !running else { idle = 0; return }
+        if stale { leave(Int32(MOC_SERVICE_AGAIN)); return }
+        guard app == nil else { idle = 0; return }
+        switch moc_service_replaced() { case 1: leave(Int32(MOC_SERVICE_AGAIN)); return; case 2: leave(Int32(MOC_SERVICE_DONE)); return; default: break }
+        // Nobody needs it: no application, no remote access, no schedule, no script for the volume buttons.
+        let needed = WebControlServer.wanted || Scheduler.shared.isLoading || Scheduler.shared.staysAwake || VolumeKeys.enabled && AutomationHost.shared.selectedScriptURL != nil
+        idle = needed && licensed ? 0 : idle + 1
+        if idle >= 2 { leave(Int32(MOC_SERVICE_DONE)) }
+    }
+    /// A script lets go of the screen first: a finger it holds down would stay there.
+    private static func leave(_ code: Int32) {
+        guard !leaving else { return }
+        leaving = true
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2.5) { _exit(code) }
+        let host = AutomationHost.shared
+        if host.running { host.requestStop() }
+        func end(_ tries: Int) {
+            if host.running, tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { end(tries - 1) }; return }
+            DispatchQueue.global().async { moc_hid_drain(); _exit(code) }
+        }
+        WebControlServer.quit()
+        end(30)
+    }
+    /// After a respring every connection to the old SpringBoard and backboardd is dead: start over, a script that runs may finish first.
+    private static func watchSpringBoard() {
+        DispatchQueue.global(qos: .utility).async {
+            moc_springboard_exit()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { MainActor.assumeIsolated { stale = true; look() } }
+        }
+    }
+
+    // ---------- the application ----------
+    private static func adopt(_ l: HostLink) {
+        app?.close(); app = l; appActive = false; appShown = false; lastState = Data(); cursor = .init(era: -1, total: 0); idle = 0
+        l.start(on: .main, heard: { m in MainActor.assumeIsolated { if app === l { heard(m) } } }, closed: { MainActor.assumeIsolated { guard app === l else { return }
+            app = nil; appActive = false; appShown = false; schedule(); VolumeKeys.shared.apply()
+        } })
+    }
+    private static func tell(_ m: [String: Any]) { app?.send(m) }
+    private static func tellState() {
+        let h = AutomationHost.shared
+        let m: [String: Any] = ["op": "state", "running": h.running, "paused": h.paused, "current": h.current, "error": h.lastError ?? "", "web": WebControlServer.shared.described(), "net": NetServices.shared.described()]
+        guard appShown || lastState.isEmpty, app != nil, let d = try? JSONSerialization.data(withJSONObject: m, options: .sortedKeys), d != lastState else { return }
+        lastState = d; tell(m)
+    }
+    private static func tellLog() {
+        guard app != nil, appShown else { return }
+        let h = AutomationHost.shared, d = LogStream.delta(from: cursor, lines: h.log, total: h.logTotal, era: h.logEra)
+        cursor = d.cursor
+        if d.cleared || !d.lines.isEmpty { tell(["op": "log", "reset": d.cleared, "lines": d.lines]) }
+    }
+    private static var domain: [String: Any] { UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:] }
+    private static func tellSettings() {
+        let c = settings.changes(domain)
+        if !c.set.isEmpty || !c.drop.isEmpty { tell(["op": "settings", "set": c.set, "drop": c.drop]) }
+    }
+
+    private static func heard(_ m: [String: Any]) {
+        let host = AutomationHost.shared, web = WebControlServer.shared, net = NetServices.shared
+        func text(_ k: String) -> String? { m[k] as? String }
+        func done(_ id: Int) -> (Bool, String) -> Void { { ok, why in tell(["op": "done", "id": id, "ok": ok, "text": why]) } }
+        switch m["op"] as? String {
+        case "hello":
+            appActive = m["active"] as? Bool ?? false; appShown = m["shown"] as? Bool ?? false
+            if let e = m["edges"] as? [String: Any] { UserDefaults.standard.set(e, forKey: "screenEdges") }
+            tell(["op": "hello", "pid": Int(getpid())])
+            tellState(); tellLog(); licence(); VolumeKeys.shared.apply()
+        case "phase":
+            appActive = m["active"] as? Bool ?? false; appShown = m["shown"] as? Bool ?? false
+            schedule(); VolumeKeys.shared.apply(); tellState(); tellLog()
+        case "run":
+            guard let code = text("code") else { return }
+            guard licensed else { done(m["id"] as? Int ?? 0)(false, tr("Chưa xác minh giấy phép.")); return }
+            host.run(code, label: text("label"), viaApp: m["viaApp"] as? Bool ?? true, launchArgs: text("args"), context: .init(script: text("script"), bundle: text("bundle")), completion: done(m["id"] as? Int ?? 0))
+        case "file":
+            guard let path = text("path") else { return }
+            guard licensed else { done(m["id"] as? Int ?? 0)(false, tr("Chưa xác minh giấy phép.")); return }
+            host.runFile(URL(fileURLWithPath: path), bundle: text("bundle").map { URL(fileURLWithPath: $0) }, viaApp: m["viaApp"] as? Bool ?? true, completion: done(m["id"] as? Int ?? 0))
+        case "stop": host.requestStop()
+        case "pause": host.setPaused(m["on"] as? Bool ?? true)
+        case "clear": host.clear()
+        case "note": if let t = text("text") { host.appendLog(t) }
+        case "web":
+            switch text("do") {
+            case "start": web.start(port: UInt16(exactly: m["port"] as? Int ?? 0) ?? 46980, tlsPassword: text("password") ?? "")
+            case "off": web.turnOff()
+            default: web.restart()
+            }
+        case "net":
+            if let s = text("retry").flatMap(NetService.init(rawValue:)) { net.retry(s) }
+            if let ip = text("allow") { net.allow(ip) }
+            if let ip = text("revoke") { net.revoke(ip) }
+        case "password": WebAuth.changed(); if let r = text("role").flatMap(WebRole.init(rawValue:)) { web.endSessions(r) }
+        case "settings":
+            let set = m["set"] as? [String: Any] ?? [:], drop = m["drop"] as? [String] ?? []
+            settings.learn(set, drop)
+            set.forEach { UserDefaults.standard.set($1, forKey: $0) }; drop.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            if set["webUseTLS"] != nil { web.setUseTLS(UserDefaults.standard.bool(forKey: "webUseTLS")) }
+            if set["showTouchPose"] != nil { _ = moc_hid_show_pose(UserDefaults.standard.bool(forKey: "showTouchPose") ? 1 : 0) }
+            if set[Daemons.key] != nil { Daemons.changed() }
+            net.reload(); VolumeKeys.shared.apply(); web.checkStreams()
+            if set["schedulerEligibleUntil"] != nil { licence() } else { schedule() }
+        case "schedule": Scheduler.shared.reload()
+        case "answer": if let id = m["id"] as? Int { calls.removeValue(forKey: id)?(m) }
+        default: break
+        }
+    }
+
+    // ---------- what only an application can show ----------
+    private static var calls: [Int: ([String: Any]) -> Void] = [:], lastCall = 0
+    /// Asks the application, which is opened for it when `front` and it is not on the screen. Not on the main thread. nil: it did not come, or the script was stopped.
+    nonisolated static func call(_ what: String, _ args: [String: Any], front: Bool, stop: @escaping () -> Bool) -> [String: Any]? {
+        func main<T>(_ work: @MainActor @escaping () -> T) -> T { DispatchQueue.main.sync { MainActor.assumeIsolated(work) } }
+        if front, !main({ app != nil && appActive }) {
+            guard let own = Bundle.main.bundleIdentifier, moc_sys_open_app(own) == 0 else { return nil }
+            for _ in 0 ..< 120 where !main({ app != nil && appActive }) { if stop() { return nil }; usleep(100_000) }
+            usleep(400_000)
+        }
+        final class Box { var answer: [String: Any]?; let sem = DispatchSemaphore(value: 0) }
+        let box = Box()
+        guard let id: Int = main({ () -> Int? in
+            guard app != nil else { return nil }
+            lastCall += 1; let id = lastCall
+            calls[id] = { box.answer = $0; box.sem.signal() }
+            tell(args.merging(["op": "call", "id": id, "what": what]) { $1 })
+            return id
+        }) else { return nil }
+        while box.sem.wait(timeout: .now() + 0.1) == .timedOut {
+            if stop() || main({ app == nil }) { main { calls[id] = nil; tell(["op": "call_end", "id": id]) }; return nil }
+        }
+        return box.answer
+    }
+    nonisolated static func order(_ what: String, _ args: [String: Any]) { DispatchQueue.main.async { MainActor.assumeIsolated { tell(args.merging(["op": "call", "id": 0, "what": what]) { $1 }) } } }
+}
+#endif

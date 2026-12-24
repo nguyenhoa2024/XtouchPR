@@ -69,6 +69,11 @@ enum ScriptUIHelper {
         case "form": form(m, reply)
         case "form_update": ScriptForms.update(m); reply.done()
         case "alert": alert(m, reply)
+        case "toast": toast(m["text"] as? String ?? "", m["orien"] as? Int ?? 0, reply)
+        case "mark":
+            func n(_ k: String) -> Double { (m[k] as? NSNumber)?.doubleValue ?? 0 }
+            if n("phase") > 2 { MocPose.shared.clear() } else { MocPose.shared.draw(Int(n("phase")), Int(n("finger")), n("x"), n("y")) }
+            reply.done()
         case "alert_text": boxes.values.filter { $0.fill != nil }.max { $0.number < $1.number }?.fill?(m["texts"] as? [String] ?? []); reply.done()
         default: page(op, m, reply)
         }
@@ -121,6 +126,10 @@ enum ScriptUIHelper {
     private static func state() -> [String: Any] {
         ["pages": ScriptWeb.count, "boxes": boxes.count, "empty": ScriptOverlay.isEmpty, "touches": ServiceTouch.report(), "windows": ServiceWindows.own ? "layer" : "window", "screenshot": ServiceWindows.tested,
          "keyboard": ServiceKeyboard.report, "spare": ServiceWeb.spareState, "launched": launched, "screen": [Double(UIScreen.main.bounds.width), Double(UIScreen.main.bounds.height)]]
+    }
+
+    private static func toast(_ text: String, _ orien: Int, _ reply: Reply) {
+        if text.isEmpty { Overlay.hide(); reply.done() } else if MocToast.above(text, orien: orien) { reply.done() } else { reply.hopeless("toast") }
     }
 
     // ---------- dialogs ----------

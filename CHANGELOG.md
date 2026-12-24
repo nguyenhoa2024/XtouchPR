@@ -2,6 +2,18 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.38 (build 37) — 2026-12-25
+
+### Chạy nền thật như bản gốc
+- Script, web điều khiển, lịch chạy, dịch vụ mạng và phím âm lượng chuyển sang một tiến trình nền riêng. Ứng dụng chỉ còn là màn hình của nó. Vuốt đóng XtouchPR không dừng gì cả: `http://IP:46980` vẫn trả lời, script đang chạy vẫn chạy, xem nhật ký, dừng, tạm dừng từ web vẫn được. Mở lại ứng dụng thì thấy ngay script đang chạy và nhật ký của nó.
+- Tiến trình nền hỏng thì được dựng lại trong khoảng một giây; sau respring tự khởi động lại, không phải mở ứng dụng. Sau khi tắt nguồn thì mở XtouchPR một lần.
+- Lịch luôn chạy đúng giờ khi có tác vụ bật, không còn mục “Cho phép chạy lịch khi app ở nền”.
+- Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn trong mọi ứng dụng, kể cả khi đã đóng XtouchPR. Tắt được ở “Phím tắt”.
+- Thông báo (`sys.toast`) và điểm chạm hiện trên mọi ứng dụng.
+- Script khởi động chạy một lần khi tiến trình nền khởi động, không còn chạy lại mỗi lần mở ứng dụng.
+- `xui.show` và quét mã cần màn hình của ứng dụng: ứng dụng đang đóng thì tự được mở ra.
+- Máy không cho dựng tiến trình nền thì ứng dụng tự làm mọi việc như các bản trước, và nhật ký nói rõ lý do.
+
 ## 0.37 (build 36) — 2026-12-25
 
 ### Web điều khiển: gọn và dễ dùng hơn

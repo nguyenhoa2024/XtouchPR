@@ -72,7 +72,39 @@ final class WebControlServer: ObservableObject {
     private struct Parked { let port: UInt16, identity: sec_identity_t?, sessions: [String: Session] }
     private var parked: Parked?
     /// Switched on, but the port is closed for the moment.
-    var waiting: Bool { parked != nil }
+    var waiting: Bool { ServiceClient.linked ? waitingThere : parked != nil }
+
+    // MARK: - The server of the service (iOS/ServiceClient.swift): the application shows it and passes on what the user wants
+
+    private var waitingThere = false
+    func described() -> [String: Any] {
+        ["running": running, "starting": starting, "reopening": reopening, "waiting": waiting, "port": Int(port), "error": lastError ?? "", "sessions": activeSessions, "tls": useTLS]
+    }
+    func follow(_ m: [String: Any]) {
+        func on(_ k: String) -> Bool { m[k] as? Bool ?? false }
+        waitingThere = on("waiting")
+        if starting != on("starting") { starting = on("starting") }
+        if reopening != on("reopening") { reopening = on("reopening") }
+        if let p = (m["port"] as? Int).flatMap({ UInt16(exactly: $0) }), port != p { port = p }
+        let why = (m["error"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if lastError != why { lastError = why }
+        if activeSessions != m["sessions"] as? Int ?? 0 { activeSessions = m["sessions"] as? Int ?? 0 }
+        if m["tls"] != nil, useTLS != on("tls") { useTLS = on("tls") }
+        if running != on("running") { running = on("running"); MocIdle.apply() }
+    }
+    static var wanted: Bool { UserDefaults.standard.bool(forKey: wantedKey) }
+    /// The service: opens the port when the user wants remote access.
+    func serveAsWanted() {
+        if parked != nil { resume(); return }
+        guard Self.wanted, !running, !starting, !useTLS else { return }
+        start(port: Self.savedPort)
+    }
+    private static var savedPort: UInt16 { UInt16(exactly: UserDefaults.standard.integer(forKey: "webPort")).flatMap { $0 >= 1024 ? $0 : nil } ?? 46980 }
+    /// "Restart services".
+    func restart() {
+        if ServiceClient.phase != .alone { ServiceClient.order { $0 ? ServiceClient.shared.send(["op": "web", "do": "restart"]) : self.restart() }; return }
+        suspend(); resume(); NetServices.shared.reload()
+    }
 
     // MARK: - Vòng đời
 
@@ -94,16 +126,26 @@ final class WebControlServer: ObservableObject {
         guard !restored else { return }
         restored = true
         guard UserDefaults.standard.bool(forKey: Self.wantedKey), !running, !starting, !useTLS else { return }
-        let saved = UserDefaults.standard.integer(forKey: "webPort")
-        start(port: UInt16(exactly: saved).flatMap { $0 >= 1024 ? $0 : nil } ?? 46980)
+        start(port: Self.savedPort)
     }
     /// The user turns remote access off. `stop` alone keeps the wish for the next launch.
-    func turnOff() { UserDefaults.standard.set(false, forKey: Self.wantedKey); stop() }
+    func turnOff() {
+        UserDefaults.standard.set(false, forKey: Self.wantedKey)
+        if ServiceClient.phase == .alone { stop() } else { ServiceClient.order { $0 ? ServiceClient.shared.send(["op": "web", "do": "off"]) : self.stop() } }
+    }
 
-    func start(port: UInt16, tlsPassword: String = "") { UserDefaults.standard.set(true, forKey: Self.wantedKey); busySince = nil; stop(); serve(port: port) { try WebTLS.localIdentity(password: tlsPassword) } }
+    func start(port: UInt16, tlsPassword: String = "") {
+        guard ServiceClient.phase == .alone else {
+            starting = true
+            ServiceClient.order { $0 ? ServiceClient.shared.send(["op": "web", "do": "start", "port": Int(port), "password": tlsPassword]) : self.start(port: port, tlsPassword: tlsPassword) }
+            return
+        }
+        UserDefaults.standard.set(true, forKey: Self.wantedKey); busySince = nil; stop(); serve(port: port) { try WebTLS.localIdentity(password: tlsPassword) }
+    }
 
     /// Suspend and remember for `resume`. HTTPS still loading the .p12 has nothing to remember: stop.
     func suspend() {
+        if ServiceClient.phase != .alone { return }
         attempt += 1; reopening = false                      // whoever suspends says when it goes on
         guard listener != nil || starting else { return }
         guard !useTLS || tlsIdentity != nil else { stop(); return }
@@ -213,6 +255,7 @@ final class WebControlServer: ObservableObject {
     }
 
     func stop() {
+        if ServiceClient.phase != .alone { return }          // it asks by itself whether the licence still holds
         parked = nil; reopening = false
         starting = false
         // Tăng epoch để vô hiệu mọi callback đang chờ; huỷ listener VÀ mọi kết nối đã nhận (P1).
@@ -597,6 +640,7 @@ final class WebControlServer: ObservableObject {
 
     /// The password of `role` was changed or removed: whoever signed in with the old one signs in again.
     func endSessions(_ role: WebRole) {
+        if ServiceClient.phase != .alone { ServiceClient.order { $0 ? ServiceClient.shared.send(["op": "password", "role": role.rawValue]) : self.endSessions(role) }; return }
         lock.lock(); sessions = sessions.filter { $0.value.role != role || $0.value.open }; lock.unlock()
         publishSessionCount(gen: currentEpoch()); checkStreams()
     }
@@ -1219,7 +1263,8 @@ enum WebAuth {
     static var generation: Int { changesLock.lock(); defer { changesLock.unlock() }; return changes }
     private static let changesLock = NSLock()
     private static var changes = 0
-    private static func changed() { changesLock.lock(); changes &+= 1; changesLock.unlock() }
+    /// Also called by the service when the application changed one.
+    static func changed() { changesLock.lock(); changes &+= 1; changesLock.unlock() }
 
     /// Mã Keychain (errSecSuccess = đã lưu).
     static func setPassword(_ password: String, role: WebRole) -> OSStatus {
@@ -1880,7 +1925,7 @@ extension WebControlServer {
         dev.isBatteryMonitoringEnabled = true
         let battery = dev.batteryLevel
         dev.isBatteryMonitoringEnabled = wasMonitoring
-        let nb = UIScreen.main.nativeBounds
+        let nb = ScreenFacts.native
         let obj: [String: Any] = [
             "app": ["version": info["CFBundleShortVersionString"] as? String ?? "", "license": license, "pkgtype": "trollstore"],
             "script": ["select": host.selectedScriptURL.map(WebControlServer.selectedName) ?? "",
@@ -1914,7 +1959,7 @@ extension WebControlServer {
             let peer = (conn.peer ?? "") + (conn.peerPort > 0 ? ":\(conn.peerPort)" : ""), front = Self.frontOrientation()
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                let dev = UIDevice.current, host = AutomationHost.shared, nb = UIScreen.main.nativeBounds, was = dev.isBatteryMonitoringEnabled
+                let dev = UIDevice.current, host = AutomationHost.shared, nb = ScreenFacts.native, was = dev.isBatteryMonitoringEnabled
                 dev.isBatteryMonitoringEnabled = true
                 let level = max(0, dev.batteryLevel), power = dev.batteryState
                 dev.isBatteryMonitoringEnabled = was
@@ -2112,7 +2157,7 @@ extension WebControlServer {
             // SpringBoard does not answer: at least the orientation of XtouchPR while it is in front.
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                let scene = UIApplication.shared.applicationState == .active ? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first : nil
+                let scene = AppState.active ? AppState.scenes.first : nil
                 let n: Int
                 switch scene?.interfaceOrientation {
                 case .portrait?: n = 0

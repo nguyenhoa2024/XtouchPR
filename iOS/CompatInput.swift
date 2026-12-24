@@ -30,13 +30,15 @@ enum InputHost {
                     return ["json": String(decoding: data, as: UTF8.self)]
                 }
                 if pid == helper && helper != 0 || point != nil && !above.isEmpty { return try text(above) }
-                let wait = NetWait<[[String: Any]]?>()
-                DispatchQueue.main.async {
-                    guard !wait.abandoned else { return }
-                    wait.finish(OwnElements(scale: scale, limit: limit, hits: hits, visible: visible, map: map).read(point, anywhere: anywhere))
+                if !AppState.none {
+                    let wait = NetWait<[[String: Any]]?>()
+                    DispatchQueue.main.async {
+                        guard !wait.abandoned else { return }
+                        wait.finish(OwnElements(scale: scale, limit: limit, hits: hits, visible: visible, map: map).read(point, anywhere: anywhere))
+                    }
+                    guard let answer = wait.wait(seconds: 5, stop: stop) else { throw NetFailure("ui_element: luồng giao diện đang bận") }
+                    if let list = answer { return try text(Array((above + list).prefix(limit))) }
                 }
-                guard let answer = wait.wait(seconds: 5, stop: stop) else { throw NetFailure("ui_element: luồng giao diện đang bận") }
-                if let list = answer { return try text(Array((above + list).prefix(limit))) }
             }
             _ = marker
             final class Box { let stop: () -> Bool; init(_ s: @escaping () -> Bool) { stop = s } }
@@ -71,7 +73,7 @@ enum InputHost {
 
     /// `point`: only the element there. `anywhere`: another application may be on top; nil = it is.
     func read(_ point: CGPoint?, anywhere: Bool) -> [[String: Any]]? {
-        let front = UIApplication.shared.applicationState != .background
+        let front = !AppState.behind
         guard let point = point else {
             for w in OwnElements.windows() { collect(w, w) }
             return found.map { describe($0.0, $0.1) }
@@ -87,7 +89,7 @@ enum InputHost {
 
     /// Visible windows, topmost first.
     private static func windows() -> [UIWindow] {
-        let all: [UIWindow] = ScriptOverlay.service != nil ? ScriptOverlay.all : UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        let all: [UIWindow] = ScriptOverlay.service != nil ? ScriptOverlay.all : AppState.scenes.flatMap { $0.windows }
         return all.filter { !$0.isHidden && $0.alpha > 0.01 }.enumerated()
             .sorted { $0.element.windowLevel.rawValue != $1.element.windowLevel.rawValue ? $0.element.windowLevel.rawValue > $1.element.windowLevel.rawValue : $0.offset > $1.offset }.map { $0.element }
     }
@@ -223,7 +225,7 @@ enum ScriptOverlay {
     static var insets = UIEdgeInsets.zero
     private static var windows: [OverlayWindow] = []
     private static var observers: [NSObjectProtocol] = []
-    private static var behind: Bool { service != nil || UIApplication.shared.applicationState == .background }
+    private static var behind: Bool { service != nil || AppState.behind }
 
     /// nil: the application has no window scene (started in the background by the system).
     static func open(level: Double) -> OverlayWindow? {
@@ -239,8 +241,7 @@ enum ScriptOverlay {
         return w
     }
     private static func ordinary() -> OverlayWindow? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return nil }
+        guard let scene = AppState.scenes.first(where: { $0.activationState == .foregroundActive }) ?? AppState.scenes.first else { return nil }
         return OverlayWindow(windowScene: scene)
     }
     /// Shows a window, or brings its place and level up to date. false: another application is in front and the system does not draw the window above it.
@@ -597,7 +598,7 @@ enum ScriptForms {
     static func present(_ spec: [String: Any], typing: Bool, wrap: (UIViewController) -> UIViewController = { $0 }, done: @escaping (Bool, [String: Any]) -> Void) -> OverlayWindow? {
         guard let window = ScriptOverlay.open(level: 3000) else { return nil }
         let id = spec["id"] as? String ?? "", form = ScriptForm(spec), outline = spec["frame"] as? [String: Any]
-        let before = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }
+        let before = AppState.scenes.flatMap(\.windows).first { $0.isKeyWindow }
         window.frame = place(outline)
         window.rootViewController = wrap(form)
         window.layer.cornerRadius = radius(outline)
@@ -662,8 +663,10 @@ extension ScriptUI {
         func open(_ id: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return ids.contains(id) }
     }
     /// Free edges of the display held upright: the windows of the helper do not know them.
-    private static func edges() -> [String: Any] {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, i = scene?.windows.first?.safeAreaInsets ?? .zero
+    /// The service has them from the application, which measured them the last time it was open.
+    static func edges() -> [String: Any] {
+        if AppState.none { return UserDefaults.standard.dictionary(forKey: "screenEdges") ?? ["top": 20, "bottom": 0] }
+        let scene = AppState.scenes.first, i = scene?.windows.first?.safeAreaInsets ?? .zero
         let notch = max(i.top, i.left, i.right) > 24
         guard scene?.interfaceOrientation.isLandscape == true else { return ["top": Double(max(i.top, 20)), "bottom": Double(i.bottom)] }
         return ["top": notch ? Double(max(i.left, i.right)) : 20, "bottom": notch ? 34 : 0]
@@ -676,6 +679,7 @@ func scriptWindowsStop() { ScriptUI.stopNow(); closeOwnWindows() }
 @_cdecl("moc_input_ui_end")
 func moc_input_ui_end() { if EngineProcess.alone { return }; ScriptUI.endOfRun(); closeOwnWindows(); PageServer.shared.close() }
 private func closeOwnWindows() {
+    if ServiceProcess.on { DispatchQueue.main.async { MocPose.shared.clear() }; return }
     DispatchQueue.main.async { ScriptForms.close("*"); ScriptWeb.closeAll(run: Int.max); ScriptOverlay.closeAll(); MocPose.shared.clear() }
 }
 #endif

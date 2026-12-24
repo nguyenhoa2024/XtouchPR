@@ -113,6 +113,13 @@ int moc_sys_open_url(const char *address){
     return answers(space,ways[1]) ? 2 : 1;
 }
 
+int moc_sys_can_open_url(const char *address){
+    id url = text(address) ? ((id(*)(id,SEL,id))objc_msgSend)((id)objc_getClass("NSURL"), sel_registerName("URLWithString:"), text(address)) : NULL;
+    id space = shared("LSApplicationWorkspace","defaultWorkspace");
+    if(!url || !answers(space,"applicationsAvailableForOpeningURL:")) return -1;
+    id list = ((id(*)(id,SEL,id))objc_msgSend)(space, sel_registerName("applicationsAvailableForOpeningURL:"), url);
+    return list && ((unsigned long(*)(id,SEL))objc_msgSend)(list, sel_registerName("count")) > 0;
+}
 int moc_sys_uninstall(const char *bundle){
     id space = shared("LSApplicationWorkspace","defaultWorkspace");
     if(!answers(space,"uninstallApplication:withOptions:")) return 1;

@@ -123,6 +123,7 @@ struct MocApp: App {
         AppTheme.install()
         TextDocument.didSave = { DraftStore.shared.saved($0, as: $1) }
         DraftStore.notify = { text in Task { @MainActor in AppNotices.shared.fail(text) } }
+        ServiceClient.shared.begin()
         Startup.shared.begin(rest: [
             { _ = InputHost.marker },
             { _ = DraftStore.shared.holds(AppScope.documents) },                                 // đọc danh mục bản nháp trước khi có màn hình nào cần
@@ -312,7 +313,7 @@ struct LicenseView: View {
             guard active && !awaitingNetwork else { return }
             Startup.shared.later {
                 guard Scheduler.shared.isEligibleNow() else { return }       // refused meanwhile
-                WebControlServer.shared.restoreIfNeeded(); WebConsoleApi.startupIfNeeded()
+                ServiceClient.order { there in if !there { WebControlServer.shared.restoreIfNeeded(); WebConsoleApi.startupIfNeeded() } }        // the service does both by itself
             }
         }
     }
@@ -466,7 +467,7 @@ struct LicenseView: View {
         let may = active && !busy && !awaitingNetwork, behind = may && phase != .active && Scheduler.shared.staysAwake
         if may && phase == .active || behind { Scheduler.shared.start() } else { Scheduler.shared.stop() }
         #if os(iOS)
-        if behind { BackgroundKeeper.shared.begin(.schedule) } else { BackgroundKeeper.shared.end(.schedule) }
+        if behind, ServiceClient.phase == .alone { BackgroundKeeper.shared.begin(.schedule) } else { BackgroundKeeper.shared.end(.schedule) }
         let now: ServeStep.Phase = phase == .active ? .active : phase == .background ? .background : .inactive
         switch ServeStep.next(now, licensed: active, checking: busy, offline: awaitingNetwork) {
         case .resume: WebControlServer.shared.resume()

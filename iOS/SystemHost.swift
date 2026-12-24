@@ -128,13 +128,17 @@ final class BackgroundKeeper {
         return d
     }()
 
+    /// The service is no application: the system does not suspend it, only the sleep of the whole device would stop it.
+    private func hold() { moc_service_awake(reasons.isEmpty ? 0 : 1) }
     func begin(_ r: Reason) {
+        if ServiceProcess.on { reasons.insert(r); hold(); return }
         reasons.insert(r)
         watch()
         queue.async { [self] in on = true; play() }
     }
     func end(_ r: Reason) {
         reasons.remove(r)
+        if ServiceProcess.on { hold(); return }
         guard reasons.isEmpty else { return }
         queue.async { [self] in on = false; player?.stop(); player = nil; AudioUse.end(.keeper) }
     }

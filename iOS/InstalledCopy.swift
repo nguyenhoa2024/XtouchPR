@@ -42,7 +42,7 @@ struct UpdatedAlert: ViewModifier {
             .alert(tr("Đã cài bản mới"), isPresented: $shown) {
                 Button(tr("Đóng ứng dụng")) {
                     // A script lets go of the screen first: a finger it holds down would stay there.
-                    let host = AutomationHost.shared, busy = host.running
+                    let host = AutomationHost.shared, busy = host.running && !ServiceClient.linked            // a script of the service ends first, then the service changes to the new version
                     if busy { host.requestStop() }
                     DispatchQueue.main.asyncAfter(deadline: .now() + (busy ? 0.7 : 0)) { exit(0) }
                 }

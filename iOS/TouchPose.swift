@@ -19,6 +19,7 @@ final class MocPose {
 
     /// End of a script: nothing stays on the screen. Whether dots are wanted is kept.
     func clear() {
+        if ServiceProcess.on { ScriptUI.mark(["phase": 3]); return }
         dots.values.forEach { $0.removeFromSuperlayer() }
         dots.removeAll()
         if let shown { moc_input_layer_hide(shown) }
@@ -41,8 +42,10 @@ final class MocPose {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.draw(2, finger, x, y) }
     }
 
-    private func draw(_ phase: Int, _ finger: Int, _ x: Double, _ y: Double) {
+    /// Also what the helper process for windows does for the service, which has no screen.
+    func draw(_ phase: Int, _ finger: Int, _ x: Double, _ y: Double) {
         guard x.isFinite, y.isFinite else { return }
+        if ServiceProcess.on { ScriptUI.mark(["phase": phase, "finger": finger, "x": x, "y": y]); return }
         let scale = UIScreen.main.nativeScale > 0 ? UIScreen.main.nativeScale : 1, point = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         defer { CATransaction.commit(); if shown != nil { CATransaction.flush() } }
@@ -79,7 +82,7 @@ final class MocPose {
     /// Puts the canvas where it can be seen now.
     private func place() -> Bool {
         let screen = UIScreen.main.fixedCoordinateSpace.bounds
-        if UIApplication.shared.applicationState == .background {
+        if ScriptOverlay.service != nil || AppState.behind {
             window?.isHidden = true; window = nil
             if shown != nil { return true }
             canvas.removeFromSuperlayer(); canvas.transform = CATransform3DIdentity; canvas.frame = screen
@@ -87,8 +90,7 @@ final class MocPose {
             return shown != nil
         }
         if let shown { moc_input_layer_hide(shown); self.shown = nil }
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return false }
+        guard let scene = AppState.scenes.first(where: { $0.activationState == .foregroundActive }) ?? AppState.scenes.first else { return false }
         let w: UIWindow
         if let old = window, old.windowScene === scene { w = old } else {
             w = UIWindow(windowScene: scene)

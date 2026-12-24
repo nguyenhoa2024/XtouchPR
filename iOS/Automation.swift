@@ -69,6 +69,9 @@ final class AutomationHost: ObservableObject {
 
     var stopRequested: Bool { gate.stopRequested }
     func requestStop() {
+        #if os(iOS)
+        if ServiceClient.phase != .alone { ServiceClient.order { $0 ? ServiceClient.shared.send(["op": "stop"]) : self.requestStop() }; return }
+        #endif
         gate.requestStop()
         moc_auto_hurry(1); moc_nap_end()
         #if os(iOS)
@@ -90,6 +93,13 @@ final class AutomationHost: ObservableObject {
             DispatchQueue.main.async { self.setPaused(on) }
             return false
         }
+        #if os(iOS)
+        if ServiceClient.phase != .alone {
+            guard running, paused != on else { return false }
+            ServiceClient.shared.send(["op": "pause", "on": on])
+            return true
+        }
+        #endif
         guard gate.setPaused(on) else { return false }
         moc_auto_hurry(on || gate.stopRequested ? 1 : 0); moc_nap_end()
         paused = on
@@ -106,6 +116,9 @@ final class AutomationHost: ObservableObject {
 
     func appendLog(_ s: String) {
         if EngineProcess.alone { EngineProcess.say(s); return }
+        #if os(iOS)
+        if ServiceClient.phase != .alone { ServiceClient.order { $0 ? ServiceClient.shared.send(["op": "note", "text": s]) : self.appendLog(s) }; return }
+        #endif
         logLock.lock()
         pending.append([s])
         let schedule = !flushScheduled
@@ -142,11 +155,32 @@ final class AutomationHost: ObservableObject {
 
     func clear() {
         guard Thread.isMainThread else { DispatchQueue.main.async { self.clear() }; return }
+        #if os(iOS)
+        if ServiceClient.phase != .alone { ServiceClient.order { $0 ? ServiceClient.shared.send(["op": "clear"]) : self.clear() }; return }
+        #endif
         logLock.lock(); pending.removeAll(); flushScheduled = false; logLock.unlock()
         shown.removeAll(); output.lines = []; lastError = nil
         logTotal = 0; logEra += 1
         LogFeed.shared.changed()
     }
+
+    #if os(iOS)
+    // ---------- what the service tells of the script it runs (iOS/ServiceClient.swift), main thread ----------
+    func follow(running on: Bool, paused held: Bool, current name: String, error: String?) {
+        current = name
+        if on { _ = gate.reserve() } else if gate.busy { gate.leave() }
+        if lastError != error { lastError = error }
+        if paused != held { paused = held }
+        if running != on { running = on }
+    }
+    func follow(lines: [String], reset: Bool) {
+        if reset { shown.removeAll(); logTotal = 0; logEra += 1 }
+        shown.append(lines)
+        logTotal += lines.count
+        output.lines = shown.lines
+        LogFeed.shared.changed()
+    }
+    #endif
 
     // label: tên hiển thị (vd tên tác vụ lịch) để ghi trạng thái; completion(ok, message) gọi trên main sau khi xong.
     // viaApp: người dùng bấm chạy trong app (utils.is_launch_via_app); launchArgs: JSON object/array (utils.launch_args).
@@ -156,7 +190,16 @@ final class AutomationHost: ObservableObject {
     @discardableResult
     func run(_ code: String, label: String? = nil, viaApp: Bool = false, launchArgs: String? = nil, debug: DebugTarget? = nil, context: ScriptContext? = nil,
              since ticket: Int? = nil, prepare: (() -> String?)? = nil, completion: ((Bool, String) -> Void)? = nil) -> Admission {
-        start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, context: context, since: ticket, prepare: prepare, held: .none, completion: completion)
+        #if os(iOS)
+        if ServiceClient.phase != .alone {
+            ServiceClient.order { there in
+                guard there else { self.run(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, context: context, since: ticket, prepare: prepare, completion: completion); return }
+                ServiceClient.shared.run(code, label: label, viaApp: viaApp, args: launchArgs, context: context, done: completion)
+            }
+            return .deferred
+        }
+        #endif
+        return start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, context: context, since: ticket, prepare: prepare, held: .none, completion: completion)
     }
 
     /// Chỗ chạy đã giữ từ trước hay chưa: chưa · giữ khi nạp mã (runLoaded) · giữ qua os.restart.
@@ -332,6 +375,14 @@ final class AutomationHost: ObservableObject {
     /// Nạp qua ScriptSource.load (đọc có giới hạn, UTF-8 chặt, bỏ BOM + nội dung dòng shebang, giữ số dòng).
     @discardableResult
     func runFile(_ url: URL, bundle: URL? = nil, viaApp: Bool = true, completion: ((Bool, String) -> Void)? = nil) -> Admission {
+        #if os(iOS)
+        if ServiceClient.phase != .alone {
+            ServiceClient.order { there in
+                if there { ServiceClient.shared.run(file: url, bundle: bundle, viaApp: viaApp, done: completion) } else { self.runFile(url, bundle: bundle, viaApp: viaApp, completion: completion) }
+            }
+            return .deferred
+        }
+        #endif
         runLoaded(url.lastPathComponent, viaApp: viaApp, completion: completion) { self.program(url, bundle: bundle) }
     }
 
@@ -476,17 +527,19 @@ enum MocToast {
         case .portraitUpsideDown: return angle(3); default: return 0 }
     }
 
+    /// Drawn by SpringBoard, whatever application is in front. Main thread; false: the system does not do it.
+    static func above(_ text: String, orien: Int) -> Bool {
+        let turn = angle(orien)
+        return Overlay.toast(text, angle: turn, edge: CGVector(dx: -sin(turn).rounded(), dy: cos(turn).rounded()))
+    }
     static func show(_ text: String, orien: Int) {
         if EngineProcess.alone { return }
+        if ServiceProcess.on { ScriptUI.toast(text, orien) { ServiceProcess.order("toast", ["text": text, "orien": orien]) }; return }
         DispatchQueue.main.async {
             current?.removeFromSuperview(); current = nil
             guard !text.isEmpty else { return }
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
-            if UIApplication.shared.applicationState != .active {
-                let turn = angle(orien)
-                if Overlay.toast(text, angle: turn, edge: CGVector(dx: -sin(turn).rounded(), dy: cos(turn).rounded())) { return }
-            } else { Overlay.hide() }
+            guard let scene = AppState.scenes.first(where: { $0.activationState == .foregroundActive }) ?? AppState.scenes.first else { return }
+            if !AppState.active { if above(text, orien: orien) { return } } else { Overlay.hide() }
             guard let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first else { return }
             let theta = angle(orien) - angle(scene.interfaceOrientation)
             let dx = -sin(theta).rounded(), dy = cos(theta).rounded()
@@ -540,9 +593,9 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
     // Asked for by every touch and every picture: read once, the display does not change while the app runs. Not a lazy global: its first use would hold
     // a lock while waiting for the main thread.
     var size = NativeScreen.size
-    if size.width <= 0, EngineProcess.alone { size = ScreenFacts.pixels; NativeScreen.size = size }
+    if size.width <= 0, AppState.none { size = ScreenFacts.pixels; NativeScreen.size = size }
     if size.width <= 0 {
-        if EngineProcess.alone { return 1 }
+        if AppState.none { return 1 }
         let work: () -> Void = {
             let screen = UIScreen.main
             let b = screen.fixedCoordinateSpace.bounds
@@ -613,11 +666,10 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
     // The composited display: the same picture the user sees, also while another application is in front. The picture handed in is filled again when its size fits.
     var picture = w?.pointee == Int32(nw) && h?.pointee == Int32(nh) ? out.pointee : nil
     if nw > 0, nh > 0, moc_sys_screen(Int32(nw), Int32(nh), &picture) == 0 { out.pointee = picture; w?.pointee = Int32(nw); h?.pointee = Int32(nh); ScreenRest.arm(); return 0 }
-    if EngineProcess.alone { return 1 }
+    if AppState.none { return 1 }
     var rc: Int32 = 1
     let work: () -> Void = {
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }.first
+        let scene = AppState.scenes.first
         guard let window = scene?.windows.first(where: { $0.isKeyWindow }) ?? scene?.windows.first else { return }
         // Chụp trong hệ toạ độ pixel thiết bị (bounds × scale) để KHỚP với chuẩn hoá HID của moc_hid_touch,
         // nhờ đó toạ độ từ screen.find_color dùng trực tiếp cho touch.tap được (nhất quán mọi hướng màn hình).

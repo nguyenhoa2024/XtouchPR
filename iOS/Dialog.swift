@@ -23,9 +23,7 @@ private func dlgCdup(_ s: String) -> UnsafeMutablePointer<CChar>? {
 
 #if os(iOS)
 func topViewController() -> UIViewController? {
-    let scenes = UIApplication.shared.connectedScenes
-    let scene = (scenes.first { $0.activationState == .foregroundActive } as? UIWindowScene)
-        ?? (scenes.first as? UIWindowScene)
+    let scene = AppState.scenes.first { $0.activationState == .foregroundActive } ?? AppState.scenes.first
     var vc = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
     while let presented = vc?.presentedViewController { vc = presented }
     return vc
@@ -95,7 +93,7 @@ func moc_host_dialog(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCha
 #if os(iOS)
 /// A window of this app is visible only while the app is in front: bring it there, return what goes back to the application that was in front.
 private func comeForward(_ stop: () -> Bool) -> () -> Void {
-    func active() -> Bool { DispatchQueue.main.sync { UIApplication.shared.applicationState == .active } }
+    func active() -> Bool { DispatchQueue.main.sync { AppState.active } }
     guard !active(), let own = Bundle.main.bundleIdentifier else { return {} }
     var before = ""
     if let p = moc_sys_front() { before = String(cString: p); free(p) }
@@ -122,7 +120,7 @@ private let alertNumber = NumberLine()
 private final class NumberLine { private let lock = NSLock(); private var last = 0; func next() -> Int { lock.lock(); defer { lock.unlock() }; last += 1; return last } }
 
 /// UIAlertController: tối đa hai ô nhập, nút tuỳ biến, tự đóng.
-private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
+func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
     let title = spec["title"] as? String ?? tr("Thông báo của script"), message = spec["message"] as? String ?? ""
     let fields = (spec["fields"] as? [[String: Any]] ?? []).prefix(2)
     var labels = (spec["buttons"] as? [Any] ?? []).map { "\($0)" }.filter { !$0.isEmpty }
@@ -131,11 +129,12 @@ private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [S
     let box: [String: Any] = ["id": "alert.\(alertNumber.next())", "title": title, "message": message, "buttons": labels, "fields": Array(fields), "timeout": seconds]
     if case .done(let r) = runRemote("alert", box, stop) { return r }
     // Another application is in front: a system alert covers it. It has room for three buttons and cannot show given text in a field.
-    if labels.count <= 3, fields.allSatisfy({ ($0["text"] as? String ?? "").isEmpty }), !DispatchQueue.main.sync(execute: { UIApplication.shared.applicationState == .active }),
+    if labels.count <= 3, fields.allSatisfy({ ($0["text"] as? String ?? "").isEmpty }), !DispatchQueue.main.sync(execute: { AppState.active }),
        let got = SystemAlert.show(title: title, message: message, buttons: labels, fields: fields.map { ($0["hint"] as? String ?? "", "") }, seconds: seconds, stop: stop) {
         if got.button == 0 { return seconds > 0 && !stop() ? ["timed_out": true, "button": 0, "texts": got.texts] : nil }
         return ["timed_out": false, "button": got.button, "texts": got.texts]
     }
+    if ServiceProcess.on { return ServiceProcess.call("alert", ["spec": spec], front: true, stop: stop)?["result"] as? [String: Any] }
     let back = comeForward(stop); defer { back() }
     let sem = DispatchSemaphore(value: 0), presence = DialogPresence()
     var picked = 0, typed: [String] = []
@@ -169,8 +168,9 @@ private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [S
 // Spec: {"id","title","close_title","submit_title","theme":{…},"timeout","items":[{type,title,label?(shown instead of title),text,options,min,max,step,default,png,…}],"frame"?}.
 // Result: {"confirmed":bool,"values":{title: value},"timed_out":bool}; nil when it could not be shown or the script was stopped.
 #if os(iOS)
-private func runForm(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
+func runForm(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
     if case .done(let r) = runRemote("form", spec, stop) { return r }
+    if ServiceProcess.on { return ServiceProcess.call("form", ["spec": spec], front: true, stop: stop)?["result"] as? [String: Any] }
     let seconds = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
     // A keyboard belongs to the application in front: a form with a text field needs this one there.
     let typing = (spec["items"] as? [[String: Any]] ?? []).contains { $0["type"] as? String == "input" }

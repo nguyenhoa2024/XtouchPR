@@ -245,6 +245,7 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
             WebPlaces.set(number, true)
             return number
         } catch ScriptUI.Failure.unavailable {                              // the older way: a window of this application
+            if ServiceProcess.on { return fail(ScriptUI.reason) }           // the service has none
             if let why = onMain({ ScriptWeb.open(number, source, rect) }) { return fail(why) }
             return number
         } catch { return fail((error as? ScriptUI.Failure)?.text ?? "đã dừng") }

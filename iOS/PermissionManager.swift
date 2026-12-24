@@ -106,7 +106,7 @@ private func statusFor(_ cap: PermCap) -> Int32 {
     case .photos_add: return mapPhotos(PHPhotoLibrary.authorizationStatus(for: .addOnly))
     case .contacts:   return mapContacts(CNContactStore.authorizationStatus(for: .contacts))
     case .background_refresh:
-        if EngineProcess.alone { return PERM_UNAVAILABLE }
+        if AppState.none { return PERM_UNAVAILABLE }
         // Phải đọc trên main thread.
         var raw: UIBackgroundRefreshStatus = .available
         if Thread.isMainThread { raw = UIApplication.shared.backgroundRefreshStatus }

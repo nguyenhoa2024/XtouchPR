@@ -173,8 +173,7 @@ struct MoreScreen: View {
 
     private func restart() {
         let on = server.running || server.starting || server.waiting
-        server.suspend(); server.resume()
-        NetServices.shared.reload()
+        server.restart()
         guard on else { AppNotices.shared.fail(tr("Truy cập từ xa đang tắt nên không có dịch vụ nào để khởi động lại.")); return }
         let id = AppNotices.shared.begin(tr("Đang khởi động lại dịch vụ…"))
         Task {
