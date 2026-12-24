@@ -162,11 +162,11 @@ static void tsr_pack(const Tsr *t, unsigned char *o){                       /* c
     size_t z=(size_t)TSR_SIZE[t->type];
     for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ if(it.step==(int64_t)z){ memcpy(o,it.p,z*(size_t)it.n); o+=z*(size_t)it.n; } else for(int64_t k=0;k<it.n;k++,o+=z) memcpy(o,it.p+k*it.step,z); }
 }
-/* An axis 1..rank (from the end when negative) -> from 0. i: argument as the script sees it; words for a wrong axis (said: onnxruntime's); whole: coreml's words for no whole number. */
+/* An axis 1..rank -> from 0; the original knows no counting from the end. i: argument as the script sees it; words for a wrong axis (said: onnxruntime's); whole: coreml's words for no whole number. */
 static int tsr_dim(lua_State *L, int idx, int rank, int def, int ort, int i, const char *text, const char *said, const char *whole){
     if(lua_isnoneornil(L,idx) && def>=0) return def;
     if(whole && !ort && (lua_type(L,idx)!=LUA_TNUMBER || !lua_isinteger(L,idx))){ int ok=0; if(lua_type(L,idx)==LUA_TNUMBER) lua_tointegerx(L,idx,&ok); if(!ok) tsr_raise(L,i,"%s",whole); }
-    lua_Integer d=tsr_whole_arg(L,idx,i); if(d<0) d+=rank+1;
+    lua_Integer d=tsr_whole_arg(L,idx,i);
     if(d<1 || d>rank) tsr_no(L,ort,i,text,said);
     return (int)d-1;
 }
@@ -174,10 +174,10 @@ static int tsr_dim(lua_State *L, int idx, int rank, int def, int ort, int i, con
 static int tsr_shape(lua_State *L, int idx, int64_t *n, int ort){            /* table of sizes -> n, returns the rank */
     if(!lua_istable(L,idx)) tsr_say(L,"shape must be a table");
     lua_Integer r=luaL_len(L,idx); if(r>TSR_DIMS) luaL_error(L,"tensors have at most %d dimensions",TSR_DIMS);
-    for(lua_Integer i=1;i<=r;i++){ lua_geti(L,idx,i); int ok; n[i-1]=lua_tointegerx(L,-1,&ok); if(!ok) tsr_say(L,ort?"shape entries must be integers":"shape entries must be positive integers"); lua_pop(L,1); }
+    for(lua_Integer i=1;i<=r;i++){ lua_geti(L,idx,i); if(!lua_isinteger(L,-1)) tsr_say(L,ort?"shape entries must be integers":"shape entries must be positive integers"); n[i-1]=lua_tointeger(L,-1); lua_pop(L,1); }
     return (int)r;
 }
-static int64_t tsr_pos(lua_State *L, lua_Integer v, int64_t n, int ort, int i, const char *text){ int64_t p=v<0?v+n:v-1; if(v==0 || p<0 || p>=n) tsr_no(L,ort,i,text,NULL); return p; }
+static int64_t tsr_pos(lua_State *L, lua_Integer v, int64_t n, int ort, int i, const char *text){ int64_t p=v-1; if(p<0 || p>=n) tsr_no(L,ort,i,text,NULL); return p; }
 
 /* ---------- tạo, đọc ---------- */
 static int tl_new(lua_State *L){ int64_t n[TSR_DIMS]; int ort=lua_toboolean(L,3), ty=tsr_type(L,1,-1,ort), r=tsr_shape(L,2,n,ort); tsr_push(L,ty,r,n,ort); return 1; }
@@ -250,11 +250,9 @@ static int tl_copy_into(lua_State *L){                                      /* (
 /* ---------- hình dạng ---------- */
 static int tl_reshape(lua_State *L){
     Tsr *t=tsr_check(L,1); int64_t n[TSR_DIMS], c=tsr_count(t); if(!lua_istable(L,2)) return tsr_no(L,t->ort,2,"shape must be a table",NULL);
-    int r=tsr_shape(L,2,n,t->ort), free_at=-1; if(!r && !t->ort) return tsr_say(L,"shape must not be empty");
-    for(int i=0;i<r;i++) if(n[i]==-1 && free_at<0){ free_at=i; n[i]=1; }
+    int r=tsr_shape(L,2,n,t->ort); if(!r && !t->ort) return tsr_say(L,"shape must not be empty");
     for(int i=0;i<r;i++) if(n[i]<0) return tsr_say(L,t->ort?"shape entries must be >= 0":"shape entries must be positive integers");
-    int64_t k=tsr_total(L,r,n); if(free_at>=0 && k && c%k==0){ n[free_at]=c/k; k=c; }
-    if(k!=c) return tsr_say(L,"reshape element count mismatch");
+    if(tsr_total(L,r,n)!=c) return tsr_say(L,"reshape element count mismatch");
     if(!tsr_contig(t)){ if(!t->ort) return tsr_raise(L,1,"reshape requires contiguous layout"); Tsr *o=tsr_push(L,t->type,r,n,1); tsr_pack(t,tsr_data(o)); return 1; }
     tsr_view(L,t,r,n,NULL,t->off); return 1;
 }
@@ -262,7 +260,7 @@ static int tl_transpose(lua_State *L){ lua_settop(L,2);                       /*
     Tsr *t=tsr_check(L,1); int64_t n[TSR_DIMS], s[TSR_DIMS]; int seen=0, given=!lua_isnil(L,2);
     if(given){ if(!lua_istable(L,2)) return tsr_no(L,t->ort,2,"axes must be a table",NULL); if(luaL_len(L,2)!=t->rank) return tsr_no(L,t->ort,2,"axes count must match rank","axes count must match tensor rank"); }
     for(int i=0;i<t->rank;i++){
-        int a=t->rank-1-i; if(given){ lua_geti(L,2,i+1); int ok; lua_Integer v=lua_tointegerx(L,-1,&ok); lua_pop(L,1); if(!ok) return tsr_no(L,t->ort,2,"axes entries must be integers",NULL); if(v<0) v+=t->rank+1; if(v<1 || v>t->rank) return tsr_no(L,t->ort,2,"axes entries out of range",NULL); a=(int)v-1; }
+        int a=t->rank-1-i; if(given){ lua_geti(L,2,i+1); int ok=lua_isinteger(L,-1); lua_Integer v=lua_tointeger(L,-1); lua_pop(L,1); if(!ok) return tsr_no(L,t->ort,2,"axes entries must be integers",NULL); if(v<1 || v>t->rank) return tsr_no(L,t->ort,2,"axes entries out of range",NULL); a=(int)v-1; }
         if(seen&(1<<a)) return tsr_no(L,t->ort,2,"axes entries must be unique",NULL);
         seen|=1<<a; n[i]=t->n[a]; s[i]=t->st[a];
     }
@@ -286,8 +284,6 @@ static int tl_slice(lua_State *L){                                          /* s
     int d=tsr_dim(L,2,t->rank,-1,t->ort,2,"slice dim out of range","slice dimension out of range",NULL); lua_Integer len=t->n[d];
     if(step==0) return tsr_no(L,t->ort,5,"slice step must not be zero",NULL);
     if(step<0) return tsr_no(L,t->ort,5,"slice currently only supports positive step",NULL);
-    if(a<0) a+=len+1;
-    if(b<0) b+=len+1;
     if(a<1 || a>len) return tsr_no(L,t->ort,3,"slice start out of range","slice range out of bounds");
     if(b<a || b>len) return tsr_no(L,t->ort,4,"slice range out of bounds",NULL);
     int64_t n[TSR_DIMS], s[TSR_DIMS]; memcpy(n,t->n,sizeof n); memcpy(s,t->st,sizeof s); n[d]=(b-a)/step+1; s[d]*=n[d]>1?step:1;
@@ -295,7 +291,7 @@ static int tl_slice(lua_State *L){                                          /* s
 }
 static int tl_select(lua_State *L){
     Tsr *t=tsr_check(L,1); lua_Integer dim=tsr_whole_arg(L,2,2), at=tsr_whole_arg(L,3,3); (void)dim;
-    int d=tsr_dim(L,2,t->rank,-1,t->ort,2,"select dim out of range","slice dimension out of range",NULL); if(!t->ort && at==0) return tsr_raise(L,3,"select index must be >= 1");
+    int d=tsr_dim(L,2,t->rank,-1,t->ort,2,"select dim out of range","slice dimension out of range",NULL); if(!t->ort && at<1) return tsr_raise(L,3,"select index must be >= 1");
     int64_t p=tsr_pos(L,at,t->n[d],t->ort,3,"select index out of range"), n[TSR_DIMS], s[TSR_DIMS]; int r=0;
     for(int i=0;i<t->rank;i++) if(i!=d){ n[r]=t->n[i]; s[r++]=t->st[i]; }
     if(!r && !t->ort){ n[0]=1; s[0]=1; r=1; }
@@ -354,7 +350,7 @@ typedef struct { const double *v; const Tsr *t; int scalar, truth; int64_t st[TS
 static TsrArg tsr_arg(lua_State *L, int idx, int ort, int i, const char *text, const char *said){                       /* tensor, number, text of a number, boolean */
     TsrArg a; memset(&a,0,sizeof a);
     if(tsr_test(L,idx)){ a.t=tsr_check(L,idx); a.v=tsr_read(L,a.t); return a; }
-    if(lua_type(L,idx)==LUA_TBOOLEAN){ a.truth=1; lua_pushinteger(L,lua_toboolean(L,idx)); lua_replace(L,idx); }
+    if(ort && lua_type(L,idx)==LUA_TBOOLEAN){ a.truth=1; lua_pushinteger(L,lua_toboolean(L,idx)); lua_replace(L,idx); }
     if(!lua_isnumber(L,idx)){ if(ort && said) tsr_say(L,said); else if(ort) tsr_raise(L,i,"number expected, got %s",luaL_typename(L,idx)); else tsr_raise(L,i,"%s",text); }
     double *v=tsr_tmp(L,1); v[0]=lua_tonumber(L,idx); a.v=v; a.scalar=1; return a;
 }
@@ -412,15 +408,14 @@ static int tl_where(lua_State *L){ lua_settop(L,4);                           /*
 }
 static int tl_unary(lua_State *L){ lua_settop(L,4);                                          /* (phép, tensor[, lo, hi]) */
     static const char *const OPS[]={"clamp","sigmoid","exp",NULL}; int op=luaL_checkoption(L,1,NULL,OPS); Tsr *t=tsr_arg_at(L,2,1);
-    if(op==0 && lua_isnil(L,3) && lua_isnil(L,4)) return tsr_raise(L,2,"number expected, got nil");
-    double lo=op || lua_isnil(L,3)?-HUGE_VAL:tsr_num_arg(L,3,2), hi=op || lua_isnil(L,4)?HUGE_VAL:tsr_num_arg(L,4,3); if(op==0 && (isnan(lo) || isnan(hi) || (!lua_isnoneornil(L,3) && !lua_isnoneornil(L,4) && !lua_compare(L,3,4,LUA_OPLE)))) return tsr_raise(L,3,"clamp min must be <= max");
+    double lo=op?0:tsr_num_arg(L,3,2), hi=op?0:tsr_num_arg(L,4,3); if(op==0 && (!(lo<=hi) || (lua_type(L,3)==LUA_TNUMBER && lua_type(L,4)==LUA_TNUMBER && !lua_compare(L,3,4,LUA_OPLE)))) return tsr_raise(L,3,"clamp min must be <= max");
     Tsr *o=tsr_push(L,op==0?t->type:tsr_real(t->type,t->ort),t->rank,t->n,t->ort); unsigned char *d=tsr_data(o); int z=TSR_SIZE[o->type];
     if(op==0 && tsr_long(t->type)){                                          /* compared in full 64 bits; the bounds are rounded like any amount */
-        int u=t->type==TS_U64, has[2]; lua_Integer e[2]={0,0};
-        for(int k=0;k<2;k++){ has[k]=!lua_isnoneornil(L,3+k); if(!has[k]) continue; if(lua_isinteger(L,3+k)){ e[k]=lua_tointeger(L,3+k); if(u && e[k]<0) e[k]=0; } else { unsigned char b[8]; tsr_save(b,t->type,k?hi:lo); memcpy(&e[k],b,8); } }
+        int u=t->type==TS_U64; lua_Integer e[2]={0,0};
+        for(int k=0;k<2;k++){ if(lua_isinteger(L,3+k)){ e[k]=lua_tointeger(L,3+k); if(u && e[k]<0) e[k]=0; } else { unsigned char b[8]; tsr_save(b,t->type,k?hi:lo); memcpy(&e[k],b,8); } }
         for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ TSR_TICK(L,it.left,1023); for(int64_t k=0;k<it.n;k++,d+=z){
-            int64_t v=tsr_loadi(it.p+k*it.step,t->type); if(has[0] && tsr_key(v,t->type)<tsr_key(e[0],t->type)) v=e[0];
-            if(has[1] && tsr_key(v,t->type)>tsr_key(e[1],t->type)) v=e[1];
+            int64_t v=tsr_loadi(it.p+k*it.step,t->type); if(tsr_key(v,t->type)<tsr_key(e[0],t->type)) v=e[0];
+            if(tsr_key(v,t->type)>tsr_key(e[1],t->type)) v=e[1];
             memcpy(d,&v,8); } }
         return 1;
     }

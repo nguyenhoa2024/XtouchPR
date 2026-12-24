@@ -1,4 +1,6 @@
 -- coreml.new_*_tokenizer with small vocabularies made here: WordPiece (BERT), BPE (GPT-2, CLIP), SentencePiece (unigram, BPE), words, characters, bytes; then the tensors of onnxruntime.
+do local from, new = coreml.tensor_from_table, coreml.tensor local function sizes(v) local s = {} while type(v) == 'table' do s[#s + 1] = #v v = v[1] end return s end      -- the library wants shape and data_type, as the original does; here they may be left out
+  function coreml.tensor_from_table(d, o) o = o or {} return from(d, { shape = o.shape or sizes(d), data_type = o.data_type or 'float32' }) end function coreml.tensor(o) o.data_type = o.data_type or 'float32' return new(o) end end
 local function ids(t) if type(t) ~= 'table' then error('không phải bảng: ' .. tostring(t), 2) end return table.concat(t, ' ') end
 local function eq(a, b, what) if a ~= b then error((what or '') .. ': ' .. tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 local function refuse(what, f, ...) if type(f) ~= 'function' then error(what .. ': function expected', 2) end local ok, a, e = pcall(f, ...) if not ok then e, a = a, nil end if a ~= nil or type(e) ~= 'string' then error(what .. ': nil and a reason or an error expected, got ' .. tostring(a), 2) end return e end      -- wrong arguments are raised, as in the original

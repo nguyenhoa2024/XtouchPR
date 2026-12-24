@@ -1,4 +1,6 @@
 -- Hồi quy các lỗi review chéo đợt 57 tìm ra. Mọi tệp nằm trong thư mục con r57 của thư mục tạm mà tests/handbook.c đứng.
+do local from, new = coreml.tensor_from_table, coreml.tensor local function sizes(v) local s = {} while type(v) == 'table' do s[#s + 1] = #v v = v[1] end return s end      -- the library wants shape and data_type, as the original does; here they may be left out
+  function coreml.tensor_from_table(d, o) o = o or {} return from(d, { shape = o.shape or sizes(d), data_type = o.data_type or 'float32' }) end function coreml.tensor(o) o.data_type = o.data_type or 'float32' return new(o) end end
 local function eq(a, b, what) if a ~= b then error((what or '') .. ': ' .. tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 local dir = file.currentdir() .. '/r57' assert(file.mkdir_p(dir)) dir = dir .. '/'
 
@@ -11,7 +13,7 @@ assert(http.download('test://echo', dir .. 'a')) eq(file.read(dir .. 'a'), 'GET|
 local ort = require 'onnxruntime' local big, t0 = assert(ort.tensor('float32', { 1 << 28, 0 })), os.clock() eq(assert(ort.concat({ big, big }, 2)):size(), 0) assert(os.clock() - t0 < .5, 'nối tensor rỗng')
 local o, b = require('onnxruntime'), 1 << 53 local x = assert(o.tensor('int64', { 3 }, { b, b + 1, b + 3 }))
 local function row(t) return table.concat(t:to_table(), ' ') end
-eq(row(x:clamp(b + 1, b + 1)), table.concat({ b + 1, b + 1, b + 1 }, ' ')) eq(row(x:clamp(b + 1)), table.concat({ b + 1, b + 1, b + 3 }, ' ')) eq(row(o.tensor('uint64', { 2 }, { 5, 9 }):clamp(-3, 6)), '5.0 6.0') eq(row(x:clamp(0.5, 7.5)), '8 8 8')
+eq(row(x:clamp(b + 1, b + 1)), table.concat({ b + 1, b + 1, b + 1 }, ' ')) eq(row(x:clamp(b + 1, math.maxinteger)), table.concat({ b + 1, b + 1, b + 3 }, ' ')) eq(row(o.tensor('uint64', { 2 }, { 5, 9 }):clamp(-3, 6)), '5.0 6.0') eq(row(x:clamp(0.5, 7.5)), '8 8 8')
 
 -- hẹn giờ và ngủ với thời gian không hợp lệ
 eq(pcall(timer.after, 0 / 0, print), false) eq(pcall(timer.every, math.huge, print), false) eq(thread.wait(thread.dispatch(function() sys.msleep(0 / 0) end), 1), true)
