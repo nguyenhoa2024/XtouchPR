@@ -108,11 +108,12 @@ local function frame_tools(q, o, border)
   local function size(k, d) local n = q and q[k] if n == nil then n = o[k] end if n == nil then return d end if math.type(n) == 'float' then n = math.tointeger(n) end if math.type(n) ~= 'integer' then fail('field `%s` must be an integer', k) end if n < 1 then fail('field `%s` must be positive', k) end return n end
   local mode, how = o.resize_mode, o.interpolation or 'linear' if mode == nil then mode = 'stretch' end if mode ~= 'stretch' and mode ~= 'letterbox' and mode ~= 'top_left_letterbox' then fail('field `resize_mode` must be stretch/letterbox/top_left_letterbox') end if how == 'bilinear' then how = 'linear' end
   local edge = o.border_type if edge == nil then edge = 'constant' end string_arg(edge, -1) if math.type(edge) == 'integer' then edge = BORDERS[edge] or 'constant' elseif not BORDERS[edge] then arg(0, 'invalid border type: ' .. edge) end if o.border_value ~= nil and not tonumber(o.border_value) and type(o.border_value) ~= 'table' then arg(border, 'border_value') end
+  local fill = o.border_value if type(fill) == 'table' then fill = { tonumber(fill[1]) or 0, tonumber(fill[2]) or 0, tonumber(fill[3]) or 0 } else fill = { 0, 0, tonumber(fill) or 0 } end                  -- a number is the blue part alone
   local function draw(f, ...) local ok, p = pcall(f, ...) if ok then return p end arg(0, (tostring(p):gsub('^[^:]*:%d+: ', ''))) end                                         -- 'invalid border type: x' is raised
-  return edge, size, mode, how, draw
+  return fill, edge, size, mode, how, draw
 end
--- flat (w x h) drawn to width x height, or to content_width x content_height inside it; the rest is 0, or the border when border_type names one
-local function framed(flat, w, h, q, o, ort, edge, size, mode, how, draw)
+-- flat (w x h) drawn to width x height, or to content_width x content_height inside it; the rest is border_value (0), or the border when border_type names another kind
+local function framed(flat, w, h, q, o, ort, fill, edge, size, mode, how, draw)
   local W, H = size('width', w), size('height', h) local cw, ch, ox, oy = W, H, 0, 0 local gw, gh = size 'content_width', size 'content_height'
   if mode ~= 'stretch' then
     cw, ch = gw, gh if not cw or not ch then local r = math.min(W / w, H / h) cw, ch = math.min(W, math.max(1, round(w * r))), math.min(H, math.max(1, round(h * r))) end
@@ -122,18 +123,18 @@ local function framed(flat, w, h, q, o, ort, edge, size, mode, how, draw)
   local place, order = choose(o, 'layout', LAYOUT, 'nchw'), choose(o, 'channel_order', ORDER, 'rgb') local n = order == 'gray' and 1 or 3
   local three = {} for _, k in ipairs { 'mean', 'std' } do local t = o[k] if t ~= nil then if type(t) ~= 'table' then fail('field `%s` must be a table with 3 numbers', k) end if #t ~= n then fail('field `%s` must contain exactly %d numbers', k, n) end three[k] = n == 1 and { t[1], t[1], t[1] } or t end end
   if o.scale ~= nil and not tonumber(o.scale) then fail('field `scale` must be a number') end local ty = o.type if ty == nil then ty = o.data_type if ty ~= nil and type(ty) ~= 'string' and type(ty) ~= 'number' then fail('field `data_type` must be a string') end if ty ~= nil and (ty == 'uint8' or not pcall(N.new, tostring(ty), { 1 }, ort)) then fail('unsupported data_type `%s`', tostring(ty)) end end
-  local t = N.from_image(flat, { cx = 0, cy = 0, cw = cw, ch = ch, rw = cw, rh = ch, ox = ox, oy = oy, w = W, h = H, nearest = true, alpha = 0, chw = place[1], bgr = order == 'bgr', gray = order == 'gray', pad = { 0, 0, 0 }, scale = tonumber(o.scale) or 1, mean = three.mean, std = three.std }, ty, ort)
+  local t = N.from_image(flat, { cx = 0, cy = 0, cw = cw, ch = ch, rw = cw, rh = ch, ox = ox, oy = oy, w = W, h = H, nearest = true, alpha = 0, chw = place[1], bgr = order == 'bgr', gray = order == 'gray', pad = fill, scale = tonumber(o.scale) or 1, mean = three.mean, std = three.std }, ty, ort)
   return place[2] and N.unsqueeze(t, 1) or t
 end
 -- The quad is first drawn in its own size (whole pixels, OpenCV's warp), turned when it is tall, then resized to the output or to the content inside it.
 local function quad_tensor(img, q, o, ort)
   img = picture(img) if not is_image(img) then fail('expected non-empty image_object or cv.mat') end if o ~= nil and type(o) ~= 'table' then arg(3, 'expected options table') end o = o or {} local cv, v = require 'image.cv', points4(q)
   local function len(a, b) return math.sqrt((v[2 * a - 1] - v[2 * b - 1]) ^ 2 + (v[2 * a] - v[2 * b]) ^ 2) end
-  local edge, size, mode, how, draw = frame_tools(q, o, 4) if o.auto_rotate_tall ~= nil and type(o.auto_rotate_tall) ~= 'boolean' then arg(3, 'auto_rotate_tall') end
+  local fill, edge, size, mode, how, draw = frame_tools(q, o, 4) if o.auto_rotate_tall ~= nil and type(o.auto_rotate_tall) ~= 'boolean' then arg(3, 'auto_rotate_tall') end
   local w, h = math.max(1, round(math.max(len(1, 2), len(4, 3)))), math.max(1, round(math.max(len(1, 4), len(2, 3))))
   local m = draw(cv.get_perspective_transform, { { v[1], v[2] }, { v[3], v[4] }, { v[5], v[6] }, { v[7], v[8] } }, { { 0, 0 }, { w, 0 }, { w, h }, { 0, h } })
   local flat = draw(cv.warp_perspective, img, m, w, h, how, edge) if o.auto_rotate_tall and h >= 1.5 * w then flat, w, h = draw(cv.rotate, flat, 2), h, w end
-  return framed(flat, w, h, q, o, ort, edge, size, mode, how, draw)
+  return framed(flat, w, h, q, o, ort, fill, edge, size, mode, how, draw)
 end
 -- A matrix: the whole of it, with the options of the quads
 local function matrix_tensor(img, o, ort)
@@ -203,7 +204,7 @@ local function flat_points(name, p, o, i, dim)                                  
   p = as_tensor(p) local count, d = point_rule(o, i, dim) if #shape_of(p) ~= 2 then local text = name .. ' expects tensor shape [N, P*D]' if N.kind(p) == 1 then fail(text) end arg(1, text) end
   return points_of(p, count, d, POINT, ''), d
 end
-local function scale_points(name, p, m, o, dim) local ort = N.kind(p) == 1 as_tensor(p) table_arg(m, 2) if ort and dim == 3 and type(o) ~= 'table' then table_arg(o, 3) end local t, d = flat_points(name, p, o, 3, dim) return columns(t, d, transform(m)) end
+local function scale_points(name, p, m, o, dim) local ort = N.kind(p) == 1 as_tensor(p) table_arg(m, 2) if ort and dim == 3 and type(o) ~= 'table' then table_arg(o, 3) end local t, d = flat_points(name, p, o, 3, dim) return columns(t, d, transform(m, false, false, true)) end
 local function clip_keypoints(p, w, h, o) as_tensor(p) w, h = number_arg(w, 2), number_arg(h, 3) local t, d = flat_points('clip_keypoints', p, o, 4, 3) return columns(t, d, { 1, 0, 0, w }, { 1, 0, 0, h }) end
 
 -- ---------- records ----------
@@ -281,7 +282,7 @@ local function candidates(out, o, r, has)
   rows = pick(rows) return { boxes = pick(boxes), scores = pick(scores), class_ids = pick(ids), keep_indices = rows, angles = pick(angles) }, pick(raw), t                 -- amounts in double
 end
 local function detections(c, raw, o, obb)
-  local x, y, sx, sy = transform(o, true) local out, sc, id = {}, N.table(c.scores), N.table(c.class_ids)
+  local x, y, sx, sy = transform(o, true, false, true) local out, sc, id = {}, N.table(c.scores), N.table(c.class_ids)
   if obb then local v, an = N.table(raw), N.table(c.angles) for i = 1, #sc do local p = 4 * i local cx, cy, w, h = v[p - 3], v[p - 2], v[p - 1], v[p] if x then cx, cy, w, h = cx * x[1] + x[2], cy * y[1] + y[2], w / sx, h / sy end out[i] = { cx = cx, cy = cy, w = w, h = h, theta = an[i], score = sc[i], class_id = id[i] } end return out end
   local v = N.table(c.boxes) if x then for i = 1, #v do local q = i % 2 == 1 and x or y v[i] = math.min(math.max(v[i] * q[1] + q[2], q[3]), q[4]) end end for i = 1, #sc do local p = 4 * i out[i] = { box = { v[p - 3], v[p - 2], v[p - 1], v[p] }, score = sc[i], class_id = id[i] } end return out
 end
@@ -345,9 +346,9 @@ local function db_postprocess(map, o)
   local mode = o.score_mode if mode ~= nil then string_arg(mode, -1) end for _, k in ipairs { 'meta', 'image_meta' } do if o[k] ~= nil and type(o[k]) ~= 'table' then fail('db meta must be a table') end end if mode ~= nil and mode ~= 'polygon' and mode ~= 'box' then fail('db_postprocess score_mode must be polygon or box') end local outline = o.use_polygon_score if mode then outline = mode == 'polygon' elseif outline == nil then outline = true end
   local m, x, y = o.meta or o.image_meta, nil, nil if type(m) == 'table' then x, y = transform(m, false, true) end local out = {}
   local function low(k, d) return number(o, k, d) end
-  for i, r in ipairs(N.db(map, low('thresh', 0.3), low('box_thresh', 0.5), low('unclip_ratio', 1.6), integer(o.max_candidates == nil and 1000 or o.max_candidates), low('min_size', 3), math.max(4, low('min_box_size', 5)), o.use_dilate and true or false, outline and true or false)) do
+  for _, r in ipairs(N.db(map, low('thresh', 0.3), low('box_thresh', 0.5), low('unclip_ratio', 1.6), integer(o.max_candidates == nil and 1000 or o.max_candidates), low('min_size', 3), low('min_box_size', 5), o.use_dilate and true or false, outline and true or false)) do
     local p, b = {}, {} for k = 1, 4 do local u, v = r[2 * k], r[2 * k + 1] if x then u, v = math.min(math.max(u * x[1] + x[2], x[3]), x[4]), math.min(math.max(v * y[1] + y[2], y[3]), y[4]) end p[k], b[k] = { x = u, y = v }, { x = u, y = v } end
-    out[i] = { score = r[1], points = p, box = b }
+    local function side(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end if side(p[1], p[2]) >= 4 and side(p[2], p[3]) >= 4 then out[#out + 1] = { score = r[1], points = p, box = b } end      -- on the picture, whatever the options say
   end
   return out
 end
