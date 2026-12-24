@@ -160,73 +160,6 @@ local function account(id,group)
   if id==0 then return group and 'wheel' or 'root' end
   return id==501 and 'mobile' or tostring(id)
 end
-C.ls = function(_, argv, _, out, err)
-  local given = {} for i, w in ipairs(argv) do if w == '--' then table.move(argv, i, #argv, #given + 1, given) break end if i > 1 and w:match('^%-[^%-]') then w = w:gsub('1', '') end if w ~= '-' then given[#given + 1] = w end end      -- "-1": what it does anyway
-  local f, a = opts(given) local code = 0 if #a == 0 then a[1] = '.' end
-  local function listing(names,dir)
-    local rows,widths,blocks={},{0,0,0,0},0
-    for _,name in ipairs(names) do
-      if not f.l and not f.n then out(name..'\n')
-      else
-        local path=dir and dir..'/'..name or name
-        local s=sattr(path)
-        if s then
-          local kind=({directory='d',link='l',socket='s',['named pipe']='p',
-            ['char device']='c',['block device']='b'})[s.mode] or '-'
-          local age=os.time()-s.modification
-          local row={tostring(s.nlink),f.n and tostring(s.uid) or account(s.uid),
-            f.n and tostring(s.gid) or account(s.gid,true),tostring(s.size),
-            mode=kind..s.permissions,name=name..(s.target and ' -> '..s.target or ''),
-            date=os.date((age>15778476 or age<0) and '%b %e  %Y' or '%b %e %H:%M',s.modification)}
-          for i,v in ipairs(row) do widths[i]=math.max(widths[i],#v) end
-          rows[#rows+1]=row
-          blocks=blocks+(s.blocks or 0)
-        end
-      end
-    end
-    if dir and (f.l or f.n) then out('total '..math.ceil(blocks/2)..'\n') end
-    for _,row in ipairs(rows) do
-      for i,v in ipairs(row) do
-        local pad=string.rep(' ',widths[i]-#v)
-        row[i]=(i==1 or i==4) and pad..v or v..pad
-      end
-      out(row.mode..' '..table.concat(row,' ')..' '..row.date..' '..row.name..'\n')
-    end
-  end
-  local function show(d, head) if head then out(d .. ':\n') end local l = {} for n in lfs.dir(d) do if f.a or (f.A and n ~= '.' and n ~= '..') or n:sub(1, 1) ~= '.' then l[#l + 1] = n end end
-    if f.t then local m = {} for _, n in ipairs(l) do m[n] = sattr(d .. '/' .. n, 'modification') or 0 end table.sort(l, function(x, y) if m[x] == m[y] then return x < y end return m[x] > m[y] end) else table.sort(l) end
-    if f.r then for i = 1, #l // 2 do l[i], l[#l + 1 - i] = l[#l + 1 - i], l[i] end end listing(l,d)
-    if f.R then for _, n in ipairs(l) do local p = d .. '/' .. n if n ~= '.' and n ~= '..' and sattr(p, 'mode') == 'directory' then out('\n') show(p, true) end end end end
-  local dirs,files = {},{} for _, p in ipairs(a) do local m = (f.l or f.n) and sattr(p,'mode') or attr(p, 'mode') or sattr(p, 'mode') if not m then err("ls: cannot access '"..p.."': No such file or directory\n") code = 2 elseif m == 'directory' and not f.d then dirs[#dirs + 1] = p else files[#files+1]=p end end
-  table.sort(files)
-  listing(files)
-  for i, d in ipairs(dirs) do if i > 1 or #files>0 then out('\n') end local ok, e = pcall(show, d, #a > 1 or f.R) if not ok then err('ls: ' .. d .. ': ' .. why(e) .. '\n') code = 1 end end return code
-end
-C.mkdir = function(_, argv, _, _, err) local f, a = opts(argv, { m = true }) local code = 0 for _, p in ipairs(a) do local ok, e if f.p then ok, e = file.mkdir_p(p) else ok, e = lfs.mkdir(p) end if ok and f.m then sys.lchmod(p, tonumber(f.m, 8)) end if not ok then err('mkdir: ' .. p .. ': ' .. why(e) .. '\n') code = 1 end end return code end
-C.rmdir = function(_, argv, _, _, err) local _, a = opts(argv) local code = 0 for _, p in ipairs(a) do local ok, e = lfs.rmdir(p) if not ok then err('rmdir: ' .. p .. ': ' .. e .. '\n') code = 1 end end return code end
-C.rm = function(_, argv, _, _, err) local f, a = opts(argv) local code = 0 for _, p in ipairs(a) do local m = p ~= '' and sattr(p, 'mode') local bad
-    if not m then if not f.f or p == '' then bad = 'No such file or directory' end elseif m == 'directory' and not (f.r or f.R) then bad = 'is a directory' else local ok, e = file.remove(p) if not ok then bad = why(e) end end
-    if bad then err('rm: ' .. p .. ': ' .. bad .. '\n') code = 1 end end return code end
-local function copier(name, act) return function(_, argv, _, _, err)
-  local f, a = opts(argv) local code, dst = 0, a[#a] if #a < 2 then err(name .. ': missing file operand\n') return 1 end a[#a] = nil local into = attr(dst, 'mode') == 'directory'
-  if #a > 1 and not into then err(name .. ': ' .. dst .. ' is not a directory\n') return 1 end
-  for _, p in ipairs(a) do local m = sattr(p, 'mode') local to = into and dst:gsub('(.)/+$', '%1') .. '/' .. file.name(p) or dst local ok, e
-    if not m then e = 'No such file or directory' elseif name == 'cp' and m == 'directory' and not (f.r or f.R or f.a) then e = 'is a directory (not copied)'
-    elseif f.n and sattr(to, 'mode') then ok = true elseif sattr(to, 'mode') == 'directory' and m == 'directory' and name == 'cp' then ok, e = act(p, to, 'om') else ok, e = act(p, to, sattr(to, 'mode') and 'o' or nil) end
-    if not ok then err(name .. ': ' .. p .. ': ' .. why(e) .. '\n') code = 1 end end return code end end
-C.cp, C.mv = copier('cp', function(...) return file.copy(...) end), copier('mv', function(...) return file.move(...) end)
-C.ln = function(_, argv, _, _, err) local f, a = opts(argv) local from, to = a[1], a[2] or a[1] and file.name(a[1]) if not from then err('ln: missing file operand\n') return 1 end if attr(to, 'mode') == 'directory' and not f.n then to = to .. '/' .. file.name(from) end if f.f and sattr(to, 'mode') and sattr(to, 'mode') ~= 'directory' then os.remove(to) end local ok, e = lfs.link(from, to, f.s == true) if not ok then err('ln: ' .. to .. ': ' .. e .. '\n') return 1 end end
-C.touch = function(_, argv, _, _, err) local _, a = opts(argv) local code = 0 for _, p in ipairs(a) do local ok, e if attr(p, 'mode') then ok, e = lfs.touch(p) else local h h, e = io.open(p, 'ab') ok = h if h then h:close() end end if not ok then err('touch: ' .. tostring(e) .. '\n') code = 1 end end return code end
-C.chmod = function(_, argv, _, _, err)
-  local a, rec = {}, false for k = 2, #argv do if argv[k] == '-R' then rec = true else a[#a + 1] = argv[k] end end local spec, code = table.remove(a, 1), 0
-  local function mode(p) local n = spec and spec:match('^[0-7]+$') and tonumber(spec, 8) if n then return n end local m = N.str_mode(attr(p, 'permissions') or '---------')
-    for who, op, what in (spec or ''):gmatch('([ugoa]*)([%+%-=])([rwxX]*)') do if who == '' then who = 'a' end local bits = 0 for i, c in ipairs { 'r', 'w', 'x' } do if what:find(c) then bits = bits | (4 >> (i - 1)) end end
-      for s, sh in next, { u = 6, g = 3, o = 0 } do if who:find(s) or who:find('a') then local b = bits << sh if op == '+' then m = m | b elseif op == '-' then m = m & ~b else m = m & ~(7 << sh) | b end end end end return m end
-  local function go(p) local ok, e = sys.lchmod(p, mode(p)) if not ok then err('chmod: ' .. p .. ': ' .. tostring(e or 'failed') .. '\n') code = 1 end if rec and sattr(p, 'mode') == 'directory' then for n in lfs.dir(p) do if n ~= '.' and n ~= '..' then go(p .. '/' .. n) end end end end
-  for _, p in ipairs(a) do if not sattr(p, 'mode') then err('chmod: ' .. p .. ': No such file or directory\n') code = 1 elseif rec and spec and spec:match('^[0-7]+$') then local ok, e = sys.lchmod_r(p, tonumber(spec, 8)) if not ok then err('chmod: ' .. tostring(e) .. '\n') code = 1 end else go(p) end end return code
-end
-C.chown = function(_, argv, _, _, err) local f, a = opts(argv) local who, code = table.remove(a, 1), 0 local u, g = (who or ''):match('^([^:%.]*)[:%.]?(.*)$') local ids = { root = 0, mobile = 501, wheel = 0, [''] = -1 } u, g = ids[u] or tonumber(u), ids[g] or tonumber(g)
-  if not u or not g then err('chown: ' .. tostring(who) .. ': illegal owner\n') return 1 end for _, p in ipairs(a) do local ok, e if f.R then ok, e = sys.lchown_r(p, u, g) else ok, e = sys.lchown(p, u, g) end if not ok then err('chown: ' .. p .. ': ' .. tostring(e or 'failed') .. '\n') code = 1 end end return code end
 local function ends(name, last) C[name] = function(_, argv, input, out, err) local f, a = opts(argv, { n = true, c = true, num = 'n' }) local n = tonumber((tostring(f.n or 10):gsub('^%-', ''))) or 10
   if type(input)=='table' then
     if #a==0 and not last then
@@ -985,7 +918,7 @@ C.xargs = function(st, argv, input, out, err)                            -- -n -
 end
 -- std_more.lua: loaded when one of these is called first. They take a pipeline's Reader as it is.
 for name in ([[
-  unzip zip arch b2sum base32 basenc chflags chgrp chroot clear compress csplit dd diff3 dir dircolors dmesg expand factor fmt funzip getconf getent getopt groups halt hostid hostinfo join jot last link locate
+  ls mkdir rmdir rm cp mv ln touch chmod chown unzip zip arch b2sum base32 basenc chflags chgrp chroot clear compress csplit dd diff3 dir dircolors dmesg expand factor fmt funzip getconf getent getopt groups halt hostid hostinfo join jot last link locate
   logname lzcat lzma machine md5sum memory_pressure mkfifo mknod nproc numfmt openssl pagesize pathchk pinky pr printenv ptx renice reset run-parts savelog sdiff sha1sum sha224sum sha256sum sha384sum
   sha512sum shred shuf shutdown stdbuf stty sum sw_vers taskpolicy tempfile tput truncate tsort tty umask uncompress unexpand unlink unlzma unxz updatedb users vdir w wait4path who xattr xz xzcat
   zcat zcmp zdiff zegrep zfgrep zforce zgrep zipinfo zless zmore znew ps uptime sysctl uname]]):gmatch('%S+') do

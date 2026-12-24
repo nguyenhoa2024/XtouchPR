@@ -1837,9 +1837,9 @@ function L.shown(st, e)                                                  -- for 
 end
 
 -- Commands. How a command of ours reads: STREAM gets the Reader, the names in QUIET never read, the others get all of the input as one text.
-local STREAM = set 'sort sed cut awk head read cat tr grep egrep fgrep mapfile readarray unzip zip'
+local STREAM = set 'sort sed cut awk head read cat tr grep egrep fgrep mapfile readarray unzip zip rm cp mv ln'
 local QUIET = set [[: true false echo printf test [ cd pwd set shift export readonly unset local return break continue exit eval . source exec trap type command hash alias unalias getopts times ulimit umask let kill wait jobs
-  basename dirname mkdir rmdir rm cp mv ln touch chmod chown ls find seq date sleep which uname id whoami hostname readlink realpath stat du df mktemp expr yes ps pgrep pkill pidof killall uptime env nohup nice sudo ionice time timeout
+  basename dirname mkdir rmdir touch chmod chown ls find seq date sleep which uname id whoami hostname readlink realpath stat du df mktemp expr yes ps pgrep pkill pidof killall uptime env nohup nice sudo ionice time timeout
   launchctl uiopen open uicache plutil defaults sysctl reboot ldrestart sbreload respring curl wget declare typeset shopt builtin chdir fg bg bash sh]]
 local PASS = set 'eval . source command exec env nohup nice sudo ionice time timeout bash sh builtin'     -- these run other commands with the same input
 L.STREAM, L.QUIET, L.PASS = STREAM, QUIET, PASS

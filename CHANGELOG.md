@@ -2,6 +2,22 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.20 (build 19) — 2026-12-24
+
+### Sửa lỗi nghiêm trọng
+- `file.unzip` và `file.zip` không còn giới hạn dung lượng: trước đây một file trên 64 MB, hoặc tổng trên 256 MB, làm lệnh dừng giữa chừng và trả `false`. Giờ đọc và ghi từng đoạn nên không tốn RAM; gói 300 MB chạy như bản gốc.
+- Lệnh shell (`os.execute`, `io.popen`) hiểu đường dẫn `/rootfs/...` như shell của máy jailbreak RootHide. Trước đây `rm -rf '/rootfs/...'`, `mkdir`, `unzip` kiểu này lỗi mà script không biết. Chạy được cả trên máy không jailbreak.
+
+### Khớp bản gốc
+- `file.unzip`: giữ giờ sửa của từng file, tạo đúng symlink, bỏ `__MACOSX`, hiểu tên kiểu Windows (`a\b`), bỏ qua mục trùng tên với thư mục, giữ file đã ra khi zip hỏng; quyền 755 và chủ `mobile` cho cả thư mục đích.
+- `file.zip`: ghi quyền và giờ của file vào gói; mật khẩu dùng kiểu mã hoá thường (ZipCrypto) để bản gốc và mọi chương trình zip mở được.
+- Shell: `unzip`, `zip`, `ls`, `mkdir`, `rmdir`, `rm`, `cp`, `mv`, `ln`, `touch`, `chmod`, `chown` viết lại theo chương trình thật (đã so 280 lệnh). `ls -1` trước đây bị hiểu sai.
+- Các lệnh đặt giá trị (`device.set_*`, bật/tắt, `key.send_text`, `sys.input_text`, `thread.unregister_event`...) không trả gì; `touch.tap` trả `nil`; `touch.show_pose` trả trạng thái trước đó; `deviceIsLock()` trả 1 khi máy mở, 0 khi khoá; `device.unlock_screen()` trả trạng thái trước khi gọi.
+- `notification_center_post`, `notification_center_register_callback`, `post_distributed_notification`: đúng cách gọi và cách nhận của bản gốc.
+- `dispatch_*`, `objc_try_catch`, `cpdistributed_messaging_center_*`: đúng kiểu tham số; `dispatch_queue_create` với số lạ không còn làm script sập.
+- `accelerometer.*` và `app.set_badge`: nhận lệnh và im lặng như bản gốc. iOS 15 không cho chương trình khác đổi cảm biến hay huy hiệu, bản gốc cũng không có tác dụng.
+- `app.data_path` của ứng dụng không có: một `nil`.
+
 ## 0.19 (build 18) — 2026-12-24
 
 - `touch.on(…):move(…)` với quãng ngắn không quá một bước đi thẳng tới đích, không chờ thêm một nhịp (đếm từng nhịp trên bản gốc ở 21 quãng × 5 cỡ bước). Script vẽ đường cong bằng nhiều lệnh `:move` liên tiếp nay nhanh như bản gốc.

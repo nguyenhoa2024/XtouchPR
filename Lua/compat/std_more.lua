@@ -7,7 +7,7 @@ local tointeger=math.tointeger
 
 -- ---------- options, input, output ----------
 local function die(msg,code) error({more=msg,code=code},0) end           -- ends the command; `def` prints the message
-local function q(s) return "'"..tostring(s).."'" end
+local function q(s) s=tostring(s) if s:find("'",1,true) then if not s:find('["$`\\]') then return '"'..s..'"' end s=s:gsub("'","'\\''") end return "'"..s.."'" end
 local function qf(p) return p:find('[^%w_./,:@%%+=~-]') and q(p) or p end                     -- a file name in front of a message: quoted when it has unusual characters
 local function why(e) return (tostring(e):match('[^:]*$'):gsub('^%s+','')) end       -- the system's words without the path
 -- getopt_long. short: "ab:c::#" ("#" = "-5" is a value of its own), "+" in front: the first operand ends the options. long: "name width:=w color::" (=w: the same as -w).
@@ -1735,6 +1735,341 @@ def('mknod','m:Z','mode:=m',function(x,f,a)
 end)
 local GROUPS={wheel=0,daemon=1,mobile=501}
 local function group(s) local ok,g=pcall(require('posix.grp').getgrnam,s) return tointeger(s) or ok and g and g.gr_gid or GROUPS[s] end
+-- ls, mkdir, rmdir, rm, cp, mv, ln, touch, chmod, chown (coreutils 8.32, output that is no terminal)
+local function tail(p) p=p:gsub('(.)/+$','%1') return p=='/' and p or p:match('[^/]*$') end
+local function below(d,n) return (d:sub(-1)=='/' and d or d..'/')..n end
+local function inside(d) local l={} for n in lfs.dir(d) do if n~='.' and n~='..' then l[#l+1]=n end end table.sort(l) return l end
+local function asked(x,s) x.flush() x.raw(s) local l=stdin(x):line() return l and l:match('^[yY]')~=nil end
+local function perms(st) return N.str_mode(st.permissions) end
+local function same(p,to) local u,w=attr(p),attr(to) return u and w and u.dev==w.dev and u.ino==w.ino end
+local function user(id) local ok,u=pcall(require('posix.pwd').getpwuid,id) return ok and u and u.pw_name or id==0 and 'root' or id==501 and 'mobile' or tostring(id) end
+local function team(id) local ok,g=pcall(require('posix.grp').getgrgid,id) return ok and g and g.gr_name or id==0 and 'wheel' or id==501 and 'mobile' or tostring(id) end
+local function userid(s) local ok,u=pcall(require('posix.pwd').getpwnam,s) return ok and u and u.pw_uid or ({root=0,mobile=501})[s] or tointeger(s),ok and u and u.pw_gid end
+local KIND={directory='d',link='l',socket='s',['named pipe']='p',['char device']='c',['block device']='b'}
+def('ls','aAlnogGhis1dRrtSXUfFpmcuqQbNCxkLHvBZw:I:T:','all=a almost-all=A author directory=d classify::=F file-type=p human-readable=h inode=i kibibytes=k numeric-uid-gid=n no-group=G quote-name=Q literal=N recursive=R reverse=r size=s sort: time: time-style: full-time color:: width:=w ignore:=I hide: dereference=L dereference-command-line=H indicator-style: group-directories-first si format: escape=b hide-control-chars=q show-control-chars=N',function(x,f,a,list)
+  local form,order,by=nil,nil,nil
+  for _,o in ipairs(list) do local k,v=o[1],o[2]
+    if k=='l' or k=='n' or k=='o' or k=='g' or k=='full-time' then form='l' elseif k=='1' then if form~='l' then form='1' end elseif k=='m' then form='m' elseif k=='C' or k=='x' then form='1'
+    elseif k=='format' then form=({long='l',verbose='l',commas='m',['single-column']='1'})[v] or '1'
+    elseif k=='t' or k=='S' or k=='X' or k=='U' or k=='v' then order=k elseif k=='f' then order='U' f.a=true elseif k=='sort' then order=({time='t',size='S',extension='X',none='U',version='v'})[v]
+    elseif k=='c' or k=='u' then by=k elseif k=='time' then by=({ctime='c',status='c',atime='u',access='u',use='u'})[v] end end
+  local long=form=='l' if (by) and not order and not long then order='t' end
+  local mark=f.F or f['indicator-style']=='classify' local slash=f.p or f['indicator-style']=='slash' or f['indicator-style']=='file-type'
+  local field=by=='c' and 'change' or by=='u' and 'access' or 'modification' local now=os.time()
+  local need=long or f.s or f.i or mark or slash or order=='t' or order=='S' or f['group-directories-first']
+  local function big(n,round) if not (f.h or f.si) then return tostring(n) end local b,i=f.si and 1000 or 1024,1 local v=n while v>=b and i<9 do v=v/b i=i+1 end if i==1 then return tostring(tointeger(v) or v) end return (math.ceil(v*10)<100 and ('%.1f'):format(math.ceil(v*10)/10) or tostring(math.ceil(v)))..(f.si and ' kMGTPEZ' or ' KMGTPEZ'):sub(i,i) end
+  local function show(n) if f.Q then return '"'..n:gsub('[%c"\\]',function(c) return ({['\n']='\\n',['\t']='\\t',['\r']='\\r',['"']='\\"',['\\']='\\\\'})[c] or ('\\%03o'):format(c:byte()) end)..'"' elseif f.b then return (n:gsub('[%c \\]',function(c) return ({['\n']='\\n',['\t']='\\t',['\r']='\\r',[' ']='\\ ',['\\']='\\\\'})[c] or ('\\%03o'):format(c:byte()) end)) elseif f.q then return (n:gsub('%c','?')) end return n end
+  local function sign(st,p,target) local m=target and attr(p,'mode') or st.mode if m=='directory' then return '/' end if not mark then return '' end
+    if m=='link' then return long and '' or '@' elseif m=='named pipe' then return '|' elseif m=='socket' then return '=' end local w=target and attr(p) or st return m=='file' and w.permissions:find('x') and '*' or '' end
+  local function entry(name,path,follow)
+    local e={name=name,path=path} if need or follow~=nil then e.st=(f.L or follow) and attr(path) or sattr(path) end return e end
+  local function sorted(t)
+    if order=='U' then return t end
+    local key if order=='t' then key=function(e) return field=='modification' and e.st and e.st.mode~='link' and N.mtime_ns(e.path) or (e.st and e.st[field] or 0)*1000000000 end
+    elseif order=='S' then key=function(e) return e.st and e.st.size or 0 end end
+    if key then for _,e in ipairs(t) do e.key=key(e) end table.sort(t,function(u,v) if u.key~=v.key then return u.key>v.key end return u.name<v.name end)
+    elseif order=='X' then for _,e in ipairs(t) do e.key=e.name:match('^.+(%.[^.]*)$') or e.name:match('^%.[^.]*$') and '' or '' end table.sort(t,function(u,v) if u.key~=v.key then return u.key<v.key end return u.name<v.name end)
+    else table.sort(t,function(u,v) return u.name<v.name end) end
+    if f.r then for i=1,#t//2 do t[i],t[#t+1-i]=t[#t+1-i],t[i] end end
+    if f['group-directories-first'] then local d,o={},{} for _,e in ipairs(t) do local g=e.st and (e.st.mode=='directory' or e.st.mode=='link' and attr(e.path,'mode')=='directory') and d or o g[#g+1]=e end table.move(o,1,#o,#d+1,d) return d end
+    return t
+  end
+  local function when(t)
+    local style=f['full-time'] and 'full-iso' or f['time-style'] or ''
+    if style=='full-iso' then return os.date('%Y-%m-%d %H:%M:%S',t)..'.000000000 '..os.date('%z',t) elseif style=='long-iso' then return os.date('%Y-%m-%d %H:%M',t) elseif style:sub(1,1)=='+' then return os.date(style:sub(2),t) end
+    local recent=t<=now and t>now-15778476
+    if style=='iso' then return os.date(recent and '%m-%d %H:%M' or '%Y-%m-%d ',t) end return os.date(recent and '%b %e %H:%M' or '%b %e  %Y',t)
+  end
+  local function blocks(st) return ((st.blocks or 0)+1)//2 end
+  local function size_of(n) return f.h and big(n*1024) or tostring(n) end
+  local function print(t,total)
+    if total and (long or f.s) then local n=0 for _,e in ipairs(t) do n=n+(e.st and e.st.blocks or 0) end x.out('total '..size_of((n+1)//2)..'\n') end
+    local w={} local lines={}
+    for i,e in ipairs(t) do local st=e.st or {} local r={}
+      if f.i then r[#r+1]={tostring(st.ino or '?')} end if f.s then r[#r+1]={size_of(blocks(st))} end
+      if long then
+        r[#r+1]={(KIND[st.mode] or '-')..(st.permissions or '?????????')} r[#r+1]={tostring(st.nlink)}
+        if not f.g then r[#r+1]={f.n and tostring(st.uid) or user(st.uid),not f.n} end if not f.o and not f.G then r[#r+1]={f.n and tostring(st.gid) or team(st.gid),not f.n} end
+        r[#r+1]={big(st.size or 0)} r[#r+1]={when(st[field] or 0)}
+      end
+      for k,c in ipairs(r) do w[k]=math.max(w[k] or 0,#c[1]) end lines[i]=r
+    end
+    local col=0
+    for i,e in ipairs(t) do
+      local s={} for k,c in ipairs(lines[i]) do s[k]=c[2] and c[1]..(' '):rep(w[k]-#c[1]) or (' '):rep(w[k]-#c[1])..c[1] end
+      local name=show(e.name)
+      if e.st and (mark or slash) then if long and e.st.mode=='link' then elseif slash and not mark then if e.st.mode=='directory' then name=name..'/' elseif f.p==nil or f['indicator-style']=='file-type' then end else name=name..sign(e.st,e.path) end end
+      if long and e.st and e.st.mode=='link' then name=name..' -> '..show(e.st.target or '')..((mark or slash) and attr(e.path) and sign(e.st,e.path,true) or '') end
+      if form=='m' then local last=i==#t local len=#name+(last and 0 or 2) if col>0 and col+len>=(tonumber(f.w) or 80) then x.out('\n') col=0 end x.out(name..(last and '\n' or ', ')) col=col+len
+      else s[#s+1]=name x.out(concat(s,' ')..'\n') end
+    end
+  end
+  local function listing(dir,head)
+    tick()
+    local ok,it,st=pcall(lfs.dir,dir) if not ok then x.err('cannot open directory '..q(dir)..': '..why(it),2) return end
+    if head then x.out(show(dir)..':\n') end
+    local t={}
+    for n in it,st do if n:sub(1,1)~='.' and not (n:sub(-1)=='~' and f.B) or f.a or f.A and n~='.' and n~='..' then
+      if not (f.I and require('posix.fnmatch').fnmatch(f.I,n,0)==0) and not (f.hide and not f.a and not f.A and require('posix.fnmatch').fnmatch(f.hide,n,0)==0) then t[#t+1]=entry(n,below(dir,n)) end end end
+    t=sorted(t) print(t,true)
+    if f.R then for _,e in ipairs(t) do if e.name~='.' and e.name~='..' and (f.L and attr or sattr)(e.path,'mode')=='directory' then x.out('\n') listing(e.path,true) end end end
+  end
+  if not a[1] then a[1]='.' end
+  local dirs,files={},{}
+  for _,p in ipairs(a) do
+    local st=sattr(p) if st and st.mode=='link' and (f.H or f.L or not long and not f.d and not f.F) then st=attr(p) or st end
+    if p=='' or not st then x.err('cannot access '..q(p)..': '..why(select(2,sattr(p)) or 'No such file or directory'),2)
+    elseif st.mode=='directory' and not f.d then dirs[#dirs+1]={name=p,path=p,st=st} else files[#files+1]=entry(p,p,f.H or false) end
+  end
+  if files[1] then print(sorted(files)) if dirs[1] then x.out('\n') end end
+  for i,d in ipairs(sorted(dirs)) do if i>1 then x.out('\n') end listing(d.path,#a>1 or f.R) end
+end,2)
+def('mkdir','pm:vZ','parents=p mode:=m verbose=v context',function(x,f,a)
+  operands(x,a,1)
+  local mode=f.m and (modes(f.m,511,masked()) or die('invalid mode '..q(f.m)))
+  for _,p in ipairs(a) do
+    if f.p then
+      local at,bad=1,nil
+      while not bad do
+        local i=p:find('/',at,true) local d=i and p:sub(1,i-1) or p
+        if d~='' and d~='.' and d:sub(-1)~='/' then
+          local ok,e=lfs.mkdir(d)
+          if ok then if not i and mode then sys.lchmod(d,mode) end if f.v then x.out('mkdir: created directory '..q(d)..'\n') end
+          elseif attr(d,'mode')~='directory' then x.err('cannot create directory '..q(d)..': '..(attr(d,'mode') and (i and 'Not a directory' or 'File exists') or why(e))) bad=true end
+        end
+        if not i then break end at=i+1
+      end
+    else
+      local ok,e=lfs.mkdir(p) if not ok then x.err('cannot create directory '..q(p)..': '..why(e)) else if mode then sys.lchmod(p,mode) end if f.v then x.out('mkdir: created directory '..q(p)..'\n') end end
+    end
+  end
+end)
+def('rmdir','pv','parents=p verbose=v ignore-fail-on-non-empty',function(x,f,a)
+  operands(x,a,1)
+  local function one(p,up)
+    if f.v then x.out('rmdir: removing directory, '..q(p)..'\n') end
+    local ok,e if sattr(p,'mode')=='link' then ok,e=nil,'Not a directory' else ok,e=lfs.rmdir(p) end if ok then return true end
+    if not (f['ignore-fail-on-non-empty'] and why(e)=='Directory not empty') then x.err('failed to remove '..(up and 'directory ' or '')..q(p)..': '..why(e)) end
+  end
+  for _,p in ipairs(a) do local ok=one(p) p=p:gsub('(.)/+$','%1') while ok and f.p and p:find('/',2,true) do p=p:match('^(.*)/[^/]*$'):gsub('(.)/+$','%1') if p=='' then break end ok=one(p,true) end end
+end)
+def('rm','fiIrRdv','force=f interactive::=i recursive=r one-file-system no-preserve-root preserve-root:: dir=d verbose=v',function(x,f,a,list)
+  local ask,quiet=false,false for _,o in ipairs(list) do if o[1]=='f' then ask,quiet=false,true elseif o[1]=='i' then ask,quiet=o[2]~='never',false elseif o[1]=='I' then quiet=false end end
+  local deep=f.r or f.R if not a[1] then if f.f then return 0 end operands(x,a,1) end
+  if f.I and (#a>3 or deep) and not asked(x,('rm: remove %d argument%s%s? '):format(#a,#a==1 and '' or 's',deep and ' recursively' or '')) then return 0 end
+  local function gone(p,e) x.err('cannot remove '..q(p)..': '..why(e)) return false end
+  local function one(p)
+    tick() local st=sattr(p)
+    if st.mode=='directory' then
+      local l=inside(p)
+      if ask and l[1] and not asked(x,'rm: descend into directory '..q(p)..'? ') then return false end
+      local all=true for _,n in ipairs(l) do if not one(below(p,n)) then all=false end end
+      if ask and not asked(x,'rm: remove directory '..q(p)..'? ') then return false end
+      local ok,e=lfs.rmdir(p) if not ok then if all or not ask then gone(p,e) end return false end
+      if f.v then x.out('removed directory '..q(p)..'\n') end return true
+    end
+    if ask and not asked(x,'rm: remove '..(st.mode=='link' and 'symbolic link' or st.mode=='file' and (st.size==0 and 'regular empty file' or 'regular file') or st.mode)..' '..q(p)..'? ') then return false end
+    local ok,e=os.remove(p) if not ok then return gone(p,e) end if f.v then x.out('removed '..q(p)..'\n') end return true
+  end
+  for _,given in ipairs(a) do
+    local p=given:gsub('(.)/+$','%1') local st=given~='' and sattr(p) local last=p:match('[^/]*$')
+    if st and st.mode=='link' and given:sub(-1)=='/' then x.err('cannot remove '..q(given)..': Not a directory') goto next end
+    if deep and (last=='.' or last=='..') then x.err("refusing to remove '.' or '..' directory: skipping "..q(given))
+    elseif not st then if not quiet then x.err('cannot remove '..q(given)..': '..why(select(2,sattr(p)) or 'No such file or directory')) end
+    elseif st.mode=='directory' and not deep and not (f.d and not inside(p)[1]) then x.err('cannot remove '..q(given)..(f.d and ': Directory not empty' or ': Is a directory'))
+    elseif deep and not f['no-preserve-root'] and st.mode=='directory' and (sys.realpath(p) or ''):gsub('^/rootfs$','/')=='/' then x.err('it is dangerous to operate recursively on '..q(given)..(p=='/' and '' or " (same as '/')")) x.err('use --no-preserve-root to override this failsafe')
+    elseif ask or f.v or st.mode~='directory' then one(p)
+    else local ok,e=file.remove(p) if not ok then gone(p,tostring(e):match('NSPOSIXErrorDomain Code=%d+ "(.-)"') or e) end end
+    ::next::
+  end
+end)
+local function destination(x,f,a,name)                                    -- -> folder or nil, the operands in front of it
+  if not a[1] then hintless(x,'missing file operand') end
+  if f.t then if attr(f.t,'mode')~='directory' then die('target '..q(f.t)..' is not a directory') end return f.t,a end
+  if not a[2] and not (name=='ln') then hintless(x,'missing destination file operand after '..q(a[1])) end
+  if f.T then if a[3] then hintless(x,'extra operand '..q(a[3])) end return nil,a end
+  local last=a[#a] if a[2] and attr(last,'mode')=='directory' and not (f.nd and sattr(last,'mode')=='link') then a[#a]=nil return last,a end
+  if a[3] then die('target '..q(last)..(name=='ln' and not sattr(last) and ': No such file or directory' or ' is not a directory')) end return nil,a
+end
+local function backup(f,to) if f.b and sattr(to) then os.rename(to,to..'~') return ' (backup: '..q(to..'~')..')' end return '' end
+local function keep(p,to,st,what)                                         -- owner first: it takes the special bits away
+  if what.owner then sys.lchown(to,st.uid,st.gid) end if st.mode~='link' then if what.mode then sys.lchmod(to,perms(st)) end if what.time then lfs.touch(to,st.access,st.modification) end end
+end
+local function bytes_to(p,to,st,f,new)                                    -- -> true or nil, why
+  local h,e=io.open(p,'rb') if not h then return nil,'cannot open '..q(p)..' for reading: '..why(e) end
+  local o,m=io.open(to,'wb') if not o and f.f then os.remove(to) o,m=io.open(to,'wb') new=true end
+  if not o then h:close() return nil,(new and 'cannot create regular file ' or 'cannot create regular file ')..q(to)..': '..why(m) end
+  local bad while true do tick() local s=h:read(1048576) if not s then break end local ok,w=o:write(s) if not ok then bad=w break end end
+  h:close() local ok,w=o:close() if not ok then bad=bad or w end if bad then return nil,'error writing '..q(to)..': '..why(bad) end
+  if new then sys.lchmod(to,perms(st)&~masked()&511) end return true
+end
+def('cp','abdfHilLnprRstuvxPS:TZ','archive=a backup::=b copy-contents force=f interactive=i link=l dereference=L no-clobber=n no-dereference=P preserve::=pp no-preserve: parents recursive=r reflink:: remove-destination sparse: strip-trailing-slashes symbolic-link=s suffix:=S target-directory:=t no-target-directory=T update=u verbose=v one-file-system=x attributes-only',function(x,f,a,list)
+  f.t=nil local follow for _,o in ipairs(list) do local k=o[1] if k=='L' or k=='P' or k=='H' then follow=k elseif k=='d' or k=='a' then follow='P' elseif k=='t' then f.t=o[2]~=true and o[2] or remove(a,1) elseif k=='i' then f.n=nil elseif k=='n' then f.i=nil end end
+  local deep=f.r or f.R or f.a follow=follow or (deep and 'P' or 'L')
+  local what={} if f.p or f.a or f.pp==true then what={mode=true,time=true,owner=true} elseif f.pp then for w in f.pp:gmatch('%a+') do if w=='all' then what={mode=true,time=true,owner=true} elseif w=='mode' then what.mode=true elseif w=='timestamps' then what.time=true elseif w=='ownership' then what.owner=true end end end
+  local into into,a=destination(x,f,a,'cp') local lastone=not into and remove(a) or nil
+  local function one(p,to,top)
+    tick()
+    local look=(follow=='L' or follow=='H' and top) and attr or sattr local st=look(p)
+    if not st then x.err('cannot stat '..q(p)..': '..why(select(2,look(p)) or 'No such file or directory')) return end
+    if st.mode=='directory' and not deep then x.err('-r not specified; omitting directory '..q(p)) return end
+    local there=sattr(to) if there and there.mode=='link' and st.mode~='link' and attr(to) then there=attr(to) end
+    if there then
+      if st.mode~='link' and same(p,to) and not (f.l or f.s) and st.mode~='directory' then x.err(q(p)..' and '..q(to)..' are the same file') return end
+      if there.mode=='directory' and st.mode~='directory' then x.err('cannot overwrite directory '..q(to)..' with non-directory') return end
+      if st.mode=='directory' and there.mode~='directory' then x.err('cannot overwrite non-directory '..q(to)..' with directory '..q(p)) return end
+      if st.mode~='directory' then
+        if f.n or f.u and (N.mtime_ns(p) or 0)<=(N.mtime_ns(to) or 0) then return true end
+        if f.i and not asked(x,'cp: overwrite '..q(to)..'? ') then return end
+      end
+    end
+    if st.mode=='directory' then
+      local real,target=sys.realpath(p) or p,sys.realpath(to) or below(sys.realpath(to:match('^(.*)/[^/]*$') or '.') or '',tail(to))
+      if top and (target..'/'):sub(1,#real+1)==real..'/' then x.err('cannot copy a directory, '..q(p)..', into itself, '..q(to)) return end
+      if not there then local ok,e=lfs.mkdir(to) if not ok then x.err('cannot create directory '..q(to)..': '..why(e)) return end if f.v then x.out(q(p)..' -> '..q(to)..'\n') end end
+      for _,n in ipairs(inside(p)) do one(below(p,n),below(to,n)) end
+      if not there then sys.lchmod(to,perms(st)&~(what.mode and 0 or masked())&511) end keep(p,to,st,what) return true
+    end
+    local saved='' if there then saved=backup(f,to) if saved~='' then there=nil end end
+    if f['remove-destination'] and there then os.remove(to) there=nil end
+    local ok,e
+    if f.l then if there and (f.f or f.i) then os.remove(to) end ok,e=unistd.link(p,to) if not ok then e='cannot create hard link '..q(to)..' to '..q(p)..': '..why(e) end
+    elseif f.s then if there and f.f then os.remove(to) end ok,e=lfs.link(p,to,true) if not ok then e='cannot create symbolic link '..q(to)..': '..why(e) end
+    elseif st.mode=='link' then if there then os.remove(to) end ok,e=lfs.link(st.target,to,true) if not ok then e='cannot create symbolic link '..q(to)..': '..why(e) end
+    elseif f['attributes-only'] then ok=there~=nil if not ok then ok=save(to,'','ab') end
+    elseif st.mode=='named pipe' and deep then ok,e=require('posix.sys.stat').mkfifo(to,438)
+    else ok,e=bytes_to(p,to,st,f,not there) end
+    if not ok then x.err(e) return end
+    if f.v then x.out(q(p)..' -> '..q(to)..saved..'\n') end
+    if not f.l and not f.s then keep(p,to,st,what) end return true
+  end
+  for _,p in ipairs(a) do
+    if f['strip-trailing-slashes'] then p=p:gsub('(.)/+$','%1') end
+    if into and f.parents then
+      local rel=p:gsub('^/+',''):gsub('/+$','') local at=1 while true do local i=rel:find('/',at,true) if not i then break end local d=below(into,rel:sub(1,i-1)) if not attr(d,'mode') then lfs.mkdir(d) if f.v then x.out((p:sub(1,1)=='/' and '/' or '')..rel:sub(1,i-1)..' -> '..d..'\n') end end at=i+1 end
+      one(p,below(into,rel),true)
+    else one(p,into and below(into,tail(p)) or lastone,true) end
+  end
+end)
+def('mv','bfinS:t:TuvZ','backup::=b force=f interactive=i no-clobber=n strip-trailing-slashes suffix:=S target-directory:=t no-target-directory=T update=u verbose=v',function(x,f,a,list)
+  for _,o in ipairs(list) do if o[1]=='f' then f.i,f.n=nil,nil elseif o[1]=='i' then f.n=nil elseif o[1]=='n' then f.i=nil end end
+  local into into,a=destination(x,f,a,'mv') local lastone=not into and remove(a) or nil
+  for _,given in ipairs(a) do
+    tick() local p=given:gsub('(.)/+$','%1') local to=into and below(into,tail(p)) or lastone local st,there=sattr(p),sattr(to:gsub('(.)/+$','%1'),nil)
+    local target=there and there.mode=='link' and attr(to) or there
+    if not st then x.err('cannot stat '..q(given)..': '..why(select(2,sattr(p)) or 'No such file or directory')) goto next end
+    if there and there.ino==st.ino and there.dev==st.dev and (st.mode=='directory' or sys.realpath(p)==sys.realpath(to)) then x.err(st.mode=='directory' and 'cannot move '..q(given)..' to a subdirectory of itself, '..q(below(to,tail(p))) or q(given)..' and '..q(to)..' are the same file') goto next end
+    if to:sub(-1)=='/' and there and target.mode~='directory' then x.err('failed to access '..q(to)..': Not a directory') goto next end
+    if there then
+      if target.mode=='directory' and there.mode=='directory' and st.mode~='directory' then x.err('cannot overwrite directory '..q(to)..' with non-directory') goto next end
+      if st.mode=='directory' and there.mode~='directory' then x.err('cannot overwrite non-directory '..q(to)..' with directory '..q(given)) goto next end
+      if f.n or f.u and (N.mtime_ns(p) or 0)<=(N.mtime_ns(to) or 0) then goto next end
+      if f.i and not asked(x,'mv: overwrite '..q(to)..'? ') then goto next end
+    end
+    if st.mode=='directory' then
+      local real,target_=sys.realpath(p) or p,below(sys.realpath(to:gsub('(.)/+$','%1'):match('^(.*)/[^/]*$') or '.') or '',tail(to))
+      if (target_..'/'):sub(1,#real+1)==real..'/' then x.err('cannot move '..q(given)..' to a subdirectory of itself, '..q(to)) goto next end
+    end
+    do
+      local saved=there and backup(f,to) or '' local ok,e=os.rename(p,(to:gsub('(.)/+$','%1')))
+      if not ok and why(e):find('[Cc]ross%-device') then if there then file.remove(to) end ok,e=file.move(p,to) end
+      if not ok then x.err('cannot move '..q(given)..' to '..q(to)..': '..why(e)) elseif f.v then x.out('renamed '..q(given)..' -> '..q(to)..saved..'\n') end
+    end
+    ::next::
+  end
+end)
+def('ln','bdFfinrsS:t:TvLP','backup::=b directory=d force=f interactive=i logical=L no-dereference=n physical=P relative=r symbolic=s suffix:=S target-directory:=t no-target-directory=T verbose=v',function(x,f,a)
+  f.nd=f.n local into if not a[1] then hintless(x,'missing file operand') end
+  if not a[2] and not f.t then into='.' else into,a=destination(x,f,a,'ln') end local lastone=not into and remove(a) or nil
+  for _,p in ipairs(a) do
+    tick() local to=into and (into=='.' and not f.t and tail(p) or below(into,tail(p))) or lastone local source=p local there=sattr(to)
+    if not f.s then
+      local st=(f.L and attr or sattr)(p)
+      if not st then x.err('failed to access '..q(p)..': '..why(select(2,sattr(p)) or 'No such file or directory')) goto next end
+      if st.mode=='directory' then x.err(p..': hard link not allowed for directory') goto next end
+    elseif f.r then
+      local from,at=sys.realpath(p) or (p:sub(1,1)=='/' and p or below(sys.realpath('.') or '',p)),sys.realpath(to:match('^(.*)/[^/]*$') or '.') or '/' local u,w={}, {} for c in from:gmatch('[^/]+') do u[#u+1]=c end for c in at:gmatch('[^/]+') do w[#w+1]=c end
+      local i=1 while u[i] and u[i]==w[i] do i=i+1 end source=('../'):rep(#w-i+1)..concat(u,'/',i) source=source:gsub('(.)/+$','%1') if source=='' then source='.' end
+    end
+    do
+      local saved=''
+      if there then
+        if there.mode=='directory' and (f.f or f.i) then x.err(to..': cannot overwrite directory') goto next end
+        if f.f and there.mode~='link' and sys.realpath(p)==sys.realpath(to) then x.err(q(p)..' and '..q(to)..' are the same file') goto next end
+        if f.i and not f.f then if not asked(x,'ln: replace '..q(to)..'? ') then goto next end os.remove(to) elseif f.b then saved=backup(f,to) elseif f.f then os.remove(to) end
+      end
+      local ok,e if f.s then ok,e=lfs.link(source,to,true) else ok,e=unistd.link(p,to) end
+      if not ok then x.err('failed to create '..(f.s and 'symbolic' or 'hard')..' link '..q(to)..(not f.s and why(e)~='File exists' and ' => '..q(p) or '')..': '..why(e)) elseif f.v then x.out((saved~='' and saved:match("%('?backup: (.-)%)") and '' or '')..q(to)..(f.s and ' -> ' or ' => ')..q(source)..'\n') end
+    end
+    ::next::
+  end
+end)
+local function moment(s)                                                 -- touch -d, date -d: the forms scripts use
+  local n=s:match('^%s*@(%-?%d+%.?%d*)%s*$') if n then return tointeger(math.floor(tonumber(n))) end
+  local now=os.time() local t=os.date('*t',now) local rest=' '..s:lower()..' ' local zone,given
+  rest=rest:gsub('[ t](%d%d?):(%d%d):?(%d*)%.?%d*%s*([zutcgm]*)([+-]?%d?%d?:?%d?%d?) ',function(h,m,sec,z,o) t.hour,t.min,t.sec=tonumber(h),tonumber(m),tonumber(sec) or 0 given=true if z=='z' or z=='utc' or z=='gmt' then zone=0 end local sg,oh,om=o:match('^([+-])(%d%d):?(%d*)$') if sg then zone=(sg=='-' and -1 or 1)*(tonumber(oh)*3600+(tonumber(om) or 0)*60) end return ' ' end,1)
+  local day rest=rest:gsub('(%d%d%d%d)[-/](%d%d?)[-/](%d%d?)',function(y,m,d) t.year,t.month,t.day=tonumber(y),tonumber(m),tonumber(d) day=true return ' ' end,1)
+  if not day then rest=rest:gsub('^ (%d%d%d%d)(%d%d)(%d%d) ',function(y,m,d) t.year,t.month,t.day=tonumber(y),tonumber(m),tonumber(d) day=true return ' ' end,1) end
+  if day and not given then t.hour,t.min,t.sec=0,0,0 end
+  rest=rest:gsub(' (now) ',' '):gsub(' (today) ',' '):gsub(' (yesterday) ',function() t.day=t.day-1 return ' ' end):gsub(' (tomorrow) ',function() t.day=t.day+1 return ' ' end)
+  local bad for sign,k,unit,ago in rest:gmatch('([+-]?)%s*(%d*)%s*(%a+)%s*(a?g?o?)') do
+    local key=({sec='sec',second='sec',min='min',minute='min',hour='hour',day='day',week='week',month='month',year='year',fortnight='two'})[(unit:gsub('s$',''))] if unit=='ago' then elseif not key then bad=true else local v=(tonumber(k) or 1)*((sign=='-')~=(ago=='ago') and -1 or 1) if key=='week' then t.day=t.day+7*v elseif key=='two' then t.day=t.day+14*v else t[key]=t[key]+v end end end
+  if bad or rest:gsub('[+-]?%s*%d*%s*%a+',''):find('[^%s]') then return end
+  t.isdst=nil if zone then local u=os.time(t) local off=os.time(os.date('*t',u))-os.time(os.date('!*t',u)) return u+off-zone end return os.time(t)
+end
+def('touch','acd:fhmr:t:','no-create=c date:=d no-dereference=h reference:=r time:',function(x,f,a)
+  local when,access
+  if f.r then local st=attr(f.r) or die('failed to get attributes of '..q(f.r)..': No such file or directory') when,access=st.modification,st.access
+  elseif f.d then when=moment(f.d) or die('invalid date format '..q(f.d)) access=when
+  elseif f.t then local all,s=f.t:match('^(%d+)%.?(%d*)$') if not all or #all%2>0 or #all<8 or #all>12 or #s>0 and #s~=2 then die('invalid date format '..q(f.t)) end local c,m,d,h,i=all:match('^(%d-)(%d%d)(%d%d)(%d%d)(%d%d)$') if #all>8 then c,m,d,h,i=all:sub(1,#all-8),all:sub(-8,-7),all:sub(-6,-5),all:sub(-4,-3),all:sub(-2) end local y=#c==4 and tonumber(c) or #c==2 and (tonumber(c)<69 and 2000 or 1900)+tonumber(c) or os.date('*t').year when=os.time{year=y,month=tonumber(m),day=tonumber(d),hour=tonumber(h),min=tonumber(i),sec=tonumber(s) or 0} access=when end
+  if not a[1] then hintless(x,'missing file operand') end
+  local only_a,only_m=f.a or f.time=='access' or f.time=='atime' or f.time=='use',f.m or f.time=='modify' or f.time=='mtime' if only_a and only_m then only_a,only_m=nil,nil end
+  for _,p in ipairs(a) do
+    local st=attr(p)
+    if not st and not f.c then local ok,e=save(p,'','ab') if not ok then x.err('cannot touch '..q(p)..': '..why(e)) goto next end st=attr(p) end
+    if st then local ok,e if not when and not only_a and not only_m then ok,e=lfs.touch(p) else local now=when or os.time() ok,e=lfs.touch(p,only_m and st.access or access or now,only_a and st.modification or now) end if not ok then x.err('setting times of '..q(p)..': '..why(e)) end end
+    ::next::
+  end
+end)
+local function spell(m) local s='' for b=8,0,-1 do s=s..(m>>b&1>0 and ('xwr'):sub(b%3+1,b%3+1) or '-') end return s end
+def('chmod',nil,nil,function(x,v)
+  local spec,given for i=2,#v do if v[i]=='--' then break end if v[i]:match('^%-[rwxXstugoa,]+$') or v[i]:match('^%-[0-7]+$') then spec=v[i] given={unpack(v)} remove(given,i) break end end
+  local f,a=getopt(x,given or v,'cfvR','changes=c silent=f quiet=f verbose=v recursive=R reference: preserve-root no-preserve-root')
+  if f.reference then local st=attr(f.reference) or die('failed to get attributes of '..q(f.reference)..': No such file or directory') spec=('%o'):format(perms(st)) elseif not spec then spec=remove(a,1) end
+  if not spec then hintless(x,'missing operand') elseif not a[1] then hintless(x,'missing operand after '..q(spec)) end
+  local mask=masked() if not modes(spec:gsub('X','x'),0,mask) then hintless(x,'invalid mode: '..q(spec)) end
+  local function one(p,top)
+    tick() local st=(top and attr or sattr)(p)
+    if not st then if not f.f then if sattr(p) then x.err('cannot operate on dangling symlink '..q(p)) else x.err('cannot access '..q(p)..': '..why(select(2,sattr(p)) or 'No such file or directory')) end end x.code=1 return end
+    if st.mode=='link' then return end
+    local old=perms(st) local s=spec if s:find('X') then s=s:gsub('X',(st.mode=='directory' or old&73>0) and 'x' or '') end local new=modes(s,old,mask)
+    local ok,e=sys.lchmod(top and sattr(p,'mode')=='link' and sys.realpath(p) or p,new)
+    if not ok then if not f.f then x.err('changing permissions of '..q(p)..': '..why(e)) end x.code=1
+    elseif f.v or f.c and new~=old then x.out(new==old and ('mode of %s retained as %04o (%s)\n'):format(q(p),old,spell(old)) or ('mode of %s changed from %04o (%s) to %04o (%s)\n'):format(q(p),old,spell(old),new,spell(new))) end
+    if f.R and st.mode=='directory' then local ok2,l=pcall(inside,p) if not ok2 then x.err('cannot read directory '..q(p)..': '..why(l)) else for _,n in ipairs(l) do one(below(p,n)) end end end
+  end
+  for _,p in ipairs(a) do one(p,true) end
+end)
+def('chown','cfhHLPRv','changes=c silent=f quiet=f no-dereference=h dereference recursive=R reference: from: verbose=v preserve-root no-preserve-root',function(x,f,a)
+  local spec=not f.reference and remove(a,1) if not f.reference and not spec then hintless(x,'missing operand') elseif not a[1] then hintless(x,f.reference and 'missing operand' or 'missing operand after '..q(spec)) end
+  local uid,gid,title=-1,-1,nil
+  if f.reference then local st=attr(f.reference) or die('failed to get attributes of '..q(f.reference)..': No such file or directory') uid,gid=st.uid,st.gid
+  else
+    local u,sep,g=spec:match('^([^:]*)(:?)(.*)$') if sep=='' and not userid(u) and u:find('.',1,true) then u,g=u:match('^([^.]*)%.(.*)$') sep='.' end
+    if u~='' then local n,login=userid(u) uid=n or die('invalid user: '..q(spec)) if sep~='' and g=='' then gid=login or n==0 and 0 or n==501 and 501 or die('invalid spec: '..q(spec)) end end
+    if g~='' then gid=group(g) or die('invalid group: '..q(spec)) end
+  end
+  local function named(u,g) return (uid>=0 and user(u) or '')..(gid>=0 and ':'..team(g) or '') end
+  local function one(p,top)
+    tick() local st=((f.h or not top) and sattr or attr)(p)
+    if not st then if not f.f then if sattr(p) then x.err('cannot dereference '..q(p)..': No such file or directory') else x.err('cannot access '..q(p)..': '..why(select(2,sattr(p)) or 'No such file or directory')) end end x.code=1 return end
+    local ok,e if f.h or not top or sattr(p,'mode')~='link' then ok,e=sys.lchown(p,uid,gid) else ok,e=unistd.chown(p,uid,gid) end
+    if not ok then if not f.f then x.err('changing ownership of '..q(p)..': '..why(e)) end x.code=1
+    else local changed=uid>=0 and st.uid~=uid or gid>=0 and st.gid~=gid if f.v or f.c and changed then x.out(changed and 'changed ownership of '..q(p)..' from '..named(st.uid,st.gid)..' to '..named(uid,gid)..'\n' or 'ownership of '..q(p)..' retained as '..named(st.uid,st.gid)..'\n') end end
+    if f.R and sattr(p,'mode')=='directory' then local ok2,l=pcall(inside,p) if not ok2 then x.err('cannot read directory '..q(p)..': '..why(l)) else for _,n in ipairs(l) do one(below(p,n)) end end end
+  end
+  for _,p in ipairs(a) do one(p,true) end
+end)
 def('chgrp','cfhHLPRv','changes=c silent=f quiet=f no-dereference=h dereference recursive=R reference: verbose=v preserve-root no-preserve-root',function(x,f,a)
   local name=f.reference or remove(a,1)
   if not name then hintless(x,'missing operand') elseif not a[1] then hintless(x,f.reference and 'missing operand' or 'missing operand after '..q(name)) end

@@ -197,8 +197,9 @@ do
   function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return done(or_root(ok, e, 'name', nil, s)) end
   function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return done(or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0)) end
   function device.play_sound(...) local v = ... if type(v) ~= 'number' then text('device.play_sound', 1, 'file_name', ...) end old.play_sound(...) end      -- a number is a system sound, an extension; a file that is not there: silence, as in the original
+  local wrapped = {}                                                                         -- two names of one function stay one function
   for n in ('turn_on_bluetooth turn_off_bluetooth bluetooth_on bluetooth_off assistive_touch_on assistive_touch_off reduce_motion_on reduce_motion_off lock_screen stop_sound vibrator vibrate reset_idle'):gmatch('%S+') do
-    local f = device[n] if f then device[n] = function(...) return done(f(...)) end end
+    local f = device[n] if f then wrapped[f] = wrapped[f] or function(...) return done(f(...)) end device[n] = wrapped[f] end
   end
   -- What the original answers: whether the screen was open already. The caller looks at device.is_screen_locked() for the rest.
   local unlock = device.unlock_screen
