@@ -71,6 +71,18 @@ let odd = dir.appendingPathComponent("a\"b\\c\n.lua")
 try! Data([0x61, 0xC3, 0x28]).write(to: odd)
 check(val(ScriptSource.program(odd, limit: limit))?.contains("a\\\"b\\\\c\\010.lua\")") == true, "program: name in quotes")
 try! fm.removeItem(at: odd)
+// What came over the network: text as it is, other bytes through a file that the script removes itself
+let store = dir.appendingPathComponent("sent")
+check(ScriptSource.body(Data([0xEF, 0xBB, 0xBF, 0x23, 0x21, 0x78, 0x0A, 0xFF, 0x00])) == Data([0x0A, 0xFF, 0x00]) && ScriptSource.body(Data("#only".utf8)).isEmpty && ScriptSource.body(Data("a#".utf8)) == Data("a#".utf8), "body")
+check(val(ScriptSource.sent(Data("#!x\nreturn 1".utf8), store: store)) == "\nreturn 1" && val(ScriptSource.sent(Data(repeating: 0x20, count: 1_000_000), store: store))?.count == 1_000_000 && val(ScriptSource.sent(Data(), store: store)) == "" && !fm.fileExists(atPath: store.path), "sent: text of any length")
+check(err(ScriptSource.sent(Data([0x1B, 0x58]), store: store)) == .bytecode && err(ScriptSource.sent(Data(repeating: 0x20, count: ScriptSource.runLimit + 1), store: store)) == .tooLarge, "sent: refused")
+for bytes in [[0x78, 0xFF], [0x78, 0x00, 0x79], [0x1B, 0x4C, 0x75, 0x61, 0x53, 0x00]] as [[UInt8]] {
+    let code = val(ScriptSource.sent(Data(bytes), store: store)) ?? "", kept = try! fm.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)
+    check(kept.count == 1 && (try? Data(contentsOf: kept[0])) == Data(bytes) && code.contains("os.remove(\"" + kept[0].path + "\")") && !ScriptSource.byEngine(code), "sent: bytes \(bytes): \(code)")
+    let old = store.appendingPathComponent("left"); try! Data("x".utf8).write(to: old); try! fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -100)], ofItemAtPath: old.path); try! fm.removeItem(at: kept[0])
+    _ = ScriptSource.sent(Data(bytes), store: store); check(!fm.fileExists(atPath: old.path), "sent: what a refused run left is cleared"); try! fm.removeItem(at: store)
+}
+check(ScriptSource.byEngine(byEngine), "byEngine")
 // luaFiles: đệ quy, bỏ ẩn, không theo symlink, tương đối, sắp tự nhiên
 let lib = dir.appendingPathComponent("lib")
 try! fm.createDirectory(at: lib.appendingPathComponent("sub"), withIntermediateDirectories: true)

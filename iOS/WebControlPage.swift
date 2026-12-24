@@ -651,7 +651,7 @@ enum WebControlPage {
   var SCRIPT_EXT = /\.(lua|xxt|xpp)$/i;        // đuôi hiện trong danh sách (GET /api/script)
   var scriptNames = [];                        // danh sách lần tải gần nhất (kiểm trùng tên trước khi ghi)
   var editing = null, editSeq = 0;             // script đang mở { name, base }; editSeq bỏ kết quả mở cũ
-  var SERVER_MSG = { "destination exists": "Đã có tệp trùng tên", "source not found": "Không còn tệp nguồn" };
+  var SERVER_MSG = { "destination exists": "Đã có tệp trùng tên", "Target exists": "Đã có tệp trùng tên", "source not found": "Không còn tệp nguồn" };
   function scriptUrl(n) { return "/api/script/" + encodeURIComponent(n); }
   function utf8Bytes(s) {
     try { return encodeURIComponent(s).replace(/%[0-9A-F]{2}/gi, "x").length; } catch (e) { return s.length * 3; }

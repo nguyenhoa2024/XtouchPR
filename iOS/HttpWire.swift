@@ -222,6 +222,11 @@ enum HttpWire {
          501: "Not Implemented", 503: "Service Unavailable", 505: "HTTP Version Not Supported", 507: "Insufficient Storage"][code] ?? "Error"
     }
 
+    /// Content-Type of /read_file and /download_file.
+    static func plainType(_ name: String) -> String { PathBytes.hasExtension(name, "lua") ? "text/lua" : String(contentType(name).prefix { $0 != ";" }) }
+    static func attachment(_ name: String) -> String {
+        "attachment; filename=\"" + String(name.unicodeScalars.map { $0.value < 32 || $0.value > 126 || $0 == "\"" || $0 == "\\" ? "?" : Character($0) }) + "\"; filename*=UTF-8''" + percentEncode(name)
+    }
     /// Kiểu nội dung theo đuôi tệp (đủ cho script/ảnh/văn bản; còn lại octet-stream).
     static func contentType(_ name: String) -> String {
         guard let i = name.utf8.lastIndex(of: PathBytes.dot) else { return "application/octet-stream" }
