@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.18
+## 0.19 (build 18) — 2026-12-24
 
 - `touch.on(…):move(…)` với quãng ngắn không quá một bước đi thẳng tới đích, không chờ thêm một nhịp (đếm từng nhịp trên bản gốc ở 21 quãng × 5 cỡ bước). Script vẽ đường cong bằng nhiều lệnh `:move` liên tiếp nay nhanh như bản gốc.
 
