@@ -59,3 +59,7 @@ int moc_host_zip_entry_name(void *h, int i, char *o, size_t c){ (void)h; (void)i
 int moc_host_zip_entry_size(void *h, int i, long *n){ (void)h; (void)i; *n = 0; return 1; }
 int moc_host_zip_read(void *h, int i, unsigned char **o, size_t *n){ (void)h; (void)i; *o = NULL; *n = 0; return 1; }
 int moc_host_zip_close(void *h, int d){ (void)h; (void)d; return 0; }
+int moc_host_zip_item(void *h, int i, MocZipItem *o){ (void)h; (void)i; (void)o; return 1; }
+int moc_host_zip_item_open(void *h){ (void)h; return 1; }
+int moc_host_zip_item_read(void *h, void *b, int n){ (void)h; (void)b; (void)n; return -1; }
+int moc_host_zip_item_close(void *h){ (void)h; return 1; }

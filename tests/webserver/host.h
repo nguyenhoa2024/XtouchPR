@@ -18,6 +18,7 @@ int moc_host_zip_entry_name(void *h, int idx, char *out, size_t cap);
 int moc_host_zip_entry_size(void *h, int idx, long *out_size);
 int moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *outlen);
 int moc_host_zip_close(void *h, int discard);
+#include "../../iOS/ZipStream.h"
 /* What the server asked for, one line per call. Caller frees. */
 char *mock_calls(void);
 void mock_call(const char *line);

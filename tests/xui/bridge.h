@@ -16,3 +16,4 @@ int moc_host_zip_entry_name(void *h, int i, char *out, size_t cap);
 int moc_host_zip_entry_size(void *h, int i, size_t *out);
 int moc_host_zip_read(void *h, int i, unsigned char **out, size_t *len);
 int moc_host_zip_close(void *h, int discard);
+#include "../../iOS/ZipStream.h"

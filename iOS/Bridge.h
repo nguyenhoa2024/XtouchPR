@@ -53,6 +53,7 @@ int moc_host_zip_entry_size(void *h, int idx, long *out_size);
 int moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *outlen);
 int moc_host_zip_add(void *h, const char *name, const unsigned char *data, size_t len);
 int moc_host_zip_close(void *h, int discard);
+#include "ZipStream.h"
 // Kho proc_* cho route /proc_* của Web Control. Chuỗi trả về: free(); NULL = không có. push trả kích thước (0 = thất bại).
 char *moc_proc_get_copy(const char *key, size_t *n);
 size_t moc_proc_queue_push(const char *key, const char *value);

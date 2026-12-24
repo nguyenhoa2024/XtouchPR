@@ -212,8 +212,8 @@ int main(void){
         "do local r,e=webview.eval('x',-1); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r,e=webview.eval('1+1'); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r=webview.frame(1); assert(r.width==0 and r.level==0) end\n"
-        "assert(webview.hide(5))\n"
-        "assert(webview.destroy(5))\n"
+        "assert(select('#',webview.hide(5))==0)\n"
+        "assert(select('#',webview.destroy(5))==0)\n"
         "do local ok,e=pcall(utils.qr_encode,'abc',0); assert(not ok and e:find('table expected',1,true)) end\n"  /* the original wants a table there */
         "do local ok,e=pcall(utils.qr_encode,'abc',100); assert(not ok and e:find('table expected',1,true)) end\n"
         "do local r,e=utils.qr_encode('abc',{}); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"  /* no picture from the stand-in of the host */

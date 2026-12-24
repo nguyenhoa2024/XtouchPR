@@ -9,7 +9,7 @@ import Glibc
 /// AnchoredFS (không theo liên kết, không ra ngoài thư mục ứng dụng). Dựng trong thư mục tạm cạnh đích rồi đổi tên: hỏng giữa chừng không để lại gì, không ghi đè mục
 /// nào. Thuần Foundation, test: tests/zipfiles.
 enum ZipFiles {
-    static let maxEntries = 20_000, maxEntry = 256 << 20, maxTotal = 2 << 30
+    static let maxEntries = 20_000, maxTotal = 1 << 40                                    // sizes: only a damaged archive says more
 
     struct Failure: LocalizedError, Equatable {
         let message: String
@@ -80,7 +80,7 @@ enum ZipFiles {
             do { path = try ScriptPackage.components(e.name) } catch { throw Failure(String(format: tr("ZIP chứa đường dẫn không an toàn: %@"), String(e.name.prefix(120)))) }
             let isDir = PathBytes.hasSuffix(e.name, "/")
             guard !path.isEmpty, !isMacExtra(path, isDir) else { continue }                // "./" hoặc tệp phụ của macOS
-            guard e.size >= 0, e.size <= maxEntry, total <= maxTotal - e.size else { throw Failure(tr("ZIP quá lớn: mỗi tệp tối đa 256 MiB, tổng 2 GiB.")) }
+            guard e.size >= 0, e.size <= maxTotal, total <= maxTotal - e.size else { throw Failure(tr("ZIP ghi dung lượng không hợp lệ.")) }
             total += e.size
             out.append(Item(id: i, path: path, isDir: isDir, size: e.size))
         }
@@ -124,6 +124,15 @@ enum ZipFiles {
         for (n, it) in items.enumerated() {
             guard tick(n) else { throw Failure(tr("Đã huỷ.")) }
             if it.isDir { try AnchoredFS.makeDirs(root: base, dir + [stage] + it.path); continue }
+            if let save = zip.save {
+                let to = dir + [stage] + it.path
+                if it.path.count > 1 { try AnchoredFS.makeDirs(root: base, dir + [stage] + it.path.dropLast()) }
+                let fd = try AnchoredFS.createNew(root: base, to); defer { close(fd) }
+                guard save(it.id, fd) else { throw Failure(String(format: tr("Không đọc được %@ (tệp hỏng, hoặc cần đúng mật khẩu)."), it.name)) }
+                var st = stat()
+                guard fstat(fd, &st) == 0, Int(st.st_size) == it.size else { throw Failure(String(format: tr("%@ không đúng dung lượng ghi trong ZIP."), it.name)) }
+                continue
+            }
             guard let data = zip.read(it.id) else { throw Failure(String(format: tr("Không đọc được %@ (tệp hỏng, hoặc cần đúng mật khẩu)."), it.name)) }
             guard data.count == it.size else { throw Failure(String(format: tr("%@ không đúng dung lượng ghi trong ZIP."), it.name)) }
             try AnchoredFS.writeFile(root: base, dir + [stage] + it.path, data: data, createParents: true)
@@ -152,7 +161,7 @@ enum ZipFiles {
             if open { _ = moc_host_zip_close(handle, 1) }
             if !done { discard(base, dir + [temp]) }
         }
-        var count = 0, total = 0, skipped = 0, names = Set<String>()
+        var count = 0, skipped = 0, names = Set<String>()
         func add(_ parent: AnchoredFS.Dir, _ leaf: String, as entry: String, depth: Int) throws {
             guard let st = try AnchoredFS.statAt(parent, leaf) else { throw Failure(String(format: tr("Không còn mục %@."), leaf)) }
             if AnchoredFS.isLink(st) { skipped += 1; return }
@@ -160,18 +169,27 @@ enum ZipFiles {
             guard count <= maxEntries, depth <= ScriptPackage.maxDepth else { throw Failure(String(format: tr("Quá nhiều mục để nén (tối đa %ld)."), maxEntries)) }
             guard tick(count) else { throw Failure(tr("Đã huỷ.")) }
             if AnchoredFS.isDir(st) {
-                guard moc_host_zip_add(handle, entry + "/", nil, 0) == 0 else { throw Failure(tr("Ghi ZIP thất bại (hết chỗ trống?).")) }
+                guard moc_host_zip_put(handle, entry + "/", Int64(modified(st)), UInt32(st.st_mode), 1) == 0, moc_host_zip_put_end(handle) == 0 else { throw Failure(tr("Ghi ZIP thất bại (hết chỗ trống?).")) }
                 let d = try AnchoredFS.openDir(parent, leaf)
                 for child in try AnchoredFS.entries(d).sorted() { try add(d, child, as: entry + "/" + child, depth: depth + 1) }
                 return
             }
             guard AnchoredFS.isReg(st) else { skipped += 1; return }
-            guard Int(st.st_size) <= maxEntry, total <= maxTotal - Int(st.st_size) else { throw Failure(tr("ZIP quá lớn: mỗi tệp tối đa 256 MiB, tổng 2 GiB.")) }
-            let data: Data
-            do { data = try ScriptPackage.readRegular(parent, leaf, limit: maxEntry) } catch { throw Failure(String(format: tr("Không đọc được %@."), entry)) }
-            total += data.count
-            let rc = data.withUnsafeBytes { raw in moc_host_zip_add(handle, entry, raw.bindMemory(to: UInt8.self).baseAddress, raw.count) }
-            guard rc == 0 else { throw Failure(tr("Ghi ZIP thất bại (hết chỗ trống?).")) }
+            let fd = openat(parent.fd, leaf, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { throw Failure(String(format: tr("Không đọc được %@."), entry)) }
+            defer { close(fd) }
+            var own = stat()
+            guard fstat(fd, &own) == 0, AnchoredFS.isReg(own) else { throw Failure(String(format: tr("Không đọc được %@."), entry)) }
+            guard moc_host_zip_put(handle, entry, Int64(modified(own)), UInt32(own.st_mode), 0) == 0 else { throw Failure(tr("Ghi ZIP thất bại (hết chỗ trống?).")) }
+            var piece = [UInt8](repeating: 0, count: 256 * 1024)
+            while true {
+                let n = read(fd, &piece, piece.count)
+                if n < 0 && errno == EINTR { continue }
+                guard n >= 0 else { throw Failure(String(format: tr("Không đọc được %@."), entry)) }
+                if n == 0 { break }
+                guard moc_host_zip_put_data(handle, piece, Int32(n)) == 0 else { throw Failure(tr("Ghi ZIP thất bại (hết chỗ trống?).")) }
+            }
+            guard moc_host_zip_put_end(handle) == 0 else { throw Failure(tr("Ghi ZIP thất bại (hết chỗ trống?).")) }
         }
         for item in top {
             let (parent, leaf) = try AnchoredFS.parent(base, item, create: false)
@@ -190,6 +208,13 @@ enum ZipFiles {
         return (final, skipped)
     }
 
+    private static func modified(_ st: stat) -> Int {
+        #if canImport(Darwin)
+        return Int(st.st_mtimespec.tv_sec)
+        #else
+        return Int(st.st_mtim.tv_sec)
+        #endif
+    }
     private static func discard(_ base: AnchoredFS.Dir, _ comps: [String]) {
         if let (d, n) = try? AnchoredFS.parent(base, comps, create: false) { try? AnchoredFS.removeAt(d, n) }
     }

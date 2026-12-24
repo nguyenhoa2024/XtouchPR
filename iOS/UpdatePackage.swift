@@ -12,6 +12,8 @@ enum UpdatePackage {
     struct Zip {
         var entries: [(name: String, size: Int)]
         var read: (Int) -> Data?
+        /// Writes an entry of any size to a file that is open, piece by piece, and gives it the date from the archive. false: damaged, wrong password or no room.
+        var save: ((Int, Int32) -> Bool)?
     }
 
     enum Kind: String { case tipa, ipa, deb, xpa, unknown }
@@ -182,6 +184,24 @@ enum ZipReader {
             guard moc_host_zip_read(box.h, Int32(i), &out, &len) == 0, let out else { return nil }
             defer { free(out) }
             return Data(bytes: out, count: len)
+        }, save: { i, fd in
+            var item = MocZipItem()
+            guard moc_host_zip_item(box.h, Int32(i), &item) == 0, moc_host_zip_item_open(box.h) == 0 else { return false }
+            var piece = [UInt8](repeating: 0, count: 256 * 1024), good = true
+            while good {
+                let n = moc_host_zip_item_read(box.h, &piece, Int32(piece.count))
+                if n <= 0 { good = n == 0; break }
+                var done = 0
+                while done < Int(n) {
+                    let w = piece.withUnsafeBytes { Foundation.write(fd, $0.baseAddress! + done, Int(n) - done) }
+                    if w < 0 && errno == EINTR { continue }
+                    if w <= 0 { good = false; break }
+                    done += w
+                }
+            }
+            if moc_host_zip_item_close(box.h) != 0 { good = false }
+            if good && item.mtime > 0 { let t = timeval(tv_sec: numericCast(item.mtime), tv_usec: 0); _ = futimes(fd, [t, t]) }
+            return good
         })
     }
 }

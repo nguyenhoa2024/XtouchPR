@@ -246,33 +246,33 @@ int main(void){
         "assert(screen.ocr_text(5,2,4,1)=='OCR 2x2 112233')\n"                        /* corners in any order */
         "do local a,e=screen.ocr_text(50,30,60,40) assert(a=='' and #e==0 and e.text=='') end\n"
         /* webview dạng bảng gốc (showUI.lua): pixel -> point (scale 3 ở hoststub), id mặc định, ẩn khi 0 */
-        "do assert(webview.show{x=300,y=600,width=0,height=0,alpha=0}==true)\n"                 /* chưa có view: chỉ khung -> no-op */
-        "  assert(webview.show{html='<b>x</b>',x=30,y=60,width=300,height=600,alpha=1}==true)\n"  /* tạo #1 */
+        "do assert(select('#',webview.show{x=300,y=600,width=0,height=0,alpha=0})==0)\n"                 /* chưa có view: chỉ khung -> no-op */
+        "  assert(select('#',webview.show{html='<b>x</b>',x=30,y=60,width=300,height=600,alpha=1})==0)\n"  /* tạo #1 */
         "  local ran=false thread.dispatch(function() ran=true end) assert(webview.eval('1+1')=='js:1+1' and ran)\n"
-        "  assert(webview.show{x=0,y=0,width=0,height=0,alpha=0}==true)\n"                    /* ẩn */
-        "  assert(webview.show{x=3,y=6,width=30,height=60}==true)\n"                           /* khung + hiện lại */
-        "  assert(webview.show{html='<i>y</i>',width=3,height=3}==true)\n"                       /* thay #1 bằng #2 */
-        "  assert(webview.destroy()==true and webview.destroy()==true)\n"
-        "  assert(webview.eval('z')=='js:z' and webview.destroy()==true)\n"                      /* like the original: asking for a view makes it */
-        "  local hid=webview.show('legacy',false,1,2,3,4) assert(hid==3 and webview.eval(hid,'q')=='js:q' and webview.destroy(hid)==true) end\n"
+        "  assert(select('#',webview.show{x=0,y=0,width=0,height=0,alpha=0})==0)\n"                    /* ẩn */
+        "  assert(select('#',webview.show{x=3,y=6,width=30,height=60})==0)\n"                           /* khung + hiện lại */
+        "  assert(select('#',webview.show{html='<i>y</i>',width=3,height=3})==0)\n"                       /* thay #1 bằng #2 */
+        "  assert(select('#',webview.destroy())==0 and select('#',webview.destroy())==0)\n"
+        "  assert(webview.eval('z')=='js:z' and webview.destroy()==nil)\n"                      /* like the original: asking for a view makes it */
+        "  local hid=webview.show('legacy',false,1,2,3,4) assert(hid==3 and webview.eval(hid,'q')=='js:q' and webview.destroy(hid)==nil) end\n"
         /* R3-06: MỘT bảng id cho cả 2 dạng — dạng bảng id=h thay view dạng cũ h; eval(h,js) và eval(js,h) cùng một view;
            dạng cũ có id host trùng khoá dạng bảng -> nhận khoá rảnh kế tiếp; id lạ -> nil,err */
         "do local h=webview.show('L1',false,0,0,1,1) assert(h==4)\n"
-        "  assert(webview.show{id=h, html='T1', width=3, height=3}==true)\n"
+        "  assert(select('#',webview.show{id=h, html='T1', width=3, height=3})==0)\n"
         "  assert(webview.eval(h,'a')=='js:a' and webview.eval('a',h)=='js:a')\n"
-        "  assert(webview.show{id=5, html='T7', width=3, height=3}==true)\n"
+        "  assert(select('#',webview.show{id=5, html='T7', width=3, height=3})==0)\n"
         "  local k=webview.show('L2',false,0,0,1,1) assert(k==6, 'khoá rảnh: '..tostring(k))\n"
-        "  assert(webview.destroy(k) and webview.destroy(5) and webview.destroy(h))\n"
-        "  assert(webview.destroy(99) and webview.hide(99)) local f=webview.frame(99) assert(f.x==0 and f.width==0 and f.level==0) end\n"
+        "  for _,v in ipairs{k,5,h} do assert(select('#',webview.destroy(v))==0) end\n"
+        "  assert(not webview.destroy(99) and select('#',webview.hide(99))==0) local f=webview.frame(99) assert(f.x==0 and f.width==0 and f.level==0) end\n"
         "do for _,i in ipairs{1.2,'a'} do assert(not pcall(webview.show,{id=i}) and not pcall(webview.eval,'1',i) and not pcall(webview.hide,i) and not pcall(webview.destroy,i) and not pcall(webview.frame,i)) end\n"
-        "  assert(webview.show{is_secure=true} and webview.hide(1) and webview.show{})\n"       /* frame: points (scale 3) */
+        "  assert(select('#',webview.show{is_secure=true})==0 and select('#',webview.hide(1))==0 and select('#',webview.show{})==0)\n"       /* frame: points (scale 3) */
         "  local r=webview.frame() assert(r.x==0 and r.y==0 and r.width==2 and math.abs(r.height-4/3)<1e-9 and r.level==1100)\n"
-        "  assert(webview.show{id=1,rotate=90,corner_radius=9,alpha=0.7,level=1111,animation_duration=0.5,opaque=false,ignores_hit=true,can_drag=true})\n"
+        "  assert(select('#',webview.show{id=1,rotate=90,corner_radius=9,alpha=0.7,level=1111,animation_duration=0.5,opaque=false,ignores_hit=true,can_drag=true})==0)\n"
         "  assert(webview.frame(1).level==1111 and webview.frame(1,0,0,1,2))\n"
-        "  assert(screen.init(1) and webview.show{x=1,y=2,width=2,height=3}) local f=webview.frame()\n"
+        "  assert(screen.init(1) and select('#',webview.show{x=1,y=2,width=2,height=3})==0) local f=webview.frame()\n"
         "  assert(math.abs(f.x-1/3)<1e-9 and math.abs(f.y-1/3)<1e-9 and f.width==1 and math.abs(f.height-2/3)<1e-9 and f.level==1100)\n"
         "  assert(screen.init(0))\n"
-        "  assert(webview.destroy(1) and webview.show{id=1000,ignores_hit=true} and webview.show{id=1000} and webview.destroy(1000)) end\n"
+        "  assert(select('#',webview.destroy(1))==0 and select('#',webview.show{id=1000,ignores_hit=true})==0 and select('#',webview.show{id=1000})==0 and select('#',webview.destroy(1000))==0) end\n"
         /* touch chữ ký gốc (finger,x,y) */
         "assert(touch.down(3,10,20)==3 and touch.move(3,11,21)==3 and touch.up(3)==3)\n"
         /* dạng cũ (x,y) -> ngón 1 */
@@ -354,7 +354,7 @@ int main(void){
     if(rc != 1 || !strstr(rec,"W1 #9 E 1 0,0,1,1\nW3 #9 0,0,1,1\nW1 #10 L 0 0,0,1,1\nW3 #10 0,0,1,1\nW6 #9 0,0,0,0\nW6 #10 0,0,0,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (webview teardown)"); return 1; }
     rec[0] = 0;
-    rc = moc_auto_run("assert(webview.destroy()==true) local a=webview.show('M',false,0,0,1,1) assert(webview.destroy(a))", out, sizeof out);
+    rc = moc_auto_run("assert(webview.destroy()==nil) local a=webview.show('M',false,0,0,1,1) assert(select('#',webview.destroy(a))==0)", out, sizeof out);
     if(rc || strcmp(rec,"W1 #11 M 0 0,0,1,1\nW3 #11 0,0,1,1\nW6 #11 0,0,0,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (webview teardown 2)"); return 1; }
 

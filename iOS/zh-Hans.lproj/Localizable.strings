@@ -724,7 +724,7 @@
 "ZIP có các tên xung đột nhau nên không giải nén được." = "ZIP 中的名称相互冲突，无法解压。";
 "ZIP có quá nhiều mục (tối đa %ld)." = "ZIP 中的项目过多（最多 %ld）。";
 "ZIP không có mục nào để giải nén." = "ZIP 中没有可解压的项目。";
-"ZIP quá lớn: mỗi tệp tối đa 256 MiB, tổng 2 GiB." = "ZIP 过大：每个文件最多 256 MiB，总计 2 GiB。";
+"ZIP ghi dung lượng không hợp lệ." = "ZIP 中记录的大小无效。";
 "không đọc được" = "无法读取";
 "lỗi" = "错误";
 "Đã giải nén vào “%@”." = "已解压到“%@”。";

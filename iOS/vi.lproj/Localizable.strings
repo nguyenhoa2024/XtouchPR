@@ -724,7 +724,7 @@
 "ZIP có các tên xung đột nhau nên không giải nén được." = "ZIP có các tên xung đột nhau nên không giải nén được.";
 "ZIP có quá nhiều mục (tối đa %ld)." = "ZIP có quá nhiều mục (tối đa %ld).";
 "ZIP không có mục nào để giải nén." = "ZIP không có mục nào để giải nén.";
-"ZIP quá lớn: mỗi tệp tối đa 256 MiB, tổng 2 GiB." = "ZIP quá lớn: mỗi tệp tối đa 256 MiB, tổng 2 GiB.";
+"ZIP ghi dung lượng không hợp lệ." = "ZIP ghi dung lượng không hợp lệ.";
 "không đọc được" = "không đọc được";
 "lỗi" = "lỗi";
 "Đã giải nén vào “%@”." = "Đã giải nén vào “%@”.";

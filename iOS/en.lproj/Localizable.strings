@@ -722,7 +722,7 @@
 "ZIP có các tên xung đột nhau nên không giải nén được." = "The ZIP has conflicting names and cannot be extracted.";
 "ZIP có quá nhiều mục (tối đa %ld)." = "The ZIP has too many items (at most %ld).";
 "ZIP không có mục nào để giải nén." = "The ZIP has nothing to extract.";
-"ZIP quá lớn: mỗi tệp tối đa 256 MiB, tổng 2 GiB." = "The ZIP is too large: at most 256 MiB per file, 2 GiB in total.";
+"ZIP ghi dung lượng không hợp lệ." = "The ZIP states an impossible size.";
 "không đọc được" = "unreadable";
 "lỗi" = "error";
 "Đã giải nén vào “%@”." = "Extracted into “%@”.";
