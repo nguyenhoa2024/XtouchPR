@@ -212,7 +212,7 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     private static let scanQueue = DispatchQueue(label: "vn.moc.editor.scan", qos: .userInitiated)
 
     private var keyboard: [NSObjectProtocol] = []
-    private var lent: CGFloat = 0
+    private var lent: CGFloat = 0, home: CGFloat?
     deinit { keyboard.forEach(NotificationCenter.default.removeObserver) }
     override init(frame: CGRect) {
         storage = NSTextStorage()
@@ -643,10 +643,11 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
 
     func textViewShouldBeginEditing(_ view: UITextView) -> Bool { addKeyRow(); return true }
     func textViewDidBeginEditing(_ view: UITextView) { onBegin?(); markPair() }
+    /// The outermost: the table of a form keeps its rows, but not its headers, in a scroll view of its own. Moving that one tore the form apart.
     private var form: UIScrollView? {
-        var up = superview
-        while let v = up, !(v is UIScrollView) { up = v.superview }
-        return up as? UIScrollView
+        var up = superview, found: UIScrollView?
+        while let v = up { found = v as? UIScrollView ?? found; up = v.superview }
+        return found
     }
     /// In a form the keyboard covers the editor: the form moves until the box stands above it. SwiftUI does that for its own fields only, and
     /// lays the form out again while the keyboard comes: measured on the screen, not by the insets of the form, and looked at again.
@@ -658,11 +659,19 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         if way >= 1 {
             let y = form.contentOffset.y + way, end = form.contentSize.height + form.adjustedContentInset.bottom - form.bounds.height
             if y > end { lent += y - end; form.contentInset.bottom += y - end }                       // the last rows: there is nothing more to scroll
-            form.setContentOffset(CGPoint(x: form.contentOffset.x, y: y), animated: true)               // not UIView.animate: the headers of the sections stayed behind
+            if home == nil { home = form.contentOffset.y }
+            form.setContentOffset(CGPoint(x: form.contentOffset.x, y: y), animated: true)
         }
         if looks > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.riseAbove(keyboard, looks: looks - 1) } }
     }
-    private func giveBack() { if lent > 0, let form { form.contentInset.bottom = max(0, form.contentInset.bottom - lent) }; lent = 0 }
+    /// The keyboard goes: the form stands where it stood before.
+    private func giveBack() {
+        if let form {
+            if lent > 0 { form.contentInset.bottom = max(0, form.contentInset.bottom - lent) }
+            if let home, form.contentOffset.y > home { form.setContentOffset(CGPoint(x: form.contentOffset.x, y: home), animated: true) }
+        }
+        lent = 0; home = nil
+    }
     func textViewDidEndEditing(_ view: UITextView) { markPair() }
 
     func scrollViewDidScroll(_ scroll: UIScrollView) {
