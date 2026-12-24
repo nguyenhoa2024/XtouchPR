@@ -227,6 +227,7 @@ static Capture *findopen (Capture *cap, Index_t currindex) {
 
 
 extern void moc_lua_poll (lua_State *L);  /* XtouchPR */
+extern void moc_lua_hurried (lua_State *L);
 extern int moc_lua_hurry;
 
 /*
@@ -326,7 +327,7 @@ const char *match (lua_State *L, const char *o, const char *s, const char *e,
           uint c = (byte)*s;
           if (!charinset(p, (p+1)->buff, c)) break;
         }
-        if (moc_lua_hurry) moc_lua_poll(L);  /* XtouchPR: Stop was pressed; one step here may read the whole text */
+        if (moc_lua_hurry) moc_lua_hurried(L);  /* XtouchPR: Stop was pressed; one step here may read the whole text */
         p += 1 + p->i.aux2.set.size;
         continue;
       }

@@ -52,9 +52,10 @@ extern void moc_root_begin(void) __attribute__((weak));      /* iOS/RootHelper.c
 extern int moc_lock_sleep(long us);        /* Lua/compat/ffi_lock.h: callbacks of the script on other threads run while it sleeps */
 extern void moc_nap(long us), moc_nap_end(void);                /* Lua/compat/ffi_lock.h: ends early, at most 100 ms */
 extern int moc_lua_hurry;                                       /* Lua/lmochook.c: look for Stop after every C function */
-extern void moc_lua_poll(lua_State *L);
-#define STOP_LOOK(L) do { if(__atomic_load_n(&moc_lua_hurry, __ATOMIC_RELAXED)) moc_lua_poll(L); } while(0)     /* inside a loop that runs under lua_pcall or owns nothing */
-void moc_auto_hurry(void){ __atomic_store_n(&moc_lua_hurry, 1, __ATOMIC_RELAXED); }
+extern void moc_lua_hurried(lua_State *L);
+extern int (*moc_lua_hurries)(lua_State *L);
+#define STOP_LOOK(L) do { if(__atomic_load_n(&moc_lua_hurry, __ATOMIC_RELAXED)) moc_lua_hurried(L); } while(0)     /* inside a loop that runs under lua_pcall or owns nothing */
+void moc_auto_hurry(int on){ __atomic_store_n(&moc_lua_hurry, on ? 1 : 0, __ATOMIC_RELAXED); }
 static void moc_usleep(long us){ if(!moc_lock_sleep(us)) moc_nap(us); }
 #endif
 
@@ -7842,6 +7843,7 @@ char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n,
     return a.r;
 }
 
+static int hurries(lua_State *L){ lua_Hook h = lua_gethook(L); return h == hook || h == dbg_hook; }
 static int auto_run_impl(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity){
     home_sync(); moc_fs_stop = stop_now;
     if(moc_root_begin) moc_root_begin();                         /* in the background: runs already, unless it died */
@@ -7860,7 +7862,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     lua_gc(L, LUA_GCGEN, 0, 0);
     inputs_reset();
     g_ctl_req = 0; g_grace_end = 0; g_run_t0 = run_clock(); g_paused_s = 0;
-    __atomic_store_n(&moc_lua_hurry, moc_host_should_stop() ? 1 : 0, __ATOMIC_RELAXED);        /* a Stop between these two is seen by the hook a moment later */
+    moc_lua_hurries = hurries; __atomic_store_n(&moc_lua_hurry, moc_host_should_stop() ? 1 : 0, __ATOMIC_RELAXED);        /* a Stop between these two is seen by the hook a moment later */
     luaL_requiref(L,"_G",luaopen_base,1);       lua_pop(L,1);
     luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
     luaL_requiref(L,"table",luaopen_table,1);   lua_pop(L,1);
@@ -8223,5 +8225,6 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     gClosing = 0;
     xui_leave();        /* trả thư mục làm việc (gói XPP) */
     moc_fs_forget();
+    __atomic_store_n(&moc_lua_hurry, 0, __ATOMIC_RELAXED);
     return restart ? 3 : (err ? 1 : 0);
 }

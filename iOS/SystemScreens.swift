@@ -154,12 +154,13 @@ struct AppListScreen: View {
         guard !asking else { return }
         asking = true
         let name = AutomationHost.shared.current
-        Task {
-            let stop = await Task.detached(priority: .userInitiated) {
-                SystemAlert.show(title: "XtouchPR", message: name, buttons: [tr("Dừng script"), tr("Hủy")], fields: [], seconds: 15, stop: { false })?.button == 1
-            }.value
-            asking = false
-            if stop, AutomationHost.shared.running { AutomationHost.shared.requestStop() }
+        // It blocks until it is answered: not on one of the few threads of Swift tasks.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let stop = SystemAlert.show(title: "XtouchPR", message: name, buttons: [tr("Dừng script"), tr("Hủy")], fields: [], seconds: 15, stop: { false })?.button == 1
+            Task { @MainActor in
+                VolumeKeys.shared.asking = false
+                if stop, AutomationHost.shared.running { AutomationHost.shared.requestStop() }
+            }
         }
     }
 

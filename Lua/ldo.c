@@ -37,7 +37,7 @@
 
 /* XtouchPR (lmochook.c) */
 extern int moc_lua_hurry;
-extern void moc_lua_poll (lua_State *L);
+extern void moc_lua_hurried (lua_State *L);
 
 #define errorstatus(s)	((s) > LUA_YIELD)
 
@@ -536,7 +536,7 @@ l_sinline int precallC (lua_State *L, StkId func, int nresults,
   if (l_unlikely(G(L)->finwait) && isLua(ci->previous))
     luaC_waitingfin(L);  /* XtouchPR: the results stay below 'top' */
   if (l_unlikely(__atomic_load_n(&moc_lua_hurry, __ATOMIC_RELAXED)) && isLua(ci->previous) && !(L->hookmask & LUA_MASKCALL))
-    moc_lua_poll(L);  /* XtouchPR: Stop was pressed, see lmochook.c */
+    moc_lua_hurried(L);  /* XtouchPR: Stop was pressed, see lmochook.c */
   luaD_poscall(L, ci, n);
   return n;
 }

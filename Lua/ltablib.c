@@ -273,10 +273,10 @@ static void set2 (lua_State *L, IdxT i, IdxT j) {
 ** Return true iff value at stack index 'a' is less than the value at
 ** index 'b' (according to the order of the sort).
 */
-extern void moc_lua_poll (lua_State *L);  /* XtouchPR */
+extern void moc_lua_hurried (lua_State *L);  /* XtouchPR */
 extern int moc_lua_hurry;
 static int sort_comp (lua_State *L, int a, int b) {
-  if (l_unlikely(moc_lua_hurry)) moc_lua_poll(L);  /* XtouchPR: Stop was pressed; without a function to compare nothing else looks */
+  if (l_unlikely(moc_lua_hurry)) moc_lua_hurried(L);  /* XtouchPR: Stop was pressed; without a function to compare nothing else looks */
   if (lua_isnil(L, 2))  /* no function? */
     return lua_compare(L, a, b, LUA_OPLT);  /* a < b */
   else {  /* function */
