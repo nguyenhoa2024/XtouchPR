@@ -272,7 +272,7 @@ function I.appIsRunning(...) local b = ... return bit(app.is_running(str(1, b, s
 function I.appRunning(...) local b = ... return app.is_running(str(1, b, select('#', ...))) end                       -- true or false, where appIsRunning says 1 or 0
 function I.frontAppBid() return app.front_bid() or '' end
 function I.isFrontApp(...) local b = ... b = str(1, b, select('#', ...)) local f, e = app.front_bid() if not f then return nil, e end return f == b and 1 or 0 end
-local function strict(fn, v, n) if type(v) ~= 'string' then return named(1, 'bundle_id', fn, 'string', v, n) end return v end
+local function strict(fn, v, n) if type(v) ~= 'string' then return raise('bad argument #1(bundle_id) to ', fn, (' (string expected, got %s)'):format(v == nil and (n > 0 and 'nil' or 'no value') or type(v))) end return v end
 function I.appBundlePath(...) local b = ... return (app.bundle_path(strict('app.bundle_path', b, select('#', ...)))) end
 function I.appDataPath(...) local b = ... return (app.data_path(strict('app.data_path', b, select('#', ...)))) end
 function I.getAppName(...) return app.localized_name(cstr('app.localized_name', ..., select('#', ...))) end
@@ -305,7 +305,7 @@ I.setWifiEnable, I.setBTEnable, I.setCellularDataEnable, I.setVPNEnable = switch
 function I.setAirplaneMode(...) local on = ... on = flag(1, on, select('#', ...)) return quiet(use('setAirplaneMode', device, on and 'airplane_mode_on' or 'airplane_mode_off', on and 'turn_on_airplane' or 'turn_off_airplane')()) end
 function I.setRotationLockEnable(...) local on = ... on = flag(1, on, select('#', ...)) return quiet(use('setRotationLockEnable', device, on and 'lock_orien' or 'unlock_orien')()) end
 function I.setDeviceOrient(...) local o = ... return quiet(use('setDeviceOrient', app, 'set_orien')(floor(num(1, o, select('#', ...))))) end
-function I.connectToWifi(...) local s, p = ... local n = select('#', ...) if type(s) ~= 'string' then named(1, 'SSID non-empty', 'device.join_wifi_safe', 'string', s, n) end return quiet(device.join_wifi(s, optstr(2, p, n))) end
+function I.connectToWifi(...) local s, p = ... local n = select('#', ...) if type(s) ~= 'string' then named(1, 'SSID non-empty', 'device.join_wifi_safe', 'string', s, n) end return device.join_wifi(s, optstr(2, p, n)) end
 function I.getBacklightLevel() return device.brightness() end
 function I.setBacklightLevel(...) return quiet(device.set_brightness(math.max(0, math.min(1, cnum('setBacklightLevel', ..., select('#', ...)))))) end
 function I.setVolumeLevel(...) return quiet(device.set_volume(cnum('setVolumeLevel', ..., select('#', ...)))) end
@@ -380,7 +380,7 @@ function I.logDebug(...) local v = ... local line = filled(v) sys.log('[DEBUG] '
 function I.NSLog(...) local f = ... if select('#', ...) > 1 and type(f) == 'string' then local ok, s = pcall(string.format, f:gsub('%%@', '%%s'), select(2, ...)) if ok then f = s end end sys.log(tostring(f)) end
 
 -- ---------- files ----------
-local function digest(fn, method) return function(...) local p = cstr(fn, ..., select('#', ...)) if file.exists(p) ~= 'file' then return '' end return P.hash(p, method) or '' end end
+local function digest(fn, method) return function(...) local p = cstr(fn, ..., select('#', ...)) return p:sub(1, 5) ~= '/dev/' and P.hash(p, method) or '' end end      -- a folder has none
 I.md5File, I.sha1File, I.sha256File = digest('md5File', 'md5'), digest('sha1File', 'sha1'), digest('sha256File', 'sha256')
 function I.sha512File(...) local p = cstr('sha512File', ..., select('#', ...)) if file.exists(p) ~= 'file' then return '' end local f = find(file, 'sha512') if f then return f(p) or '' end local s = file.read(p) return s and utils.sha512(s) or '' end
 function I.crc32File(...) local p = cstr('crc32File', ..., select('#', ...)) if file.exists(p) ~= 'file' then return 0 end local v = P.hash(p, 'crc32') return type(v) == 'string' and tonumber(v, 16) or v or 0 end

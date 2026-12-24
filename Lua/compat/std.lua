@@ -198,7 +198,7 @@ do
     path[name] = function(...) local a = { ... } for i = 1, k do local v = a[i] if type(v) == 'number' then a[i] = tostring(v) elseif type(v) ~= 'string' then cbad(i, cname, 'string', select('#', ...), v) end end return f(a[1], a[2]) end
     return path[name]
   end
-  local comps, last, up, ext, normal, resolve = path.components, path.last_component, path.remove_last_component, path.extension, path.normalize, path.resolve_symlinks
+  local comps, last, up, ext, normal = path.components, path.last_component, path.remove_last_component, path.extension, path.normalize
   local function squeeze(p) p = p:gsub('/+', '/') if #p > 1 then p = p:gsub('/$', '') end return p end
   local function home(p) if p == '~' or p:sub(1, 2) == '~/' then return '/var/root' .. p:sub(2) end return p end                      -- the home of root, whom the original runs as; HOME is /var/mobile
   path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return {} end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return t end)
@@ -219,7 +219,11 @@ do
     local t = {} for c in p:gmatch('[^/]+') do if c ~= '.' then t[#t + 1] = c end end return #t == 0 and '.' or table.concat(t, '/')
   end
   path_normalize = pfn('normalize', 'path_normalize', 1, standard)
-  path_resolve_symlinks = pfn('resolve_symlinks', 'path_resolve_symlinks', 1, function(p) p = home(p) if p:sub(1, 1) ~= '/' or not attributes(p, 'mode') then return standard(p) end return short(resolve(p)) end)
+  local realpath, linked = sys.realpath, {}
+  path_resolve_symlinks = pfn('resolve_symlinks', 'path_resolve_symlinks', 1, function(p)      -- one question to the system for the path, one ever for each of the links in "/"
+    p = home(p) local real = p:sub(1, 1) == '/' and realpath(p) if not real then return standard(p) end
+    local d = real:match('^/private(/%a+)') if d and (d == '/var' or d == '/tmp' or d == '/etc') then if linked[d] == nil then linked[d] = links(d, 'mode') == 'link' end if linked[d] then return real:sub(9) end end return real
+  end)
   path.find = function(...) return file.find(...) end
   local METHODS = 'appends attrs chdir copy crc32 currentdir exists get_line get_lines insert_line insert_lines is_deletable is_dir is_executable is_file is_readable is_symlink is_writable lattrs line_count link list md5 mkdir_p move reads remove remove_line set_line set_lines sha1 sha256 sha512 size touch unzip writes zip'
   setmetatable(file, { __call = function(_, ...)
@@ -256,7 +260,7 @@ local function run(cmd, input, limit)                                    -- a co
     if not N.which(argv[1]) then for i = 1, #argv do argv[i] = quoted(argv[i]) end cmd, argv = table.concat(argv, ' '), nil end      -- a name only the shell knows, or its message
   end
   local shell = sh(cmd ~= nil and type(cmd) == 'string' and cmd or nil) if not shell and not argv then
-    if not limit then local code, out, err = own_shell().run(cmd, input or '') return code == 0, 'exit', code, out, err end
+    if not limit then local code, out, err, sig = own_shell().run(cmd, input or '') return code == 0, sig and 'signal' or 'exit', sig or code, out, err end
     local t0 = N.mach_ms() local code, out, err = own_shell().run(('timeout %.3f sh -c %s'):format(limit, quoted(cmd)), input or '')
     if code == 124 and N.mach_ms() - t0 >= limit * 1000 then return false, 'killed', 9, out, err end return code == 0, 'exit', code, out, err
   end
@@ -280,8 +284,8 @@ function io.popen(...)
   local cmd, mode = check(1, nil, nil, 'string', ...), check(2, nil, nil, 'opt.string', select(2, ...)) or 'r'
   if mode ~= 'r' and mode ~= 'w' then error("bad argument #2 to 'popen' (invalid mode)", 2) end
   local shell = sh(cmd) if not shell then
-    if mode == 'w' then return N.popen_temp(function(text) local code = own_shell().run(cmd, text) if code == 0 then return true, 'exit', 0 end return nil, 'exit', code end) end
-    local code, out = own_shell().run(cmd, '') return N.popen_temp(function() if code == 0 then return true, 'exit', 0 end return nil, 'exit', code end, out)
+    if mode == 'w' then return N.popen_temp(function(text) local code, _, _, sig = own_shell().run(cmd, text) if code == 0 then return true, 'exit', 0 end return nil, sig and 'signal' or 'exit', sig or code end) end
+    local code, out, _, sig = own_shell().run(cmd, '') return N.popen_temp(function() if code == 0 then return true, 'exit', 0 end return nil, sig and 'signal' or 'exit', sig or code end, out)
   end
   local r, w = N.pipe() if not r then return nil, w end
   local mine, its = mode == 'r' and r or w, mode == 'r' and w or r

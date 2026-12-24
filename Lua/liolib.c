@@ -41,7 +41,7 @@
 static int l_checkmode (const char *mode) {
   return (*mode != '\0' && strchr("rwa", *(mode++)) != NULL &&
          (*mode != '+' || ((void)(++mode), 1)) &&  /* skip if char is '+' */
-         (strspn(mode, L_MODEEXT) == strlen(mode)));  /* check extensions */
+         (*mode != 'b' || ((void)(++mode), 1)) && *mode == '\0');  /* one 'b' at most, as in Lua 5.3 */
 }
 
 #endif

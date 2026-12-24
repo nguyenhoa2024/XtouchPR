@@ -67,11 +67,11 @@ local function external(st, argv)                                        -- a pr
 end
 L.setexternal(external)
 
-function S.run(cmd, input, zero, args, bash)                             -- -> exit code, stdout, stderr
+function S.run(cmd, input, zero, args, bash)                             -- -> exit code, stdout, stderr [, the signal that ended it]
   local o, e, n, k = {}, {}, 0, 0
-  local ok, code = pcall(L.start, cmd, { input = L.reader(input or ''), out = function(s) n = n + 1 o[n] = s end, err = function(s) k = k + 1 e[k] = s end, zero = zero, args = args, bash = bash })
+  local ok, code, sig = pcall(L.start, cmd, { input = L.reader(input or ''), out = function(s) n = n + 1 o[n] = s end, err = function(s) k = k + 1 e[k] = s end, zero = zero, args = args, bash = bash })
   if not ok then if type(code) == 'table' and code.late then code.out, code.err = table.concat(o), table.concat(e) end error(code, 0) end
-  return code, n == 1 and o[1] or table.concat(o), table.concat(e)
+  return code, n == 1 and o[1] or table.concat(o), table.concat(e), sig
 end
 
 -- ---------- commands ----------

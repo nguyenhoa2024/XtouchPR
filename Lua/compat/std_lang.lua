@@ -2113,7 +2113,7 @@ function L.start(text, o)
   go(here)
   if not o.parent then cwd = nil end
   if ok then return e & 255 end
-  if type(e) == 'table' and e.killed then return e.exit end
+  if type(e) == 'table' and e.killed then return e.exit, e.exit - 128 end      -- and the signal: `kill -9 $$`
   error(e, 0)
 end
 return L

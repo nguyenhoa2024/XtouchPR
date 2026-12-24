@@ -282,7 +282,8 @@ end
 function fs.merge(src, dst, over, move)
   for _, n in ipairs(names(src)) do
     local a, b = src .. '/' .. n, dst .. '/' .. n local k = kind(b)
-    if not k then fs.put(a, b, move) elseif k == 'directory' and kind(a) == 'directory' then fs.merge(a, b, over, move) elseif over then fs.replace(a, b, move) end
+    if not k and kind(a) == 'directory' then local mode = link_info(a).permissions check(lfs.mkdir(b)) fs.merge(a, b, over, move) sys.lchmod(b, mode)          -- a folder of its own, with new dates, as in the original
+    elseif not k then fs.put(a, b, move) elseif k == 'directory' and kind(a) == 'directory' then fs.merge(a, b, over, move) elseif over then fs.replace(a, b, move) end
   end
   if move and #names(src) == 0 then check(P.unlink(src)) end             -- UNVERIFIED: chế độ "merge" giữ lại ở nguồn các tệp trùng tên không được chép, không xoá chúng
 end
@@ -1125,28 +1126,29 @@ end
 local function known(s) return s:sub(1, 8) == 'bplist00' or s:match('^%s*<[%?!%a]') or s:match('^\xEF\xBB\xBF%s*<[%?!%a]') end
 -- What the original gives and takes: a date is the string "Date<|:|>2024-01-02T03:04:05.000Z", data its bytes; a UID is left out. plist.data_convert keeps every type.
 local DATE = '^Date<|:|>(%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%d)%.?%d*Z$'
+local function cut(s) return s:find('\0', 1, true) and s:match('^%Z*') or s end                          -- a NUL ends a text there: when it is read, and in binary lists
 local function plain(v)
-  if type(v) ~= 'table' then return v end
+  if type(v) ~= 'table' then return type(v) == 'string' and cut(v) or v end
   if plist.is_wrapped(v) then
     if v.tag == 'data' then return v.val elseif v.tag ~= 'date' then return nil end
     if type(v.val) == 'string' then return 'Date<|:|>' .. v.val:gsub('Z$', '') .. '.000Z' end
     local ms = math.floor(v.val * 1000 + 0.5) return ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', ms // 1000 + 978307200), ms % 1000)
   end
   if #v > 0 or getmetatable(v) == plist.array_mt then local o = {} for i = 1, #v do local x = plain(v[i]) if x ~= nil then o[#o + 1] = x end end return setmetatable(o, plist.array_mt) end       -- mảng rỗng vẫn là mảng khi ghi lại
-  local o = {} for k, x in pairs(v) do o[k] = plain(x) end return o
+  local o = {} for k, x in pairs(v) do o[type(k) == 'string' and cut(k) or k] = plain(x) end return o
 end
 -- A Lua table as the original writes it: only whole numbers from 1 as keys = an array of its items up to the length, holes left out; other keys become text; functions and threads are left out;
 -- 3.0 is an integer; text that is not UTF-8, or that XML cannot hold, is data.
 local function forwrite(v, seen)
   local k = type(v)
-  if k == 'string' then local d = v:match(DATE) if d then return plist.date(d .. 'Z') end if not utf8.len(v) or seen.xml and (v:find('[\1-\8\11\12\14-\31]') or v:find('\xEF\xBF[\xBE\xBF]')) then return plist.data(v) end return seen.xml and v:gsub('%z', '\u{F0000}') or v end      -- the mark becomes a NUL again below
+  if k == 'string' then local d = v:match(DATE) if d then return plist.date(d .. 'Z') end if not utf8.len(v) or seen.xml and (v:find('[\1-\8\11\12\14-\31]') or v:find('\xEF\xBF[\xBE\xBF]')) then return plist.data(v) end return seen.xml and v:gsub('%z', '\u{F0000}') or cut(v) end      -- the mark becomes a NUL again below
   if k == 'number' then return math.type(v) == 'float' and math.tointeger(v) or v elseif k == 'boolean' then return v elseif k == 'function' or k == 'thread' or k == 'nil' then return nil end
   if k ~= 'table' then error('plist: ' .. k, 0) end
   if plist.is_wrapped(v) then return v end if seen[v] then error('plist: cycle', 0) end seen[v] = true
   local o, list = {}, next(v) ~= nil or getmetatable(v) == plist.array_mt or getmetatable(v) == json.array_mt
   for q in next, v do if math.type(q) ~= 'integer' or q < 1 then list = false break end end
   if list then for i = 1, #v do local x = forwrite(rawget(v, i), seen) if x ~= nil then o[#o + 1] = x end end setmetatable(o, plist.array_mt)
-  else for q, x in next, v do o[type(q) == 'boolean' and (q and '1' or '0') or tostring(q)] = forwrite(x, seen) end end
+  else for q, x in next, v do q = type(q) == 'boolean' and (q and '1' or '0') or tostring(q) if q:find('\0', 1, true) then q = seen.xml and q:gsub('%z', '\u{F0000}') or cut(q) end o[q] = forwrite(x, seen) end end
   seen[v] = nil return o
 end
 local function date_text(secs) return plain(plist.date(secs)) end
