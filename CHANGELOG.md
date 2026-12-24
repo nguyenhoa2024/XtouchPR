@@ -2,6 +2,10 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## [chưa phát hành] — sau 0.18
+
+- `touch.on(…):move(…)` với quãng ngắn không quá một bước đi thẳng tới đích, không chờ thêm một nhịp (đếm từng nhịp trên bản gốc ở 21 quãng × 5 cỡ bước). Script vẽ đường cong bằng nhiều lệnh `:move` liên tiếp nay nhanh như bản gốc.
+
 ## 0.18 (build 17) — 2026-12-24
 
 - **`lcurl`, `cURL` là libcurl thật như bản gốc** (Lua-cURLv3 0.3.13, libcurl 8.24.0): `ssl_verifypeer = false`, chuyển hướng chỉ khi script yêu cầu, `mime`, proxy, tệp cookie, `multi` song song, đủ `getinfo`; header gửi đi giống từng byte; HTTPS không đặt chứng chỉ dùng kho tin cậy của iOS; bấm Dừng kết thúc trong khoảng 0,1 giây. Chưa có SFTP/SCP, SMB, NTLM (`docs/EXTLIBS.md`).

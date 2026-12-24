@@ -87,14 +87,15 @@ do
   function T:step_delay(...) local n, v = select('#', ...), ... local ms = v == nil and 0.1 or num(v) if not ms then bad(1, '1(step_delay)', ':set_step_delay', 'number', plain(n, 1, v)) end self._delay = max(0, ms) return self end
   function T:msleep(...) local n, v = select('#', ...), ... local ms = v == nil and 0.1 or num(v) if not ms then bad(1, '1', ':msleep', 'number', plain(n, 1, v)) end sleep(max(0, ms)) return self end
   T.set_step_len, T.set_step_delay, T.delay, T.sleep = T.step_len, T.step_delay, T.msleep, T.msleep
-  -- One event where the finger is, then a step of `step_len` pixels after every delay. The last step may pass the target; the finger then goes back to it, as in the original.
+  -- One event where the finger is, then a step of `step_len` pixels after every delay. The last step may pass the target; the finger then goes back to it, as in the original. The way is counted in whole
+  -- pixels, and one that is no longer than a step is gone at once, without a pause.
   function T:move(...)
     local n, x, y = select('#', ...), ... x, y = point(n, 1, ':move', x, y)
     local id, x0, y0, delay = land(self), self._x, self._y, self._delay
     local ok, e = move(id, x0, y0) if not ok then error(e, 2) end
-    local dx, dy = x - x0, y - y0 local dist = sqrt(dx * dx + dy * dy)
-    if dist > 0 then
-      local len, w, h = self._len, P.view_size() local ux, uy, steps = dx / dist * len, dy / dist * len, ceil(dist / len - 1e-9)
+    local dx, dy = floor(x) - floor(x0), floor(y) - floor(y0) local dist = sqrt(dx * dx + dy * dy)
+    if dist > 0 or x ~= x0 or y ~= y0 then
+      local len, w, h = self._len, P.view_size() local ux, uy, steps = 0, 0, ceil(dist / len - 1e-9) if steps > 1 then ux, uy = dx / dist * len, dy / dist * len else steps = 0 end
       for i = 1, steps do
         if delay > 0 then sleep(delay) end
         local px, py = x0 + ux * i, y0 + uy * i if i == steps and (px < 0 or py < 0 or px > w or py > h) then break end
