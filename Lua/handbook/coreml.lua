@@ -10,6 +10,7 @@ local function got(v) return v == nil and 'no value' or type(v) end
 local function table_arg(v, i) if type(v) ~= 'table' then arg(i, 'table expected, got ' .. got(v)) end return v end
 local function number_arg(v, i) local n = tonumber(v) if not n then arg(i, 'number expected, got ' .. got(v)) end return n end
 local function options(o, i) if o == nil then return {} end return table_arg(o, i or 2) end
+local function string_arg(v, i) if type(v) ~= 'string' and type(v) ~= 'number' then arg(i, 'string expected, got ' .. got(v)) end return tostring(v) end
 local function number(o, k, d, i) local v = o[k] if v == nil then return d end v = tonumber(v) if not v then if i then arg(i, ('field `%s` must be a number'):format(k)) end arg(-1, 'number expected, got ' .. type(o[k])) end return v end
 local function integer(v, i) local n = tonumber(v) if not n then arg(i or -1, 'number expected, got ' .. type(v)) end return math.tointeger(n) or arg(i or -1, 'number has no integer representation') end
 local function first(o, ...) for _, k in ipairs { ... } do if o[k] ~= nil then return o[k] end end end
@@ -38,8 +39,10 @@ local LAYOUT = { nchw = { true, true }, nhwc = { false, true }, chw = { true, fa
 local ORDER = { rgb = '', bgr = 'bgr', gray = 'gray', grey = 'gray', grayscale = 'gray' }
 local ALPHA = { ignore = 0, white = 1, black = 2, premultiply = 3 }
 local CHOICES = { layout = { 'nchw/nhwc/chw/hwc', '"nchw" or "nhwc"' }, channel_order = { 'rgb/bgr/gray', '"rgb", "bgr", "gray" or "grayscale"' }, alpha_mode = { 'ignore/white/black/premultiply', '"ignore", "white", "black" or "premultiply"' } }
+-- Words of tensor_from_image for a field of the wrong type: onnxruntime returns them, coreml raises. words(o, own, name, "string", …)
+local function texts(o, own, ...) for _, k in ipairs { ... } do local v = o[k] if v ~= nil and type(v) ~= 'string' and type(v) ~= 'number' then local text = ('field `%s` must be a string'):format(k) if own then arg(2, text) end fail('%s', text) end end end
 local function choose(o, k, set, d, own) local v = o[k] if v == nil then v = d end local r = set[type(v) == 'string' and v:lower() or v] if r == nil then fail('field `%s` must be %s', k, CHOICES[k][own and 2 or 1]) end return r, v end
-local function color(v) if v == nil then return { 0, 0, 0 } elseif type(v) == 'table' then return v end v = integer(v) return { v >> 16 & 255, v >> 8 & 255, v & 255 } end
+local function color(v, i) if v == nil then return { 0, 0, 0 } end if i == 2 and (type(v) ~= 'number' or not math.tointeger(v)) then arg(2, 'field `pad_color` must be an integer') end v = integer(v) return { v >> 16 & 255, v >> 8 & 255, v & 255 } end
 local function is_image(v) return type(v) == 'userdata' and not is_tensor(v) and E.is_image(v) end
 -- A matrix of image.cv in place of a picture: blue, green, red there; amounts that are no bytes are cut to bytes.
 local function picture(v)
@@ -50,12 +53,15 @@ local function half(d) return d < 0 and -(-d // 2) or d // 2 end                
 local function image_tensor(img, o, ort)
   if not ort and o ~= nil and type(o) ~= 'table' then arg(2, 'expected options table') end if not is_image(img) then arg(1, 'expected image_object') end
   if o ~= nil and type(o) ~= 'table' then fail('expected options table') end o = o or {}
-  local sw, sh = img:size() local c = o.crop or {} if type(c) ~= 'table' then arg(2, 'field `crop` must be a table') end
-  local x, y, w, h = c.x or c[1] or 0, c.y or c[2] or 0, c.width or c.w or c[3], c.height or c.h or c[4] w, h = w or sw - x, h or sh - y
-  local function whole(k, d) local v = o[k] if v == nil then return d end return math.tointeger(tonumber(v)) or arg(2, ('field `%s` must be an integer'):format(k)) end local W, H = whole('width', sw), whole('height', sh)                      -- a region without a size of its own is drawn as large as the whole picture
+  local own = not ort texts(o, own, 'layout', 'channel_order', 'resize_mode', 'letterbox_mode', 'interpolation', 'alpha_mode') if o.data_type ~= nil and type(o.data_type) ~= 'string' and type(o.data_type) ~= 'number' then if own then texts(o, own, 'data_type') end string_arg(o.data_type, -1) end
+  local sw, sh = img:size() local c = o.crop if c ~= nil and type(c) ~= 'table' then if ort then fail('field `crop` must be a table') end arg(2, 'field `crop` must be a table') end
+  if ort and o.data_type ~= nil and o.data_type ~= 'string' and not pcall(N.new, tostring(o.data_type), { 1 }, true) then fail('tensor_from_image only supports numeric/bool tensor types') end
+  local function whole(t, k, d, name) local v = t[k] if v == nil and d then return d end if ort then return integer(v) end return math.type(v) == 'integer' and v or type(v) == 'number' and math.tointeger(v) or arg(2, ('field `%s` must be an integer'):format(name or k)) end
+  local x, y, w, h = 0, 0, sw, sh if c then if c[1] and c.x == nil then c = { x = c[1], y = c[2], width = c[3], height = c[4] } end if next(c) == nil then if ort then integer(nil) end whole(c, 'x', nil, 'crop.x') end x, y = whole(c, 'x', 0, 'crop.x'), whole(c, 'y', 0, 'crop.y') w, h = whole(c, c.w and 'w' or 'width', sw - x, 'crop.width'), whole(c, c.h and 'h' or 'height', sh - y, 'crop.height') end
+  local W, H = whole(o, 'width', sw), whole(o, 'height', sh)                      -- a region without a size of its own is drawn as large as the whole picture
   local mode = o.resize_mode or 'stretch' local corner = o.letterbox_mode or 'center'
   if mode == 'top_left_letterbox' then mode, corner = 'letterbox', 'top_left' end
-  if corner == 'topleft' then corner = 'top_left' end if mode == 'letterbox' and corner ~= 'center' and corner ~= 'top_left' then fail('field `letterbox_mode` must be "center" or "top_left"') end
+  if corner == 'topleft' then corner = 'top_left' end if corner ~= 'center' and corner ~= 'top_left' then fail(ort and 'field `letterbox_mode` must be center/top_left' or 'field `letterbox_mode` must be "center" or "top_left"') end
   local rw, rh, ox, oy, ratio = W, H, 0, 0, nil
   if W < 1 or H < 1 then fail('width and height must be positive') end if w < 1 or h < 1 or x < 0 or y < 0 or x + w > sw or y + h > sh then fail('field `crop` is out of range') end
   if mode == 'letterbox' or mode == 'center_crop' then
@@ -65,11 +71,11 @@ local function image_tensor(img, o, ort)
     if mode == 'center_crop' or corner ~= 'top_left' then ox, oy = half(W - rw), half(H - rh) end
   elseif mode ~= 'stretch' then fail(ort and 'field `resize_mode` must be stretch/letterbox/center_crop' or 'field `resize_mode` must be "stretch", "letterbox" or "center_crop"') end
   if o.interpolation ~= nil and o.interpolation ~= 'nearest' and o.interpolation ~= 'bilinear' then fail(ort and 'field `interpolation` must be nearest/bilinear' or 'field `interpolation` must be "nearest" or "bilinear"') end
-  for _, k in ipairs { 'mean', 'std' } do local v = o[k] if v ~= nil and type(v) ~= 'table' and (not ort or type(v) ~= 'number') then fail('field `%s` must be a table with 3 numbers', k) end if type(v) == 'table' and #v ~= 3 and (not ort or #v ~= 1) then fail('field `%s` must contain exactly 3 numbers', k) end end
+  local fixed = {} if not ort then fixed.mean, fixed.std = o.mean, o.std end for _, k in ipairs { 'mean', 'std' } do local v = o[k] if not ort then if v ~= nil and type(v) ~= 'table' then fail('field `%s` must be a table with 3 numbers', k) end if v and #v ~= 3 then fail('field `%s` must contain exactly 3 numbers', k) end elseif v ~= nil then if type(v) == 'string' then v = tonumber(v) elseif type(v) ~= 'table' and type(v) ~= 'number' or type(v) == 'table' and #v == 0 then v = nil end fixed[k] = v end end
   if not ort and (o.layout == 'chw' or o.layout == 'hwc') then fail('field `layout` must be "nchw" or "nhwc"') end local place, layout = choose(o, 'layout', LAYOUT, 'nchw', not ort) local chw, with_batch = place[1], place[2] local order, oname = choose(o, 'channel_order', ORDER, 'rgb', not ort)
   local fw, fh = rw, rh if mode == 'center_crop' then fw, fh = w * ratio, h * ratio end                -- scaled by the ratio itself, placed by whole pixels
   local t = N.from_image(img, { cx = x, cy = y, cw = w, ch = h, rw = fw, rh = fh, ox = ox, oy = oy, w = W, h = H, nearest = o.interpolation == 'nearest', alpha = choose(o, 'alpha_mode', ALPHA, 'ignore', not ort),
-    chw = chw, bgr = order == 'bgr', gray = order == 'gray', pad = color(o.pad_color), scale = number(o, 'scale', 1, 2), mean = o.mean, std = o.std }, o.data_type, ort)
+    chw = chw, bgr = order == 'bgr', gray = order == 'gray', pad = color(o.pad_color, ort and -1 or 2), scale = number(o, 'scale', 1, not ort and 2 or nil), mean = fixed.mean, std = fixed.std }, o.data_type, ort)
   if ort then with_batch = with_batch and o.add_batch ~= false layout = (with_batch and 'n' or '') .. (chw and 'chw' or 'hwc') elseif o.add_batch then with_batch = true end if with_batch then t = N.unsqueeze(t, 1) end
   local sx, sy = fw / w, fh / h
   return t, { src_width = sw, src_height = sh, crop_x = x, crop_y = y, crop_width = w, crop_height = h, dst_width = W, dst_height = H, resized_width = rw, resized_height = rh, scale_x = sx, scale_y = sy, ratio = ratio or math.min(sx, sy),
@@ -96,27 +102,42 @@ local function points4(q)
   local v = {} for i, p in ipairs(q) do v[2 * i - 1], v[2 * i] = tonumber(p.x or p[1]), tonumber(p.y or p[2]) if not v[2 * i - 1] or not v[2 * i] then fail('point %d of the quad must have the numbers x and y', i) end end
   return v
 end
+-- What quads and matrices share: sizes, the way to fit, the border.
+local BORDERS = { constant = 1, replicate = 1, reflect = 1, reflect101 = 1, reflect_101 = 1, wrap = 1, default = 1, [0] = 'constant', 'replicate', 'reflect', 'wrap', 'reflect101' }
+local function frame_tools(q, o, border)
+  local function size(k, d) local n = q and q[k] if n == nil then n = o[k] end if n == nil then return d end if math.type(n) == 'float' then n = math.tointeger(n) end if math.type(n) ~= 'integer' then fail('field `%s` must be an integer', k) end if n < 1 then fail('field `%s` must be positive', k) end return n end
+  local mode, how = o.resize_mode, o.interpolation or 'linear' if mode == nil then mode = 'stretch' end if mode ~= 'stretch' and mode ~= 'letterbox' and mode ~= 'top_left_letterbox' then fail('field `resize_mode` must be stretch/letterbox/top_left_letterbox') end if how == 'bilinear' then how = 'linear' end
+  local edge = o.border_type if edge == nil then edge = 'constant' end string_arg(edge, -1) if math.type(edge) == 'integer' then edge = BORDERS[edge] or 'constant' elseif not BORDERS[edge] then arg(0, 'invalid border type: ' .. edge) end if o.border_value ~= nil and not tonumber(o.border_value) and type(o.border_value) ~= 'table' then arg(border, 'border_value') end
+  local function draw(f, ...) local ok, p = pcall(f, ...) if ok then return p end arg(0, (tostring(p):gsub('^[^:]*:%d+: ', ''))) end                                         -- 'invalid border type: x' is raised
+  return edge, size, mode, how, draw
+end
+-- flat (w x h) drawn to width x height, or to content_width x content_height inside it; the rest is 0, or the border when border_type names one
+local function framed(flat, w, h, q, o, ort, edge, size, mode, how, draw)
+  local W, H = size('width', w), size('height', h) local cw, ch, ox, oy = W, H, 0, 0 local gw, gh = size 'content_width', size 'content_height'
+  if mode ~= 'stretch' then
+    cw, ch = gw, gh if not cw or not ch then local r = math.min(W / w, H / h) cw, ch = math.min(W, math.max(1, round(w * r))), math.min(H, math.max(1, round(h * r))) end
+    if cw > W or ch > H then fail('bridge content size must not exceed output size') end if mode == 'letterbox' then ox, oy = (W - cw) // 2, (H - ch) // 2 end
+  end
+  if cw ~= w or ch ~= h then flat = draw(require('image.cv').resize, flat, cw, ch, how) or flat end if (cw < W or ch < H) and edge ~= 'constant' then flat = draw(require('image.cv').copy_make_border, flat, oy, H - ch - oy, ox, W - cw - ox, edge) cw, ch, ox, oy = W, H, 0, 0 end if not is_image(flat) then flat = flat:to_image() end
+  local place, order = choose(o, 'layout', LAYOUT, 'nchw'), choose(o, 'channel_order', ORDER, 'rgb') local n = order == 'gray' and 1 or 3
+  local three = {} for _, k in ipairs { 'mean', 'std' } do local t = o[k] if t ~= nil then if type(t) ~= 'table' then fail('field `%s` must be a table with 3 numbers', k) end if #t ~= n then fail('field `%s` must contain exactly %d numbers', k, n) end three[k] = n == 1 and { t[1], t[1], t[1] } or t end end
+  if o.scale ~= nil and not tonumber(o.scale) then fail('field `scale` must be a number') end local ty = o.type if ty == nil then ty = o.data_type if ty ~= nil and type(ty) ~= 'string' and type(ty) ~= 'number' then fail('field `data_type` must be a string') end if ty ~= nil and (ty == 'uint8' or not pcall(N.new, tostring(ty), { 1 }, ort)) then fail('unsupported data_type `%s`', tostring(ty)) end end
+  local t = N.from_image(flat, { cx = 0, cy = 0, cw = cw, ch = ch, rw = cw, rh = ch, ox = ox, oy = oy, w = W, h = H, nearest = true, alpha = 0, chw = place[1], bgr = order == 'bgr', gray = order == 'gray', pad = { 0, 0, 0 }, scale = tonumber(o.scale) or 1, mean = three.mean, std = three.std }, ty, ort)
+  return place[2] and N.unsqueeze(t, 1) or t
+end
 -- The quad is first drawn in its own size (whole pixels, OpenCV's warp), turned when it is tall, then resized to the output or to the content inside it.
 local function quad_tensor(img, q, o, ort)
   img = picture(img) if not is_image(img) then fail('expected non-empty image_object or cv.mat') end if o ~= nil and type(o) ~= 'table' then arg(3, 'expected options table') end o = o or {} local cv, v = require 'image.cv', points4(q)
   local function len(a, b) return math.sqrt((v[2 * a - 1] - v[2 * b - 1]) ^ 2 + (v[2 * a] - v[2 * b]) ^ 2) end
-  local function size(k, d) local n = type(q) == 'table' and q[k] if not n then n = o[k] end if n == nil then return d end if math.type(n) == 'float' then n = math.tointeger(n) end if math.type(n) ~= 'integer' then fail('field `%s` must be an integer', k) end if n < 1 then fail('field `%s` must be positive', k) end return n end
-  local mode, how = o.resize_mode or 'stretch', o.interpolation or 'linear' if mode ~= 'stretch' and mode ~= 'letterbox' and mode ~= 'top_left_letterbox' then fail('field `resize_mode` must be stretch/letterbox/top_left_letterbox') end if how == 'bilinear' then how = 'linear' end
+  local edge, size, mode, how, draw = frame_tools(q, o, 4) if o.auto_rotate_tall ~= nil and type(o.auto_rotate_tall) ~= 'boolean' then arg(3, 'auto_rotate_tall') end
   local w, h = math.max(1, round(math.max(len(1, 2), len(4, 3)))), math.max(1, round(math.max(len(1, 4), len(2, 3))))
-  local function draw(f, ...) local ok, p = pcall(f, ...) if ok then return p end arg(0, (tostring(p):gsub('^[^:]*:%d+: ', ''))) end                                         -- 'invalid border type: x' is raised
   local m = draw(cv.get_perspective_transform, { { v[1], v[2] }, { v[3], v[4] }, { v[5], v[6] }, { v[7], v[8] } }, { { 0, 0 }, { w, 0 }, { w, h }, { 0, h } })
-  local flat = draw(cv.warp_perspective, img, m, w, h, how, o.border_type or 'constant') if o.auto_rotate_tall and h >= 1.5 * w then flat, w, h = draw(cv.rotate, flat, 2), h, w end
-  local W, H = size('width', w), size('height', h) local cw, ch, ox, oy = W, H, 0, 0
-  if mode ~= 'stretch' then
-    cw, ch = size('content_width'), size('content_height') if not cw or not ch then local r = math.min(W / w, H / h) cw, ch = math.min(W, math.max(1, round(w * r))), math.min(H, math.max(1, round(h * r))) end
-    if cw > W or ch > H then fail('bridge content size must not exceed output size') end if mode == 'letterbox' then ox, oy = (W - cw) // 2, (H - ch) // 2 end
-  end
-  if cw ~= w or ch ~= h then flat = draw(cv.resize, flat, cw, ch, how) or flat end if (cw < W or ch < H) and (o.border_type or 'constant') ~= 'constant' then flat = draw(cv.copy_make_border, flat, oy, H - ch - oy, ox, W - cw - ox, o.border_type) cw, ch, ox, oy = W, H, 0, 0 end if not is_image(flat) then flat = flat:to_image() end
-  local place, order = choose(o, 'layout', LAYOUT, 'nchw'), choose(o, 'channel_order', ORDER, 'rgb') local n = order == 'gray' and 1 or 3
-  local three = {} for _, k in ipairs { 'mean', 'std' } do local t = o[k] if t ~= nil then if type(t) ~= 'table' then fail('field `%s` must be a table with 3 numbers', k) end if #t ~= n then fail('field `%s` must contain exactly %d numbers', k, n) end three[k] = n == 1 and { t[1], t[1], t[1] } or t end end
-  if o.type == nil and o.data_type == 'uint8' then fail('unsupported data_type `uint8`') end
-  local t = N.from_image(flat, { cx = 0, cy = 0, cw = cw, ch = ch, rw = cw, rh = ch, ox = ox, oy = oy, w = W, h = H, nearest = true, alpha = 0, chw = place[1], bgr = order == 'bgr', gray = order == 'gray', pad = { 0, 0, 0 }, scale = number(o, 'scale', 1), mean = three.mean, std = three.std }, o.type or o.data_type, ort)
-  return place[2] and N.unsqueeze(t, 1) or t
+  local flat = draw(cv.warp_perspective, img, m, w, h, how, edge) if o.auto_rotate_tall and h >= 1.5 * w then flat, w, h = draw(cv.rotate, flat, 2), h, w end
+  return framed(flat, w, h, q, o, ort, edge, size, mode, how, draw)
+end
+-- A matrix: the whole of it, with the options of the quads
+local function matrix_tensor(img, o, ort)
+  if o ~= nil and type(o) ~= 'table' then arg(2, 'expected options table') end o = o or {} img = picture(img) if not is_image(img) then fail('expected non-empty image_object or cv.mat') end local w, h = img:size() return framed(img, w, h, nil, o, ort, frame_tools(nil, o, 3))
 end
 local function quads_tensor(img, qs, o, ort)
   table_arg(qs, 2) if #qs == 0 then if ort then fail('quads must not be empty') end arg(2, 'quads must not be empty') end local list = {}
@@ -153,18 +174,18 @@ end
 local function rotated_iou(a, b) a, b = numbers(a), numbers(as_tensor(b, 2)) if #a ~= 5 or #b ~= 5 then fail('rotated_iou expects multi arrays shaped [5] or [1, 5]') end return N.rect_iou(a[1], a[2], a[3], a[4], a[5], b[1], b[2], b[3], b[4], b[5]) end
 -- Places on the model's input -> places on the picture: x = (x' - offset) / scale, then cut to clip_width or src_width. Nothing given: left alone (if_given).
 local INF = math.huge
-local function transform(m, if_given, pads)
+local function transform(m, if_given, pads, both)
   local ox, oy, sx, sy = m.offset_x, m.offset_y, m.scale_x, m.scale_y if if_given and ox == nil and oy == nil and sx == nil and sy == nil then return end
   ox, oy, sx, sy = number(m, 'offset_x', pads and number(m, 'pad_left', 0) or 0), number(m, 'offset_y', pads and number(m, 'pad_top', 0) or 0), number(m, 'scale_x', 1), number(m, 'scale_y', 1)
   if sx == 0 or sy == 0 or sx ~= sx or sy ~= sy or sx - sx ~= 0 or sy - sy ~= 0 then fail('scale_x and scale_y must be finite and non-zero') end
-  local w, h = number(m, 'clip_width', number(m, 'src_width')), number(m, 'clip_height', number(m, 'src_height'))
+  local w, h = number(m, 'clip_width', number(m, 'src_width')), number(m, 'clip_height', number(m, 'src_height')) if both and (w or h) then w, h = w or 0, h or 0 end      -- one of them given: the other one counts as 0
   return { 1 / sx, -ox / sx, w and 0.0 or -INF, w and w + 0.0 or INF }, { 1 / sy, -oy / sy, h and 0.0 or -INF, h and h + 0.0 or INF }, sx, sy
 end
 local function columns(t, step, x, y)                                                          -- { factor, sum, least, most } for x and y in every group of step columns
   local s = shape_of(t) local w, k = s[#s], {} for c = 0, w - 1 do local r = c % step local q = r == 0 and x or r == 1 and y or { 1, 0, -INF, INF } for i = 1, 4 do k[4 * c + i] = q[i] end end
   return N.affine(real(t), k)
 end
-local function scale_boxes(b, m) b = as_tensor(b) expect('scale_boxes', b, 4) table_arg(m, 2) return columns(b, 2, transform(m)) end
+local function scale_boxes(b, m) b = as_tensor(b) expect('scale_boxes', b, 4) table_arg(m, 2) return columns(b, 2, transform(m, false, false, true)) end
 local function clip_boxes(b, w, h) b = as_tensor(b) expect('clip_boxes', b, 4) w, h = number_arg(w, 2), number_arg(h, 3) return columns(b, 2, { 1, 0, 0, w }, { 1, 0, 0, h }) end
 -- [N, P*D] (or [N, P, D]) -> [N, P, D]
 local function points_of(t, count, dim, words, given)
@@ -177,7 +198,7 @@ local function reshape_keypoints(p, count, dim)
   p = as_tensor(p) if count ~= nil then count = math.tointeger(number_arg(count, 2)) end if dim ~= nil then dim = math.tointeger(number_arg(dim, 3)) end
   return points_of(p, count, dim or 3, KEY, 'reshape_keypoints expects tensor shape [N, P*D] or [N, P, D]')
 end
-local function point_rule(o, i, dim) o = options(o, i) local d, c = first(o, 'point_dim', 'keypoint_dim'), first(o, 'point_count', 'keypoint_count') return c and integer(c), d and integer(d) or dim end
+local function point_rule(o, i, dim) o = options(o, i) local d, c = first(o, 'point_dim', 'keypoint_dim'), first(o, 'point_count', 'keypoint_count') if c ~= nil then c = integer(c) if c < 1 then c = nil end end if d ~= nil then d = integer(d) if d < 2 then fail('point_dim must be >= 2') end end return c, d or dim end
 local function flat_points(name, p, o, i, dim)                                                 -- [N, P*D] only
   p = as_tensor(p) local count, d = point_rule(o, i, dim) if #shape_of(p) ~= 2 then local text = name .. ' expects tensor shape [N, P*D]' if N.kind(p) == 1 then fail(text) end arg(1, text) end
   return points_of(p, count, d, POINT, ''), d
@@ -216,21 +237,26 @@ local INDEX = { x_index = { 'x_index', 'cx_index', 'x1_index' }, y_index = { 'y_
 local BOX = { 'x_index', 'y_index', 'width_index', 'height_index' } local TASK = { detect = 'detect', obb = 'obb', classify = 'classify', cls = 'classify' }
 local MODE = { class_only = 0, objectness_only = 1, objectness_times_class = 2 }
 local function schema_of(s)
-  s = options(s, 1) local task = TASK[s.task == nil and 'detect' or s.task] or fail('unsupported decoder task') local cls = task == 'classify'
+  s = options(s, 1) for _, k in ipairs { 'task', 'prediction_layout', 'box_format', 'score_mode', 'classification_mode' } do if s[k] ~= nil then string_arg(s[k], -1) end end
+  local function place(v, k) if type(v) == 'string' then v = tonumber(v) end if type(v) ~= 'number' then fail('field `%s` must be an integer', k) end return math.tointeger(v) or 0 end                    -- 1.5 counts as 0
+  if s.box_indices ~= nil then local v = s.box_indices local good = type(v) == 'table' and #v == 4 for i = 1, 4 do good = good and math.type(v[i]) == 'integer' end if not good then fail('box_indices must be an array of 4 integers') end end
+  local task = TASK[s.task == nil and 'detect' or s.task] or fail('unsupported decoder task') local cls = task == 'classify'
   local r = { task = task, prediction_layout = s.prediction_layout or 'auto', box_format = s.box_format or 'cxcywh', score_mode = s.score_mode or 'class_only', classification_mode = s.classification_mode or 'auto' }
   if r.prediction_layout ~= 'auto' and r.prediction_layout ~= 'channels_first' and r.prediction_layout ~= 'rows_first' then fail('unsupported prediction_layout') end if r.box_format ~= 'cxcywh' and r.box_format ~= 'xyxy' then fail('unsupported box_format') end
   if not MODE[r.score_mode] then fail('unsupported score_mode') end if r.classification_mode ~= 'auto' and r.classification_mode ~= 'logits' and r.classification_mode ~= 'probabilities' then fail('unsupported classification_mode') end
-  for i, k in ipairs(BOX) do local v = first(s, table.unpack(INDEX[k])) if v == nil and type(s.box_indices) == 'table' then v = s.box_indices[i] end r[k] = v == nil and i - 1 or integer(v) end
-  r.objectness_index, r.angle_index, r.class_start = integer(s.objectness_index or -1), integer(s.angle_index or -1), integer(s.class_start or (cls and 0 or 4))
-  if s.class_end ~= nil then r.class_end = integer(s.class_end) elseif task == 'obb' then r.class_end = -1 end
+  for i, k in ipairs(BOX) do local v = first(s, table.unpack(INDEX[k])) if v == nil and s.box_indices then v = s.box_indices[i] end if v == nil then v = i - 1 end r[k] = place(v, k) end
+  for k, d in pairs { objectness_index = -1, angle_index = -1, class_start = cls and 0 or 4 } do local v = s[k] if v == nil then v = d end r[k] = place(v, k) end
+  if s.class_end ~= nil then r.class_end = place(s.class_end, 'class_end') elseif task == 'obb' then r.class_end = -1 end
   if s.class_aware ~= nil then r.class_aware = s.class_aware and true or false else r.class_aware = true end r.apply_softmax = s.apply_softmax and true or false r._soft = s.apply_softmax
   local low, over, most = first(s, 'score_threshold', 'confidence'), first(s, 'iou_threshold', 'iou'), first(s, 'top_k', 'max_det')
-  r.score_threshold, r.iou_threshold, r.top_k = low and number_arg(low, -1) + 0.0 or cls and -INF or 0.25, over and number_arg(over, -1) + 0.0 or 0.45, most and integer(most) or cls and 5 or 0
+  r.score_threshold, r.iou_threshold, r.top_k = low ~= nil and number_arg(low, -1) + 0.0 or cls and -INF or 0.25, over ~= nil and number_arg(over, -1) + 0.0 or 0.45, most ~= nil and integer(most) or cls and 5 or 0
   return r
 end
+local ORT = false                                                                             -- which library the decoder that runs belongs to (words only)
 local function limits(o, r) local low, over, most, aware = first(o, 'confidence', 'conf'), first(o, 'iou_threshold', 'iou'), first(o, 'top_k', 'max_det'), o.class_aware
-  if aware == nil then aware = r.class_aware end return low and number_arg(low, -1) or r.score_threshold, over and number_arg(over, -1) or r.iou_threshold, most and integer(most) or r.top_k, aware end
-local function wanted(o) local v = o.class_ids if v == nil then return end if type(v) ~= 'table' and not is_tensor(v) then fail('class_ids must be a table or MLMultiArray') end v = numbers(v) if #v == 0 then return end local set = {} for _, k in ipairs(v) do set[whole(k)] = true end return set end
+  if aware == nil then aware = r.class_aware end if low ~= nil then low = number_arg(low, -1) else low = r.score_threshold end if over ~= nil then over = number_arg(over, -1) else over = r.iou_threshold end if most ~= nil then most = integer(most) else most = r.top_k end
+  if o.batch_index ~= nil then integer(o.batch_index) end for _, k in ipairs { 'clip_width', 'clip_height', 'src_width', 'src_height' } do number(o, k) end return low, over, most, aware end
+local function wanted(o) local v = o.class_ids if v == nil then return end if type(v) ~= 'table' and not is_tensor(v) then fail(ORT and 'class_ids must be a table' or 'class_ids must be a table or MLMultiArray') end v = numbers(v) if #v == 0 then return end local set = {} for _, k in ipairs(v) do set[whole(k)] = true end return set end
 local function batch_of(o, n) local i = o.batch_index == nil and 1 or integer(o.batch_index) if i < 1 or i > n then fail('batch_index out of range') end return i end
 -- [R, K], [K, R], with a batch in front (one of it is taken) -> [R, K]
 local function matrix(t, o, r)
@@ -246,7 +272,7 @@ local function candidates(out, o, r, has)
   local c = {} for i, k in ipairs(BOX) do c['c' .. i] = at(k, r[k]) end
   local mode, start, stop, obj = MODE[r.score_mode], r.class_start, r.class_end, r.objectness_index if has then mode, obj, start = 2, 4, 5 end
   local angle = obb and at('angle_index', r.angle_index) or -1 if obb and (stop == nil or stop == -1) then stop = angle elseif stop == nil then stop = w elseif stop < 0 then stop = stop + w end
-  if stop > w then fail('class_end out of range') end if start < 0 then start = start + w end if stop < start then if obb then fail('class_end must be >= class_start') end stop = start end
+  if stop > w then fail('class_end out of range') end if start < 0 then start = start + w end if stop < start then if obb or r.class_end then fail('class_end must be >= class_start') end stop = start end
   if mode == 0 and stop <= start then fail('class_only score mode requires class scores') end if mode == 2 and (obj < 0 or obj >= w or stop <= start) then fail('objectness_times_class requires objectness and class scores') end if mode == 1 and (obj < 0 or obj >= w) then fail('objectness_only score mode requires objectness') end
   local low, over, most, aware = limits(o, r) c.objectness, c.angle, c.first, c.last, c.mode, c.threshold, c.only = mode > 0 and obj or -1, angle, start, stop, mode, low, wanted(o)
   local raw, scores, ids, rows, angles = N.candidates(t, c) local boxes = raw if obb or r.box_format == 'cxcywh' then boxes = edges(raw) end if most <= 0 then most = nil end
@@ -256,7 +282,7 @@ local function candidates(out, o, r, has)
 end
 local function detections(c, raw, o, obb)
   local x, y, sx, sy = transform(o, true) local out, sc, id = {}, N.table(c.scores), N.table(c.class_ids)
-  if obb then local v, an = N.table(raw), N.table(c.angles) for i = 1, #sc do local p = 4 * i local cx, cy, w, h = v[p - 3], v[p - 2], v[p - 1], v[p] if x then cx, cy, w, h = cx * x[1] + x[2], cy * y[1] + y[2], w / math.abs(sx), h / math.abs(sy) end out[i] = { cx = cx, cy = cy, w = w, h = h, theta = an[i], score = sc[i], class_id = id[i] } end return out end
+  if obb then local v, an = N.table(raw), N.table(c.angles) for i = 1, #sc do local p = 4 * i local cx, cy, w, h = v[p - 3], v[p - 2], v[p - 1], v[p] if x then cx, cy, w, h = cx * x[1] + x[2], cy * y[1] + y[2], w / sx, h / sy end out[i] = { cx = cx, cy = cy, w = w, h = h, theta = an[i], score = sc[i], class_id = id[i] } end return out end
   local v = N.table(c.boxes) if x then for i = 1, #v do local q = i % 2 == 1 and x or y v[i] = math.min(math.max(v[i] * q[1] + q[2], q[3]), q[4]) end end for i = 1, #sc do local p = 4 * i out[i] = { box = { v[p - 3], v[p - 2], v[p - 1], v[p] }, score = sc[i], class_id = id[i] } end return out
 end
 local function classify(out, o, r)                                                              -- [C], [R, C] or [N, R, C] -> { { class_id, score, value }, … }, best first
@@ -268,12 +294,12 @@ local function classify(out, o, r)                                              
   for i = 1, #v do local id = i - 1 - first_ if id >= 0 and (not r.class_end or r.class_end < 0 or i <= r.class_end) and p[i] >= low and (not set or set[id]) then list[#list + 1] = { class_id = id, score = p[i], value = v[i] } end end
   table.sort(list, function(a, b) if a.score ~= b.score then return a.score > b.score end return a.class_id < b.class_id end) if most > 0 then for i = #list, most + 1, -1 do list[i] = nil end end return list
 end
-local function decode(out, o, r, has) if r.task == 'classify' then return classify(out, o, r) end local c, raw = candidates(out, o, r, has) return detections(c, raw, o, r.task == 'obb') end
+local function decode(out, o, r, has) ORT = N.kind(out) == 1 if r.task == 'classify' then return classify(out, o, r) end local c, raw = candidates(out, o, r, has) return detections(c, raw, o, r.task == 'obb') end
 local function decode_yolo(out, o) o = options(o) return decode(out, o, schema_of {}, o.has_objectness) end
-local function decode_yolo_obb(out, o) o = options(o) return decode(out, o, schema_of { task = 'obb' }, o.has_objectness) end
+local function decode_yolo_obb(out, o) o = options(o) return decode(out, o, schema_of { task = 'obb' }) end
 local function decode_dense(out, o)                                                             -- x, y, log w, log h[, objectness], classes on grids of the given strides, one after the other; no suppression
-  if type(o) ~= 'table' then fail('decode_dense_detection options must be a table') end if type(o.strides) ~= 'table' or #o.strides == 0 then fail('decode_dense_detection requires strides') end
-  if not o.decode_width or not o.decode_height then fail('decode_dense_detection requires decode_width and decode_height') end if (o.box_encoding or 'grid_center_log_wh') ~= 'grid_center_log_wh' then fail("decode_dense_detection currently supports only box_encoding='grid_center_log_wh'") end
+  if type(o) ~= 'table' then fail('decode_dense_detection options must be a table') end if o.strides == nil then fail('decode_dense_detection requires strides') end if type(o.strides) ~= 'table' then fail(N.kind(out) == 1 and 'shape must be a table' or 'strides must be a table') end if #o.strides == 0 then fail('decode_dense_detection requires non-empty strides') end
+  for _, k in ipairs { 'decode_width', 'decode_height' } do if o[k] == nil or integer(o[k]) < 1 then fail('decode_dense_detection requires decode_width and decode_height') end end if o.box_encoding ~= nil then string_arg(o.box_encoding, -1) end for _, k in ipairs { 'meta', 'image_meta' } do if o[k] ~= nil and type(o[k]) ~= 'table' then fail('meta must be a table') end end if (o.box_encoding or 'grid_center_log_wh') ~= 'grid_center_log_wh' then fail("decode_dense_detection currently supports only box_encoding='grid_center_log_wh'") end
   local W, H = integer(o.decode_width), integer(o.decode_height)
   local grid = {} for _, st in ipairs(o.strides) do st = integer(st) if st < 1 then fail('strides must be positive integers') end for y = 0, H // st - 1 do for x = 0, W // st - 1 do grid[#grid + 1] = { x, y, st } end end end
   local t = as_tensor(out) local s = shape_of(t) if #s == 2 then t = N.unsqueeze(t, 1) s = shape_of(t) end if #s ~= 3 then fail('decode_dense_detection expects tensor shape [R, C] or [N, R, C]') end if s[2] > #grid then fail('dense detection rows exceed decoded grid cells') end local all = {}
@@ -307,8 +333,8 @@ local function shape_iou(a, b, W, H)
   for y = 0, H - 1 do for x = 0, W - 1 do local p, q = f(x, y), g(x, y) if p or q then any = any + 1 if p and q then both = both + 1 end end end end return any > 0 and both / any or 0.0
 end
 local function mask_iou(a, b, o)
-  a, b = mask_of(a, 1), mask_of(b, 2) o = options(o, 3) local w, h = o.width, o.height if o.compare_size ~= nil then w = number_arg(o.compare_size, -1) h = w end
-  if w and h then w, h = math.floor(number_arg(w, -1)), math.floor(number_arg(h, -1)) if w > 0 and h > 0 then return shape_iou(a, b, w, h) end end return N.mask_iou(a, b)
+  a, b = mask_of(a, 1), mask_of(b, 2) o = options(o, 3) local w, h = o.width, o.height if o.compare_size ~= nil then w = integer(o.compare_size) h = w end if w ~= nil then w = integer(w) end if h ~= nil then h = integer(h) end
+  if w and h then if w > 0 and h > 0 then return shape_iou(a, b, w, h) end end return N.mask_iou(a, b)
 end
 local function proto_masks(proto, coeffs, boxes, W, H, o)
   local s = shape_of(proto) if #s == 4 and s[1] == 1 then proto = N.select(proto, 1, 1) end coeffs, boxes = as_tensor(coeffs, 2), as_tensor(boxes, 3) W, H = number_arg(W, 4), number_arg(H, 5) o = options(o, 6)
@@ -316,10 +342,10 @@ local function proto_masks(proto, coeffs, boxes, W, H, o)
 end
 local function db_postprocess(map, o)
   o = options(o) map = as_tensor(map) local s = shape_of(map) while #s > 2 and #s < 5 do map = N.select(map, 1, 1) s = shape_of(map) end if #s ~= 2 then fail('score_map must have shape [H, W], [C, H, W] or [N, C, H, W]') end
-  local mode = o.score_mode if mode ~= nil and mode ~= 'polygon' and mode ~= 'box' then fail('db_postprocess score_mode must be polygon or box') end local outline = o.use_polygon_score if mode then outline = mode == 'polygon' elseif outline == nil then outline = true end
+  local mode = o.score_mode if mode ~= nil then string_arg(mode, -1) end for _, k in ipairs { 'meta', 'image_meta' } do if o[k] ~= nil and type(o[k]) ~= 'table' then fail('db meta must be a table') end end if mode ~= nil and mode ~= 'polygon' and mode ~= 'box' then fail('db_postprocess score_mode must be polygon or box') end local outline = o.use_polygon_score if mode then outline = mode == 'polygon' elseif outline == nil then outline = true end
   local m, x, y = o.meta or o.image_meta, nil, nil if type(m) == 'table' then x, y = transform(m, false, true) end local out = {}
   local function low(k, d) return number(o, k, d) end
-  for i, r in ipairs(N.db(map, low('thresh', 0.3), low('box_thresh', 0.5), low('unclip_ratio', 1.6), integer(o.max_candidates or 1000), low('min_size', 3), low('min_box_size', 5), o.use_dilate and true or false, outline and true or false)) do
+  for i, r in ipairs(N.db(map, low('thresh', 0.3), low('box_thresh', 0.5), low('unclip_ratio', 1.6), integer(o.max_candidates == nil and 1000 or o.max_candidates), low('min_size', 3), math.max(4, low('min_box_size', 5)), o.use_dilate and true or false, outline and true or false)) do
     local p, b = {}, {} for k = 1, 4 do local u, v = r[2 * k], r[2 * k + 1] if x then u, v = math.min(math.max(u * x[1] + x[2], x[3]), x[4]), math.min(math.max(v * y[1] + y[2], y[3]), y[4]) end p[k], b[k] = { x = u, y = v }, { x = u, y = v } end
     out[i] = { score = r[1], points = p, box = b }
   end
@@ -338,7 +364,7 @@ for lib, mt in pairs(Tracker) do mt.__name = lib .. '.tracker' mt.__tostring = f
     for _, t in ipairs(r.list) do t.age = t.age + 1 end local used, out, n = {}, {}, #r.list
     for i, d in ipairs(list) do local best, at = r.iou, nil for k = 1, n do local t = r.list[k] if not used[k] and (t.class_id == nil or d.class_id == nil or t.class_id == d.class_id) then local v = overlap(t.box, boxes[i]) if v > 0 and (at and v > best or not at and v >= best) then best, at = v, k end end end
       local t if at then used[at] = true t = r.list[at] t.hits = t.hits + 1 else t = { id = r.next, hits = 1, first_seen = time } r.next = r.next + 1 r.list[#r.list + 1] = t end
-      t.age, t.box, t.score, t.class_id, t.last_seen = 0, boxes[i], (d.score or 0) + 0.0, d.class_id, time local c = {} for k, v in pairs(d) do c[k] = v end c.track_age, c.track_hits, c.track_id = 0, t.hits, t.hits >= r.hits and t.id or nil out[i] = c end
+      t.age, t.box, t.score, t.class_id, t.last_seen = 0, boxes[i], (d.score or 0) + 0.0, d.class_id, time local c = {} for k, v in pairs(d) do c[k] = v end c.track_age, c.track_hits, c.track_id = 0, t.hits, t.hits >= r.hits and t.id or nil if t.hits == 1 and r.iou > 1 then c.track_hits, c.track_id = 0, nil end out[i] = c end
     for k = #r.list, 1, -1 do if r.list[k].age > r.age then table.remove(r.list, k) end end return out
   end),
   reset = safe(function(self) local r = tracks_of(self, lib) r.list, r.next = {}, 1 return true end),
@@ -350,7 +376,7 @@ local function tracker(o, ort) o = options(o, 1) local function amount(k, d) ret
 local function ctc(logits, o)                                                                  -- indices count from 0; the text takes charset[index + 1]
   o = options(o) local t = as_tensor(logits) local s = shape_of(t)
   if #s == 3 then local out = {} for i = 1, s[1] do out[i] = ctc(N.select(t, 1, i), o) end return out end if #s ~= 2 then fail('logits must have shape [T, C] or [N, T, C]') end
-  local blank, set, n = integer(o.blank_index or 0), o.charset, s[2] if blank < 0 or blank >= n then fail('blank_index is out of range') end if set ~= nil then table_arg(set, -1) end
+  local blank, set, n = integer(o.blank_index == nil and 0 or o.blank_index), o.charset, s[2] if blank < 0 or blank >= n then fail('blank_index is out of range') end if set ~= nil then table_arg(set, -1) end
   local soft, all = o.apply_softmax, o.return_probabilities local v = (soft or all) and N.table(N.soft('softmax', t, 2, true)) local best, last = N.table(N.reduce('argmax', t, 2)), nil
   local ids, text, sum, rows, top = {}, {}, 0, {}, 0
   for i, c in ipairs(best) do c = c - 1
@@ -451,12 +477,12 @@ local function build(ort)
   M.records_from_boxes, M.obb_records_from_rows, M.points_to_records = of('records_from_boxes', records_from_boxes), of('obb_records_from_rows', obb_records), of('points_to_records', points_to_records)
   M.threshold_masks = of('threshold_masks', function(m, th) return N.masks(as_tensor(m), number_arg(th, 2)) end)
   M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(mask_iou), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = M.proto_masks
-  M.mask_to_polygon = safe(function(m, o) m = mask_of(m, 1) o = options(o) return N.mask_polygon(m, number(o, 'epsilon', number(o, 'approx_epsilon', 0))) end)
+  M.mask_to_polygon = safe(function(m, o) m = mask_of(m, 1) o = options(o) local e = number(o, 'epsilon', number(o, 'approx_epsilon', 0)) if not (e >= 0 and e < INF) then fail('epsilon must be finite and >= 0') end return N.mask_polygon(m, e) end)
   M.tracker, M.reshape_keypoints, M.scale_boxes, M.clip_boxes, M.clip_keypoints = safe(function(o) return tracker(o, ort) end), of('reshape_keypoints', reshape_keypoints), of('scale_boxes', scale_boxes), of('clip_boxes', clip_boxes), of('clip_keypoints', clip_keypoints)
   M.scale_points, M.scale_keypoints = of('scale_points', function(p, m, o) return scale_points('scale_points', p, m, o, 2) end), of('scale_keypoints', function(p, m, o) return scale_points('scale_keypoints', p, m, o, 3) end)
   M.ctc_greedy_decode, M.sample_logits = of('ctc_greedy_decode', ctc), of('sample_logits', sample)
   M.tensor_from_image, M.tensor_from_images, M.image_from_tensor = safe(function(i, o) return image_tensor(i, o, ort) end), safe(function(i, o) return images_tensor(i, o, ort) end), safe(function(t, o) return tensor_image(t, o, ort) end)
-  M.tensor_from_cv_mat = safe(function(i, o) if o ~= nil and type(o) ~= 'table' then arg(2, 'expected options table') end i = picture(i) if not is_image(i) then fail('expected non-empty image_object or cv.mat') end return (image_tensor(i, o, ort)) end)
+  M.tensor_from_cv_mat = safe(function(i, o) return matrix_tensor(i, o, ort) end)
   M.tensor_from_quad, M.tensor_from_quads = safe(function(i, q, o) return quad_tensor(i, q, o, ort) end), safe(function(i, q, o) return quads_tensor(i, q, o, ort) end)
   return M
 end

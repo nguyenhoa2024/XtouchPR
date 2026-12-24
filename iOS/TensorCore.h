@@ -677,7 +677,7 @@ static int tl_mask_polygon(lua_State *L){ lua_settop(L,2);
         d = IN_(x+RX[d],y+RY[d]) ? (d+3)&3 : (d+1)&3;                          /* a touch over a corner only does not join */
     } while((x!=sx || y!=sy || d!=0) && m<cap);
 #undef IN_
-    if(eps>0){ unsigned char *k=(unsigned char*)lua_newuserdatauv(L,(size_t)m,0); if(shp_simplify(p,m,eps,k)<0) return luaL_error(L,"not enough memory"); int c=0; for(int i=0;i<m;i++) if(k[i]){ p[2*c]=p[2*i]; p[2*c+1]=p[2*i+1]; c++; } m=c; }
+    if(eps>0){ unsigned char *k=(unsigned char*)lua_newuserdatauv(L,(size_t)m,0); if(shp_simplify(p,m,eps,k)<0) return luaL_error(L,"not enough memory"); int c=0; for(int i=0;i<m;i++) c+=k[i]!=0; if(c>=3){ c=0; for(int i=0;i<m;i++) if(k[i]){ p[2*c]=p[2*i]; p[2*c+1]=p[2*i+1]; c++; } m=c; } }     /* fewer than three left: the outline stays whole */
     tsr_points(L,p,m); return 1;
 }
 static int tl_proto(lua_State *L){                                           /* (proto [C,h,w], coeffs [N,C], boxes [N,4] on the picture, its width and height, threshold) -> N masks as large as the proto, inside their boxes */
