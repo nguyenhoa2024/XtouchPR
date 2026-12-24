@@ -12,7 +12,7 @@ do
   function P.error(msg, level)
     level = level or 1
     if level > 0 and type(msg) == 'string' then
-      local head, full, tail = msg:match("^(bad argument #.- to )'([%w_]+[%.:][%w_%.]+)'( .*)$")
+      local head, full, tail = msg:match("^(bad argument #.- to )'([%w_]*[%.:][%w_%.]+)'( .*)$")
       if full then
         level = P.outside(level) local by = getinfo(level + 1, 'l')
         if by and by.currentline > 0 then

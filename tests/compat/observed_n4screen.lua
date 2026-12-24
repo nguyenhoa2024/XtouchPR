@@ -83,3 +83,14 @@ do
   local im = image.new(2, 2) eq(why(screen.find_image, 5, true), "bad argument #2(options) to 'screen.find_image' (opt.number.table expected, got boolean)") eq(why(screen.find_image, 5, 95, 'x'), "bad argument #3(start_x) to 'screen.find_image' (opt.integer.nil expected, got string)") eq(why(screen.find_image, im, { find_all = 1 }), "bad argument #2(options.find_all) to 'screen.find_image' (opt.boolean expected, got integer)")
   eq(why(screen.rotate_xy, 5, 6, 1.5), "bad argument #3(orien) to 'screen.rotate_xy' (integer expected, got float)") eq(why(screen.set_dev_size, 750.5, 1334), "bad argument #1(dev_width) to 'screen.set_dev_size' (integer expected, got float)") eq(select('#', screen.set_scale(0, -1)), 0) screen.set_scale(1, 1)
 end
+
+-- ---------- second look with 0.29 on the phone ----------
+do
+  local l = {} for i = 1, 14 do l[i] = ('36A63$%s$0.0.10$4.5'):format(string.char(64 + i)) end eq((matrix_dict.load_string(table.concat(l, '\n')):copy():dump():gsub('36A63%$(.)%$0%.0%.10%$4%.5\n?', '%1')), 'ACDBGMEFKINJHL', 'order of a copy')
+  local function why(f, ...) local ok, e = pcall(f, ...) assert(not ok) return (e:gsub('^%[string.-%]:%d+: ', '')) end local im = image.new(4, 4) local gone = im:copy() gone:destroy()
+  for i, c in ipairs { { "bad argument #1(image) to method 'find_image' (string.image expected, got table)", function() local a = im:find_image({}) return a end }, { "bad argument #1(opt) to method 'binaryzation' (number.string.table expected, got boolean)", function() local a = im:binaryzation(true) return a end }, { "bad argument #1 to 'size' (the image has been destroyed)", gone.find_image, gone, 1, 1 },
+    { "bad argument #1 to 'binaryzation' (self has been destroyed)", gone.binaryzation, gone }, { "bad argument #2 to 'image.cv.find_image' (image_object expected, got number)", gone.cv_find_image, gone, 1 }, { "bad argument #1 to 'image.cv.to_shapes' (self has been destroyed)", gone.cv_to_shapes, gone }, { "bad argument #2 to '?' (image_object expected, got number)", gone.draw_image, gone, 1 },
+    { "bad argument #1 to 'image.cv.from_image' (expected image_object or cv.mat)", im.cv_to_mat, 5 }, { "bad argument #2 to 'image.cv.from_image' (string expected, got table)", im.cv_to_mat, im, {} }, { "bad argument #2 to '?' (field `min_side_length` must be a number)", function() return (select(2, pcall(im.cv_find_polygon, im, {}))) end } } do
+    if i < 10 then eq(why(table.unpack(c, 2, #c)), c[1], 'message ' .. i) end end
+  eq(why(im.is_colors, im, { { { 3, 4, 5 } } }), "bad argument #2 to '?' (index [1] type error, table as {*x:integer*, y:integer, color:integer[, color_sim:integer]} expected got {*x:table*, y:?, color:?[, color_sim:?]})") eq(pcall(im.is_colors, 5), false)
+end
