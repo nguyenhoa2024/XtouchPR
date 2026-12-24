@@ -832,7 +832,8 @@ function http.download(url, path, timeout, resume, callback, chunk)
     headers, timeout, resume = timeout, resume, false
   end
   if type(url) == 'number' then url = tostring(url) end if type(path) == 'number' then path = tostring(path) end
-  local function want(i, kind, v, good) if not good then error(("bad argument #%d to '?' (%s expected, got %s)"):format(i, kind, v == nil and (i == 1 and path == nil or i == 2 and timeout == nil and resume == nil) and 'no value' or type(v)), 0) end end
+  local function want(i, kind, v, good) if good then return end local by = getinfo(3, 'l') by = by and by.currentline > 0
+    error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, by and 'http.download' or '?', kind, v == nil and (i == 1 and path == nil or i == 2 and timeout == nil and resume == nil) and 'no value' or type(v)), by and 3 or 0) end
   want(1, 'string', url, type(url) == 'string') want(2, 'string', path, type(path) == 'string') want(3, 'opt.number', timeout, timeout == nil or tonumber(timeout)) want(4, 'opt.boolean', resume, resume == nil or type(resume) == 'boolean')
   want(5, 'opt.function', callback, callback == nil or type(callback) == 'function') want(6, 'opt.number', chunk, chunk == nil or tonumber(chunk)) timeout = tonumber(timeout) if not timeout or timeout <= 0 then timeout = 10 end chunk = chunk and math.floor(tonumber(chunk))
   local scheme = (url:match('^(%a[%w+.-]*)://') or 'http'):lower()
