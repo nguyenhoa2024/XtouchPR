@@ -8,6 +8,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Luồng: `thread.wait` chờ được hẹn giờ, `thread.kill` dừng được hẹn giờ, hàm báo lỗi của `thread.dispatch` chạy trước khi `thread.wait` trả về; `thread.dispatch` sau `thread.disable()` là lỗi thay vì treo.
 - Hộp thoại: ô có `get`, `set`, `remove_from_dialog`; giá trị mặc định và kiểm tham số của các hàm `add_*`. `sys.alert(text, "x")` và `dialog(text, {})` là lỗi tham số, không còn treo.
 - `xui.set` và `xui.write` nhận byte không phải UTF-8, bảng trộn và danh sách. `table.load_string("return ...")` bị từ chối. `sys.remove_all_xattrs` trả `false` kèm lý do.
+- `image.cv`: các hàm nhận bảng tuỳ chọn ở cuối (`return_image`, `inplace`, `return_threshold`, `return_hierarchy`…); `set_to`, `line`, `rectangle`, `circle`, `put_text`, `flood_fill` trả bản sao thay vì sửa ảnh đưa vào; tên và số của các kiểu chuyển màu, thứ tự tham số, làm tròn, câu báo lỗi theo bản gốc. Màu HSV không còn lệch một mức trên ảnh rộng.
+- `image.oper_merge`, `detect_templates`, `load_pixels_data`: kết quả và lỗi như bản gốc. `getmetatable` của ma trận và từ điển là bảng, script thêm được hàm.
 - Cách gọi chỉ có ở XtouchPR nay báo lỗi như bản gốc: `thread.dispatch(f, tham_số)`, `sys.alert(text, tiêu_đề)`, `dialog(text, {timeout=…})`, `thread.unregister_event(tên)` thiếu số. `thread.run(f, …)` vẫn nhận tham số.
 
 ### Nhanh hơn
