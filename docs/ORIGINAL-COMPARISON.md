@@ -55,7 +55,7 @@ app, sys, http, others
 - A float loop starts with the first value itself; the original starts with first - step + step (`for i = 0.1, 1, 0.7` begins with 0.099999999999999978 there). A step or limit of nan or inf can give another number of turns.
 - The jailbreak (RootHide) hides TrollStore, Filza, Sileo, RootHide and VietSpoof from XtouchPR. Since the second round they are listed, named and located through the home screen; data_path, group_info, idfv and files inside them stay out of reach.
 - Uncaught error in a script or task: the original stays "running" with the error until it is recycled; ours ends with the error.
-- deviceIsLock() is 1 in the original while the phone is unlocked (ours 0); used_memory is about 0 in the original for running applications (ours real MB); alert timeouts below 1 s never end in the original; bids_for_pid is {} there: ours gives the useful answer.
+- used_memory is about 0 in the original for running applications (ours real MB); alert timeouts below 1 s never end in the original; bids_for_pid is {} there: ours gives the useful answer.
 - coroutine.yield() costs 300-1000 ms in the original, 10 ms here. device.volume(category) of the original is not offered (ours ignores the argument).
 - 5.4 extras stay: `<const>`, `<close>`, coroutine.close, `%p`, utf8.char above 0x10FFFF. for loops up to math.maxinteger end here (endless there). Error lines of calls written over several lines name the line of the call (original: first line of the expression).
 
@@ -301,3 +301,25 @@ scripts), 700 names and constants, and 354 cases against curl 7.85.0 with OpenSS
 - an upload that ends before `infilesize` is READ_ERROR at once (there: waits for the time limit); a chain of more than 30 redirections ends (there: never, unless `maxredirs` is set); cookies last 400 days at most
 - closing a handle inside its own callback, a closed multi and similar mistakes are errors of the script (there the script process crashes)
 - module `path` (lua-path) exists there only
+
+# Files, archives, shell, answers of setters (24 December, 0.19 and 0.20 against the original on the same phone)
+
+How it was compared: the same script in both, then the folder is listed (name, kind, rights, owner, size, date, link target) and the NUMBER of returned values is compared, not only the first one.
+
+## Fixed in 0.20 (checked on the phone)
+- `file.unzip`, `file.zip`: no limit on sizes and entries (one entry above 64 MB or 256 MB together failed and left half an archive); dates, links, `a\b` names, `__MACOSX`, damaged entries, rights 0755 and owner 501 of the whole target; ZipCrypto.
+- Shell: `/rootfs/...` is the real disk. RootHide's shell has that name, our own shell did not, so `rm -rf '/rootfs/...'` did nothing. `unzip`, `zip`, `ls`, `mkdir`, `rmdir`, `rm`, `cp`, `mv`, `ln`, `touch`, `chmod`, `chown` rewritten.
+- Functions that set something return nothing; `touch.tap` nil; `touch.show_pose` the state before; `deviceIsLock()` 1 = open, 0 = locked; `device.unlock_screen()` whether it was open already.
+- Notification functions, `dispatch_*`, `objc_try_catch`, message centers: arguments and answers.
+- 24 ways to delete with the shell and every deleting function: equal. 208 shell commands on the phone: 165 equal, the rest mostly quotation marks in messages.
+
+## In the source as 0.21 (compared with the real programs on the PC, NOT yet on the phone)
+- `tar`, `find`, `date`, `sort`, `head`, `tail`, `od`, `hexdump`, `gzip`, `diff -r`, `fold`, `rev`, `mktemp` rewritten: 430 commands against GNU programs, 14 differ (sizes of folders, owners and times of the test machine).
+- `sys.clear_dir`, `sys.rm_rf`; the memory a script may use, `file.reads` above 128 MB, `proc_put` above 1 MB.
+
+## Stays different
+- New files belong to `mobile` (501), in the original to root: the app itself has to be able to change them.
+- A link that exists is replaced by `file.unzip`; the original stops there with an error and leaves the rest out.
+- Archives of `file.zip` carry one more date field. `accelerometer.*` and `app.set_badge` have no effect on iOS 15 in either.
+- `cp -r d d` copies nothing here; GNU leaves a partial copy.
+
