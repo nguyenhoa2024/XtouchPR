@@ -7,7 +7,7 @@ Theo handbook công khai (https://xxtouch.app/docs/handbook/, đọc 2026-12-22)
 | Tensor, tiền xử lý ảnh, hậu xử lý, bộ tách từ | Chạy và kiểm trên Linux, ASan/UBSan |
 | Biên dịch, mở, suy luận mô hình | Mã CoreML/Vision đầy đủ; Linux chỉ kiểm hợp đồng bằng host giả, **chưa chạy trên máy thật** |
 | `onnxruntime`: tensor và hậu xử lý | Chạy và kiểm trên Linux |
-| `onnxruntime`: `session`, `run_options`, IOBinding, `value`/`map`/`sequence`/`sparse_tensor` | **CHƯA LÀM**: cần thư viện ONNX Runtime; gọi thì trả `nil` + lý do |
+| `onnxruntime`: `session`, `run_options`, IOBinding, `value`/`map`/`sequence`/`sparse_tensor` | Chạy với ONNX Runtime 1.24.4 trong ứng dụng ([ONNXRUNTIME.md](ONNXRUNTIME.md)) |
 
 Không cần quyền riêng của Apple. Mô hình chạy trên luồng riêng: script vẫn dừng được, tác vụ khác vẫn chạy.
 

@@ -276,15 +276,17 @@
     {
       "type": "library",
       "name": "onnxruntime",
-      "version": "1.30.0",
-      "description": "ONNX Runtime C API for onnxruntime.session via iOS/OrtBridge.h. Optional: only in builds generated from project.onnx.yml.",
-      "purl": "pkg:cocoapods/onnxruntime-c@1.30.0",
+      "version": "1.24.4",
+      "description": "ONNX Runtime C API for require('onnxruntime') via iOS/OrtBridge.h. Static library in Frameworks/onnxruntime.xcframework (device part only).",
+      "purl": "pkg:nuget/Microsoft.ML.OnnxRuntime@1.24.4",
+      "hashes": [{ "alg": "SHA-256", "content": "4b978d5065b85e7004b6c6f60ca494bd978fbe6836cbf0a0b52d82b61ab99638" }],
       "licenses": [{ "license": { "id": "MIT" } }],
       "externalReferences": [
+        { "type": "distribution", "url": "https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.24.4" },
         { "type": "vcs", "url": "https://github.com/microsoft/onnxruntime" }
       ],
       "properties": [
-        { "name": "build_status", "value": "Not bundled in the default build; tested on Linux with the official onnxruntime-linux-x64 1.32.0 release" }
+        { "name": "sha256_scope", "value": "microsoft.ml.onnxruntime.1.24.4.nupkg from nuget.org" }
       ],
       "copyright": "Copyright (c) Microsoft Corporation"
     },

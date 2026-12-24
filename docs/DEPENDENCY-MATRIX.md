@@ -34,7 +34,6 @@
 | libXUI.dylib | bản quyền + overlay cần tweak | SwiftUI + dialog.* |
 | openssl.so | nặng, trùng năng lực hệ thống | CryptoKit/Security |
 | ev.so (libev) | async kiểu Unix | GCD/DispatchQueue |
-| onnxruntime.so (20M) | ML-captcha ngoài phạm vi | Vision |
 | tess_ocr.so + tessdata (7.6M) | nặng, trùng Vision | Apple Vision OCR |
 | lpeg/lpeglabel.so | đã nhúng: LPeg 1.1.0 (`Lua/lpeg/`) + LPegLabel 1.6.1 (`Lua/lpeglabel/`) | — |
 | alien.lua (FFI) | vượt sandbox | TỪ CHỐI |

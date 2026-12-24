@@ -48,7 +48,7 @@
 |---|---|---|---|
 | API theo tài liệu | Đọc 463 trang handbook, đối chiếu từng hàm: chữ ký, đơn vị, giá trị trả, lỗi. JSON như LuaCJSON, tác vụ/sự kiện, HTTP/FTP/webview có tiến độ và dừng được, màu/ảnh, hộp thoại, tệp, plist, QR, mã một lần | `Lua/handbook/handbook.lua`, `iOS/AutoBridge.c`, `iOS/*Host.swift` | `tests/handbook.c` + 19 tệp Lua |
 | `coreml.*` | Biên dịch, mở, suy luận mô hình; tensor; tiền xử lý ảnh; giải mã YOLO/DB/CTC; 7 kiểu tách từ | `Lua/handbook/coreml.lua`, `iOS/TensorCore.h`, `ModelBridge.h`, `CoreMLHost.swift` | `tests/handbook/{coreml,coremlmodel,tokenizer}.lua`; phần CoreML chỉ kiểm kiểu |
-| `onnxruntime` | Phiên suy luận, IOBinding, chuỗi/sequence/map/sparse | `iOS/OrtBridge.h`, `project.onnx.yml` | suy luận **thật** với ONNX Runtime 1.32.0 (`tests/ort-real.sh`) |
+| `onnxruntime` | Phiên suy luận, IOBinding, chuỗi/sequence/map/sparse | `iOS/OrtBridge.h`, `Frameworks/onnxruntime.xcframework` | suy luận **thật** với ONNX Runtime 1.32.0 (`tests/ort-real.sh`) |
 | `cv.*` | Trước đây 13 hàm chỉ trả lỗi ở bản dựng mặc định; nay chạy bằng C thuần. Thêm tìm mẫu xoay/co giãn | `iOS/CvFallback.h`, `ShapeCore.h`, `FeatureCore.h` | `tests/cvdiff.cpp`, `tests/handbook/{shapes,features}.lua` |
 | Thư viện Lua đi kèm | sqlite3, iconv, LuaSocket (có công tắc, mặc định tắt), openssl, lcurl, unix | `Lua/extlibs/`, `third_party/` | `tests/extlibs.c`, vectơ NIST/RFC, 21 ca bấm Dừng; `docs/EXTLIBS.md` |
 | Wi-Fi, VPN, âm lượng, cuộc gọi | `device.join_wifi…`, `vpnconf.*`, `device.set_volume`, sự kiện cuộc gọi | `iOS/NetworkHost.swift`, `CallEvents.swift` | host giả + kiểm kiểu |
@@ -141,7 +141,7 @@
 | # | Chức năng | Hiện tại | Còn thiếu | Vì sao chưa làm |
 |---|---|---|---|---|
 | 1 | Ngôn ngữ | vi, en, zh-Hans | 9 ngôn ngữ còn lại của bản gốc (~690 câu mỗi thứ tiếng) | cần người bản ngữ kiểm; không dịch máy rồi báo xong |
-| 2 | ONNX Runtime | mã xong, chạy thật trên Linux | nhúng `onnxruntime.xcframework` vào bản dựng (`docs/ONNXRUNTIME.md`) | chủ dự án quyết định: ứng dụng nặng thêm 10–20 MB |
+| 2 | ONNX Runtime | nhúng từ 0.25 (1.24.4) | — | — |
 | 3 | Gỡ lỗi từ xa | giao thức LuaPanda chạy với adapter giả | thử với tiện ích VS Code thật | cần iPhone và máy tính cùng mạng |
 | 4 | `matrix_dict` | đủ luồng dựng từ điển | mở cả một thư mục trên máy tính | trình duyệt Safari không hỗ trợ |
 

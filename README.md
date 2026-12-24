@@ -35,7 +35,6 @@ bash tests/release-validate.sh      # cấu hình phát hành
 ```bash
 xcodegen generate                              # bản mặc định, không tải gói nào qua mạng
 xcodegen --spec project.native.yml             # thêm OpenCV        (docs/OPENCV-INTEGRATION.md)
-xcodegen --spec project.onnx.yml               # thêm ONNX Runtime  (docs/ONNXRUNTIME.md)
 xcodegen --spec project.broadcast.yml          # thêm ghi toàn màn hình, cần App Group
 ```
 

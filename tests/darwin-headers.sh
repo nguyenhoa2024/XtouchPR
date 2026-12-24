@@ -16,7 +16,7 @@ for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsq
   esac
   for mode in -DNDEBUG -DDEBUG=1; do                       # Release, and Debug as Xcode defines it
   if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -Werror=implicit-function-declaration -Werror=incompatible-pointer-types $mode \
-      -DZLIB_COMPAT=1 -DHAVE_ZLIB=1 -DHAVE_WZAES=1 -DHAVE_PKCRYPT=1 -I Lua -I iOS -I third_party/minizip-ng -I third_party/libffi/include -I third_party/mbedtls/include -I tests/sqlite "$f" 2>&1); then ok=$((ok+1))
+      -DZLIB_COMPAT=1 -DHAVE_ZLIB=1 -DHAVE_WZAES=1 -DHAVE_PKCRYPT=1 -I Lua -I iOS -I third_party/minizip-ng -I third_party/libffi/include -I third_party/mbedtls/include -I tests/sqlite -F Frameworks/onnxruntime.xcframework/ios-arm64 "$f" 2>&1); then ok=$((ok+1))
   else bad=$((bad+1)); echo "$mode"; echo "$out" | grep -E "error" | head -5; fi
   done
 done

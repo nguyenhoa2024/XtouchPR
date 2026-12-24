@@ -4,10 +4,9 @@ Nguồn: https://xxtouch.app/docs/handbook/ (463 trang, đọc ngày 2026-12-22)
 
 | Trạng thái | Số tên | Nghĩa |
 |---|---:|---|
-| ĐÃ LÀM | 521 (75,6 %) | Đúng chữ ký, đơn vị, giá trị trả trong tài liệu; ví dụ của trang chạy được trong test Linux hoặc bằng host mẫu |
+| ĐÃ LÀM | 560 (81,3 %) | Đúng chữ ký, đơn vị, giá trị trả trong tài liệu; ví dụ của trang chạy được trong test Linux hoặc bằng host mẫu |
 | MỘT PHẦN | 25 | Có mã thật, phạm vi hẹp hơn bản gốc vì hộp cát iOS hoặc thiếu thư viện |
 | CẦN QUYỀN APPLE | 17 | Có mã thật, chạy khi hồ sơ ký có quyền tương ứng; thiếu quyền thì báo lỗi rõ |
-| CẦN THƯ VIỆN | 39 | Mã xong, suy luận thật đạt trên Linux; bản dựng mặc định không kèm ONNX Runtime nên trả `nil` + lý do ([ONNXRUNTIME.md](ONNXRUNTIME.md)) |
 | iOS KHÔNG CHO | 87 | Có tên, trả `nil` + lý do `PLATFORM-UNSUPPORTED`; không giả thành công |
 | CHƯA LÀM | 0 | Chưa có mã |
 
@@ -545,7 +544,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`onnxruntime.clip_boxes`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.clip_keypoints`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.concat`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
-| [`onnxruntime.configure`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
+| [`onnxruntime.configure`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
 | [`onnxruntime.create_decoder`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.crop_masks_by_boxes`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.ctc_greedy_decode`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
@@ -556,7 +555,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`onnxruntime.decode_yolo_obb`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.exp`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.image_from_tensor`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.tensor_module) | ĐÃ LÀM |  |
-| [`onnxruntime.load_custom_op_library`](https://xxtouch.app/docs/handbook/onnxruntime/) | CẦN THƯ VIỆN | iOS không cho nạp thư viện động |
+| [`onnxruntime.load_custom_op_library`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
 | [`onnxruntime.map`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.mask_iou`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.mask_to_polygon`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
@@ -573,14 +572,14 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`onnxruntime.resize_masks`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.rotated_iou`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.rotated_nms`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
-| [`onnxruntime.run_options`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
+| [`onnxruntime.run_options`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
 | [`onnxruntime.sample_logits`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.scale_boxes`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.scale_keypoints`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.scale_points`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.sequence`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
-| [`onnxruntime.session`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`onnxruntime.session_from_bytes`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
+| [`onnxruntime.session`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`onnxruntime.session_from_bytes`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
 | [`onnxruntime.sigmoid`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.sparse_tensor`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.sparse_tensor_from_dense`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
@@ -595,7 +594,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`onnxruntime.threshold_masks`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.tracker`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.value`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
-| [`onnxruntime.version`](https://xxtouch.app/docs/handbook/onnxruntime/) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
+| [`onnxruntime.version`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
 | [`onnxruntime.where`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.xywh_to_xyxy`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
 | [`onnxruntime.xyxy_to_xywh`](https://xxtouch.app/docs/handbook/onnxruntime/) | ĐÃ LÀM |  |
@@ -604,39 +603,39 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
-| [`ort_binding:bind_input`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_binding:bind_output`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_binding:clear_inputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_binding:clear_outputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_binding:get_outputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_binding:synchronize_inputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_binding:synchronize_outputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_run_options:log_severity_level`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_run_options:log_verbosity_level`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_run_options:reset_terminate`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_run_options:tag`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_run_options:terminate`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:close`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:create_io_binding`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:end_profiling`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:input_count`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:input_info`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:input_names`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:memory_info_for_inputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:memory_info_for_outputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:metadata`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:output_count`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:output_info`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:output_names`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:overridable_initializer_count`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:overridable_initializer_info`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:overridable_initializer_names`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:profiling_start_time_ns`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:register_custom_op_library`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:run`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:run_into`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:run_with_iobinding`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
-| [`ort_session:set_ep_dynamic_options`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | CẦN THƯ VIỆN | Mã xong, đã chạy thật trên Linux; cần bản dựng `project.onnx.yml` |
+| [`ort_binding:bind_input`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_binding:bind_output`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_binding:clear_inputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_binding:clear_outputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_binding:get_outputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_binding:synchronize_inputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_binding:synchronize_outputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_run_options:log_severity_level`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_run_options:log_verbosity_level`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_run_options:reset_terminate`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_run_options:tag`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_run_options:terminate`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:close`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:create_io_binding`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:end_profiling`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:input_count`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:input_info`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:input_names`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:memory_info_for_inputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:memory_info_for_outputs`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:metadata`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:output_count`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:output_info`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:output_names`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:overridable_initializer_count`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:overridable_initializer_info`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:overridable_initializer_names`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:profiling_start_time_ns`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:register_custom_op_library`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:run`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:run_into`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:run_with_iobinding`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
+| [`ort_session:set_ep_dynamic_options`](https://xxtouch.app/docs/handbook/onnxruntime/onnxruntime.session_module) | ĐÃ LÀM | ONNX Runtime 1.24.4 |
 
 ### Tensor của onnxruntime (`ort_tensor`)
 

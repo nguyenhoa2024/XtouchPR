@@ -1,5 +1,17 @@
 import SwiftUI
 
+/// A text file of the application that is too long for `Text`.
+private struct LongText: UIViewRepresentable {
+    let resource: String
+    func makeUIView(context: Context) -> UITextView {
+        let v = UITextView(frame: .zero, textContainer: nil)
+        v.isEditable = false; v.font = UIFont.systemFont(ofSize: 12)
+        v.text = Bundle.main.url(forResource: resource, withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        return v
+    }
+    func updateUIView(_ v: UITextView, context: Context) {}
+}
+
 struct LibraryCredits: View {
     var body: some View {
         List {
@@ -26,7 +38,10 @@ struct LibraryCredits: View {
                 Section("OpenCV \(String(cString: v))") { Text(verbatim: Self.opencv).textSelection(.enabled) }
             }
             if let v = moc_ort_version() {
-                Section("onnxruntime \(String(cString: v))") { Text(verbatim: Self.onnxruntime).textSelection(.enabled) }
+                Section("onnxruntime \(String(cString: v))") {
+                    Text(verbatim: Self.onnxruntime).textSelection(.enabled)
+                    NavigationLink("Third-party notices") { LongText(resource: "onnxruntime-notices").navigationTitle("onnxruntime") }
+                }
             }
             NetLibraryCredits()
             }
@@ -342,7 +357,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
 
-    // Bản dựng có ONNX Runtime phải kèm cả ThirdPartyNotices.txt của chính gói đó (docs/ONNXRUNTIME.md).
+    // The notices of the package itself (Resources/onnxruntime-notices.txt) go with it.
     private static let onnxruntime = """
 ONNX Runtime — https://onnxruntime.ai
 

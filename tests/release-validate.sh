@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 trap 'echo "FAIL release validation" >&2' ERR
 python3 - <<'PY'
-import json, plistlib, struct, subprocess, yaml
+import hashlib, json, plistlib, struct, subprocess, yaml
 from pathlib import Path as P
 def check(value, name):
     if not value: raise SystemExit("FAIL "+name)
@@ -130,7 +130,7 @@ for name,privacy in [("Moc","Resources/PrivacyInfo.xcprivacy"),("MocWidget","Res
         else: paths.add(s["path"])
     expected={privacy}
     if name=="Moc":
-        expected|={"iOS/Assets.xcassets","Resources/tessdata"}
+        expected|={"iOS/Assets.xcassets","Resources/tessdata","Resources/onnxruntime-notices.txt"}
         for lang in ("vi","en","zh-Hans"):
             d="iOS/"+lang+".lproj"
             expected.add(d)
@@ -163,9 +163,8 @@ check(len(info["UISupportedInterfaceOrientations"])==3 and len(info["UISupported
 check(app["settings"]["SWIFT_OBJC_BRIDGING_HEADER"]=="iOS/Bridge.h" and P("iOS/Bridge.h").is_file() and app["settings"]["CLANG_ENABLE_MODULES"],"Swift bridge")
 overlay=yaml.safe_load(P("project.native.yml").read_text())
 check(overlay["include"]==["project.yml"] and dict(framework="Frameworks/opencv2.xcframework",link=True,embed=True,codeSign=True) in overlay["targets"]["Moc"]["dependencies"],"dynamic overlay spec")
-ort=yaml.safe_load(P("project.onnx.yml").read_text())
-check(ort["include"]==["project.yml"] and dict(framework="Frameworks/onnxruntime.xcframework",link=True,embed=False) in ort["targets"]["Moc"]["dependencies"]
-      and "onnxruntime.xcframework" not in P("project.yml").read_text(),"optional ONNX Runtime overlay spec")
+lib=P("Frameworks/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/onnxruntime")
+check(dict(framework="Frameworks/onnxruntime.xcframework",link=True,embed=False) in app["dependencies"] and hashlib.sha256(lib.read_bytes()).hexdigest() in P("Frameworks/README.provenance.md").read_text(),"ONNX Runtime is linked and is the official file")
 # project.broadcast.yml là lớp phủ TUỲ CHỌN (cần App Group trong hồ sơ ký): bản dựng mặc định không được kéo theo nó.
 bc=yaml.safe_load(P("project.broadcast.yml").read_text())
 check(bc["include"]==["project.yml"] and "MocBroadcast" not in targets and

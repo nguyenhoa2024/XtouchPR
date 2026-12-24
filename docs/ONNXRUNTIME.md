@@ -1,18 +1,10 @@
 # ONNX Runtime (`require("onnxruntime")`)
 
-| Phần | Bản dựng mặc định | Bản dựng có ONNX Runtime (`project.onnx.yml`) |
-|---|---|---|
-| tensor (kể cả `string`), tiền xử lý ảnh, hậu xử lý, `sequence`, `map`, `optional`, `sparse_tensor` | chạy | chạy |
-| `session`, `session_from_bytes`, `run`, `run_into`, IOBinding, `run_options`, `configure`, `version` | `nil` + lý do | chạy |
-| `load_custom_op_library`, `custom_op_libraries` | `nil` + lý do | `nil` + lý do: iOS không cho nạp thư viện động |
+Bản dựng nào cũng có ONNX Runtime **1.24.4**, đúng phiên bản của bản gốc (`Frameworks/onnxruntime.xcframework`, thư viện tĩnh chính thức của Microsoft; nguồn gốc và SHA-256: `Frameworks/README.provenance.md`). Ứng dụng nặng thêm khoảng 20 MB.
 
-Mã: `iOS/OrtBridge.h` (API C công khai), `Lua/handbook/coreml.lua`. **Đã chạy suy luận thật trên Linux** với gói chính thức `onnxruntime-linux-x64-1.32.0` (`tests/ort-real.sh`, ASan/UBSan sạch): số, chuỗi, sequence, map, optional, sparse, IOBinding, hồ sơ, `terminate()`, bấm Dừng khi mô hình đang chạy. **Chưa** dựng bằng Xcode, chưa chạy trên iPhone, chưa thử provider CoreML của ORT.
+`load_custom_op_library`, `custom_op_libraries` trả `nil` + lý do: iOS không cho nạp thư viện động.
 
-## Thêm vào bản dựng iOS
-
-1. Lấy `onnxruntime.xcframework` từ pod chính thức `onnxruntime-c` (1.30.0 là bản mới nhất ngày 2026-12-22): tạo Podfile tạm với `pod 'onnxruntime-c', '1.30.0'`, chạy `pod install`, chép `Pods/onnxruntime-c/onnxruntime.xcframework` vào `Frameworks/`. Ngày 2026-12-22 máy chủ `download.onnxruntime.ai` trả chứng chỉ sai tên miền: đừng bỏ qua kiểm chứng chỉ, chờ họ sửa hoặc tự dựng từ mã nguồn.
-2. Ghi SHA-256 của gói vào `sbom/app-sbom.cdx.json`; thêm `ThirdPartyNotices.txt` của gói vào màn Giấy phép thư viện.
-3. `xcodegen --spec project.onnx.yml`. Muốn có cả OpenCV thì thêm phụ thuộc của `project.native.yml` vào tệp này.
+Mã: `iOS/OrtBridge.h` (API C công khai), `Lua/handbook/coreml.lua`. Kiểm trên Linux với chính phiên bản này: `MOC_ORT_PREFIX=<thư mục có include/ và lib/> bash tests/ort-real.sh`.
 
 ## Ví dụ
 
