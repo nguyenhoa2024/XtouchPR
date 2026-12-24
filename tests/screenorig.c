@@ -329,16 +329,16 @@ int main(void){
         "sys.log('PHASE1 OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     if(rc){ printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL"); return 1; }
-    int ok = strstr(rec,"T0 f3 10,20") && strstr(rec,"T1 f3 11,21") && strstr(rec,"T2 f3 11,21")
-          && strstr(rec,"T0 f1 5,6") && strstr(rec,"T2 f1 5,6")
+    int ok = strstr(rec,"T0 f3 5,3\nT1 f3 5,3\nT2 f3 5,3")          /* what lies outside of the 6 x 4 pixels goes to the edge, as in the original */
+          && strstr(rec,"T0 f1 5,3\nT2 f1 5,3")
           && strstr(rec,"T0 f29 1,1")
-          && strstr(rec,"T0 f2 300,300") && strstr(rec,"T0 f3 7,7") && strstr(rec,"T2 f3 7,7") && !strstr(rec,"K #7:225 1")
+          && strstr(rec,"T0 f2 5,3\nT0 f3 5,3\nT2 f3 5,3") && !strstr(rec,"K #7:225 1")
           && strstr(rec,"W1 #1 <b>x</b> 1 10,20,100,200\nW3 #1 10,20,100,200\nW2 #1")
           && strstr(rec,"W3 #1 0,0,0,0\nW3 #1 1,2,10,20\nW3 #1 0,0,1,1\nW6 #1")
           && strstr(rec,"W1 #3 legacy 0 1,2,3,4")
           && strstr(rec,"W1 #4 L1 0 0,0,1,1\nW3 #4 0,0,1,1\nW3 #4 0,0,1,1\nW2 #4 0,0,0,0\nW2 #4 0,0,0,0\n"
                         "W1 #5 T7 1 0,0,1,1\nW3 #5 0,0,1,1\nW1 #6 L2 0 0,0,1,1\nW3 #6 0,0,1,1\nW6 #6 0,0,0,0\nW6 #5 0,0,0,0\nW6 #4 0,0,0,0\n")
-          && strstr(rec,"T0 f1 0,0\nT1 f1 0,0\nT1 f1 5,0\nT1 f1 10,0\nT2 f1 10,0")         /* step 5: the place itself, one step, the target */
+          && strstr(rec,"T0 f1 0,0\nT1 f1 0,0\nT1 f1 5,0\nT1 f1 5,0\nT1 f1 5,0\nT2 f1 5,0")      /* the place itself, two steps, the target */
           && strstr(rec,"T1 f1 1,1\nT2 f1 3,3") && strstr(rec,"T0 f2 2,2") && strstr(rec,"T2 f2 2,2")
           && strstr(rec,"T0 f1 1,3") && strstr(rec,"T2 f1 1,3")
           && strstr(rec,"K HOME 1") && strstr(rec,"K HOME 0") && !strstr(rec,"BADKEY")
@@ -384,10 +384,10 @@ int main(void){
 
     /* R3-02: tap/swipe giữ ngón riêng suốt cử chỉ — timer chạy tap khác trong lúc ngủ không làm lệch ngón */
     rec[0] = 0;
-    rc = moc_auto_run("timer.after(0, function() assert(not select(2,touch.tap(300,300,10))) end) assert(not select(2,touch.tap(100,100,100)))\n"
-                      "timer.after(0, function() assert(not select(2,touch.tap(7,7,1))) end) assert(touch.swipe(0,0,20,0,40,2))", out, sizeof out);
-    if(rc || strcmp(rec,"T0 f1 100,100\nT0 f2 300,300\nT2 f2 300,300\nT2 f1 100,100\n"
-                        "T0 f1 0,0\nT1 f1 10,0\nT0 f2 7,7\nT2 f2 7,7\nT1 f1 20,0\nT2 f1 20,0\n")){
+    rc = moc_auto_run("timer.after(0, function() assert(not select(2,touch.tap(3,2,10))) end) assert(not select(2,touch.tap(1,1,100)))\n"
+                      "timer.after(0, function() assert(not select(2,touch.tap(5,3,1))) end) assert(touch.swipe(0,0,4,0,40,2))", out, sizeof out);
+    if(rc || strcmp(rec,"T0 f1 1,1\nT0 f2 3,2\nT2 f2 3,2\nT2 f1 1,1\n"
+                        "T0 f1 0,0\nT1 f1 2,0\nT0 f2 5,3\nT2 f2 5,3\nT1 f1 4,0\nT2 f1 4,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (gesture finger)"); return 1; }
     puts("SCREENORIG OK");
     return 0;

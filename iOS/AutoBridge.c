@@ -67,6 +67,7 @@ static void moc_usleep(long us){ if(!moc_lock_sleep(us)) moc_nap(us); }
 // phase: 0=down, 1=move, 2=up. Toạ độ pixel theo màn hình thật.
 extern void moc_hid_touch(int phase, int finger, double x, double y);
 extern void moc_hid_touch_force(int phase, int finger, double x, double y, double pressure) __attribute__((weak));
+extern void moc_hid_touch_full(int phase, int finger, double x, double y, double pressure, double twist) __attribute__((weak));
 extern void moc_hid_key(const char *name, int down);
 // APPLE/PRIVATE — READY-PENDING-PERMISSION: kiến trúc + binding sẵn, cần entitlement Apple được hỗ trợ
 // + host impl (chưa có) -> WEAK: thiếu symbol thì binding trả lỗi RÕ RÀNG (không giả thành công, không bỏ API).
@@ -496,13 +497,12 @@ static int hid_unavailable(lua_State *L, const char *api){
     }
     return 0;
 }
-/* logic (theo screen.init) -> pixel vật lý cho HID. Không đọc được kích thước -> giữ nguyên. */
+/* Coordinates of the script (screen.init, set_scale) -> pixel of the glass. As in the original: whole pixels, the fraction cut off, and what lies outside goes to the edge. */
 static void touch_to_phys(double *x, double *y){
-    *x *= point_scale(0); *y *= point_scale(1);
-    if(!gOrien) return;
+    *x = floor(*x * point_scale(0)); *y = floor(*y * point_scale(1));
     double w=0, h=0;
     if(moc_host_screen_size(&w,&h) || w<=0 || h<=0) return;
-    double px, py; orien_to_phys(gOrien, w, h, *x, *y, &px, &py); *x = px; *y = py;
+    double px, py; orien_to_phys(gOrien, w, h, *x, *y, &px, &py); *x = fmax(0, fmin(w-1, px)); *y = fmax(0, fmin(h-1, py));
 }
 /* Chữ ký GỐC: touch.down(finger, x, y) · touch.move(finger, x, y) · touch.up(finger [, x, y]).
    Tương thích cũ (Moc): touch.down(x, y) / move(x, y) / up(x, y) -> ngón 1. */
@@ -537,8 +537,11 @@ static int touch_phase(lua_State *L, int phase, const char *api){
     if(phase == 0) gFDown[f] = 1;
     if(phase == 2) gFDown[f] = 0;
     gFX[f] = x; gFY[f] = y;
-    /* touch.move(ngón, x, y, lực 1..10000): 1000 = lực mặc định của touch:press; chạm thường không truyền lực. */
-    if(phase == 1 && lua_type(L,4) == LUA_TNUMBER && moc_hid_touch_force) moc_hid_touch_force(phase, f, x, y, fmin(fmax(lua_tonumber(L,4),1),10000));
+    /* (finger, x, y, pressure, angle): 1000 = what touch:press ends with. Less than 1 is no pressure given: that of a plain touch, as in the original. */
+    double force = lua_type(L,4) == LUA_TNUMBER ? lua_tonumber(L,4) : 0, twist = lua_type(L,5) == LUA_TNUMBER ? lua_tonumber(L,5) : -1;
+    force = fabs(force) < 1 ? 0 : fmin(fmax(force,-32767),32767);
+    if(twist >= 0 && moc_hid_touch_full) moc_hid_touch_full(phase, f, x, y, force, fmin(twist,32767));
+    else if(force != 0 && moc_hid_touch_force) moc_hid_touch_force(phase, f, x, y, force);
     else moc_hid_touch(phase, f, x, y);
     /* touch.show_pose: overlay. move của ngón không giữ -> không vẽ (không để điểm mồ côi — R9-06). */
     if(moc_host_pose_touch && (phase != 1 || gFDown[f])) moc_host_pose_touch(phase, f, x, y);

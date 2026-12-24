@@ -10,9 +10,10 @@ local function load_body() I = N.body()(P, N, M, pos) for name, f in next, globa
 local function forward(name) return function(...) if not I then load_body() end N.first = name return I[name](...) end end
 
 pos, methods = N.objects(color, forward 'pixel', forward 'pixels')
-for name in ('click dbclick double_click touch_move_to touchMoveTo'):gmatch('%S+') do pos[name] = forward('pos.' .. name) methods[name] = pos[name] end
+for name in ('click dbclick double_click touch_move_to touchMoveTo'):gmatch('%S+') do pos[name] = N.direct(forward('pos.' .. name)) methods[name] = pos[name] end
 for name in ('isUI isNotUI gmatchUI cmpMultiPosColor'):gmatch('%S+') do pos[name] = forward('pos.' .. name) end
 _G.pos = pos
+for name, real in next, { tap = 'tap', touchDown = 'old_down', touchMove = 'old_move', touchUp = 'old_up' } do if rawget(_G, name) == nil then _G[name] = M.touch[real] end end
 for name in ([[
 addContactToAB addDmOcrDict addDmOcrDictEx addTSOcrDict addTSOcrDictEx appBundlePath appDataPath appIsRunning appKill appRun appRunning batteryStatus bypass_jetsam catchTouchPoint changeSpeed
 checkScriptAuth checkTable clearAllPhotos clearCookies clearIDFAV clearKeyChain clearPasteboard clipText closeApp closeLog cloudOcrInit cloudOcrText cloudOcrTextEx connectToWifi copyText crc32File
@@ -24,7 +25,7 @@ isFileExist isFrontApp jsonDecode jsonEncode keepScreen localOcrText lockDevice 
 moveTowards moveZoomIn moveZoomOut mSleep mTime multiColor multiColTap notifyMessage notifyVibrate notifyVoice NSLog ocrText openURL playAudio plistRead plistWrite pressHomeKey randomTap readFile
 readFileString readPasteboard removeAllContactsFromAB resetIDLETimer rgbToInt rotateScreen runApp saveImageToAlbum saveVideoToAlbum setAirplaneMode setAutoLockTime setBacklightLevel setBTEnable
 setCellularDataEnable setDeviceOrient setRotationLockEnable setScreenResolution setScreenScale setVolumeLevel setVPNEnable setWifiEnable sha1File sha256File sha512File shakeDevice showFloatButton
-snapAndSave snapshot snapshotRegion snapshotScreen strSplit sysLog tap toast touchDown touchMove touchUp tsFindText tsOcrText unlockDevice userPath vibrator whoAmI wLog writeFile writeFileString
+snapAndSave snapshot snapshotRegion snapshotScreen strSplit sysLog toast tsFindText tsOcrText unlockDevice userPath vibrator whoAmI wLog writeFile writeFileString
 writePasteboard XXTHomeDirectory
 ]]):gmatch('%S+') do if rawget(_G, name) == nil then globals[name] = forward(name) _G[name] = globals[name] end end
 md5String = string.md5                                                    -- one function in the original

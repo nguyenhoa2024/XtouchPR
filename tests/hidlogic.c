@@ -28,6 +28,7 @@ int moc_hid_paste(int dry_run);
 int moc_hid_release_stuck(void);
 int moc_hid_ascii_usage(unsigned char c, unsigned *usage, int *shift);
 void moc_hid_touch(int phase, int finger, double px, double py);
+void moc_hid_touch_full(int phase, int finger, double px, double py, double pressure, double twist); void moc_hid_touch_mode(int mode);
 void moc_hid_hand(int open); void moc_hid_release_touches(void); int moc_hid_is_ours(uint64_t stamp); int moc_hid_unicode(const char *utf8);
 
 static char rec[16384];
@@ -42,6 +43,7 @@ static atomic_int released; void CFRelease(CFTypeRef p){ released += p != NULL; 
 
 int moc_host_screen_size(double *w, double *h){ *w = 750; *h = 1334; return 0; }
 
+static double pressure_sent, twist_sent;                                       /* of the last finger */
 static atomic_int clients; void *IOHIDEventSystemClientCreate(CFAllocatorRef a){ (void)a; static int c; usleep(100000); clients++; return &c; }
 void *IOHIDEventCreateDigitizerEvent(CFAllocatorRef a, uint64_t t, uint32_t tt, uint32_t idx, uint32_t id,
     uint32_t mask, uint32_t bm, double x, double y, double z, double p, double tw, boolean_t r, boolean_t to, uint32_t o){
@@ -49,7 +51,7 @@ void *IOHIDEventCreateDigitizerEvent(CFAllocatorRef a, uint64_t t, uint32_t tt, 
     char b[96]; snprintf(b,sizeof b,"D m%u %.3f,%.3f t%d", mask, x, y, to); return mk(b); }
 void *IOHIDEventCreateDigitizerFingerEvent(CFAllocatorRef a, uint64_t t, uint32_t idx, uint32_t id, uint32_t mask,
     double x, double y, double z, double p, double tw, boolean_t r, boolean_t to, uint32_t o){
-    (void)a;(void)t;(void)id;(void)z;(void)p;(void)tw;(void)r;(void)o;
+    (void)a;(void)t;(void)id;(void)z;(void)r;(void)o; pressure_sent = p; twist_sent = tw;
     char b[96]; snprintf(b,sizeof b,"F%u m%u %.3f,%.3f t%d", idx, mask, x, y, to); return mk(b); }
 void IOHIDEventAppendEvent(void *parent, void *child, uint32_t o){ (void)parent;(void)o; add("+"); add(((struct ev*)child)->d); add("\n"); }
 void IOHIDEventSystemClientDispatchEvent(void *c, void *e){ (void)c; add("> "); add(((struct ev*)e)->d); add("\n"); }
@@ -193,11 +195,16 @@ int main(void){
 
     /* several fingers: each event names every finger that is down; a hand sends its changes together; the end of a script lifts what is left */
     rec[0]=0; moc_hid_touch(0, 1, 75, 667); moc_hid_touch(0, 2, 375, 667);
-    CHECK(!strcmp(rec, "+F1 m3 0.100,0.500 t1\n> D m3 0.100,0.500 t1\n+F2 m3 0.500,0.500 t1\n+F1 m4 0.100,0.500 t1\n> D m3 0.500,0.500 t1\n"), "second finger, first repeated");
+    CHECK(!strcmp(rec, "+F1 m3 0.100,0.500 t1\n> D m3 0.100,0.500 t1\n+F1 m4 0.100,0.500 t1\n+F2 m3 0.500,0.500 t1\n> D m3 0.500,0.500 t1\n"), "second finger, first repeated, in the order of their numbers");
     rec[0]=0; moc_hid_hand(1); moc_hid_touch(1, 1, 150, 667); moc_hid_touch(1, 2, 300, 667); CHECK(!rec[0], "a hand waits"); moc_hid_hand(0);
     CHECK(!strcmp(rec, "+F1 m4 0.200,0.500 t1\n+F2 m4 0.400,0.500 t1\n> D m4 0.200,0.500 t1\n"), "a hand is one event");
-    rec[0]=0; moc_hid_hand(1); moc_hid_touch(1, 1, 75, 667); moc_hid_touch(2, 1, 75, 667); moc_hid_hand(0);
-    CHECK(!strcmp(rec, "+F1 m4 0.100,0.500 t1\n+F2 m4 0.400,0.500 t1\n> D m4 0.100,0.500 t1\n+F1 m3 0.100,0.500 t0\n+F2 m4 0.400,0.500 t1\n> D m3 0.100,0.500 t1\n"), "two changes of one finger are two events");
+    rec[0]=0; moc_hid_hand(1); moc_hid_touch(1, 1, 75, 667); moc_hid_touch(1, 1, 150, 667); moc_hid_touch(2, 1, 75, 667); moc_hid_hand(0);
+    CHECK(!strcmp(rec, "+F1 m3 0.100,0.500 t0\n+F2 m4 0.400,0.500 t1\n> D m3 0.100,0.500 t1\n"), "of several changes of one finger the last one counts");
+    rec[0]=0; moc_hid_hand(1); moc_hid_touch(0, 4, 75, 667); moc_hid_touch(1, 4, 150, 667); moc_hid_hand(0); moc_hid_hand(1); moc_hid_touch(0, 5, 75, 667); moc_hid_touch(1, 5, 80, 667); moc_hid_touch(2, 5, 80, 667); moc_hid_hand(0); moc_hid_touch(2, 4, 150, 667);
+    CHECK(!strcmp(rec, "+F2 m4 0.400,0.500 t1\n+F4 m3 0.200,0.500 t1\n> D m3 0.200,0.500 t1\n+F2 m4 0.400,0.500 t1\n+F4 m3 0.200,0.500 t0\n> D m3 0.200,0.500 t1\n"), "down and moved in one hand lands there; down and up in one hand is nothing"); if(strncmp(rec, "+F2 m4", 6)) fprintf(stderr, "%s", rec);
+    /* pressure and angle: given ones are kept, others differ from event to event; mode 1 keeps the angle at 0 */
+    { int differ = 0; double last = -1; for(int i = 0; i < 40; i++){ moc_hid_touch(1, 2, 300, 667); CHECK(pressure_sent >= 1 && pressure_sent <= 17 && twist_sent >= 0 && twist_sent < 360, "natural pressure and angle"); differ += twist_sent != last; last = twist_sent; } CHECK(differ > 30, "the angle changes"); }
+    moc_hid_touch_full(1, 2, 300, 667, 250, 45); CHECK(pressure_sent == 250 && twist_sent == 45, "given pressure and angle"); moc_hid_touch_mode(1); moc_hid_touch(1, 2, 300, 667); CHECK(twist_sent == 0 && pressure_sent >= 1, "mode 1"); moc_hid_touch_mode(0);
     rec[0]=0; moc_hid_release_touches(); CHECK(!strcmp(rec, "+F2 m3 0.400,0.500 t0\n> D m3 0.400,0.500 t0\n"), "left fingers are lifted"); rec[0]=0; moc_hid_release_touches(); moc_hid_touch(2, 2, 300, 667); CHECK(!rec[0], "nothing left, a second lift is not sent");
     CHECK(moc_hid_is_ours(1) && !moc_hid_is_ours(2), "own events are known by their time stamp");
     rec[0]=0; CHECK(moc_hid_unicode("a\xE4\xBD\xA0\xF0\x9F\x99\x82") == 0 && !strcmp(rec, "> U1 61 00 60 4F 3D D8 42 DE\n"), "text as UTF-16"); if(strcmp(rec, "> U1 61 00 60 4F 3D D8 42 DE\n")) fprintf(stderr, "%s", rec);

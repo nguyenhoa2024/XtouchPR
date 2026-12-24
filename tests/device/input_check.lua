@@ -71,6 +71,17 @@ check('async_alert', function() local a = async_alert.new('XXTouch', 0, 'test') 
 check('recorder sees touches and keys', function() assert(hid_start_record()) touch.tap(W // 2, 4) key.press('F11') sys.msleep(200) local s = hid_stop_record() return s:find('touch.on(', 1, true) and s:find('touch.off(', 1, true) and s:find('key.down(7,68)', 1, true) and true, s end)
 check('xxtouch.hid_event', function() local n = 0 local id = thread.register_event('xxtouch.hid_event', function(v) if json.decode(v).event_name == 'touch.on' then n = n + 1 end end) touch.tap(W // 2, 4) sys.msleep(400) thread.unregister_event('xxtouch.hid_event', id) return n == 1, n end)
 
+-- since 0.28: what the queue, the watcher and iOS make of it can only be seen on the device
+local function events(f) assert(hid_start_record(1)) sys.msleep(30) f() sys.msleep(200) return hid_stop_record() end
+check('twenty taps without a pause are all seen', function() local least = 40 for _ = 1, 5 do local _, n = events(function() for i = 1, 20 do touch.on(W // 2, 4 + i % 2):off() end end):gsub('touch%.o', '') least = math.min(least, n) end return least == 40, least .. ' of 40' end)
+check('keys without a pause are all seen', function() local least = 72 for _ = 1, 3 do local _, n = events(function() for _ = 1, 36 do key.press(7, 0x68) end end):gsub('key%.', '') least = math.min(least, n) end return least == 72, least .. ' of 72' end)
+check('fingers of one event', function()
+  local s = events(function() touch.on(2, W // 2, 4) touch.on(1, W // 4, 4) touch.move(2, W // 2 + 2, 4) touch.off(1) touch.off(2) end)
+  local order = s:gsub('RA%(%d+,touch%.', ''):gsub(',[^\n]*', ' '):gsub('[)\n]', '') return order == 'on hand_beginon move hand_endhand_beginmove move hand_endhand_beginoff move hand_endoff ', s end)
+check('pressure and angle of a finger', function()
+  local s = events(function() touch.on(1, W // 2, 4) for i = 1, 6 do touch.move(1, W // 2 + i, 4) end touch.move(1, W // 2, 4, 300, 45) touch.off(1) touch.set_mode(1) touch.on(1, W // 2, 4) touch.move(1, W // 2, 5) touch.off(1) touch.set_mode(0) end)
+  local seen, kinds = {}, 0 for p, a in s:gmatch('touch%.move,1,%d+,%d+,([%d.]+),([%d.]+)') do seen[#seen + 1] = p .. '/' .. a if not seen[a] then seen[a] = true kinds = kinds + 1 end end return #seen == 8 and kinds >= 7 and seen[7]:match('^300/4[45]') and seen[8]:match('/0$') and true, table.concat(seen, ' ') end)
+
 -- elements
 check('ui_element_builtin.list_text_elements', function() local l, e = ui_element_builtin.list_text_elements() return l and #l > 3 and #l .. ' elements', e end)
 check('elements have text and place', function() local n = 0 for _, e in ipairs(ui_element_builtin.list_text_elements() or {}) do if e.text and e.width and e.width > 0 and e.bundleId then n = n + 1 end end return n > 3, n end)

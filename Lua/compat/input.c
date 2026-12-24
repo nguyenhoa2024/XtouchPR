@@ -16,6 +16,7 @@
 #pragma weak moc_input_elements_end
 #pragma weak moc_hid_hand
 #pragma weak moc_hid_touch_accuracy
+#pragma weak moc_hid_touch_mode
 #pragma weak moc_hid_release_touches
 #pragma weak moc_hid_unicode
 extern int moc_hid_key_resolve(const char *name, unsigned *page, unsigned *usage) __attribute__((weak));
@@ -32,7 +33,8 @@ static const char *const KEY_NAMES[] = {"A","B","C","D","E","F","G","H","I","J",
     "F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","RETURN","ESCAPE","BACKSPACE","TAB","SPACE","HYPHEN","EQUAL","BRACKETOPEN","BRACKETCLOSE","BACKSLASH","SEMICOLON","QUOTATION","ACCENT","COMMA","DOT","SLASH",
     "CAPSLOCK","PRINTSCREEN","PAUSE","INSERT","HOME","PAGEUP","DELETE","END","PAGEDOWN","RIGHTARROW","LEFTARROW","DOWNARROW","UPARROW","NUMLOCK","LEFTCONTROL","LEFTSHIFT","LEFTALT","LEFTCOMMAND","RIGHTCONTROL","RIGHTSHIFT",
     "RIGHTALT","RIGHTCOMMAND","LOCK","HOMEBUTTON","FORWARD","REWIND","FORWARD2","REWIND2","EJECT","PLAYPAUSE","MUTE","VOLUMEUP","VOLUMEDOWN","SPOTLIGHT","BRIGHTUP","BRIGHTDOWN","SHOW_HIDE_KEYBOARD"};
-static const char *key_label(unsigned page, unsigned usage){
+static const char *key_label(unsigned page, unsigned usage){                                    /* the original names the buttons of the device, not the keys of a keyboard */
+    if(page != 0x0C) return "";
     for(size_t i = 0; moc_hid_key_resolve && i < sizeof KEY_NAMES / sizeof *KEY_NAMES; i++){ unsigned p = 0, u = 0; if(moc_hid_key_resolve(KEY_NAMES[i], &p, &u) && p == page && u == usage) return KEY_NAMES[i]; }
     return "";
 }
@@ -55,15 +57,22 @@ static void short_number(char *b, size_t cap, double v){ if(v >= 10 || v == floo
 static void event_seen(const MocInputEvent *e){
     static const char *const FINGER[] = {"touch.on","touch.move","touch.off"}, *const KEY[] = {"key.down","key.down","key.up"};
     char line[512], call[256]; double now = clock_ms();
-    long x = lround(e->x), y = lround(e->y);
+    long x = (long)floor(e->x), y = (long)floor(e->y);                                          /* cut, not rounded, as in the original: the event itself keeps a little less than was asked for, so 200 reads 199 */
     pthread_mutex_lock(&g_lock);
     if(g_recording){
-        if(e->touch) snprintf(call, sizeof call, "%s%c%d,%ld,%ld,%g,%g)", FINGER[e->phase], g_table ? ',' : '(', e->finger, x, y, e->pressure, e->twist);
-        else snprintf(call, sizeof call, "%s%c%u,%u)", KEY[e->phase], g_table ? ',' : '(', e->page, e->usage);
-        double pause = now - g_last;
-        if(!g_first) g_first = now;
-        if(g_table) snprintf(line, sizeof line, "RA(%.0f,%s\n", now - g_first, call);
-        else if(pause >= 0.1){ char b[32]; short_number(b, sizeof b, pause); snprintf(line, sizeof line, "sys.msleep(%s)\n%s\n", b, call); }
+        if(e->touch) snprintf(call, sizeof call, "%s%c%d,%ld,%ld,%g,%g)", FINGER[e->phase], g_table ? ',' : '(', e->finger, x, y, e->phase == 1 ? e->pressure : 0.0, e->twist);
+        else {
+            const char *name = key_label(e->page, e->usage);
+            if(*name) snprintf(call, sizeof call, "%s%c\"%s\")", KEY[e->phase], g_table ? ',' : '(', name);
+            else snprintf(call, sizeof call, "%s%c%u,%u)", KEY[e->phase], g_table ? ',' : '(', e->page, e->usage);
+        }
+        double pause = now - g_last; int hand = e->touch && e->parts > 1;
+        if(g_table){                                                                            /* milliseconds since the recording began; the fingers of one event stand between hand_begin and hand_end */
+            double ms = now - g_first;
+            if(hand && !e->part){ snprintf(line, sizeof line, "RA(%.0f,touch.hand_begin)\n", ms); write_line(line); }
+            snprintf(line, sizeof line, "RA(%.0f,%s\n", ms, call);
+            if(hand && e->part == e->parts - 1){ size_t n = strlen(line); snprintf(line + n, sizeof line - n, "RA(%.0f,touch.hand_end)\n", ms); }
+        } else if(pause >= 0.1){ char b[32]; short_number(b, sizeof b, pause); snprintf(line, sizeof line, "sys.msleep(%s)\n%s\n", b, call); }
         else snprintf(line, sizeof line, "%s\n", call);
         write_line(line); g_last = now;
     }
@@ -85,7 +94,7 @@ static int watch(int *what, int on){                                            
 }
 static int n_feed(lua_State *L){ if(watch(&g_feeding, lua_toboolean(L,1))) return unavailable(L, "xxtouch.hid_event"); lua_pushboolean(L,1); return 1; }
 static int n_record(lua_State *L){                                                              /* (one RA(...) line per event with its time?) */
-    pthread_mutex_lock(&g_lock); g_record.n = 0; if(g_record.s) *g_record.s = 0; g_table = lua_toboolean(L,1); g_first = 0; g_last = clock_ms(); pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); g_record.n = 0; if(g_record.s) *g_record.s = 0; g_table = lua_toboolean(L,1); g_first = g_last = clock_ms(); pthread_mutex_unlock(&g_lock);
     if(watch(&g_recording, 1)) return unavailable(L, "hid_start_record");
     lua_pushboolean(L,1); return 1;
 }
@@ -98,6 +107,7 @@ static int n_recorded(lua_State *L){
 
 /* ---------- touch and key details ---------- */
 static int n_hand(lua_State *L){ if(moc_hid_hand) moc_hid_hand(lua_toboolean(L,1)); return 0; }
+static int n_mode(lua_State *L){ if(moc_hid_touch_mode) moc_hid_touch_mode((int)luaL_checkinteger(L,1)); return 0; }
 static int n_accuracy(lua_State *L){ if(moc_hid_touch_accuracy) moc_hid_touch_accuracy(luaL_checknumber(L,1)); return 0; }
 static int n_key(lua_State *L){                                                                 /* name -> page, usage | false = unknown | nothing = this host cannot tell */
     const char *s = luaL_checkstring(L,1); unsigned page = 0, usage = 0;
@@ -164,7 +174,7 @@ static int n_devices(lua_State *L){ return run_part(L, moc_load_compat_input_dev
 static int n_dialog(lua_State *L){ return run_part(L, moc_load_compat_input_dialog); }
 static int n_elements(lua_State *L){ return run_part(L, moc_load_compat_input_elements); }
 
-static const luaL_Reg FNS[] = {{"devices",n_devices},{"dialog",n_dialog},{"elements",n_elements},{"feed",n_feed},{"record",n_record},{"recording",n_recording},{"recorded",n_recorded},{"hand",n_hand},{"accuracy",n_accuracy},{"key",n_key},{"ascii",n_ascii},{"unicode",n_unicode},
+static const luaL_Reg FNS[] = {{"devices",n_devices},{"dialog",n_dialog},{"elements",n_elements},{"feed",n_feed},{"record",n_record},{"recording",n_recording},{"recorded",n_recorded},{"hand",n_hand},{"accuracy",n_accuracy},{"mode",n_mode},{"key",n_key},{"ascii",n_ascii},{"unicode",n_unicode},
     {"flash",n_flash},{"device_open",n_device_open},{"device_report",n_device_report},{"device_close",n_device_close},{"object",n_object},{"inside",n_inside},{NULL,NULL}};
 void moc_compat_input(lua_State *L){
     if(luaL_newmetatable(L, DEVICE)){ lua_pushcfunction(L, n_device_close); lua_setfield(L,-2,"__gc"); }

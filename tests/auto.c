@@ -84,12 +84,12 @@ int main(void){
     printf("rc=%d out=[%s]\n--- records ---\n%s", rc, out, rec);
 
     int ok = (rc == 0)
-        && strstr(rec,"T0 f1 100,200") && strstr(rec,"T2 f1 100,200")  /* tap */
-        && strstr(rec,"P0 f1 100,200") && strstr(rec,"P2 f1 100,200")  /* overlay show_pose nhận cùng điểm */
+        && strstr(rec,"T0 f1 7,5") && strstr(rec,"T2 f1 7,5")          /* tap at 100, 200: the edge of this screen of 8 x 6 */
+        && strstr(rec,"P0 f1 7,5") && strstr(rec,"P2 f1 7,5")  /* overlay show_pose nhận cùng điểm */
         && strstr(rec,"O hi")
         && strstr(rec,"K HOME 1") && strstr(rec,"K HOME 0")            /* key */
         && strstr(rec,"K LOCK 1") && strstr(rec,"K LOCK 0")            /* device.lock_screen */
-        && strstr(rec,"T0 f7 333,444") && strstr(rec,"P0 f7 333,444")  /* a move of a finger that is not down lands it there, as the original does */
+        && strstr(rec,"T0 f7 7,5\nP0 f7 7,5\nT1 f7 7,5\nP1 f7 7,5")     /* a move of a finger that is not down lands it there and moves it, as the original does */
         && strstr(rec,"L done\t42")                                    /* print */
         && strstr(rec,"L snap 8x6")                                    /* snapshot */
         && strstr(rec,"L px 10,20,30")                                 /* color */
