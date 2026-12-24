@@ -4,6 +4,19 @@ import Foundation
 enum DateHost {
     struct Failure: Error, Equatable { let message: String }
 
+    private static let lock = NSLock()
+    private static var kept: [String: DateFormatter] = [:]                   // `lock`; making one takes 0.3 ms
+    /// What `use` makes of a formatter for these settings; the last few are kept. The current zone and language are part of the key: they may change.
+    private static func with<T>(_ format: String, _ tz: String, _ locale: String, strict: Bool, _ use: (DateFormatter) throws -> T) throws -> T {
+        let key = [format, tz, locale, strict ? "1" : "0", tz.isEmpty ? TimeZone.current.identifier : "", locale.isEmpty ? Locale.current.identifier : ""].joined(separator: "\0")
+        lock.lock(); defer { lock.unlock() }
+        if let f = kept[key] { return try use(f) }
+        let f = try formatter(format, tz, locale)
+        if strict { f.isLenient = false }
+        if kept.count >= 8 { kept.removeAll() }
+        kept[key] = f
+        return try use(f)
+    }
     private static func formatter(_ format: String, _ tz: String, _ locale: String) throws -> DateFormatter {
         guard !format.isEmpty, format.utf8.count <= 256 else { throw Failure(message: "mẫu ngày giờ rỗng hoặc quá dài") }
         let f = DateFormatter()
@@ -17,13 +30,13 @@ enum DateHost {
     }
     static func text(_ format: String, _ timestamp: Double, tz: String, locale: String) throws -> String {
         guard timestamp.isFinite, abs(timestamp) < 1e13 else { throw Failure(message: "dấu thời gian không hợp lệ") }
-        return try formatter(format, tz, locale).string(from: Date(timeIntervalSince1970: timestamp))
+        return try with(format, tz, locale, strict: false) { $0.string(from: Date(timeIntervalSince1970: timestamp)) }
     }
     static func timestamp(_ format: String, _ text: String, tz: String, locale: String) throws -> Double {
-        let f = try formatter(format, tz, locale)
-        f.isLenient = false
-        guard let d = f.date(from: text) else { throw Failure(message: "ngày giờ không khớp mẫu \(format)") }
-        return d.timeIntervalSince1970
+        try with(format, tz, locale, strict: true) { f in
+            guard let d = f.date(from: text) else { throw Failure(message: "ngày giờ không khớp mẫu \(format)") }
+            return d.timeIntervalSince1970
+        }
     }
 }
 

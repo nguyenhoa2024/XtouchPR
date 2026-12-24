@@ -47,7 +47,7 @@ add(string, 'rpad', function(s, n, ch) return pad(s, n, ch, false, 'string.rpad'
 add(string, 'strip_utf8_bom', function(s) s = str(s, 1, 'string.strip_utf8_bom') return s:sub(1, 3) == '\xEF\xBB\xBF' and s:sub(4) or s end)
 add(string, 'hmac_sha1', function(data, key) return crypto.hmac('sha1', str(key, 2, 'string.hmac_sha1'), str(data, 1, 'string.hmac_sha1')) end)
 add(string, 'hmac_sha256', function(data, key) return crypto.hmac('sha256', str(key, 2, 'string.hmac_sha256'), str(data, 1, 'string.hmac_sha256')) end)
-local function percent(c) return ('%%%02X'):format(c:byte()) end
+local percent = {} for i = 0, 255 do percent[string.char(i)] = ('%%%02X'):format(i) end
 add(string, 'encode_uri', function(s) return (str(s, 1, 'string.encode_uri'):gsub("[^%w%-_%.!~%*'%(%);/%?:@&=%+%$,#]", percent)) end)   -- giữ ký tự cấu trúc của URI, như encodeURI
 local function decode(s, keep) return (s:gsub('%%(%x%x)', function(h) local c = string.char(tonumber(h, 16)) if keep and keep:find(c, 1, true) then return nil end return c end)) end
 add(string, 'decode_uri', function(s) return decode(str(s, 1, 'string.decode_uri'), ';/?:@&=+$,#') end)                                   -- UNVERIFIED: %2F, %3F… giữ nguyên như decodeURI
@@ -311,11 +311,7 @@ file.md, file.sha, file.crc = file.md5, file.sha1, file.crc32
 -- Lines, as measured in the original: a line break at the end begins one more, empty line; an empty file has none. Written with CR LF between the lines. Numbers: 0 = behind the last line,
 -- negative = from the end, too far = the first. A byte order mark at the beginning is dropped.
 local MAX_LINE = 5000000
-local function lines_of(p)
-  local s, e = file.read(p) if not s then return nil, e end
-  s = string.strip_utf8_bom(s) local l, i, n = {}, 1, #s if n == 0 then return l end
-  while true do local a = s:find('\n', i, true) if not a then l[#l + 1] = s:sub(i) return l end l[#l + 1] = s:sub(i, a > i and s:byte(a - 1) == 13 and a - 2 or a - 1) i = a + 1 end
-end
+local function lines_of(p, count) local s, e = file.read(p) if not s then return nil, e end return P.text_lines(s, count) end
 local function line_no(n, count, fn) n = int(n, 2, fn) if n == 0 then return count + 1 elseif n < 0 then return math.max(1, count + n + 1) end return n end
 local function lines_edit(p, fn, edit)                                   -- a missing file counts as empty
   p = str(p, 1, fn) local what = lfs.attributes(p, 'mode') if what == 'directory' then return false, fn == 'file.set_lines' and p .. ': Is a directory' or 'Not a file' end
@@ -327,7 +323,7 @@ local function insert(l, n, new) if n > MAX_LINE then return 'số dòng quá l�
 local function list_of(t, i, fn) if type(t) ~= 'table' then error(('%s: đối số %d phải là bảng các dòng'):format(fn, i), 3) end local o = {}
   for k = 1, #t do if t[k] == nil then if fn == 'file.insert_lines' then break end error(("invalid value (nil) at index %d in table for 'concat'"):format(k), 3) end o[k] = tostring(t[k]) end return o end
 function file.get_lines(p) return lines_of(str(p, 1, 'file.get_lines')) end
-function file.line_count(p) local l, e = lines_of(str(p, 1, 'file.line_count')) if not l then return nil, e end return #l end
+function file.line_count(p) return lines_of(str(p, 1, 'file.line_count'), true) end
 function file.get_line(p, n) local l, e = lines_of(str(p, 1, 'file.get_line')) if not l then return nil, e end return l[line_no(n, #l, 'file.get_line')] or '' end
 -- Any value is a line, its text is what tostring gives (nil: "nil"), as in the original.
 function file.set_line(p, n, text) text = tostring(text) return lines_edit(p, 'file.set_line', function(l) n = line_no(n, #l, 'file.set_line') if n > #l then return insert(l, n, { text }) end l[n] = text end) end
@@ -700,7 +696,7 @@ do
     -- Chỉ giữ dấu % khi đi cùng hai chữ số hex.
     return (url:gsub("()([^%w%-_%.!~%*'%(%);/%?:@&=%+%$,#%[%]])", function(i, c)
       if c == '%' and url:sub(i+1, i+2):match('^%x%x$') then return c end
-      return percent(c)
+      return percent[c]
     end))
   end
   local function with_query(url, params)
@@ -1075,14 +1071,17 @@ local function forwrite(v, seen)
   else for q, x in next, v do o[type(q) == 'boolean' and (q and '1' or '0') or tostring(q)] = forwrite(x, seen) end end
   seen[v] = nil return o
 end
+local function date_text(secs) return plain(plist.date(secs)) end
 local function plist_read(s, typed)
   if type(s) ~= 'string' then return nil end
+  if not typed and P.plist_load then local ok, v = pcall(P.plist_load, s, plist.array_mt, date_text) if ok and v ~= nil then return v end end      -- compat/std_plist.c: ordinary lists; what it does not know comes here
   local ok, v local bare = string.strip_utf8_bom(s) if known(s) then ok, v = pcall(plist.decode, bare, { typed = true }) else ok, v = pcall(openstep_read, bare) if not ok and bare:find('=.*;') then ok, v = pcall(openstep_read, '{' .. bare .. '}') end end          -- a = b; without braces: a strings file
   if not ok then return nil end if typed then return v end return plain(v)
 end
 local function plist_format(f, fn) if f ~= nil and type(f) ~= 'string' and type(f) ~= 'number' then bad(2, fn, 'string expected, got ' .. type(f), 3) end local o = tostring(f or 'xml'):lower() if o ~= 'xml' and o ~= 'binary' and o ~= 'openstep' then bad(2, fn, ("invalid option '%s'"):format(f), 3) end return o end
 local function plist_write(v, f)
   local ok, s
+  if f ~= 'openstep' and P.plist_dump then ok, s = pcall(P.plist_dump, v, f == 'binary', plist.array_mt, json.array_mt) if ok and s then return s end end
   ok, v = pcall(forwrite, v, { xml = f == 'xml' }) if not ok then return nil end
   if f == 'xml' then ok, s = pcall(plist.encode, v) if ok and type(s) == 'string' then s = s:gsub('\u{F0000}', '\0') end elseif f == 'binary' then ok, s = pcall(plist.encode_binary, v) else ok, s = pcall(openstep_write, v) end
   if ok and type(s) == 'string' then return s end return nil

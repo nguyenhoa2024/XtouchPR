@@ -19,6 +19,8 @@ enum SystemHost {
     }
     private static func app(_ id: String) throws -> SystemControl.App? { try apps().first { $0.id == id } }
 
+    private static var bluetoothAttached = false                             // main
+
     static func run(_ kind: String, _ spec: [String: Any]) throws -> [String: Any] {
         let bid = spec["bid"] as? String ?? ""
         func text(_ p: UnsafeMutablePointer<CChar>?) -> String? { guard let p else { return nil }; defer { free(p) }; return String(cString: p) }
@@ -66,7 +68,9 @@ enum SystemHost {
         case "sys_switch":
             let name = spec["name"] as? String ?? "", value = Int32(truncatingIfNeeded: (spec["value"] as? NSNumber)?.intValue ?? -1)
             var state = name == "bluetooth" ? DispatchQueue.main.sync { moc_sys_switch(name, value) } : moc_sys_switch(name, value)
-            if name == "bluetooth" { Thread.sleep(forTimeInterval: 0.6); state = DispatchQueue.main.sync { moc_sys_switch(name, -1) } }          // it attaches after the first call
+            if name == "bluetooth", value >= 0 || !DispatchQueue.main.sync(execute: { bluetoothAttached }) {      // it attaches after the first call; a change takes as long
+                Thread.sleep(forTimeInterval: 0.6); state = DispatchQueue.main.sync { bluetoothAttached = true; return moc_sys_switch(name, -1) }
+            }
             guard state >= 0 else { throw refused(name) }
             guard value < 0 || state == value else { throw NetFailure(name + ": hệ thống không đổi trạng thái") }
             return ["on": state == 1]

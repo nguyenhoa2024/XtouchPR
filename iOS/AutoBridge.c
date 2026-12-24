@@ -2679,8 +2679,8 @@ static void io_harden(lua_State *L){
 /* A path with a NUL byte would hit a different file: path_ok returns NULL (yes/no questions), path_arg raises an argument error. */
 static const char *path_ok(lua_State *L, int i){ size_t n; const char *p = luaL_checklstring(L,i,&n); return memchr(p,0,n) ? NULL : p; }
 static const char *path_arg(lua_State *L, int i){ const char *p = path_ok(L,i); if(!p) luaL_argerror(L,i,"đường dẫn chứa byte 0"); return p; }
-static int l_file_read(lua_State *L){
-    const char *path=path_arg(L,1);
+/* A file that is no regular one: what the C library makes of it. */
+static int read_stream(lua_State *L, const char *path){
     { const char *why = special_path(path); if(why){ lua_pushnil(L); lua_pushstring(L,why); return 2; } }
     OwnBox *ob=ownbox_new(L);
     FILE *f=moc_safe_fopen(path,"rb");
@@ -2694,6 +2694,19 @@ static int l_file_read(lua_State *L){
     size_t rd=fread(buf,1,(size_t)sz,f);
     int ferr=ferror(f); fclose(f);
     if(ferr){ free(buf); lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
+    ob->p=buf; ownbox_push(L,ob,rd); return 1;
+}
+static int l_file_read(lua_State *L){                        /* one path for the system to look up, not three */
+    const char *path=path_arg(L,1); struct stat st; char few[4096]; OwnBox *ob=ownbox_new(L); int fd=open(path,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
+    if(fd<0){ int e=errno; const char *why = e==ENOENT ? NULL : special_path(path); lua_pushnil(L); lua_pushstring(L,why ? why : strerror(e)); return 2; }
+    int bad=fstat(fd,&st);
+    if(bad || !S_ISREG(st.st_mode)){ close(fd); if(bad || !S_ISDIR(st.st_mode)) return read_stream(L,path); lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
+    size_t sz=(size_t)st.st_size, rd=0; ssize_t got=0; unsigned char *buf=sz<=sizeof few ? (unsigned char*)few : malloc(sz);
+    if(!buf){ close(fd); lua_pushnil(L); lua_pushstring(L,"thiếu bộ nhớ"); return 2; }
+    while(rd<sz && ((got=read(fd,buf+rd,sz-rd > 1<<30 ? 1<<30 : sz-rd))>0 || (got<0 && errno==EINTR))) if(got>0) rd+=(size_t)got;
+    close(fd);
+    if(got<0){ if(buf!=(unsigned char*)few) free(buf); lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
+    if(buf==(unsigned char*)few){ lua_pushlstring(L,few,rd); return 1; }
     ob->p=buf; ownbox_push(L,ob,rd); return 1;
 }
 /* Not enough space for n bytes in place of what the file holds now? Opening it for writing empties it, so on a full disk the old content would be lost and the new one not written. */
@@ -5113,12 +5126,16 @@ static int l_hb_qr(lua_State *L){
     unsigned char *px = (unsigned char*)calloc(1,n); if(!px) return luaL_error(L,"utils.qr_encode: hết bộ nhớ");
     im->w = im->h = size; im->rgba = px; im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n);
     int off = shade >> 24 ? (size / w + 2) / 4 : 0;
-#define QR_DARK(x,y) ((x) >= 0 && (y) >= 0 && m[((size_t)((long long)(y)*w/size)*(size_t)w + (size_t)((long long)(x)*w/size))*4u] < 128)
-    for(int y=0;y<size;y++) for(int x=0;x<size;x++){
-        uint32_t c = QR_DARK(x,y) ? fill : off && QR_DARK(x-off,y-off) ? shade : 0;
-        unsigned char *q = px + ((size_t)y*(size_t)size + (size_t)x)*4u; q[0] = (unsigned char)(c>>16); q[1] = (unsigned char)(c>>8); q[2] = (unsigned char)c; q[3] = (unsigned char)(c>>24);
+    unsigned char dark[2][4096]; int have = -1, under = -1; if(size > 4096) return luaL_error(L,"utils.qr_encode: size");      /* the rows of cells of this line and of the shadow, one byte a pixel */
+#define QR_ROW(to,at) for(int x=0;x<size;x++) to[x] = m[((size_t)(at)*(size_t)w + (size_t)((long long)x*w/size))*4u] < 128
+    for(int y=0;y<size;y++){
+        int cell = (int)((long long)y*w/size), low = off && y >= off ? (int)((long long)(y-off)*w/size) : -1; unsigned char *line = px + (size_t)y*(size_t)size*4u, *q = line;
+        if(cell == have && low == under && y){ memcpy(line, line - (size_t)size*4u, (size_t)size*4u); continue; }
+        if(cell != have){ QR_ROW(dark[0],cell); have = cell; }
+        if(low != under){ if(low >= 0) QR_ROW(dark[1],low); under = low; }
+        for(int x=0;x<size;x++,q+=4){ uint32_t c = dark[0][x] ? fill : low >= 0 && x >= off && dark[1][x-off] ? shade : 0; q[0] = (unsigned char)(c>>16); q[1] = (unsigned char)(c>>8); q[2] = (unsigned char)c; q[3] = (unsigned char)(c>>24); }
     }
-#undef QR_DARK
+#undef QR_ROW
     free(ob->p); ob->p = NULL; return 1;
 }
 static int l_utils_remove_all_contacts(lua_State *L){
@@ -5825,9 +5842,8 @@ static const char *PRELUDE =
  "string.explode = string.split\n"
  /* ---- API gốc bổ sung (phát hiện qua kiểm toán call-site 141 script gốc) ---- */
  /* encode_uri_component: giống JS encodeURIComponent — giữ A-Za-z0-9 và -_.!~*'() ; còn lại %XX (UTF-8 byte, hoa). */
- "function string.encode_uri_component(s)\n"
- "  return (tostring(s):gsub(\"[^%w%-_%.!~%*'%(%)]\", function(c) return string.format('%%%02X', string.byte(c)) end))\n"
- "end\n"
+ "do local percent = {} for i = 0, 255 do percent[string.char(i)] = string.format('%%%02X', i) end\n"
+ "function string.encode_uri_component(s) return (tostring(s):gsub(\"[^%w%-_%.!~%*'%(%)]\", percent)) end end\n"
  /* table.deep_copy: deep copy (shared references and cycles via `seen`); functions/userdata by reference. Metatables are shared with the source so print, dialog(…), key(…) stay callable
     after `local _ENV = table.deep_copy(_ENV)`; __gc (would clean up twice) and __mode (the copy would vanish) are dropped. */
  "function table.deep_copy(...)\n"
@@ -7115,14 +7131,13 @@ static int hb_fail(lua_State *L, int e){ lua_pushboolean(L,0); lua_pushstring(L,
 /* Băm tệp theo từng khối 64 KiB (tệp lớn hơn bộ nhớ vẫn được): (đường dẫn, "md5"|"sha1"|"sha256"|"crc32") -> hex | nil, lỗi. */
 static int l_hb_hash(lua_State *L){
     static const char *const names[] = {"md5","sha1","sha256","crc32",NULL};
-    const char *path = luaL_checkstring(L,1), *why = special_path(path); int kind = luaL_checkoption(L,2,NULL,names);
+    const char *path = luaL_checkstring(L,1), *why; int kind = luaL_checkoption(L,2,NULL,names);
     unsigned char *buf = (unsigned char*)lua_newuserdatauv(L, 65536 + 128, 0);
-    if(why){ lua_pushnil(L); lua_pushstring(L,why); return 2; }
     uint32_t st[8] = {0x67452301,0xEFCDAB89,0x98BADCFE,0x10325476,0xC3D2E1F0,0,0,0};
     static const uint32_t IV256[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
     if(kind == 2) memcpy(st, IV256, sizeof st);
     void (*block)(uint32_t*, const unsigned char*) = kind == 0 ? md5_block : kind == 1 ? sha1_block : sha256_block;
-    FILE *f = moc_safe_fopen(path,"rb"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    FILE *f = moc_safe_fopen(path,"rb"); if(!f){ int e = errno; why = e == ENOENT ? NULL : special_path(path); lua_pushnil(L); lua_pushstring(L, why ? why : strerror(e)); return 2; }
     uint64_t total = 0; uint32_t crc = 0; size_t have = 0, n; int stopped = 0;
 #ifdef __APPLE__
     FastHash fast; if(kind != 3) fast_start(&fast, kind);
@@ -7172,6 +7187,7 @@ static int l_hb_mkdir_p(lua_State *L){
     size_t n; const char *p = luaL_checklstring(L,1,&n); mode_t m = (mode_t)luaL_checkinteger(L,2); char b[4096]; int own = !lua_isnoneornil(L,3) || !lua_isnoneornil(L,4); uid_t uid = (uid_t)luaL_optinteger(L,3,-1); gid_t gid = (gid_t)luaL_optinteger(L,4,-1);
     if(!n || n >= sizeof b || memchr(p,0,n)) return hb_fail(L,ENAMETOOLONG);
     char pm[MOC_PATH_MAX]; p = moc_path_map(p,pm); n = strlen(p); if(n >= sizeof b) return hb_fail(L,ENAMETOOLONG);       /* map before walking: /var/mobile/Media may not exist */
+    { struct stat st; if(!stat(p,&st) && S_ISDIR(st.st_mode)){ lua_pushboolean(L,1); return 1; } }                       /* there already: nothing to make, nothing to change */
     memcpy(b,p,n+1);
     for(char *q = b+1; ; q++) if(*q == '/' || !*q){
         char c = *q; *q = 0;
