@@ -435,5 +435,6 @@ do
   local function number_(v) return v and 0 or -1 end
   for _, n in ipairs { 'chmod', 'lchmod', 'chown', 'lchown', 'kill' } do as(sys, n, number_) end
   for _, n in ipairs { 'lchmod_r', 'lchown_r', 'lchownmod_r' } do as(sys, n, function(v, _, p) return (v or not lfs.symlinkattributes(p, 'mode')) and 0 or -1 end) end      -- a path that does not exist: 0
+  as(sys, 'remove_all_xattrs', function(v, e) if v then return v end return false, e end)
   as(sys, 'killall', function() end) as(sys, 'dlopen', function(v) return v or 0 end)
 end

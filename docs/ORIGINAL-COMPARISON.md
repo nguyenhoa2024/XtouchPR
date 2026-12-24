@@ -300,7 +300,7 @@ scripts), 700 names and constants, and 354 cases against curl 7.85.0 with OpenSS
 - `cookie = "…"` goes along with a redirection to the same host and its subdomains, not to strangers (the original sends it everywhere)
 - an upload that ends before `infilesize` is READ_ERROR at once (there: waits for the time limit); a chain of more than 30 redirections ends (there: never, unless `maxredirs` is set); cookies last 400 days at most
 - closing a handle inside its own callback, a closed multi and similar mistakes are errors of the script (there the script process crashes)
-- module `path` (lua-path) exists there only
+- (module `path` is in both: 242 names a script may `require` were tried on 24 December, the same 242 answers)
 
 # Files, archives, shell, answers of setters (24 December, 0.19 and 0.20 against the original on the same phone)
 
