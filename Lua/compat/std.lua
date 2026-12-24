@@ -5,7 +5,7 @@ local mtype, tointeger, unpack = math.type, math.tointeger, table.unpack
 
 -- ---------- argument checks in the original's words ----------
 -- check(n, name, fn, type, ...): value of argument n, "bad argument #1(json) to 'json.decode' (string expected, got no value)" otherwise. Union types: "string.table".
-local FILE = {} FILE.__index = FILE                                      -- file(path) gives { __file_name__meta = path } with the functions of `file` as methods; it stands for its path in all of them
+local FILE = {} FILE.__index = FILE P.shared[FILE] = true                                      -- file(path) gives { __file_name__meta = path } with the functions of `file` as methods; it stands for its path in all of them
 local function named_file(v) if type(v) == 'table' and getmetatable(v) == FILE then local p = rawget(v, '__file_name__meta') return type(p) == 'string' and p or nil end end
 local ONE = {
   string = function(v) if type(v) == 'string' then return true, v end if type(v) == 'number' then return true, tostring(v) end local p = named_file(v) if p then return true, p end end,
@@ -382,8 +382,8 @@ for name in next, LATE do if name ~= 'functor' and name ~= 'dpopen' and _G[name]
     return more()[name](...)
   end
 end end
-for _, name in ipairs { 'functor', 'dpopen' } do _G[name] = setmetatable({}, { __index = function(t, k) setmetatable(t, nil) more()['open_' .. name](t) return t[k] end, __call = function(t, ...) setmetatable(t, nil) more()['open_' .. name](t) return t(...) end,
-  __pairs = function(t) setmetatable(t, nil) more()['open_' .. name](t) return next, t, nil end, __newindex = function(t, k, v) setmetatable(t, nil) more()['open_' .. name](t) t[k] = v end }) end
+for _, name in ipairs { 'functor', 'dpopen' } do local lazy = { __index = function(t, k) setmetatable(t, nil) more()['open_' .. name](t) return t[k] end, __call = function(t, ...) setmetatable(t, nil) more()['open_' .. name](t) return t(...) end,
+  __pairs = function(t) setmetatable(t, nil) more()['open_' .. name](t) return next, t, nil end, __newindex = function(t, k, v) setmetatable(t, nil) more()['open_' .. name](t) t[k] = v end } P.shared[lazy] = true _G[name] = setmetatable({}, lazy) end
 for _, name in ipairs { 'launch_list', 'root_system' } do _G[name] = function(...) return more()[name](...) end end      -- not in the original
 for _, name in ipairs { 'task', 'task0' } do sys[name] = function(...)
   local n = select('#', ...) for i = 1, n do local v = (select(i, ...)) if type(v) ~= 'string' and type(v) ~= 'number' then cbad(i, 'sys.' .. name, 'string', n, v) end end return more()[name](...)

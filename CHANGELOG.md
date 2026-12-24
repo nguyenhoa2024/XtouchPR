@@ -2,6 +2,13 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.24 (build 23) — 2026-12-24
+
+### Khớp bản gốc
+- Hàng đợi `proc_queue_*`: thêm chuỗi rỗng trả số phần tử đang có (trước đây trả 0); giới hạn không phải số nguyên dương được bỏ qua, trước đây là lỗi hoặc làm mất phần tử đầu. Tên rỗng, tên dài hơn 256 byte và tên có byte 0 dùng được.
+- `table.deep_copy` chép cả metatable (kể cả `__gc`, `__mode`) và dùng `__pairs`.
+- `clear.keychain(tên)` trả `"ok"`. Câu báo lỗi của `proc_dict_run` và `clear.app_data` đúng chữ của bản gốc.
+
 ## 0.23 (build 22) — 2026-12-24
 
 ### Khớp bản gốc

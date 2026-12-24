@@ -6,7 +6,7 @@ local getinfo = debug.getinfo
 -- error() of the parts written in Lua. "bad argument #1(x) to 'screen.get_color' (…)" names the function as the calling line does: the functions the original wrote in Lua say "field 'get_color'",
 -- "global 'getColor'", "local 'f'", those it wrote in C (no name of the argument) only 'mkdir_p'. The full name stays where no line of Lua made the call: pcall(f, …).
 do
-  local raise, LUA = error, { ['sys.net_time'] = true, ['http.download'] = true, ['ftp.download'] = true, ['ftp.upload'] = true, ['ftp.cmd'] = true }      -- in Lua without a name
+  local raise, LUA = error, { ['sys.net_time'] = true, ['http.download'] = true, ['ftp.download'] = true, ['ftp.upload'] = true, ['ftp.cmd'] = true, ['table.deep_copy'] = true }      -- in Lua without a name
   -- The level (as getinfo of the caller counts) of the function the script called: the outermost frame of our own parts, looked for from level `l` on.
   function P.outside(l) l = l + 1 while true do local q = getinfo(l + 1, 'S') if not q or q.source ~= '=xtouchpr' and not q.source:find('^=[%w_]+%.lua$') then return l - 1 end l = l + 1 end end
   function P.error(msg, level)
@@ -27,6 +27,22 @@ do
 end
 local error = P.error
 local function bad(i, fn, text, level) local at = getinfo(level + 1, 'l') error(("bad argument #%d to '%s' (%s)"):format(i, at and at.currentline > 0 and fn:match('[^%.:]*$') or fn, text), level + 1) end
+
+-- table.deep_copy(t): shared tables and loops stay; functions and userdata are the same ones. As in the original the metatables are copied too (with __gc and __mode; a copy is of no class of the
+-- script any more), __pairs is asked, and what __metatable names is what the copy gets. The tables in P.shared are ours: libraries that open at the first access, tagged values. They are kept as they are.
+do local shared = setmetatable({}, { __mode = 'k' }) P.shared = shared shared[plist._PLMT], shared[plist.array_mt] = true, true
+  function table.deep_copy(...)
+    local t = ... if type(t) ~= 'table' then error(("bad argument #1 to 'table.deep_copy' (table expected, got %s)"):format(select('#', ...) == 0 and 'no value' or math.type(t) or type(t)), 2) end
+    local seen = {}
+    local function copy(x)
+      if type(x) ~= 'table' then return x end local r = seen[x] if r then return r end r = {} seen[x] = r
+      local mt = getmetatable(x) if type(mt) ~= 'table' then mt = nil end
+      if shared[mt or r] then for k, v in next, x do r[copy(k)] = copy(v) end return setmetatable(r, mt) end
+      for k, v in pairs(x) do r[copy(k)] = copy(v) end if mt then setmetatable(r, copy(mt)) end return r
+    end
+    return copy(t)
+  end
+end
 local function str(v, i, fn) if type(v) == 'number' then v = tostring(v) end if type(v) ~= 'string' then bad(i, fn, 'string expected, got ' .. type(v), 3) end return v end
 local function num(v, i, fn) local n = tonumber(v) if not n or type(v) == 'boolean' then bad(i, fn, 'number expected, got ' .. type(v), 3) end return n end
 local function int(v, i, fn) local n = tonumber(v) if not n then bad(i, fn, 'number expected, got ' .. type(v), 3) end n = math.tointeger(n) if not n then bad(i, fn, 'number has no integer representation', 3) end return n end
@@ -1369,7 +1385,7 @@ do
     make = r setmetatable(t, nil)
   end
   local module = coreml
-  setmetatable(module, { __index = function(_, k) ready(module) return rawget(module, k) end, __pairs = function() ready(module) return next, module, nil end })      -- copies made by table.deep_copy(_ENV) keep this metatable and still load through the original table
+  local lazy = { __index = function(_, k) ready(module) return rawget(module, k) end, __pairs = function() ready(module) return next, module, nil end } P.shared[lazy] = true setmetatable(module, lazy)
   package.preload['onnxruntime'] = function() ready(module) ort = make() return ort end
 end
 

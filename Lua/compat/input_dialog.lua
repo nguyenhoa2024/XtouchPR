@@ -5,7 +5,7 @@ local fmt, floor, ceil, max, min = string.format, math.floor, math.ceil, math.ma
 local bad, cbad, got, plain, finite, num, text, ask, sleep = S.bad, S.cbad, S.got, S.plain, S.finite, S.num, S.text, S.ask, S.sleep
 
 do
-  local D = {}
+  local D = {} P.shared[D] = true
   D.__index = D
   local function valued(it) return it.default ~= nil end
   -- Second result of the add_ functions: the item, whose fields can be read and changed until the dialog is shown. Radio, checkbox and range have a third one, their heading.

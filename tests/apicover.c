@@ -268,7 +268,7 @@ int main(void){
         "do local r,e=clear.keychain('com.khac.app') assert(r==false and e:find('clear.keychain: ',1,true)) end\n"
         "do local r,e=app.data_path('com.khac.app') assert(r==nil and type(e)=='string') end\n"
         "assert(type(app.data_path(app.bundle_id()))=='string' and type(app.data_path())=='string')\n"
-        "assert(clear.keychain(app.bundle_id())==true)\n"
+        "assert(clear.keychain(app.bundle_id())=='ok')\n"
         "assert(device.front_orien()==4)\n"
         /* require .lua người dùng (văn bản, cùng sandbox) + chặn bytecode + toán 5.3 + XXT_*_PATH */
         "do local d='/tmp/moc_apicover_req' file.mkdir(d..'/pkg')\n"
@@ -322,7 +322,7 @@ int main(void){
         "assert(proc_put('k','v1')=='' and proc_put('k','v2')=='v1' and proc_get('k')=='v2' and proc_get('khong')=='')\n"
         "assert(proc_queue_push('q','a')==1 and proc_queue_push('q','b')==2 and proc_queue_size('q')==2)\n"
         "assert(proc_queue_pop('q')=='a' and proc_queue_size('q')==1)\n"
-        "assert(not pcall(proc_put,'',1) and not pcall(proc_put,string.rep('k',257),1))\n"
+        "assert(proc_put('',1)=='' and proc_get('')=='' and proc_put(string.rep('k',257),1)=='' and proc_take(string.rep('k',257))=='1')\n"
         "print('dòng 1', 2) print(nil) assert(print.out()=='dòng 1\\t2\\nnil', print.out())\n"
         "local s=table.deep_print({b={1,2},a='x'}) assert(s:find('a = \"x\"',1,true) and s:find('[1] = 1',1,true))\n"
         "local cyc={} cyc.me=cyc assert(table.deep_print(cyc):find('me = \"table: 0x',1,true))\n"
@@ -409,7 +409,7 @@ int main(void){
     /* FB4: 14 hàm proc_* + proc_take theo handbook công khai (docs/handbook/proc/…): đầy -> bỏ cũ nhất, chuỗi rỗng không thêm được,
        clear/read trả bảng, hai đầu, đếm/bỏ theo giá trị, giao dịch proc_dict_run (môi trường hạn chế, trần lệnh, Dừng vẫn cắt). */
     rc = moc_auto_run(
-        "local Q='hai đầu' assert(proc_queue_push_front(Q,'b')==1 and proc_queue_push_front(Q,'a')==2 and proc_queue_push_back(Q,'c')==3 and proc_queue_push(Q,'')==0)\n"
+        "local Q='hai đầu' assert(proc_queue_push_front(Q,'b')==1 and proc_queue_push_front(Q,'a')==2 and proc_queue_push_back(Q,'c')==3 and proc_queue_push(Q,'')==3)\n"
         "assert(table.concat(proc_queue_read(Q))=='abc' and proc_queue_size(Q)==3 and proc_queue_pop_back(Q)=='c' and proc_queue_pop_front(Q)=='a' and proc_queue_pop(Q)=='b')\n"
         "assert(proc_queue_pop_back(Q)=='' and #proc_queue_read(Q)==0 and #proc_queue_clear(Q)==0 and proc_queue_size(Q)==0)\n"
         "for i=1,10005 do local n=proc_queue_push(Q,i) assert(n==math.min(i,10000)) end assert(proc_queue_pop(Q)=='6' and proc_queue_pop_back(Q)=='10005')\n"

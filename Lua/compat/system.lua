@@ -294,7 +294,7 @@ do
   local own_items = clear.keychain
   local function items(fn, spec) local t, e = P.root('keychain', spec) if t then return true, t.gone end return false, fn .. ': ' .. e end
   function clear.all_keychain() return items('clear.all_keychain', { all = true }) end
-  function clear.keychain(...) local name = text('clear.keychain', 1, nil, ...) if name == '' then return false, 'clear.keychain: tên rỗng' end if name == app.bid() then return own_items(name) end return items('clear.keychain', { match = name }) end
+  function clear.keychain(...) local name = text('clear.keychain', 1, nil, ...) if name == '' then return false, 'clear.keychain: tên rỗng' end local ok, e if name == app.bid() then ok, e = own_items(name) else ok, e = items('clear.keychain', { match = name }) end if ok then return 'ok' end return false, e end      -- the word, as in the original
   -- Caches and browser cookies of the whole device, not only of XtouchPR, as documented. The icon cache is a matter of its own: "uicache" in os.execute, which restarts SpringBoard.
   local own_caches, own_cookies = clear.caches, clear.cookies
   local function whole(fn, ok, e, spec) local t, why, code = P.root(fn, spec) if t then return true, t.gone end if code == -1 then return ok, e end return false, 'clear.' .. fn .. ': ' .. why end
@@ -303,7 +303,7 @@ do
   -- What the application itself cannot delete, belongs to root.
   local by_app = clear.app_data
   function clear.app_data(...)
-    local bid = text('clear.app_data', 1, nil, ...) local ok, e = by_app(bid) if ok or bid == app.bid() then return ok, e end local home = app.data_path(bid) if not home or not home:find('/Data/Application/', 1, true) then return false, e end
+    local bid = text('clear.app_data', 1, 'bid', ...) local ok, e = by_app(bid) if ok or bid == app.bid() then return ok, e end local home = app.data_path(bid) if not home or not home:find('/Data/Application/', 1, true) then return false, e end
     local done, why, code = P.root('app_clear', { path = home }) if done then return true end return false, code == -1 and e or 'clear.app_data: ' .. why
   end
   -- The text is the property list in which iOS keeps the advertising identifier and those per vendor (assumed: the original's text was not compared). Without root only the advertising identifier can be made new;

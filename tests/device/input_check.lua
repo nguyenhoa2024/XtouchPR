@@ -74,7 +74,7 @@ check('xxtouch.hid_event', function() local n = 0 local id = thread.register_eve
 -- elements
 check('ui_element_builtin.list_text_elements', function() local l, e = ui_element_builtin.list_text_elements() return l and #l > 3 and #l .. ' elements', e end)
 check('elements have text and place', function() local n = 0 for _, e in ipairs(ui_element_builtin.list_text_elements() or {}) do if e.text and e.width and e.width > 0 and e.bundleId then n = n + 1 end end return n > 3, n end)
-check('text_element_at_position', function() local l = ui_element_builtin.list_text_elements() or {} for _, e in ipairs(l) do if e.isVisible and e.text then local hit = ui_element_builtin.text_element_at_position(e.centerPoint.x, e.centerPoint.y) return hit and hit.text == e.text, hit and hit.text end end return false, 'no element' end)
+check('text_element_at_position', function() local l = ui_element_builtin.list_text_elements() or {} for _, e in ipairs(l) do if e.isVisible and e.text then local hit = ui_element_builtin.text_element_at_position(e.centerPoint.x // 1, e.centerPoint.y // 1) return hit and hit.text == e.text, hit and hit.text end end return false, 'no element' end)
 check('text of an input method', function()
   local f, e = ui_element.find({ role = 'text_field' }) if not f then touch.on(W // 2, H // 3):move(W // 2, H * 2 // 3):off() sys.msleep(1000) f, e = ui_element.find({ role = 'text_field' }) end if not f then return false, e end
   assert(ui_element.click(f)) sys.msleep(900) assert(key.input_text('Tiếng Việt')) sys.msleep(700) local now = ui_element.find({ role = 'text_field' }) local v = now and tostring(now.value) for _ = 1, 12 do key.press('BACKSPACE') sys.msleep(20) end return v == 'Tiếng Việt', v end)

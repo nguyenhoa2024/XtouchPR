@@ -1244,10 +1244,14 @@ static void proc_gc_ent(ProcEnt *e){
     size_t i = (size_t)(e - g_proc);
     g_proc[i] = g_proc[--g_proc_n];
 }
+static int l_utils_sha256(lua_State *L);
+/* Any text is a name, as in the original. One with a NUL or longer than the table holds is kept under its digest; nothing is ever stored under the empty name. */
 static const char *proc_key(lua_State *L){
     size_t n; const char *k = luaL_checklstring(L,1,&n);
-    if(n==0 || n>PROC_MAX_KEY || memchr(k,0,n)) luaL_argerror(L,1,"khoá 1..256 byte, không chứa NUL");
-    return k;
+    if(n<=PROC_MAX_KEY && !memchr(k,0,n)) return k;
+    lua_pushcfunction(L,l_utils_sha256); lua_pushvalue(L,1); lua_call(L,1,1);
+    lua_pushfstring(L,"\1%s",lua_tostring(L,-1)); lua_replace(L,1); lua_pop(L,1);
+    return lua_tostring(L,1);
 }
 static const char *proc_val(lua_State *L, int idx, size_t *n){
     const char *v = luaL_optlstring(L,idx,"",n);
@@ -1328,6 +1332,7 @@ int moc_proc_exchange(const char *key, const char *value, char **oldv, size_t *o
 /* proc_put(khoá, giá_trị) -> giá trị CŨ ('' nếu chưa có) — như showUI.lua gốc: ret = proc_put('UIWebView','') */
 static int l_proc_put(lua_State *L){
     const char *k = proc_key(L), *why; size_t n, oldn; const char *v = proc_val(L,2,&n); char *old;
+    if(!*k){ lua_pushliteral(L,""); return 1; }
     OwnBox *ob = ownbox_new(L);
     if(proc_store(k, v, n, &old, &oldn, &why)) return luaL_error(L,"proc_put: %s", why);
     ob->p = old;
@@ -1450,10 +1455,12 @@ static int pq_pop(const char *k, int back, ProcStr *it){
     PROC_UNLOCK();
     return got;
 }
-static int pq_push_lua(lua_State *L, int front){
-    const char *k = proc_key(L); size_t n; const char *v = luaL_checklstring(L,2,&n);
-    lua_Integer max = luaL_optinteger(L,3,PROC_MAX_Q);                         /* tham số thứ ba max_size: thấy ở module-proc-operations.lua của gốc */
-    if(max < 1) luaL_argerror(L,3,"max_size phải ≥ 1");
+static size_t pq_size(const char *k){ PROC_LOCK(); ProcEnt *e = proc_find(k,0); size_t n = e ? e->qn : 0; PROC_UNLOCK(); return n; }
+static int pq_push_lua(lua_State *L, int front){                                /* (name, value[, most values]) -> how many there are now */
+    for(int i=1;i<=2;i++) if(!lua_isstring(L,i)) return luaL_error(L,"bad argument #%d to 'proc_queue_push%s' (string expected, got %s)",i,front ? "_front" : "",luaL_typename(L,i));
+    const char *k = proc_key(L); size_t n; const char *v = lua_tolstring(L,2,&n);
+    lua_Integer max = lua_isinteger(L,3) ? lua_tointeger(L,3) : 0; if(max < 1) max = PROC_MAX_Q;      /* anything else is no limit, as in the original */
+    if(!n || !*k){ lua_pushinteger(L,(lua_Integer)pq_size(k)); return 1; }     /* empty text is not added */
     lua_pushinteger(L, n > PROC_MAX_VAL ? 0 : (lua_Integer)pq_push(k, dupmem(v,n), n, front, max > PROC_MAX_Q ? PROC_MAX_Q : (size_t)max)); return 1;
 }
 static int l_proc_queue_push(lua_State *L){ return pq_push_lua(L,0); }          /* = proc_queue_push_back */
@@ -1521,11 +1528,7 @@ static int pq_table_lua(lua_State *L, int clear){
 static int l_proc_queue_read(lua_State *L){ return pq_table_lua(L,0); }
 static int l_proc_queue_clear(lua_State *L){ return pq_table_lua(L,1); }
 static int l_proc_queue_size(lua_State *L){     /* proc_queue_size(khoá) -> số phần tử */
-    const char *k = proc_key(L);
-    PROC_LOCK();
-    ProcEnt *e = proc_find(k,0); size_t n = e ? e->qn : 0;
-    PROC_UNLOCK();
-    lua_pushinteger(L,(lua_Integer)n); return 1;
+    lua_pushinteger(L,(lua_Integer)pq_size(proc_key(L))); return 1;
 }
 /* proc_queue_count_value(khoá, giá_trị) -> số phần tử bằng; proc_queue_pop_value(khoá, giá_trị) -> bỏ mọi phần tử bằng, trả số đã bỏ */
 static int pq_value(lua_State *L, int remove){
@@ -5722,7 +5725,7 @@ static const char *SHARED_LUA =
  "    env.os = {time = os.time, clock = os.clock} env.sys = {mtime = sys.mtime} env.utils = {gen_uuid = utils.gen_uuid}\n"
  "    env._G = env\n"
  "    function env.load(chunk, name, mode, e) return L(chunk, name, 't', e == nil and env or e) end\n"
- "    local fn, err = L(code, '=proc_dict_run', 't', env) if not fn then return nil, err end\n"
+ "    local fn, err = L(code, 'proc_dict_run', 't', env) if not fn then return nil, err end\n"
  "    local ok, r = call(fn) if not ok then return nil, tostring(r) end\n"
  "    if r == nil then return '' end return tostring(r) end end\n";
 
@@ -5848,22 +5851,6 @@ static const char *PRELUDE =
  /* encode_uri_component: giống JS encodeURIComponent — giữ A-Za-z0-9 và -_.!~*'() ; còn lại %XX (UTF-8 byte, hoa). */
  "do local percent = {} for i = 0, 255 do percent[string.char(i)] = string.format('%%%02X', i) end\n"
  "function string.encode_uri_component(s) return (tostring(s):gsub(\"[^%w%-_%.!~%*'%(%)]\", percent)) end end\n"
- /* table.deep_copy: deep copy (shared references and cycles via `seen`); functions/userdata by reference. Metatables are shared with the source so print, dialog(…), key(…) stay callable
-    after `local _ENV = table.deep_copy(_ENV)`; __gc (would clean up twice) and __mode (the copy would vanish) are dropped. */
- "function table.deep_copy(...)\n"
- "  local t = ... if type(t) ~= 'table' then local at = debug.getinfo(2, 'l') error((\"bad argument #1 to %s (table expected, got %s)\"):format(at and at.currentline > 0 and \"field 'deep_copy'\" or \"'table.deep_copy'\", select('#', ...) == 0 and 'no value' or math.type(t) or type(t)), 2) end\n"
- "  local seen = {}\n"
- "  local function cp(x)\n"
- "    if type(x) ~= 'table' then return x end\n"
- "    if seen[x] then return seen[x] end\n"
- "    local r = {} seen[x] = r\n"
- "    for k,v in next, x do r[cp(k)] = cp(v) end\n"
- "    local mt = getmetatable(x) if type(mt) == 'table' and rawget(mt, '__metatable') == nil then\n"
- "      if rawget(mt, '__gc') ~= nil or rawget(mt, '__mode') ~= nil then local m = {} for k,v in next, mt do if k ~= '__gc' and k ~= '__mode' then m[k] = v end end mt = m end\n"
- "      setmetatable(r, mt) end\n"
- "    return r end\n"
- "  return cp(t)\n"
- "end\n"
  /* table.deep_print(t): in bảng lồng nhau ra log (qua print) và trả chuỗi đã in. Bảng lặp vòng -> '<vòng>'. */
  "function table.deep_print(t)\n"
  "  local seen, out = {}, {}\n"

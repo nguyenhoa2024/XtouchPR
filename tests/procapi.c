@@ -169,7 +169,7 @@ int main(void){
     pthread_join(a,NULL); pthread_join(b,NULL);
     if(rc){ fails++; printf("FAIL script: %s\n", out); }
     ASK("value","get","{\"key\":\"dem\"}",200,"\"value\":\"900\""); ASK("queue","count-value","{\"key\":\"q2\",\"value\":\"w\"}",200,"\"size\":600"); ASK("queue","count-value","{\"key\":\"q2\",\"value\":\"s\"}",200,"\"size\":300");
-    rc = moc_auto_run("assert(proc_queue_push('m','1',2)==1 and proc_queue_push('m','2',2)==2 and proc_queue_push('m','3',2)==2 and table.concat(proc_queue_read('m'))=='23' and proc_queue_push_front('m','0',1)==1 and proc_queue_pop('m')=='0' and not pcall(proc_queue_push,'m','x',0))", out, sizeof out);
+    rc = moc_auto_run("assert(proc_queue_push('m','1',2)==1 and proc_queue_push('m','2',2)==2 and proc_queue_push('m','3',2)==2 and table.concat(proc_queue_read('m'))=='23' and proc_queue_push_front('m','0',1)==1 and proc_queue_pop('m')=='0' and proc_queue_push('m','x',0)==1)", out, sizeof out);
     if(rc){ fails++; printf("FAIL trần: %s\n", out); }
     printf(fails ? "PROCAPI: %d lỗi\n" : "PROCAPI OK\n", fails); return fails != 0;
 }

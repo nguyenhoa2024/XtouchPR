@@ -29,10 +29,10 @@ local n = 0 thread.register_event('r60e', function() n = n + 1 return true end) 
 local why local slow = thread.dispatch(function() sys.msleep(60) end)
 local t = thread.dispatch(function() local _, e = pcall(string.gsub, 'x', 'x', function() thread.wait(slow) end) why = e end) assert(thread.wait(t, 5) and why:find('attempt to yield across a C-call boundary', 1, true), why)
 
--- table.deep_copy: callable tables stay callable, the guard module of the secure-require page works; __gc runs once; a locked metatable is dropped
-local gone = 0 do local g = setmetatable({}, { __gc = function() gone = gone + 1 end, __index = { ten = 7 } }) local c = table.deep_copy({ g }) eq(c[1].ten, 7) assert(c[1] ~= g) end collectgarbage() collectgarbage() eq(gone, 1, '__gc')
-eq(getmetatable(table.deep_copy(setmetatable({ 1 }, { __metatable = 'khoá' }))), nil) local weak = table.deep_copy(setmetatable({ {} }, { __mode = 'v' })) collectgarbage() eq(type(weak[1]), 'table')
-eq(json.encode(table.deep_copy({ x = setmetatable({}, json.array_mt) })), '{"x":[]}')
+-- table.deep_copy: callable tables stay callable, the guard module of the secure-require page works; as in the original __gc runs for the copy too and a weak table stays weak; a locked metatable is dropped
+local gone = 0 do local g = setmetatable({}, { __gc = function() gone = gone + 1 end, __index = { ten = 7 } }) local c = table.deep_copy({ g }) eq(c[1].ten, 7) assert(c[1] ~= g) end collectgarbage() collectgarbage() eq(gone, 2, '__gc')
+eq(getmetatable(table.deep_copy(setmetatable({ 1 }, { __metatable = 'khoá' }))), nil) local weak = table.deep_copy(setmetatable({ {} }, { __mode = 'v' })) collectgarbage() eq(type(weak[1]), 'nil')
+eq(json.encode(table.deep_copy({ x = setmetatable({}, json.array_mt) })), '{"x":{}}')
 file.write(dir .. 'baove.lua', [[local _ENV = table.deep_copy(_ENV) local M = {} function M.chu() print('hello', 1) return print.out() end function M.hop() return type(dialog():add_label('x')), type(key('home')) end M.ml = type(coreml.compile_model) return M]])
 package.path = dir .. '?.lua;' .. package.path local M = require('baove') eq(M.chu(), 'hello\t1') local d, k = M.hop() eq(d, 'table') eq(k, 'table') eq(M.ml, 'function') eq(type(coreml.compile_model), 'function')
 -- require restores EVERY function of the 7 modules, including native ones attached later

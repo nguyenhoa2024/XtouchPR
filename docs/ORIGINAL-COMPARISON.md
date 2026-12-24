@@ -22,7 +22,7 @@ The recorded answers are kept as tests: `tests/compat/observed_1223.lua`, `obser
 
 ## Stays different
 - `%s` with a NUL keeps the whole string, tonumber of 2^63 and more is a float, string.random with an odd pool works, `for` up to math.maxinteger ends: the original loses data, fails or hangs
-- deep_copy shares metatables (the original copies them); unpack, coroutine.close, warn, crypto exist here only
+- unpack, coroutine.close, warn, crypto exist here only
 - the original runs the script inside a coroutine (coroutine.isyieldable() is true in the main chunk)
 - openssl: no DES, no engine-specific calls; RSA keys under 1024 bits; objects are tables.
 - ev constants are integers (floats there); errors inside bundled modules show other paths
@@ -370,3 +370,10 @@ parts, codes 0, 3, 4, argument errors); detect_templates passes over what is no 
 - What ends the original's process (wrong number of channels, norm "minmax", match_template method 6, resize without height, flood_fill of a picture) raises an error or answers in ours.
 - matrix_dict takes lines only when they are well formed; the original also "a$C3C$1.1.4$6". load_pixels_data of the original shows garbage colours. A reason as second value after nil or false.
 
+# Queues, shared values, deep copies (24 Dec 2026, installed 0.23 against the original)
+About 150 recorded scripts ran again in the installed application; none got worse than in 0.22. What was still wrong and is right from 0.24 on (tests/compat/observed_dc.lua):
+- proc_queue_push, _front, _back: empty text is not added, the answer is the number of values there are. The third argument limits the queue only when it is an integer above 0; "2", 0, -1, 1.5 are no limit.
+- Any text is a name of a value or queue (empty: nothing is kept; with a NUL; longer than 256 bytes). proc_dict_run names its code [string "proc_dict_run"].
+- table.deep_copy copies metatables, with __gc (runs for the copy too) and __mode, and asks __pairs. A copy of json.array_mt is no array any more. Libraries that XtouchPR opens at the first access and tagged values of `plist` keep theirs.
+- clear.keychain(name) answers "ok".
+- ui_element_builtin.text_element_at_position wants whole numbers: centerPoint often ends in .5, so round it first.

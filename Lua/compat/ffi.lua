@@ -6,9 +6,9 @@ if N.ffi then
   -- `ffi` is a global table and a loaded module; the library behind it opens at the first access.
   local t, open = {}, N.ffi
   local function fill() setmetatable(t, nil) for k, v in next, open() do t[k] = v end return t end
-  setmetatable(t, { __index = function(_, k) return fill()[k] end, __newindex = function(_, k, v) fill()[k] = v end, __pairs = function() return next, fill() end })
+  local lazy = { __index = function(_, k) return fill()[k] end, __newindex = function(_, k, v) fill()[k] = v end, __pairs = function() return next, fill() end } P.shared[lazy] = true setmetatable(t, lazy)
   ffi, loaded.ffi = t, t
-  preload.objc = N.object and function() return N.load_objc()(t, N) end
+  preload.objc = N.object and function() local o = N.load_objc()(t, N) if type(o) == 'table' and getmetatable(o) then P.shared[getmetatable(o)] = true end return o end
 end
 if N.alien then
   preload.alien_c = N.alien
