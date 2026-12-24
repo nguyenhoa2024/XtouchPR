@@ -211,8 +211,9 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     private var measured: CGFloat = 0             // width the hanging indents were computed for
     private static let scanQueue = DispatchQueue(label: "vn.moc.editor.scan", qos: .userInitiated)
 
-    private var keyboard: NSObjectProtocol?
-    deinit { if let keyboard { NotificationCenter.default.removeObserver(keyboard) } }
+    private var keyboard: [NSObjectProtocol] = []
+    private var lent: CGFloat = 0
+    deinit { keyboard.forEach(NotificationCenter.default.removeObserver) }
     override init(frame: CGRect) {
         storage = NSTextStorage()
         manager = CodeLayoutManager()
@@ -223,7 +224,12 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         storage.addLayoutManager(manager)
         textView = CodeTextView(frame: .zero, textContainer: container)
         super.init(frame: frame)
-        keyboard = NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in self?.keyboardShown() }
+        keyboard = [
+            NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] note in
+                if let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect { self?.riseAbove(end.minY, looks: 3) }
+            },
+            NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in self?.giveBack() },
+        ]
         gutter.editor = self
         storage.delegate = self
         textView.delegate = self
@@ -637,17 +643,26 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
 
     func textViewShouldBeginEditing(_ view: UITextView) -> Bool { addKeyRow(); return true }
     func textViewDidBeginEditing(_ view: UITextView) { onBegin?(); markPair() }
-    /// In a form the keyboard covers the editor: the form moves until the box stands above it. SwiftUI does that for its own fields only.
-    private func keyboardShown() {
-        guard textView.isFirstResponder else { return }
+    private var form: UIScrollView? {
         var up = superview
         while let v = up, !(v is UIScrollView) { up = v.superview }
-        guard let form = up as? UIScrollView else { return }
-        let inset = form.adjustedContentInset, room = form.bounds.height - inset.top - inset.bottom
-        var box = convert(bounds, to: form)
-        box.origin.y -= 36; box.size.height = min(box.height + 36, room)                      // with the line of buttons above the text
-        if room > 80 { form.scrollRectToVisible(box, animated: true) }
+        return up as? UIScrollView
     }
+    /// In a form the keyboard covers the editor: the form moves until the box stands above it. SwiftUI does that for its own fields only, and
+    /// lays the form out again while the keyboard comes: measured on the screen, not by the insets of the form, and looked at again.
+    private func riseAbove(_ keyboard: CGFloat, looks: Int) {
+        guard textView.isFirstResponder, let form else { return }
+        let screen = UIScreen.main.coordinateSpace, box = convert(bounds, to: screen), page = form.convert(form.bounds, to: screen).minY + form.safeAreaInsets.top
+        let text: UITextView = textView, caret = text.selectedTextRange.map { text.convert(text.caretRect(for: $0.end), to: screen).maxY } ?? box.minY
+        let way = CGFloat(EditorCore.rise(box: Double(box.minY - 36) ... Double(max(box.minY, box.maxY)), caret: Double(min(caret, box.maxY)), page: Double(page), keyboard: Double(keyboard)))
+        if way >= 1 {
+            let y = form.contentOffset.y + way, end = form.contentSize.height + form.adjustedContentInset.bottom - form.bounds.height
+            if y > end { lent += y - end; form.contentInset.bottom += y - end }                       // the last rows: there is nothing more to scroll
+            UIView.animate(withDuration: 0.2) { form.contentOffset.y = y }
+        }
+        if looks > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.riseAbove(keyboard, looks: looks - 1) } }
+    }
+    private func giveBack() { if lent > 0, let form { form.contentInset.bottom = max(0, form.contentInset.bottom - lent) }; lent = 0 }
     func textViewDidEndEditing(_ view: UITextView) { markPair() }
 
     func scrollViewDidScroll(_ scroll: UIScrollView) {

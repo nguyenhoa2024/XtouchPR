@@ -242,6 +242,7 @@ struct LicenseView: View {
         }
         .environmentObject(journal)
         .environmentObject(detail)
+        .accentColor(AppTheme.brand)                 // not `tint`: switches stay green
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
         .onAppear { AppTheme.wear(theme) }
         .onChange(of: theme) { AppTheme.wear($0) }

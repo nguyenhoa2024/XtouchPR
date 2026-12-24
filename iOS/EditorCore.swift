@@ -113,6 +113,12 @@ enum LuaScan {
 /// Quy tắc soạn thảo của khung UITextView (iOS/CodeEditor.swift): thuần, chỉ số UTF-16, có test (tests/editorcore).
 /// Mỗi hàm trả `Edit` = thay `range` bằng `text` rồi đặt vùng chọn; nil = để hệ thống tự xử lý phím đó.
 enum EditorCore {
+    /// How far a form scrolls so that the editor in it stands above the keyboard. All heights on the screen: the box with its line of buttons, the caret, the visible top of the page, the keyboard.
+    /// A box that does not fit goes to the top of the page; then the caret decides.
+    static func rise(box: ClosedRange<Double>, caret: Double, page: Double, keyboard: Double) -> Double {
+        let way = max(0, min(box.upperBound - keyboard + 8, box.lowerBound - page))
+        return caret - way > keyboard - 8 ? caret - keyboard + 8 : way
+    }
     struct Options: Equatable {
         var width = 4            // số cột một mức thụt (1…8)
         var soft = true          // khoảng trắng thay cho Tab

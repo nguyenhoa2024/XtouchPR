@@ -47,7 +47,7 @@ enum AppTheme {
         }
         UITabBar.appearance().standardAppearance = tabs
         UITabBar.appearance().scrollEdgeAppearance = tabs
-        UIWindow.appearance().tintColor = brandUI                              // iOS 15 kept its own blue although the app names an accent colour
+        UIWindow.appearance().tintColor = brandUI                              // menus and questions; the pages get it from LicenseView, since iOS 15 kept its own blue although the app names an accent colour
     }
 
     /// 0 = as the system, 1 = light, 2 = dark. `preferredColorScheme` colours the pages only: menus and questions of iOS 15 ask the window.
