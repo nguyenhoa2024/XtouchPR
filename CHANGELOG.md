@@ -2,6 +2,18 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.23 (build 22) — 2026-12-24
+
+### Khớp bản gốc
+- Luồng: `thread.wait` chờ được hẹn giờ, `thread.kill` dừng được hẹn giờ, hàm báo lỗi của `thread.dispatch` chạy trước khi `thread.wait` trả về; `thread.dispatch` sau `thread.disable()` là lỗi thay vì treo.
+- Hộp thoại: ô có `get`, `set`, `remove_from_dialog`; giá trị mặc định và kiểm tham số của các hàm `add_*`. `sys.alert(text, "x")` và `dialog(text, {})` là lỗi tham số, không còn treo.
+- `xui.set` và `xui.write` nhận byte không phải UTF-8, bảng trộn và danh sách. `table.load_string("return ...")` bị từ chối. `sys.remove_all_xattrs` trả `false` kèm lý do.
+- Cách gọi chỉ có ở XtouchPR nay báo lỗi như bản gốc: `thread.dispatch(f, tham_số)`, `sys.alert(text, tiêu_đề)`, `dialog(text, {timeout=…})`, `thread.unregister_event(tên)` thiếu số. `thread.run(f, …)` vẫn nhận tham số.
+
+### Nhanh hơn
+- `plist` đọc và ghi bằng C: 5.000 mục nhanh gấp 15–25 lần (đo trên máy tính).
+- `file.reads`, `file.size`, các hàm theo dòng, `file.exists`, `sys.mkdir_p`, `device.is_*_on`, `device.is_bluetooth_on` (trước đây chờ 0,6 giây mỗi lần gọi), độ sáng, ngày giờ, mã QR.
+
 ## 0.22 (build 21) — 2026-12-24
 
 - Số giá trị trả về đúng bản gốc ở các lệnh còn lại: `webview.show/hide/destroy`, `save_to_png_file`, `save_to_jpeg_file`, `sys.killall` không trả gì; `sys.kill/chmod/lchmod/chown/lchown` trả 0 hoặc -1; `sys.dlopen` trả 0 khi không mở được; `plist.write` trả một giá trị; `os.execute()` không tham số là lỗi.
