@@ -639,6 +639,7 @@ static const luaL_Reg K[] = {
     {"match",k_match}, {"segments",k_segments}, {"corners",k_corners}, {"phase",k_phase}, {"min_rect",k_min_rect}, {"hull",k_hull}, {"corners4",k_corners4}, {"min_circle",k_min_circle}, {"rect_meet",k_rect_meet}, {"convex_meet",k_convex_meet}, {"fit_line",k_fit_line}, {"triangle",k_triangle}, {"approx",k_approx}, {"moments",k_moments}, {"hu",k_hu}, {"overlap",k_overlap}, {NULL,NULL}};
 static int mat_tostring(lua_State *L){ Mat *m=(Mat*)luaL_checkudata(L,1,MAT_MT); if(m->data) lua_pushfstring(L,"cv.mat(%dx%dx%d %s)",m->cols,m->rows,m->ch,TYPE[m->type]); else lua_pushliteral(L,"cv.mat(destroyed)"); return 1; }
 int moc_lua_entry(lua_State *L){ return k_entry(L); }                       /* for image.c */
+int moc_lua_inside(lua_State *L){ if(lua_tocfunction(L,1)!=entered) return 0; lua_getupvalue(L,1,1); return 1; }      /* (C function made by moc_lua_entry) -> the function in it */
 /* -> table of kernels; methods for matrices are set by image_cv.lua through the table at "methods" */
 int moc_image_cv_kernels(lua_State *L){
     luaL_newlib(L,K); if(luaL_newmetatable(L,MAT_MT)){ lua_pushcfunction(L,mat_gc); lua_setfield(L,-2,"__gc"); lua_pushcfunction(L,mat_tostring); lua_setfield(L,-2,"__tostring");

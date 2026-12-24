@@ -163,7 +163,7 @@ int main(void){
         "do local cap=screen.image() local pat=cap:crop(4,1,5,2)\n"   /* biên tính từ 0 */
         "  local fx,fy=screen.find_image(pat) assert(fx==4 and fy==1, 'object ảnh '..tostring(fx)..','..tostring(fy))\n"
         "  fx,fy=screen.find_image(pat,100,0,0,3,3) assert(fx==-1 and fy==-1, 'vùng không chứa trọn mẫu')\n"
-        "  fx,fy=screen.find_image(pat,100,4,1,4,1) assert(fx==4 and fy==1, 'one pixel over the region, as in the original')\n"
+        "  assert(screen.find_image(pat,100,4,1,4,1)==-1) fx,fy=screen.image():find_image(pat,100,4,1,4,1) assert(fx==4 and fy==1, 'pictures: one pixel over the region, as in the original')\n"
         "  fx,fy=screen.find_image(pat,100,4,1,5,2) assert(fx==4 and fy==1, 'vùng vừa khít')\n"
         "  local blue=image.new(1,1) blue:set_color(0,0,0x0000F0)\n"
         "  fx,fy=screen.find_image(blue,100) assert(fx==-1)\n"

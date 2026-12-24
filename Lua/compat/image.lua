@@ -18,7 +18,7 @@ IM.is_destroyed, IM.to_matrix, IM.new_cgimage, IM.new_uiimage = N.is_destroyed, 
 alias(IM, 'turn_upondown', 'turn_upsidedown') alias(IM, 'binaryzation', 'binarization') alias(IM, 'get_color', 'color_of_point') alias(IM, 'is_colors', 'is_color')
 -- Arguments in the original's words (P.argue): the object first, then what the function wants.
 local argue = P.argue
-local function method(f) f = N.entry(f) P.entered[f] = true return f end
+local method = N.entry P.inside = N.inside                                -- (C function around a Lua one) -> that one
 local function named(v, none) return none and 'no value' or is(v) and 'image_object' or type(v) end
 local function living(self, n, full, plain) if not is(self) then argue(1, 'image_object expected, got ' .. named(self, n < 1), full) end if N.is_destroyed(self) then argue(1, 'the image has been destroyed', full) end return self end
 local function number(i, v, none, full) if not tonumber(v) then argue(i, 'number expected, got ' .. named(v, none), full) end return tonumber(v) end
@@ -41,7 +41,7 @@ alias(IM, 'cv_binaryzation_copy', 'cv_binarization_copy', 'cv_binarize_copy')
 local resized, take = N.resize, P.img_take
 for name, full in pairs { cv_resize = false, resize = false, resize_copy = false, cv_resize_copy = 'image.cv.resize_copy' } do
   local how, copy = name:match('^cv_') and 'cv_resize' or 'resize', name:find('copy') ~= nil
-  IM[name] = method(function(...) local self, w, h = ... local n = select('#', ...) full = full or nil living(self, n, full) w, h = whole(2, w, n < 2, full), whole(3, h, n < 3, full) local new, e = resized(self, w, h, how) if copy or not new then return new, e end return take(self, new) end)
+  IM[name] = method(function(...) local self, w, h = ... local n = select('#', ...) full = full or nil living(self, n, full) w, h = whole(2, w, n < 2, full), whole(3, h, n < 3, full) local new, e = resized(self, w, h, how) if not new then return nil, e end if copy then return new end return take(self, new) end)
 end
 do
   local jpeg, save = IM.jpeg_data, IM.save_to_jpeg_file

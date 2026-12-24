@@ -1054,7 +1054,8 @@ static int color_find(lua_State *L,int a){                                  /* s
         lua_Integer d=first?100:luaL_optinteger(L,a+1,100); if(d<0) d=d<-100?100:-d;                         /* a negative global degree counts as positive */
         exact=!first && d>=100;
         CfRule *v=color_points(L,a,&n,0,alg,d>1000?1000:(int)d,&offsets); r=v;
-        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor; screen.set_scale moves the region only */
+        if(a==1 && (v[0].x || v[0].y) && (gScaleX!=1 || gScaleY!=1)) for(size_t i=0;i<n;i++){ v[i].x=scaled(v[i].x,gScaleX); v[i].y=scaled(v[i].y,gScaleY); }      /* absolute places in script coordinates (the original finds nothing then); distances from 0, 0 are pixels, as observed */
+        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor */
     }
     Img *im=a==2?check_img(L,1):NULL;
     int w=im?im->w:0, h=im?im->h:0, at=offsets?a+1:a+2, v[4], known=im!=NULL;

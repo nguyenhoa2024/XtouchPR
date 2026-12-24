@@ -26,10 +26,14 @@ do
   function P.fail(msg) P.error(msg, 2) end                               -- from any depth of our own parts
   -- The words of luaL_argerror for a method written in Lua: argument i counts the object. "bad argument #1 to 'resize' (…)" after img:resize(…), "bad argument #2 to '?' (…)" after pcall(f, …);
   -- `full` stands for the question mark when the original's function is in a module too (image.cv.binarize).
-  -- P.entered: C functions around our own ones (moc_lua_entry), so that the line is known after "return img:resize(…)" as well.
-  P.entered = setmetatable({}, { __mode = 'k' })
+  -- Steps over our own parts and over the C functions around them (moc_lua_entry), so that the line is known after "return img:resize(…)" as well.
   function P.argue(i, text, full)
-    local level = P.outside(1) if P.entered[getinfo(level + 1, 'f').func] then level = level + 1 end local by, at = getinfo(level + 1, 'l'), getinfo(level, 'n') local name = by and by.currentline > 0 and at.name
+    local level = 2
+    while true do
+      local q = getinfo(level + 1, 'Sf') if not q then break end
+      if q.what == 'C' then if not P.inside or not P.inside(q.func) then break end elseif q.source ~= '=xtouchpr' and not q.source:find('^=[%w_]+%.lua$') then break end level = level + 1
+    end
+    local by, at = getinfo(level + 1, 'l'), getinfo(level, 'n') local name = by and by.currentline > 0 and at.name
     if name and at.namewhat == 'method' then i = i - 1 if i == 0 then raise(("calling '%s' on bad self (%s)"):format(name, text), level + 1) end end
     raise(("bad argument #%d to '%s' (%s)"):format(i, name or full or '?', text), level + 1)
   end
