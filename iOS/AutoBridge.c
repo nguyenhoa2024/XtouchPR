@@ -5161,7 +5161,7 @@ static int l_hb_qr(lua_State *L){
     const char *txt = luaL_checkstring(L,1); int size = (int)luaL_checkinteger(L,2); uint32_t fill = (uint32_t)luaL_checkinteger(L,3), shade = (uint32_t)luaL_checkinteger(L,4);
     if(!moc_host_qr_encode){ lua_pushnil(L); lua_pushliteral(L,"utils.qr_encode: không khả dụng (chỉ iOS/CoreImage)"); return 2; }
     OwnBox *ob = ownbox_new(L); int w = 0, h = 0; unsigned char *m = NULL;
-    if(moc_host_qr_encode(txt,1,&w,&h,&m) || !m || w <= 0 || h != w){ free(m); lua_pushnil(L); lua_pushliteral(L,"utils.qr_encode: tạo mã QR thất bại (nội dung quá dài?)"); return 2; }
+    if(moc_host_qr_encode(txt,1,&w,&h,&m) || !m || w <= 0 || h != w){ free(m); lua_pushnil(L); lua_pushliteral(L,"image.gen_qrcode: failed to render qr image."); return 2; }
     ob->p = m;
     size_t n = (size_t)size * (size_t)size * 4u;
     if(size < w){ lua_pushnil(L); lua_pushfstring(L,"utils.qr_encode: size phải >= %d với nội dung này", w); return 2; }

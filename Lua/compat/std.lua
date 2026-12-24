@@ -74,7 +74,7 @@ do
   local qr = utils.qr_encode string.qr_encode = function(...)
     local s, o = ... local n = select('#', ...) if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'utils.qr_encode', 'string', n, s) end
     if s == '' or tostring(s):find('\0', 1, true) then error("bad argument #1 to 'utils.qr_encode' (length > 0 and zero terminated string expected)", 2) end
-    if o ~= nil and type(o) ~= 'table' then cbad(2, 'utils.qr_encode', 'table', n, o) end return qr(...)
+    if o ~= nil and type(o) ~= 'table' then cbad(2, 'utils.qr_encode', 'table', n, o) end if o and math.type(o.size) ~= 'integer' then error("bad argument #2 to 'utils.qr_encode' (.size integer expected)", 2) end return qr(...)
   end
   utils.qr_encode = string.qr_encode
   local compare = string.compare_version string.compare_version = cfn('compare_version', 2, function(a, b) return compare(a, b) end)

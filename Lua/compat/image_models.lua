@@ -1,6 +1,6 @@
 -- Modules around recognition: image.tess_ocr, ddddocr, captcha_recognizer, yolo_backend_common. Written from their names, their messages and the public documentation of the open source projects
--- they are named after; the ONNX models of the original are not part of the app. Text comes from Apple Vision, boxes from a compiled Core ML model the script names.
--- E = { image =, is =, cv = function() -> image.cv }
+-- they are named after. The ONNX models are files of the user, as in the original.
+-- E = { image =, is =, cv = function() -> image.cv, chars = function() -> two texts of ddddocr_chars.lua }
 local E = ...
 local image, is_image, floor, max, min = E.image, E.is, math.floor, math.max, math.min
 local MODULES = {}
@@ -63,6 +63,8 @@ MODULES['image.tess_ocr'] = { _AUTHOR = 'XXTouch', _VERSION = '1.2', _TESSERACT_
   tess_ocr = function(im, ...) if not is_image(im) then error(("bad argument #1 to 'image.tess_ocr.tess_ocr' (image_object expected, got %s)"):format(im == nil and 'no value' or type(im)), 2) end return im:tess_ocr(...) end }
 
 -- ---------- ddddocr ----------
+-- common_old.onnx (common.onnx with `beta`) reads text, common_det.onnx finds places. Pictures are prepared and answers read the way of the open source project they belong to (MIT, third_party/ddddocr).
+-- Where no text model is found the original stops; here Apple Vision reads the text then.
 local D = { AUTHOR = 'XXTouch', VERSION = '0.1.4' } MODULES.ddddocr = D
 function D.version() return D.VERSION end
 local COLORS = { red = { { 0, 50, 50, 10, 255, 255 }, { 170, 50, 50, 180, 255, 255 } }, orange = { { 10, 50, 50, 25, 255, 255 } }, yellow = { { 20, 50, 50, 40, 255, 255 } }, green = { { 40, 50, 50, 80, 255, 255 } }, cyan = { { 80, 50, 50, 100, 255, 255 } }, blue = { { 100, 50, 50, 130, 255, 255 } }, purple = { { 130, 50, 50, 170, 255, 255 } },
@@ -72,19 +74,61 @@ local function only_colors(im, list)                                            
   local cv, m = E.cv(), nil local a = cv.from_image(im) local hsv = cv.cvt_color(a, 'rgba2hsv') for _, c in ipairs(type(list) == 'string' and { list } or list) do for _, r in ipairs(type(c) == 'table' and { c } or COLORS[c] or error('ddddocr: unknown color ' .. tostring(c), 3)) do local one = cv.in_range(hsv, { r[1], r[2], r[3] }, { r[4], r[5], r[6] }) m = m and cv.bitwise_or(m, one) or one end end return cv.to_image(cv.set_to(a, 0xffffff, cv.bitwise_not(m)))
 end
 local RANGES = { [0] = '0123456789', 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', '0123456789abcdefghijklmnopqrstuvwxyz', '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' }
-local Reader = {} Reader.__index = Reader
+local function ort() return require 'onnxruntime' end
+local function glyphs(s) local o = {} for _, c in utf8.codes(s) do o[#o + 1] = utf8.char(c) end return o end
+local known = {} local function charset(beta) local i = beta and 2 or 1 if not known[i] then local t = glyphs((select(i, E.chars()))) table.insert(t, 1, '') if beta then t[1174] = "''" end known[i] = t end return known[i] end
+-- A model of the user: the path given, else the name in the folders given and in those of the scripts' home.
+local function find_model(o, name)
+  local home = tostring(XXT_HOME_PATH or '') local dirs = {} for _, k in ipairs { 'model_dir', 'root_dir', 'resource_dir', 'base_dir' } do if type(o[k]) == 'string' then dirs[#dirs + 1] = o[k] end end
+  for _, d in ipairs { '/models/ddddocr', '/models', '/lua/ddddocr', '/lua/models', '/lua', '/lua/scripts', '' } do dirs[#dirs + 1] = home .. d end for _, d in ipairs(dirs) do if C.file_exists(d .. '/' .. name) then return d .. '/' .. name end end
+end
+local Reader = {} Reader.__index = Reader Reader.__tostring = function(s) return 'ddddocr{' .. s.mode .. '}' end
+local WANT = 'ddddocr.new 期望 table 参数'
 function D.new(o)
-  o = type(o) == 'table' and o or {} if o.det then error('ddddocr.new: mô hình tìm khung (common_det.onnx) không có trong ứng dụng; dùng coreml.new_vision_request', 2) end
-  return setmetatable({ _lang = o.lang or 'en-US' }, Reader)
+  if o == nil then o = {} elseif type(o) ~= 'table' then error(WANT, 2) end local own = o.import_onnx_path or o.model_path local det = o.det and not own local ocr = o.ocr ~= false and not det
+  local r = setmetatable({ mode = own and 'custom' or det and 'det' or ocr and 'ocr' or 'slide', closed = false, device_id = o.device_id or 0, model_info = {}, output_names = {}, _lang = o.lang or 'en-US' }, Reader)
+  if r.mode == 'slide' then return r end local path = own or find_model(o, det and 'common_det.onnx' or o.beta and 'common.onnx' or 'common_old.onnx')
+  if not path then if ocr then return r end error('resource not found: common_det.onnx', 2) end if not C.file_exists(path) then error('resource not found: ' .. tostring(path), 2) end
+  if own then local list = o.charsets_path or o.charset_path if not list then error('ddddocr.new: charsets_path expected', 2) end local text, e = file.reads(list) if not text then error('resource not found: ' .. tostring(list), 2) end local info = json.decode(text) if type(info) ~= 'table' or type(info.charset) ~= 'table' then error('ddddocr.new: charset file expected', 2) end r._set, r.model_info = info.charset, { word = info.word and true or false, image = info.image or { -1, 64 }, channel = info.channel or 1 }
+  elseif not det then r._set = charset(o.beta) end
+  local s, e = ort().session(path, { providers = C.normalize_provider_list(o.providers or o.provider), intra_op_num_threads = o.intra_op_num_threads }) if not s then error('ddddocr.new: ' .. tostring(e), 2) end r._s, r.output_names = s, s:output_names() return r
 end
-function Reader:set_ranges(r) if math.type(r) == 'integer' then r = RANGES[r] or error('ddddocr: charset range 0..6', 2) end self._only = type(r) == 'table' and table.concat(r) or r return self end
-function Reader:classification(v, o)                                                            -- one line of text, without spaces; engine: Apple Vision
-  o = type(o) == 'table' and o or {} local im = C.resolve_image_object(v) local list = o.colors or o.color_filter if list then im = only_colors(im, list) end
-  local w, h = im:size() if h < 64 then local k = max(1, floor(64 / h + 0.5)) im = im:resize_copy(w * k, h * k) end local text, rows = im:ocr_text { engine = 'text', lang = self._lang, white_list = self._only } if not text then error('ddddocr: ' .. tostring(rows), 2) end text = text:gsub('%s+', '') if o.probability then local p = 0 for _, r in ipairs(rows) do p = p + r.confidence / 100 / #rows end return { text = text, confidence = p } end return text
+function Reader:set_ranges(r)
+  if self.mode == 'det' or self.mode == 'slide' then error('目标检测模式不支持字符集Settings', 2) end local list
+  if r == 7 then local gone = {} for c in RANGES[6]:gmatch '.' do gone[c] = true end list = {} for _, c in ipairs(self._set or {}) do if not gone[c] and c ~= '' then list[#list + 1] = c end end
+  elseif math.type(r) == 'integer' then list = glyphs(RANGES[r] or error('ddddocr: charset range 0..7', 2)) elseif type(r) == 'string' then list = glyphs(r) elseif type(r) == 'table' then list = C.clone_array(r) else error('ddddocr: charset range expected', 2) end
+  self._only = list return self
 end
-function Reader:detection() return nil, 'ddddocr: mô hình tìm khung không có trong ứng dụng' end
-function Reader:close() return true end Reader.destroy = Reader.close
+local function by_vision(self, im, o)                                                          -- no model file: one line of text without spaces, engine Apple Vision
+  local w, h = im:size() if h < 64 then local k = max(1, floor(64 / h + 0.5)) im = im:resize_copy(w * k, h * k) end local text, rows = im:ocr_text { engine = 'text', lang = self._lang, white_list = self._only and table.concat(self._only) } if not text then error('ddddocr: ' .. tostring(rows), 2) end text = text:gsub('%s+', '') if o.probability then local p = 0 for _, r in ipairs(rows) do p = p + r.confidence / 100 / #rows end return { text = text, confidence = p } end return text
+end
+-- One character for each run of the same column, column 0 is nothing.
+local function spelled(best, set) local out, last = {}, 0 for _, c in ipairs(best) do if c ~= last and c ~= 0 then out[#out + 1] = set[c + 1] or '' end last = c end return table.concat(out) end
+function Reader:classification(v, o)
+  if self.mode == 'slide' or self.mode == 'det' then error('当前recognitionType不支持文字recognition', 2) end o = type(o) == 'table' and o or {} local im = C.resolve_image_object(v) local list = o.colors or o.color_filter if list then im = only_colors(im, list) end if not self._s then return by_vision(self, im, o) end
+  local w, h = im:size() local W, H, info = floor(w * 64 / h), 64, self.model_info local own, given = self.mode == 'custom', { layout = 'nchw', channel_order = 'gray', scale = 1 / 255, mean = .5, std = .5 }
+  if own then local a, b = info.image[1], info.image[2] W, H = a, b if a == -1 then W, H = info.word and b or floor(w * b / h), b end if info.channel == 1 then given.mean, given.std = .456, .224 else given.channel_order, given.mean, given.std = 'rgb', { .485, .456, .406 }, { .229, .224, .225 } if o.png_fix then given.alpha_mode = 'white' end end end given.width, given.height = max(1, W), H
+  local t = assert(ort().tensor_from_image(im, given)) local r, e = self._s:run { t } if not r then error('ddddocr: ' .. tostring(e), 2) end
+  if own and info.word then local s = {} for i, c in ipairs(r[2]:to_table()) do s[i] = self._set[floor(c) + 1] or '' end return table.concat(s) end
+  local out = r[1] local shape = out:shape() if own and not out:type():find 'float' then return spelled(out:to_table(), self._set) end if #shape == 3 and shape[2] == 1 then out = out:squeeze(2) elseif #shape == 3 then out = out:squeeze(1) end
+  local best = out:argmax(2):to_table() for i, c in ipairs(best) do best[i] = c - 1 end if not o.probability then return spelled(best, self._set) end
+  local p = out:softmax(2):to_table() local n = #p // #best local rows, only, at = {}, self._only, {} if only then only = C.clone_array(only) only[#only + 1] = '' local place = {} for i, c in ipairs(self._set) do place[c] = i end for i, c in ipairs(only) do at[i] = place[c] or 0 end end
+  for i = 1, #best do local q = {} if only then for k, c in ipairs(at) do q[k] = c > 0 and p[(i - 1) * n + c] or -1 end else table.move(p, (i - 1) * n + 1, i * n, 1, q) end rows[i] = q end return { charsets = only or self._set, probability = rows, text = spelled(best, self._set) }
+end
 Reader.ocr = Reader.classification
+-- YOLOX, 416 x 416, blue first, amounts 0..255: places with a score above 0.1, best first, those that overlap one before by more than 0.45 (counting whole pixels) are left out -> { { left, top, right, bottom }, … }
+function Reader:detection(v)
+  if self.mode ~= 'det' then error('当前recognitionType不支持目标检测', 2) end local im = C.resolve_image_object(v) local w, h = im:size() local k = min(416 / w, 416 / h)
+  local cv = E.cv() local m = cv.copy_make_border(cv.resize(cv.cvt_color(im:cv_to_mat(), 'bgra2bgr'), floor(w * k), floor(h * k), 'linear'), 0, 416 - floor(h * k), 0, 416 - floor(w * k), 'constant', { 114, 114, 114 })
+  local r, e = self._s:run { assert(ort().tensor_from_cv_mat(m, { layout = 'nchw', channel_order = 'bgr' })) } if not r then error('ddddocr: ' .. tostring(e), 2) end
+  local d, n, list = r[1]:to_table(), 0, {} for _, s in ipairs { 8, 16, 32 } do local g = 416 // s for y = 0, g - 1 do for x = 0, g - 1 do local p = d[n + 5] * d[n + 6] if p > .1 then local cx, cy, a, b = (d[n + 1] + x) * s, (d[n + 2] + y) * s, math.exp(d[n + 3]) * s, math.exp(d[n + 4]) * s list[#list + 1] = { (cx - a / 2) / k, (cy - b / 2) / k, (cx + a / 2) / k, (cy + b / 2) / k, p, #list } end n = n + 6 end end end
+  table.sort(list, function(a, b) if a[5] ~= b[5] then return a[5] > b[5] end return a[6] > b[6] end) local kept, out = {}, {}
+  for _, b in ipairs(list) do local free = true for _, a in ipairs(kept) do local i = max(0, min(a[3], b[3]) - max(a[1], b[1]) + 1) * max(0, min(a[4], b[4]) - max(a[2], b[2]) + 1) if i / ((a[3] - a[1] + 1) * (a[4] - a[2] + 1) + (b[3] - b[1] + 1) * (b[4] - b[2] + 1) - i) > .45 then free = false break end end if free then kept[#kept + 1] = b end end
+  local function whole(x) return x < 0 and 0 or x // 1 | 0 end for i, b in ipairs(kept) do out[i] = { whole(b[1]), whole(b[2]), min(whole(b[3]), w), min(whole(b[4]), h) } end return out
+end
+Reader.det, Reader.detect = Reader.detection, Reader.detection
+function Reader:get_charset() if self.mode == 'det' or self.mode == 'slide' then error('目标检测模式不支持字符集获取', 2) end return C.clone_array(self._set or {}) end function Reader:get_model_info() return self.model_info end
+function Reader:close() if self._s then self._s:close() self._s = nil end self.closed = true end
 -- Where the piece fits -> { target_x, target_y (the middle of it), target = { the same two }, confidence }, as measured on the original. Edges of both pictures are compared, with `simple` their brightness.
 local function middle(x, y, p) return { target_x = x, target_y = y, target = { x, y }, confidence = p } end
 function D.slide_match(target, background, simple)
@@ -96,25 +140,51 @@ function D.slide_match(target, background, simple)
 end
 -- The middle of the largest place that differs between a picture with the gap and the full one
 function D.slide_comparison(target, background)
-  local a, b = C.resolve_image_object(target), C.resolve_image_object(background) local w, h = a:size() local W, H = b:size() if w ~= W or h ~= H then error('ddddocr.slide_comparison: pictures of the same size expected', 2) end local cv = E.cv()
+  local a, b = C.resolve_image_object(target), C.resolve_image_object(background) local w, h = a:size() local W, H = b:size() if w ~= W or h ~= H then error('slide_comparison 要求两张图片尺寸一致', 2) end local cv = E.cv()
   local k = cv.get_structuring_element('rect', 3, 3) local on = cv.morphology_ex(cv.morphology_ex(cv.threshold(cv.absdiff(cv.cvt_color(a, 'bgra2gray'), cv.cvt_color(b, 'bgra2gray')), 30, 255), 'close', k), 'open', k)
   local most, r = -1, nil for _, c in ipairs(cv.find_contours(on, 'external', 'simple')) do local s = cv.contour_area(c) if s > most then most, r = s, cv.bounding_rect(c) end end
   if not r then return middle(0, 0, 0.0) end return middle(r.x + r.width // 2, r.y + r.height // 2, 1.0)
 end
 
 -- ---------- captcha_recognizer ----------
+-- slider.onnx is a file of the user, as in the original (a YOLO segmentation model, 640 x 640, one class); a Core ML model of the same kind that ends in boxes will do too.
 local R = { AUTHOR = 'XXTouch', VERSION = '0.1.3' } MODULES.captcha_recognizer = R
 function R.version() return R.VERSION end
-function R.providers() return { 'CoreMLExecutionProvider', 'CPUExecutionProvider' } end
+function R.providers() return ort().providers() end
 local Slider = {} Slider.__index = Slider
 function R.new(o)
-  o = type(o) == 'table' and o or {} local path = o.model_path for _, n in ipairs { 'slider.mlmodelc', 'slider.mlpackage', 'slider.mlmodel' } do if not path and type(o.model_dir) == 'string' and file.exists(o.model_dir .. '/' .. n) then path = o.model_dir .. '/' .. n end end
-  if not path then error('未找到 slider.onnx，请通过 model_path 或 model_dir 指定modelPath', 2) end if path:lower():match('%.onnx$') then error('captcha_recognizer: ứng dụng không chạy tệp .onnx; hãy đổi mô hình sang Core ML (.mlmodelc)', 2) end
-  if not path:match('%.mlmodelc/?$') then local made, e = coreml.compile_model(path) if not made then error('captcha_recognizer: ' .. tostring(e), 2) end path = made end local r, e = coreml.new_vision_request { compiled_model_path = path, compute_units = o.compute_units } if not r then error('captcha_recognizer: ' .. tostring(e), 2) end return setmetatable({ _r = r, _least = o.conf_threshold or 0.25 }, Slider)
+  if o == nil then o = {} elseif type(o) ~= 'table' then error('captcha_recognizer.new 期望 table 参数', 2) end local path = o.model_path
+  if path ~= nil then if not file.exists(path) then error('modelFile不存在: ' .. tostring(path), 2) end
+  else for _, n in ipairs { 'slider.onnx', 'slider.mlmodelc', 'slider.mlpackage', 'slider.mlmodel' } do if not path and type(o.model_dir) == 'string' and file.exists(o.model_dir .. '/' .. n) then path = o.model_dir .. '/' .. n end end path = path or find_model({}, 'slider.onnx') or find_model({}, 'captcha_recognizer/slider.onnx') end
+  if not path then error('未找到 slider.onnx，请通过 model_path 或 model_dir 指定modelPath', 2) end local r = setmetatable({ closed = false, _least = o.conf_threshold or o.conf or 0.5, _over = o.iou_threshold or o.iou or 0.8 }, Slider)
+  if path:lower():match('%.ml') then local e if not path:match('%.mlmodelc/?$') then local made, why = coreml.compile_model(path) if not made then error('captcha_recognizer: ' .. tostring(why), 2) end path = made end r._r, e = coreml.new_vision_request { compiled_model_path = path, compute_units = o.compute_units } if not r._r then error('captcha_recognizer: ' .. tostring(e), 2) end return r end
+  local e r._s, e = ort().session(path, { providers = C.normalize_provider_list(o.providers or o.provider), intra_op_num_threads = o.intra_op_num_threads }) if not r._s then error('captcha_recognizer: ' .. tostring(e), 2) end return r
 end
 function R.Slider(o) if type(o) ~= 'table' then o = { model_path = o } end return R.new(o) end
-function Slider:identify(v)                                                                     -- -> { x1, y1, x2, y2 }, confidence; {}, 0 when nothing is found
-  local rows, e = self._r:predict(C.resolve_image_object(v)) if not rows then return nil, e end local best, box = 0.0, {} for _, d in ipairs(rows) do local c = d.confidence or 0 if c >= self._least and c > best and (d.x or d.box) then best = c local a, b, q, w = field(d.box or d) box = { a, b, q, w } end end return box, best
+-- -> { { left, top, right, bottom, score, coefficients of the mask }, … }, best first, places on the picture; the prototypes
+local function pieces(self, im, least, over)
+  local w, h = im:size() local lib = ort() local t, m = lib.tensor_from_image(im, { width = 640, height = 640, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, resize_mode = 'letterbox', pad_color = 0x727272 }) if not t then error('captcha_recognizer: ' .. tostring(m), 3) end
+  local r, e = self._s:run { t } if not r then error('captcha_recognizer: ' .. tostring(e), 3) end local rows = r[1]:squeeze(1) if rows:shape()[1] < rows:shape()[2] then rows = rows:transpose { 2, 1 } end
+  local score = rows:select(2, 5):to_table() local list = {} for i, s in ipairs(score) do if s > least then list[#list + 1] = { i, s } end end if #list == 0 then return {} end table.sort(list, function(a, b) return a[2] > b[2] end) local found = {}
+  for _, q in ipairs(list) do
+    local v = rows:select(1, q[1]):to_table() local x, y, a, b = v[1], v[2], v[3] / 2, v[4] / 2 local box = { x - a, y - b, x + a, y + b, q[2] } local free = true
+    for _, k in ipairs(found) do local i = max(0, min(k[3], box[3]) - max(k[1], box[1])) * max(0, min(k[4], box[4]) - max(k[2], box[2])) if i / ((k[3] - k[1]) * (k[4] - k[2]) + (box[3] - box[1]) * (box[4] - box[2]) - i) > over then free = false break end end
+    if free then box[6] = table.move(v, 6, #v, 1, {}) found[#found + 1] = box end
+  end
+  for _, b in ipairs(found) do b.raw = { b[1], b[2], b[3], b[4] } b[1], b[3] = C.clamp((b[1] - m.offset_x) / m.ratio, 0, w), C.clamp((b[3] - m.offset_x) / m.ratio, 0, w) b[2], b[4] = C.clamp((b[2] - m.offset_y) / m.ratio, 0, h), C.clamp((b[4] - m.offset_y) / m.ratio, 0, h) end return found, r[2]
 end
-function Slider:close() self._r:close() return true end
+local function least_x(l) local k = 1 for i = 2, #l do if l[i][1] < l[k][1] then k = i end end return k end
+local function answer(b) if not b then return {}, 0.0 end return { b[1], b[2], b[3], b[4] }, b[5] end
+-- The gap: of the places beside the leftmost one (the piece) the one at the same height, of several the one with the most similar outline.
+function Slider:identify(v, o)
+  o = type(o) == 'table' and o or {} local im, least, over = C.resolve_image_object(v), o.conf_threshold or o.conf or self._least, o.iou_threshold or o.iou or self._over
+  if self._r then local rows, e = self._r:predict(im) if not rows then return nil, e end local best, box = 0.0, {} for _, d in ipairs(rows) do local c = (d.confidence or 0) / 100 if c >= least and c > best and d.x then best, box = c, { d.x, d.y, d.x + d.w, d.y + d.h } end end return box, best end
+  local all, proto = pieces(self, im, least, over) if #all < 2 then return answer(all[1]) end local at = least_x(all) local piece, rest, near = all[at], {}, {} for i, b in ipairs(all) do if i ~= at then rest[#rest + 1] = b end end
+  for _, b in ipairs(rest) do local i = max(0, min(piece[4], b[4]) - max(piece[2], b[2])) if i / ((piece[4] - piece[2]) + (b[4] - b[2]) - i) > .85 then near[#near + 1] = b end end if #near == 0 then near = rest end if #near == 1 then return answer(near[1]) end
+  local n, data, boxes, lib = #piece[6], {}, {}, ort() table.insert(near, 1, piece) for _, b in ipairs(near) do for _, c in ipairs(b[6]) do data[#data + 1] = c end for k = 1, 4 do boxes[#boxes + 1] = b.raw[k] end end
+  local masks = assert(lib.proto_masks(proto, lib.tensor('float32', { #near, n }, data), lib.tensor('float32', { #near, 4 }, boxes), 640, 640)) local best, pick = 0, 2 for i = 2, #near do local s = lib.mask_iou(masks[1], masks[i], { compare_size = 64 }) or 0 if s > best then best, pick = s, i end end return answer(near[pick])
+end
+-- The place farthest to the left: its left side and the score
+function Slider:identify_offset(v, o) o = type(o) == 'table' and o or {} if self._r then local b, c = self:identify(v, o) return b and b[1] or 0, c end local all = pieces(self, C.resolve_image_object(v), o.conf_threshold or o.conf or self._least, o.iou_threshold or o.iou or self._over) if #all == 0 then return 0, 0.0 end local b = all[least_x(all)] return b[1], b[5] end
+function Slider:close() if self._r then self._r:close() elseif self._s then self._s:close() end self._r, self._s, self.closed = nil, nil, true end
 return MODULES

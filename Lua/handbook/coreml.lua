@@ -48,8 +48,8 @@ local function picture(v)
 end
 local function half(d) return d < 0 and -(-d // 2) or d // 2 end                                -- towards 0
 local function image_tensor(img, o, ort)
-  if not is_image(img) then arg(1, 'expected image_object') end
-  if o ~= nil and type(o) ~= 'table' then if ort then fail('expected options table') end arg(2, 'expected options table') end o = o or {}
+  if not ort and o ~= nil and type(o) ~= 'table' then arg(2, 'expected options table') end if not is_image(img) then arg(1, 'expected image_object') end
+  if o ~= nil and type(o) ~= 'table' then fail('expected options table') end o = o or {}
   local sw, sh = img:size() local c = o.crop or {} if type(c) ~= 'table' then arg(2, 'field `crop` must be a table') end
   local x, y, w, h = c.x or c[1] or 0, c.y or c[2] or 0, c.width or c.w or c[3], c.height or c.h or c[4] w, h = w or sw - x, h or sh - y
   local function whole(k, d) local v = o[k] if v == nil then return d end return math.tointeger(tonumber(v)) or arg(2, ('field `%s` must be an integer'):format(k)) end local W, H = whole('width', sw), whole('height', sh)                      -- a region without a size of its own is drawn as large as the whole picture
@@ -65,7 +65,7 @@ local function image_tensor(img, o, ort)
     if mode == 'center_crop' or corner ~= 'top_left' then ox, oy = half(W - rw), half(H - rh) end
   elseif mode ~= 'stretch' then fail(ort and 'field `resize_mode` must be stretch/letterbox/center_crop' or 'field `resize_mode` must be "stretch", "letterbox" or "center_crop"') end
   if o.interpolation ~= nil and o.interpolation ~= 'nearest' and o.interpolation ~= 'bilinear' then fail(ort and 'field `interpolation` must be nearest/bilinear' or 'field `interpolation` must be "nearest" or "bilinear"') end
-  for _, k in ipairs { 'mean', 'std' } do local v = o[k] if v ~= nil and type(v) ~= 'table' and type(v) ~= 'number' then fail('field `%s` must be a table with 3 numbers', k) end if type(v) == 'table' and #v ~= 3 and #v ~= 1 then fail('field `%s` must contain exactly 3 numbers', k) end end
+  for _, k in ipairs { 'mean', 'std' } do local v = o[k] if v ~= nil and type(v) ~= 'table' and (not ort or type(v) ~= 'number') then fail('field `%s` must be a table with 3 numbers', k) end if type(v) == 'table' and #v ~= 3 and (not ort or #v ~= 1) then fail('field `%s` must contain exactly 3 numbers', k) end end
   if not ort and (o.layout == 'chw' or o.layout == 'hwc') then fail('field `layout` must be "nchw" or "nhwc"') end local place, layout = choose(o, 'layout', LAYOUT, 'nchw', not ort) local chw, with_batch = place[1], place[2] local order, oname = choose(o, 'channel_order', ORDER, 'rgb', not ort)
   local fw, fh = rw, rh if mode == 'center_crop' then fw, fh = w * ratio, h * ratio end                -- scaled by the ratio itself, placed by whole pixels
   local t = N.from_image(img, { cx = x, cy = y, cw = w, ch = h, rw = fw, rh = fh, ox = ox, oy = oy, w = W, h = H, nearest = o.interpolation == 'nearest', alpha = choose(o, 'alpha_mode', ALPHA, 'ignore', not ort),
@@ -81,8 +81,8 @@ local function images_tensor(images, o, ort)
   local list, metas = {}, {} for i = 1, #images do list[i], metas[i] = image_tensor(images[i], o, ort) end
   return batch(list), metas
 end
-local function tensor_image(t, o)
-  if not is_tensor(t) then arg(1, 'expected coreml_multi_array_object') end o = options(o)
+local function tensor_image(t, o, ort)
+  if not is_tensor(t) then arg(1, ort and 'onnxruntime.tensor expected, got ' .. got(t) or 'expected coreml_multi_array_object') end o = options(o)
   local s = shape_of(t)
   if #s == 4 then local at = o.batch_index or 1 if at < 1 or at > s[1] then fail('batch_index out of range') end t = N.select(t, 1, at) s = shape_of(t) elseif #s == 2 then t, s = N.unsqueeze(t, 1), { 1, s[1], s[2] } if o.layout then o = setmetatable({ layout = 'chw' }, { __index = o }) end end
   if #s ~= 3 then fail('image_from_tensor only supports 2D/3D/4D tensor') end
@@ -114,6 +114,7 @@ local function quad_tensor(img, q, o, ort)
   if cw ~= w or ch ~= h then flat = draw(cv.resize, flat, cw, ch, how) or flat end if (cw < W or ch < H) and (o.border_type or 'constant') ~= 'constant' then flat = draw(cv.copy_make_border, flat, oy, H - ch - oy, ox, W - cw - ox, o.border_type) cw, ch, ox, oy = W, H, 0, 0 end if not is_image(flat) then flat = flat:to_image() end
   local place, order = choose(o, 'layout', LAYOUT, 'nchw'), choose(o, 'channel_order', ORDER, 'rgb') local n = order == 'gray' and 1 or 3
   local three = {} for _, k in ipairs { 'mean', 'std' } do local t = o[k] if t ~= nil then if type(t) ~= 'table' then fail('field `%s` must be a table with 3 numbers', k) end if #t ~= n then fail('field `%s` must contain exactly %d numbers', k, n) end three[k] = n == 1 and { t[1], t[1], t[1] } or t end end
+  if o.type == nil and o.data_type == 'uint8' then fail('unsupported data_type `uint8`') end
   local t = N.from_image(flat, { cx = 0, cy = 0, cw = cw, ch = ch, rw = cw, rh = ch, ox = ox, oy = oy, w = W, h = H, nearest = true, alpha = 0, chw = place[1], bgr = order == 'bgr', gray = order == 'gray', pad = { 0, 0, 0 }, scale = number(o, 'scale', 1), mean = three.mean, std = three.std }, o.type or o.data_type, ort)
   return place[2] and N.unsqueeze(t, 1) or t
 end
@@ -359,10 +360,17 @@ local function ctc(logits, o)                                                   
   local mean = all and (#best > 0 and top / #best or 0.0) or nil
   return { indices = ids, text = set and table.concat(text) or nil, confidence = soft and (#ids > 0 and sum / #ids or 0.0) or mean, probabilities = all and rows or nil, probability_confidence = mean }
 end
+-- mt19937_64 -> numbers in [0, 1): the original draws with it, so that a seed gives the same places there and here (24 recorded draws)
+local function twister(seed)
+  local mt, at = { [0] = seed }, 312 for i = 1, 311 do mt[i] = 6364136223846793005 * (mt[i - 1] ~ (mt[i - 1] >> 62)) + i end
+  return function()
+    if at == 312 then for k = 0, 311 do local y = mt[k] & ~0x7FFFFFFF | mt[(k + 1) % 312] & 0x7FFFFFFF mt[k] = mt[(k + 156) % 312] ~ (y >> 1) ~ (y & 1) * 0xB5026F5AA96619E9 end at = 0 end
+    local y = mt[at] at = at + 1 y = y ~ (y >> 29) & 0x5555555555555555 y = y ~ (y << 17) & 0x71D67FFFEDA60000 y = y ~ (y << 37) & 0xFFF7EEE000000000 y = y ~ (y >> 43) return ((y >> 11) * 2048.0 + (y & 2047)) / 2.0 ^ 64
+  end
+end
 local function sample(logits, o)
   o = options(o) local t = as_tensor(logits) local s, ort = shape_of(t), N.kind(t) == 1 local temperature = number(o, 'temperature', 1)
-  local state = o.seed and (integer(o.seed) * 0x9E3779B97F4A7C15 ~ 0x2545F4914F6CDD1D) if state == 0 then state = 1 end
-  local function rnd() if not state then return math.random() end state = state ~ (state << 13) state = state ~ (state >> 7) state = state ~ (state << 17) return (state >> 11) / (1 << 53) end        -- with a seed: a row of its own, math.random of the script stays as it is
+  local rnd = o.seed ~= nil and twister(integer(o.seed)) or math.random                         -- with a seed math.random of the script stays as it is
   local function pick(v)
     if o.argmax or temperature <= 0 then return math.tointeger(N.reduce('argmax', v)) end
     local p, ix = N.sort(N.soft('softmax', N.binary('div', v, temperature)), 1, true, o.top_k and math.max(1, integer(o.top_k))) p, ix = N.table(p), N.table(ix)
@@ -444,7 +452,7 @@ local function build(ort)
   M.tracker, M.reshape_keypoints, M.scale_boxes, M.clip_boxes, M.clip_keypoints = safe(function(o) return tracker(o, ort) end), of('reshape_keypoints', reshape_keypoints), of('scale_boxes', scale_boxes), of('clip_boxes', clip_boxes), of('clip_keypoints', clip_keypoints)
   M.scale_points, M.scale_keypoints = of('scale_points', function(p, m, o) return scale_points('scale_points', p, m, o, 2) end), of('scale_keypoints', function(p, m, o) return scale_points('scale_keypoints', p, m, o, 3) end)
   M.ctc_greedy_decode, M.sample_logits = of('ctc_greedy_decode', ctc), of('sample_logits', sample)
-  M.tensor_from_image, M.tensor_from_images, M.image_from_tensor = safe(function(i, o) return image_tensor(i, o, ort) end), safe(function(i, o) return images_tensor(i, o, ort) end), safe(tensor_image)
+  M.tensor_from_image, M.tensor_from_images, M.image_from_tensor = safe(function(i, o) return image_tensor(i, o, ort) end), safe(function(i, o) return images_tensor(i, o, ort) end), safe(function(t, o) return tensor_image(t, o, ort) end)
   M.tensor_from_cv_mat = safe(function(i, o) if o ~= nil and type(o) ~= 'table' then arg(2, 'expected options table') end i = picture(i) if not is_image(i) then fail('expected non-empty image_object or cv.mat') end return (image_tensor(i, o, ort)) end)
   M.tensor_from_quad, M.tensor_from_quads = safe(function(i, q, o) return quad_tensor(i, q, o, ort) end), safe(function(i, q, o) return quads_tensor(i, q, o, ort) end)
   return M
@@ -724,8 +732,8 @@ local function feature(name, d, v)                                              
   if want == 'multi_array' then if N.kind(v) ~= 0 then fail('input `%s` must be a coreml_multi_array', name) end if not fits(d, v) then fail('input `%s` multi array shape or type mismatch', name) end
   elseif want == 'image' then if not is_image(v) then fail('input `%s` must be an image_object', name) end
   elseif want == 'string' then if type(v) ~= 'string' and type(v) ~= 'number' then fail('input `%s` must be a string', name) end v = tostring(v)
-  elseif want == 'int64' or want == 'double' then
-    if type(v) ~= 'number' then fail('input `%s` must be a number', name) end if want == 'double' then v = v + 0.0 else v = math.tointeger(v) or v // 1 | 0 end
+  elseif want == 'int64' then if type(v) == 'boolean' then v = v and 1 or 0 elseif math.type(v) ~= 'integer' then fail('input `%s` must be an integer', name) end      -- 3.0 is refused as well
+  elseif want == 'double' then if type(v) == 'boolean' then v = 0 elseif type(v) ~= 'number' then fail('input `%s` must be a number', name) end v = v + 0.0
   elseif want == 'dictionary' then
     if type(v) ~= 'table' then fail('input `%s` must be a table', name) end local items, key = {}, nil
     for k, x in pairs(v) do local kt = type(k) == 'string' and k or math.tointeger(k) if not kt or key and key ~= type(kt) or type(x) ~= 'number' then fail('input `%s` must be a table of numbers by text or by whole numbers', name) end key = type(kt) items[#items + 1] = { kt, x } end
@@ -835,7 +843,7 @@ local function onnx()
 
   O.tensor = safe(function(ty, shape, data) if type(ty) ~= 'string' and type(ty) ~= 'number' then arg(1, 'string expected, got ' .. got(ty)) end if ty == 'string' then return strings(shape, data) end if data == nil then return N.new(ty, shape, true) end return N.from(data, shape, ty, true) end)
   O.tensor_from_bytes = safe(function(ty, shape, s) return N.from_bytes(ty, shape, s, true) end)
-  M.multi_array_from_ort_tensor = safe(function(t, ty) if is(t, Str) then fail('tensor chuỗi không đổi sang MLMultiArray được') end if N.kind(t) ~= 1 then fail('expected onnxruntime.tensor') end local own = N.info(t) if not ty then ty = (own == 'float32' or own == 'float16' or own == 'double') and own or own == 'bfloat16' and 'float32' or 'int32' end if not ({ int32 = 1, float32 = 1, float16 = 1, double = 1, float64 = 1 })[ty] then fail('MLMultiArray không có kiểu %s', tostring(ty)) end return N.cast(t, ty, false) end)
+  M.multi_array_from_ort_tensor = safe(function(t, ty) if ty ~= nil and type(ty) ~= 'string' and type(ty) ~= 'number' then arg(2, 'string expected, got ' .. type(ty)) end if is(t, Str) then fail('tensor chuỗi không đổi sang MLMultiArray được') end if N.kind(t) ~= 1 then fail('expected onnxruntime.tensor') end local own = N.info(t) if not ty then ty = (own == 'float32' or own == 'float16' or own == 'double') and own or own == 'bfloat16' and 'float32' or 'int32' end if not ({ int32 = 1, float32 = 1, float16 = 1, double = 1, float64 = 1 })[ty] then fail('MLMultiArray không có kiểu %s', tostring(ty)) end return N.cast(t, ty, false) end)
   N.method_table(false).to_ort_tensor = safe(function(self, ty) return N.cast(self, ty, true) end)
 
   local function known(v) return is_tensor(v) or is(v, Str) or is(v, Seq) or is(v, Map) or is(v, Opt) or is(v, Sparse) end
@@ -854,7 +862,7 @@ local function onnx()
     return make({ _d = d }, Seq)
   end
   function value(v) if type(v) == 'table' then return sequence(v) end return single(v) end      -- a value stays, a table becomes a sequence
-  O.value, O.sequence = safe(value), safe(function(t) if type(t) == 'table' and next(t) == nil then return nil end return sequence(t) end)
+  O.value, O.sequence = safe(value), safe(function(t) return sequence(t) end)
   function Seq:type() return name_of(self) end function Seq:length() return #self._d end function Seq:has_value() return true end
   Seq.get = safe(function(self, i) return self._d[math.tointeger(number_arg(i, 2))] or fail('sequence index out of range') end)
   function Seq:items() return table.move(self._d, 1, #self._d, 1, {}) end
@@ -864,7 +872,7 @@ local function onnx()
   local FLOATS, VALUES = { float32 = true, double = true, float16 = true }, { float32 = true, double = true, int64 = true, string = true }
   local function key_of(m, k) if m._k == 'string' then return type(k) == 'string' and k or tostring(k) end return math.type(k) == 'integer' and k or nil end
   O.map = safe(function(kt, vt, pairs_)
-    for i, v in ipairs { kt or false, vt or false } do if type(v) ~= 'string' then arg(i, 'string expected, got ' .. got(v or nil)) end end table_arg(pairs_, 3)
+    for i, v in ipairs { kt or false, vt or false } do if type(v) ~= 'string' and type(v) ~= 'number' then arg(i, 'string expected, got ' .. got(v or nil)) end end table_arg(pairs_, 3)
     if kt ~= 'string' and kt ~= 'int64' then fail('map key_type currently only supports string or int64') end if vt == 'float64' then vt = 'double' elseif vt == 'float' then vt = 'float32' end
     if not VALUES[vt] then if not pcall(N.new, vt, { 1 }, true) then fail('unsupported map value_type `%s`', vt) end fail('Value type is not supported yet: %s', vt) end
     local m = make({ _k = kt, _v = vt, _d = {} }, Map) local function put(k, v) local ok, e = m:set(k, v) if not ok then fail('%s', e) end end

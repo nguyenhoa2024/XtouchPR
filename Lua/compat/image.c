@@ -259,9 +259,10 @@ static int l_load_cv(lua_State *L){
 }
 extern int moc_load_compat_image_paddle(lua_State *L);
 static int l_load_paddle(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushstring(L,paddle_spare()); lua_setfield(L,1,"spare"); if(moc_load_compat_image_paddle(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_paddle.lua */
-extern int moc_load_compat_image_models(lua_State *L);
+extern int moc_load_compat_image_models(lua_State *L), moc_load_compat_ddddocr_chars(lua_State *L);
+static int l_model_chars(lua_State *L){ if(moc_load_compat_ddddocr_chars(L)) return lua_error(L); lua_call(L,0,2); return 2; }
 static int l_load_models(lua_State *L){                                     /* (E) -> { module name = module } */
-    luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_models(L)) return lua_error(L);
+    luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushcfunction(L,l_model_chars); lua_setfield(L,1,"chars"); if(moc_load_compat_image_models(L)) return lua_error(L);
     lua_pushvalue(L,1); lua_call(L,1,1); return 1;
 }
 static const luaL_Reg FNS[] = {
