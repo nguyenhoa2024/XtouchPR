@@ -111,7 +111,7 @@ private func deviceNumberValue(_ key: String) -> Double? {
 #endif
 
 #if os(iOS)
-/// Bộ nhớ trống của cả máy (trang tự do + không dùng gần đây), byte. host_statistics64 là API Mach công khai.
+/// Free pages of the device in bytes, without the inactive ones: the number that the original gives (114.9 with 7351 free pages, 24 Dec 2026).
 private func freeMemory() -> Double? {
     var info = vm_statistics64_data_t()
     var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
@@ -121,7 +121,7 @@ private func freeMemory() -> Double? {
         ptr.withMemoryRebound(to: integer_t.self, capacity: words) { host_statistics64(host, HOST_VM_INFO64, $0, &count) }
     }
     guard status == KERN_SUCCESS else { return nil }
-    return Double(UInt64(info.free_count) + UInt64(info.inactive_count)) * Double(vm_kernel_page_size)
+    return Double(info.free_count) * Double(vm_kernel_page_size)
 }
 #endif
 

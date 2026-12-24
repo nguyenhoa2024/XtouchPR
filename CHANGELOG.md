@@ -13,6 +13,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `find_color({ màu, độ_lệch }[, trái, trên, phải, dưới])` cho `screen` và ảnh: trước đây báo lỗi.
 - `screen.capture3()` trả dữ liệu PNG. `screen.ocr_text` chỉ nhận bốn số như bản gốc; trước đây dạng bảng chạy nhưng bỏ qua tuỳ chọn.
 - Câu báo lỗi của `screen.find_color`, `screen.is_colors` nêu tên tham số như bản gốc.
+- `sys.available_memory()` tính bộ nhớ đang trống; trước đây cộng cả phần chưa dùng gần đây nên lớn gấp nhiều lần.
 
 ### Cải thiện
 - Đọc chữ bằng Paddle nhanh hơn trên ảnh lớn; kết quả giữ nguyên từng số.
