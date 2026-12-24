@@ -18,7 +18,7 @@ IM.is_destroyed, IM.to_matrix, IM.new_cgimage, IM.new_uiimage = N.is_destroyed, 
 alias(IM, 'turn_upondown', 'turn_upsidedown') alias(IM, 'binaryzation', 'binarization') alias(IM, 'get_color', 'color_of_point') alias(IM, 'is_colors', 'is_color')
 function IM.binarize(self, ...) if select('#', ...) == 0 then bad(1, nil, 'binarize', 'table', 'no value') end return self:binaryzation((...)) end
 alias(IM, 'cv_binaryzation', 'cv_binarization', 'cv_binarize')
-function IM.cv_binaryzation_copy(self, ...) local c, e = self:copy() if not c then return nil, e end return c:cv_binaryzation(...) end
+function IM.cv_binaryzation_copy(self, ...) local v = (...) if v ~= nil and not tonumber(v) then error(("bad argument #1 to 'cv_binaryzation_copy' (number expected, got %s)"):format(type(v)), 2) end local c, e = self:copy() if not c then return nil, e end return c:cv_binaryzation(...) end
 alias(IM, 'cv_binaryzation_copy', 'cv_binarization_copy', 'cv_binarize_copy')
 -- Shrinking averages, enlarging interpolates near the pixel borders: cv_resize gave exactly these pixels in the original. Its resize goes through Core Graphics and differs by a few levels.
 local resized, take = N.resize, P.img_take
@@ -115,7 +115,7 @@ do
   function matrix_dict.load_file(path) if type(path) ~= 'string' then bad(1, nil, 'matrix_dict.load_file', 'string', path == nil and 'no value' or type(path)) end local s, e = read(path) if not s then return nil, ("cannot open file '%s': %s"):format(path, tostring(e)) end return matrix_dict.load_string(s) end
   -- (dictionary, text[, similarity]) -> x, y, places: the text is looked for in what dm_ocr reads, over the ends of lines too; a table in third place counts for nothing, as in the original. XtouchPR's own forms give the similarity or options second.
   local find, ocr = IM.dm_find_str, IM.dm_ocr
-  local function known(fn, dict) if not pcall(D.count, dict) then bad(1, nil, fn, 'matrix_dict_object', dict == nil and 'no value' or type(dict)) end end
+  local function known(fn, dict) if not pcall(D.count, dict) then error(("bad argument #1 to '%s' (matrix_dict_object expected, got %s)"):format(fn, dict == nil and 'no value' or is(dict) and 'image_object' or type(dict)), 3) end end
   -- sim: a number, or { sim =, nms = false keeps matches that lie on each other, nms_threshold = }
   function IM.dm_ocr(self, dict, sim) known('dm_ocr', dict) local over if type(sim) == 'table' then over = sim.nms == false and 1 or tonumber(sim.nms_threshold) sim = sim.sim end return ocr(self, dict, tonumber(sim), over) end
   function IM.dm_find_str(self, dict, text, sim)
@@ -131,7 +131,7 @@ end
 local function searched(fn, small, o, ...)
   local function wrong(i, arg, want, v) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, arg, fn, want, type(v) == 'number' and mtype(v) or type(v)), 4) end
   if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got invalid image data)"):format(fn), 3) end small = pic end
-  if not is(small) then wrong(1, 'image', 'string.image', small) end
+  if not is(small) then error(("bad argument #1(image) to '%s' (string.image expected, got %s)"):format(fn, small == nil and 'no value' or type(small)), 3) end
   if type(o) == 'table' then
     for _, k in ipairs { 'confidence_threshold', 'downscale' } do local v = o[k] if v ~= nil and not tonumber(v) then wrong(2, 'options.' .. k, 'opt.number.nil', v) end end
     local m = o.mask if m ~= nil then
@@ -155,21 +155,21 @@ end
 
 -- image.cv: the original's module (matrices, OpenCV names) is separate from the engine's own global `cv`, which works on pictures. Loaded on first use.
 local module, tools
-local function mats() if not module then tools = { cv = cv, is = is, take = take, image = image } module = N.load_cv(tools) end return module end
-package.preload['image.cv'] = mats
+local function mats() if not module then tools = { cv = cv, is = is, take = take, image = image } module = N.load_cv(tools) end return tools.raw end                    -- raw: for the engine's own use; module: what a script gets
+package.preload['image.cv'] = function() mats() return module end
 local models
 for _, name in ipairs { 'image.tess_ocr', 'ddddocr', 'captcha_recognizer', 'yolo_backend_common' } do
   package.preload[name] = function(...)                                    -- before files of the same name: the original's own copies lie in the shared home folder and need its engine
     if not models then models = N.load_models { image = image, is = is, cv = mats } end return models[name]
   end
 end
-function IM.cv_to_mat(self) return mats().from_image(self) end
+function IM.cv_to_mat(self) mats() if not is(self) and not module.is(self) then error("bad argument #1 to 'cv_to_mat' (expected image_object or cv.mat)", 2) end return tools.raw.from_image(self) end
 IM.cv_find_image_old = IM.cv_find_image
 -- The second argument, checked with the original's words.
-local function second(name, want, v) error(("bad argument #2 to 'image.cv.%s' (%s expected, got %s)"):format(name, want, v == nil and 'no value' or type(v)), 3) end
+local function second(name, want, v, i) local what, q = v == nil and 'no value' or is(v) and 'image_object' or type(v), debug.getinfo(2, 'n') if q and q.namewhat == 'method' then error(("bad argument #%d to 'cv_%s' (%s expected, got %s)"):format((i or 2) - 1, name, want, what), 3) end error(("bad argument #%d to 'image.cv.%s' (%s expected, got %s)"):format(i or 2, name, want, what), 3) end
 for name, want in pairs { find_image = 'image_object', find_image_old = 'image_object', detect_templates = 'table' } do
   local f = IM['cv_' .. name]
-  IM['cv_' .. name] = function(self, other, ...) if not (is(other) or want == 'table' and type(other) == 'table') then second(name, want, other) end return f(self, other, ...) end
+  IM['cv_' .. name] = function(self, other, ...) if want == 'table' and type(other) ~= 'table' or want ~= 'table' and not is(other) then second(name, want, other) end local o = (...) if want ~= 'table' and o ~= nil and type(o) ~= 'table' then second(name, 'table', o, 3) end return f(self, other, ...) end
 end
 -- ---------- shapes: borders found by Canny's method, as lists of corners { x =, y = } ----------
 do

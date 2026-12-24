@@ -91,8 +91,8 @@ static inline int shp_contours(const unsigned char *m, int w, int h, int mode, i
             prev=p; if(prev&-2) last=x;
         }
     }
-    if(!rc && l.n){                                                          /* in depth first: a border, its children, its next one */
-        out->v=(ShpContour*)malloc(sizeof *out->v*(size_t)l.n); if(!out->v) rc=1; else { out->cap=l.n; for(int i=link[1];i;){ out->v[out->n++]=l.v[i-1]; if(link[4*i+1]) i=link[4*i+1]; else { while(i && !link[4*i+2]) i=link[4*i]; if(i) i=link[4*i+2]; } } }
+    if(!rc && l.n){                                                          /* in depth first: a border, its children, its next one; count: the place of the parent in the list, 0 none */
+        out->v=(ShpContour*)malloc(sizeof *out->v*(size_t)l.n); if(!out->v) rc=1; else { out->cap=l.n; for(int i=link[1];i;){ int up=link[4*i]; link[4*i+3]=out->n+1; out->v[out->n]=l.v[i-1]; out->v[out->n++].count=up?link[4*up+3]:0; if(link[4*i+1]) i=link[4*i+1]; else { while(i && !link[4*i+2]) i=link[4*i]; if(i) i=link[4*i+2]; } } }
     }
 end:
     if(rc) shp_free(&l); else free(l.v);

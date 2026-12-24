@@ -16,5 +16,5 @@ for i, q in ipairs { { 0, 1, 0 }, { 30, 1, 0 }, { -75, 1.3, 0 }, { 160, .8, 0 },
   assert(q[3] ~= 0 or math.abs((r[1].angle - q[1] + 180) % 360 - 180) < 2, 'góc ' .. r[1].angle)
 end
 local bg = noise(300, 240, 9) paste(bg, C, -20, 1, 150, 120) local r = bg:cv_detect_templates({ C }) assert(#r == 1, 'mẫu nhỏ 64x48') assert(#noise(300, 240, 1):cv_detect_templates({ A, B, C }) == 0, 'không có mẫu') assert(#noise(20, 20, 1):cv_detect_templates({ A }) == 0) assert(#bg:cv_detect_templates({ image.new(50, 50) }) == 0, 'mẫu trơn')
-assert(not pcall(bg.cv_detect_templates, bg, {})) assert(not pcall(bg.cv_detect_templates, bg, { A, detector = 9 })) assert(#bg:cv_detect_templates({ C, detector = 1, score_thresh = 85 }) == 1)
+assert(#bg:cv_detect_templates({}) == 0 and not pcall(bg.cv_detect_templates, bg, 5)) assert(not pcall(bg.cv_detect_templates, bg, { A, detector = 9 })) assert(#bg:cv_detect_templates({ C, detector = 1, score_thresh = 85 }) == 1)
 sys.log(('lệch lớn nhất %.2f điểm ảnh'):format(worst))
