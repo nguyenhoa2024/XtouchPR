@@ -388,6 +388,8 @@ do
   function thread.msleep(...) if select('#', ...) == 0 then return thread.yield() end return msleep(...) end function thread.sleep(...) if select('#', ...) == 0 then return thread.yield() end return sleep(...) end      -- no error without an argument
 end
 
+P.plist_load, P.plist_dump = N.plist_load, N.plist_dump                 -- used by handbook.lua
+
 -- ---------- utils, plist: the wording for missing arguments ----------
 do -- one letter for each argument: s text, n number, t table; a capital: may be missing
   local WANT = { s = 'string', n = 'number', t = 'table' }

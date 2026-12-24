@@ -1075,14 +1075,17 @@ local function forwrite(v, seen)
   else for q, x in next, v do o[type(q) == 'boolean' and (q and '1' or '0') or tostring(q)] = forwrite(x, seen) end end
   seen[v] = nil return o
 end
+local function date_text(secs) return plain(plist.date(secs)) end
 local function plist_read(s, typed)
   if type(s) ~= 'string' then return nil end
+  if not typed and P.plist_load then local ok, v = pcall(P.plist_load, s, plist.array_mt, date_text) if ok and v ~= nil then return v end end      -- compat/std_plist.c: ordinary lists; what it does not know comes here
   local ok, v local bare = string.strip_utf8_bom(s) if known(s) then ok, v = pcall(plist.decode, bare, { typed = true }) else ok, v = pcall(openstep_read, bare) if not ok and bare:find('=.*;') then ok, v = pcall(openstep_read, '{' .. bare .. '}') end end          -- a = b; without braces: a strings file
   if not ok then return nil end if typed then return v end return plain(v)
 end
 local function plist_format(f, fn) if f ~= nil and type(f) ~= 'string' and type(f) ~= 'number' then bad(2, fn, 'string expected, got ' .. type(f), 3) end local o = tostring(f or 'xml'):lower() if o ~= 'xml' and o ~= 'binary' and o ~= 'openstep' then bad(2, fn, ("invalid option '%s'"):format(f), 3) end return o end
 local function plist_write(v, f)
   local ok, s
+  if f ~= 'openstep' and P.plist_dump then ok, s = pcall(P.plist_dump, v, f == 'binary', plist.array_mt, json.array_mt) if ok and s then return s end end
   ok, v = pcall(forwrite, v, { xml = f == 'xml' }) if not ok then return nil end
   if f == 'xml' then ok, s = pcall(plist.encode, v) if ok and type(s) == 'string' then s = s:gsub('\u{F0000}', '\0') end elseif f == 'binary' then ok, s = pcall(plist.encode_binary, v) else ok, s = pcall(openstep_write, v) end
   if ok and type(s) == 'string' then return s end return nil

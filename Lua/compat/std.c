@@ -99,5 +99,5 @@ static int l_luaposix(lua_State *L) {
 void moc_compat_std(lua_State *L) {
     static const luaL_Reg fns[] = {{"trim", l_trim}, {"ltrim", l_ltrim}, {"rtrim", l_rtrim}, {"atrim", l_atrim}, {"split", l_split}, {"from_hex", l_from_hex}, {"to_hex", l_to_hex}, {"mode_str", l_mode_str}, {"str_mode", l_str_mode},
         {"shell_regex", moc_std_regex}, {"part", l_part}, {"luaposix", l_luaposix}, {NULL, NULL}};
-    luaL_setfuncs(L, fns, 0); moc_std_proc(L); moc_std_more(L); moc_std_libs(L); moc_std_posix(L); moc_std_rsa(L); lua_pushcfunction(L, moc_rs_lua); lua_setfield(L, -2, "root");
+    luaL_setfuncs(L, fns, 0); moc_std_proc(L); moc_std_more(L); moc_std_libs(L); moc_std_posix(L); moc_std_rsa(L); moc_std_plist(L); lua_pushcfunction(L, moc_rs_lua); lua_setfield(L, -2, "root");
 }
