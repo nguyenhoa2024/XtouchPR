@@ -145,7 +145,7 @@ enum WebApiCompat {
                 String(s).replacingOccurrences(of: "+", with: " ").removingPercentEncoding
             }
             guard let key = decode(kv[0]), !key.isEmpty else { continue }
-            let value = kv.count > 1 ? (decode(kv[1]) ?? "") : ""
+            let value = kv.count > 1 ? (decode(kv[1]) ?? String(kv[1])) : ""             // "%zz": as it stands, never an empty name
             if out[key] == nil { out[key] = value }
         }
         return out

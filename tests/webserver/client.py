@@ -76,6 +76,17 @@ def test_head_and_paths():
     check(raw(("GET http://127.0.0.1:%d/api/status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n" % PORT).encode()).status == 200, "full address, as proxies send it")
     r = req("GET", "/no_such_route"); check(r.status == 404 and r.j.get("message") == "page not found." and r.j.get("code") == 404, "unknown route: %r" % r.body)
     r = raw(b"x" * 40000); check(r.status == 431, "endless header: " + r.reason)
+def test_forms_of_a_request():
+    """All of these were answered by the original (24 Dec 2026)."""
+    b = '{"key":"none"}'; H = "Host: 127.0.0.1\r\n"; ok = {"code": 0, "message": "operation completed", "key": "none", "value": ""}
+    for what, text in [("chunked", "POST /proc_get HTTP/1.1\r\n%sTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n0\r\n\r\n" % (H, len(b), b)), ("chunks with extension and trailer", "POST /proc_get HTTP/1.1\r\n%sTransfer-Encoding: chunked\r\n\r\n5\r\n%s\r\n%x;a=b\r\n%s\r\n0\r\nX: y\r\n\r\n" % (H, b[:5], len(b) - 5, b[5:])),
+                       ("body with GET", "GET /proc_get HTTP/1.1\r\n%sContent-Length: %d\r\n\r\n%s" % (H, len(b), b)), ("lower case names", "POST /proc_get HTTP/1.1\r\nhost: 127.0.0.1\r\ncontent-length: %d\r\n\r\n%s" % (len(b), b))]:
+        r = raw(text.encode()); check(r.j == ok, "%s: %s %r" % (what, r.reason, r.body))
+    r = raw(("POST /proc_get HTTP/1.1\r\n%s\r\n%s" % (H, b)).encode()); check(r.j == {"code": 1, "message": "Operation failed"}, "body without a length: %r" % r.body)
+    for what, text in [("fragment", "GET /is_running#a HTTP/1.1\r\n%s\r\n" % H), ("method in small letters", "get /is_running HTTP/1.1\r\n%s\r\n" % H), ("line without a colon", "GET /is_running HTTP/1.1\r\n%sabc\r\n\r\n" % H), ("folded line", "GET /is_running HTTP/1.1\r\n%sA: b\r\n  c\r\n\r\n" % H), ("line of 20 KB", "GET /is_running HTTP/1.1\r\n%sA: %s\r\n\r\n" % (H, "a" * 20000)),
+                       ("keep-alive in HTTP/1.0", "GET /is_running HTTP/1.0\r\n%sConnection: keep-alive\r\n\r\n" % H), ("no version", "GET /is_running\r\n\r\n")]:
+        r = raw(text.encode()); check(r.status == 200 and r.body == b'{"code":0,"message":"Operation succeeded"}', "%s: %s %r" % (what, r.reason, r.body))
+    check(req("GET", "/read_file?filename=lua%zz").status == 404 and req("DELETE", "/api/file?path=lua%zz").status == 404 and os.path.isdir(home + "/lua"), "a name that cannot be decoded is no other name")
 def test_range():
     data = bytes(range(256)) * 4000; write("big.bin", data); u = "/download_file?filename=/big.bin"
     r = req("GET", u); tag = r.h.get("etag"); check(r.body == data and r.h.get("accept-ranges") == "bytes" and tag, "whole file")
