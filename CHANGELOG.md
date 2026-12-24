@@ -2,6 +2,16 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.31 (build 30) — 2026-12-25
+
+### Sửa sau khi chạy thử và đọc lại mã
+- Vuốt dài bằng `touch.on():move()` mất thời gian gần như bản gốc; trước đây nhanh gấp 2 đến 3 lần nên danh sách có thể trôi quá đà.
+- Script chạm nhanh rồi kết thúc ngay không để ngón tay còn dính trên màn hình.
+- Nhật ký: xem, xoá không còn bị treo khi script ghi liên tục.
+- Phím âm lượng luôn dừng được script đang chạy; hộp “Dừng script” tự đóng khi script kết thúc.
+- `/write_file` với dữ liệu “====” không còn thay tệp bằng một byte rỗng. Script không phải UTF-8 gửi qua `/spawn` tự chạy lại được bằng `os.restart()`.
+- `findMultiColorInRegionFuzzyExt`, `findImage…` với `setScreenScale`, `rotateScreen` với góc lẻ như bản gốc.
+
 ## 0.30 (build 29) — 2026-12-25
 
 ### Mạng (so từng byte gửi đi)
