@@ -265,7 +265,7 @@ do
     if select('#', ...) == 0 then bad(1, 'image', 'screen.find_image', 'string.image', 'no value') end
     local small = searched('screen.find_image', ...) local _, o, l, t, r, b = ... local whole = (tonumber(l) or 0) == 0 and (tonumber(t) or 0) == 0 and not (r and tonumber(r) ~= 0) and not (b and tonumber(b) ~= 0)
     if whole then local frame = screen.image() local x, y = find(frame, small, o) frame:destroy() if y == nil then return x end return x, y end
-    local W, H = P.view_size() local function at(v, k, top, default) v = tonumber(v) if not v then return default end return max(0, min(top, v * k // 1 | 0)) end local sx, sy = P.view_scale()      -- only the region counts, in script coordinates after screen.set_scale; places are pixels
+    local W, H = P.view_size() local function at(v, k, top, default) v = tonumber(v) if not v then return default end return max(0, min(top, v * k)) // 1 | 0 end local sx, sy = P.view_scale()      -- only the region counts, in script coordinates after screen.set_scale; places are pixels
     local X, Y = min(at(l, sx, W - 1, 0), at(r, sx, W - 1, W - 1)), min(at(t, sy, H - 1, 0), at(b, sy, H - 1, H - 1)) local frame = screen.image(l, t, r, b) local x, y = find(frame, small, o) frame:destroy()
     if type(x) == 'table' then for _, v in ipairs(x) do v.x, v.y = v.x + X, v.y + Y end return x end if x ~= -1 then x, y = x + X, y + Y end return x, y
   end
