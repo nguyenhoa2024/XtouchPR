@@ -980,7 +980,8 @@ static void screen_points(lua_State *L, int a, int is){
         int good=lua_rawgeti(L,a,(lua_Integer)i)==LUA_TTABLE, p=lua_gettop(L);
         if(good){ int c=lua_rawgeti(L,p,3); if(i==1 && !is) offsets=c==LUA_TTABLE; good=whole_at(L,p,1,0) && whole_at(L,p,2,0) && (offsets?c==LUA_TTABLE && whole_at(L,p+1,1,0) && whole_at(L,p+1,2,1):whole_at(L,p,3,0) && (is || whole_at(L,p,4,1))); }
         if(!good){ if(lua_istable(L,p)) told_value(L,p,0); else lua_pushstring(L,luaL_typename(L,p));
-            luaL_error(L,"bad argument #1(colors)[%d] to %s (table as {x:integer, y:integer, %s} expected, got %s)",(int)i,called_as(L,fn),is?"color:integer":offsets?"{color:integer[, color_offset:integer]}":"color:integer[, csim:integer]",lua_tostring(L,-1)); return; }
+            const char *got=lua_tostring(L,-1), *name=called_as(L,fn);            /* in this order, as in arg_fail */
+            luaL_error(L,"bad argument #1(colors)[%d] to %s (table as {x:integer, y:integer, %s} expected, got %s)",(int)i,name,is?"color:integer":offsets?"{color:integer[, color_offset:integer]}":"color:integer[, csim:integer]",got); return; }
         lua_settop(L,p-1);
     }
 }
@@ -6626,7 +6627,7 @@ static void zip_folders(char *path, size_t from, int64_t when){
 }
 /* Names inside an archive as UTF-8 (observed 24 Dec 2026, and as SSZipArchive documents it): written on DOS without the mark for UTF-8 = code page 437; bytes that are no UTF-8 are guessed by the
    system (Chinese archives: GBK), and spelled in hexadecimal when it has no idea. Before that such files were left out without a word. */
-extern char *moc_host_guess_text(const char *bytes, size_t n) __attribute__((weak));       /* iOS/CompatSystem.c: free(), NULL = no idea */
+extern char *moc_guess_text(const char *bytes, size_t n) __attribute__((weak));       /* iOS/CompatSystem.c: free(), NULL = no idea */
 static const unsigned short CP437[128] = {
     0xC7,0xFC,0xE9,0xE2,0xE4,0xE0,0xE5,0xE7,0xEA,0xEB,0xE8,0xEF,0xEE,0xEC,0xC4,0xC5,0xC9,0xE6,0xC6,0xF4,0xF6,0xF2,0xFB,0xF9,0xFF,0xD6,0xDC,0xA2,0xA3,0xA5,0x20A7,0x192,
     0xE1,0xED,0xF3,0xFA,0xF1,0xD1,0xAA,0xBA,0xBF,0x2310,0xAC,0xBD,0xBC,0xA1,0xAB,0xBB,0x2591,0x2592,0x2593,0x2502,0x2524,0x2561,0x2562,0x2556,0x2555,0x2563,0x2551,0x2557,0x255D,0x255C,0x255B,0x2510,
@@ -6646,7 +6647,7 @@ static void zip_item_name(const MocZipItem *it, char *out){                     
         for(; *s && n + 3 <= room; s++){ unsigned c = *s < 0x80 ? *s : CP437[*s - 0x80]; if(c < 0x80) out[n++] = (char)c; else if(c < 0x800){ out[n++] = (char)(0xC0 | c >> 6); out[n++] = (char)(0x80 | (c & 63)); } else { out[n++] = (char)(0xE0 | c >> 12); out[n++] = (char)(0x80 | (c >> 6 & 63)); out[n++] = (char)(0x80 | (c & 63)); } }
         out[n] = 0; return;
     }
-    if(is_utf8(s) || (moc_host_guess_text && (guess = moc_host_guess_text(it->name, strlen(it->name))))){ const char *p = guess ? guess : it->name; n = strlen(p); if(n > room) n = room; memcpy(out,p,n); out[n] = 0; free(guess); return; }
+    if(is_utf8(s) || (moc_guess_text && (guess = moc_guess_text(it->name, strlen(it->name))))){ const char *p = guess ? guess : it->name; n = strlen(p); if(n > room) n = room; memcpy(out,p,n); out[n] = 0; free(guess); return; }
     for(; *s && n + 2 <= room; s++) n += (size_t)snprintf(out + n, 3, "%02x", *s);
 }
 static int zip_said(lua_State *L, const char *domain, int code, const char *text){
