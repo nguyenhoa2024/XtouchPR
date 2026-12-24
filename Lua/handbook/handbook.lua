@@ -24,6 +24,15 @@ do
     raise(msg, level > 0 and level + 1 or 0)
   end
   function P.fail(msg) P.error(msg, 2) end                               -- from any depth of our own parts
+  -- The words of luaL_argerror for a method written in Lua: argument i counts the object. "bad argument #1 to 'resize' (…)" after img:resize(…), "bad argument #2 to '?' (…)" after pcall(f, …);
+  -- `full` stands for the question mark when the original's function is in a module too (image.cv.binarize).
+  -- P.entered: C functions around our own ones (moc_lua_entry), so that the line is known after "return img:resize(…)" as well.
+  P.entered = setmetatable({}, { __mode = 'k' })
+  function P.argue(i, text, full)
+    local level = P.outside(1) if P.entered[getinfo(level + 1, 'f').func] then level = level + 1 end local by, at = getinfo(level + 1, 'l'), getinfo(level, 'n') local name = by and by.currentline > 0 and at.name
+    if name and at.namewhat == 'method' then i = i - 1 if i == 0 then raise(("calling '%s' on bad self (%s)"):format(name, text), level + 1) end end
+    raise(("bad argument #%d to '%s' (%s)"):format(i, name or full or '?', text), level + 1)
+  end
 end
 local error = P.error
 local function bad(i, fn, text, level) local at = getinfo(level + 1, 'l') error(("bad argument #%d to '%s' (%s)"):format(i, at and at.currentline > 0 and fn:match('[^%.:]*$') or fn, text), level + 1) end
@@ -1330,10 +1339,10 @@ function screen.ocr_text(...)
   if l == 0 and t == 0 and r == 0 and b == 0 then
     frame, l, t = screen.image(), 0, 0
   else
-    local w, h = P.view_size()
-    l, t, r, b = math.max(0, math.min(l, r)), math.max(0, math.min(t, b)), math.min(w - 1, math.max(l, r)), math.min(h - 1, math.max(t, b))      -- corners in any order
-    if r < l or b < t then return '', { text = '' } end
-    frame = screen.image(l, t, r, b)
+    local w, h = P.view_size() local sx, sy = P.view_scale() local L, T, R, B = l * sx // 1 | 0, t * sy // 1 | 0, r * sx // 1 | 0, b * sy // 1 | 0      -- places are pixels of the screen, also after screen.set_scale
+    L, T, R, B = math.max(0, math.min(L, R)), math.max(0, math.min(T, B)), math.min(w - 1, math.max(L, R)), math.min(h - 1, math.max(T, B))      -- corners in any order
+    if R < L or B < T then return '', { text = '' } end
+    frame = screen.image(l, t, r, b) l, t = L, T
   end
   local text, rows = false, options if P.ocr_read then text, rows = P.ocr_read(frame, options, bin, 'screen.ocr_text', 5) end
   if text == false then text, rows = frame:ocr_text(rows, bin) elseif text == nil then frame:destroy() error(rows, 2) end

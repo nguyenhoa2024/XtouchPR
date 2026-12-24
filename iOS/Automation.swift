@@ -742,7 +742,7 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
             let normalized = ["x": box.minX, "y": top, "w": box.width, "h": box.height]
             return ["text": candidate.string, "confidence": candidate.confidence,
                     "language": tongue ? NLLanguageRecognizer.dominantLanguage(for: candidate.string)?.rawValue ?? "und" : "",
-                    "normalized": normalized, "x": Int(left), "y": Int(upper), "w": max(0, Int(right - left)), "h": max(0, Int(lower - upper))]
+                    "normalized": normalized, "x": Int(left), "y": Int(upper), "w": Int(right - left), "h": Int(lower - upper)]       // from the first to the third corner of the text: below 0 when it lies on its side, as in the original
         }
         guard JSONSerialization.isValidJSONObject(rows), let json = try? JSONSerialization.data(withJSONObject: rows), json.count < cap else { return 1 }
         json.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in

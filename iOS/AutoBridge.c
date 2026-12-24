@@ -368,6 +368,8 @@ static int gOrien = 0;
 /* screen.set_scale / set_dev_size: script coordinates times this = pixels of the current coordinate system. */
 static double gScaleX = 1, gScaleY = 1;
 static int scaled(double v, double k){ v = k == 1 ? v : v*k; return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
+/* Single points (get_color, is_colors): with the home button at the side the two scales change places, regions keep them; both observed on the original. */
+static double point_scale(int k){ return (gOrien==1 || gOrien==2)==k ? gScaleX : gScaleY; }
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
 static unsigned char *gUpright; static int gUW, gUH;                         /* the picture before turning while gOrien is not 0; its memory is used for the next one */
 static void free_upright(void){ free(gUpright); gUpright = NULL; gUW = gUH = 0; }
@@ -868,6 +870,7 @@ static int l_screen_size(lua_State *L){
     lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); return 2;
 }
 static int l_screen_view(lua_State *L){ double w=0,h=0; if(logical_size(&w,&h)) return luaL_error(L,"screen: chưa sẵn sàng"); lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); return 2; }      /* for screen.ocr_text in handbook.lua */
+static int l_screen_view_scale(lua_State *L){ lua_pushnumber(L,gScaleX); lua_pushnumber(L,gScaleY); return 2; }      /* of screen.set_scale and set_dev_size, for the regions of find_image and ocr_text */
 static int l_screen_scale_factor(lua_State *L){   /* hệ số điểm ảnh (= device.screen_scale) */
     double v=0; if(moc_host_device_num("screen_scale",&v)){ lua_pushnil(L); return 1; }
     lua_pushnumber(L,v); return 1;
@@ -893,7 +896,7 @@ static int area_frame(int l, int t, int r, int b){ return (!gKeep && part_frame(
 static int screen_point(lua_State *L, const char *fn, int *r, int *g, int *b){
     double X = arg_number(L,1,"x",fn,"number"), Y = arg_number(L,2,"y",fn,"number");
     if(!isfinite(X+Y)){ char t[32]; snprintf(t,sizeof t,"%g",isfinite(X)?Y:X); return luaL_error(L,"bad argument #%d(%s) to %s (number expected, got %s)",isfinite(X)?2:1,isfinite(X)?"y":"x",called_as(L,fn),t); }
-    int x = scaled(X,gScaleX), y = scaled(Y,gScaleY); *r = *g = *b = 0;
+    int x = scaled(X,point_scale(0)), y = scaled(Y,point_scale(1)); *r = *g = *b = 0;
     if(!area_frame(x,y,x,y)) return luaL_error(L,"%s: chụp màn hình chưa khả dụng (cần quyền)",fn);
     if(x>=0 && y>=0 && x<gFW && y<gFH) px(gFrame,gFW,x,y,r,g,b);
     return 0;
@@ -995,13 +998,13 @@ static int color_is(lua_State *L,int a){                                    /* s
     Img *im=a==2?check_img(L,1):NULL;
     if(!im){
         int area[4]={INT_MAX,INT_MAX,0,0};
-        for(size_t i=0;i<n;i++){ int p[2]={scaled(r[i].x,gScaleX),scaled(r[i].y,gScaleY)}; for(int k=0;k<2;k++){ if(p[k]-rad<area[k]) area[k]=p[k]-rad; if(p[k]+rad>area[k+2]) area[k+2]=p[k]+rad; } }
+        for(size_t i=0;i<n;i++){ int p[2]={scaled(r[i].x,point_scale(0)),scaled(r[i].y,point_scale(1))}; for(int k=0;k<2;k++){ if(p[k]-rad<area[k]) area[k]=p[k]-rad; if(p[k]+rad>area[k+2]) area[k+2]=p[k]+rad; } }
         if(!area_frame(area[0],area[1],area[2],area[3])) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
     }
     int w=im?im->w:gFW,h=im?im->h:gFH,bad=0,wide=!im && w>h && (gOrien==1||gOrien==2)?h:w;      /* wide: with a tolerance the original finds nothing beyond the width of the upright screen */
     const unsigned char *buf=im?im->rgba:gFrame; static const unsigned char black[4]={0,0,0,255};
     for(size_t i=0;i<n && bad<=miss;i++){
-        int x=im?r[i].x:scaled(r[i].x,gScaleX), y=im?r[i].y:scaled(r[i].y,gScaleY), hit=0; unsigned char q[3];
+        int x=im?r[i].x:scaled(r[i].x,point_scale(0)), y=im?r[i].y:scaled(r[i].y,point_scale(1)), hit=0; unsigned char q[3];
         if(!rad){                                                            /* outside: black, but not for a point with a tolerance */
             ptrdiff_t at=(ptrdiff_t)y*w+x; if(x<w && y<h && (im?at>=0:x>=0 && y>=0)) img_shown(buf+4*at,q); else memcpy(q,black,3);      /* left of a picture lies the end of the row before, as observed */
             hit=cf_hit(r+i,q);
@@ -7408,10 +7411,12 @@ static int l_hb_img_find(lua_State *L){                                  /* (ima
     if(mask && (mask->w!=sm->w || mask->h!=sm->h)) return luaL_error(L,"find_image: sai kích thước mặt nạ");
     lua_Integer l=luaL_optinteger(L,4,0),t=luaL_optinteger(L,5,0),r=luaL_optinteger(L,6,im->w-1),b=luaL_optinteger(L,7,im->h-1);
     if(!l && !t && !r && !b){ r=im->w-1; b=im->h-1; }                       /* documented: region 0, 0, 0, 0 is the whole image */
+    if(l>r){ lua_Integer z=l; l=r; r=z; }
+    if(t>b){ lua_Integer z=t; t=b; b=z; }
     if(l<0) l=0;
     if(t<0) t=0;
-    if(r>=im->w-1) r=im->w-1; else if(threshold<=100) r++;                  /* in the original a match may reach one pixel over the right and the lower side of the region */
-    if(b>=im->h-1) b=im->h-1; else if(threshold<=100) b++;
+    if(r>=im->w-1) r=im->w-1; else r++;                  /* in the original a match may reach one pixel over the right and the lower side of the region */
+    if(b>=im->h-1) b=im->h-1; else b++;
     FimHit *hits=NULL; int n=0, rc=0; OwnBox *ob=ownbox_new(L), *copy=ownbox_new(L), *copy2=ownbox_new(L);
     if(l<=r && t<=b && threshold<=100){
         size_t in=(size_t)im->w*(size_t)im->h, tn=(size_t)sm->w*(size_t)sm->h; unsigned char *tmp, *small;
@@ -7424,22 +7429,10 @@ static int l_hb_img_find(lua_State *L){                                  /* (ima
         }
         if(!rc) rc=fim_search(&j,threshold,scale,all,stop_now,&hits,&n);
         free(copy->p); free(copy2->p); copy->p=copy2->p=NULL;
-    } else if(l<=r && t<=b && sm->w<=r-l+1 && sm->h<=b-t+1){                /* legacy XtouchPR form: threshold > 100 is a per-channel tolerance, first hit wins */
-        int tol=(int)fmin(threshold,255); unsigned scan=0;
-        for(int y=(int)t;y<=(int)b-sm->h+1 && !n && !rc;y++) for(int x=(int)l;x<=(int)r-sm->w+1 && !n && !rc;x++){
-            int ok=1;
-            for(int v=0;v<sm->h && ok && !rc;v++) for(int u=0;u<sm->w;u++){
-                if(!(scan++&65535) && stop_now()){ rc=2; break; }
-                size_t k=4*((size_t)v*sm->w+u); if(mask && !mask->rgba[k]) continue;
-                const unsigned char *a=sm->rgba+k,*c=im->rgba+4*((size_t)(y+v)*im->w+x+u);
-                if(!within(a[0],a[1],a[2],c[0],c[1],c[2],tol)){ ok=0; break; }
-            }
-            if(ok && !rc){ hits=(FimHit*)malloc(sizeof *hits); if(!hits) rc=1; else { hits[0].x=x; hits[0].y=y; hits[0].score=100; n=1; } }
-        }
-    }
+    }                                                                       /* above 100 nothing is similar enough */
     if(rc==2) return stop_error(L);
     if(rc) return luaL_error(L,"find_image: hết bộ nhớ");
-    for(int i=0;i<n;i++){ hits[i].x+=threshold<=100?(int)l:0; hits[i].y+=threshold<=100?(int)t:0; }
+    for(int i=0;i<n;i++){ hits[i].x+=(int)l; hits[i].y+=(int)t; }
     if(!all){ int x=n?hits[0].x:-1, y=n?hits[0].y:-1; double p=n?hits[0].score:0; free(hits); lua_pushinteger(L,x); lua_pushinteger(L,y); lua_pushnumber(L,p); return 3; }
     ob->p=hits; lua_createtable(L,n,0);
     for(int i=0;i<n;i++){
@@ -7520,7 +7513,7 @@ void moc_auto_warm(void){
 }
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
     static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
-        {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
+        {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"view_scale",l_screen_view_scale},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
         {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;
     lua_newtable(L); luaL_setfuncs(L, fns, 0);
