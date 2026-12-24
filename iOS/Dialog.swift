@@ -78,6 +78,9 @@ func moc_host_dialog(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCha
     case "form": result = runForm(spec, stop)
     case "form_close": ScriptUI.tell("close", spec); DispatchQueue.main.async { ScriptForms.close(spec["id"] as? String ?? "") }; result = [:]
     case "form_update": ScriptUI.tell("form_update", spec); DispatchQueue.main.async { ScriptForms.update(spec) }; result = [:]
+    case "alert_text":                                                               // {"texts":[…]}: what a task of the script typed into the box that is open
+        let texts = (spec["texts"] as? [Any] ?? []).map { "\($0)" }
+        ScriptUI.tell("alert_text", ["texts": texts]); DispatchQueue.main.async { zip(OwnAlert.box?.textFields ?? [], texts).forEach { $0.text = $1 } }; result = [:]
     default: result = runAlert(spec, stop)
     }
     guard let result, JSONSerialization.isValidJSONObject(result), let json = try? JSONSerialization.data(withJSONObject: result),
@@ -113,6 +116,8 @@ private func runRemote(_ op: String, _ spec: [String: Any], _ stop: @escaping ()
         return .done(nil)
     }
 }
+/// The message box this application shows itself. Main thread only.
+private enum OwnAlert { static weak var box: UIAlertController? }
 private let alertNumber = NumberLine()
 private final class NumberLine { private let lock = NSLock(); private var last = 0; func next() -> Int { lock.lock(); defer { lock.unlock() }; last += 1; return last } }
 
@@ -139,7 +144,7 @@ private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [S
     DispatchQueue.main.async {
         guard let vc = presentableViewController() else { sem.signal(); return }        // không hiện được: picked = 0
         let a = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        shown = a
+        shown = a; OwnAlert.box = a
         for f in fields { a.addTextField { $0.placeholder = f["hint"] as? String; $0.text = f["text"] as? String; $0.clearButtonMode = .whileEditing } }
         for (i, label) in labels.enumerated() { a.addAction(UIAlertAction(title: label, style: .default) { _ in collect(); picked = i + 1; sem.signal() }) }
         vc.present(a, animated: true)

@@ -212,14 +212,21 @@ do
   local function object(page, usage) return setmetatable({ _page = page, _usage = usage }, K) end
   local function hardware(page) local kb = S.global return kb and page == 7 and kb._device and kb end
   local boxed = {}                                                                           -- keys an open box of this script has taken
-  local function send_down(page, usage) if page == 7 and P.box_key and P.box_key(usage) then boxed[usage] = true return true end local kb = hardware(page) if kb then routed[usage] = kb return kb:down(page, usage) end return down0(page, usage) end
+  local letters, shifts, char = nil, {}, string.char                                         -- usage + 256 with Shift -> the character it types; Shift keys this script holds
+  local function box_takes(usage)
+    if not P.box_key then return false end
+    if not letters then letters = {} for c = 32, 126 do local u, upper = N.ascii(c) if u then letters[upper and u + 256 or u] = char(c) end end end
+    return P.box_key(usage, letters[next(shifts) and usage + 256 or usage])
+  end
+  local function send_down(page, usage) local mine = page == 7 and box_takes(usage) if page == 7 and (usage == 0xE1 or usage == 0xE5) then shifts[usage] = true end if mine then boxed[usage] = true return true end local kb = hardware(page) if kb then routed[usage] = kb return kb:down(page, usage) end return down0(page, usage) end
   local function send_up(page, usage)
+    if page == 7 then shifts[usage] = nil end
     if page == 7 and boxed[usage] then boxed[usage] = nil return true end
     local kb = page == 7 and routed[usage] if kb then routed[usage] = nil if not kb._device then return true end return kb:up(page, usage) end      -- released with its keyboard
     kb = hardware(page) if kb then return kb:up(page, usage) end return up0(page, usage)
   end
   local function send_press(page, usage, ms)
-    if page == 7 and P.box_key and P.box_key(usage) then return true end
+    if page == 7 and box_takes(usage) then return true end
     local kb = hardware(page) if kb then return kb:press(page, usage, ms) end
     if usage then return press0(page, usage, ms or 0) end return press0(page, ms or 0)
   end
@@ -262,8 +269,8 @@ do
   end
   function key.send_text(...)
     local n, s, delay, shift = select('#', ...), ... s = text(n, 1, 'text', 'key.send_text', s) delay, shift = pauses('key.send_text', n, delay, shift)
-    local ok, e local kb = hardware(7) if kb then ok, e = kb:send_text(s, delay, shift) elseif not N.ascii(97) then ok, e = type0(s, floor(shift))
-    else ok, e = type_text(s, delay, shift, function(u) return down0(7, u) end, function(u) return up0(7, u) end) end
+    local ok, e local kb = not (P.box_takes_text and P.box_takes_text()) and hardware(7) if kb then ok, e = kb:send_text(s, delay, shift) elseif not N.ascii(97) then ok, e = type0(s, floor(shift))
+    else ok, e = type_text(s, delay, shift, function(u) return send_down(7, u) end, function(u) return send_up(7, u) end) end
     if not ok then return nil, e end                                                          -- nothing when it was typed, as in the original
   end
   app.input_text = key.send_text

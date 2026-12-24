@@ -1439,24 +1439,33 @@ end
 -- ---------- dialog / sys.alert / sys.input_box ----------
 local open_boxes, opened = setmetatable({}, { __mode = 'k' }), 0
 -- Hộp thoại chạy trên luồng của host; script chờ bằng sys.msleep nên tác vụ khác vẫn chạy, Dừng thì hộp thoại tự đóng.
+local function show_texts(me) local job <close> = P.dialog('alert_text', json.encode { texts = me.texts }) if job then while not job:wait(20) do end end end
 local function ask(kind, spec, network)
   local req, e = json.encode(spec) if not req then return nil, e end
   local job <close>, why = P.dialog(kind, req, network) if not job then return nil, why end
-  opened = opened + 1 local me = { at = opened, spec = spec, returns = 0 } open_boxes[me] = kind == 'alert' or nil
-  if not job:wait(20) then repeat sys.msleep(10) until job:done() or me.closed end
+  opened = opened + 1 local me = { at = opened, spec = spec, returns = 0, texts = {} } for i, f in ipairs(spec.fields or {}) do me.texts[i] = f.text end open_boxes[me] = kind == 'alert' or nil
+  if not job:wait(20) then repeat sys.msleep(10) if me.changed and not me.closed then me.changed = nil show_texts(me) end until job:done() or me.closed end
   open_boxes[me] = nil if me.closed and not job:done() then return me.answer or { timed_out = true, dismissed = true, texts = {} } end      -- a key, or sys.dismiss_alerts() of another task; leaving closes the box
   local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
   local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, 'hộp thoại: kết quả host không hợp lệ' end
+  if me.typed and type(t.texts) == 'table' then for i, f in ipairs(spec.fields) do if t.texts[i] == f.text then t.texts[i] = me.texts[i] end end end                            -- a window that did not take over what was typed
   return t
 end
 function P.close_boxes() local n = 0 for b in next, open_boxes do b.closed = true n = n + 1 end return n end
 -- A key another task presses while a box of this script is open (recorded on the original): RETURN is the first button, with two fields only the second time; ESCAPE the second of exactly two.
--- The windows belong to a process of their own that no keyboard reaches, so the key is answered here. true: used up. Texts are those the box began with: fingers and a key together are not expected.
-function P.box_key(usage)
-  local me for b in next, open_boxes do if not b.closed and (not me or b.at > me.at) then me = b end end if not me or usage ~= 0x28 and usage ~= 0x29 then return false end
+-- Letters (`char`) go to the end of the first field, after a RETURN to the second one; backspace takes the last one away.
+-- The windows belong to a process of their own that no keyboard reaches, so the key is answered here. true: used up. Texts are what the box began with and the keys: fingers and a key together are not expected.
+local function front_box() local me for b in next, open_boxes do if not b.closed and (not me or b.at > me.at) then me = b end end return me end
+function P.box_takes_text() local me = front_box() return me ~= nil and #me.texts > 0 end
+function P.box_key(usage, char)
+  local me = front_box() if not me then return false end
+  if usage ~= 0x28 and usage ~= 0x29 then
+    if #me.texts == 0 then return false end if usage == 0xE1 or usage == 0xE5 then return true end if usage ~= 0x2A and not char then return false end
+    local i = me.texts[me.returns + 1] and me.returns + 1 or #me.texts me.texts[i] = usage == 0x2A and me.texts[i]:gsub('[^\x80-\xBF][\x80-\xBF]*$', '') or me.texts[i] .. char me.typed, me.changed = true, true return true
+  end
   local fields, buttons_ = me.spec.fields or {}, me.spec.buttons or {} local button
   if usage == 0x28 then me.returns = me.returns + 1 button = me.returns >= #fields and 1 or nil else button = #buttons_ == 2 and 2 or nil end
-  if button then local t = {} for i, f in ipairs(fields) do t[i] = f.text end me.answer = { button = button, texts = t } me.closed = true end return true
+  if button then local t = {} for i in ipairs(fields) do t[i] = me.texts[i] end me.answer = { button = button, texts = t } me.closed = true end return true
 end
 local function seconds(v, fn) if v == nil then return 0 end v = tonumber(v) if not v or not (v >= 0 and v <= 86400) then error(fn .. ': số giây tự đóng phải trong 0..86400', 3) end return v end
 local function buttons(t, fn)

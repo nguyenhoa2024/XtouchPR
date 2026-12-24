@@ -69,6 +69,7 @@ enum ScriptUIHelper {
         case "form": form(m, reply)
         case "form_update": ScriptForms.update(m); reply.done()
         case "alert": alert(m, reply)
+        case "alert_text": boxes.values.filter { $0.fill != nil }.max { $0.number < $1.number }?.fill?(m["texts"] as? [String] ?? []); reply.done()
         default: page(op, m, reply)
         }
         rest()
@@ -123,7 +124,7 @@ enum ScriptUIHelper {
     }
 
     // ---------- dialogs ----------
-    private struct Box { let run: Int, number: Int, close: () -> Void, expire: () -> Void }
+    private struct Box { let run: Int, number: Int, close: () -> Void, expire: () -> Void; var fill: (([String]) -> Void)? }
     private static var boxes: [String: Box] = [:], numbers = 0
     private static func number() -> Int { numbers += 1; return numbers }
     /// "*": every form; message boxes stay.
@@ -188,7 +189,7 @@ enum ScriptUIHelper {
             rest()
         }
         alert.finish = { end($0, false) }
-        boxes[id] = Box(run: run, number: number(), close: { end(0, false) }, expire: { end(0, true) })
+        boxes[id] = Box(run: run, number: number(), close: { end(0, false) }, expire: { end(0, true) }, fill: fields.isEmpty ? nil : { [weak alert] in alert?.fill($0) })
         guard ScriptOverlay.show(window) else { over = true; boxes[id] = nil; ScriptOverlay.close(window); return nil }
         window.makeKey()
         return { end(0, $0) }

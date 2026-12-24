@@ -8,6 +8,7 @@ final class ScriptAlert: UIViewController {
     /// Number of the button from 1 on.
     var finish: ((Int) -> Void)?
     var texts: [String] { inputs.map { $0.text ?? "" } }
+    func fill(_ texts: [String]) { zip(inputs, texts).forEach { $0.text = $1 } }
 
     init(title: String, message: String, buttons: [String], fields: [(hint: String, text: String)] = []) {
         words = (title, message); labels = buttons.isEmpty ? ["OK"] : buttons; entries = fields
