@@ -5,7 +5,7 @@ local P, N = ...
 local error = P.error                                                    -- names functions as the calling line does (Lua/handbook/handbook.lua)
 local json, msleep = json, sys.msleep
 local function add(t, k, v) if t[k] == nil then t[k] = v end end
-if N.array_metatable then N.array_metatable(json.array_mt) end
+if N.array_metatable then N.array_metatable(json.array_mt) end P.no_limit = N.no_limit
 local function list(t) return setmetatable(t, json.array_mt) end
 
 -- ---------- arguments ----------

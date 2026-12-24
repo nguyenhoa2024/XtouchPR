@@ -297,13 +297,12 @@ local function transfer(fn, src, dst, mode, move)
   if src == '' or dst == '' or (src .. dst):find('\0', 1, true) then return false, fn .. ': đường dẫn không hợp lệ' end
   src, dst = src:gsub('(.)/+$', '%1'), dst:gsub('(.)/+$', '%1')
   local ok, e = pcall(function()
-    local from, to, same = P.kinds(src, dst) local merge = mode == 'm' or mode == 'om'
+    local from, to, same = P.kinds(src, dst) local merge = mode == 'm' or mode == 'om' local folders = from == 'directory' and to and file.is_dir(dst)
     if to and mode == '' then stop('Target exists') end
     if not from then if merge then stop('Source path does not exist') end local no = below_file(src) and 20 or 2 stop { text = no == 20 and 'Not a directory' or 'No such file or directory', no = no } end
     if from ~= 'directory' and (not to or mode ~= 'm' and to ~= 'directory' and not same) then return (to and fs.replace or fs.put)(src, dst, move) end      -- a file: neither can be inside the other
-    local a, b = real(src), real(dst)
+    local a, b = real(src), real(dst) if a == b and folders and mode == 'm' then return end                                         -- into itself: everything is there already
     if not to then if from == 'directory' and inside(a, b) then stop { text = 'Invalid argument', no = 22 } end return fs.put(src, dst, move) end
-    local folders = from == 'directory' and file.is_dir(dst)
     if inside(a, b) or inside(b, a) and not (merge and folders) then stop('nguồn và đích trùng hoặc chứa nhau') end                         -- a folder may be merged into one above it
     if mode == 'o' or mode == 'om' and not folders then return fs.replace(src, dst, move) end
     if not folders then stop(from == 'directory' and 'merge target exists and is not a directory' or 'merge mode only supports directories') end

@@ -250,6 +250,12 @@ static void command(lua_State *L, int pid, const char *name, char *buffer, size_
     while(p < end && left > 0){ if(!*p){ if(--left > 0) *p = ' '; else break; } p++; }
     if(p == from) lua_pushfstring(L, "(%s)", name); else lua_pushlstring(L, from, (size_t)(p - from));
 }
+/* no_limit(pid) -> done: the memory limit after which iOS ends a process is taken away, in front and in the background (for the application 1450 MB on an iPhone with 2 GB). Needs com.apple.private.memorystatus. */
+static int no_limit_(lua_State *L){
+    int (*control)(uint32_t, int32_t, uint32_t, void *, size_t); *(void **)&control = dlsym(RTLD_DEFAULT, "memorystatus_control");
+    struct { int32_t active; uint32_t active_fatal; int32_t inactive; uint32_t inactive_fatal; } limit = {-1, 0, -1, 0};      /* command 7: MEMORYSTATUS_CMD_SET_MEMLIMIT_PROPERTIES */
+    lua_pushboolean(L, control && control(7, (int32_t)luaL_checkinteger(L, 1), 0, &limit, sizeof limit) == 0); return 1;
+}
 static int procs_(lua_State *L){
     int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}; size_t size = 0;
     if(sysctl(mib, 4, NULL, &size, NULL, 0) || !size) return 0;
@@ -549,7 +555,7 @@ POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) P
 void moc_compat_system_host(struct lua_State *L){
 #if defined(__APPLE__)
 #define F(name) {#name, name##_pooled}
-    static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, F(front), F(pid), F(app), F(apps), F(icon), F(shown), F(volume), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
+    static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, {"no_limit", no_limit_}, F(front), F(pid), F(app), F(apps), F(icon), F(shown), F(volume), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
         F(global_setting), F(halt), F(reboot), F(respring), F(alert_shown), F(idfa), F(wifi_start), F(wifi_state), F(wifi_list), F(wifi_now), F(wifi_leave), F(profiles), F(profile), F(profile_add), F(profile_remove), {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 #else

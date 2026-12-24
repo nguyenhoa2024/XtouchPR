@@ -36,7 +36,7 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <utime.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <glob.h>
+#include <fnmatch.h>
 #include <sys/times.h>
 #include <fcntl.h>
 #include <stdatomic.h>
@@ -2871,30 +2871,39 @@ static int l_file_list(lua_State *L){
     closedir(d); if(bad){ free(a.v); return luaL_error(L,"file.list: hết bộ nhớ"); }
     return names_push(L, ob, &a);
 }
-/* file.find(pattern) → mảng đường dẫn khớp glob (POSIX glob). Luôn trả mảng (có thể rỗng);
-   lỗi bộ nhớ glob → nil,err. Không bật GLOB_BRACE/TILDE để hành vi xác định, ổn định. */
+/* file.find(pattern) -> the paths that exist, {} = none. As observed in the original (24 Dec 2026): `*`, `?` and `[...]` (`[!...]`, `[^...]`) within one name, also of hidden files; a backslash
+   makes the next character plain in a name that has one of them; names in the order of the folder; several "/" are one, a "/" at the end asks for folders and stays. */
+typedef struct { NameList a; char at[2*MOC_PATH_MAX]; int stop, full; } Finder;
+static int find_magic(const char *s, size_t n){ for(size_t i = 0; i < n; i++) if(s[i] == '\\') i++; else if(strchr("*?[", s[i])) return 1; return 0; }
+static void find_step(Finder *f, size_t len, const char *pat){                                    /* at[0..len]: what is found already, with its "/" */
+    size_t n = strcspn(pat,"/"), more = strspn(pat+n,"/"); const char *next = pat + n + more; struct stat st;
+    if(f->stop || f->full) return;
+    if(!n){ f->at[len] = 0; if(len && !stat(f->at,&st) && S_ISDIR(st.st_mode)) f->full = names_add(&f->a, f->at); return; }
+    if(!find_magic(pat,n)){
+        if(len + n + 2 > sizeof f->at) return;
+        memcpy(f->at+len,pat,n); len += n; f->at[len] = 0;
+        if(more){ f->at[len++] = '/'; find_step(f,len,next); } else if(!lstat(f->at,&st)) f->full = names_add(&f->a, f->at);
+        return;
+    }
+    char *want = (char*)malloc(n+1); f->at[len] = 0; DIR *d = want ? opendir(len ? f->at : ".") : NULL; NameList in = {0}; struct dirent *e;
+    if(!want) f->full = 1;
+    if(d){ memcpy(want,pat,n); want[n] = 0; while(!f->full && (e = readdir(d))) if(strcmp(e->d_name,".") && strcmp(e->d_name,"..") && !fnmatch(want,e->d_name,0)) f->full = names_add(&in, e->d_name); closedir(d); }
+    free(want); const char *name = in.v;                                                          /* the folder is closed before the next one is opened */
+    for(int i = 0; i < in.count && !f->full; i++, name += strlen(name)+1){
+        size_t k = strlen(name); if(stop_now()){ f->stop = 1; break; }
+        if(len + k + 2 > sizeof f->at) continue;
+        memcpy(f->at+len,name,k+1);
+        if(!more) f->full = names_add(&f->a, f->at); else { f->at[len+k] = '/'; find_step(f,len+k+1,next); }
+    }
+    free(in.v);
+}
 static int l_file_find(lua_State *L){
-    const char *pat = luaL_checkstring(L,1); NameList a = {0}; OwnBox *ob = ownbox_new(L);
-    glob_t g; memset(&g,0,sizeof g);
-    int rc = glob(pat, GLOB_NOESCAPE | GLOB_NOSORT, NULL, &g), bad = 0;             /* only * ? [...] are special; the order of the folder, as in the original */
-    if(rc!=0 && rc!=GLOB_NOMATCH){
-        globfree(&g);
-        lua_pushnil(L);
-        lua_pushstring(L, rc==GLOB_NOSPACE ? "file.find: hết bộ nhớ" : "file.find: lỗi glob");
-        return 2;
-    }
-    if(rc==0){
-        /* the pattern named the original folder: so do the results */
-        char pm[MOC_PATH_MAX], hit[2*MOC_PATH_MAX]; const char *real = moc_path_map(pat,pm); size_t np = strlen(pat), nr = strlen(real), k = 0;
-        if(real != pat) while(k < np && k < nr && pat[np-1-k] == real[nr-1-k] && nr-1-k >= 1) k++;
-        for(size_t i=0;i<g.gl_pathc && !bad;i++){
-            const char *p = g.gl_pathv[i];
-            if(real != pat && !strncmp(p,real,nr-k) && np-k+strlen(p+(nr-k)) < sizeof hit){ snprintf(hit, sizeof hit, "%.*s%s", (int)(np-k), pat, p+(nr-k)); p = hit; }
-            bad = names_add(&a, p);
-        }
-    }
-    globfree(&g); if(bad){ free(a.v); return luaL_error(L,"file.find: hết bộ nhớ"); }
-    return names_push(L, ob, &a);   /* mảng (rỗng nếu NOMATCH) */
+    const char *pat = path_arg(L,1); OwnBox *ob = ownbox_new(L); Finder *f = (Finder*)lua_newuserdatauv(L, sizeof *f, 0); memset(f,0,sizeof *f); size_t top = strspn(pat,"/");
+    if(top) f->at[0] = '/';
+    if(*pat) find_step(f, top ? 1 : 0, pat + top);
+    if(f->stop){ free(f->a.v); return stop_error(L); }
+    if(f->full){ free(f->a.v); return luaL_error(L,"file.find: hết bộ nhớ"); }
+    NameList a = f->a; return names_push(L, ob, &a);
 }
 /* Copies one file: into a temporary name next to dst, then in one step to its place; the rights of the source. What the app may not read or write the root helper copies (Lua/mocroot.c). 0 = OK. */
 static int copy_file_bytes(const char *src, const char *dst, const char **err){

@@ -314,7 +314,7 @@ end
 I.getProccess = I.getProcess
 function I.changeSpeed(...) return use('changeSpeed', app, 'set_speed_add')(...) end
 function I.fakeGPS(...) return use('fakeGPS', M.gps, 'fake')(...) end
-function I.bypass_jetsam() return nil, 'bypass_jetsam: refused, the memory limit of the system stays in force' end
+function I.bypass_jetsam(...) local pid = ... pid = cnum('bypass_jetsam', pid, select('#', ...)) if P.no_limit and P.no_limit(math.tointeger(pid) or 0) then return true end return false, 'bypass_jetsam: the system keeps the limit of this process' end      -- (process): iOS ends it no more for the memory it uses
 -- The original itself no longer has these.
 function I.memoryRead() error('app.mem_read has been removed for policy reasons', 0) end
 function I.memorySearch() error('app.mem_find has been removed for policy reasons', 0) end
