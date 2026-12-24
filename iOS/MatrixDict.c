@@ -7,13 +7,15 @@
 #include <stdio.h>
 
 typedef struct {
+    char *line; size_t len;          /* the line itself without blanks: what counts as "the same glyph" and what comes out again */
     char *word; size_t wlen;
     int w, h, left, right, points;   /* points = số điểm GHI trong dòng (giữ nguyên khi xuất lại) */
     int on;                          /* số điểm bật THẬT của mẫu */
     unsigned char *bits;             /* h*w, theo hàng, 0/1 */
+    uint64_t hash; int next;         /* order: see below */
 } md_glyph;
 
-struct md_dict { md_glyph *g; int n, cap; size_t cells; int *slot, slots; };   /* cells = tổng rộng×cao đã giải mã của từ điển */
+struct md_dict { md_glyph *g; int n, cap; size_t cells; int *bucket, buckets, head, linked, *order; };   /* cells = tổng rộng×cao đã giải mã của từ điển */
 static _Atomic size_t g_cells_all;   /* tổng cells của MỌI từ điển đang sống (trần MD_MAX_ALL_CELLS) */
 
 #define MD_MAX_CAND 200000           /* trần số ứng viên của md_ocr */
@@ -23,9 +25,9 @@ static void seterr(char *err, size_t cap, const char *msg) {
     if (err && cap) { snprintf(err, cap, "%s", msg); }
 }
 
-md_dict *md_dict_new(void) { return (md_dict *)calloc(1, sizeof(md_dict)); }
+md_dict *md_dict_new(void) { md_dict *d = (md_dict *)calloc(1, sizeof(md_dict)); if (d) d->head = -1; return d; }
 
-static void glyph_free(md_glyph *g) { free(g->word); free(g->bits); }
+static void glyph_free(md_glyph *g) { free(g->line); free(g->word); free(g->bits); }
 /* bỏ mẫu đã nằm trong từ điển: trả lại phần bộ nhớ điểm đã tính */
 static void dict_drop(md_dict *d, md_glyph *g) {
     size_t c = (size_t)g->w * (size_t)g->h;
@@ -37,51 +39,121 @@ static void dict_drop(md_dict *d, md_glyph *g) {
 void md_dict_free(md_dict *d) {
     if (!d) return;
     for (int i = 0; i < d->n; i++) dict_drop(d, &d->g[i]);
-    free(d->g); free(d->slot); free(d);
+    free(d->g); free(d->bucket); free(d->order); free(d);
 }
 
 int md_dict_count(const md_dict *d) { return d ? d->n : 0; }
 
-/* Equal glyphs are found through a table of their hashes (slot: glyph + 1, 0 = free), built when it is first asked for and again when half full or after a removal. */
-static uint64_t glyph_hash(const md_glyph *g) {
-    uint64_t h = 1469598103934665603ull ^ ((uint64_t)(unsigned)g->w << 32 | (unsigned)g->h);
-    for (size_t i = 0; i < g->wlen; i++) { h ^= (unsigned char)g->word[i]; h *= 1099511628211ull; }
-    for (size_t i = 0; i < (size_t)g->w * (size_t)g->h; i++) { h ^= g->bits[i]; h *= 1099511628211ull; }
-    return h ^ h >> 29;
+/* The order of the glyphs. The original keeps its lines in a hashed set of the C++ library of iOS; dump() lists them in its order, and of two glyphs that fit equally well the first one in it is the
+   answer. All 30 recorded orders come out: the hash is CityHash64 of the line, a new line goes in front of its bucket (an empty bucket: in front of all), the table grows to 2, 5, 11, 23, … */
+static uint64_t load64(const char *s) { uint64_t v; memcpy(&v, s, 8); return v; }
+static uint64_t load32(const char *s) { uint32_t v; memcpy(&v, s, 4); return v; }
+static uint64_t turn(uint64_t v, int n) { return n ? v >> n | v << (64 - n) : v; }
+static uint64_t shift_mix(uint64_t v) { return v ^ v >> 47; }
+#define CK0 0xc3a5c85c97cb3127ull
+#define CK1 0xb492b66fbe98f273ull
+#define CK2 0x9ae16a3b2f90404full
+#define CK3 0xc949d7c7509e6557ull
+static uint64_t hash16(uint64_t u, uint64_t v) { const uint64_t m = 0x9ddfea08eb382d69ull; uint64_t a = shift_mix((u ^ v) * m), b = shift_mix((v ^ a) * m); return b * m; }
+typedef struct { uint64_t a, b; } md_two;
+static md_two seeds(const char *s, uint64_t a, uint64_t b) {
+    uint64_t w = load64(s), x = load64(s + 8), y = load64(s + 16), z = load64(s + 24); md_two r;
+    a += w; b = turn(b + a + z, 21); uint64_t c = a; a += x; a += y; b += turn(a, 44); r.a = a + z; r.b = b + c; return r;
 }
-static int glyph_same(const md_glyph *a, const md_glyph *b) {
-    return a->w == b->w && a->h == b->h && a->wlen == b->wlen && !memcmp(a->word, b->word, a->wlen) && !memcmp(a->bits, b->bits, (size_t)a->w * (size_t)a->h);
-}
-static int slot_put(md_dict *d, int i) { unsigned k = (unsigned)glyph_hash(&d->g[i]) & (unsigned)(d->slots - 1); while (d->slot[k]) { if (glyph_same(&d->g[d->slot[k] - 1], &d->g[i])) return d->slot[k] - 1; k = (k + 1) & (unsigned)(d->slots - 1); } d->slot[k] = i + 1; return -1; }
-int md_dict_drop_repeated(md_dict *d) {
-    if (!d || d->n < 1) return 0;
-    if (!d->slot || 2 * d->n > d->slots) {
-        int want = 64; while (want < 4 * d->n) want *= 2;
-        int *t = (int *)calloc((size_t)want, sizeof(int)); if (!t) return 0;
-        free(d->slot); d->slot = t; d->slots = want; for (int i = 0; i < d->n - 1; i++) slot_put(d, i);
+static uint64_t line_hash(const char *s, size_t n) {
+    if (n <= 16) {
+        if (n > 8) { uint64_t a = load64(s), b = load64(s + n - 8); return hash16(a, turn(b + n, (int)n)) ^ b; }
+        if (n >= 4) return hash16(n + (load32(s) << 3), load32(s + n - 4));
+        if (n < 1) return CK2;
+        uint32_t y = (unsigned char)s[0] + ((uint32_t)(unsigned char)s[n >> 1] << 8), z = (uint32_t)n + ((uint32_t)(unsigned char)s[n - 1] << 2);
+        return shift_mix(y * CK2 ^ z * CK3) * CK2;
     }
-    if (slot_put(d, d->n - 1) < 0) return 0;
-    dict_drop(d, &d->g[--d->n]); return 1;
+    if (n <= 32) {
+        uint64_t a = load64(s) * CK1, b = load64(s + 8), c = load64(s + n - 8) * CK2, d = load64(s + n - 16) * CK0;
+        return hash16(turn(a - b, 43) + turn(c, 30) + d, a + turn(b ^ CK3, 20) - c + n);
+    }
+    if (n <= 64) {
+        uint64_t z = load64(s + 24), a = load64(s) + (n + load64(s + n - 16)) * CK0, b = turn(a + z, 52), c = turn(a, 37);
+        a += load64(s + 8); c += turn(a, 7); a += load64(s + 16); uint64_t vf = a + z, vs = b + turn(a, 31) + c;
+        a = load64(s + 16) + load64(s + n - 32); z += load64(s + n - 8); b = turn(a + z, 52); c = turn(a, 37);
+        a += load64(s + n - 24); c += turn(a, 7); a += load64(s + n - 16); uint64_t wf = a + z, ws = b + turn(a, 31) + c;
+        return shift_mix(shift_mix((vf + ws) * CK2 + (wf + vs) * CK0) * CK0 + vs) * CK2;
+    }
+    uint64_t x = load64(s + n - 40), y = load64(s + n - 16) + load64(s + n - 56), z = hash16(load64(s + n - 48) + n, load64(s + n - 24)), t;
+    md_two v = seeds(s + n - 64, n, z), w = seeds(s + n - 32, y + CK1, x); x = x * CK1 + load64(s); n = (n - 1) & ~(size_t)63;
+    do {
+        x = turn(x + y + v.a + load64(s + 8), 37) * CK1; y = turn(y + v.b + load64(s + 48), 42) * CK1; x ^= w.b; y += v.a + load64(s + 40); z = turn(z + w.a, 33) * CK1;
+        v = seeds(s, v.b * CK1, x + w.a); w = seeds(s + 32, z + w.b, y + load64(s + 16)); t = z; z = x; x = t; s += 64; n -= 64;
+    } while (n);
+    return hash16(hash16(v.a, w.a) + shift_mix(y) * CK1 + z, hash16(v.b, w.b) + x);
 }
-int md_dict_remove(md_dict *d, const char *line, size_t len) {
-    if (!d || md_dict_add_line(d, line, len, NULL, 0) != 1) return 0;
-    int last = d->n - 1, i = 0; while (i < last && !glyph_same(&d->g[i], &d->g[last])) i++;
-    dict_drop(d, &d->g[--d->n]); if (i >= d->n) return 0;
-    dict_drop(d, &d->g[i]); memmove(d->g + i, d->g + i + 1, (size_t)(--d->n - i) * sizeof(md_glyph)); free(d->slot); d->slot = NULL; d->slots = 0; return 1;
-}
-
-static int is_digits(const char *s, size_t n, int allow_minus) {
-    size_t i = 0;
-    if (allow_minus && n > 0 && s[0] == '-') i = 1;
-    if (i >= n || n - i > 9) return 0;                 /* rỗng hoặc quá 9 chữ số (tránh tràn int) */
-    for (; i < n; i++) if (s[i] < '0' || s[i] > '9') return 0;
+static int glyph_same(const md_glyph *a, const md_glyph *b) { return a->len == b->len && !memcmp(a->line, b->line, a->len); }
+static int bucket_of(uint64_t h, int count) { return (int)(count & (count - 1) ? h % (uint64_t)count : h & (uint64_t)(count - 1)); }
+#define NONE (-2)                                                              /* bucket[k]: the glyph before the first one of bucket k (-1: the start of the list) */
+static int *next_of(md_dict *d, int i) { return i < 0 ? &d->head : &d->g[i].next; }
+static int more_buckets(md_dict *d) {
+    int want = d->buckets ? 2 * d->buckets + 1 : 2;
+    for (;; want++) { int k = 2; while (k * k <= want && want % k) k++; if (k * k > want) break; }      /* the next prime number */
+    int *b = (int *)malloc((size_t)want * sizeof(int)); if (!b) return 0;
+    free(d->bucket); d->bucket = b; d->buckets = want; for (int i = 0; i < want; i++) b[i] = NONE;
+    int before = -1, i = d->head, was; if (i < 0) return 1;
+    was = bucket_of(d->g[i].hash, want); b[was] = before; before = i; i = d->g[i].next;
+    while (i >= 0) {
+        int k = bucket_of(d->g[i].hash, want);
+        if (k == was) before = i;
+        else if (b[k] == NONE) { b[k] = before; before = i; was = k; }
+        else { d->g[before].next = d->g[i].next; int *at = next_of(d, b[k]); d->g[i].next = *at; *at = i; }
+        i = d->g[before].next;
+    }
     return 1;
 }
-static int to_int(const char *s, size_t n) {
-    int neg = 0, v = 0; size_t i = 0;
-    if (n && s[0] == '-') { neg = 1; i = 1; }
-    for (; i < n; i++) v = v * 10 + (s[i] - '0');
-    return neg ? -v : v;
+/* Puts glyph i into the order; 0 = no memory. */
+static int put_in_order(md_dict *d, int i) {
+    if (d->linked + 1 > d->buckets && !more_buckets(d)) return 0;
+    md_glyph *g = &d->g[i]; int k = bucket_of(g->hash, d->buckets);
+    if (d->bucket[k] == NONE) { g->next = d->head; d->head = i; d->bucket[k] = -1; if (g->next >= 0) d->bucket[bucket_of(d->g[g->next].hash, d->buckets)] = i; }
+    else { int *at = next_of(d, d->bucket[k]); g->next = *at; *at = i; }
+    d->linked++; free(d->order); d->order = NULL; return 1;
+}
+static int find_line(const md_dict *d, const md_glyph *g) {                    /* among the glyphs in the order */
+    if (!d->linked) return -1;
+    int k = bucket_of(g->hash, d->buckets); if (d->bucket[k] == NONE) return -1;
+    for (int i = *next_of((md_dict *)d, d->bucket[k]); i >= 0 && bucket_of(d->g[i].hash, d->buckets) == k; i = d->g[i].next) if (d->g[i].hash == g->hash && glyph_same(&d->g[i], g)) return i;
+    return -1;
+}
+static int in_order(md_dict *d) { while (d->linked < d->n) if (!put_in_order(d, d->linked)) return 0; return 1; }
+/* The glyph numbers in the order, NULL = none or no memory. */
+static const int *order_of(md_dict *d) {
+    if (!d || d->n < 1 || !in_order(d)) return NULL;
+    if (!d->order && (d->order = (int *)malloc((size_t)d->n * sizeof(int)))) { int k = 0; for (int i = d->head; i >= 0; i = d->g[i].next) d->order[k++] = i; }
+    return d->order;
+}
+int md_dict_nth(md_dict *d, int k) { const int *o = order_of(d); return o && k >= 0 && k < d->n ? o[k] : -1; }
+int md_dict_drop_repeated(md_dict *d) {
+    if (!d || d->n < 1 || d->linked >= d->n) return 0;
+    while (d->linked < d->n - 1) if (!put_in_order(d, d->linked)) return 0;
+    if (find_line(d, &d->g[d->n - 1]) < 0) { put_in_order(d, d->n - 1); return 0; }
+    dict_drop(d, &d->g[--d->n]); return 1;
+}
+int md_dict_remove(md_dict *d, const char *line, size_t len) {                 /* only the exact line */
+    if (!d || !line || !in_order(d)) return 0;
+    md_glyph key; memset(&key, 0, sizeof key); key.line = (char *)line; key.len = len; key.hash = line_hash(line, len); int i = find_line(d, &key); if (i < 0) return 0;
+    int k = bucket_of(key.hash, d->buckets), before = d->bucket[k]; while (*next_of(d, before) != i) before = *next_of(d, before);
+    int after = d->g[i].next; *next_of(d, before) = after;                    /* out of the chain; the first of the next bucket has another one before it now */
+    if (after >= 0) { int q = bucket_of(d->g[after].hash, d->buckets); if (q != k) d->bucket[q] = before; }
+    if (before == d->bucket[k] && (after < 0 || bucket_of(d->g[after].hash, d->buckets) != k)) d->bucket[k] = NONE;
+    dict_drop(d, &d->g[i]); memmove(d->g + i, d->g + i + 1, (size_t)(--d->n - i) * sizeof(md_glyph)); d->linked--; free(d->order); d->order = NULL;
+    if (d->head > i) d->head--;
+    for (int j = 0; j < d->n; j++) if (d->g[j].next > i) d->g[j].next--;
+    for (int j = 0; j < d->buckets; j++) if (d->bucket[j] > i) d->bucket[j]--;
+    return 1;
+}
+
+/* A whole number with or without a sign that fits an int; 0 = not one. */
+static int to_int(const char *s, size_t n, int *out) {
+    size_t i = n && (s[0] == '-' || s[0] == '+'); long long v = 0; if (i >= n) return 0;
+    for (; i < n; i++) { if (s[i] < '0' || s[i] > '9') return 0; v = v * 10 + (s[i] - '0'); if (v > 2147483647LL) return 0; }
+    *out = (int)(s[0] == '-' ? -v : v); return 1;
 }
 static int hexval(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -89,108 +161,74 @@ static int hexval(char c) {
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
 }
-/* Tách "a.b.c" thành tối đa 3 phần; trả số phần (4 = quá nhiều). */
-static int split_dots(const char *s, size_t n, const char *p[3], size_t pl[3]) {
+/* Splits "a.b.c" at the dots: the first `max` parts; returns how many there are. */
+static int split_dots(const char *s, size_t n, const char *p[], size_t pl[], int max) {
     int k = 0; size_t st = 0;
-    for (size_t i = 0; i <= n; i++) {
-        if (i == n || s[i] == '.') {
-            if (k == 3) return 4;
-            p[k] = s + st; pl[k] = i - st; k++; st = i + 1;
-        }
-    }
+    for (size_t i = 0; i <= n; i++) if (i == n || s[i] == '.') { if (k < max) { p[k] = s + st; pl[k] = i - st; } k++; st = i + 1; }
     return k;
 }
+static int blank(char c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
 
-int md_dict_add_line(md_dict *d, const char *line, size_t len, char *err, size_t errcap) {
-    if (!d || !line) { seterr(err, errcap, "từ điển/dòng NULL"); return 0; }
-    while (len && (line[0] == ' ' || line[0] == '\t' || line[0] == '\r' || line[0] == '\n')) { line++; len--; }
-    while (len && (line[len-1] == ' ' || line[len-1] == '\t' || line[len-1] == '\r' || line[len-1] == '\n')) len--;
-    if (len == 0) { seterr(err, errcap, "dòng rỗng"); return 0; }
-    if (len > MD_MAX_LINE) { seterr(err, errcap, "dòng quá dài"); return 0; }
-    if (d->n >= MD_MAX_GLYPHS) { seterr(err, errcap, "từ điển quá nhiều mẫu"); return -2; }
-
-    /* vị trí các dấu '$' */
-    size_t dol[MD_MAX_WORD + 8]; int nd = 0;
-    for (size_t i = 0; i < len; i++) if (line[i] == '$') {
-        if (nd >= (int)(sizeof dol / sizeof dol[0])) { seterr(err, errcap, "quá nhiều dấu $"); return 0; }
-        dol[nd++] = i;
+/* What the original takes, as observed: blanks anywhere do not count; BITS are letters and digits (a letter above F is an empty point group), at most three single bits after "@"; the word is not empty
+   and may hold "$"; of left.right.points further parts are ignored, points are at least 1; of height.width too, a width that is missing or below 1 follows from the bits. A height below 1 fits nowhere. */
+int md_dict_add_line(md_dict *d, const char *text, size_t n, char *err, size_t errcap) {
+    if (!d || !text) { seterr(err, errcap, "từ điển/dòng NULL"); return 0; }
+    if (n > 2 * MD_MAX_LINE) { seterr(err, errcap, "dòng quá dài"); return 0; }
+    char *line = (char *)malloc(n + 1); size_t len = 0; if (!line) { seterr(err, errcap, "hết bộ nhớ"); return -2; }
+    for (size_t i = 0; i < n && text[i]; i++) if (!blank(text[i])) line[len++] = text[i];
+    line[len] = 0;
+#define WRONG(TEXT, RC) do { seterr(err, errcap, TEXT); free(line); return RC; } while (0)
+    if (len == 0) WRONG("dòng rỗng", 0);
+    if (len > MD_MAX_LINE) WRONG("dòng quá dài", 0);
+    if (d->n >= MD_MAX_GLYPHS) WRONG("từ điển quá nhiều mẫu", -2);
+    const char *first = memchr(line, '$', len), *end = line + len, *cut[3] = { NULL, NULL, NULL }; int nd = 0;      /* cut: the last three "$" from the right */
+    for (const char *q = end; q-- > line;) if (*q == '$') { if (nd < 3) cut[nd] = q; nd++; }
+    if (nd < 3) WRONG("cần dạng BITS$chữ$trái.phải.điểm$cao[.rộng]", 0);
+    const char *last = cut[0] + 1, *sec = cut[1] + 1, *thr = cut[2] + 1, *word = first + 1, *wend = cut[1], *p[3]; size_t pl[3];
+    int left = 0, right = 0, points = 0, h = 0, w = 0;
+    if (split_dots(sec, (size_t)(cut[0] - sec), p, pl, 3) >= 3) {
+        if (!to_int(p[0], pl[0], &left) || !to_int(p[1], pl[1], &right) || !to_int(p[2], pl[2], &points) || points < 1) WRONG("phần trái.phải.điểm sai", 0);
+        int k = split_dots(last, (size_t)(end - last), p, pl, 3); if (!to_int(p[0], pl[0], &h) || (k > 1 && !to_int(p[1], pl[1], &w))) WRONG("phần cao[.rộng] sai", 0);
+    } else {                                                                 /* BITS$word$points$height$width */
+        if (nd < 4 || !to_int(last, (size_t)(end - last), &w) || !to_int(sec, (size_t)(cut[0] - sec), &h) || !to_int(thr, (size_t)(cut[1] - thr), &points) || points < 1) WRONG("phần trái.phải.điểm sai", 0);
+        wend = cut[2];
     }
-    if (nd < 3) { seterr(err, errcap, "cần dạng BITS$chữ$trái.phải.điểm$cao[.rộng]"); return 0; }
-    /* các phần cuối */
-    const char *last = line + dol[nd-1] + 1;          size_t lastn = len - dol[nd-1] - 1;
-    const char *sec  = line + dol[nd-2] + 1;          size_t secn  = dol[nd-1] - dol[nd-2] - 1;
-    const char *thr  = line + dol[nd-3] + 1;          size_t thrn  = dol[nd-2] - dol[nd-3] - 1;
-    int simple = nd >= 4 && is_digits(last, lastn, 0) && is_digits(sec, secn, 0) && is_digits(thr, thrn, 0);
-    int left = 0, right = 0, points, h, w = 0, wgiven = 0;
-    size_t wend;                                      /* chữ = line[dol[0]+1 .. wend) */
-    if (simple) {
-        w = to_int(last, lastn); h = to_int(sec, secn); points = to_int(thr, thrn); wgiven = 1;
-        wend = dol[nd-3];
-    } else {
-        const char *p[3]; size_t pl[3];
-        if (split_dots(sec, secn, p, pl) != 3 || !is_digits(p[0], pl[0], 1) || !is_digits(p[1], pl[1], 1)
-            || !is_digits(p[2], pl[2], 0)) {
-            seterr(err, errcap, "phần trái.phải.điểm sai"); return 0;
-        }
-        left = to_int(p[0], pl[0]); right = to_int(p[1], pl[1]); points = to_int(p[2], pl[2]);
-        int k = split_dots(last, lastn, p, pl);
-        if (k < 1 || k > 2 || !is_digits(p[0], pl[0], 0) || (k == 2 && !is_digits(p[1], pl[1], 0))) {
-            seterr(err, errcap, "phần cao[.rộng] sai"); return 0;
-        }
-        h = to_int(p[0], pl[0]); if (k == 2) { w = to_int(p[1], pl[1]); wgiven = 1; }
-        wend = dol[nd-2];
-    }
-    if (h < 1 || h > MD_MAX_SIDE) { seterr(err, errcap, "chiều cao ngoài 1..512"); return 0; }
-    size_t wstart = dol[0] + 1;
-    if (wend <= wstart) { seterr(err, errcap, "thiếu chữ"); return 0; }
-    size_t wlen = wend - wstart;
-    if (wlen > MD_MAX_WORD) { seterr(err, errcap, "chữ quá dài"); return 0; }
-
-    /* BITS: hex [@ đuôi 0/1 tối đa 3] */
-    const char *bits = line; size_t bn = dol[0], hexn = bn, tailn = 0; const char *tail = NULL;
-    for (size_t i = 0; i < bn; i++) if (bits[i] == '@') { hexn = i; tail = bits + i + 1; tailn = bn - i - 1; break; }
-    if (tail && (tailn == 0 || tailn > 3)) { seterr(err, errcap, "đuôi @ phải 1..3 bit"); return 0; }
-    for (size_t i = 0; i < hexn; i++) if (hexval(bits[i]) < 0) { seterr(err, errcap, "BITS không phải hex"); return 0; }
-    for (size_t i = 0; i < tailn; i++) if (tail[i] != '0' && tail[i] != '1') { seterr(err, errcap, "đuôi @ chỉ gồm 0/1"); return 0; }
-    if (hexn > (size_t)MD_MAX_SIDE * MD_MAX_SIDE / 4 + 1) { seterr(err, errcap, "BITS quá dài"); return 0; }
+    if (wend <= word) WRONG("thiếu chữ", 0);
+    size_t wlen = (size_t)(wend - word), bn = (size_t)(first - line), hexn = bn, tailn = 0; const char *tail = memchr(line, '@', bn);
+    if (wlen > MD_MAX_WORD) WRONG("chữ quá dài", 0);
+    if (tail) { hexn = (size_t)(tail - line); tail++; tailn = bn - hexn - 1; if (tailn == 0 || tailn > 3) WRONG("đuôi @ phải 1..3 bit", 0); }
+    if (hexn < 1) WRONG("thiếu BITS", 0);
+    for (size_t i = 0; i < hexn; i++) if (!((line[i] >= '0' && line[i] <= '9') || (line[i] >= 'A' && line[i] <= 'Z') || (line[i] >= 'a' && line[i] <= 'z'))) WRONG("BITS không phải hex", 0);
+    for (size_t i = 0; i < tailn; i++) if (tail[i] != '0' && tail[i] != '1') WRONG("đuôi @ chỉ gồm 0/1", 0);
+    if (hexn > (size_t)MD_MAX_SIDE * MD_MAX_SIDE / 4 + 1) WRONG("BITS quá dài", 0);
     size_t nbits = hexn * 4 + tailn;
-    if (!wgiven) w = (int)(nbits / (size_t)h);       /* dòng không ghi rộng: suy từ số bit (ghi rõ 0 = sai) */
-    if (w < 1 || w > MD_MAX_SIDE) { seterr(err, errcap, "chiều rộng ngoài 1..512"); return 0; }
+    if (h >= 1 && w < 1) w = (int)(nbits / (size_t)h);
+    if (h > MD_MAX_SIDE || w > MD_MAX_SIDE) WRONG("chiều cao/rộng quá 512", 0);
+    if (h < 1 || w < 1) h = w = 0;
 
-    /* trần bộ nhớ điểm giải mã: mẫu rộng×cao tốn rộng×cao byte dù BITS ngắn (R25-02) */
+    /* memory of the points: a glyph costs width x height bytes even when BITS is short (R25-02) */
     size_t cells = (size_t)w * (size_t)h;
-    if (d->cells + cells > MD_MAX_DICT_CELLS) { seterr(err, errcap, "từ điển vượt trần 64 MiB điểm giải mã"); return -2; }
-    if (atomic_fetch_add(&g_cells_all, cells) + cells > MD_MAX_ALL_CELLS) {
-        atomic_fetch_sub(&g_cells_all, cells);
-        seterr(err, errcap, "vượt trần 256 MiB điểm giải mã của mọi từ điển đang mở");
-        return -2;
-    }
+    if (d->cells + cells > MD_MAX_DICT_CELLS) WRONG("từ điển vượt trần 64 MiB điểm giải mã", -2);
+    if (atomic_fetch_add(&g_cells_all, cells) + cells > MD_MAX_ALL_CELLS) { atomic_fetch_sub(&g_cells_all, cells); WRONG("vượt trần 256 MiB điểm giải mã của mọi từ điển đang mở", -2); }
     md_glyph g; memset(&g, 0, sizeof g);
-    g.w = w; g.h = h; g.left = left; g.right = right; g.points = points; g.wlen = wlen;
-    g.bits = (unsigned char *)calloc(cells, 1);
+    g.line = line; g.len = len; g.w = w; g.h = h; g.left = left; g.right = right; g.points = points; g.wlen = wlen;
+    g.bits = (unsigned char *)calloc(cells + 1, 1);
     g.word = (char *)malloc(wlen + 1);
-    if (!g.bits || !g.word) { atomic_fetch_sub(&g_cells_all, cells); glyph_free(&g); seterr(err, errcap, "hết bộ nhớ"); return -2; }
-    memcpy(g.word, line + wstart, wlen); g.word[wlen] = 0;
-    size_t need = (size_t)w * (size_t)h;
-    for (size_t idx = 0; idx < need && idx < nbits; idx++) {
-        int bit;
-        if (idx < hexn * 4) bit = (hexval(bits[idx / 4]) >> (3 - (int)(idx % 4))) & 1;
-        else bit = tail[idx - hexn * 4] == '1';
-        if (bit) {
-            size_t col = idx / (size_t)h, row = idx % (size_t)h;     /* theo cột */
-            g.bits[row * (size_t)w + col] = 1; g.on++;
-        }
+    if (d->n == d->cap && g.bits && g.word) {
+        int nc = d->cap ? d->cap * 2 : 16; if (nc > MD_MAX_GLYPHS) nc = MD_MAX_GLYPHS;
+        md_glyph *ng = (md_glyph *)realloc(d->g, (size_t)nc * sizeof(md_glyph)); if (ng) { d->g = ng; d->cap = nc; }
     }
-    if (d->n == d->cap) {
-        int nc = d->cap ? d->cap * 2 : 16;
-        if (nc > MD_MAX_GLYPHS) nc = MD_MAX_GLYPHS;
-        md_glyph *ng = (md_glyph *)realloc(d->g, (size_t)nc * sizeof(md_glyph));
-        if (!ng) { atomic_fetch_sub(&g_cells_all, cells); glyph_free(&g); seterr(err, errcap, "hết bộ nhớ"); return -2; }
-        d->g = ng; d->cap = nc;
+    if (!g.bits || !g.word || d->n == d->cap) { atomic_fetch_sub(&g_cells_all, cells); glyph_free(&g); seterr(err, errcap, "hết bộ nhớ"); return -2; }
+    memcpy(g.word, word, wlen); g.word[wlen] = 0;
+    for (size_t idx = 0; idx < cells && idx < nbits; idx++) {                /* column by column */
+        int v = idx < hexn * 4 ? hexval(line[idx / 4]) : 0;
+        if (idx < hexn * 4 ? v >= 0 && (v >> (3 - (int)(idx % 4)) & 1) : tail[idx - hexn * 4] == '1') { g.bits[(idx % (size_t)h) * (size_t)w + idx / (size_t)h] = 1; g.on++; }
     }
+    g.hash = line_hash(line, len); g.next = -1;
     d->g[d->n++] = g;
     d->cells += cells;
     return 1;
+#undef WRONG
 }
 
 int md_dict_load(md_dict *d, const char *text, size_t len, char *err, size_t errcap) {
@@ -225,28 +263,8 @@ const char *md_dict_glyph(const md_dict *d, int i, size_t *wlen, int *w, int *h)
 size_t md_dict_line(const md_dict *d, int i, char *buf, size_t cap) {
     if (!d || i < 0 || i >= d->n) { if (buf && cap) buf[0] = 0; return 0; }
     const md_glyph *g = &d->g[i];
-    size_t nb = (size_t)g->w * (size_t)g->h, nhex = (nb + 3) / 4, o = 0;
-    char tailbuf[64];
-    int tl = snprintf(tailbuf, sizeof tailbuf, "$%d.%d.%d$%d.%d", g->left, g->right, g->points, g->h, g->w);
-    size_t total = nhex + 1 + g->wlen + (size_t)(tl > 0 ? tl : 0);
-    if (!buf || cap == 0) return total;
-    static const char HX[] = "0123456789ABCDEF";
-    for (size_t k = 0; k < nhex; k++) {
-        int v = 0;
-        for (int b = 0; b < 4; b++) {
-            size_t idx = k * 4 + (size_t)b; int bit = 0;
-            if (idx < nb) { size_t col = idx / (size_t)g->h, row = idx % (size_t)g->h; bit = g->bits[row * (size_t)g->w + col]; }
-            v = (v << 1) | bit;
-        }
-        if (o + 1 < cap) buf[o] = HX[v];
-        o++;
-    }
-    if (o + 1 < cap) buf[o] = '$';
-    o++;
-    for (size_t k = 0; k < g->wlen; k++, o++) if (o + 1 < cap) buf[o] = g->word[k];
-    for (int k = 0; k < tl; k++, o++) if (o + 1 < cap) buf[o] = tailbuf[k];
-    buf[o < cap ? o : cap - 1] = 0;
-    return total;
+    if (buf && cap) { size_t k = g->len < cap ? g->len : cap - 1; memcpy(buf, g->line, k); buf[k] = 0; }
+    return g->len;
 }
 
 /* ---- so khớp ---- */
@@ -311,6 +329,7 @@ static int score_of(const md_glyph *g, md_diff d) {
 }
 /* Compares at (x, y); 0 = too different. First the count of points alone. */
 static int fits(const md_scan *s, const md_glyph *g, int x, int y, md_limit l, md_diff *d) {
+    if (g->on < 1 || g->w < 1) return 0;                                     /* nothing to look for */
     long long f = win_sum(s, x, y, g->w, g->h), on = g->on;
     if (on - f > l.miss || (f > on ? f - on : on - f) > l.all) return 0;
     int miss = 0, surplus = 0;
@@ -526,7 +545,7 @@ int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int si
 }
 
 /* ứng viên OCR mang sẵn khoá sắp xếp (không dùng biến toàn cục — R25-08) */
-typedef struct { int x, y, g, mis, on, area; } md_cand;
+typedef struct { int x, y, g, rank, mis, on, area; } md_cand;
 static int cand_cmp(const void *pa, const void *pb) {
     const md_cand *a = (const md_cand *)pa, *b = (const md_cand *)pb;
     long long l = (long long)a->mis * b->on, r = (long long)b->mis * a->on;      /* tỉ lệ lệch nhỏ trước */
@@ -534,7 +553,7 @@ static int cand_cmp(const void *pa, const void *pb) {
     if (a->area != b->area) return a->area > b->area ? -1 : 1;                   /* mẫu lớn trước */
     if (a->y != b->y) return a->y < b->y ? -1 : 1;
     if (a->x != b->x) return a->x < b->x ? -1 : 1;
-    return a->g < b->g ? -1 : (a->g > b->g);
+    return a->rank < b->rank ? -1 : (a->rank > b->rank);
 }
 static int box_top_cmp(const void *pa, const void *pb) {
     const md_box *a = (const md_box *)pa, *b = (const md_box *)pb;
@@ -559,8 +578,9 @@ int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim
     md_scan s; int r = scan_init(&s, fg, W, H, cancel, ctx);
     if (r != MD_FOUND) return r;
     md_cand *cand = NULL; size_t nc = 0, cc = 0; int rc = MD_FOUND;
-    for (int gi = 0; gi < d->n && rc == MD_FOUND; gi++) {
-        const md_glyph *g = &d->g[gi]; md_limit limit = limit_of(g, sim);
+    const int *order = order_of((md_dict *)d); if (!order) { free(s.ii); return MD_NOMEM; }
+    for (int rank = 0; rank < d->n && rc == MD_FOUND; rank++) {
+        const int gi = order[rank]; const md_glyph *g = &d->g[gi]; md_limit limit = limit_of(g, sim);
         unsigned long cost = cost_of(g);
         if (tick(&s, 1)) { rc = MD_CANCELLED; break; }
         for (int y = 0; y + g->h <= H && rc == MD_FOUND; y++)
@@ -575,7 +595,7 @@ int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim
                     if (!nn) { rc = MD_NOMEM; break; }
                     cand = nn; cc = ncap;
                 }
-                cand[nc].x = x; cand[nc].y = y; cand[nc].g = gi; loss_of(g, m, &cand[nc].mis, &cand[nc].on);
+                cand[nc].x = x; cand[nc].y = y; cand[nc].g = gi; cand[nc].rank = rank; loss_of(g, m, &cand[nc].mis, &cand[nc].on);
                 cand[nc].area = g->w * g->h; nc++;
             }
     }
@@ -630,6 +650,7 @@ int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim
     }
     free(ltop); free(lbot); free(act);
     qsort(acc, na, sizeof(md_box), box_line_cmp);
+    for (size_t k = 0; k < na; k++) { const md_glyph *g = &d->g[acc[k].glyph]; acc[k].x += g->left; acc[k].w += g->right - g->left; }      /* left and right move the two sides, as observed */
     *out = acc; *nout = (int)na;
     return MD_FOUND;
 }

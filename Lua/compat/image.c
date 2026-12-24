@@ -3,6 +3,7 @@
 #include "ImageObject.h"
 #include "MatrixDict.h"
 #include "TessBridge.h"
+#include "ColorFind.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdint.h>
@@ -41,6 +42,65 @@ static int l_surface(lua_State *L){
 }
 static int l_mdict_methods(lua_State *L){ if(luaL_getmetatable(L,"matrix_dict_object")!=LUA_TTABLE) return 0; lua_getfield(L,-1,"__index"); return 1; }
 static int l_is_destroyed(lua_State *L){ Img *im=(Img*)luaL_checkudata(L,1,IMG_MT); lua_pushboolean(L,!im->rgba); return 1; }
+
+/* ---------- screen.compile: lists of points as one object. All rules as observed on the original ---------- */
+#define MATCHER_MT "uimatcher"
+typedef struct { int x, y, degree; uint32_t color, offset; int offsets; CfRule rule; } MatchPoint;
+typedef struct { MatchPoint *p; int *end, groups, gone; } Matcher;              /* group g: points end[g-1] .. end[g]-1 */
+static int matcher_gc(lua_State *L){ Matcher *m=(Matcher*)luaL_checkudata(L,1,MATCHER_MT); free(m->p); free(m->end); m->p=NULL; m->end=NULL; m->groups=0; m->gone=1; return 0; }
+static Matcher *matcher(lua_State *L){ Matcher *m=(Matcher*)luaL_checkudata(L,1,MATCHER_MT); if(m->gone) luaL_argerror(L,1,"the uimatcher has been destroyed"); return m; }
+static int whole_of(lua_State *L, int i, int at, int *out){                    /* 0: a fraction, with the message on the stack */
+    int ok; lua_Integer v=lua_tointegerx(L,i,&ok); if(!ok){ lua_pushfstring(L,"bad argument #%d to 'screen.compile' (number has no integer representation)",at); return 0; } *out=(int)v; return 1; }
+/* { group, ... } -> matcher[, index of a group without a point] | nil, message. What is no group, and a point without three numbers, is passed over; points have 90 when they say nothing. */
+static int l_compile(lua_State *L){
+    luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); int n=(int)lua_rawlen(L,1), empty=0; size_t cap=0, used=0; Matcher *m=(Matcher*)lua_newuserdatauv(L,sizeof *m,0); memset(m,0,sizeof *m); luaL_setmetatable(L,MATCHER_MT);
+    m->end=(int*)malloc(sizeof(int)*(size_t)(n>0?n:1)); if(!m->end) return luaL_error(L,"screen.compile: hết bộ nhớ");
+    for(int g=1;g<=n;g++){
+        if(lua_rawgeti(L,1,g)!=LUA_TTABLE){ lua_settop(L,2); continue; }
+        size_t before=used; int points=(int)lua_rawlen(L,3);
+        for(int k=1;k<=points;k++){
+            lua_settop(L,3); if(lua_rawgeti(L,3,k)!=LUA_TTABLE) continue;
+            int color=lua_rawgeti(L,4,3), x=lua_rawgeti(L,4,1), y=lua_rawgeti(L,4,2); if(x!=LUA_TNUMBER || y!=LUA_TNUMBER || (color!=LUA_TNUMBER && color!=LUA_TTABLE)) continue;
+            if(used==cap){ cap=cap?cap*2:16; MatchPoint *z=(MatchPoint*)realloc(m->p,cap*sizeof *z); if(!z) return luaL_error(L,"screen.compile: hết bộ nhớ"); m->p=z; }
+            MatchPoint *q=m->p+used; int c=0, d=90; memset(q,0,sizeof *q);
+            if(!whole_of(L,6,-2,&q->x) || !whole_of(L,7,-1,&q->y)){ lua_pushnil(L); lua_insert(L,-2); return 2; }
+            if(color==LUA_TTABLE){
+                int a=lua_rawgeti(L,5,1), b=lua_rawgeti(L,5,2), o=0;
+                if(a==LUA_TNUMBER && b==LUA_TNUMBER){ if(!whole_of(L,8,-2,&c) || !whole_of(L,9,-1,&o)){ lua_pushnil(L); lua_insert(L,-2); return 2; } q->offsets=1; q->offset=(uint32_t)o; cf_offset(&q->rule,(uint32_t)c&0xffffff,(uint32_t)o&0xffffff); } else d=0;
+            } else {
+                if(!whole_of(L,5,-1,&c)){ lua_pushnil(L); lua_insert(L,-2); return 2; }
+                if(lua_rawgeti(L,4,4)==LUA_TNUMBER){ if(!whole_of(L,-1,-1,&d)){ lua_pushnil(L); lua_insert(L,-2); return 2; } if(d<0 || d>100) d=100; }
+            }
+            q->color=(uint32_t)c; q->degree=d; if(!q->offsets) cf_degree(&q->rule,(uint32_t)c&0xffffff,d,0,0); used++;
+        }
+        lua_settop(L,2); if(used>before) m->end[m->groups++]=(int)used; else if(!empty) empty=g;
+    }
+    if(!empty) return 1;
+    lua_pushinteger(L,empty); return 2;
+}
+/* matcher:match([picture]) -> number of the first group all of whose points are there, 0: none. Without a picture (upvalue 1: screen.image) the screen. */
+static int matcher_match(lua_State *L){
+    Matcher *m=matcher(L); if(!luaL_testudata(L,2,IMG_MT)){ lua_settop(L,1); if(m->groups){ lua_pushvalue(L,lua_upvalueindex(1)); lua_call(L,0,1); if(!luaL_testudata(L,2,IMG_MT)) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)"); m=matcher(L); } }
+    int found=0; if(m->groups){
+        Img *im=moc_img_live(L,2); static const unsigned char black[4]={0,0,0,255}; int w=im->w, h=im->h;
+        for(int g=0,i=0;g<m->groups && !found;g++){ int all=1;
+            for(;i<m->end[g];i++) if(all){ const MatchPoint *q=m->p+i; ptrdiff_t at=(ptrdiff_t)q->y*w+q->x; const unsigned char *p=q->x<w && q->y<h && at>=0?im->rgba+4*at:black; unsigned char c[3]; memcpy(c,p,3); if(p[3] && p[3]!=255) for(int k=0;k<3;k++) c[k]=(unsigned char)((p[k]*p[3]+127)/255); all=cf_hit(&q->rule,c); }
+            if(all) found=g+1; }
+    }
+    lua_pushinteger(L,found); return 1;
+}
+static int matcher_len(lua_State *L){ lua_pushinteger(L,((Matcher*)luaL_checkudata(L,1,MATCHER_MT))->groups); return 1; }
+static int matcher_is_destroyed(lua_State *L){ lua_pushboolean(L,((Matcher*)luaL_checkudata(L,1,MATCHER_MT))->gone); return 1; }
+static int matcher_tostring(lua_State *L){
+    Matcher *m=(Matcher*)luaL_checkudata(L,1,MATCHER_MT); if(m->gone){ lua_pushliteral(L,"uimatcher: destroyed"); return 1; }
+    luaL_Buffer b; luaL_buffinit(L,&b); luaL_addstring(&b,"{\n"); char t[96];
+    for(int g=0,i=0;g<m->groups;g++){ luaL_addstring(&b,"\t{\n"); for(;i<m->end[g];i++){ const MatchPoint *q=m->p+i; if(q->offsets) snprintf(t,sizeof t,"\t\t{%d,%d,{0x%06x,0x%06x}},\n",q->x,q->y,q->color,q->offset); else snprintf(t,sizeof t,"\t\t{%d,%d,0x%06x,%d},\n",q->x,q->y,q->color,q->degree); luaL_addstring(&b,t); } luaL_addstring(&b,"\t},\n"); }
+    luaL_addstring(&b,"}"); luaL_pushresult(&b); return 1;
+}
+static int l_matcher_open(lua_State *L){                                    /* (screen.image) */
+    static const luaL_Reg M[]={{"__gc",matcher_gc},{"__len",matcher_len},{"__tostring",matcher_tostring},{"destroy",matcher_gc},{"is_destroyed",matcher_is_destroyed},{NULL,NULL}};
+    if(luaL_newmetatable(L,MATCHER_MT)){ luaL_setfuncs(L,M,0); lua_pushvalue(L,-1); lua_setfield(L,-2,"__index"); } lua_pushvalue(L,1); lua_pushcclosure(L,matcher_match,1); lua_setfield(L,-2,"match"); return 0;
+}
 
 /* ---------- glyph lines of matrix_dict: "BITS$word$left.right.points$height.width", bits column by column ---------- */
 static int l_to_matrix(lua_State *L){
@@ -102,13 +162,15 @@ int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst
     if(axis_make(&Y,sh,dh,mean)){ axis_free(&X); return 1; }
     int rc=0; size_t row=(size_t)dw*(size_t)ch;
     if(!mean){                                                               /* 11 bit weights, as OpenCV does for bytes */
-        int *a=(int*)malloc(2*row*sizeof(int)), have[2]={-1,-1}; if(!a) rc=1;
+        int *a=(int*)malloc((2*row+4*(size_t)dw)*sizeof(int)), have[2]={-1,-1}; if(!a) rc=1; int *at=a?a+2*row:NULL;
+        for(int x=0;x<dw && !rc;x++){ int u=X.from[x], v=u+1<sw?u+1:u; float f=X.w[(size_t)x*(size_t)X.n+1]; at[4*x]=u*ch; at[4*x+1]=v*ch; at[4*x+2]=(int)lrint((1-f)*2048); at[4*x+3]=(int)lrint(f*2048); }
         for(int y=0;y<dh && !rc;y++){
             if(!(y&63) && moc_img_stop()){ rc=2; break; }
             int s=Y.from[y], t=s+1<sh?s+1:s; double g=Y.w[(size_t)y*(size_t)Y.n+1]; int b1=(int)lrint(g*2048), b0=(int)lrint((1-g)*2048);
             for(int k=0;k<2;k++){ int r=k?t:s; if(have[r&1]==r) continue; have[r&1]=r; int *o=a+(size_t)(r&1)*row; const unsigned char *p=src+(size_t)r*(size_t)sw*(size_t)ch;
-                for(int x=0;x<dw;x++){ int u=X.from[x], v=u+1<sw?u+1:u; float f=X.w[(size_t)x*(size_t)X.n+1]; int a1=(int)lrint(f*2048), a0=(int)lrint((1-f)*2048); for(int c=0;c<ch;c++) *o++=p[u*ch+c]*a0+p[v*ch+c]*a1; } }
-            const int *p=a+(size_t)(s&1)*row, *q=a+(size_t)(t&1)*row; unsigned char *o=dst+(size_t)y*row;
+                if(ch==4) for(int x=0;x<dw;x++,o+=4){ const int *w=at+4*x; const unsigned char *u=p+w[0], *v=p+w[1]; const int a0=w[2], a1=w[3]; o[0]=u[0]*a0+v[0]*a1; o[1]=u[1]*a0+v[1]*a1; o[2]=u[2]*a0+v[2]*a1; o[3]=u[3]*a0+v[3]*a1; }
+                else for(int x=0;x<dw;x++) for(int c=0;c<ch;c++) *o++=p[at[4*x]+c]*at[4*x+2]+p[at[4*x+1]+c]*at[4*x+3]; }
+            const int *restrict p=a+(size_t)(s&1)*row, *restrict q=a+(size_t)(t&1)*row; unsigned char *restrict o=dst+(size_t)y*row;
             for(size_t k=0;k<row;k++) o[k]=(unsigned char)((((b0*(p[k]>>4))>>16)+((b1*(q[k]>>4))>>16)+2)>>2);
         }
         free(a);
@@ -116,7 +178,12 @@ int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst
         int kx=sw/dw, ky=sh/dh, whole=dw*kx==sw && dh*ky==sh; float *line=(float*)malloc(row*sizeof(float)), *sum=(float*)malloc(row*sizeof(float)); if(!line || !sum) rc=1;
         for(int y=0;y<dh && !rc;y++){
             if(!(y&15) && moc_img_stop()){ rc=2; break; }
-            unsigned char *o=dst+(size_t)y*row;
+            unsigned char *restrict o=dst+(size_t)y*row;
+            if(whole && ch==4 && kx==2 && ky==2){                            /* half size: two channels at a time in one word, rounded half up */
+                const uint32_t *restrict p=(const uint32_t*)(const void*)(src+(size_t)(2*y)*(size_t)sw*4), *restrict q=p+sw; uint32_t *restrict d=(uint32_t*)(void*)o;
+                for(int x=0;x<dw;x++){ uint32_t A=p[2*x], B=p[2*x+1], C=q[2*x], D=q[2*x+1], m=0xff00ffu, l=(A&m)+(B&m)+(C&m)+(D&m)+0x20002u, h=(A>>8&m)+(B>>8&m)+(C>>8&m)+(D>>8&m)+0x20002u; d[x]=(l>>2&m)|(h>>2&m)<<8; }
+                continue;
+            }
             if(whole){                                                       /* plain mean of kx x ky pixels; 2x2 rounds half up */
                 float k=1.f/(float)(kx*ky);
                 for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ int t=0; for(int v=0;v<ky;v++){ const unsigned char *p=src+((size_t)(y*ky+v)*(size_t)sw+(size_t)(x*kx))*(size_t)ch+c; for(int u=0;u<kx;u++) t+=p[u*ch]; }
@@ -126,10 +193,13 @@ int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst
             memset(sum,0,row*sizeof(float));
             for(int v=0;v<Y.count[y];v++){
                 const unsigned char *p=src+(size_t)(Y.from[y]+v)*(size_t)sw*(size_t)ch; float g=Y.w[(size_t)y*(size_t)Y.n+(size_t)v];
-                for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ float t=0; for(int u=0;u<X.count[x];u++) t+=(float)p[(X.from[x]+u)*ch+c]*X.w[(size_t)x*(size_t)X.n+(size_t)u]; line[x*ch+c]=t; }
+                if(ch==4) for(int x=0;x<dw;x++){
+                    typedef float V4 __attribute__((vector_size(16))); const unsigned char *u=p+(size_t)X.from[x]*4; const float *w=X.w+(size_t)x*(size_t)X.n; V4 t={0,0,0,0};
+                    for(int k=X.count[x];k>0;k--,u+=4,w++){ V4 z={(float)u[0],(float)u[1],(float)u[2],(float)u[3]}; t+=z**w; } memcpy(line+4*x,&t,16); }
+                else for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ float t=0; for(int u=0;u<X.count[x];u++) t+=(float)p[(X.from[x]+u)*ch+c]*X.w[(size_t)x*(size_t)X.n+(size_t)u]; line[x*ch+c]=t; }
                 for(size_t k=0;k<row;k++) sum[k]+=line[k]*g;
             }
-            for(size_t k=0;k<row;k++) o[k]=even_round(sum[k]);
+            for(size_t k=0;k<row;k++){ float z=sum[k]; z=z<0?0:z>255?255:z; o[k]=(unsigned char)__builtin_rintf(z); }      /* half to even */
         }
         free(line); free(sum);
     }
@@ -139,12 +209,12 @@ int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst
 static int l_resize(lua_State *L){
     Img *im=moc_img_live(L,1); const char *who=luaL_optstring(L,4,"resize"); lua_Integer size[2];
     for(int k=0;k<2;k++){                                                    /* called from Lua methods: the message names the method and its own argument */
-        int ok; double v=lua_tonumberx(L,k+2,&ok); if(!ok){ luaL_where(L,2); lua_pushfstring(L,"bad argument #%d to '%s' (number expected, got %s)",k+1,who,lua_isnil(L,k+2)?"no value":luaL_typename(L,k+2)); lua_concat(L,2); return lua_error(L); }
-        if(v!=floor(v)){ luaL_where(L,2); lua_pushfstring(L,"bad argument #%d to '%s' (number has no integer representation)",k+1,who); lua_concat(L,2); return lua_error(L); }
+        int ok; double v=lua_tonumberx(L,k+2,&ok); if(!ok){ luaL_where(L,3); lua_pushfstring(L,"bad argument #%d to '%s' (number expected, got %s)",k+1,who,lua_isnil(L,k+2)?"no value":luaL_typename(L,k+2)); lua_concat(L,2); return lua_error(L); }
+        if(v!=floor(v)){ luaL_where(L,3); lua_pushfstring(L,"bad argument #%d to '%s' (number has no integer representation)",k+1,who); lua_concat(L,2); return lua_error(L); }
         size[k]=v>-1e9 && v<1e9?(lua_Integer)v:0;
     }
     lua_Integer w=size[0], h=size[1];
-    if(w<1 || h<1 || w>65535 || h>65535 || im->w<1 || im->h<1){ luaL_where(L,2); lua_pushfstring(L,"%s: invalid output size",who); lua_concat(L,2); return lua_error(L); }
+    if(w<1 || h<1 || im->w<1 || im->h<1){ luaL_where(L,3); lua_pushfstring(L,"%s: invalid output size",who); lua_concat(L,2); return lua_error(L); }
     unsigned char *d=moc_img_create(L,(int)w,(int)h); if(!d){ lua_pushnil(L); lua_pushliteral(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
     Img *out=(Img*)lua_touserdata(L,-1); im=moc_img_live(L,1); out->dark_fg=im->dark_fg; const unsigned char *src=moc_img_multiplied(L,im);
     int rc=moc_resize_area(src,im->w,im->h,d,(int)w,(int)h,4); if(rc==2) return moc_img_stop_error(L);
@@ -248,6 +318,7 @@ static int l_release_cgimage(lua_State *L){ (void)L; return 0; }
 /* The module "image.cv", made when a script asks for it: (E) -> table. */
 extern int moc_image_cv_kernels(lua_State *L);                               /* image_cv.c */
 extern int moc_load_compat_image_cv(lua_State *L);
+extern int moc_lua_inside(lua_State *L);
 extern int moc_lua_entry(lua_State *L);                                       /* (function) -> the same as a C function: messages name it and give the line also after "return" */
 static int l_load_cv(lua_State *L){
     luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); moc_image_cv_kernels(L); lua_setfield(L,1,"K");
@@ -265,8 +336,9 @@ static int l_load_models(lua_State *L){                                     /* (
     lua_pushvalue(L,1); lua_call(L,1,1); return 1;
 }
 static const luaL_Reg FNS[] = {
+    {"compile",l_compile}, {"matcher_open",l_matcher_open},
     {"mdict_methods",l_mdict_methods}, {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
-    {"vision",l_vision}, {"tess",l_tess}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"load_paddle",l_load_paddle}, {"entry",moc_lua_entry}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
+    {"vision",l_vision}, {"tess",l_tess}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"load_paddle",l_load_paddle}, {"entry",moc_lua_entry}, {"inside",moc_lua_inside}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
     {NULL, NULL}};
 void moc_compat_image(lua_State *L) {
     luaL_setfuncs(L, FNS, 0);

@@ -119,8 +119,8 @@ int main(void){
         "  for o=0,3 do assert(screen.init(o)==(o==0 and 0 or o-1) and screen.orientation()==o and screen.current_init_orien()==o and screen.width()==6 and screen.image():width()==(o%3==0 and 6 or 4)) end\n"
         "  assert(screen.init(9)==3 and screen.init(-1)==3 and screen.init(0)==0 and not screen.is_kept() and screen.is_window_surface_fallback()==false)\n"
         "  local s,w,h,row=screen.surfbytes() assert(#s==row*h and w==6 and h==4 and row==64 and s:byte(row+17)==0x33 and s:byte(row+19)==0x11) local p=image.load_pixels_data(s,w,h,row) assert(p:get_color(4,1)==0x112233)\n"
-        "  local c,at=screen.compile({{{4,1,0x112233},{5,1,0x445566,90}},{{1,2}}}) assert(#c==1 and at==2 and screen.is_colors(c[1]) and #screen.compile({})==0)\n"
-        "  screen.set_dev_size(12,8) assert(screen.get_color(8,2)==0x112233 and screen.is_colors({{8,2,0x112233},{10,2,0x445566}})) local x,y=screen.find_color(0x778899) assert(x==8 and y==4) assert(screen.image(8,2,11,5):width()==2 or true) screen.set_scale(1,1) assert(screen.get_color(4,1)==0x112233) end\n"
+        "  local c,at=screen.compile({{{4,1,0x112233},{5,1,0x445566,90}},{{1,2}}}) assert(#c==1 and at==2 and c:match()==1 and #screen.compile({})==0 and not pcall(screen.is_colors,c))\n"
+        "  screen.set_dev_size(12,8) assert(screen.get_color(8,2)==0x112233 and screen.is_colors({{8,2,0x112233},{10,2,0x445566}})) local x,y=screen.find_color(0x778899) assert(x==4 and y==2) assert(screen.image(8,2,11,5):width()==2) screen.set_scale(1,1) assert(screen.get_color(4,1)==0x112233) end\n"
         "assert(screen.get_color(0,0)~=k1)\n"
         /* find_color gốc: đa điểm (toạ độ tuyệt đối, điểm đầu là gốc) */
         "local x,y=screen.find_color({{4,1,0x112233},{5,1,0x445566},{4,2,0x778899}},100)\n"
@@ -134,7 +134,7 @@ int main(void){
         "x,y=screen.find_color({{4,1,0x182838}},100) assert(x==-1)\n"
         "x,y=screen.find_color({{4,1,0x182838}},94) assert(x==4 and y==1) assert(screen.find_color({{4,1,0x182838}},95)==-1)\n"
         /* phần tử thứ 4 là độ giống, không phải độ lệch */
-        "x,y=screen.find_color({{4,1,0x182838,94}},100) assert(x==4 and y==1) assert(screen.find_color({{4,1,0x182838,0x101010}},100)==-1)\n"
+        "x,y=screen.find_color({{4,1,0x182838,94}},100) assert(x==4 and y==1) assert(screen.find_color({{4,1,0x182838,0x101010}},100)==screen.find_color({{4,1,0x182838,16}},100))\n"
         /* dạng 1 màu gốc */
         "x,y=screen.find_color(0x0000FF,100) assert(x==1 and y==3)\n"
         "x,y=screen.find_color(0x0000FF,100,2,0,5,3) assert(x==-1 and y==-1)\n"
@@ -163,12 +163,12 @@ int main(void){
         "do local cap=screen.image() local pat=cap:crop(4,1,5,2)\n"   /* biên tính từ 0 */
         "  local fx,fy=screen.find_image(pat) assert(fx==4 and fy==1, 'object ảnh '..tostring(fx)..','..tostring(fy))\n"
         "  fx,fy=screen.find_image(pat,100,0,0,3,3) assert(fx==-1 and fy==-1, 'vùng không chứa trọn mẫu')\n"
-        "  fx,fy=screen.find_image(pat,100,4,1,4,1) assert(fx==4 and fy==1, 'one pixel over the region, as in the original')\n"
+        "  assert(screen.find_image(pat,100,4,1,4,1)==-1) fx,fy=screen.image():find_image(pat,100,4,1,4,1) assert(fx==4 and fy==1, 'pictures: one pixel over the region, as in the original')\n"
         "  fx,fy=screen.find_image(pat,100,4,1,5,2) assert(fx==4 and fy==1, 'vùng vừa khít')\n"
         "  local blue=image.new(1,1) blue:set_color(0,0,0x0000F0)\n"
         "  fx,fy=screen.find_image(blue,100) assert(fx==-1)\n"
         "  fx,fy=screen.find_image(blue,90) assert(fx==1 and fy==3, 'độ tương tự 90%')\n"
-        "  fx,fy=screen.find_image(blue,300) assert(fx==0 and fy==0, 'dung sai kênh kiểu cũ (>100) -> 255 khớp mọi điểm')\n"
+        "  assert(screen.find_image(blue,300)==-1 and screen.find_image(blue,101)==-1, 'above 100: nothing, as in the original')\n"
         "  assert(not pcall(screen.find_image, 'khong-co.png'))\n"
         "end\n"
         /* R2-01: vùng với left/top cực lớn hoặc mẫu lớn hơn vùng -> -1,-1, không tràn */
