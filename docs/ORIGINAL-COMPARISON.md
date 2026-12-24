@@ -398,3 +398,17 @@ add_weighted and copy_to pay no attention to one; multiply and divide want a num
 - config.txt: every line counts except that det_db_box_thresh and det_use_polygon_score changed nothing in the pictures tried.
 
 Stays different: a reduced picture with a side above max_side_len (960: pictures above 1920 with the default downscale) is scaled once more by the original, which then forgets that for the boxes and cuts at the wrong places, so that it reads rubbish; ours goes back to the right places. Damaged model files end the original.
+
+# Gestures of the TouchSprite names (24 Dec 2026)
+Recorded on the iPhone with `hid_start_record(1)` around each call, in both apps, above a web view that covers the screen. Tests: `tests/compat/ts_actions.lua`.
+- `tap` is `touch.tap` (15 ms). `randomTap(x, y[, r = 5])` too; what follows is ignored. `touchDown/Move/Up` are `touch.down/move/up`: the finger number is the script's, one event, no way in between.
+- `moveTo(x1, y1, x2, y2[, step = 1])` = `touch.on(x1, y1):step_len(step):move(x2, y2):off()`: no pause, further arguments ignored, a table is an error. Steps are 1 to 30 pixels, with fractions.
+- `moveTowards(x, y, angle, length[, step = 5])`: the same with the angle in radians, although the handbook speaks of degrees.
+- `moveZoomIn(x1, y1, x2, y2[, step = 5])`: both fingers start in the middle and take a step every 10 ms until they are further apart than the two points; the first finger goes to the side only in its first step. `moveZoomOut`: from the two points together until less than two steps are left. With one point given twice the original never ends; ours takes one step.
+- `pos:click([ms = 30])`, `pos:dbclick([ms = 30[, pause = 100]])`, `pos:touch_move_to(pos | x, y[, step = 1[, rest = 500[, pause = 0]]])`: steps while more than 5 pixels are left, then from (-4, -4) to the target with 100 ms before each of five places, `rest`, off.
+- Not the same: the original rounds the places in between and is one pixel higher there; the ends are equal.
+
+# Colour and offset, capture3, ocr_text (24 Dec 2026)
+- `find_color({ colour, offset }[, left[, top[, right[, bottom]]]])`, for `screen` and pictures: the first pixel, row by row, whose channels are each within the offset's. Further numbers, `find_all`, `find_order` and `max_miss` do nothing. Tests: `tests/compat/observed_pairs.lua`.
+- `screen.capture3()` -> PNG data of the upright screen, whatever the arguments and `screen.init`. `screen.capture2()` ends the original.
+- `screen.ocr_text` takes four numbers first; a table or nothing is an error.

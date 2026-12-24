@@ -99,5 +99,5 @@ Different on purpose: errors raised inside a bound function arrive (the original
 | 23 functions of `image.cv` (`bitwise_or`, `moments`, `find_shapes` …) | the real OpenCV (`tests/cvmat`) | other functions of the module ended the original's process |
 | `proc_queue_push_back` and relatives | the handbook | the store belongs to all scripts of the service |
 | `coreml`, `onnxruntime` requests | the handbook | no model file |
-| `xpp.ui_*`, `xui.reload`, `screen.capture2`, `capture3`, touches of `moveTowards`, `moveZoom*` | the handbook | windows, touches, or the process ends |
+| `xpp.ui_*`, `xui.reload`, `screen.capture2` | the handbook | windows, or the process ends |
 | `been_require`, `is_being_required` | documented: true after the first `require` | the original showed `true` in a script started through its API |

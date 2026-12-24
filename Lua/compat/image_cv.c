@@ -72,7 +72,7 @@ static int k_new(lua_State *L){ mat_new(L,(int)luaL_checkinteger(L,1),(int)luaL_
 static int k_info(lua_State *L){ Mat *m=mat(L,1); lua_pushinteger(L,m->rows); lua_pushinteger(L,m->cols); lua_pushinteger(L,m->ch); lua_pushstring(L,TYPE[m->type]); return 4; }
 static int k_get(lua_State *L){ Mat *m=mat(L,1); lua_Integer y=luaL_checkinteger(L,2), x=luaL_checkinteger(L,3), c=luaL_optinteger(L,4,0); if(y<0 || x<0 || c<0 || y>=m->rows || x>=m->cols || c>=m->ch) return 0; double v=get_at(m,(int)y,(int)x,(int)c); if(m->type<F32) lua_pushinteger(L,(lua_Integer)v); else lua_pushnumber(L,v); return 1; }
 static int k_set(lua_State *L){ Mat *m=mat(L,1); lua_Integer y=luaL_checkinteger(L,2), x=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4); if(y<0 || x<0 || c<0 || y>=m->rows || x>=m->cols || c>=m->ch) return luaL_error(L,"cv.mat: index out of range"); set_at(m,(int)y,(int)x,(int)c,luaL_checknumber(L,5)); return 0; }
-static int k_from_image(lua_State *L){ Img *im=moc_img_live(L,1); if(im->w<1 || im->h<1) return luaL_error(L,"image.cv: empty image"); Mat *m=mat_new(L,im->h,im->w,4,U8); im=moc_img_live(L,1); const unsigned char *p=moc_img_multiplied(L,im); unsigned char *d=m->data; for(size_t n=(size_t)im->w*(size_t)im->h;n--;p+=4,d+=4){ d[0]=p[2]; d[1]=p[1]; d[2]=p[0]; d[3]=p[3]; } lua_pushvalue(L,-2); return 1; }      /* blue, green, red, alpha, as in the original */
+static int k_from_image(lua_State *L){ Img *im=moc_img_live(L,1); if(im->w<1 || im->h<1) return luaL_error(L,"image.cv: empty image"); Mat *m=mat_new(L,im->h,im->w,4,U8); im=moc_img_live(L,1); const unsigned char *p=moc_img_multiplied(L,im); unsigned char *d=m->data; for(size_t i=0,n=(size_t)im->w*(size_t)im->h;i<n;i++){ uint32_t v; memcpy(&v,p+4*i,4); v=(v&0xff00ff00u)|(v>>16&0xffu)|(v&0xffu)<<16; memcpy(d+4*i,&v,4); } lua_pushvalue(L,-2); return 1; }      /* blue, green, red, alpha, as in the original */
 /* (function) -> a C function that calls it: the caller stays on the stack in tail calls too, so messages name the line and the name used by the script. */
 static int entered(lua_State *L){ lua_pushvalue(L,lua_upvalueindex(1)); lua_insert(L,1); lua_call(L,lua_gettop(L)-1,LUA_MULTRET); return lua_gettop(L); }
 static int k_entry(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,1); lua_pushcclosure(L,entered,1); return 1; }
@@ -272,6 +272,7 @@ static void sample(const Mat *m, double x, double y, int how, int b, const doubl
     if(how==0){ int X=border((int)rint(x),m->cols,b), Y=border((int)rint(y),m->rows,b); for(int c=0;c<ch;c++) o[c]=X<0 || Y<0?fill[c]:get_at(m,Y,X,c); return; }
     int n=how==2?4:2, x0=(int)floor(x), y0=(int)floor(y); double fx=x-x0, fy=y-y0, wx[4]={1-fx,fx}, wy[4]={1-fy,fy};
     if(how==2){ for(int k=0;k<2;k++){ double t=k?fy:fx, *w=k?wy:wx; const double A=-0.75; w[0]=((A*(t+1)-5*A)*(t+1)+8*A)*(t+1)-4*A; w[1]=((A+2)*t-(A+3))*t*t+1; w[2]=((A+2)*(1-t)-(A+3))*(1-t)*(1-t)+1; w[3]=1-w[0]-w[1]-w[2]; } x0--; y0--; }
+    if(n==2 && m->type==U8 && x0>=0 && y0>=0 && x0+1<m->cols && y0+1<m->rows){ const unsigned char *p=m->data+((size_t)y0*(size_t)m->cols+(size_t)x0)*(size_t)ch, *q=p+(size_t)m->cols*(size_t)ch; double A=wx[0]*wy[0], B=wx[1]*wy[0], C=wx[0]*wy[1], D=wx[1]*wy[1]; for(int c=0;c<ch;c++) o[c]=A*p[c]+B*p[c+ch]+C*q[c]+D*q[c+ch]; return; }      /* the usual case, the same sum */
     for(int c=0;c<ch;c++) o[c]=0;
     for(int j=0;j<n;j++) for(int i=0;i<n;i++){ double f=wx[i]*wy[j]; if(f==0) continue; int X=border(x0+i,m->cols,b), Y=border(y0+j,m->rows,b); for(int c=0;c<ch;c++) o[c]+=f*(X<0 || Y<0?fill[c]:get_at(m,Y,X,c)); }
 }
@@ -298,9 +299,11 @@ static void resize_bytes(lua_State *L, const Mat *m, Mat *o, int taps, ResizeWei
         for(int k=0;k<taps;k++){                                             /* the last rows stay in `lines`, each at its number modulo taps */
             int at=Y[y].at+k; at=at<0?0:at>=m->rows?m->rows-1:at; int *t=lines+(size_t)(at%taps)*(size_t)n; r[k]=t; if(held[at%taps]==at) continue;
             held[at%taps]=at; const unsigned char *p=m->data+(size_t)at*(size_t)sw*(size_t)ch;
+            if(taps==2){ for(int x=0;x<w;x++){ int a=X[x].at, e=a+1<sw?ch:0, f=X[x].w[0], g=X[x].w[1]; const unsigned char *u=p+(size_t)a*(size_t)ch; if(ch==3){ t[0]=u[0]*f+u[e]*g; t[1]=u[1]*f+u[e+1]*g; t[2]=u[2]*f+u[e+2]*g; t+=3; } else for(int c=0;c<ch;c++) *t++=u[c]*f+u[e+c]*g; } continue; }
             for(int x=0;x<w;x++) for(int c=0;c<ch;c++){ int s=0; for(int j=0;j<taps;j++){ int q=X[x].at+j; q=q<0?0:q>=sw?sw-1:q; s+=p[q*ch+c]*X[x].w[j]; } *t++=s; }
         }
-        for(int x=0;x<n;x++){ int64_t s=0; if(taps==2) s=(((v[0]*(r[0][x]>>4))>>16)+((v[1]*(r[1][x]>>4))>>16)+2)>>2; else { for(int k=0;k<taps;k++) s+=(int64_t)r[k][x]*v[k]; s=(s+(1<<21))>>22; } d[x]=(unsigned char)(s<0?0:s>255?255:s); }
+        if(taps==2){ const int *a=r[0], *b=r[1], f=v[0], g=v[1]; for(int x=0;x<n;x++){ int q=(((f*(a[x]>>4))>>16)+((g*(b[x]>>4))>>16)+2)>>2; d[x]=(unsigned char)(q<0?0:q>255?255:q); } continue; }
+        for(int x=0;x<n;x++){ int64_t s=0; for(int k=0;k<taps;k++) s+=(int64_t)r[k][x]*v[k]; s=(s+(1<<21))>>22; d[x]=(unsigned char)(s<0?0:s>255?255:s); }
     }
 }
 static int k_resize(lua_State *L){                                          /* (src, width, height, interpolation) */
@@ -345,6 +348,9 @@ static int k_turn(lua_State *L){                                            /* (
 static int k_border(lua_State *L){                                          /* (src, top, bottom, left, right, border, value) */
     Mat *m=mat(L,1); int v[4]; for(int i=0;i<4;i++){ lua_Integer k=luaL_optinteger(L,i+2,0); if(k<0 || k>65535) return luaL_error(L,"image.cv.copy_make_border: invalid border size"); v[i]=(int)k; } int b=border_arg(L,6,CONSTANT); double fill[64]; list_arg(L,7,fill,m->ch,0);
     Mat *o=mat_new(L,m->rows+v[0]+v[1],m->cols+v[2]+v[3],m->ch,m->type); double *a=room(L,(size_t)m->cols*(size_t)m->ch), *r=room(L,(size_t)o->cols*(size_t)m->ch);
+    if(b==CONSTANT){                                                         /* one row of the value, the picture's rows on top */
+        size_t e=(size_t)m->ch*SIZE[m->type], all=(size_t)o->cols*e, part=(size_t)m->cols*e; unsigned char *f=(unsigned char*)lua_newuserdatauv(L,all,0); for(int x=0;x<o->cols;x++) for(int c=0;c<m->ch;c++) r[x*m->ch+c]=fill[c]; put_row(o,0,r); memcpy(f,o->data,all);
+        for(int y=0;y<o->rows;y++){ unsigned char *d=o->data+(size_t)y*all; int s=y-v[0]; memcpy(d,f,all); if(s>=0 && s<m->rows) memcpy(d+(size_t)v[2]*e,m->data+(size_t)s*part,part); } lua_pop(L,3); return 1; }
     for(int y=0;y<o->rows;y++){ int s=border(y-v[0],m->rows,b); if(s>=0) get_row(m,s,a); for(int x=0;x<o->cols;x++){ int u=s<0?-1:border(x-v[2],m->cols,b); for(int c=0;c<m->ch;c++) r[x*m->ch+c]=u<0?fill[c]:a[u*m->ch+c]; } put_row(o,y,r); } lua_pop(L,2); return 1; }
 static int k_concat(lua_State *L){                                          /* (list, vertical) */
     luaL_checktype(L,1,LUA_TTABLE); int down=lua_toboolean(L,2), n=(int)lua_rawlen(L,1), rows=0, cols=0; if(n<1) return luaL_error(L,"image.cv: no matrices"); lua_rawgeti(L,1,1); Mat *f=mat(L,-1);
@@ -536,7 +542,7 @@ static int k_phase(lua_State *L){                                           /* (
 #include "image_geom.h"
 #include "image_paddle.h"
 static const luaL_Reg K[] = {
-    {"net",k_net}, {"net_run",k_net_run}, {"net_bits",k_net_bits}, {"net_letters",k_net_letters}, {"net_grow",k_net_grow}, {"net_object",k_net_object},
+    {"net",k_net}, {"net_run",k_net_run}, {"net_bits",k_net_bits}, {"net_read",k_net_read}, {"net_grow",k_net_grow}, {"net_object",k_net_object},
     {"new",k_new}, {"info",k_info}, {"get",k_get}, {"set",k_set}, {"from_image",k_from_image}, {"to_image",k_to_image}, {"convert",k_convert}, {"table",k_table}, {"fill",k_fill}, {"destroy",mat_gc}, {"entry",k_entry}, {"assign",k_assign},
     {"arith",k_arith}, {"range",k_range}, {"threshold",k_threshold}, {"filter",k_filter}, {"adaptive",k_adaptive}, {"median",k_median}, {"bilateral",k_bilateral}, {"morph",k_morph}, {"canny",k_canny}, {"lut",k_lut}, {"clahe",k_clahe}, {"distance",k_distance},
     {"resize",k_resize}, {"warp",k_warp}, {"sub_pix",k_sub_pix}, {"remap",k_remap}, {"turn",k_turn}, {"border",k_border}, {"concat",k_concat}, {"crop",k_crop}, {"pick",k_pick}, {"merge",k_merge}, {"insert",k_insert}, {"color",k_color},

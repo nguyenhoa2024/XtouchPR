@@ -950,3 +950,7 @@
 "Thử mã với ảnh hoặc văn bản" = "Thử mã với ảnh hoặc văn bản";
 "Chạy script nền trong thư mục daemons" = "Chạy script nền trong thư mục daemons";
 "Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ." = "Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ.";
+"Đã cài bản mới" = "Đã cài bản mới";
+"Đóng ứng dụng" = "Đóng ứng dụng";
+"Để sau" = "Để sau";
+"Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng.";

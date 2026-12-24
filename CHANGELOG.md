@@ -2,6 +2,22 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.27 (build 26) — 2026-12-24
+
+### Khớp bản gốc (ghi lại từng sự kiện chạm trên iPhone với cả hai bản)
+- `touchMove` nhảy thẳng tới điểm mới. Trước đây ngón tay bị kéo từng điểm một: 634 sự kiện, hơn 300 ms cho một lần đi xa.
+- `touchDown`, `touchMove`, `touchUp` dùng đúng số ngón script đưa (0 đến 29).
+- `moveTo`: bước mặc định 1, không chờ giữa các bước, các tham số sau `step` được bỏ qua. `moveTowards`: góc tính bằng radian, bước mặc định 5. `moveZoomIn`, `moveZoomOut` theo đúng đường đi của bản gốc.
+- `tap` giữ 15 ms như `touch.tap` (trước đây 50); `randomTap` cũng vậy; `pos:click` 30 ms, `pos:dbclick([ms[, nghỉ]])`; `pos:touch_move_to(đích[, bước[, nghỉ cuối[, nghỉ mỗi bước]]])` có đoạn nhích vào đích.
+- `touch.on(…):step_len(2.5)` giữ phần lẻ của bước.
+- `find_color({ màu, độ_lệch }[, trái, trên, phải, dưới])` cho `screen` và ảnh: trước đây báo lỗi.
+- `screen.capture3()` trả dữ liệu PNG. `screen.ocr_text` chỉ nhận bốn số như bản gốc; trước đây dạng bảng chạy nhưng bỏ qua tuỳ chọn.
+- Câu báo lỗi của `screen.find_color`, `screen.is_colors` nêu tên tham số như bản gốc.
+
+### Cải thiện
+- Đọc chữ bằng Paddle nhanh hơn trên ảnh lớn; kết quả giữ nguyên từng số.
+- Nếu ứng dụng vẫn chạy bản cũ sau khi cài bản mới, nó báo và cho đóng để mở lại.
+
 ## 0.26 (build 25) — 2026-12-24
 
 ### Thêm

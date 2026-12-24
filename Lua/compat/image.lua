@@ -224,7 +224,8 @@ end
 -- ---------- screen.* ----------
 screen.ORIENTATION_HOME_ON_BOTTOM, screen.ORIENTATION_HOME_ON_RIGHT, screen.ORIENTATION_HOME_ON_LEFT, screen.ORIENTATION_HOME_ON_TOP = 0, 1, 2, 3
 alias(screen, 'is_keeped', 'is_kept') alias(screen, 'is_colors', 'is_color') alias(screen, 'orientation', 'current_init_orien')
-screen.capture2, screen.capture3 = screen.image, screen.image                                   -- other ways to take the same picture
+screen.capture2 = screen.image                                                                  -- the original ends on it
+function screen.capture3() local o = screen.init(0) local im = screen.image() screen.init(o) local data = im:png_data() im:destroy() return data end      -- PNG data of the whole upright screen; arguments and screen.init change nothing
 function screen.is_window_surface_fallback() return false end
 function screen.surfbytes() local o = screen.init(0) local im = screen.image() screen.init(o) local a, b, c, d = N.surface(im) im:destroy() return a, b, c, d end      -- the panel's own orientation
 do

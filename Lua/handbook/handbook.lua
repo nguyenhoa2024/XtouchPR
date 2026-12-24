@@ -1323,14 +1323,11 @@ im('ocr_text', function(self, options, bin)
   for i, row in ipairs(rows) do lines[i] = row.text row.confidence = string.unpack('<f', string.pack('<f', (tonumber(row.confidence) or 0) * 100.0)) row.normalized, row.language = nil, nil end      -- 0 to 100 in single precision, as in the original (Vision counts to 1)
   rows.text = table.concat(lines, apple and '\t' or '\n') return rows.text, rows                     -- the details carry the whole text as well, as in the original
 end)
-function screen.ocr_text(l, t, r, b, options, bin)
-  if type(l) == 'table' then options, bin, l, t, r, b = t, r, table.unpack(l) end
-  local frame
-  if l ~= nil then
-    local at = { l, t, r, b } for i, k in ipairs { 'start_x', 'start_y', 'end_x', 'end_y' } do local v = tonumber(at[i]) if not v or v ~= v or math.abs(v) > 1e9 then error(("bad argument #%d(%s) to 'screen.ocr_text' (number expected, got %s)"):format(i, k, at[i] == nil and 'no value' or type(at[i])), 2) end at[i] = math.floor(v) end
-    l, t, r, b = at[1], at[2], at[3], at[4]
-  end
-  if l == nil or (l == 0 and t == 0 and r == 0 and b == 0) then
+function screen.ocr_text(...)
+  local at, n, frame = { ... }, select('#', ...)                              -- four numbers, nothing else: a table or no argument is an error in the original too
+  for i, k in ipairs { 'start_x', 'start_y', 'end_x', 'end_y' } do local v = tonumber(at[i]) if not v or v ~= v or math.abs(v) > 1e9 then error(("bad argument #%d(%s) to 'screen.ocr_text' (number expected, got %s)"):format(i, k, i > n and 'no value' or type(at[i])), 2) end at[i] = math.floor(v) end
+  local l, t, r, b, options, bin = table.unpack(at, 1, 6)
+  if l == 0 and t == 0 and r == 0 and b == 0 then
     frame, l, t = screen.image(), 0, 0
   else
     local w, h = P.view_size()

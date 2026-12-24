@@ -80,7 +80,7 @@ local function scores(net, v) local r, why = K.net_run(net, v, HALF, TWICE) K.de
 local function upside_down(self, v) local r = scores(self.cls, to_height(v, 48, 192, 0)) local best, at = 0, 0 local _, n = K.info(r) for i = 0, n - 1 do local s = K.get(r, 0, i) if s > best then best, at = s, i end end K.destroy(r) return at % 2 == 1 and best > single(0.9) end
 local function read(self, v)
   if whole(self.config.use_direction_classify) >= 1 and upside_down(self, v) then local o = K.turn(v, 'half') K.destroy(v) v = o end
-  local r = scores(self.rec, to_height(v, self.high, nil, 127)) K.destroy(v) local list, score = K.net_letters(r) K.destroy(r) local o = {} for i, k in ipairs(list) do o[i] = self.letters[k] or '' end return table.concat(o), single(score * 100)
+  local line = to_height(v, self.high, nil, 127) K.destroy(v) local list, score = K.net_read(self.rec, line, HALF, TWICE) K.destroy(line) if not list then error(score, 0) end local o = {} for i, k in ipairs(list) do o[i] = self.letters[k] or '' end return table.concat(o), single(score * 100)
 end
 local function recognize(self, pic, by)
   local rows = {} by = min(by, 1)

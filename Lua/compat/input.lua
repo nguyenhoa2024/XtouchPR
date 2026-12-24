@@ -83,7 +83,7 @@ do
 
   -- The finger of an object. After :off() the object remembers its place; the next :move or :press touches there again.
   local function land(self) if self._id then return self._id end local id = free(3) local ok, e = press_down(id, self._x, self._y) if not ok then error(e, 3) end self._id = id return id end
-  function T:step_len(...) local n, v = select('#', ...), ... local len = v == nil and 2 or num(v) if not len then bad(1, '1(step_len)', ':set_step_len', 'number', plain(n, 1, v)) end self._len = max(1, min(30, floor(len))) return self end
+  function T:step_len(...) local n, v = select('#', ...), ... local len = v == nil and 2 or num(v) if not len then bad(1, '1(step_len)', ':set_step_len', 'number', plain(n, 1, v)) end self._len = max(1, min(30, len)) return self end
   function T:step_delay(...) local n, v = select('#', ...), ... local ms = v == nil and 0.1 or num(v) if not ms then bad(1, '1(step_delay)', ':set_step_delay', 'number', plain(n, 1, v)) end self._delay = max(0, ms) return self end
   function T:msleep(...) local n, v = select('#', ...), ... local ms = v == nil and 0.1 or num(v) if not ms then bad(1, '1', ':msleep', 'number', plain(n, 1, v)) end sleep(max(0, ms)) return self end
   T.set_step_len, T.set_step_delay, T.delay, T.sleep = T.step_len, T.step_delay, T.msleep, T.msleep

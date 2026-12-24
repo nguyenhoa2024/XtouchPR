@@ -13,21 +13,37 @@ static int k_net(lua_State *L){                                             /* (
     if(moc_paddle_open) *p=moc_paddle_open(path,why,sizeof why);
     if(!*p){ lua_pushnil(L); lua_pushstring(L,why); return 2; } return 1;
 }
-/* (model, picture uint8 with three channels, {mean of each}, {scale of each}[, {whole numbers} for a second input]) -> float32 matrix: the last side of the answer across, all others down; nothing in it: nil | nil, reason */
-static int k_net_run(lua_State *L){
+/* (model, picture uint8 with three channels, {mean of each}, {scale of each}[, {whole numbers} for a second input]): the answer of the model, its last side as *w, all others as *h. It belongs to the model and
+   lasts until the next picture. 0 done; 1 nothing in it; 2 the reason is on the stack. */
+static int net_ask(lua_State *L, MocPaddleOutput *out, int64_t *w, int64_t *h){
     void **p=(void**)luaL_checkudata(L,1,NET_MT); Mat *m=mat(L,2); double mean[3], scale[3]; list_arg(L,3,mean,3,0); list_arg(L,4,scale,3,1); if(!*p) return luaL_error(L,"the model has been closed"); if(m->type!=U8 || m->ch!=3) return luaL_error(L,"a colour picture is needed");
     size_t n=(size_t)m->rows*(size_t)m->cols; float *f=(float*)lua_newuserdatauv(L,3*n*sizeof(float),0); int32_t extra[4]; int more=0; if(lua_istable(L,5)) for(more=0;more<4 && lua_rawgeti(L,5,more+1)!=LUA_TNIL;more++){ extra[more]=(int32_t)lua_tointeger(L,-1); lua_pop(L,1); }
     for(int c=0;c<3;c++){ float t[256], a=(float)mean[c], b=(float)scale[c], u=(float)(1/255.0); for(int v=0;v<256;v++){ float x=(float)v*u; t[v]=(x-a)*b; } const unsigned char *s=m->data+c; float *d=f+(size_t)c*n; for(size_t i=0;i<n;i++) d[i]=t[s[3*i]]; }
-    MocPaddleInput in[2]={{f,0,{1,3,m->rows,m->cols},4},{extra,1,{1,more},2}}; MocPaddleOutput out; char why[512]; if(moc_paddle_run(*p,in,more?2:1,&out,why,sizeof why)){ if(moc_img_stop()) return moc_img_stop_error(L); lua_pushnil(L); lua_pushstring(L,why); return 2; } if(moc_img_stop()) return moc_img_stop_error(L);
-    int64_t w=out.rank?out.shape[out.rank-1]:1, h=1; for(int k=0;k+1<out.rank;k++) h*=out.shape[k]; if(w<1 || h<1){ lua_pushnil(L); return 1; } if(w>1<<24 || h>1<<24) return luaL_error(L,"the answer of the model is too large");
+    MocPaddleInput in[2]={{f,0,{1,3,m->rows,m->cols},4},{extra,1,{1,more},2}}; char why[512]; if(moc_paddle_run(*p,in,more?2:1,out,why,sizeof why)){ if(moc_img_stop()) return moc_img_stop_error(L); lua_pushstring(L,why); return 2; } if(moc_img_stop()) return moc_img_stop_error(L);
+    *w=out->rank?out->shape[out->rank-1]:1; *h=1; for(int k=0;k+1<out->rank;k++) *h*=out->shape[k]; if(*w<1 || *h<1) return 1; if(*w>1<<24 || *h>1<<24) return luaL_error(L,"the answer of the model is too large"); return 0;
+}
+static int k_net_run(lua_State *L){                                         /* (as above) -> float32 matrix; nothing in the answer: nil | nil, reason */
+    MocPaddleOutput out; int64_t w, h; int rc=net_ask(L,&out,&w,&h); if(rc){ lua_pushnil(L); if(rc==1) return 1; lua_insert(L,-2); return 2; }
     Mat *o=mat_new(L,(int)h,(int)w,1,F32); memcpy(o->data,out.data,(size_t)w*(size_t)h*sizeof(float)); return 1;
+}
+/* The place of the largest number, the first one of equals. Blocks of 16 numbers at a time: the answer of one line of text has some 500,000 of them. */
+typedef float Four __attribute__((vector_size(16),aligned(4))); typedef int32_t FourWhole __attribute__((vector_size(16),aligned(4)));
+static int net_largest(const float *f, int n){
+    int at=0, i=0; float top=f[0];
+    for(;i+16<=n;i+=16){
+        Four a, b, c, d; memcpy(&a,f+i,16); memcpy(&b,f+i+4,16); memcpy(&c,f+i+8,16); memcpy(&d,f+i+12,16); const Four t={top,top,top,top}; FourWhole more=(FourWhole)(a>t)|(FourWhole)(b>t)|(FourWhole)(c>t)|(FourWhole)(d>t);
+        if(more[0]|more[1]|more[2]|more[3]) for(int k=i;k<i+16;k++) if(f[k]>top){ top=f[k]; at=k; }
+    }
+    for(;i<n;i++) if(f[i]>top){ top=f[i]; at=i; }
+    return at;
 }
 static int k_net_bits(lua_State *L){                                        /* (float32 from 0 to 1) -> uint8, cut to whole numbers */
     Mat *m=mat(L,1); if(m->type!=F32) return luaL_error(L,"float32 expected"); Mat *o=mat_new(L,m->rows,m->cols,m->ch,U8); const float *f=(const float*)m->data; for(size_t i=0,n=(size_t)m->rows*(size_t)m->cols*(size_t)m->ch;i<n;i++) o->data[i]=(unsigned char)(f[i]*255); return 1;
 }
-static int k_net_letters(lua_State *L){                                     /* (steps x letters) -> { number of the letter from 0, … }, mean score: the best of each step, 0 = none, the same twice in a row is one */
-    Mat *m=mat(L,1); if(m->type!=F32 || m->ch!=1) return luaL_error(L,"float32 expected"); int n=0, last=0; float sum=0; lua_newtable(L);
-    for(int y=0;y<m->rows;y++){ const float *f=(const float*)m->data+(size_t)y*(size_t)m->cols; int b=0; for(int x=1;x<m->cols;x++) if(f[x]>f[b]) b=x; if(b>0 && !(y>0 && b==last)){ sum+=f[b]; lua_pushinteger(L,b); lua_rawseti(L,-2,++n); } last=b; }
+/* (model, picture of a line, {mean}, {scale}) -> { number of the letter from 0, … }, mean score | nil, reason. The answer has a row for each step and a column for each letter: the best of each step, 0 = none, the same twice in a row is one. */
+static int k_net_read(lua_State *L){
+    MocPaddleOutput out; int64_t w, h; int rc=net_ask(L,&out,&w,&h), n=0, last=0; float sum=0; if(rc==2){ lua_pushnil(L); lua_insert(L,-2); return 2; } lua_newtable(L);
+    if(!rc) for(int64_t y=0;y<h;y++){ const float *f=out.data+y*w; int b=net_largest(f,(int)w); if(b>0 && !(y>0 && b==last)){ sum+=f[b]; lua_pushinteger(L,b); lua_rawseti(L,-2,++n); } last=b; }
     lua_pushnumber(L,n?sum/(float)n:0); return 2;
 }
 /* Clipper 6 (Angus Johnson), ClipperOffset with round joins on one closed outline: the corners of the outline moved outwards, in whole pixels. */

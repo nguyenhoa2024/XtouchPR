@@ -980,9 +980,15 @@ static const unsigned char *img_search_pixels(lua_State *L,Img *im,int t,int b){
     memcpy(v,im->rgba,n); for(size_t i=0;i<n;i+=4) if(im->rgba[i+3]!=255) img_shown(im->rgba+i,v+i);
     return v;
 }
+/* Arguments of the screen functions that may be left out: the original names them. */
+static void screen_opt(lua_State *L,int i,const char *name,const char *fn,const char *want){
+    if(lua_isnoneornil(L,i)) return;
+    int ok; lua_tonumberx(L,i,&ok); if(!ok) arg_fail(L,i,name,fn,want);
+}
 static int color_is(lua_State *L,int a){                                    /* screen.is_colors(points[, degree]), img:is_colors */
     if(!lua_istable(L,a)) return a==1?arg_fail(L,a,"colors","screen.is_colors","table"):luaL_argerror(L,a,IS_USAGE);
     if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
+    if(a==1) screen_opt(L,2,"color_sim","screen.is_colors","opt.number");
     int miss=color_num(L,a,"max_miss",0,0,1000000), rad=color_num(L,a,"xy_tolerance",0,0,100000);
     lua_Integer d=luaL_optinteger(L,a+1,100); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
@@ -1004,13 +1010,34 @@ static int color_is(lua_State *L,int a){                                    /* s
     }
     lua_pushboolean(L,bad<=miss); return 1;
 }
+/* {colour, offset} instead of points: the first pixel whose red, green and blue are each no further away than the offset's. Further numbers and options are ignored. */
+static CfRule *color_pair(lua_State *L,int a){
+    CfRule *one=(CfRule*)lua_newuserdatauv(L,sizeof *one,0); memset(one,0,sizeof *one); lua_Integer v[2];
+    for(int i=0;i<2;i++){
+        lua_rawgeti(L,a,i+1); int ok; v[i]=lua_tointegerx(L,-1,&ok);
+        if(!ok && a==1){                                                     /* the words of screen.find_color */
+            if(!lua_isnumber(L,-1)) lua_pushfstring(L,"bad argument #1 to '?' (number expected, got %s)",luaL_typename(L,-1));
+            else { lua_rawgeti(L,a,1); lua_rawgeti(L,a,2); lua_pushfstring(L,"bad argument #1(color) to 'screen.find_color' (table as {color:integer[, color_offset:integer]} expected, got {[1] = %s,[2] = %s,})",lua_tostring(L,-2),lua_tostring(L,-1)); }
+            lua_error(L);
+        }
+        if(!ok) v[i]=luaL_checkinteger(L,-1);
+        lua_pop(L,1);
+    }
+    cf_offset(one,(uint32_t)v[0],(uint32_t)v[1]&0xffffff); return one;
+}
 static int color_find(lua_State *L,int a){                                  /* screen.find_color(colour or points[, degree], left, top, right, bottom), img:find_color */
     int kind=lua_type(L,a), offsets=0; size_t n=1; const CfRule *r;
     if(kind!=LUA_TNUMBER && kind!=LUA_TTABLE) return a==1?arg_fail(L,a,"color","screen.find_color","integer.table"):luaL_argerror(L,a,FIND_USAGE);
     lua_settop(L,a+5);
     int all=color_flag(L,a,"find_all",0), limit=all?color_num(L,a,"max_results",100,1,1000000):1, miss=color_num(L,a,"max_miss",0,0,1000000), alg=color_alg(L,a);
     int order=a==1?0:color_num(L,a,"find_order",0,0,9), exact=1; if(order>8) order=0;      /* screen.find_color has no find_order */
-    if(kind==LUA_TNUMBER){
+    int pair=0; if(kind==LUA_TTABLE){ pair=lua_rawgeti(L,a,1)==LUA_TNUMBER; lua_pop(L,1); }
+    if(a==1){                                                                /* the degree is missing in the two forms with offsets */
+        static const char *const NAME[]={"color_sim","left","top","right","bottom"}; int skip=pair; if(kind==LUA_TTABLE && !pair){ if(lua_rawgeti(L,a,1)==LUA_TTABLE) skip=lua_rawgeti(L,-1,3)==LUA_TTABLE; lua_settop(L,a+5); }
+        for(int k=skip;k<5;k++) screen_opt(L,a+1+k-skip,NAME[k],"screen.find_color",k?"opt.integer":"opt.number");
+    }
+    if(pair){ r=color_pair(L,a); all=0; limit=1; miss=0; order=0; offsets=1; }
+    else if(kind==LUA_TNUMBER){
         CfRule *one=(CfRule*)lua_newuserdatauv(L,sizeof *one,0); memset(one,0,sizeof *one); r=one;
         lua_Integer c=luaL_checkinteger(L,a), d=luaL_optinteger(L,a+1,100); if(d<0) d=d<-100?100:-d;
         if(d<100) cf_degree(one,(uint32_t)c,(int)d,0,0); else { cf_offset(one,(uint32_t)c,0); if(c<0 || c>0xffffff) one->kind=CF_NONE; }

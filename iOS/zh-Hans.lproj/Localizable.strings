@@ -950,3 +950,7 @@
 "Thử mã với ảnh hoặc văn bản" = "用图片或文本测试代码";
 "Chạy script nền trong thư mục daemons" = "运行 daemons 文件夹中的后台脚本";
 "Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ." = "daemons 文件夹中的每个 .lua 文件都以 root 权限在独立进程中运行，即使 XtouchPR 已关闭；出错后会自动重新运行。关机后请打开一次 XtouchPR。后台脚本无法显示窗口。";
+"Đã cài bản mới" = "已安装新版本";
+"Đóng ứng dụng" = "关闭应用";
+"Để sau" = "稍后";
+"Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "应用仍在运行旧版本。请关闭后重新打开以使用新版本。正在运行的脚本会停止。";

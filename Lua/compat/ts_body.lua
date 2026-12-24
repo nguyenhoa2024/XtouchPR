@@ -31,6 +31,7 @@ local function namednum(i, name, fn, v, n) local x = (type(v) == 'number' or typ
 local function find(t, ...) for i = 1, select('#', ...) do local f = t and t[(select(i, ...))] if type(f) == 'function' then return f end end end
 local function use(name, t, ...) local f = find(t, ...) if f then return f end return function() return nil, name .. ': not available on this device' end end
 -- Functions documented without a return value: nothing on success, nil + reason otherwise.
+local function yes(v) return v == true or type(v) == 'number' and v ~= 0 end
 local function quiet(ok, e) if ok or (ok == nil and e == nil) then return end return nil, e end
 local function resource(p) if p:sub(1, 1) == '/' or not XXT_RES_PATH then return p end return XXT_RES_PATH .. '/' .. p end
 local home = tostring(XXT_HOME_PATH or '.'):gsub('/*$', '') .. '/'
@@ -191,22 +192,15 @@ function I.setScreenResolution(...)
 end
 
 -- ---------- touch ----------
--- One touch object per finger number of the script; the engine picks a free finger, so these never take over one of touch.on.
-local fingers = {}
-local function press(id, x, y)
-  local old = fingers[id] if old then fingers[id] = nil pcall(old.off, old) end
-  local ok, t = pcall(touch.on, sx(x), sy(y)) if not ok then return nil, t end t:step_len(0) fingers[id] = t return t
-end
+-- The fingers have the numbers the script gives them, 1 without one, and go to a place at once.
 local function hand(fn, ...)
-  local a, b, c = ... local n = select('#', ...) if n >= 3 and c ~= nil then return namednum(1, 'id', fn, a, n), namednum(2, 'x', fn, b, n), namednum(3, 'y', fn, c, n) end return 0, namednum(1, 'x', fn, a, n), namednum(2, 'y', fn, b, n)
-end      -- the finger number may be left out
-local function shown(id) return id == 0 and 1 or id end                                             -- the result of the three functions in the original: the finger, 1 when none was named
-function I.touchDown(...) local id, x, y = hand('touch.down', ...) local t, e = press(id, x, y) if not t then return nil, e end return shown(id) end
-function I.touchMove(...) local id, x, y = hand('touch.move', ...) local t = fingers[id] if not t then return shown(id) end local ok, e = pcall(t.move, t, sx(x), sy(y)) if not ok then return nil, e end return shown(id) end
+  local a, b, c = ... local n = select('#', ...) if n >= 3 and c ~= nil then return namednum(1, 'id', fn, a, n), namednum(2, 'x', fn, b, n), namednum(3, 'y', fn, c, n) end return 1, namednum(1, 'x', fn, a, n), namednum(2, 'y', fn, b, n)
+end
+function I.touchDown(...) local id, x, y = hand('touch.down', ...) return touch.on(id, sx(x), sy(y)) end
+function I.touchMove(...) local id, x, y = hand('touch.move', ...) return touch.move(id, sx(x), sy(y)) end
 function I.touchUp(...)
-  local n, id, x, y = select('#', ...) if n == 0 then id = 0 elseif n == 1 then id = num(1, ..., n) else id, x, y = hand('touch.up', ...) end
-  local t = fingers[id] if not t then return shown(id) end fingers[id] = nil local ok, e if x then ok, e = pcall(t.off, t, sx(x), sy(y)) else ok, e = pcall(t.off, t) end if not ok then return nil, e end
-  return shown(id)
+  local n, id, x, y = select('#', ...) if n == 0 then id = 1 elseif n == 1 then id = num(1, ..., n) else id, x, y = hand('touch.up', ...) end
+  if x then return touch.up(id, sx(x), sy(y)) end return touch.up(id)
 end
 -- Releases the finger also after Stop or an error in between.
 local function gesture(x, y, body)
@@ -214,45 +208,35 @@ local function gesture(x, y, body)
   local done local guard <close> = setmetatable({}, { __close = function() if not done then pcall(t.off, t) end end })
   body(t) done = true t:off()
 end
-function I.tap(...)                                                          -- documented: (x, y[, ms = 50[, picture[, finger]]]) or (x, y, { ms = })
-  local x, y, ms = ... local n = select('#', ...) x, y = namednum(1, 'x', 'touch.tap', x, n), namednum(2, 'y', 'touch.tap', y, n) if type(ms) == 'table' then ms = ms.ms end ms = optnum(3, ms, n, 50)
-  local _, e = gesture(x, y, function() sys.msleep(ms) end) if e then return nil, e end return nil
+function I.tap(...) if not scale then return touch.tap(...) end local x, y = ... if tonumber(x) and tonumber(y) then return touch.tap(sx(tonumber(x)), sy(tonumber(y)), select(3, ...)) end return touch.tap(...) end
+function I.randomTap(...)                                                    -- (x, y[, r = 5]); what follows is ignored, as in the original
+  local x, y, r = ... local n = select('#', ...) x, y, r = num(1, x, n), num(2, y, n), floor(math.abs(optnum(3, r, n, 5)))
+  touch.tap(math.max(0, sx(x) + math.random(-r, r)), math.max(0, sy(y) + math.random(-r, r)))
 end
-function I.randomTap(...)                                                    -- documented: (x, y[, r = 5[, picture[, finger[, ms = 50]]]])
-  local x, y, r, _, _, ms = ... local n = select('#', ...) x, y, r, ms = num(1, x, n), num(2, y, n), floor(math.abs(optnum(3, r, n, 5))), optnum(6, ms, n, 50)
-  return quiet(I.tap(math.max(0, x + math.random(-r, r)), math.max(0, y + math.random(-r, r)), ms))
+-- The rest of the group: events and times recorded on the original (docs/ORIGINAL-COMPARISON.md, "Gestures of the TouchSprite names").
+local function slide(x1, y1, x2, y2, step) return gesture(x1, y1, function(t) t:step_len(step):move(sx(x2), sy(y2)) end) end
+function I.moveTo(...)                                                       -- (x1, y1, x2, y2[, step = 1]): no pause anywhere, what follows is ignored
+  local x1, y1, x2, y2, step = ... local n = select('#', ...) x1, y1, x2, y2 = region(1, n, x1, y1, x2, y2) return slide(x1, y1, x2, y2, optnum(5, step, n, 1))
 end
-local function slide(x1, y1, x2, y2, step, ms, stop)
-  if step <= 0 then step = 10 end
-  return gesture(x1, y1, function(t)
-    sys.msleep(20) t:step_len(math.max(1, floor(step))):step_delay(10):move(sx(x2), sy(y2))
-    if stop then t:step_len(1):step_delay(16) for i = 1, 6 do t:move(sx(x2) + i % 2, sy(y2)) sys.msleep(30) end end                -- a resting finger ends the swing of a list
-    sys.msleep(ms)
-  end)
+function I.moveTowards(...)                                                  -- (x, y, angle, length[, step = 5]); the angle in RADIANS, whatever the handbook says: 0 right, pi / 2 up
+  local x, y, a, len, step = ... local n = select('#', ...) x, y, a, len = region(1, n, x, y, a, len) return slide(x, y, x + len * math.cos(a), y - len * math.sin(a), optnum(5, step, n, 5))
 end
-local function yes(v) return v == true or (type(v) == 'number' and v ~= 0) end
-function I.moveTo(...)                                                       -- documented: (x1, y1, x2, y2[, step = 10[, ms = 50[, finger[, stop]]]]) or (x1, y1, x2, y2, { step =, ms =, stop = })
-  local x1, y1, x2, y2, step, ms, index, stop = ... local n = select('#', ...) x1, y1, x2, y2 = region(1, n, x1, y1, x2, y2)
-  if type(step) == 'table' then step, ms, stop = step.step, step.ms, step.stop elseif type(index) == 'table' then stop = index.stop end
-  return slide(x1, y1, x2, y2, optnum(5, step, n, 10), optnum(6, ms, n, 50), yes(stop))
+local function pinch(first, second, a, b, ends)                              -- two fingers at once, a place every 10 ms
+  local both, done = {}, nil local guard <close> = setmetatable({}, { __close = function() if not done then for _, t in ipairs(both) do pcall(t.off, t) end end end })
+  for i, p in ipairs { first, second } do local ok, t = pcall(touch.on, sx(p[1]), sy(p[2])) if not ok then return nil, t end both[i] = t end
+  local function go(t, x, y) t._x, t._y = sx(x), sy(y) touch.move(t._id, t._x, t._y) end
+  for i = 1, math.huge do local x, y = a(i) local u, v = b(i) go(both[1], x, y) go(both[2], u, v) sys.msleep(10) if ends(math.sqrt((u - x) ^ 2 + (v - y) ^ 2)) then break end end
+  done = true both[1]:off() both[2]:off()
 end
-function I.moveTowards(...)                                                  -- documented: (x, y, angle, length[, step = 10]); 0 right, 90 up, 180 left
-  local x, y, a, len, step = ... local n = select('#', ...) x, y, a, len = region(1, n, x, y, a, len) a = math.rad(a)
-  return slide(x, y, x + len * math.cos(a), y - len * math.sin(a), optnum(5, step, n, 10), 50)
+local function two(...) local x1, y1, x2, y2, step = ... local n = select('#', ...) x1, y1, x2, y2 = region(1, n, x1, y1, x2, y2) step = math.max(1, optnum(5, step, n, 5)) local a = math.atan(y2 - y1, x2 - x1) return x1, y1, x2, y2, math.cos(a) * step, math.sin(a) * step, step end
+function I.moveZoomIn(...)                                                   -- (x1, y1, x2, y2[, step = 5]): both from the middle, until they are further apart than the two points. The first finger goes to the side only once.
+  local x1, y1, x2, y2, u, v = two(...) local x, y, far = floor((x1 + x2) / 2), floor((y1 + y2) / 2), math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+  return pinch({ x, y }, { x, y }, function(i) return x - u, y - v * i end, function(i) return x + u * i, y + v * i end, function(d) return d > far end)
 end
-local function pinch(out, ...)                                               -- documented: (x1, y1, x2, y2[, step = 10])
-  local x1, y1, x2, y2, step = ... local n = select('#', ...) x1, y1, x2, y2 = region(1, n, x1, y1, x2, y2) step = optnum(5, step, n, 10) if step <= 0 then step = 10 end
-  local mx, my = (x1 + x2) / 2, (y1 + y2) / 2 local ux, uy = x1 - mx, y1 - my local r = math.sqrt(ux * ux + uy * uy) if r == 0 then return nil, 'the two points are the same' end ux, uy = ux / r, uy / r
-  local near_ = math.min(r, 10) local from, to = near_, r if out then from, to = r, near_ end
-  local ok, a = pcall(touch.on, sx(mx + ux * from), sy(my + uy * from)) if not ok then return nil, a end
-  local b, done local guard <close> = setmetatable({}, { __close = function() if not done then pcall(a.off, a) if b then pcall(b.off, b) end end end })
-  ok, b = pcall(touch.on, sx(mx - ux * from), sy(my - uy * from)) if not ok then local e = b b = nil return nil, e end
-  a:step_len(0) b:step_len(0) sys.msleep(20) local steps = math.max(1, math.ceil(math.abs(to - from) / step))
-  for i = 1, steps do local d = from + (to - from) * i / steps a:move(sx(mx + ux * d), sy(my + uy * d)) b:move(sx(mx - ux * d), sy(my - uy * d)) sys.msleep(10) end
-  sys.msleep(50) done = true a:off() b:off()
+function I.moveZoomOut(...)                                                  -- (x1, y1, x2, y2[, step = 5]): from the two points together. One point given twice: a single step (the original never ends).
+  local x1, y1, x2, y2, u, v, step = two(...)
+  return pinch({ x1, y1 }, { x2, y2 }, function(i) return x1 + u * i, y1 + v * i end, function(i) return x2 - u * i, y2 - v * i end, function(d) return d < 2 * step or x1 == x2 and y1 == y2 end)
 end
-function I.moveZoomIn(...) return pinch(false, ...) end                      -- fingers move apart
-function I.moveZoomOut(...) return pinch(true, ...) end                      -- fingers move together
 function I.catchTouchPoint(...)                                              -- documented: waits for one finger: x, y; for `count` fingers: { { x =, y = }, … }. Upright coordinates.
   local count = ... count = optnum(1, count, select('#', ...)) if not N.touch_watch(true) then return nil, 'catchTouchPoint: touches of the user cannot be read' end
   local guard <close> = setmetatable({}, { __close = function() N.touch_watch(false) end })
@@ -552,10 +536,24 @@ I['pos.gmatchUI'] = function(...)                                            -- 
   return nil
 end
 local function self_of(fn, p) if not pos.is(p) then error(("bad argument #1 to '%s' (pos expected)"):format(fn), 3) end return pos.unpack(p) end
-I['pos.click'] = function(p, ...) local x, y = self_of('click', p) return quiet(I.tap(x, y, ...)) end
-I['pos.dbclick'] = function(p, ...) local x, y = self_of('dbclick', p) local ok, e = I.tap(x, y, ...) if e then return ok, e end sys.msleep(80) return quiet(I.tap(x, y, ...)) end
-I['pos.double_click'] = I['pos.dbclick']
-I['pos.touch_move_to'] = function(p, q, ...) local x, y = self_of('touch_move_to', p) local a, b, step, ms if pos.is(q) then a, b = pos.unpack(q) step, ms = ... else a, b, step, ms = tonumber(q), ... b = tonumber(b) if not a or not b then error(("bad argument #%d to 'touch_move_to' (number expected, got %s)"):format(a and 2 or 1, a and type((...)) or type(q)), 2) end end return slide(x, y, a, b, tonumber(step) or 10, tonumber(ms) or 50) end
-I['pos.touchMoveTo'] = I['pos.touch_move_to']
+local function posnum(fn, i, v, n, d) if v == nil and i <= n and d then return d elseif v == nil and d then return d end local x = (type(v) == 'number' or type(v) == 'string') and tonumber(v) if x then return x end error(("bad argument #%d to '%s' (number expected, got %s)"):format(i, fn, kind(v, n, i)), 3) end
+local function press(x, y, ms) return gesture(x, y, function() sys.msleep(ms) end) end
+I['pos.click'] = function(p, ...) local x, y = self_of('click', p) local ms = ... ms = posnum('click', 1, ms, select('#', ...), 30) press(x, y, ms) end            -- ([ms = 30])
+for _, name in ipairs { 'dbclick', 'double_click' } do                                                                                                            -- ([ms = 30[, pause = 100]])
+  I['pos.' .. name] = function(p, ...) local x, y = self_of(name, p) local ms, pause = ... local n = select('#', ...) ms, pause = posnum(name, 1, ms, n, 30), posnum(name, 2, pause, n, 100) press(x, y, ms) sys.msleep(pause) press(x, y, ms) end
+end
+-- (pos or x, y[, step = 1[, rest = 500[, pause = 0]]]): steps until the target is no more than 5 pixels away, then five times 100 ms and one pixel more on the diagonal into the target, a rest, off.
+for _, name in ipairs { 'touch_move_to', 'touchMoveTo' } do
+  I['pos.' .. name] = function(p, ...)
+    local x, y = self_of(name, p) local a = { ... } local n, i = select('#', ...), 3 local tx, ty if pos.is(a[1]) then tx, ty = pos.unpack(a[1]) i = 2 else tx, ty = posnum(name, 1, a[1], n), posnum(name, 2, a[2], n) end
+    local step, rest, pause = math.max(1, posnum(name, i, a[i], n, 1)), posnum(name, i + 1, a[i + 1], n, 500), posnum(name, i + 2, a[i + 2], n, 0)
+    return gesture(x, y, function(t)
+      local function go(u, v) t._x, t._y = sx(u), sy(v) touch.move(t._id, t._x, t._y) end
+      local far = math.sqrt((tx - x) ^ 2 + (ty - y) ^ 2) local u, v = far > 0 and (tx - x) / far or 0, far > 0 and (ty - y) / far or 0
+      for k = 1, floor((far - 5) / step + 1 - 1e-9) do if pause > 0 then sys.msleep(pause) end local d = k * step go(x + u * d + 1e-6, y + v * d + 1e-6) end
+      for k = 4, 0, -1 do sys.msleep(100) go(tx - k, ty - k) end sys.msleep(rest)
+    end)
+  end
+end
 
 return I

@@ -948,3 +948,7 @@
 "Thử mã với ảnh hoặc văn bản" = "Try the code with an image or text";
 "Chạy script nền trong thư mục daemons" = "Run the background scripts in the daemons folder";
 "Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ." = "Each .lua file in the daemons folder runs as root in a process of its own, even while XtouchPR is closed, and starts again after an error. After the device was switched off, open XtouchPR once. Background scripts cannot show windows.";
+"Đã cài bản mới" = "A new version is installed";
+"Đóng ứng dụng" = "Close the app";
+"Để sau" = "Later";
+"Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "The app is still running the old version. Close it and open it again to use the new one. A running script stops.";

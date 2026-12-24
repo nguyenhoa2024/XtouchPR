@@ -117,6 +117,7 @@ struct MocApp: App {
     // Đăng ký handler BGTaskScheduler PHẢI trước khi app xong khởi chạy -> làm trong init.
     // Tự bỏ qua an toàn nếu Info.plist chưa khai định danh (không crash).
     init() {
+        _ = InstalledCopy.current                                                                    // the file as it is now
         HomeAccess.take = { moc_fs_take($0, AppScope.documents.path) == 1 }
         CrashMarkers.install(); BackgroundScheduler.shared.register()
         AppTheme.install()
@@ -137,6 +138,7 @@ struct MocApp: App {
         WindowGroup {
             LicenseView()
                 .overlay(alignment: .bottom) { NoticeStack(notices: AppNotices.shared) }
+                .modifier(UpdatedAlert())
                 // "Mở bằng XtouchPR" từ app khác: iOS chép tệp vào Documents/Inbox -> chuyển ra Documents (tên không trùng).
                 .onOpenURL { url in AppNotices.shared.receive(url) }
         }

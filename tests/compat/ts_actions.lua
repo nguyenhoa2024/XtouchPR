@@ -6,29 +6,49 @@ local function eq(a, b) if a ~= b then error(('got  %s\nwant %s'):format(tostrin
 local function record(t, name, ...) local answer = table.pack(...) t[name] = function(...) note(name, ...) return table.unpack(answer, 1, answer.n) end end
 local sleep = sys.msleep function sys.msleep() end
 
--- touch
-local serial = 0
-function touch.on(x, y)
-  serial = serial + 1 local t = { id = serial } note('on', serial, x, y)
-  function t:step_len(n) self.len = n return self end function t:step_delay() return self end
-  function t:move(a, b) note('move', self.id, a, b, self.len) return self end function t:off(a, b) note('off', self.id, a, b) return self end return t
+-- touch: places and order as recorded on the original on 24 Dec 2026
+local serial, naps = 0, {} function sys.msleep(ms) naps[#naps + 1] = ms end
+local function slept() local t = table.concat(naps, ' ') naps = {} return t end
+local function n(v) return v == math.floor(v) and ('%d'):format(v) or ('%.2f'):format(v) end
+function touch.on(a, b, c)
+  if c then note('on', a, n(b), n(c)) return a end
+  serial = serial + 1 local t = { _id = serial, _x = a, _y = b } note('on', serial, n(a), n(b))
+  function t:step_len(len) self.len = len return self end
+  function t:move(x, y) note('way', self._id, n(x), n(y), self.len) self._x, self._y = x, y return self end function t:off() note('off', self._id, n(self._x), n(self._y)) return self end return t
 end
-eq(touchDown(10, 20), 1) eq(touchMove(11, 21), 1) touchUp(12, 22) eq(told(), 'on 1 10 20; move 1 11 21 0; off 1 12 22')
-touchDown(1, 10, 20) touchDown(2, 30, 40) touchMove(1, 11, 21) touchUp(2) touchUp(1, 11, 21) eq(told(), 'on 2 10 20; on 3 30 40; move 2 11 21 0; off 3 nil nil; off 2 11 21')
-touchMove(5, 1, 1) touchUp(1, 1) eq(touchUp(), 1) eq(told(), '')                      -- no such finger: nothing happens
-touchDown(3, 1, 2) touchDown(3, 5, 6) touchUp(3) eq(told(), 'on 4 1 2; off 4 nil nil; on 5 5 6; off 5 nil nil')
+function touch.move(id, x, y) note('move', id, n(x), n(y)) return id end function touch.up(id, x, y) note('up', id, x, y) return id end
+local real = touch.tap function touch.tap(...) if not tonumber((...)) then return real(...) end note('tap', ...) return nil end
+eq(touchDown(10, 20), 1) eq(touchMove(11, 21), 1) eq(touchUp(12, 22), 1) eq(told(), 'on 1 10 20; move 1 11 21; up 1 12 22')
+touchDown(0, 10, 20) touchDown(2, 30, 40) touchMove(2, 600, 900) touchUp(0) eq(touchUp(2, 600, 900), 2) eq(told(), 'on 0 10 20; on 2 30 40; move 2 600 900; up 0 nil nil; up 2 600 900')
 for f, name in pairs { [touchDown] = 'touch.down', [touchMove] = 'touch.move', [tap] = 'touch.tap' } do local ok, e = pcall(f) assert(not ok and e == "bad argument #1(x) to '" .. name .. "' (number expected, got no value)", e) end
-for _, f in ipairs { moveTo, randomTap, moveTowards, moveZoomIn } do local ok, e = pcall(f) assert(not ok and e == "bad argument #1 to '?' (number expected, got no value)", e) end
-tap(100, 200) tap(100, 200, 80, '1.png', 1) tap(100, 200, { ms = 5 }) eq(told(), 'on 6 100 200; off 6 nil nil; on 7 100 200; off 7 nil nil; on 8 100 200; off 8 nil nil')
-for _ = 1, 40 do randomTap(100, 200, 10) local x, y = told():match('on %d+ (%-?%d+) (%-?%d+)') assert(math.abs(x - 100) <= 10 and math.abs(y - 200) <= 10) end
-moveTo(100, 100, 300, 100, 20, 70) assert(told():match('^on %d+ 100 100; move %d+ 300 100 20; off %d+ nil nil$'))
-moveTo(1, 2, 3, 4, { step = 7 }) assert(told():find('move %d+ 3 4 7;')) moveTo(1, 2, 3, 4) assert(told():find('move %d+ 3 4 10;'))
-moveTo(1, 2, 3, 4, 5, 6, 1, 1) assert(select(2, told():gsub('move', '')) == 7)   -- stop: the finger rests before it leaves
-moveTowards(500, 500, 90, 300, 10) assert(told():find('move %d+ 500 200 10;'))
-moveZoomIn(100, 100, 300, 300, 50) local z = told() assert(z:find('^on %d+ 192 192; on %d+ 207 207;') and z:find('move %d+ 100 100 0; move %d+ 300 300 0; off'), z)
-moveZoomOut(100, 100, 300, 300) z = told() assert(z:find('^on %d+ 100 100; on %d+ 300 300;') and z:find('move %d+ 192 192 0; move %d+ 207 207 0; off'), z)
+for _, f in ipairs { moveTo, randomTap, moveTowards, moveZoomIn, moveZoomOut } do
+  local function why(...) local ok, e = pcall(f, ...) assert(not ok) return e end
+  eq(why(), "bad argument #1 to '?' (number expected, got no value)") eq(why({}, 2), "bad argument #1 to '?' (number expected, got table)")
+  if f ~= randomTap then eq(why(1, 2, 3), "bad argument #4 to '?' (number expected, got no value)") eq(why(1, 2, 3, 4, {}), "bad argument #5 to '?' (opt.number expected, got table)") end
+end
+told() slept() tap(100, 200) tap(100, 200, 80) eq(told(), 'tap 100 200; tap 100 200 80')
+for _ = 1, 40 do randomTap(100, 200, 10, '1.png', 1, 90) local x, y = told():match('^tap (%d+) (%d+)$') assert(math.abs(x - 100) <= 10 and math.abs(y - 200) <= 10) end
+local id = function() return tostring(serial) end
+moveTo(100, 100, 300, 100) eq(told(), ('on # 100 100; way # 300 100 1; off # 300 100'):gsub('#', id)) moveTo(100, 100, 300, 100, 20, 70) eq(told(), ('on # 100 100; way # 300 100 20; off # 300 100'):gsub('#', id)) eq(slept(), '')
+moveTowards(200, 300, 0, 60) eq(told(), ('on # 200 300; way # 260 300 5; off # 260 300'):gsub('#', id)) moveTowards(200, 300, 90, 100, 10) eq(told(), ('on # 200 300; way # 155 210 10; off # 155 210'):gsub('#', id))      -- 90 radians
+moveZoomIn(200, 300, 400, 300, 20) local z = told() local a, b = serial - 1, serial
+assert(z:find(('on %d 300 300; on %d 300 300; move %d 280 300; move %d 320 300; move %d 280 300; move %d 340 300;'):format(a, b, a, b, a, b), 1, true) and z:find(('move %d 500 300; off %d 280 300; off %d 500 300'):format(b, a, b), 1, true), z) eq(slept(), ('10 '):rep(10):sub(1, -2))
+moveZoomIn(300, 300, 300, 500, 20) z = told() a, b = serial - 1, serial assert(z:find(('move %d 300 280; move %d 300 520; off %d 300 280; off %d 300 520'):format(a, b, a, b), 1, true), z) eq(#slept(), 17)
+moveZoomIn(200, 300, 400, 500, 20) eq(select(2, slept():gsub('10', '')), 9) moveZoomIn(200, 300, 360, 420, 20) eq(select(2, slept():gsub('10', '')), 7) moveZoomIn(200, 300, 220, 300, -5) eq(select(2, slept():gsub('10', '')), 20) moveZoomIn(200, 300, 220, 300, 2.5) eq(select(2, slept():gsub('10', '')), 8) told()
+moveZoomOut(200, 300, 360, 420, 20) z = told() a, b = serial - 1, serial assert(z:find(('on %d 200 300; on %d 360 420; move %d 216 312; move %d 344 408;'):format(a, b, a, b), 1, true) and z:find(('off %d 280 360; off %d 280 360'):format(a, b), 1, true), z) eq(select(2, slept():gsub('10', '')), 5)
+for d, steps in pairs { [47] = 4, [20] = 2, [0] = 1 } do moveZoomOut(200, 300, 200 + d, 300) eq(select(2, slept():gsub('10', '')), steps) end moveZoomOut(200, 300, 390, 300, 20) eq(select(2, slept():gsub('10', '')), 4) moveZoomOut(200, 300, 260, 300, 100) eq(select(2, slept():gsub('10', '')), 1) told()
+-- objects of pos
+local p = pos(200, 300) p:click() eq(slept(), '30') p:click(80, 90) eq(slept(), '80') p:dbclick() eq(slept(), '30 100 30') p:double_click(80, 200, 300) eq(slept(), '80 200 80') told()
+p:touch_move_to(pos(230, 340), 10, 50) z = told() eq(slept(), '100 100 100 100 100 50') eq(select(2, z:gsub('move', '')), 10) assert(z:find('move %d+ 206 308;') and z:find('move %d+ 226 336; move %d+ 227 337; move %d+ 228 338; move %d+ 229 339; move %d+ 230 340; off %d+ 230 340$'), z)
+p:touch_move_to(230, 340) eq(select(2, told():gsub('move', '')), 50) eq(slept(), '100 100 100 100 100 500') p:touchMoveTo(230, 340, 10, 50, 60) eq(slept(), '60 60 60 60 60 100 100 100 100 100 50') told()
+for f, e in pairs { [function() p:touch_move_to() end] = "bad argument #1 to 'touch_move_to' (number expected, got no value)", [function() p:touch_move_to(1) end] = "bad argument #2 to 'touch_move_to' (number expected, got no value)", [function() p:click({}) end] = "bad argument #1 to 'click' (number expected, got table)", [function() p:dbclick('x') end] = "bad argument #1 to 'dbclick' (number expected, got string)" } do
+  local ok, got = pcall(f) assert(not ok and got:find(e, 1, true) and got ~= e, got)                              -- with the line of the script in front
+end
+for want, a in pairs { ['211 315; 223 331; 235 347; 225 335; 226 336; 227 337; 228 338; 229 339'] = { 229, 339, 20 }, ['195 295; 196 296; 197 297; 198 298; 199 299'] = { 199, 299, 1 }, ['205 299; 206 295; 207 296; 208 297; 209 298; 210 299'] = { 210, 299, 6 } } do      -- how the way ends, as recorded
+  pos(199, 299):touch_move_to(a[1], a[2], a[3], 10) local l = {} for x, y in told():gmatch('move %d+ ([%d.]+) ([%d.]+)') do l[#l + 1] = x // 1 | 0 l[#l] = l[#l] .. ' ' .. (y // 1 | 0) end eq(table.concat(l, '; '), want)
+end slept()
 local x, why = catchTouchPoint() assert(x == nil and type(why) == 'string')
-local on = touch.on function touch.on() error('no HID', 0) end local a, b = tap(1, 1) assert(a == nil and b == 'no HID') a, b = touchDown(1, 1) assert(a == nil and b == 'no HID') touch.on = on
+local on = touch.on function touch.on() error('no HID', 0) end a, b = moveTo(1, 1, 2, 2) assert(a == nil and b == 'no HID') a, b = moveZoomIn(1, 1, 9, 9) assert(a == nil and b == 'no HID') touch.on = on
 
 -- screen: orientation, scale, pictures
 local frame = image.new(750, 1334) frame:set_color(500, 600, 0xff0000) frame:set_color(20, 30, 0x00ff00)
@@ -37,10 +57,10 @@ function screen.get_color(p, q) return (frame:get_color(p, q)) & 0xffffff end fu
 function screen.image(l, t, r, d) if l then note('image', l, t, r, d) return frame:crop(l, t, r, d) end return frame:copy() end
 record(screen, 'init') init(1) init('0', 2) init('com.app', 0) rotateScreen(90) rotateScreen(-90) rotateScreen(180) rotateScreen(0) rotateScreen(3) eq(told(), 'init 1; init 2; init 0; init 1; init 2; init 3; init 0; init 3')
 assert(not pcall(init) and not pcall(init, 'a'))
-setScreenScale(true, 375, 667) eq(getColor(250, 300), 0xff0000) eq(getColor(10, 15), 0x00ff00) assert(isColor(250, 300, 0xff0000) and multiColor({ { 10, 15, 0x00ff00 } }) and pos.new(250, 300, 0xff0000) + 100 == 100) touchDown(10, 20) touchUp(10, 20) assert(told():match('^on %d+ 20 40; off %d+ 20 40$'))
+setScreenScale(true, 375, 667) eq(getColor(250, 300), 0xff0000) eq(getColor(10, 15), 0x00ff00) assert(isColor(250, 300, 0xff0000) and multiColor({ { 10, 15, 0x00ff00 } }) and pos.new(250, 300, 0xff0000) + 100 == 100) touchDown(10, 20) touchUp(10, 20) eq(told(), 'on 1 20 40; up 1 20 40') tap(10, 20) eq(told(), 'tap 20 40')
 eq(table.concat({ findColorInRegionFuzzy(0xff0000, 100, 200, 200, 300, 400) }, ','), '250,300') setScreenScale(false) eq(getColor(500, 600), 0xff0000) eq(getColor(-1, 600), 0)
 assert(not pcall(setScreenScale, true, 0, 5) and not pcall(setScreenScale, 5) and getColor(500, 600) == 0xff0000)
-keeps = 0 assert(multiColTap({ { 500, 600, 0xff0000 }, { 20, 30, 0x00ff00 } }) == true) assert(told():match('^on %d+ 20 30; off')) assert(multiColTap({ { 500, 600, 0 } }) == false) eq(told(), '')
+keeps = 0 assert(multiColTap({ { 500, 600, 0xff0000 }, { 20, 30, 0x00ff00 } }) == true) eq(told(), 'tap 20 30') assert(multiColTap({ { 500, 600, 0 } }) == false) eq(told(), '')
 assert(isColor(500, 600, 0xff0000) and not kept and multiColor({ { 500, 600, 0xff0000 } }) and not kept and keeps == 3)      -- several pixels: one picture, given back afterwards
 keepScreen(true) multiColor({ { 500, 600, 0xff0000 } }) assert(kept) keepScreen(false)
 -- every point inside the region, also when only one place is left

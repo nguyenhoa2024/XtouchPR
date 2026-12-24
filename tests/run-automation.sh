@@ -277,6 +277,14 @@ if command -v swiftc >/dev/null 2>&1; then
 else
   echo "SKIP: WebPathPolicy (không có swiftc)"
 fi
+# 3u) InstalledCopy: a process that outlived the installation of a new version knows it.
+if command -v swiftc >/dev/null 2>&1; then
+  swiftc -O iOS/InstalledCopy.swift tests/installedcopy/main.swift -o "$dir/installedcopy"
+  "$dir/installedcopy" | tail -1 | grep -q "INSTALLED COPY OK"
+  echo "PASS: InstalledCopy (program file replaced while running)"
+else
+  echo "SKIP: InstalledCopy (no swiftc)"
+fi
 # 3v) ScriptSource (iOS/ScriptSource.swift — Foundation thuần) chạy THẬT bằng swiftc: nạp script dùng chung cho chạy tệp
 #     + Web Control (/launch_script_file, /check_syntax, /spawn): UTF-8 chặt, bytecode/byte 0, đọc có giới hạn, BOM/shebang.
 if command -v swiftc >/dev/null 2>&1; then

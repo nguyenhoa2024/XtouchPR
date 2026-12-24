@@ -241,8 +241,9 @@ int main(void){
         "end\n"
         /* screen.ocr_text(rect) — cắt đúng vùng (gồm biên) trước khi OCR */
         "assert(screen.ocr_text(4,1,5,2)=='OCR 2x2 112233', screen.ocr_text(4,1,5,2))\n"
-        "assert(screen.ocr_text({1,3,1,3})=='OCR 1x1 0000FF')\n"
-        "assert(screen.ocr_text():sub(1,7)=='OCR 6x4')\n"
+        "assert(screen.ocr_text(1,3,1,3)=='OCR 1x1 0000FF')\n"
+        "assert(screen.ocr_text(0,0,0,0):sub(1,7)=='OCR 6x4')\n"
+        "for got,a in pairs{table={{1,3,1,3}},['no value']={},['nil']={nil,n=1}} do local ok,e=pcall(screen.ocr_text,table.unpack(a,1,a.n or #a)) assert(not ok and e:find(\"bad argument #1(start_x) to 'screen.ocr_text' (number expected, got \"..got..')',1,true),e) end\n"
         "assert(screen.ocr_text(-5,-5,99,99):sub(1,7)=='OCR 6x4')\n"
         "assert(screen.ocr_text(5,2,4,1)=='OCR 2x2 112233')\n"                        /* corners in any order */
         "do local a,e=screen.ocr_text(50,30,60,40) assert(a=='' and #e==0 and e.text=='') end\n"
