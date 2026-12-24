@@ -167,6 +167,33 @@ def test_upload_and_stop():
     write("keep.txt", "old"); tell("hold 600"); c = connect(); c.sendall(head("PUT", "/write_file?filename=/keep.txt", {}, 3) + b"new"); time.sleep(0.2); tell("stop"); time.sleep(0.7)
     check(read("keep.txt") == b"old" and not [n for n in os.listdir(home) if n.startswith(".moc")], "switched off before the file was complete: %r" % read("keep.txt")); c.close()
     tell("start"); until(lambda: tell("state").startswith("true")); calls()
+def test_nothing_outside():
+    import hashlib, urllib.parse
+    out = os.path.join(base, "secret.txt"); open(out, "w").write("SECRET"); os.path.lexists(home + "/link") or os.symlink(base, home + "/link"); os.path.lexists(home + "/lua/scripts/l.lua") or os.symlink(out, home + "/lua/scripts/l.lua")
+    names = ["../secret.txt", "/../secret.txt", "lua/../../secret.txt", "./../secret.txt", "lua//..//..//secret.txt", "link/secret.txt", "/link/secret.txt", "lua/scripts/l.lua", out, "//" + out, "..\\secret.txt", "../secret.txt\0.lua", " ../secret.txt", "link/../secret.txt", "%2e%2e/secret.txt", "..%2fsecret.txt", "\u2025/secret.txt"]
+    for n in names:
+        q = urllib.parse.quote(n, safe=""); j = {"filename": n, "directory": n, "data": "YmFk", "newfilename": "taken.txt"}
+        got = [req("GET", "/read_file?filename=" + q), req("GET", "/download_file?filename=" + q), req("GET", "/api/file?path=" + q), req("GET", "/api/file/md5?path=" + q), req("GET", "/api/script/" + q), req("GET", "/api/script/..%2f..%2f" + q), post("/read_file", j), post("/file_list", {"directory": os.path.dirname(n)}),
+               post("/launch_script_file", j), post("/rename_file", j), post("/api/file/copy", {"from": n, "to": "taken2.txt"}), post("/api/file/move", {"from": n, "to": "taken3.txt"}), post("/remove_file", j), post("/rmdir", j), post("/write_file", j), req("PUT", "/write_file?filename=" + q, b"bad"), req("PUT", "/api/file?path=" + q, b"bad"), req("PUT", "/api/file?path=" + q, b"b" * 300000), req("PUT", "/api/script/" + q, b"bad"), req("DELETE", "/api/file?path=" + q), post("/mkdir", {"directory": n + "/new"})]
+        leak = [i for i, r in enumerate(got) if b"SECRET" in r.body or b'"secret.txt"' in r.body or b"U0VDUkVU" in r.body or hashlib.md5(b"SECRET").hexdigest().encode() in r.body]
+        check(not leak and open(out).read() == "SECRET", "%r reaches outside of the home folder: %s, file %r" % (n, leak, open(out).read() if os.path.exists(out) else None))
+        for r in ("lua/scripts/l.lua",): os.path.lexists(home + "/" + r) or os.symlink(out, home + "/" + r)
+        os.path.lexists(home + "/link") or os.symlink(base, home + "/link")
+        for t in ("taken.txt", "taken2.txt", "taken3.txt"): check(not (read(t) or b"").startswith(b"SECRET"), "%r was taken inside as %s" % (n, t)); os.path.lexists(home + "/" + t) and os.remove(home + "/" + t)
+    for r in ("/link", "/lua/scripts/l.lua"): os.path.lexists(home + r) and os.remove(home + r)
+def test_rubbish():
+    """Requests that are broken in every way: each gets an answer or its end, and the server goes on."""
+    import random
+    rnd = random.Random(5); parts = [b"GET ", b"POST ", b"/is_running", b"/read_file?filename=", b"%", b"%zz", b"?", b"&", b"=", b" HTTP/1.1", b" HTTP/9.9", b"\r\n", b"\n", b"\r", b"\0", b":", b" ", b"Host: x", b"Content-Length: 5", b"Content-Length: -5", b"Content-Length: 99999999999999999999", b"Transfer-Encoding: chunked", b"Transfer-Encoding: gzip, chunked", b"\r\n\r\n", b"5\r\nabcde\r\n0\r\n\r\n", b"ffffffffffffffff\r\n", b"{\"key\":", b"\xff\xfe", b"Range: bytes=9-1", b"Range: bytes=-", b"Expect: 100-continue", b"Authorization: Bearer ", b"Authorization: Bearer x", b"/api/script//run", b"/api/file/", b"/snapshot?zoom=1e999&left=nan", b"/proc_put", b"{\"filename\":1e400}"]
+    jobs = [b"".join(rnd.choice(parts) for _ in range(rnd.randint(1, 14))) + rnd.choice([b"", b"\r\n\r\n"]) for _ in range(400)]; slow = []
+    def work():
+        while jobs:
+            try: j = jobs.pop()
+            except IndexError: return
+            t = time.time(); raw(j, half=True)
+            if time.time() - t > 4: slow.append(j)
+    ts = [threading.Thread(target=work) for _ in range(12)]; [t.start() for t in ts]; [t.join() for t in ts]
+    check(srv.poll() is None and post("/is_running").status == 200 and not slow, "the server survives rubbish: %s %s" % (srv.poll(), slow[:3])); check(until(lambda: tell("open") == "0", 6), "nothing stays open: " + tell("open"))
 def test_photo():
     r = post("/image_to_album", b"\x89PNG" + bytes(2000000)); check(r.j.get("code") == 0 and "photo 2000004 outside" in calls(), "picture waits outside the shared folder")
     check(post("/image_to_album", b"text").j.get("code") == 1 and not os.path.exists(home + "/caches"), "not a picture")
@@ -243,6 +270,17 @@ def test_raw_files():
     for m in ("POST", "PUT", "DELETE"): check(req(m, "/download_file?filename=r/t.bin", b"").body == b"\0\1" and read("r/t.bin") is not None, "download with " + m); check(req(m, "/read_file?filename=r/t.bin", b"").j == {"code": 8, "message": "Argument error"}, "read_file with " + m)
     check(req("GET", "/read_file").j == {"code": 8, "message": "Argument error"}, "read_file, nothing named"); tag = req("GET", "/read_file?filename=r/t.bin").h["etag"]; check(req("GET", "/read_file?filename=r/t.bin", If_None_Match=tag).status == 304 and req("GET", "/read_file?filename=r/t.bin", If_None_Match="*").status == 304 and req("GET", "/read_file?filename=r/t.bin", If_None_Match='"x"').status == 200, "a copy that is still good")
     r = req("GET", "/"); check(r.status == 200 and b"url=/script_choose.html" in r.body and req("POST", "/index.html", b"").status == 200, "front page"); check(req("GET", "/is%5Frunning").j.get("code") == 0 and req("POST", "/snapshot", b"").body.startswith(b"PNG"), "address written in another way, picture with POST")
+def test_rest_routes():
+    """/api/*, answers of the original (24 Dec 2026)."""
+    r = [req("PUT", "/api/file?directory&path=" + p, b"").status for p in ("rest", "rest", "rest/a/b")]; check(r == [204] * 3 and os.path.isdir(home + "/rest/a/b"), "folders: %s" % r)
+    check(req("PUT", "/api/file?path=rest/x/t%E1%BB%87p.lua", b"return 12").status == 204, "file into a new folder"); r = req("GET", "/api/file?path=rest/x/t%E1%BB%87p.lua&md5"); check(r.body == b"return 12" and r.h.get("content-type") == "text/lua" and r.h.get("content-disposition") == "attachment; filename=\"t?p.lua\"; filename*=UTF-8''t%E1%BB%87p.lua" and r.h.get("content-md5"), "file: %s" % r.h)
+    for m, u in (("GET", "rest/none"), ("DELETE", "rest/none"), ("DELETE", ""), ("PUT", "rest")): r = req(m, "/api/file?path=" + u, b"x"); check(r.status == 404 and b"HTTP Error 404: invalid path" in r.body and r.h["content-type"].startswith("text/html"), "%s %s: %s %r" % (m, u, r.reason, r.body[:80]))
+    r = req("POST", "/api/file?path=rest", b""); check(r.status == 400 and r.j == {"code": 400, "message": "/api/file: operation failed: method POST not allowed"}, "wrong method: %s %r" % (r.reason, r.body)); check(req("GET", "/api/file/copy").status == 405, "wrong method elsewhere")
+    write("rest/1", "1"); check(post("/api/file/copy", {"from": "rest/1", "to": "rest/2"}).status == 204, "copy"); r = post("/api/file/move", {"from": "rest/1", "to": "rest/2"}); check(r.status == 400 and r.j.get("message") == "Target exists", "move onto a file: %r" % r.body)
+    check([post("/api/script/" + x, b"").status for x in ("pause", "resume")] == [204, 204], "pause without a script")
+    write("log/sys.log", "2026-12-24 10:00:00  one\n2026-12-24 10:00:01  hai\r\n"); r = req("GET", "/api/system/log?last=2"); check(r.body.decode() == "2026-12-24 10:00:00  one\r\n2026-12-24 10:00:01  hai" and r.h["content-type"].startswith("text/html"), "log of the file: %r" % r.body); check(req("GET", "/api/system/log").body == b"2026-12-24 10:00:01  hai", "its last line")
+    d = req("GET", "/api/app/state").j; check(d["system"]["log"] == "2026-12-24 10:00:01  hai" and d["app"]["license"].startswith("2099-01-01"), "state: %s" % d); check(req("DELETE", "/api/system/log").status == 204 and read("log/sys.log") is None and req("GET", "/api/system/log").body == b"", "log cleared"); tell("log shown"); check(req("GET", "/api/system/log").body == b"shown", "without the file: what the application shows")
+    check(req("GET", "/api/file/?path=rest/1").j == {"code": 404, "message": "page not found."}, "sum without a name")
 def test_scripts():
     write("lua/scripts/ok.lua", "loop"); write("lua/scripts/bad.lua", "syntax error"); write("lua/scripts/p.xpp/main.lua", "loop"); write("elsewhere.lua", "loop here")
     is_("/check_syntax", "return 1", 0); j = is_("/check_syntax", "syntax error", 2); check(j.get("detail") == "1: syntax error" and j["message"] == j["detail"], "syntax error: %s" % j)

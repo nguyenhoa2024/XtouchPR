@@ -53,8 +53,8 @@ check(WebApiCompat.listing(root.appendingPathComponent("nope")) == nil, "thư m�
 
 // nhật ký
 let lines = ["1", "2", "3"]
-check(WebApiCompat.lastLines(lines, last: nil) == "3" && WebApiCompat.lastLines(lines, last: "2") == "2\n3", "last")
-check(WebApiCompat.lastLines(lines, last: "0") == "3" && WebApiCompat.lastLines(lines, last: "abc") == "3" && WebApiCompat.lastLines(lines, last: "99") == "1\n2\n3", "last biên")
+check(WebApiCompat.lastLines(lines, last: nil) == "3" && WebApiCompat.lastLines(lines, last: "2") == "2\r\n3", "last")
+check(WebApiCompat.lastLines(lines, last: "0") == "3" && WebApiCompat.lastLines(lines, last: "abc") == "3" && WebApiCompat.lastLines(lines, last: "99") == "1\r\n2\r\n3", "last biên")
 check(WebApiCompat.lastLines([], last: "5") == "", "log rỗng")
 
 // cấu hình
@@ -72,7 +72,7 @@ check(WebApiCompat.fromTo(Data(#"{"from":"a","to":"../x"}"#.utf8), root: root) =
 check(WebApiCompat.fromTo(Data(#"{"from":"/","to":"x"}"#.utf8), root: root) == nil, "fromTo gốc")
 let ft = WebApiCompat.fromTo(Data(#"{"from":"lua/scripts/a.lua","to":"x/a2.lua"}"#.utf8), root: root)!
 check(WebApiCompat.transfer(copy: true, from: ft.from, to: ft.to, root: root) == nil && fm.fileExists(atPath: ft.from.path) && fm.fileExists(atPath: ft.to.path), "copy")
-check(WebApiCompat.transfer(copy: true, from: ft.from, to: ft.to, root: root) == "destination exists", "không ghi đè")
+check(WebApiCompat.transfer(copy: true, from: ft.from, to: ft.to, root: root) == "Target exists", "không ghi đè")
 let mv = WebApiCompat.fromTo(Data(#"{"from":"lua/scripts/b.lua","to":"y/b.lua"}"#.utf8), root: root)!
 check(WebApiCompat.transfer(copy: false, from: mv.from, to: mv.to, root: root) == nil && !fm.fileExists(atPath: mv.from.path), "move")
 let into = WebApiCompat.fromTo(Data(#"{"from":"lua","to":"lua/inner"}"#.utf8), root: root)!
@@ -84,9 +84,9 @@ let pf = WebApiCompat.path("new/deep/f.txt", root: root, allowRoot: false)!
 check(WebApiCompat.put(pf, body: Data("hi".utf8), directory: false, root: root) == nil && (try? String(contentsOf: pf, encoding: .utf8)) == "hi", "put tệp + mkdir cha")
 check(WebApiCompat.put(WebApiCompat.path("lua", root: root, allowRoot: false)!, body: Data(), directory: false, root: root) == "invalid path", "put vào thư mục")
 check(WebApiCompat.put(WebApiCompat.path("d1/d2", root: root, allowRoot: false)!, body: Data(), directory: true, root: root) == nil, "put directory")
-// R11-06: tạo lại thư mục có sẵn -> lỗi như gốc (404 invalid path)
-check(WebApiCompat.put(WebApiCompat.path("d1/d2", root: root, allowRoot: false)!, body: Data(), directory: true, root: root) == "invalid path", "put directory có sẵn")
-check(WebApiCompat.putRequest("d1/d2", body: Data(), directory: true, root: root) == WebApiCompat.Failure(code: 404, message: "invalid path"), "putRequest directory có sẵn")
+// a folder that is there already: done, as the original answers
+check(WebApiCompat.put(WebApiCompat.path("d1/d2", root: root, allowRoot: false)!, body: Data(), directory: true, root: root) == nil, "put directory có sẵn")
+check(WebApiCompat.putRequest("d1/d2", body: Data(), directory: true, root: root) == nil, "putRequest directory có sẵn")
 check(WebApiCompat.putRequest("../x", body: Data(), directory: false, root: root)?.code == 404, "putRequest ngoài gốc")
 check(WebApiCompat.putRequest("d1/new.txt", body: Data("n".utf8), directory: false, root: root) == nil
       && (try? String(contentsOf: root.appendingPathComponent("d1/new.txt"), encoding: .utf8)) == "n", "putRequest ghi")
@@ -418,7 +418,7 @@ do {
     try! Data("d".utf8).write(to: g.appendingPathComponent("dst.txt"))
     try! Data("s".utf8).write(to: g.appendingPathComponent("src.txt"))
     check(WebApiCompat.transfer(copy: false, from: g.appendingPathComponent("src.txt"), to: g.appendingPathComponent("dst.txt"), root: g)
-          == "destination exists" && (try? String(contentsOf: g.appendingPathComponent("dst.txt"), encoding: .utf8)) == "d", "chuyển tệp không ghi đè")
+          == "Target exists" && (try? String(contentsOf: g.appendingPathComponent("dst.txt"), encoding: .utf8)) == "d", "chuyển tệp không ghi đè")
     try! fm.createDirectory(at: g.appendingPathComponent("dd"), withIntermediateDirectories: true)
     check(threw { try AnchoredFS.move(root: r, from: ["real", "sub"], to: ["dd"]) } && fm.fileExists(atPath: g.appendingPathComponent("real/sub").path),
           "chuyển thư mục lên thư mục RỖNG có sẵn: từ chối (renameat sẽ thay thế)")

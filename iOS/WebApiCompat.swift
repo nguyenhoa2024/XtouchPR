@@ -187,7 +187,7 @@ enum WebApiCompat {
     static func lastLines(_ lines: [String], last: String?) -> String {
         var n = Int((last ?? "").trimmingCharacters(in: .whitespaces)) ?? 1
         if n <= 0 { n = 1 }
-        return lines.suffix(min(n, 10_000)).joined(separator: "\n")
+        return lines.suffix(min(n, 10_000)).joined(separator: "\r\n")
     }
 
     /// Thuộc tính kiểu lfs.attributes (lstat — KHÔNG đi theo symlink, không lộ thông tin ngoài thư mục gốc).
@@ -504,7 +504,7 @@ enum WebApiCompat {
         do {
             let r = try AnchoredFS.openRoot(root)
             guard try AnchoredFS.exists(r, f) else { return "source not found" }
-            guard try !AnchoredFS.exists(r, t) else { return "destination exists" }
+            guard try !AnchoredFS.exists(r, t) else { return "Target exists" }
             if t.starts(with: f) { return "destination inside source" }
             testAfterCheck?(copy ? "copy" : "move")
             if copy { try AnchoredFS.copy(root: r, from: f, to: t) } else { try AnchoredFS.move(root: r, from: f, to: t) }
@@ -519,8 +519,9 @@ enum WebApiCompat {
         guard let comps = anchored(url, root: root), !comps.isEmpty else { return "invalid path" }
         do {
             let r = try AnchoredFS.openRoot(root)
-            if let st = try AnchoredFS.lstat(r, comps), AnchoredFS.isDir(st) || AnchoredFS.isLink(st) {
-                return "invalid path"    // gốc: đích là thư mục có sẵn -> 404 kể cả khi tạo thư mục (R11-06)
+            if let st = try AnchoredFS.lstat(r, comps) {
+                if directory && AnchoredFS.isDir(st) { return nil }                 // it is there already: 204, as the original answered (24 Dec 2026)
+                if AnchoredFS.isDir(st) || AnchoredFS.isLink(st) { return "invalid path" }
             }
             testAfterCheck?(directory ? "mkdir" : "put")
             if directory { try AnchoredFS.makeDirs(root: r, comps); return nil }

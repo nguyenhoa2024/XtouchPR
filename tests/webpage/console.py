@@ -17,6 +17,7 @@ DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("ma
     "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path="")],
     "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0), "/get_volume_action_conf": dict(enabled=True, click_volume_up="0", click_volume_down="1", hold_volume_up="2", hold_volume_down="2"),
     "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}
+STREAMS = []                                                  # what the next log streams bring, one after the other
 seen, state, gate, last = [], {"running": False}, {"open": True}, [0]
 class Device(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -31,6 +32,7 @@ class Device(http.server.BaseHTTPRequestHandler):
         if p == "/snapshot": return self.out(FULL if "png" in self.path else WIDE if "0.6&t" in self.path.split("zoom=")[-1] else SMALL, "image/png")
         if p == "/app_icon": return self.out(SMALL, "image/png")
         if p == "/api/status": return self.out(json.dumps(dict(running=state["running"], paused=False)).encode())
+        if p == "/api/log/stream" and STREAMS and "LogTest" in self.headers.get("User-Agent", ""): return self.out(STREAMS.pop(0).encode(), "text/event-stream")
         if p == "/api/log/stream": return self.out("data: <i>one</i>\n\ndata: ⛔︎ two\n\ndata: got {\"m\":\"a\\nb\\/c \\u1ea1\"} C:\\new\n\ndata: plain C:\\new\n\n".encode(), "text/event-stream")
         if p == "/read_file": return self.out(b"print(1)\nprint(2)\n", "text/plain")
         self.out(b"{}", c=404)
@@ -135,6 +137,12 @@ seen.clear(); v.js(CLICK % "'Touch the phone'"); v.js("var i=document.querySelec
 t = sent("/touch"); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 4 and abs(t[0]["y"] - 667) < 4, "touch through the turned picture %s" % t); check(v.js("return __err;") == [], "no script error in the picker"); v.shot("picker_used")
 v.load("/log.html"); check(v.js("return document.querySelector('.logs').firstChild.textContent;") == "<i>one</i>", "log lines are text")
 rows = v.js("return [].map.call(document.querySelectorAll('.logs div'),function(e){return e.textContent}).slice(0,4);"); check(rows[2] == 'got {"m":"a\n    b/c ạ"} C:\n    ew' and rows[3] == "plain C:\\new", "line breaks of JSON in the log %s" % rows)
+line = lambda *l: "".join("data: %s\n\n" % x for x in l); STREAMS[:] = [line(*"abcdefghij"), ": ping\n\n" + line(*"efghijkl") + "event: dropped\ndata: 17\n\n" + line("m"), "event: clear\ndata: \n\n" + line("new"), line("new", "x")]
+v.v.get_settings().set_user_agent("LogTest"); v.load("/log.html"); shown = lambda: v.js("return [].map.call(document.querySelectorAll('.logs div'),function(e){return e.textContent}).join(' ');"); start = time.monotonic()
+for want, what in [("a b c d e f g h i j", "first stream"), ("a b c d e f g h i j … (17 lines skipped) k l m", "the next stream adds only what is new"), ("new", "cleared on the device"), ("new x", "and goes on")]:
+    while shown() != want and time.monotonic() - start < 25: v.wait(0.05)
+    check(shown() == want, "%s: %s" % (what, shown()))
+v.v.get_settings().set_user_agent("")
 v.load("/xxtouch_auth.html"); check(v.js("return document.querySelectorAll('main b').length;") == 0, "device name is text")
 v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('select')[1];s.value='2';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_volume_action_conf") == [{"click_volume_down": 2}], "volume action %s" % sent("/set_volume_action_conf"))
 v.load("/applist.html"); check(v.js("return document.querySelectorAll('.app').length;") == 1, "system applications are hidden first"); v.js(CLICK % "'Demo'"); v.js(CLICK % "'Open'"); v.wait(0.2); check(sent("/app_run") == [{"bid": "com.demo"}], "open application")

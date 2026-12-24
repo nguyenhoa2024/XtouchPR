@@ -214,6 +214,7 @@ final class PHPhotoLibrary {
 enum PHAssetChangeRequest { static func creationRequestForAssetFromImage(atFileURL u: URL) { mock_call("photo \(FileManager.default.contents(atPath: u.path)?.count ?? -1) \(PathBytes.inside(u.path, Explorer.home.path) ?? "outside")") } }
 
 // MARK: the rest of the app
+enum AppScope { static var documents: URL { Explorer.home } }
 enum Explorer { nonisolated(unsafe) static var home = URL(fileURLWithPath: "/nonexistent") }
 let mocScriptLimit = 262_144
 enum WebTLS { static func localIdentity(password: String) throws -> sec_identity_t { sec_identity_t() } }

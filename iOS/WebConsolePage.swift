@@ -211,7 +211,7 @@ show();state().then(selected);setInterval(function(){if(!document.hidden)state()
 function live(wide){
  var img=el("img",{class:"phone",alt:L("Màn hình thiết bị","Device screen"),draggable:false}),on=true,scale=wide?.6:.4,old="",tail=Promise.resolve(),down=false,last=0;
  function next(){if(!on)return;if(document.hidden||!img.isConnected&&img.dataset.seen){setTimeout(next,600);return}img.dataset.seen=1;
-  call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=function(){if(old)URL.revokeObjectURL(old);old=u};img.src=u;setTimeout(next,wide?40:350)}).catch(function(){setTimeout(next,1500)})}
+  call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=img.onerror=function(){if(old)URL.revokeObjectURL(old);old=u;setTimeout(next,wide?40:350)};img.src=u}).catch(function(){setTimeout(next,1500)})}
  function send(phase,e){var r=img.getBoundingClientRect(),w=img.naturalWidth/scale,h=img.naturalHeight/scale,x=(e.clientX-r.left)/r.width*w,y=(e.clientY-r.top)/r.height*h;if(!w)return;tail=tail.then(function(){return post("/touch",{phase:phase,x:Math.max(0,Math.min(w-1,x)),y:Math.max(0,Math.min(h-1,y))})}).catch(fail)}
  img.addEventListener("pointerdown",function(e){e.preventDefault();img.setPointerCapture(e.pointerId);down=true;send("down",e)});img.addEventListener("pointermove",function(e){if(down&&e.timeStamp-last>30){last=e.timeStamp;send("move",e)}});
  ["pointerup","pointercancel"].forEach(function(n){img.addEventListener(n,function(e){if(down){down=false;send("up",e)}})});img.addEventListener("contextmenu",function(e){e.preventDefault()});
@@ -220,10 +220,14 @@ function live(wide){
 // --- log stream
 // JSON that a script logs as it came: its \\n, \\t, \\/ and \\u1ea1 are shown as what they mean. The file keeps the text.
 function readable(t){return /["{\[].*\\[nrtu\/]/.test(t)?t.replace(/\\u([\da-f]{4})/gi,function(a,h){return String.fromCharCode(parseInt(h,16))}).replace(/\\r\\n|\\n/g,"\n    ").replace(/\\t/g,"    ").replace(/\\\//g,"/"):t}
-function logs(big){var box=el("div",{class:"logs"+(big?" big":"")}),hold=false,all=0;box.setAttribute("translate","no");
- function add(t){if(hold)return;var end=box.scrollTop+box.clientHeight>box.scrollHeight-30;box.append(el("div",{text:readable(t),class:/⛔|error|lỗi/i.test(t)?"e":""}));if(++all>3000){box.firstChild.remove();all--}if(end)box.scrollTop=box.scrollHeight}
- function open(){call("/api/log/stream").then(function(r){if(!r.ok||!r.body)throw 0;var rd=r.body.getReader(),dec=new TextDecoder(),buf="";(function read(){rd.read().then(function(x){if(x.done)throw 0;buf+=dec.decode(x.value,{stream:true});var i;while((i=buf.indexOf("\n"))>=0){var l=buf.slice(0,i).replace(/\r$/,"");buf=buf.slice(i+1);if(l.indexOf("data:")===0)add(l.slice(5).replace(/^ /,""))}read()}).catch(function(){setTimeout(open,2000)})})()}).catch(function(){setTimeout(open,3000)})}
- open();return{box:box,hold:function(v){hold=v},clear:function(){box.textContent="";all=0}}}
+// The device ends a stream after half an hour, or when the application starts again, and sends the last lines once more to a new one: those that stand here already are left out.
+function logs(big){var box=el("div",{class:"logs"+(big?" big":"")}),hold=false,all=0,seen=[],fresh=null;box.setAttribute("translate","no");
+ function wipe(){box.textContent="";all=0}
+ function add(t){if(fresh){fresh.push(t);return}seen.push(t);if(seen.length>8)seen.shift();put(t)}
+ function settle(){var l=fresh||[],i=seen.length?l.length-1:-1;fresh=null;while(i>=0&&!seen.every(function(t,k){var n=i-seen.length+1+k;return n<0||l[n]===t}))i--;l.slice(i+1).forEach(add)}
+ function put(t){if(hold)return;var end=box.scrollTop+box.clientHeight>box.scrollHeight-30;box.append(el("div",{text:readable(t),class:/⛔|error|lỗi/i.test(t)?"e":""}));if(++all>3000){box.firstChild.remove();all--}if(end)box.scrollTop=box.scrollHeight}
+ function open(){call("/api/log/stream").then(function(r){if(!r.ok||!r.body)throw 0;var rd=r.body.getReader(),dec=new TextDecoder(),buf="",name="";if(seen.length){fresh=[];setTimeout(settle,500)}(function read(){rd.read().then(function(x){if(x.done)throw 0;buf+=dec.decode(x.value,{stream:true});var i;while((i=buf.indexOf("\n"))>=0){var l=buf.slice(0,i).replace(/\r$/,"");buf=buf.slice(i+1);if(l.indexOf("event:")===0)name=l.slice(6).trim();else if(!l)name="";else if(l.indexOf("data:")===0){var d=l.slice(5).replace(/^ /,"");if(name==="clear"){wipe();seen=[];if(fresh)fresh=[]}else if(name==="dropped")put("… ("+d+L(" dòng bị bỏ qua)"," lines skipped)"));else if(!name)add(d)}}read()}).catch(function(){setTimeout(open,2000)})})()}).catch(function(){setTimeout(open,3000)})}
+ open();return{box:box,hold:function(v){hold=v},clear:wipe}}
 var P={};
 // --- scripts
 P.script_choose=function(){

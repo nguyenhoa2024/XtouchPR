@@ -463,17 +463,13 @@ final class WebControlServer: ObservableObject {
                 self.respond(conn, HTTPResponse.json("{\"ok\":true}"))
             }
         case ("POST", "/api/script/pause"), ("POST", "/api/script/resume"):
-            // Router gốc (open-http-router.lua): POST -> 204. XtouchPR: 409 {code,message} khi không có script chạy
-            // (gốc chuyển tiếp nội bộ và luôn 204 — ở đây báo rõ thay vì giả thành công).
+            // POST -> 204, also when no script runs.
             let on = req.path.hasSuffix("/pause")
             requireRole(conn, req, gen: gen, min: .admin) { _ in
                 DispatchQueue.main.async {
                     guard self.isCurrent(gen) else { self.finish(conn); return }
                     let host = AutomationHost.shared
-                    guard host.running else {
-                        self.respond(conn, HTTPResponse.apiError(409, req.path + ": operation failed: no script running")); return
-                    }
-                    if host.paused != on { _ = host.setPaused(on) }
+                    if host.running, host.paused != on { _ = host.setPaused(on) }
                     self.respond(conn, HTTPResponse.noContent)
                 }
             }
@@ -489,7 +485,7 @@ final class WebControlServer: ObservableObject {
         case (_, let p) where WebControlServer.apiRoutes[p] != nil:
             // Route REST /api/* của XXTExplorer gốc (đọc tĩnh open-http-router.lua): GET = viewer, ghi = admin.
             guard let methods = WebControlServer.apiRoutes[p], methods.contains(req.method) else {
-                respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(p, req.method))); return
+                respond(conn, HTTPResponse.apiError(p == "/api/file" ? 400 : 405, WebApiCompat.methodNotAllowed(p, req.method))); return
             }
             requireRole(conn, req, gen: gen, min: req.method == "GET" ? .viewer : .admin) { _ in
                 self.work(conn, gen) { self.handleApi(p, conn, req, gen: gen) }
@@ -785,7 +781,7 @@ final class WebControlServer: ObservableObject {
                 self.respond(conn, HTTPResponse.apiError(400, "invalid path")); return
             }
             // The page of errors of the original for /write_file, JSON for its newer routes.
-            func no(_ code: Int, _ why: String) { respond(conn, target.use == .file ? HTTPResponse.html(WebApiCompat.errorPage(code, why), status: code) : HTTPResponse.apiError(code, why)) }
+            func no(_ code: Int, _ why: String) { respond(conn, target.use == .file ? HTTPResponse.page(code, why) : HTTPResponse.apiError(code, why)) }
             if target.use == .api || target.use == .file, let r = try? AnchoredFS.openRoot(Explorer.home), let st = (try? AnchoredFS.lstat(r, comps)) ?? nil, AnchoredFS.isDir(st) {
                 no(404, target.use == .api ? "path is directory" : "invalid path"); return                 // (the original puts the file in the place of the whole folder)
             }
@@ -807,7 +803,7 @@ final class WebControlServer: ObservableObject {
     /// GET /read_file and /download_file with any method: the file itself, with the headers and the error pages of the original.
     private func handleRawRead(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let q = req.query, download = req.path == "/download_file"
-        func missing(_ dir: Bool) { let code = dir ? 415 : 404; respond(conn, HTTPResponse.html(WebApiCompat.errorPage(code, dir ? "File is a directory" : "File not found"), status: code)) }
+        func missing(_ dir: Bool) { respond(conn, dir ? HTTPResponse.page(415, "File is a directory") : HTTPResponse.page(404, "File not found")) }
         guard let named = q["filename"] else {
             if download { respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.badArgument, "message": WebApiCompat.Say.original(WebApiCompat.Say.argument)])) } else { compatReply(conn, WebApiCompat.Code.badArgument, WebApiCompat.Say.argument) }
             return
@@ -1469,6 +1465,13 @@ extension WebControlServer {
         return PathBytes.dropPrefix(rel, scripts) ?? rel
     }
 
+    /// The end of log/sys.log with its dates, as the original answers; without that file (setting) what the application shows. Not on the main thread.
+    private static func lastLog(_ last: String?) -> String {
+        ScriptLog.shared.flush()
+        guard ScriptLog.enabled, let t = try? LogTail.read(root: Explorer.home, [ScriptLog.folder, ScriptLog.main]) else { return WebApiCompat.lastLines(DispatchQueue.main.sync { AutomationHost.shared.log }, last: last) }
+        return WebApiCompat.lastLines(t.lines, last: last)
+    }
+
     /// Route REST /api/* gốc (ngoài touch/key/screen/proc-dict/system — xem docs). Định dạng theo open-http-router.lua.
     private func handleApi(_ route: String, _ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let root = Explorer.home
@@ -1488,15 +1491,12 @@ extension WebControlServer {
                 self.respond(conn, HTTPResponse.noContent)
             }
         case ("GET", "/api/system/log"):
-            DispatchQueue.main.async {
-                let text = WebApiCompat.lastLines(AutomationHost.shared.log, last: q["last"])
-                self.respond(conn, HTTPResponse.data(Data(text.utf8), contentType: "text/html; charset=utf-8"))
-            }
+            respond(conn, HTTPResponse.data(Data(Self.lastLog(q["last"]).utf8), contentType: "text/html; charset=utf-8"))
         case ("DELETE", "/api/system/log"):
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                AutomationHost.shared.clear()   // xoá nhật ký engine (gốc: xoá sys.log)
-                self.respond(conn, HTTPResponse.noContent)
+                AutomationHost.shared.clear()
+                Task { _ = await ScriptLog.shared.clear([ScriptLog.main]); self.respond(conn, HTTPResponse.noContent) }
             }
         case ("GET", "/api/script"):
             // Thư mục script phải nằm trong Documents sau khi phân giải symlink (R11-02); không -> danh sách rỗng.
@@ -1504,7 +1504,8 @@ extension WebControlServer {
             let data = (try? JSONSerialization.data(withJSONObject: names)) ?? Data("[]".utf8)
             respond(conn, HTTPResponse.data(data, contentType: "application/json; charset=utf-8"))
         case ("GET", "/api/app/state"):
-            DispatchQueue.main.async { self.respondAppState(conn) }
+            let line = Self.lastLog(nil)
+            DispatchQueue.main.async { self.respondAppState(conn, log: line) }
         case ("GET", "/api/script/selected"):
             DispatchQueue.main.async {
                 guard let url = AutomationHost.shared.selectedScriptURL else {
@@ -1570,9 +1571,7 @@ extension WebControlServer {
                 }
             }
         case ("GET", "/api/file"):
-            guard let url = WebApiCompat.path(q["path"] ?? "/", root: root, allowRoot: true) else {
-                respond(conn, HTTPResponse.apiError(404, "\(route): GET can not open file \"\(q["path"] ?? "")\"")); return
-            }
+            guard let url = WebApiCompat.path(q["path"] ?? "/", root: root, allowRoot: true) else { respond(conn, HTTPResponse.page(404, "invalid path")); return }
             var isDir: ObjCBool = false
             if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
                 let list = WebApiCompat.listing(url, limit: WebApiCompat.maxListing + 1, scriptsOnly: q["scripts"] != nil) ?? [], more = list.count > WebApiCompat.maxListing
@@ -1580,14 +1579,14 @@ extension WebControlServer {
                 // Mảng như gốc; danh sách bị cắt thì nói bằng tiêu đề (mở rộng của XtouchPR).
                 respond(conn, HTTPResponse.data(data, contentType: "application/json; charset=utf-8", extra: more ? ["X-List-Truncated": String(WebApiCompat.maxListing)] : [:])); return
             }
-            let wantMD5 = q["md5"] != nil, rawPath = q["path"] ?? ""
+            let wantMD5 = q["md5"] != nil, name = PathBytes.split(q["path"] ?? "").last ?? "file"
             WebApiCompat.readQueue.async {     // đọc + Content-MD5 ngoài hàng đợi mạng (R12-04)
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 // Chỉ tệp thường (open O_NONBLOCK + fstat cùng fd): FIFO/thiết bị không chặn hàng đợi đọc.
                 guard let comps = WebApiCompat.anchored(url, root: root), let top = try? AnchoredFS.openRoot(root), let f = try? AnchoredFS.openRegular(root: top, comps) else {
-                    self.respond(conn, HTTPResponse.apiError(404, "\(route): GET can not open file \"\(rawPath)\"")); return
+                    self.respond(conn, HTTPResponse.page(404, "invalid path")); return
                 }
-                self.send(conn, req, (f.fd, f.st), type: "application/octet-stream", md5: wantMD5, gen: gen)
+                self.send(conn, req, (f.fd, f.st), type: HttpWire.plainType(name), extra: ["Content-Disposition": HttpWire.attachment(name)], md5: wantMD5, gen: gen)
             }
         case ("PUT", "/api/file"):
             let raw = q["path"], body = req.body, directory = q["directory"] != nil
@@ -1597,7 +1596,7 @@ extension WebControlServer {
             WebApiCompat.fileQueue.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 if let f = WebApiCompat.putRequest(raw, body: body, directory: directory, root: root, createOnly: createOnly) {
-                    self.respond(conn, HTTPResponse.apiError(f.code, "\(route): operation failed: PUT \(f.message) \"\(raw ?? "")\"")); return
+                    self.respond(conn, createOnly || f.message != "invalid path" ? HTTPResponse.apiError(f.code, "\(route): operation failed: PUT \(f.message) \"\(raw ?? "")\"") : HTTPResponse.page(f.code, f.message)); return
                 }
                 self.respond(conn, HTTPResponse.noContent)
             }
@@ -1607,8 +1606,7 @@ extension WebControlServer {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 switch WebApiCompat.deleteRequest(raw, root: root) {
                 case .failure(let f):
-                    let msg = f.code == 404 ? "\(route): operation failed: DELETE invalid path \"\(raw ?? "")\"" : f.message
-                    self.respond(conn, HTTPResponse.apiError(f.code, msg))
+                    self.respond(conn, f.code == 404 ? HTTPResponse.page(404, "invalid path") : HTTPResponse.apiError(f.code, f.message))
                 case .success(let rel):
                     DispatchQueue.main.async {
                         WebControlServer.followSelection(from: rel, to: "")
@@ -1733,7 +1731,7 @@ extension WebControlServer {
         if let algo = WebApiCompat.hashRoute(uri) {
             guard req.method == "GET" else { respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(uri, req.method))); return }
             guard !algo.isEmpty, algo.allSatisfy({ $0.isLetter || $0.isNumber }) else {
-                respond(conn, HTTPResponse.status(404, tr("Không tìm thấy"))); return
+                respond(conn, HTTPResponse.apiError(404, "page not found.")); return
             }
             guard let url = WebApiCompat.path(req.query["path"] ?? "/", root: Explorer.home, allowRoot: true) else {
                 respond(conn, HTTPResponse.apiError(404, "\(uri): read failed: GET invalid path")); return
@@ -1867,11 +1865,11 @@ extension WebControlServer {
 
     /// GET /api/app/state (gốc): {app{version,license,pkgtype}, script{select,running,paused}, system{...}}.
     /// ndid has no source here: "". license: hạn dùng hoặc "已过期" như gốc.
-    @MainActor private func respondAppState(_ conn: WebLink) {
+    @MainActor private func respondAppState(_ conn: WebLink, log: String) {
         let host = AutomationHost.shared
         let dev = UIDevice.current
         let info = Bundle.main.infoDictionary ?? [:]
-        let until = Scheduler.shared.eligibleUntil
+        let until = min(Scheduler.shared.eligibleUntil, Date(timeIntervalSince1970: Double(Self.expireDate(.distantFuture))))
         let license: String
         if until > Date() {
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -1890,7 +1888,7 @@ extension WebControlServer {
                        "sn": Self.answer("SerialNumber"), "ndid": "", "udid": Self.answer("UniqueDeviceID"), "version": dev.systemVersion,
                        "ip": WebControlPanel.wifiIPv4() ?? "127.0.0.1",
                        "battery": battery < 0 ? 0 : Double(battery),
-                       "log": host.log.last ?? ""],
+                       "log": log],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
         respond(conn, HTTPResponse.data(data, contentType: "application/json; charset=utf-8"))
@@ -2198,6 +2196,8 @@ struct HTTPResponse {
     static func html(_ s: String, status: Int = 200) -> HTTPResponse {
         make(status, contentType: "text/html; charset=utf-8", body: Data(s.utf8))
     }
+    /// The error page of the original.
+    static func page(_ code: Int, _ text: String) -> HTTPResponse { html(WebApiCompat.errorPage(code, text), status: code) }
     static func data(_ body: Data, type: String) -> HTTPResponse {
         make(200, contentType: type, body: body)
     }
