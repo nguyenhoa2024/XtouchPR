@@ -409,3 +409,18 @@ S.builtin, S.elements = { _VERSION = '0.4.7' }, {}
 later('elements', S.builtin, { 'list_text_elements', 'text_element_at_position', 'get_auto_restart_call_count', 'set_auto_restart_call_count_threshold', 'stop_service' })
 later('elements', S.elements, { 'list_text_elements', 'text_element_at_position', 'snapshot', 'find', 'find_all', 'click', 'scroll', 'input_text', 'set_text', 'clear_text', 'toggle', 'set_checked', 'set_value', 'increase', 'decrease' })
 ui_element_builtin, ui_element = S.builtin, S.elements package.loaded.ui_element_builtin, package.loaded.ui_element = ui_element_builtin, ui_element
+
+-- ---------- secureview: views of the script that screenshots and recordings leave out ----------
+-- Observed: create() takes no arguments and gives an object of the module objc with an empty frame that grows with the view around it; the others answer nothing (add_subview: false) when they get no view.
+-- Not compared, taken from the names, because the original's process ends on it: what they do with a real view. Here: hidden from the start, set_secure(view, on), set_ignores_hit(view, on) = touches go through,
+-- add_subview(view, view inside it) -> boolean.
+package.preload.secureview = N.secure and function()
+  local ffi, to_pointer, secure = require 'ffi', int_to_pointer, N.secure require 'objc'
+  local id = ffi.typeof 'id'
+  local function view(v) if type(v) == 'userdata' and ffi.istype(id, v) then local n = ffi.tonumber(ffi.cast('intptr_t', v)) return n ~= 0 and to_pointer(n) or nil end end
+  return {
+    create = function() local p = secure(0) return p and ffi.gc(ffi.cast(id, p), function(o) secure(4, view(o)) end) or nil end,
+    set_secure = function(v, on) secure(1, view(v), nil, on ~= false) end, set_ignores_hit = function(v, on) secure(2, view(v), nil, on ~= false) end,
+    add_subview = function(v, inner) return secure(3, view(v), view(inner)) ~= nil end,
+  }
+end

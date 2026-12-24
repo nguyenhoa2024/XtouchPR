@@ -296,11 +296,8 @@ static void *checkupval (lua_State *L, int argf, int argnup, int *pnup) {
 
 
 static int db_upvalueid (lua_State *L) {
-  void *id = checkupval(L, 1, 2, NULL);
-  if (id != NULL)
-    lua_pushlightuserdata(L, id);
-  else
-    luaL_pushfail(L);
+  int n;  /* XtouchPR: an index without an upvalue is an error, as in 5.3 */
+  lua_pushlightuserdata(L, checkupval(L, 1, 2, &n));
   return 1;
 }
 

@@ -29,10 +29,10 @@ eq(type(device.flash_on()), 'boolean') eq(type(device.flash_off()), 'boolean') a
 -- pasteboard
 eq(pasteboard.write('hello'), true) eq(pasteboard.read(), 'hello') eq(pasteboard.read('public.text'), 'hello') eq(pasteboard.read('com.không.có'), '') eq(pasteboard.write({ ['public.png'] = 'x' }, { local_only = true }), true) assert(not pasteboard.write({}))
 -- print.out trả rồi xoá bộ đệm
-print.out() print('hello world') print(1, nil, 'x') eq(print.out(), 'hello world\n1\tnil\tx\n') eq(print.out(), '')
+print.out() print('hello world') print(1, nil, 'x') eq(print.out(), 'hello world\n1\tnil\tx') eq(print.out(), '')
 -- quyền của cả cây
-local D = file.currentdir() .. '/ch' file.mkdir_p(D .. '/a/b') file.writes(D .. '/a/t', 'x') file.link('/etc', D .. '/lk', true) sys.lchmod_r(D, 'rwx------') eq(file.attrs(D .. '/a/t').permissions, 'rwx------') eq(sys.lchmod_r(D, '0755'), true) eq(file.attrs(D .. '/a/b').permissions, 'rwxr-xr-x') sys.lchmod_r(D, 7 * 8 ^ 2 // 1 | 5 * 8 | 5)
-assert(not pcall(sys.lchmod_r, D, 'xyz') and sys.lchmod_r(D .. '/không', '0755') == false) eq(sys.lchown_r(D, file.attrs(D).uid, file.attrs(D).gid), true) eq(sys.lchownmod_r(D, file.attrs(D).uid, file.attrs(D).gid, '0700'), true) file.remove(D)
+local D = file.currentdir() .. '/ch' file.mkdir_p(D .. '/a/b') file.writes(D .. '/a/t', 'x') file.link('/etc', D .. '/lk', true) sys.lchmod_r(D, 'rwx------') eq(file.attrs(D .. '/a/t').permissions, 'rwx------') eq(sys.lchmod_r(D, '0755'), 0) eq(file.attrs(D .. '/a/b').permissions, 'rwxr-xr-x') sys.lchmod_r(D, 7 * 8 ^ 2 // 1 | 5 * 8 | 5)
+assert(not pcall(sys.lchmod_r, D, 'xyz') and sys.lchmod_r(D .. '/không', '0755') == false) eq(sys.lchown_r(D, file.attrs(D).uid, file.attrs(D).gid), 0) eq(sys.lchownmod_r(D, file.attrs(D).uid, file.attrs(D).gid, "0700"), 0) file.remove(D)
 -- require: hàm chuẩn được trả về ban đầu, been_require = true, plist/json/image.cv nạp được
 eq(been_require, false) local split = string.split string.split = function() return 'bị thay' end file.mkdir_p(XXT_LUA_PATH) package.path = file.currentdir() .. '/?.lua' file.writes('hbmod.lua', 'if been_require then return { split = string.split("a,b", ",")[1] } end return 0')
 eq(require('hbmod').split, 'a') eq(string.split, split) eq(been_require, true) eq(require('plist'), plist) eq(require('json'), json) assert(require('image.cv') and require('lfs') and not pcall(require, 'không có'))

@@ -22,7 +22,7 @@ Programs of `std_more.lua` (options, messages and exit codes of GNU coreutils, u
 ## Root
 The original runs scripts as uid 0. The app runs as `mobile` (501) and keeps a second process of the same binary that runs as root (`iOS/RootHelper.c`, entitlement `com.apple.private.persona-mgmt`): started in the background when the licence is known, or with the first script, kept between scripts, started again at once when it dies, gone with the app. Every call is made as the app first; when the system answers EACCES or EPERM the helper repeats it (`Lua/mocroot.c`). So nothing changes and nothing gets slower where the app has the right itself; files made there belong to `mobile`, files made by the helper to root. The error a script sees is the one root got (a sealed volume stays `Read-only file system`).
 **Root deletion has no protection: `sys.rm_rf`, `file.remove`, `sys.clear_dir` and the shell's `rm -r` delete whatever path the script names, system folders and all user data included.** Links are removed, never followed. `sys.kill(-1, …)` and `sys.killall_except_self(signal)` without a name reach every process.
-`sys.getuid()` stays 501. `root_state()` returns `pid`, `uid`, `who` of the helper, `errno`, `step`, `reason` of the last start that failed, `starts`, `calls`; without a helper the log says so once per script and everything works with the rights of `mobile`. `run_with_mobile_sync(f)` runs `f` without root.
+`sys.getuid()` is 0 with the helper, `sys.geteuid()` 501 inside `run_with_mobile_sync`. `root_state()` returns `pid`, `uid`, `who` of the helper, `errno`, `step`, `reason` of the last start that failed, `starts`, `calls`; without a helper the log says so once per script and everything works with the rights of `mobile`. `run_with_mobile_sync(f)` runs `f` without root.
 
 ### Which command runs as root
 "yes" = made as the app, and by the root helper as soon as the system refuses the app (EACCES, EPERM), without a rule of ours in between. *box* = tested in `tests/roothelper/*.lua`: 199 calls give the same results in a folder the engine may use and in one only the helper may enter (`tests/run-automation.sh`, needs `bwrap`). *phone* = also in `tests/device/root_check.lua`, not run yet. *read* = exists on iOS only, checked by reading.
@@ -68,18 +68,36 @@ A `__gc` written in Lua never runs inside a native function (5.3 could run it at
 Compared on one phone, 23 Dec 2026 (`tests/compat/observed_cbase.lua`): the original is Lua 5.3.0-5.3.2, and these follow it in `Lua/*.c` (marked XtouchPR there): `math.random`/`math.randomseed` give the numbers of the system's `random()`, `math.random(0)` is an error; `gsub` and `gmatch` count an empty match right after a match (`("ab,c"):gmatch("[^,]*")` gives 4 pieces); `#t` with holes and the order of `pairs` for number keys (tables of up to 256 of them); `%05s` and other flags in `string.format`; `os.time(t)` leaves `t` alone and gives nil for a time that does not exist; `error(404)` gets a position; `pairs(nil)`, `ipairs(nil)` and `table.unpack(nil)` fail with "table expected"; `__ipairs`.
 Not followed on purpose: `string.format('%s', 'a\0b')` keeps the whole string (the original cuts texts under 100 bytes at the NUL), `tonumber('9223372036854775808')` is a float (the original wraps around), `string.random` with a pool that is no multiple of the character length works (the original fails), `for i = math.maxinteger - 1, math.maxinteger` ends (the original never does).
 
+## Modules compared on 24 December 2026
+`tests/compat/observed_cx.lua` replays 1399 answers, `std_rsa.lua` those of `minirsa` with keys made on the spot.
+- `argchecker`: `check_value(number, type, …)`, `check_value_ex(function name, number, argument name, type, …)`, `opt_value(number, type, default, …)`, `opt_value_ex(function name, number, argument name, type, default, …)` look at that argument of `…`; `bad_arg(function name, number, argument name, wanted, got [, level])`. A type is searched for as a text inside the list ("string.table"); then numbers and texts are converted.
+- `functor(f)` gives a table that calls `f` with itself first; `placeholders(i)` is one place holder (1 to 1000), `bind(f, …)` a plain function that needs all of its places and drops further arguments.
+- `print` and `make_print()`: `out()` joins the lines without a last line break, tables are written out, `limit` counts the text (4 MiB), oldest lines go first, a longer line goes too.
+- `minirsa`: `private_sign(digest, key [, hash])`, `public_verify(digest, key, signature [, hash])` sign what they get, without hashing it (default "sha1"); the others `(data, key)`.
+- `dpopen.open(command)`, `dpopen.start(program, …)` give ordinary file handles that are read and written; `wclose` ends the input; every file handle has `getpid`, `getfd`, `setnonblock`, `wclose`. Without a shell the command runs in the built-in one with the first read, `wclose` or `close`.
+- `sys.task`: `launch()` answers true or false and the reason, `read()` waits for data, `read('nb')` does not; `suspend resume release args exe_path uid gid pgid qos set_…` exist. An owner set with `set_uid` changes nothing, as there.
+- `file(path)`: an object with the functions of `file` as methods; it stands for its path in them.
+- `os.run(command or { program, … } [, seconds [, input]])`: after the time `false, "killed", 9` and what was written so far, in the built-in shell too.
+- `thread.set_no_block(id)` = `set_daemon(id, true)`, `set_block(id)` = `set_daemon(id, false)`: the script ends when only such tasks are left, itself included. `center_loop_set` takes a table of settings (`wake`, `sens`, `cfrunloop`); it and `set_strict_sleep`, `notify` have no visible effect.
+- `run_with_mobile_sync(f, …)` answers `true, results` or `false` (here with the error). `maxline_pcall(n, f, …)` fails before line n + 1. `sys.lchmod` and relatives take 420, "0644" and "rw-r--r--" and answer 0.
+- An error names the function as the calling line does: "to field 'get_color'", "to global 'intToRgb'", "to local 'f'" for functions with named arguments, only 'mkdir_p' for the others, the full name through `pcall(f, …)`. `Lua/handbook/handbook.lua`, `P.error`.
+
+Different on purpose: errors raised inside a bound function arrive (the original loses them), `bad_arg` with wrong arguments fails at another place, RSA takes DER keys too, a failed `sys.lchmod` gives nil and the reason instead of -1 and refuses a missing mode (the original then takes all rights away), objects of `sys.task` are equal when they are the same, `tostring` of `json.null`.
+
 ## Not compared
-| Name | Assumed here | Open question |
+| Name | Assumed here | Why not |
 |---|---|---|
-| `thread.set_block`, `set_no_block`, `set_strict_sleep`, `set_daemon`, `center_loop_set`, `disable`, `disabled`, `notify` | see `handbook.lua` | exact effect (`exit`, `kill`, `timer_start`, `wait`, `yield` were compared on 2026-12-23: tests/compat/observed_cy.lua) |
-| `dpopen.*` | two-way pipe object with `read`, `write`, `lines` | what `open` returns; the arguments of `start` and `async_run_write` |
-| `functor`, `argchecker` | binding with placeholders; argument order taken from parameter counts | order of `check_value_ex`, `opt_value_ex`, `bad_arg` |
-| `minirsa.*` | `(data, key)`, PKCS#1 v1.5, SHA-256 signatures | argument order, padding, digest |
-| `print.limit`, `make_print` | bytes kept by `print.out()` | unit and default |
-| `root_state` is ours. `sys.nohup`, `sys.signal`, `sys.port`, `sys.task0`, `sys.killall_except_self`, `sys.rm_rf`, `sys.remove_all_xattrs`, `sys.dlopen`, `sys.set*id` | POSIX meaning; `port` is 46952 | arguments and results |
-| `os.setenv`, `os.setlocale`, `os.tmpname`, `os.run` with a limit | `true`; standard Lua; seconds | results; whether the number is seconds |
-| `file_manager_*` functions, `file(…)`, `file.set_line` with nil | as `file.*`; not callable | argument order of `file_manager_zip` and `_unzip`; what calling `file` does |
-| `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon` | launchd's keys, or (label, program, …); a script file; `docs/ROOT-SYSTEM.md` | arguments and results; whether a script daemon starts again after a normal end |
-| `start_daemon`, `start_daemon_write`, `start_cmd_daemon`, `root_start`, `fork_dostring`, `run_with_mobile_sync`, `kill_all_children`, `spin_*` | see `std_extra.lua` | arguments and results |
+| `secureview.set_secure`, `set_ignores_hit`, `add_subview` with a view | hidden from screenshots, touches pass through, view inside a view -> boolean | the original's process ended on `add_subview` and `set_secure`; its handbook does not name the module. `create()` was compared |
+| `start_daemon`, `start_cmd_daemon`, `root_start`, `start_daemon_write`, `dpopen.async_run_write` with a program | the number of the process | jobs were not to be started; without an argument the first and third start something there |
+| `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon` | launchd's keys, or (label, program, …); a script file; `docs/ROOT-SYSTEM.md` | the same; wrong arguments give -1 (`launch_submit`) or an error |
+| `fork_dostring`, `kill_all_children`, `sys.killall_except_self`, `sys.rm_rf`, `sys.clear_dir`, `sys.set*id`, `sys.signal` with a handler | see `std_extra.lua` | they reach other processes, or the state of the service itself, in which every script runs |
+| `thread.disable` | no other task runs from then on | there is no way back in the same script |
+| `sys.dlopen` | a pointer, or nil and the reason (0 there for a missing file) | pointers |
+| run loop, `dispatch_*`, `IOHIDEvent*`, `cpdistributed_*`, `objc_*`, blocks, notifications, most of `alien` | `tests/compat/ffi.lua` | pointers and foreign objects |
+| switches of the device, language, contacts, photos, calls, VPN, `clear.*`, `app.reinstall` | the handbook | they change the owner's device |
+| `posix`: files that are written, processes, message queues, terminals, `pwd`, `grp` | the code of luaposix | effects outside of the script, account data |
+| 23 functions of `image.cv` (`bitwise_or`, `moments`, `find_shapes` …) | the real OpenCV (`tests/cvmat`) | other functions of the module ended the original's process |
+| `proc_queue_push_back` and relatives | the handbook | the store belongs to all scripts of the service |
+| `coreml`, `onnxruntime` requests | the handbook | no model file |
+| `xpp.ui_*`, `xui.reload`, `screen.capture2`, `capture3`, touches of `moveTowards`, `moveZoom*` | the handbook | windows, touches, or the process ends |
 | `been_require`, `is_being_required` | documented: true after the first `require` | the original showed `true` in a script started through its API |
-| text files that end with a line break | the last line break is not an extra line | same |

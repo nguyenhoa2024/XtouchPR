@@ -27,11 +27,11 @@ for _, dir in ipairs { ONLY, '/var/tmp' } do
   check('exists before ' .. f, false, file.exists, f)
   check('create ' .. f, true, file.writes, f, 'one\n') check('append', true, file.appends, f, 'two\n') check('read', 'one\ntwo\n', file.reads, f) check('size', 8, file.size, f)
   check('io.open r+', 'ONE\ntwo\n', function() local h = assert(io.open(f, 'r+')) h:write('ONE') h:seek('set', 0) local t = h:read('a') h:close() return t end)
-  check('chown to root', true, sys.lchown, f, 0, 0) check('owner is root', 0, uid, f) check('chmod', true, sys.lchmod, f, 384) check('mode', 'rw-------', perm, f)
+  check('chown to root', 0, sys.lchown, f, 0, 0) check('owner is root', 0, uid, f) check('chmod', 0, sys.lchmod, f, 384) check('mode', 'rw-------', perm, f)
   check('read what belongs to root', 'ONE\ntwo\n', file.reads, f) check('append to it', true, file.appends, f, 'three\n')
   check('rename', true, os.rename, f, g) check('old name is gone', false, file.exists, f) check('new name', 'file', file.exists, g)
-  check('without root it is refused', function(h, e) return h == nil and e:find('ermi') ~= nil end, function() return run_with_mobile_sync(function() return io.open(g) end) end)
-  check('chown to mobile', true, sys.lchown, g, 501, 501) check('owner is mobile', 501, uid, g) check('delete', true, os.remove, g) check('deleted', false, file.exists, g)
+  check('without root it is refused', function(h, e) return h == nil and e:find('ermi') ~= nil end, function() return select(2, run_with_mobile_sync(function() return io.open(g) end)) end)
+  check('chown to mobile', 0, sys.lchown, g, 501, 501) check('owner is mobile', 501, uid, g) check('delete', true, os.remove, g) check('deleted', false, file.exists, g)
 end
 check('a new file there belongs to root', 0, function() local f = ONLY .. '/' .. TAG .. '-o' assert(file.writes(f, '')) local u = uid(f) assert(os.remove(f)) return u end)
 check('list it', function(t) put('info it has ' .. #t .. ' entries') return #t > 0 end, file.list, ONLY)
@@ -40,9 +40,9 @@ check('list it', function(t) put('info it has ' .. #t .. ' entries') return #t >
 do
   local top = ONLY .. '/' .. TAG local a, b, c, back, copy = top .. '/a', top .. '/a/b', top .. '/a/b/data.txt', top .. '/a/back.txt', LOG .. '/' .. TAG .. '.copy'
   check('three levels at once', true, file.mkdir_p, b) check('again', true, file.mkdir_p, b) check('write', true, file.writes, c, 'data') check('append', true, file.appends, c, '+') check('exists', 'file', file.exists, c) check('realpath', function(p) return p and p:find(TAG .. '/a/b/data.txt', 1, true) end, sys.realpath, c)
-  check('copy out', true, file.copy, c, copy) check('the copy is readable without root', 'data+', function() return run_with_mobile_sync(function() return file.reads(copy) end) end) check('copy in', true, file.copy, copy, back) check('rename inside', true, os.rename, back, top .. '/a/there.txt')
+  check('copy out', true, file.copy, c, copy) check('the copy is readable without root', 'data+', function() return select(2, run_with_mobile_sync(function() return file.reads(copy) end)) end) check('copy in', true, file.copy, copy, back) check('rename inside', true, os.rename, back, top .. '/a/there.txt')
   check('list with everything below', 4, function() local t = file.list(top, true) table.sort(t) put('info ' .. table.concat(t, ' ')) return #t end)
-  check('chown -R', true, sys.lchown_r, top, 501, 501) check('owner below', 501, uid, c) check('chmod -R', true, sys.lchmod_r, top, '0700') check('symlink', true, file.link, 'a/b/data.txt', top .. '/link', true) check('through the link', 'data+', file.reads, top .. '/link')
+  check('chown -R', 0, sys.lchown_r, top, 501, 501) check('owner below', 501, uid, c) check('chmod -R', 0, sys.lchmod_r, top, '0700') check('symlink', true, file.link, 'a/b/data.txt', top .. '/link', true) check('through the link', 'data+', file.reads, top .. '/link')
   check('working folder', 'data+', function() local here = lfs.currentdir() assert(lfs.chdir(b)) local t = file.reads('data.txt') local cwd = lfs.currentdir() assert(lfs.chdir(here)) put('info stood in ' .. cwd) return t end)
   check('built-in shell or sh', function(ok, _, _, o) return ok and o == 'data+' end, os.run, 'cat "' .. c .. '"')
   check('zip and unzip', 'data+', function() local z, d = top .. '/z.zip', LOG .. '/' .. TAG .. '.dir' assert(file.zip(z, { { c, 'in.txt' } })) assert(file.unzip(z, d)) local t = file.reads(d .. '/in.txt') assert(os.remove(d .. '/in.txt')) assert(os.remove(d)) assert(os.remove(z)) return t end)
@@ -52,7 +52,7 @@ do
 end
 -- a folder of root in our own log folder: it was not clear why a root process could not make a file there
 do
-  local d = LOG .. '/' .. TAG .. '.root' local f = d .. '/f' check('folder in log', true, lfs.mkdir, d) check('given to root', true, sys.lchown, d, 0, 0) check('closed', true, sys.lchmod, d, 448) check('write as root in log', true, file.writes, f, 'x') check('owner', 0, uid, f) check('read it', 'x', file.reads, f)
+  local d = LOG .. '/' .. TAG .. '.root' local f = d .. '/f' check('folder in log', true, lfs.mkdir, d) check('given to root', 0, sys.lchown, d, 0, 0) check('closed', 0, sys.lchmod, d, 448) check('write as root in log', true, file.writes, f, 'x') check('owner', 0, uid, f) check('read it', 'x', file.reads, f)
   check('remove it', true, os.remove, f) check('remove the folder', true, os.remove, d)
 end
 check('system volume', function(h, e, n) put('info /usr: ' .. show(e) .. ' errno ' .. tostring(n)) if h then h:close() os.remove('/usr/' .. TAG) end return true end, function() return io.open('/usr/' .. TAG, 'w') end)

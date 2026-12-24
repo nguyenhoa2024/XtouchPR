@@ -232,7 +232,7 @@ enum XppPackage {
     static func isBundle(_ u: URL) -> Bool { u.pathExtension == "xpp" }
     static func info(_ u: URL) throws -> Info { Info() }
 }
-enum LuaRunner { static func syntaxError(_ s: String) -> String? { s.contains("syntax error") ? "[string]:1: syntax error" : nil } }
+enum LuaRunner { static func syntaxError(_ s: String) -> String? { s.contains("syntax error") ? "[string \"Moc\"]:1: syntax error" : nil } }
 enum PasteboardRead {
     enum Failure: Error { case missing, tooLarge(Int), stopped, failed(String) }
     static let limit = 32 << 20, pixelLimit = 32 << 20
@@ -272,7 +272,7 @@ final class AutomationHost {
     nonisolated(unsafe) static let shared = AutomationHost()
     static let selectedScriptKey = "selectedScript"
     private let gate = RunGate(), queue = DispatchQueue(label: "engine")
-    private(set) var log: [String] = [], logTotal = 0, logEra = 0, running = false, paused = false
+    private(set) var log: [String] = [], logTotal = 0, logEra = 0, running = false, paused = false, lastError: String?
     var stopTicket: Int { gate.ticket }
     func requestStop() { gate.requestStop() }
     func setPaused(_ on: Bool) -> Bool { guard gate.setPaused(on) else { return false }; paused = on; return true }
@@ -295,11 +295,11 @@ final class AutomationHost {
     func run(_ code: String, label: String? = nil, viaApp: Bool = false, launchArgs: String? = nil, debug: DebugTarget? = nil, context: ScriptContext? = nil, since: Int? = nil, prepare: (() -> String?)? = nil) -> Admission {
         dispatchPrecondition(condition: .onQueue(.main))
         switch gate.enter(held: false, since: since) { case .busy: return .rejected("busy"); case .stopped: return .rejected("stopped"); case .go: break }
-        running = true; paused = false
+        running = true; paused = false; lastError = nil
         mock_call("run \(label ?? "") \(code.prefix(40)) args=\(launchArgs ?? "-") debug=\(debug.map { "\($0.host):\($0.port)" } ?? "-")")
         queue.async {
             if prepare?() == nil { while !self.gate.stopRequested, !code.contains("short") { usleep(5000) } }
-            DispatchQueue.main.async { self.gate.leave(); self.running = false; self.paused = false }
+            DispatchQueue.main.async { self.gate.leave(); self.running = false; self.paused = false; if code.contains("fails") { self.lastError = "1: boom" } }
         }
         return .accepted
     }

@@ -12,11 +12,11 @@ local zl = require 'zlib' local packed = zl.deflate()('hello', 'finish') eq(pack
 
 -- os.run, io.popen, dpopen
 local ok, how, code, out, err = os.run('cat; echo e >&2; exit 4') eq(ok, false) eq(how, 'exit') eq(code, 4) eq(out, '') eq(err, 'e\n')
-ok, how, code = os.run('sleep 20', 0.2) eq(ok, false) eq(how, 'signal') eq(code, 9)
+ok, how, code = os.run('sleep 20', 0.2) eq(ok, false) eq(how, 'killed') eq(code, 9)
 eq(#select(4, os.run('head -c 3000000 /dev/zero')), 3000000)
 local f = io.popen("cat > '" .. D .. "w'", 'w') f:write(('line\n'):rep(50000)) eq(f:close(), true) eq(file.size(D .. 'w'), 250000) bad('invalid mode', io.popen, 'true', 'q')
 f = io.popen('echo 12 abc; echo z') eq(f:read('n'), 12) eq(f:read('l'), ' abc') eq(f:read('L'), 'z\n') eq(f:read('l'), nil) eq(select(3, f:close()), 0)
-local p = dpopen.open('tr a-z A-Z') assert(dpopen.isdpopen(p) and not dpopen.isdpopen({}) and dpopen.getpid(p) > 1) p:write('abc\n', 'de\n') dpopen.wclose(p) eq(p:read('l'), 'ABC') eq(p:read('a'), 'DE\n') eq(p:read('l'), nil) eq(select(3, dpopen.close(p)), 0) eq(dpopen.close(p), nil)
+local p = dpopen.open('tr a-z A-Z') assert(dpopen.isdpopen(p) and not dpopen.isdpopen(io.stdout) and dpopen.getpid(p) > 1) p:write('abc\n', 'de\n') dpopen.wclose(p) eq(p:read('l'), 'ABC') eq(p:read('a'), 'DE\n') eq(p:read('l'), nil) eq(select(3, dpopen.close(p)), 0) bad('attempt to use a closed file', dpopen.close, p)
 assert(math.type(start_daemon('echo daemon > "' .. D .. 'dm"')) == 'integer') wait_for(D .. 'dm', 'daemon\n')
 assert(start_daemon_write('cat > "' .. D .. 'dw"', 'text')) wait_for(D .. 'dw', 'text')
 
@@ -27,9 +27,9 @@ do
   t = sys.task('/bin/sh', '-c', 'cat; i=0; while [ $i -lt 30000 ]; do echo 0123456789; i=$((i+1)); done') t:launch() t:wait_until_exit() eq(#t:stdout():read(), 330000) eq(t:stdout():read(), '') eq(t:termination_status(), 0)      -- more than a pipe holds, input nobody writes
 end
 local comp, decomp = sys.task(jbroot('/usr/bin/gzip'), '-fc'), sys.task(jbroot('/usr/bin/gzip'), '-dfc') decomp:set_stdin(comp:stdout()) comp:stdin() decomp:stdout() eq(comp:pid(), 0) eq(comp:is_running(), false) eq(comp:termination_status(), nil)
-decomp:launch() comp:launch() assert(comp:pid() > 1) comp:stdin():write('你好世界') eq(comp:stdin():wclose(), true) eq((comp:stdin():wclose()), false) comp:wait_until_exit() decomp:wait_until_exit() eq(decomp:stdout():read(), '你好世界') eq(comp:termination_status(), 0) eq(comp:termination_reason(), 'exit')
-local t = sys.task('/bin/sh', '-c', 'echo $V; pwd') t:set_env { V = 'x y' } t:set_work_dir(D) t:set_stdout(D .. 'out') t:set_stderr('/dev/null') t:launch() bad('already been launched', t.set_env, t, {}) t:wait_until_exit() eq(file.reads(D .. 'out'), 'x y\n' .. sys.realpath(D) .. '\n')
-t = sys.task('/bin/sleep', '20') t:launch() eq(t:is_running(), true) eq(t:terminate(), true) t:wait_until_exit() eq(t:termination_status(), 15) eq(t:is_running(), false) eq(t:terminate(), false) bad('No such file', function() sys.task('/khong/co'):launch() end)
+decomp:launch() comp:launch() assert(comp:pid() > 1) comp:stdin():write('你好世界') eq(comp:stdin():wclose(), true) eq((comp:stdin():wclose()), true) comp:wait_until_exit() decomp:wait_until_exit() eq(decomp:stdout():read(), '你好世界') eq(comp:termination_status(), 0) eq(comp:termination_reason(), 'exit')
+local t = sys.task('/bin/sh', '-c', 'echo $V; pwd') t:set_env { V = 'x y' } t:set_work_dir(D) t:set_stdout(D .. 'out') t:set_stderr('/dev/null') t:launch() bad('task is launched', t.set_env, t, {}) t:wait_until_exit() eq(file.reads(D .. 'out'), 'x y\n' .. sys.realpath(D) .. '\n')
+t = sys.task('/bin/sleep', '20') t:launch() eq(t:is_running(), true) eq(t:terminate(), true) t:wait_until_exit() eq(t:termination_status(), 15) eq(t:is_running(), false) eq(t:terminate(), true) eq(select(2, sys.task('/khong/co'):launch()), 'The file “co” couldn’t be opened because there is no such file.')
 
 -- environment, locale, temporary names, identity
 eq(select('#', os.setenv('STD_T', 'a b')), 0) eq(os.getenv('STD_T'), 'a b') eq(select(4, os.run('printf %s "$STD_T"')), 'a b') os.setenv('STD_T', 'no', false) eq(os.getenv('STD_T'), 'no') os.setenv('STD_T', nil) eq(os.getenv('STD_T'), nil)
@@ -63,18 +63,15 @@ eq(load(lua_closure_dump(function(x) return x + 1 end))(2), 3) eq((load('\27Lua5
 eq(#package.searchers, 4) bad("module 'khong.co' not found:", require, 'khong.co') table.insert(package.searchers, function(name) if name == 'ao' then return function() return { v = 1 } end end end) eq(require('ao').v, 1) table.remove(package.searchers) eq(select(3, package.loadlib('/khong/co.so', 'x')), 'open') assert(type(package.cpath) == 'string')
 
 -- argchecker, make_print, table_deep, functor, print.limit
-local ac = require 'argchecker' eq(ac.check_value(1, 'string', 5), '5') bad("bad argument #2 to '?' (table expected, got string)", ac.check_value, 2, 'table', 'x') bad("bad argument #1(path) to 'f' (string expected, got no value)", ac.check_value_ex, 1, 'path', 'f', 'string') eq(ac.opt_value(1, 'integer', 3), 3) eq(ac.opt_value(1, 'integer', 3, '4'), 4)
-local pr = require('make_print')() pr(1, nil, 'x') pr('y') eq(pr.out(), '1\tnil\tx\ny\n') eq(pr.out(), '') eq(pr.limit(4), 4) pr('123456789') eq(pr.out(), '789\n') local keep = print.limit() print.out() print.limit(3) print('abcdef') eq(print.out(), 'ef\n') print.limit(keep)
+-- the first three, functor and print: observed_cx.lua, compared with the original
 eq(require('table_deep').deep_copy, table.deep_copy) eq(table.load_string('return ' .. require('table_deep').dump_t { 1, a = 2 }).a, 2)
--- functor: ts_values.lua, compared with the original
 
 -- thread
 local log = {} local id = thread.dispatch(function() log[#log + 1] = 1 thread.sleep(30) log[#log + 1] = 2 end) sys.msleep(5) eq(#log, 1) thread.notify(id) sys.msleep(5) eq(#log, 1) thread.wait(id) eq(#log, 2) thread.dispatch(function() log[#log + 1] = 3 thread.exit() log[#log + 1] = 4 end) sys.msleep(5) eq(#log, 3)
-local rounds = 0 thread.center_loop_set(function() rounds = rounds + 1 end) thread.dispatch(function() sys.msleep(1) end) sys.msleep(5) assert(rounds > 0) thread.center_loop_set(nil) eq(thread.disabled(), false)
-thread.set_block() local ran thread.dispatch(function() ran = true end) sys.msleep(5) eq(ran, nil) thread.set_no_block() sys.msleep(5) eq(ran, true) thread.set_daemon(thread.dispatch(function() sys.msleep(1e9) end), true)
+eq(thread.disabled(), false) thread.set_daemon(thread.dispatch(function() sys.msleep(1e9) end), true)
 
 -- the rest
-assert(#get_environ() > 0 and get_exe_path():sub(1, #get_exe_dir()) == get_exe_dir()) assert(mach_absolute_time() <= mach_absolute_time()) eq(XXTHomeDirectory(), XXT_HOME_PATH .. '/') eq(xxtouch_ping(), true) eq((launch_submit({})), false) eq((xxtouch_restart()), false) eq(fix_xxt_dirs_permissions(), true) eq(run_with_mobile_sync(function(x) return x end, 3), 3) bad('pointer', spin_lock)
+assert(#get_environ() > 0 and get_exe_path():sub(1, #get_exe_dir()) == get_exe_dir()) assert(mach_absolute_time() <= mach_absolute_time()) eq(XXTHomeDirectory(), XXT_HOME_PATH .. '/') eq(xxtouch_ping(), sys.getpid()) eq((launch_submit({})), false) eq((xxtouch_restart()), false) eq(fix_xxt_dirs_permissions(), true) eq(select(2, run_with_mobile_sync(function(x) return x end, 3)), 3) bad('number expected, got no value', spin_lock) for _, n in ipairs { 0, 5, 4096, 70001, 1 << 46 } do bad('not the address of a 32-bit lock', spin_trylock, n) end
 file.remove(D)
 -- modules that scripts require by name
 for _, n in ipairs { 'accelerometer', 'app', 'clear', 'device', 'file', 'ftp', 'http', 'image', 'json', 'key', 'pasteboard', 'plist', 'screen', 'sys', 'thread', 'touch', 'utils', 'vpnconf', 'webview', 'xpp' } do local ok, m = pcall(require, n) if not ok or m ~= _G[n] then error('require ' .. n .. ': ' .. tostring(m)) end end

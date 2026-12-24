@@ -116,6 +116,8 @@ static int n_unicode(lua_State *L){
     if(code){ lua_pushnil(L); lua_pushliteral(L, "key.input_text: không phải UTF-8 hợp lệ"); return 2; }
     lua_pushboolean(L,1); return 1;
 }
+extern void *moc_input_secure_view(int op, void *view, void *arg, int on) __attribute__((weak));
+static int n_secure(lua_State *L){ void *r = moc_input_secure_view((int)luaL_checkinteger(L,1), lua_islightuserdata(L,2) ? lua_touserdata(L,2) : NULL, lua_islightuserdata(L,3) ? lua_touserdata(L,3) : NULL, lua_toboolean(L,4)); if(r) lua_pushlightuserdata(L,r); else lua_pushnil(L); return 1; }
 static int n_flash(lua_State *L){ double x = luaL_checknumber(L,1), y = luaL_checknumber(L,2); if(moc_input_pose_flash) moc_input_pose_flash(x, y); return 0; }
 
 /* ---------- virtual HID devices ---------- */
@@ -168,6 +170,7 @@ void moc_compat_input(lua_State *L){
     if(luaL_newmetatable(L, DEVICE)){ lua_pushcfunction(L, n_device_close); lua_setfield(L,-2,"__gc"); }
     lua_pop(L,1);
     luaL_setfuncs(L, FNS, 0);
+    if(moc_input_secure_view){ lua_pushcfunction(L, n_secure); lua_setfield(L,-2,"secure"); }
 }
 /* End of the script, before anything else is torn down. */
 void moc_compat_input_leave(void){

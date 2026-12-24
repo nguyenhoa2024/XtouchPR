@@ -640,7 +640,10 @@ static int io_read (lua_State *L) {
 }
 
 
+void (*moc_file_before_read) (lua_State *L, int file) = NULL;  /* XtouchPR: see Lua/compat/std_proc.c, dpopen of the built-in shell */
+
 static int f_read (lua_State *L) {
+  if (moc_file_before_read) moc_file_before_read(L, 1);
   return g_read(L, tofile(L), 2);
 }
 
@@ -654,6 +657,10 @@ static int io_readline (lua_State *L) {
   int n = (int)lua_tointeger(L, lua_upvalueindex(2));
   if (isclosed(p))  /* file is already closed? */
     return luaL_error(L, "file is already closed");
+  if (moc_file_before_read) {
+    lua_pushvalue(L, lua_upvalueindex(1));
+    moc_file_before_read(L, -1);
+  }
   lua_settop(L , 1);
   luaL_checkstack(L, n, "too many arguments");
   for (i = 1; i <= n; i++)  /* push arguments to 'g_read' */

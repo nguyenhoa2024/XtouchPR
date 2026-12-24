@@ -3,6 +3,29 @@
 local P = ...
 -- Wrong arguments in the words of a C function: "bad argument #1 to 'date_to_format' (string expected, got nil)"; the full name when the caller is not a Lua line (pcall(f, …)).
 local getinfo = debug.getinfo
+-- error() of the parts written in Lua. "bad argument #1(x) to 'screen.get_color' (…)" names the function as the calling line does: the functions the original wrote in Lua say "field 'get_color'",
+-- "global 'getColor'", "local 'f'", those it wrote in C (no name of the argument) only 'mkdir_p'. The full name stays where no line of Lua made the call: pcall(f, …).
+do
+  local raise, LUA = error, { ['sys.net_time'] = true, ['http.download'] = true, ['ftp.download'] = true, ['ftp.upload'] = true, ['ftp.cmd'] = true }      -- in Lua without a name
+  -- The level (as getinfo of the caller counts) of the function the script called: the outermost frame of our own parts, looked for from level `l` on.
+  function P.outside(l) l = l + 1 while true do local q = getinfo(l + 1, 'S') if not q or q.source ~= '=xtouchpr' and not q.source:find('^=[%w_]+%.lua$') then return l - 1 end l = l + 1 end end
+  function P.error(msg, level)
+    level = level or 1
+    if level > 0 and type(msg) == 'string' then
+      local head, full, tail = msg:match("^(bad argument #.- to )'([%w_]+[%.:][%w_%.]+)'( .*)$")
+      if full then
+        level = P.outside(level) local by = getinfo(level + 1, 'l')
+        if by and by.currentline > 0 then
+          local at = getinfo(level, 'n') local name, what = at.name, at.namewhat if not name or what == '' then name, what = full:match('[^%.:]+$'), full:find('.', 1, true) and 'field' or 'method' end
+          msg = head .. ((head:find('(', 1, true) or LUA[full]) and what .. ' ' or '') .. "'" .. name .. "'" .. tail
+        end
+      end
+    end
+    raise(msg, level > 0 and level + 1 or 0)
+  end
+  function P.fail(msg) P.error(msg, 2) end                               -- from any depth of our own parts
+end
+local error = P.error
 local function bad(i, fn, text, level) local at = getinfo(level + 1, 'l') error(("bad argument #%d to '%s' (%s)"):format(i, at and at.currentline > 0 and fn:match('[^%.:]*$') or fn, text), level + 1) end
 local function str(v, i, fn) if type(v) == 'number' then v = tostring(v) end if type(v) ~= 'string' then bad(i, fn, 'string expected, got ' .. type(v), 3) end return v end
 local function num(v, i, fn) local n = tonumber(v) if not n or type(v) == 'boolean' then bad(i, fn, 'number expected, got ' .. type(v), 3) end return n end
@@ -67,7 +90,7 @@ function table.deep_dump(...)
   local function plain(v) local k = type(v) if k == 'number' then return num(v) elseif k == 'boolean' then return tostring(v) elseif v == json.null then return 'json.null' end if k == 'string' and not utf8.len(v) then return '"' .. v:gsub('.', function(c) return ('\\x%02x'):format(c:byte()) end) .. '"' end return ('%q'):format(k == 'string' and v or tostring(v)) end
   local function put(v, d)
     if type(v) ~= 'table' or seen[v] or d > 150 then out[#out + 1] = plain(v) return end
-    seen[v] = true out[#out + 1] = line and '{' or '{ -- ' .. (tostring(v):match('^table: ') and tostring(v) or 'table') .. '\n'
+    seen[v] = true out[#out + 1] = line and '{' or '{ -- ' .. tostring(v) .. '\n'
     for k, x in next, v do
       out[#out + 1] = (line and '' or ('\t'):rep(d + 1)) .. (type(k) == 'string' and k:find('^[%a_][%w_]*$') and k or '[' .. plain(k) .. ']') .. ' = ' put(x, d + 1) out[#out + 1] = ',' .. nl
     end
@@ -399,7 +422,7 @@ end)
 do
   local raw, nap, now, user_co, YIELD = sys.msleep, P.nap, P.elapsed, P.user_co, {}
   local tasks, timers, fired, late, events, nid, cur, me, pumping = {}, {}, {}, 0, {}, 1, 0, nil, false                -- numbers as in the original: the script itself is 1, its tasks begin with 2
-  local off, blocking, strict, center = false, false, false, nil                       -- thread.disable, set_block, set_strict_sleep, center_loop_set
+  local off, strict, lone, working = false, false, false, nil                          -- thread.disable, set_strict_sleep, the script itself as a daemon; working() = something keeps the script alive
   local IDLE = 10                                                                      -- ms until a task that called coroutine.yield() goes on
   local function newid() nid = nid + 1 return nid end
   local function wrong(i, label, fn, want, v, n) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, label, fn, want, n < i and 'no value' or type(v)), 3) end      -- the words of the original
@@ -424,7 +447,7 @@ do
     else t.wake = y == YIELD and wake or now() + IDLE end
   end
   local function round()
-    local t0 = now() if center then center() end
+    local t0 = now()
     for _, id in ipairs(ids(timers)) do local t = timers[id]
       if t and t0 >= t.due and not (t.task and tasks[t.task]) then
         if t.every then t.due = t0 + t.every else timers[id] = nil late = late + 1 if late > 1000 then late, fired = 1, {} end fired[id] = true end t.task = spawn(t.fn, t.onerr) end end
@@ -451,7 +474,7 @@ do
   function sys.msleep(...)
     local ms = ...
     local n = tonumber(ms) if not n then wrong(1, 'millisecond', 'sys.msleep', 'number', ms, select('#', ...)) end if n ~= n then n = 0 end
-    if off or blocking then return raw(n) end
+    if off then return raw(n) end
     if user_co() then                                                                  -- a coroutine of the script's own: as in the original, whoever resumed it gets control (and a 0) until the time is over
       local stop_at = now() + n while now() < stop_at do if cur == 0 then pump() end coroutine.yield(0) end return
     end
@@ -459,6 +482,7 @@ do
       if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield(YIELD, now() + n) return end
       return raw(n)                                                                    -- inside a callback of gsub, sort…
     end
+    if lone and not pumping and not working() then os.exit() end
     if pumping or idle() then return raw(n) end
     local stop_at = now() + n
     while true do
@@ -472,7 +496,7 @@ do
     if onerr == nil or type(onerr) == 'function' then return spawn(fn, onerr, ...) end
     return spawn(fn, nil, onerr, ...)                                                    -- dạng cũ của XtouchPR: các đối số sau là đối số của hàm
   end
-  function thread.dispatch(...) return dispatch(select('#', ...), ...) end
+  function thread.dispatch(...) local fn = ... if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, select('#', ...)) end return dispatch(select('#', ...), ...) end
   thread.run = thread.dispatch
   local finish
   function thread.kill(id)                                                             -- nil: the running task
@@ -539,16 +563,18 @@ do
   P.main_yield(function() if pumping or off then return end pump() if not idle() then pause(IDLE) else nap(IDLE) end end)       -- coroutine.yield() at the top level of the script (Lua/lmochook.c, 10)
   local function pending() return #ids(tasks) + #ids(timers) end
   function thread.pump() pump() return pending() end
-  -- Names of the original outside its handbook; what they do there could not be compared (docs/COMPAT-STD.md).
+  -- Names of the original outside its handbook, as observed (tests/compat/observed_cx.lua). The script ends when only daemon tasks are left: set_daemon(id, true) = set_no_block(id), set_daemon(id, false) = set_block(id).
+  local function plain(i, fn, want, v, n) local at = getinfo(2, 'n') error(("bad argument #%d%s to %s (%s expected, got %s)"):format(i, want == 'integer' and '(tid)' or '', at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'thread." .. fn .. "'", want, n < i and 'no value' or want == 'integer' and math.type(v) or type(v)), 3) end
   function thread.disable() off = true end function thread.disabled() return off end                                       -- no other task runs from here on
-  function thread.set_block(on) blocking = on ~= false end function thread.set_no_block(on) blocking = on == false end      -- waiting stops every task / lets the others run (default)
-  function thread.set_strict_sleep(on) strict = on ~= false end
+  local function mark(id, on) if tasks[id] then tasks[id].daemon = on elseif id == 1 then lone = on end end                 -- nothing comes back, also for a task that is gone
+  function thread.set_block(...) local id = ... if math.type(id) ~= 'integer' then plain(1, 'set_block', 'integer', id, select('#', ...)) end mark(id, false) end
+  function thread.set_no_block(...) local id = ... if math.type(id) ~= 'integer' then plain(1, 'set_no_block', 'integer', id, select('#', ...)) end mark(id, true) end
+  function thread.set_strict_sleep(...) local on = ... if type(on) ~= 'boolean' then plain(1, 'set_strict_sleep', 'boolean', on, select('#', ...)) end strict = on end      -- no difference could be seen there
   function thread.set_daemon(...)                                                       -- (id, true or false); nothing comes back, also for a task that is gone
     local n, id, on = select('#', ...), ... if n == 0 then wrong(1, 'tid', 'thread.set_daemon', 'integer', nil, 0) end if type(on) ~= 'boolean' then wrong(2, 'is_daemon', 'thread.set_daemon', 'boolean', on, n) end
-    if math.type(id) ~= 'integer' then wrong(1, 'tid', 'thread.set_daemon', 'integer', id, n) end if tasks[id] then tasks[id].daemon = on end
+    if math.type(id) ~= 'integer' then wrong(1, 'tid', 'thread.set_daemon', 'integer', id, n) end mark(id, on)
   end
-  --      -- the script may end while it runs
-  function thread.center_loop_set(fn) if fn ~= nil and type(fn) ~= 'function' then wrong(1, 'callback', 'thread.center_loop_set', 'function', fn, 1) end center = fn end             -- called before every round of the scheduler
+  function thread.center_loop_set(...) local t = ... if type(t) ~= 'table' then plain(1, 'center_loop_set', 'table', t, select('#', ...)) end end      -- the original reads the fields wake, sens, cfrunloop of the table: settings of its own loop
   function thread.notify() end                                                           -- no effect could be seen in the original on tasks that sleep or wait, or on events, and nothing comes back
   function thread.run_loop(ms)
     if pumping then error('thread.run_loop: bộ lập lịch đang chạy (gọi trong tác vụ, hẹn giờ hoặc sự kiện)', 2) end
@@ -559,7 +585,8 @@ do
     after = function(ms, fn) return start(ms, fn, false) end, every = function(ms, fn) return start(ms, fn, true) end, cancel = thread.timer_stop }
   local function once() for _, t in next, timers do if not t.every then return true end end end
   local function busy() for _, t in next, tasks do if not t.daemon then return true end end end
-  function finish() while not off and (busy() or next(events) or once()) do pump() if busy() or next(events) or once() then pause(100) end end end
+  function working() return not off and (busy() or next(events) or once()) end
+  function finish() while working() do pump() if working() then pause(100) end end end
   P.finish(finish)
   -- sys.sleep(seconds): fractions count, a negative time is none.
   function sys.sleep(...) local s = ... local n = tonumber(s) if not n then wrong(1, 'second', 'sys.sleep', 'number', s, select('#', ...)) end return sys.msleep(n * 1000) end
@@ -616,18 +643,24 @@ do
       if m:match('^0?[0-7][0-7]?[0-7]?[0-7]?$') then return tonumber(m, 8) end
       if #m == 9 and m:match('^[r%-][w%-][x%-][r%-][w%-][x%-][r%-][w%-][x%-]$') then local v = 0 for i, b in ipairs(BITS) do if m:sub(i, i) ~= '-' then v = v | b[1] end end return v end
     end
-    error(fn .. ': quyền phải là số, "0755" hoặc "rwxr-xr-x"', 3)
+    if type(m) ~= 'string' then bad(2, fn, 'number expected, got ' .. (m == nil and 'no value' or type(m)), 3) end
+    bad(2, fn, #m ~= 9 and #m ~= 4 and ('invalid mode: `%s` length is not 9 or 4'):format(m) or ('invalid mode: `%s`'):format(m), 3)
   end
+  -- 0 when it is done, as in the original (which answers -1 otherwise, or 0 for a tree that does not exist); here nil or false and the reason.
+  local lchmod, lchown = sys.lchmod, sys.lchown
+  local function path_of(fn, n, p) if type(p) == 'number' then return tostring(p) end if type(p) ~= 'string' then bad(1, fn, 'string expected, got ' .. (n == 0 and 'no value' or type(p)), 3) end return p end
+  function sys.lchmod(...) local p, mode = ... p = path_of('sys.lchmod', select('#', ...), p) local ok, e = lchmod(p, mode_of(mode, 'sys.lchmod')) if ok then return 0 end return nil, e end
+  function sys.lchown(...) local p, uid, gid = ... p, uid, gid = path_of('sys.lchown', select('#', ...), p), int(uid, 2, 'sys.lchown'), int(gid, 3, 'sys.lchown') local ok, e = lchown(p, uid, gid) if ok then return 0 end return nil, e end
   -- Cả cây, không đi qua liên kết. Đổi chủ sở hữu cần quyền hệ thống: iOS từ chối thì trả đúng lỗi của hệ thống.
   -- Children first: "0644" drops the x bit of the folder. Links keep their rights.
   local function tree(fn, p, mode, uid, gid)
     p = str(p, 1, fn) if not kind(p) then return false, 'không có ' .. p end
-    local ok, e, _, at = P.tree_attr(p, mode, uid, gid) if ok then return true end return false, ('%s: %s'):format(at == '' and p or p:gsub('(.)/+$', '%1') .. '/' .. at, e)
+    local ok, e, _, at = P.tree_attr(p, mode, uid, gid) if ok then return 0 end return false, ('%s: %s'):format(at == '' and p or p:gsub('(.)/+$', '%1') .. '/' .. at, e)
   end
   function sys.lchmod_r(p, mode) return tree('sys.lchmod_r', p, mode_of(mode, 'sys.lchmod_r')) end
   function sys.lchown_r(p, uid, gid) uid, gid = int(uid, 2, 'sys.lchown_r'), int(gid, 3, 'sys.lchown_r') return tree('sys.lchown_r', p, nil, uid, gid) end
   function sys.lchownmod_r(p, uid, gid, mode) uid, gid = int(uid, 2, 'sys.lchownmod_r'), int(gid, 3, 'sys.lchownmod_r') return tree('sys.lchownmod_r', p, mode_of(mode, 'sys.lchownmod_r'), uid, gid) end
-  sys.chmod = sys.chmod or function(p, mode) p = str(p, 1, 'sys.chmod') if not kind(p) then return false, 'không có ' .. p end local ok, e = sys.lchmod(p, mode_of(mode, 'sys.chmod')) if ok then return true end return false, ('%s: %s'):format(p, tostring(e)) end
+  sys.chmod = sys.chmod or function(...) local p, mode = ... p = path_of('sys.chmod', select('#', ...), p) if not kind(p) then return false, 'không có ' .. p end local ok, e = sys.lchmod(p, mode_of(mode, 'sys.chmod')) if ok then return 0 end return false, ('%s: %s'):format(p, tostring(e)) end
   function sys.location_services() local v = P.device_num('location_services') if v == nil then return nil end return v ~= 0 end
   local STATE = { full = 'Full', charging = 'Charging', unplugged = 'Unplugged' } local state = device.battery_state
   function device.battery_state() local v = state() return v and STATE[tostring(v):lower()] or 'Unknown' end
@@ -642,7 +675,7 @@ IS_TROLLSTORE_EDITION = P.trollstore == true XXT_IS_TROLLSTORE_EDITION = IS_TROL
 -- ---------- sys / screen / môi trường ----------
 get_elapsed_ms = get_elapsed_ms or P.elapsed                                                        -- không tính thời gian tạm dừng
 jbroot = jbroot or function(p) if p == nil then return '/' end if type(p) ~= 'string' and type(p) ~= 'number' then error(("bad argument #1 to 'jbroot' (string expected, got %s)"):format(type(p)), 2) end return tostring(p) end                                                         -- như bản TrollStore của XXTouch: trả nguyên đường dẫn
-rootfs = rootfs or function(p) return p end
+rootfs = rootfs or function(...) local p = ... if type(p) ~= 'string' and type(p) ~= 'number' then error(("bad argument #1 to 'rootfs' (string expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(p)), 2) end return tostring(p) end
 add(screen, 'unrotate_xy', function(x, y, orien)
   x, y, orien = tonumber(x), tonumber(y), math.tointeger(tonumber(orien))
   if not x or not y or not orien then error('screen.unrotate_xy: cần (x, y, hướng 0..3)', 2) end
@@ -650,9 +683,9 @@ add(screen, 'unrotate_xy', function(x, y, orien)
 end)
 add(sys, 'ctlbyname', P.sysctl)
 do local list, busy = {}, false
-  function register_atexit(name, callback)
-    if type(name) ~= 'string' then error('register_atexit: đối số 1 phải là chuỗi', 2) end
-    if callback ~= nil and type(callback) ~= 'function' then error('register_atexit: đối số 2 phải là hàm hoặc nil', 2) end
+  local function wrong(i, want, v, n) local at = getinfo(2, 'n') error(("bad argument #%d to %s (%s expected, got %s)"):format(i, at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'register_atexit'", want, n < i and 'no value' or math.type(v) or type(v)), 3) end
+  function register_atexit(...)
+    local name, callback = ... local n = select('#', ...) if type(name) ~= 'string' then wrong(1, 'string', name, n) end if n < 2 or callback ~= nil and type(callback) ~= 'function' then wrong(2, 'function.nil', callback, n) end
     local old = list[name] list[name] = callback return old
   end
   P.atexit(function() if busy then return end busy = true for name, fn in pairs(list) do local ok, e = pcall(fn) if not ok then sys.log('register_atexit "' .. name .. '": ' .. tostring(e)) end end end)
@@ -873,7 +906,7 @@ do
     return s and (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h,16)) end))
   end
   local function transfer(up,a,b,c,d,e,f,g)
-    for i = 1, 2 do local v = i == 1 and a or i == 2 and b if type(a) ~= 'table' and type(v) ~= 'string' then error(("bad argument #%d to 'ftp.%s' (string expected, got %s)"):format(i, up and 'upload' or 'download', v == nil and 'no value' or type(v)), 0) end end
+    for i = 1, 2 do local v = (select(i, a, b)) if type(a) ~= 'table' and type(v) ~= 'string' then P.fail(("bad argument #%d to 'ftp.%s' (string expected, got %s)"):format(i, up and 'upload' or 'download', v == nil and 'no value' or type(v))) end end
     local url, path = up and b or a, up and a or b
     local p, legacy, bad
     if type(a)=='table' then p,legacy=a,true
@@ -925,7 +958,7 @@ do
   function ftp.upload(...) return transfer(true,...) end
 end
 add(ftp, 'cmd', function(url, cmd, timeout)
-  for i, v in ipairs { url == nil and false or url, cmd == nil and false or cmd } do if type(v) ~= 'string' then error(("bad argument #%d to 'ftp.cmd' (string expected, got %s)"):format(i, v == false and 'no value' or type(v)), 2) end end
+  for i = 1, 2 do local v = (select(i, url, cmd)) if type(v) ~= 'string' then error(("bad argument #%d to 'ftp.cmd' (string expected, got %s)"):format(i, v == nil and 'no value' or type(v)), 2) end end
   if cmd == '' or cmd:find('[\r\n%z]') then return nil, 'ftp.cmd: URL hoặc lệnh không hợp lệ' end
   local rest = url:match('^[Ff][Tt][Pp]://(.+)$') if not rest then return nil, 'ftp.cmd: URL phải bắt đầu bằng ftp://' end
   local auth, p = rest:match('^([^/]*)(.*)$')
@@ -1402,7 +1435,7 @@ end
 -- ---------- pasteboard ----------
 do
   local read, write, TEXT = pasteboard.read, pasteboard.write, { ['public.text'] = true, ['public.plain-text'] = true, ['public.utf8-plain-text'] = true }
-  function pasteboard.write(data, kind_) if type(data) == 'table' then return pasteboard.write_items(data, kind_) end return write(str(data, 1, 'pasteboard.write'), kind_) end
+  function pasteboard.write(data, kind_) if type(data) == 'table' then return pasteboard.write_items(data, kind_) end if type(data) ~= 'string' and type(data) ~= 'number' then error(("bad argument #1(data) to 'pasteboard.write' (string expected, got %s)"):format(data == nil and 'no value' or type(data)), 2) end return write(tostring(data), kind_) end
   function pasteboard.read(uti)
     if uti ~= nil then local s = read(str(uti, 1, 'pasteboard.read')) if s == '' and TEXT[uti] then s = read('public.utf8-plain-text') if s == '' then s = clipboard.get() or '' end end return s end
     for _, t in ipairs { 'public.utf8-plain-text', 'public.url', 'public.png', 'public.jpeg', 'public.rtf', 'public.html' } do local s = read(t) if s ~= '' then return s end end

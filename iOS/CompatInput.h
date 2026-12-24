@@ -48,6 +48,9 @@ int moc_input_context_show(unsigned context, double level);
 int moc_input_context_hide(unsigned context);
 unsigned moc_input_window_context(void *window);               /* UIWindow that stays drawable in the background; 0 = has no context */
 int moc_input_layer_private(void *layer, int on);               /* left out of screenshots and recordings. 0 = done */
+/* Module secureview: a UIView of the script that screenshots and recordings leave out. The work is done on the main thread; `view`, `arg` = UIView. */
+enum { MOC_SECURE_CREATE, MOC_SECURE_PRIVATE, MOC_SECURE_THROUGH, MOC_SECURE_ADD, MOC_SECURE_RELEASE };
+void *moc_input_secure_view(int op, void *view, void *arg, int on);      /* create: the view, owned by the caller; the others: not NULL = done */
 void moc_input_web_prepare(void *configuration);                /* WKWebViewConfiguration: its pages keep running while the application is behind another one, where iOS allows it */
 
 /* Text typed without a keyboard (Unicode HID event). 0 = sent. */
