@@ -1627,8 +1627,7 @@ do
     bid = bid_of(bid, 'app.quit') local list = { bid }
     if bid == '*' then local all, e = app.bundles() if not all then return false, e end list = all end
     local ok, why = true
-    for _, b in ipairs(list) do if b == app.bid() then if bid ~= '*' then call('sys_quit', { bid = b }) end   -- our own application: closed when the service runs the script, which goes on, as in the original
-    elseif (bid ~= '*' or app.pid_for_bid(b) ~= 0) and b ~= 'com.apple.springboard' then
+    for _, b in ipairs(list) do if b ~= app.bid() and (bid ~= '*' or app.pid_for_bid(b) ~= 0) and b ~= 'com.apple.springboard' then
       call('sys_quit', { bid = b })                                                                    -- polite first: the application may save
       local left = 15 while left > 0 and app.pid_for_bid(b) ~= 0 do sys.msleep(100) left = left - 1 end
       local pid = app.pid_for_bid(b) if pid and pid ~= 0 then kill(pid, 15) sys.msleep(500) if app.pid_for_bid(b) ~= 0 then local done_, e = app.close(b) if done_ == false then ok, why = false, e end end end
