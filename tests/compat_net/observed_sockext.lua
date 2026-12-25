@@ -34,4 +34,36 @@ do
   H.MAXHEADERLINE = 20 over('HTTP/1.1 200 OK\r\nX-A: ' .. ('a'):rep(30) .. END) H.MAXHEADERLINE = 8192
   H.MAXHEADERSIZE = 30 over('HTTP/1.1 200 OK\r\nX-A: aaaaaaaaaa\r\nX-B: aaaaaaaaaa\r\nX-C: aaaaaaaaaa' .. END) H.MAXHEADERSIZE = 65536
 end
-print('observed_sockext ok')
+
+-- ---------- LuaSec: checkhost, notbefore_t, notafter_t on certificates; sethost, sethostflags on connections ----------
+-- A throw-away certificate made for this test: CN=cb.example.test, names cb.example.test, *.wild.test, address 127.0.0.1.
+do
+  local PEM = [[
+-----BEGIN CERTIFICATE-----
+MIIBuzCCAWCgAwIBAgIURHvKQA40duswGqMHhyD3uL19mfwwCgYIKoZIzj0EAwIw
+GjEYMBYGA1UEAwwPY2IuZXhhbXBsZS50ZXN0MB4XDTI2MTIyNTIwMTcyNVoXDTM2
+MTIyMjIwMTcyNVowGjEYMBYGA1UEAwwPY2IuZXhhbXBsZS50ZXN0MFkwEwYHKoZI
+zj0CAQYIKoZIzj0DAQcDQgAETSv1EUi8nGbSpoAGVGEmgocaFv3lw1AE2U7jehTf
+rNJPN2dzVTuoboW3PUst7H73STeB647FEHh2KIt1QxWNWaOBgzCBgDAdBgNVHQ4E
+FgQUSeg1q5JYYfHysrBEgu7JESZuG5AwHwYDVR0jBBgwFoAUSeg1q5JYYfHysrBE
+gu7JESZuG5AwDwYDVR0TAQH/BAUwAwEB/zAtBgNVHREEJjAkgg9jYi5leGFtcGxl
+LnRlc3SCCyoud2lsZC50ZXN0hwR/AAABMAoGCCqGSM49BAMCA0kAMEYCIQC8RFRT
+bP2Zw/iG8Lo+2s85ykM7wBdnvDPFqpebK+34yAIhALwubmIduSChttXBYBOuY+ym
+HvqbLIOeIrQhfrxOeOej
+-----END CERTIFICATE-----
+]]
+  local x = require('ssl.x509').load(PEM) eq(x:notbefore(), 'Dec 25 20:17:25 2026 GMT') eq(x:notafter(), 'Dec 22 20:17:25 2036 GMT')
+  -- the phone (UTC+7) answered 1798204645 and 2113564645: the certificate's UTC fields taken as local time
+  eq(x:notbefore_t(), os.time { year = 2026, month = 12, day = 25, hour = 20, min = 17, sec = 25 }) eq(x:notafter_t(), os.time { year = 2036, month = 12, day = 22, hour = 20, min = 17, sec = 25 }) eq(x:notafter_t('x'), x:notafter_t()) eq(math.type(x:notafter_t()), 'integer') err("bad argument #1 to '?' (SSL:Certificate expected, got no value)", x.notafter_t)
+  for h, want in pairs { ['cb.example.test'] = true, ['CB.EXAMPLE.TEST'] = true, ['other.test'] = false, ['a.wild.test'] = true, ['a.b.wild.test'] = false, ['wild.test'] = false, ['127.0.0.1'] = false, ['127.0.0.2'] = false, [''] = false, ['cb.example.test.'] = false } do eq(x:checkhost(h), want, 'checkhost ' .. h) end
+  eq(x:checkhost(5), false) err("bad argument #2 to '?' (string expected, got no value)", x.checkhost, x) err("bad argument #2 to '?' (string expected, got table)", x.checkhost, x, {}) err("bad argument #3 to '?' (string expected, got table)", x.checkhost, x, 'a.wild.test', {})
+  do local r, e = x:checkhost('a.wild.test', 0) eq(r, nil) eq(e, 'invalid checkhost option (0)') r, e = x:checkhost('a.wild.test', 'x') eq(r, nil) eq(e, 'invalid checkhost option (x)') end
+  eq(x:checkhost('a.wild.test', 'no_wildcards'), false, 'not observed: the meaning of the word, as OpenSSL describes it') eq(x:checkhost('cb.example.test', 'no_wildcards'), true)
+  local ssl, socket = require('ssl'), require('socket') local srv = assert(socket.bind('127.0.0.1', 0)) local _, port = srv:getsockname() local t = socket.tcp() assert(t:connect('127.0.0.1', port))
+  local c = assert(ssl.wrap(t, { mode = 'client', protocol = 'any', verify = 'none' }))
+  err("bad argument #2 to '?' (string expected, got no value)", c.sethost, c) err("bad argument #2 to '?' (string expected, got table)", c.sethost, c, {}) eq(c:sethost(5), true) eq(c:sethost('cb.example.test'), true) eq(c:sethost('other.test'), true) eq(c:sethost(''), true) eq(c:sethost('a.test', 'b.test'), true)
+  eq(c:sethostflags(), true) eq(c:sethostflags('no_wildcards'), true) err("bad argument #2 to '?' (string expected, got table)", c.sethostflags, c, {}) err("bad argument #2 to '?' (string expected, got boolean)", c.sethostflags, c, true)
+  for _, v in ipairs { 0, 4, 'x', 1.5 } do local r, e = c:sethostflags(v) eq(r, nil) eq(e, 'invalid checkhost option (' .. tostring(v) .. ')') end
+  c:close() do local r, e = c:sethost('a.test') eq(r, nil) eq(e, 'closed') r, e = c:sethostflags('no_wildcards') eq(r, nil) eq(e, 'closed') end t:close() srv:close()
+end
+sys.log('SOCKEXT OK')

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -356,6 +357,22 @@ static int sni_cb(void *p, mbedtls_ssl_context *ssl, const unsigned char *name, 
         if (x && x->npairs) { rc = 0; for (int i = 0; i < x->npairs && !rc; i++) if (x->pairs[i]->has_crt && x->pairs[i]->has_key) rc = mbedtls_ssl_set_hs_own_cert(ssl, &x->pairs[i]->crt, &x->pairs[i]->key); } }
     lua_settop(L, top); return rc;
 }
+static int host_flags(lua_State *L, int from, unsigned *flags);
+/* sethost(name): the name the peer's certificate must carry (also sent as the server name, mbedTLS keeps one name for both); "" takes it away. */
+static int conn_sethost(lua_State *L) {
+    Conn *c = CONN_CHECK(L); const char *n = luaL_checkstring(L, 2);
+    if (c->state == CLOSED || !c->alive) { lua_pushnil(L); lua_pushliteral(L, "closed"); return 2; }
+    if (mbedtls_ssl_set_hostname(&c->ssl, *n ? n : NULL)) { lua_pushnil(L); lua_pushliteral(L, "invalid host name"); return 2; }
+    lua_pushboolean(L, 1); return 1;
+}
+/* sethostflags(word, …): the words are checked and accepted; mbedTLS has no switch for them, its name check stays as it is. */
+static int conn_sethostflags(lua_State *L) {
+    Conn *c = CONN_CHECK(L); unsigned flags = 0; int top = lua_gettop(L);
+    for (int i = 2; i <= top; i++) luaL_checkstring(L, i);
+    if (c->state == CLOSED || !c->alive) { lua_pushnil(L); lua_pushliteral(L, "closed"); return 2; }
+    if (!host_flags(L, 2, &flags)) return 2;
+    lua_pushboolean(L, 1); return 1;
+}
 static int conn_sni(lua_State *L) {
     Conn *c = CONN_CHECK(L); if (!c->alive) return 0;
     if (c->ctx->mode == MODE_CLIENT) { const char *n = luaL_checkstring(L, 2); free(c->sni); c->sni = strdup(n); if (mbedtls_ssl_set_hostname(&c->ssl, n)) return luaL_error(L, "invalid host name"); return 0; }
@@ -419,6 +436,53 @@ static int cert_issuer(lua_State *L) { return push_name(L, &CERT_CHECK(L)->crt.i
 static int push_time(lua_State *L, const mbedtls_x509_time *t) { static const char M[] = "JanFebMarAprMayJunJulAugSepOctNovDec"; char b[64]; int m = t->mon >= 1 && t->mon <= 12 ? t->mon - 1 : 0; snprintf(b, sizeof b, "%.3s %2d %02d:%02d:%02d %d GMT", M + 3 * m, t->day, t->hour, t->min, t->sec, t->year); lua_pushstring(L, b); return 1; }
 static int cert_notbefore(lua_State *L) { return push_time(L, &CERT_CHECK(L)->crt.valid_from); }
 static int cert_notafter(lua_State *L) { return push_time(L, &CERT_CHECK(L)->crt.valid_to); }
+/* Additions of the application this port follows (observed 2026-12-25): notbefore_t, notafter_t, checkhost on certificates; sethost, sethostflags on connections. */
+/* The fields of the certificate's (UTC) time read as local time, as observed: a phone at UTC+7 answered 1798204645 for "Dec 25 20:17:25 2026 GMT". */
+static int push_epoch(lua_State *L, const mbedtls_x509_time *t) {
+    struct tm tm; memset(&tm, 0, sizeof tm); tm.tm_year = t->year - 1900; tm.tm_mon = t->mon - 1; tm.tm_mday = t->day; tm.tm_hour = t->hour; tm.tm_min = t->min; tm.tm_sec = t->sec; tm.tm_isdst = -1;
+    lua_pushinteger(L, (lua_Integer)mktime(&tm)); return 1;
+}
+static int cert_notbefore_t(lua_State *L) { return push_epoch(L, &CERT_CHECK(L)->crt.valid_from); }
+static int cert_notafter_t(lua_State *L) { return push_epoch(L, &CERT_CHECK(L)->crt.valid_to); }
+#define HOST_NO_WILDCARDS 1
+#define HOST_ALWAYS_SUBJECT 2
+#define HOST_NEVER_SUBJECT 4
+/* The option words are those of OpenSSL's X509_CHECK_FLAG_*; only "no_wildcards" was seen accepted. Returns 0 and leaves nil, message when a word is not one of them. */
+static int host_flags(lua_State *L, int from, unsigned *flags) {
+    static const struct { const char *name; unsigned bit; } W[] = {{"no_wildcards", HOST_NO_WILDCARDS}, {"always_check_subject", HOST_ALWAYS_SUBJECT}, {"never_check_subject", HOST_NEVER_SUBJECT}, {"no_partial_wildcards", 0}, {"multi_label_wildcards", 0}, {"single_label_subdomains", 0}};
+    int top = lua_gettop(L); *flags = 0;
+    for (int i = from; i <= top; i++) luaL_checkstring(L, i);
+    for (int i = from; i <= top; i++) {
+        const char *w = lua_tostring(L, i); size_t k = 0;
+        for (; k < sizeof W / sizeof *W; k++) if (!strcmp(W[k].name, w)) { *flags |= W[k].bit; break; }
+        if (k == sizeof W / sizeof *W) { lua_pushnil(L); lua_pushfstring(L, "invalid checkhost option (%s)", w); return 0; }
+    }
+    return 1;
+}
+static int name_eq(const unsigned char *a, size_t n, const char *b, size_t m) {
+    if (n != m) return 0;
+    for (size_t i = 0; i < n; i++) { unsigned char x = a[i], y = (unsigned char)b[i]; if (x >= 'A' && x <= 'Z') x += 32; if (y >= 'A' && y <= 'Z') y += 32; if (x != y) return 0; }
+    return 1;
+}
+/* One name of the certificate against a host name: equal without regard to case, or "*.rest" standing for exactly one leading label. */
+static int name_match(const unsigned char *p, size_t n, const char *host, size_t m, unsigned flags) {
+    if (!n || memchr(p, 0, n)) return 0;
+    if (name_eq(p, n, host, m)) return 1;
+    if ((flags & HOST_NO_WILDCARDS) || n < 3 || p[0] != '*' || p[1] != '.') return 0;
+    const char *dot = memchr(host, '.', m); if (!dot || dot == host) return 0;
+    return name_eq(p + 1, n - 1, dot, m - (size_t)(dot - host));
+}
+static int cert_checkhost(lua_State *L) {
+    Cert *x = CERT_CHECK(L); size_t m = 0; const char *host = luaL_checklstring(L, 2, &m); unsigned flags = 0;
+    if (!host_flags(L, 3, &flags)) return 2;
+    int dns = 0, ok = 0;
+    for (const mbedtls_x509_sequence *q = &x->crt.subject_alt_names; q && q->buf.p; q = q->next)
+        if ((q->buf.tag & 0x1F) == 2 && (q->buf.tag & MBEDTLS_ASN1_TAG_CLASS_MASK) == MBEDTLS_ASN1_CONTEXT_SPECIFIC) { dns = 1; if (m && name_match(q->buf.p, q->buf.len, host, m, flags)) ok = 1; }
+    if (!ok && m && !(flags & HOST_NEVER_SUBJECT) && (!dns || (flags & HOST_ALWAYS_SUBJECT)))
+        for (const mbedtls_x509_name *n = &x->crt.subject; n; n = n->next)
+            if (n->oid.p && MBEDTLS_OID_CMP(MBEDTLS_OID_AT_CN, &n->oid) == 0 && name_match(n->val.p, n->val.len, host, m, flags)) ok = 1;
+    lua_pushboolean(L, ok); return 1;
+}
 static int64_t seconds_of(const mbedtls_x509_time *t) { int64_t y = t->year, m = t->mon; y -= m <= 2; int64_t era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + t->day - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; return (era * 146097 + doe - 719468) * 86400 + t->hour * 3600 + t->min * 60 + t->sec; }
 static int cert_validat(lua_State *L) { Cert *x = CERT_CHECK(L); lua_Integer t = (lua_Integer)luaL_checknumber(L, 2); lua_pushboolean(L, seconds_of(&x->crt.valid_from) <= t && t <= seconds_of(&x->crt.valid_to)); return 1; }
 static int cert_serial(lua_State *L) { const mbedtls_x509_buf *s = &CERT_CHECK(L)->crt.serial; luaL_Buffer b; luaL_buffinit(L, &b); size_t i = 0; while (i + 1 < s->len && !s->p[i]) i++; for (; i < s->len; i++) { char h[3]; snprintf(h, sizeof h, "%02X", s->p[i]); luaL_addstring(&b, h); } luaL_pushresult(&b); return 1; }
@@ -457,11 +521,11 @@ int luaopen_ssl_context(lua_State *L) {
 int luaopen_ssl_core(lua_State *L) {
     static const luaL_Reg f[] = {{"compression", core_compression}, {"create", core_create}, {"info", core_info}, {"setfd", core_setfd}, {"setmethod", core_setmethod}, {"copyright", core_copyright}, {NULL, NULL}}, meta[] = {{"__gc", conn_close}, {"__close", conn_close}, {"__tostring", conn_tostring}, {NULL, NULL}},
         methods[] = {{"close", conn_close}, {"getalpn", conn_getalpn}, {"getfd", conn_getfd}, {"getfinished", conn_finished}, {"getpeercertificate", conn_getpeercertificate}, {"getlocalcertificate", conn_getlocalcertificate}, {"getpeerchain", conn_getpeerchain}, {"getlocalchain", conn_getlocalchain}, {"getpeerverification", conn_getpeerverification}, {"getpeerfinished", conn_finished},
-            {"exportkeyingmaterial", conn_export}, {"getsniname", conn_getsniname}, {"getstats", conn_getstats}, {"setstats", conn_setstats}, {"dirty", conn_dirty}, {"dohandshake", conn_handshake}, {"receive", conn_receive}, {"send", conn_send}, {"settimeout", conn_settimeout}, {"sni", conn_sni}, {"want", conn_want}, {"setdane", conn_nodane}, {"settlsa", conn_nodane}, {NULL, NULL}};
+            {"exportkeyingmaterial", conn_export}, {"getsniname", conn_getsniname}, {"getstats", conn_getstats}, {"setstats", conn_setstats}, {"dirty", conn_dirty}, {"dohandshake", conn_handshake}, {"receive", conn_receive}, {"send", conn_send}, {"settimeout", conn_settimeout}, {"sni", conn_sni}, {"sethost", conn_sethost}, {"sethostflags", conn_sethostflags}, {"want", conn_want}, {"setdane", conn_nodane}, {"settlsa", conn_nodane}, {NULL, NULL}};
     socket_open(); klass(L, CONN_MT, methods, meta); luaL_newlib(L, f); lua_pushinteger(L, SOCKET_INVALID); lua_setfield(L, -2, "SOCKET_INVALID"); return 1;
 }
 int luaopen_ssl_x509(lua_State *L) {
-    static const luaL_Reg f[] = {{"load", x509_load}, {NULL, NULL}}, meta[] = {{"__gc", cert_gc}, {"__close", cert_gc}, {"__tostring", cert_tostring}, {NULL, NULL}}, methods[] = {{"digest", cert_digest}, {"setencode", cert_setencode}, {"extensions", cert_extensions}, {"getsignaturename", cert_signame}, {"issuer", cert_issuer}, {"notbefore", cert_notbefore}, {"notafter", cert_notafter}, {"issued", cert_issued},
+    static const luaL_Reg f[] = {{"load", x509_load}, {NULL, NULL}}, meta[] = {{"__gc", cert_gc}, {"__close", cert_gc}, {"__tostring", cert_tostring}, {NULL, NULL}}, methods[] = {{"digest", cert_digest}, {"setencode", cert_setencode}, {"extensions", cert_extensions}, {"getsignaturename", cert_signame}, {"issuer", cert_issuer}, {"notbefore", cert_notbefore}, {"notafter", cert_notafter}, {"notbefore_t", cert_notbefore_t}, {"notafter_t", cert_notafter_t}, {"checkhost", cert_checkhost}, {"issued", cert_issued},
         {"pem", cert_pem}, {"pubkey", cert_pubkey}, {"serial", cert_serial}, {"subject", cert_subject}, {"validat", cert_validat}, {NULL, NULL}};
     klass(L, CERT_MT, methods, meta); luaL_newlib(L, f); return 1;
 }

@@ -39,7 +39,21 @@ preload.alerthelper = preload.alerthelper or function() return N.load('misc')() 
 -- The original answers true to everything, also to nothing.
 x509_verify = x509_verify or function() return true end
 -- The original's additions to LuaSocket's Lua modules (header size limits, classify_host): net_sockext.lua, laid over the module at its first require.
-for _, k in ipairs { 'socket.http', 'socket.tp', 'socket.url' } do local open = preload[k] if open then preload[k] = function(...) return N.load('sockext')(k, open(...)) end end end
+-- The original's additions to lua-websockets (GCD client and server, frame.new_decoder, two tools): net_wsgcd.lua.
+for _, k in ipairs { 'websocket.frame', 'websocket.tools' } do local open = preload[k] if open then preload[k] = function(...) return N.load('wsgcd')(k, open(...)) end end end
+for _, k in ipairs { 'websocket.client_gcd', 'websocket.server_gcd' } do preload[k] = preload[k] or function() return N.load('wsgcd')(k) end end
+-- LuaSocket's entries are put into package.preload after this part has run: they are wrapped as they arrive, then the watch is taken away again.
+do
+  local left = { ['socket.http'] = true, ['socket.tp'] = true, ['socket.url'] = true } local n = 3
+  local function wrap(k, open) return function(...) return N.load('sockext')(k, open(...)) end end
+  for k in pairs(left) do if preload[k] then preload[k] = wrap(k, preload[k]) left[k] = nil n = n - 1 end end
+  if n > 0 and getmetatable(preload) == nil then
+    setmetatable(preload, { __newindex = function(t, k, v)
+      if left[k] and type(v) == 'function' then left[k] = nil n = n - 1 v = wrap(k, v) if n == 0 then setmetatable(t, nil) end end
+      rawset(t, k, v)
+    end })
+  end
+end
 P.app_object = function() return N.load('appobj')(P) end                                              -- app(bundle_id | pid), called by system.lua
 -- Bodies live in net_<name>.lua and are compiled at the first call.
 local function lazy(name, ...)
