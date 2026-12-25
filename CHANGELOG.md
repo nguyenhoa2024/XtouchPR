@@ -12,9 +12,16 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - “Giữ màn hình sáng” (`no_idle`) có tác dụng khi truy cập từ xa đang bật, không cần mở XtouchPR. `device.reset_idle()` cũng vậy.
 - “Tự chạy lại script khi dịch vụ lỗi” (`script_on_daemon`): tiến trình nền hỏng thì script đang chạy được chạy lại; hỏng năm lần liền thì thôi.
 - `sys.task`: thêm `getpid`, `set_args`, `set_exe_path`.
+- `require 'unix'` nay là thư viện lunix thật, đủ 548 tên như bản gốc (trước thiếu 76 hàm và 220 hằng số). `require 'openssl'` là lua-openssl 0.11.0 trên OpenSSL 1.1.1w, đủ 191 hàm (trước thiếu 117).
+- XtouchPR tự cho phép thông báo của chính nó, không còn hộp hỏi của iOS; `app.pop_banner` chạy được ngay trên máy mới cài, kể cả khi ứng dụng đang đóng (trước đây chờ 60 giây rồi báo lỗi).
+- `device.forget_wifi` quên được mọi mạng đã lưu; `sys.user_tracking`, `sys.personalized_advertising` đọc và đổi được.
 - `/set_record_volume_up_on` và các lệnh cùng nhóm nay có tác dụng.
 
 ### Sửa
+- Đã thử trên iPhone không jailbreak (iOS 15.8.5, TrollStore): vuốt đóng ứng dụng thì web, script, khoá màn hình, tự dựng lại đều chạy như máy jailbreak.
+- `device.mute_on` ở lần gọi đầu sau khi cài không còn báo “hệ thống không đổi trạng thái”.
+- Script gọi `hid_stop_record` không còn làm mất bản ghi thao tác đang chạy của ứng dụng; phím còn giữ lúc dừng ghi không bị “kẹt” khi phát lại.
+- Đổi quyền trên một liên kết không còn đổi nhầm thư mục đích.
 - Cửa sổ của script không còn bị chuyển sang cách cũ khi lúc đó có cửa sổ của ứng dụng khác phủ mờ màn hình.
 - `app.pid_for_bid` với mã của chính XtouchPR trả số tiến trình của ứng dụng, không phải của tiến trình nền.
 

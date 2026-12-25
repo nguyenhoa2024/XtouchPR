@@ -126,6 +126,7 @@ struct MocApp: App {
         ServiceClient.shared.begin()
         Startup.shared.begin(rest: [
             { _ = InputHost.marker },
+            { _ = moc_cs_allow_notifications(Bundle.main.bundleIdentifier ?? "") },                // app.pop_banner of a script never meets the question of iOS
             { _ = DraftStore.shared.holds(AppScope.documents) },                                 // đọc danh mục bản nháp trước khi có màn hình nào cần
             { _ = mocSignedEntitlement("application-identifier"); moc_auto_warm() },              // the first script starts as fast as the later ones
             { if let why = RespringWatch.apply() { AutomationHost.shared.appendLog("⚠︎ " + tr("Tự vào Home sau respring") + ": " + why) } },

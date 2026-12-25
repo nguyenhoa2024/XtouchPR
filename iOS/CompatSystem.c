@@ -248,6 +248,28 @@ static int notifications_(lua_State *L){
     for(int i = 0; flags[i]; i++){ int v = flag(s, flags[i]); if(v >= 0){ lua_pushboolean(L, v); lua_setfield(L, -2, flags[i]); } }
     drop(gate); return 1;
 }
+/* Notifications of an application are allowed without the question of iOS: the entry Settings keeps for it is written, or made when the application has never asked
+   (com.apple.bulletinboard.settings). 0 = allowed now. Tried on iOS 15.8 without jailbreak: a refused entry and an identifier without one. */
+int moc_cs_allow_notifications(const char *bid){
+    moc_library(PRIVATE("BulletinBoard"));
+    void *pool = objc_autoreleasePoolPush(); int done = 1;
+    Class c = objc_getClass("BBSettingsGateway"); id gate = c ? ask(ask((id)c, "alloc"), "init") : NULL, name = text(bid), s = ask1(gate, "sectionInfoForSectionID:", name);
+    if(gate && name && answers(gate, "setSectionInfo:forSectionID:")){
+        if(!s && answers((id)objc_getClass("BBSectionInfo"), "defaultSectionInfoForType:")){
+            s = SEND(id, long)((id)objc_getClass("BBSectionInfo"), sel_registerName("defaultSectionInfoForType:"), 0L);
+            if(answers(s, "setSectionID:")) SEND(void, id)(s, sel_registerName("setSectionID:"), name);
+        }
+        if(answers(s, "setAuthorizationStatus:") && answers(s, "setAllowsNotifications:")){
+            if(whole(s, "authorizationStatus") == 2 && flag(s, "allowsNotifications") == 1) done = 0;
+            else {
+                SEND(void, long)(s, sel_registerName("setAuthorizationStatus:"), 2L); SEND(void, signed char)(s, sel_registerName("setAllowsNotifications:"), (signed char)1);
+                SEND(void, id, id)(gate, sel_registerName("setSectionInfo:forSectionID:"), s, name);
+                for(int i = 0; i < 15 && done; i++){ usleep(100000); id now = ask1(gate, "sectionInfoForSectionID:", name); done = !(whole(now, "authorizationStatus") == 2 && flag(now, "allowsNotifications") == 1); }
+            }
+        }
+    }
+    drop(gate); objc_autoreleasePoolPop(pool); return done;
+}
 /* An unsigned package is refused by installd. */
 int moc_cs_install(const char *path, char **why){
     moc_library(PUBLIC("MobileCoreServices"));
