@@ -101,7 +101,7 @@ struct AppListScreen: View {
 
     /// Follows the switch in Settings (default on, as the original) and the app: the buttons only count while it is on the screen or a script runs, and a listener is woken by every touch in every application.
     func apply() {
-        if ServiceProcess.on { follows = true; hidden = !ServiceProcess.appActive; listen(); return }
+        if ServiceProcess.on { follows = true; hidden = !ServiceProcess.appShown; listen(); return }          // as long as it is shown the application listens itself, also behind an alert: not both
         if !follows {
             follows = true
             for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {

@@ -77,6 +77,10 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
         else if(!strcmp(kind,"sys_switch")) r = "{\"ok\":true,\"on\":true}";
         else if(!strcmp(kind,"sys_wifi")) r = "{\"ok\":true,\"SSID\":\"home\",\"channel\":36,\"hidden\":false}";
         else if(!strcmp(kind,"sys_answer") && strstr(spec,"hid reports")){ char *s = malloc(9000); snprintf(s, 9000, "{\"ok\":true,\"value\":\"%d %s\"}", input_devices, input_reports); *input_reports = 0; *out = s; return 0; }
+        else if(!strcmp(kind,"sys_answer") && strstr(spec,"host record")){                 /* the application records (iOS/TouchRecorder.swift): "host record" begins, "host recorded" ends */
+            char *got = strstr(spec,"host recorded") ? moc_record_end() : NULL, *s = malloc(9000); int n = snprintf(s, 9000, "{\"ok\":true,\"value\":\"%d ", got ? 0 : moc_record_begin(1));
+            for(const char *p = got ? got : ""; *p && n < 8990; p++) if(*p != '"' && *p != '\n') s[n++] = *p;
+            strcpy(s + n, "\"}"); free(got); *out = s; return 0; }
         else if(!strcmp(kind,"sys_answer")) r = strstr(spec,"SerialNumber") ? "{\"ok\":true,\"value\":\"F17\"}" : "{\"ok\":true}";
         *out = strdup(r); return 0;
     }

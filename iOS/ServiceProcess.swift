@@ -31,7 +31,7 @@ enum AppState {
     nonisolated(unsafe) private(set) static var appPid: Int32 = 0
     /// It is on the screen.
     private(set) static var appActive = false
-    private static var appShown = false                                 // not in the background: only then it is told what goes on, a sleeping application does not listen
+    private(set) static var appShown = false                            // not in the background: only then it is told what goes on, a sleeping application does not listen
     private static var sinks: Set<AnyCancellable> = [], ending: DispatchSourceSignal?, idle = 0, leaving = false
     private static var stale = false                                    // SpringBoard is another one than at the start
     private static var resumed = false                                  // script_on_daemon has had its turn
