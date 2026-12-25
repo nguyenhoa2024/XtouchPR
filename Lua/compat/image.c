@@ -321,6 +321,7 @@ static int l_release_cgimage(lua_State *L){ (void)L; return 0; }
 /* The module "image.cv", made when a script asks for it: (E) -> table. */
 extern int moc_image_cv_kernels(lua_State *L);                               /* image_cv.c */
 extern int moc_load_compat_image_cv(lua_State *L);
+extern int moc_image_cv_more(lua_State *L);                                  /* image_cv_more.c: (X) adds what the original has in its groups only */
 extern int moc_lua_inside(lua_State *L);
 extern int moc_lua_entry(lua_State *L);                                       /* (function) -> the same as a C function: messages name it and give the line also after "return" */
 static int l_load_cv(lua_State *L){
@@ -328,6 +329,7 @@ static int l_load_cv(lua_State *L){
 #ifdef MOC_CV_PLAIN
     lua_pushboolean(L,1); lua_setfield(L,1,"plain");                       /* tests/cvmat: OpenCV's arguments */
 #endif
+    lua_pushcfunction(L,moc_image_cv_more); lua_setfield(L,1,"more");
     if(moc_load_compat_image_cv(L)) return lua_error(L);
     lua_pushvalue(L,1); lua_call(L,1,1); return 1;
 }

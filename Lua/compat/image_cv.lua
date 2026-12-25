@@ -543,4 +543,6 @@ for group, names in pairs {
 end
 -- A picture passes for a matrix.
 function P.is(v) return is_mat(v) or is_image(v) end function P.type(v) if is_mat(v) then return 'cv.mat' end return is_image(v) and 'image_object' or nil end
+-- What the original has inside its groups only (constructors of cv.mat, more of imgproc, imgcodecs, img_hash): image_cv_more.lua.
+if E.more then E.more { P = P, M = M, K = K, methods = methods, is_image = is_image, image = image, gray = gray, source = OWN } end
 return P
