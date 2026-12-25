@@ -45,7 +45,7 @@ try! fm.removeItem(at: home.appendingPathComponent("themes/a.tmTheme")); check(C
 try! theme([base, rule("keyword", "#010203")]).write(to: home.appendingPathComponent("themes/a.tmTheme")); check(CodeTheme.named("file:a.tmTheme", home: home)?.keyword == C("#010203"), "tệp có lại")
 usleep(20_000); try! theme([base, rule("keyword", "#0A0B0C")]).write(to: home.appendingPathComponent("themes/a.tmTheme")); check(CodeTheme.named("file:a.tmTheme", home: home)?.keyword == C("#0A0B0C"), "sửa tệp: đọc lại")
 // tên bộ có sẵn hiện qua tr(biến) nên l10n_keys.py không thấy: kiểm ở đây (tham số = gốc repo)
-for lang in ["vi", "en", "zh-Hans", "zh-Hant", "ja", "ko"] {
+for lang in ["vi", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es"] {
     let p = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".").appendingPathComponent("iOS/\(lang).lproj/Localizable.strings")
     let d = (try? PropertyListSerialization.propertyList(from: (try? Data(contentsOf: p)) ?? Data(), options: [], format: nil)) as? [String: String] ?? [:]
     for t in CodeTheme.builtin { check(d[t.name] != nil, "\(lang): thiếu tên \(t.name)") }

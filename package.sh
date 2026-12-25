@@ -20,7 +20,7 @@ xcodebuild -project Moc.xcodeproj -scheme Moc -configuration Release \
 app="$out/DerivedData/Build/Products/Release-iphoneos/XtouchPR.app"
 test "$(/usr/libexec/PlistBuddy -c 'Print :MocServerURL' "$app/Info.plist")" = "$MOC_URL"
 test -x "$app/XtouchPR"
-for lang in vi en zh-Hans zh-Hant ja ko; do
+for lang in vi en zh-Hans zh-Hant ja ko es; do
   test -s "$app/$lang.lproj/Localizable.strings"
   test -s "$app/PlugIns/MocWidget.appex/$lang.lproj/Localizable.strings"
 done
