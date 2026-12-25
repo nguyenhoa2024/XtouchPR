@@ -60,12 +60,21 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var lastMessage: String = ""
 
     /// Mốc tính hạn khi lần chạy trước không còn dùng làm mốc được: vừa đổi lịch, vừa bật lại, hoặc đồng hồ máy bị vặn lùi. Lần chạy kế tiếp xoá nó.
+    /// Also the planned time of the last run of a task with a cycle, see `ran`.
     var anchor: Date? = nil
 
     /// Mốc cơ sở = `anchor`, không có thì lần chạy gần nhất, chưa chạy thì lúc tạo.
     var base: Date { anchor ?? lastRunAt ?? createdAt }
     /// Hạn chạy kế tiếp (có thể quá hạn).
-    var deadline: Date { trigger.deadline(base: base) }
+    var deadline: Date { deadline(calendar: .current) }
+    /// A daily task that ran less than this before its hour made up for a day that was missed (a run at its hour comes after it, never shortly before): that run stands for the hour that follows too.
+    static let madeUpWindow: TimeInterval = 3600
+    func deadline(calendar: Calendar) -> Date {
+        let next = trigger.deadline(base: base, calendar: calendar)
+        // Only after a run: a task made or changed shortly before its hour (`anchor`, `createdAt`) runs at that hour.
+        if trigger.kind == .daily, anchor == nil, let last = lastRunAt, next.timeIntervalSince(last) < Self.madeUpWindow { return trigger.deadline(base: next, calendar: calendar) }
+        return next
+    }
 
     /// Người dùng sửa lịch: lịch mới có hiệu lực từ lúc lưu, không chạy bù cho giờ đã qua trước khi nó tồn tại.
     mutating func reschedule(_ new: TaskTrigger, enabled on: Bool, now: Date = Date()) {
@@ -78,6 +87,23 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
         anchor = now
         return true
     }
-    mutating func ran(at now: Date) { lastRunAt = now; anchor = nil }
+    /// A task with a cycle keeps its planned times: a run is noticed 0.1 to 1 s after its time, and counting from there moved "every minute" by that much each time. A run that is half a cycle
+    /// late or more (the engine was busy, the application was closed) counts from itself, as before: two runs never follow each other closely.
+    mutating func ran(at now: Date) {
+        let planned = deadline, late = now.timeIntervalSince(planned)
+        anchor = trigger.kind == .interval && late >= 0 && late < TimeInterval(max(10, trigger.intervalSeconds)) / 2 ? planned : nil
+        lastRunAt = now
+    }
+    /// The enabled task whose time has come, the one that waits longest first. nil while a script runs or touches are recorded (the recording would hold the touches of the task): it stays due
+    /// and runs when the engine is free.
+    static func due(_ tasks: [ScheduledTask], now: Date, engineBusy: Bool, recording: Bool) -> Int? {
+        guard !engineBusy, !recording else { return nil }
+        var best: (idx: Int, when: Date)? = nil
+        for (i, t) in tasks.enumerated() where t.enabled {
+            let when = t.deadline
+            if when <= now, best.map({ when < $0.when }) ?? true { best = (i, when) }
+        }
+        return best?.idx
+    }
     var isOverdue: Bool { enabled && deadline <= Date() }
 }

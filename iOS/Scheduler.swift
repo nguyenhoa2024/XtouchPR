@@ -145,7 +145,7 @@ final class Scheduler: ObservableObject {
 
     private func runDue(now: Date, completion: @escaping (Bool) -> Void) {
         for i in tasks.indices { var t = tasks[i]; if t.followClock(now: now) { tasks[i] = t } }        // chỉ ghi khi đồng hồ vừa bị vặn lùi
-        guard !AutomationHost.shared.running, let idx = dueTaskIndex(now: now) else {
+        guard let idx = ScheduledTask.due(tasks, now: now, engineBusy: AutomationHost.shared.running, recording: recording) else {
             publishStatus(now: now)
             completion(false)
             return
@@ -184,14 +184,13 @@ final class Scheduler: ObservableObject {
         }
     }
 
-    // Tác vụ bật, hạn chạy <= now; chọn cái có hạn sớm nhất (quá hạn lâu nhất chạy trước).
-    private func dueTaskIndex(now: Date) -> Int? {
-        var best: (idx: Int, when: Date)? = nil
-        for (i, t) in tasks.enumerated() where t.enabled {
-            let when = t.deadline
-            if when <= now, best.map({ when < $0.when }) ?? true { best = (i, when) }
-        }
-        return best?.idx
+    /// Touches are being recorded in this process (the recorder lives where the scripts run, as this timer does).
+    private var recording: Bool {
+        #if os(iOS)
+        return TouchRecorder.shared.on
+        #else
+        return false
+        #endif
     }
 
     /// A script or the folder it is in got another name or place.

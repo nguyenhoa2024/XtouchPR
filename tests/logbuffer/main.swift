@@ -20,8 +20,18 @@ let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 var a = ScheduledTask(); a.createdAt = t0; a.trigger = .init(kind: .interval, intervalSeconds: 60)
 a.ran(at: t0); check(a.deadline == t0.addingTimeInterval(60), "chu kỳ")
 let back = t0.addingTimeInterval(-3600); check(a.followClock(now: back) && a.deadline == back.addingTimeInterval(60) && !a.followClock(now: back), "vặn lùi một giờ: vẫn chờ 60 giây")
-a.ran(at: back.addingTimeInterval(61)); check(a.anchor == nil && a.lastRunAt == back.addingTimeInterval(61) && a.deadline == back.addingTimeInterval(121), "chạy xong thì về mốc thường")
+a.ran(at: back.addingTimeInterval(61)); check(a.lastRunAt == back.addingTimeInterval(61) && a.deadline == back.addingTimeInterval(120), "noticed one second late: the next one keeps its planned time")
 check(!a.followClock(now: back.addingTimeInterval(61.5)), "đồng hồ chạy tới: không đụng")
+// "every minute" does not drift: each run is noticed 0.1 to 1 s late, the planned times stay on the minute
+var e = ScheduledTask(); e.createdAt = t0; e.trigger = .init(kind: .interval, intervalSeconds: 60)
+for n in 1 ... 100 { let late = 0.1 + Double(n % 10) / 10; check(e.deadline == t0.addingTimeInterval(Double(60 * n)), "cycle \(n) is planned on the minute"); e.ran(at: e.deadline.addingTimeInterval(late)) }
+check(e.lastRunAt == t0.addingTimeInterval(6000.1) && e.deadline == t0.addingTimeInterval(6060), "the time of the run itself is kept for the list")
+e.ran(at: e.deadline.addingTimeInterval(29.9)); check(e.deadline == t0.addingTimeInterval(6120), "late by less than half a cycle: planned time kept")
+e.ran(at: e.deadline.addingTimeInterval(30)); check(e.anchor == nil && e.deadline == t0.addingTimeInterval(6210), "late by half a cycle or more (engine busy, application closed): counted from the run, no two runs close together")
+e.ran(at: e.deadline.addingTimeInterval(7200)); check(e.deadline == t0.addingTimeInterval(6210 + 7200 + 60), "a missed stretch: one run, then a whole cycle")
+var e2 = e; e2.ran(at: e.deadline.addingTimeInterval(0.5)); let planned = e2.deadline
+check(e2.anchor != nil && !e2.followClock(now: e2.lastRunAt!), "a planned time in the past is not a clock that was set back")
+if let d2 = try? JSONDecoder().decode(ScheduledTask.self, from: JSONEncoder().encode(e2)) { check(abs(d2.deadline.timeIntervalSince(planned)) < 0.001, "the planned time survives saving") } else { check(false, "saving") }
 // sửa lịch lúc 12:00 thành hằng ngày 11:00: lần đầu là 11:00 hôm sau, không chạy bù
 let noon = cal.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 12))!
 var d = ScheduledTask(); d.createdAt = noon.addingTimeInterval(-86_400 * 3); d.ran(at: noon.addingTimeInterval(-7200))
@@ -31,6 +41,28 @@ let kept = d.base; d.reschedule(daily, enabled: true, now: noon.addingTimeInterv
 d.reschedule(daily, enabled: false, now: noon.addingTimeInterval(700)); check(d.base == kept && !d.enabled, "tắt: mốc giữ nguyên")
 d.reschedule(daily, enabled: true, now: noon.addingTimeInterval(86_400 * 5)); check(d.trigger.deadline(base: d.base, calendar: cal) > noon.addingTimeInterval(86_400 * 5), "bật lại sau nhiều ngày: không chạy bù ngay")
 var h = ScheduledTask(); h.createdAt = noon.addingTimeInterval(-3590); var other = h.trigger; other.hour = 3; h.reschedule(other, enabled: true, now: noon); check(h.deadline == noon.addingTimeInterval(10), "đổi trường không dùng tới: lịch giữ nguyên")
+// a daily task that was missed for a day: the run that makes up for it shortly before today's hour stands for today's run too
+let nine = TaskTrigger(kind: .daily, hour: 9, minute: 0), day0 = cal.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 9))!
+func at(_ day: Int, _ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date { day0.addingTimeInterval(Double(day * 86_400 + (h - 9) * 3600 + m * 60 + s)) }
+var m = ScheduledTask(); m.createdAt = at(-5, 9); m.trigger = nine; m.ran(at: at(0, 9, 0, 5))
+check(m.deadline(calendar: cal) == at(1, 9), "a run at its hour: tomorrow")
+check(m.deadline(calendar: cal) <= at(2, 8, 59, 50), "missed on day 1: due when the device is back on day 2")
+var m1 = m; m1.ran(at: at(2, 8, 59, 50)); check(m1.deadline(calendar: cal) == at(3, 9), "made up ten seconds before the hour: not again at the hour")
+var m2 = m; m2.ran(at: at(2, 8, 0, 1)); check(m2.deadline(calendar: cal) == at(3, 9), "made up within the hour before: not again")
+var m3 = m; m3.ran(at: at(2, 7, 59)); check(m3.deadline(calendar: cal) == at(2, 9), "made up earlier than that: the run of day 1, today's follows at its hour")
+var m4 = m; m4.ran(at: at(2, 10)); check(m4.deadline(calendar: cal) == at(3, 9), "made up after the hour: tomorrow")
+var m5 = m; m5.ran(at: at(1, 9, 0, 1)); check(m5.deadline(calendar: cal) == at(2, 9), "the usual run a second late: tomorrow, nothing left out")
+var m6 = ScheduledTask(); m6.createdAt = at(2, 8, 30); m6.trigger = nine; check(m6.deadline(calendar: cal) == at(2, 9), "made at 8:30: runs at 9")
+var m7 = m; m7.ran(at: at(2, 8, 30)); m7.reschedule(TaskTrigger(kind: .daily, hour: 8, minute: 45), enabled: true, now: at(2, 8, 40)); check(m7.deadline(calendar: cal) == at(2, 8, 45), "another hour chosen after the run: that hour counts")
+var m8 = m; m8.ran(at: at(2, 8, 30)); m8.enabled = false; m8.reschedule(nine, enabled: true, now: at(2, 8, 40)); check(m8.deadline(calendar: cal) == at(2, 9), "switched on again by the user: runs at its hour")
+// the task that is due, and what keeps it waiting
+var q1 = ScheduledTask(); q1.createdAt = t0; q1.trigger = .init(kind: .interval, intervalSeconds: 60)
+var q2 = q1; q2.id = UUID(); q2.createdAt = t0.addingTimeInterval(-30); var q3 = q2; q3.id = UUID(); q3.createdAt = t0.addingTimeInterval(-300); q3.enabled = false
+let late = t0.addingTimeInterval(90)
+check(ScheduledTask.due([q1, q2, q3], now: late, engineBusy: false, recording: false) == 1, "the one that waits longest, not the one switched off")
+check(ScheduledTask.due([q1, q2, q3], now: t0.addingTimeInterval(20), engineBusy: false, recording: false) == nil, "nothing is due")
+check(ScheduledTask.due([q1, q2, q3], now: late, engineBusy: true, recording: false) == nil, "a script runs: it waits")
+check(ScheduledTask.due([q1, q2, q3], now: late, engineBusy: false, recording: true) == nil, "touches are being recorded: it waits, the recording would hold the touches of the task")
 let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"cũ","script":"x","trigger":{"kind":0,"intervalSeconds":60,"hour":9,"minute":0},"enabled":true,"createdAt":0,"lastMessage":""}"#
 check((try? JSONDecoder().decode(ScheduledTask.self, from: Data(old.utf8)))?.anchor == nil && (try? JSONDecoder().decode(ScheduledTask.self, from: Data(old.utf8)))?.name == "cũ", "đọc được dữ liệu lịch của bản trước")
 print(fails == 0 ? "LOGBUFFER OK" : "LOGBUFFER FAIL \(fails)"); exit(fails == 0 ? 0 : 1)
