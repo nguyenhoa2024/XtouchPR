@@ -555,7 +555,9 @@ char *moc_netconfig_local_network(const char *bundle, char **why){
 char *moc_host_interface_language(const char *set, char **why){
     static char chosen[16] = "system";
     if(set){
-        if(strcmp(set, "system") && strcmp(set, "vi") && strcmp(set, "en") && strcmp(set, "zh-Hans")){ if(why) *why = strdup("localization: XtouchPR has no interface in that language"); return NULL; }
+        static const char *const have[] = { "system", "vi", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "pt-BR", "ru", "fr", "de", NULL }; int known = 0;
+        for(int i = 0; have[i]; i++) if(!strcmp(set, have[i])) known = 1;
+        if(!known){ if(why) *why = strdup("localization: XtouchPR has no interface in that language"); return NULL; }
         snprintf(chosen, sizeof chosen, "%s", set);
     }
     return strdup(chosen);

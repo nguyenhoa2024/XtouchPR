@@ -179,7 +179,7 @@ package.preload.localization = function()
     preferences_key = 'interfaceLanguage',                                 -- ours: the key XtouchPR keeps its language under (the original: its own key)
     preferences_path = XXT_PREFERENCES_PATH,
   }
-  local OURS = { system = true, vi = true, en = true, ['zh-Hans'] = true }      -- the languages the interface of XtouchPR has
+  local OURS = { system = true } for _, name in ipairs(M.supported_interface_languages or {}) do OURS[name] = true end      -- the interface of XtouchPR has every language of the original
   function M.normalize(language) return known(language) or 'en' end
   -- The best supported language of an Accept-Language header; none: the fallback language.
   function M.from_accept_language(header, fallback)

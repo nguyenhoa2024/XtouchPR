@@ -54,6 +54,7 @@ Từ bản này, chuẩn để so là bản gốc mới nhất; mọi dòng dư�
 - `require('gamepad')`, `require('mouse')` trả về đúng bảng `gamepad`, `mouse`; `unix.raw_readlink`, `unix.raw_symlink`.
 - `image.cv`: thêm nhóm `cv.core.*` (41 hàm) và `cv.imgproc.*` (66 hàm) — cùng kết quả với lệnh phẳng (`cv.core.add` = `cv.add`).
 - `image.cv` sửa cho khớp: chia ma trận số thực cho 0 nay ra 0 (trước ra NaN, ảnh đổi ra toàn đen); `absdiff`, `add`, `subtract`, `multiply`, `divide`, `compare`, `add_weighted`, `magnitude`, `phase`, `cart_to_polar`, `polar_to_cart` với hai ma trận khác cỡ / khác số kênh / khác kiểu số nay báo đúng câu của bản gốc thay vì tính tiếp; tham số contour không phải bảng báo `table expected, got …`.
+- Ngôn ngữ giao diện: thêm 繁體中文, 日本語, 한국어, Español, Português (Brasil), Русский, Français, Deutsch — đủ 11 ngôn ngữ như danh sách của bản gốc (ứng dụng, câu xin quyền của iOS, widget); `localization.set_configured_language` nhận cả 11. Trang Web Control vẫn Tiếng Việt/English.
 - Chưa có (ghi ở nhật ký 41-21): 43 hàm cv chỉ có trong nhóm của bản gốc mới, `wificonf`, `ethconf`, `localization`, `simulated_location`.
 
 ### Công cụ đo

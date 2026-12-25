@@ -95,7 +95,7 @@ do
   eq(L.pin_current('fr-CA'), 'fr') eq(L.current(), 'fr') eq(sys.interface_language(), 'fr') eq(L.pin_script_current('ja'), 'ja') eq(L.current(), 'ja')
   eq(L.pin_script_current(), 'fr', 'the script pin is gone, the process pin shows') eq(L.pin_current(), was) eq(L.current(), was)
   -- ours: only the languages XtouchPR has an interface in
-  local ok, e = L.set_configured_language('fr') eq(ok, false) assert(e:find("no interface in 'fr'", 1, true)) ok, e = L.set_configured_language('klingon') eq(ok, false) assert(e:find('unsupported', 1, true))
+  local ok, e = L.set_configured_language('fr') eq(ok, true) eq(L.configured_language(), 'fr') eq(L.set_configured_language('zh-TW'), true) eq(L.configured_language(), 'zh-Hant') eq(L.set_configured_language('system'), true) ok, e = L.set_configured_language('klingon') eq(ok, false) assert(e:find('unsupported', 1, true))
   ok, e = L.set_configured_language() eq(ok, false) eq(L.configured_language(), 'system')
   eq(L.set_configured_language('vi-VN'), true) eq(L.configured_language(), 'vi') eq(L.set_configured_language('system'), true) eq(L.configured_language(), 'system')
 end
