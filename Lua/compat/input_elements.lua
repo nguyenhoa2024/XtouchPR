@@ -243,17 +243,18 @@ local function once(o)
 end
 -- observe: the arguments are checked as the original checks them and an observer is handed out. Notifications of other applications do not reach XtouchPR, so the function is never
 -- called: the observer says so itself (is_running() false, last_error() the reason). expand takes an element that an observer gave to its function: there is none.
-local TOKENS = { screen_changed = true, layout_changed = true, announcement = true, page_scrolled = true }
+local TOKENS = { screen_changed = true, layout_changed = true, announcement = true, page_scrolled = true, [1000] = true, [1001] = true, [1008] = true, [1009] = true }      -- names seen accepted; of the numbers 1000 was seen accepted and 0 refused, the other three are the numbers iOS gives those names
 local OBSERVER = 'app.xxtouch.ui_element.observer'
 local WHY = 'ui_element.observe: notifications of other applications are not available to XtouchPR'
 local Watch, watching = {}, setmetatable({}, { __mode = 'k' })
 local WATCH = { __index = Watch, __name = OBSERVER, __gc = function() end, __tostring = function(w) return 'ui_element.observer: ' .. (watching[w] and watching[w].id or '0x0') end }
 local function watch(n, w) if not watching[w] then error(fmt("bad argument #1 to '?' (%s expected, got %s)", OBSERVER, n < 1 and 'no value' or type(w)), 0) end return watching[w] end
-local function token(v) if type(v) ~= 'string' or not TOKENS[v] then error("bad argument #2 to '?' (unknown notification token)", 0) end return v end
+local function token(n, v, x) if not TOKENS[v] then error("bad argument #2 to '?' (unknown notification token)", 0) end if n >= 3 and x ~= nil and type(x) ~= 'number' then error(fmt("bad argument #3 to '?' (number expected, got %s)", type(x)), 0) end return v end
 function Watch.is_running(...) watch(select('#', ...), (...)) return false end
 function Watch.last_error(...) local w = watch(select('#', ...), (...)) return not w.closed and WHY or nil end
-function Watch.add(...) local n, w, v = select('#', ...), ... w = watch(n, w) w.tokens[token(v)] = true return true end
-function Watch.remove(...) local n, w, v = select('#', ...), ... w = watch(n, w) w.tokens[token(v)] = nil return true end
+-- add, remove: true and 0 in the original while the observer is open; after close it gives nil and the reason of the system.
+function Watch.add(...) local n, w, v, x = select('#', ...), ... w = watch(n, w) token(n, v, x) if w.closed then return nil, 'ui_element.observer: closed' end w.tokens[v] = true return true, 0 end
+function Watch.remove(...) local n, w, v, x = select('#', ...), ... w = watch(n, w) token(n, v, x) if w.closed then return nil, 'ui_element.observer: closed' end w.tokens[v] = nil return true, 0 end
 function Watch.close(...) local w = watch(select('#', ...), (...)) w.closed = true return true end
 local function observe(c, ...)
   local n, a, f = select('#', ...), ... local tokens = {}
@@ -261,7 +262,7 @@ local function observe(c, ...)
   if type(a) == 'string' then if not TOKENS[a] then fail(c, 1, 'unknown notification token') end tokens[a] = true end
   if type(a) == 'table' then for _, v in ipairs(a) do if type(v) ~= 'string' or not TOKENS[v] then fail(c, 1, 'notification token array expected') end tokens[v] = true end end
   if type(f) ~= 'function' then fail(c, 2, 'function expected, got ' .. plain(n, 2, f)) end
-  if type(a) == 'number' then fail(c, 1, 'unknown notification token') end
+  if type(a) == 'number' then if not TOKENS[a] then fail(c, 1, 'unknown notification token') end tokens[a] = true end
   local w = {} watching[w] = { tokens = tokens, call = f, id = tostring(w):match('0x%x+') } return setmetatable(w, WATCH)
 end
 
