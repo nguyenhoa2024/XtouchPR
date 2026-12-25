@@ -30,7 +30,7 @@ for _, f in ipairs { 'copy', 'move' } do local a, b = R .. '/ma' .. f, R .. '/mb
   eq(lfs.attributes(b .. '/in', 'permissions'), 'rwx------') assert(lfs.attributes(b .. '/in', 'modification') > 1700000000) eq(lfs.attributes(b .. '/in/deep/g', 'modification'), 1100000002) eq(lfs.attributes(a, 'mode'), f == 'copy' and 'directory' or nil) end
 -- rights: chmod goes through a link; letters s and t, whole floats
 put(R .. '/p', '1') sys.chmod(R .. '/p', 420) lfs.link('p', R .. '/lp', true) lfs.link('nix', R .. '/lb', true) eq(sys.chmod(R .. '/lp', 384), 0) eq(at('p', 'permissions'), 'rw-------') eq(sys.chmod(R .. '/lb', 384), -1) eq(sys.chmod(R .. '/none', 420), -1)
-eq(sys.chmod(R .. '/p', 'rwsr-xr-t'), 0) eq(at('p', 'permissions'), 'rwxr-xr-x') eq(sys.chmod(R .. '/p', 511.0), 0) eq(at('p', 'permissions'), 'rwxrwxrwx') eq(sys.chmod(R .. '/p', '0640'), 0) eq(at('p', 'permissions'), 'rw-r-----') assert(err(sys.chmod, R .. '/p', 1.5):find('number has no integer representation', 1, true))
+eq(sys.chmod(R .. '/p', 'rwsr-xr-t'), 0) eq(at('p', 'permissions'), 'rwxr-xr-x') eq(sys.chmod(R .. '/p', 511.0), 0) eq(at('p', 'permissions'), 'rwxrwxrwx') eq(sys.chmod(R .. '/p', '0640'), 0) eq(at('p', 'permissions'), 'rw-r-----') eq(err(sys.chmod, R .. '/p', 1.5), "bad argument #2 to 'sys.chmod' (invalid mode: must be a integer or a string)")
 -- devices are no files
 for _, n in ipairs { 'reads', 'size', 'md5', 'sha1', 'crc32', 'get_lines', 'line_count' } do local v, e = file[n]('/dev/null') eq(v, nil, n) eq(e, 'Not a file', n) end eq(select(2, file.get_line('/dev/null', 1)), 'Not a file') eq(file.exists('/dev/null'), 'char device')
 -- names that are too long

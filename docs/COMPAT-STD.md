@@ -126,7 +126,7 @@ sys.lchown_r(XXT_HOME_PATH .. '/work', 501)          -- owner only, the group st
 sys.lchown_r(XXT_HOME_PATH .. '/work', nil, 501)     -- group only
 sys.lchmod_r(XXT_HOME_PATH .. '/work', 'rwxr-xr-x')  -- the same as '755' and 493
 ```
-Mind `sys.lchmod_r(path)` and `sys.lchownmod_r(path, uid, gid)` without rights: as in the original, the tree is left with no rights at all. Test: `tests/compat/observed_rights.lua`. Assumed, not observed: which letters besides `rwx-` the nine-letter form takes (here also `s`, `S`, `t`, `T` in their places), and that text of one or two digits is refused by its length as `'78'` was.
+Mind `sys.lchmod_r(path)` and `sys.lchownmod_r(path, uid, gid)` without rights: as in the original, the tree is left with no rights at all. Test: `tests/compat/observed_rights.lua`. Also observed: the nine-letter form takes `s`/`S` in the third and sixth place and `t`/`T` in the ninth (`'rwxr-xr-s'` is refused for its ninth letter); text of one or two digits is refused by its length.
 
 ## Not compared
 | Name | Assumed here | Why not |

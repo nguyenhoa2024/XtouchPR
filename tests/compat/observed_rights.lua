@@ -19,6 +19,10 @@ eq(err(sys.lchmod_r, {}, 493), "bad argument #1 to 'sys.lchmod_r' (string expect
 eq(sys.lchmod_r(5, 493), 0) both('rwxr-xr-x', 'still')
 eq(err(sys.lchmod), "bad argument #1 to 'sys.lchmod' (string expected, got no value)") eq(err(sys.lchmod, F, 'rwx'), "bad argument #2 to 'sys.lchmod' (invalid mode: `rwx` contains invalid character 'r' at position 1)")
 eq(err(sys.chmod, F, 755.5), "bad argument #2 to 'sys.chmod' (invalid mode: must be a integer or a string)")
+eq(err(sys.chmod, F, 1.5), "bad argument #2 to 'sys.chmod' (invalid mode: must be a integer or a string)")
+eq(err(sys.chmod, F, '75'), "bad argument #2 to 'sys.chmod' (invalid mode: `75` length is not 9 or 4)") eq(err(sys.chmod, F, '7'), "bad argument #2 to 'sys.chmod' (invalid mode: `7` length is not 9 or 4)")
+eq(err(sys.chmod, F, 'rwxr-xr-s'), "bad argument #2 to 'sys.chmod' (invalid mode: `rwxr-xr-s` contains invalid character 's' at position 9)") eq(err(sys.chmod, F, 'wrxrwxrwx'), "bad argument #2 to 'sys.chmod' (invalid mode: `wrxrwxrwx` contains invalid character 'w' at position 1)")
+eq(sys.chmod(F, 'rwsr-xr-t'), 0) eq(st('d/f'), 'rwxr-xr-x') eq(sys.chmod(F, 'rwxr-sr-x'), 0) eq(sys.chmod(F, 'rwSr-Sr-T'), 0) eq(st('d/f'), 'rw-r--r--') eq(sys.chmod(F, 493), 0)
 
 -- owner and group: left out, they stay
 local uid, gid = lfs.attributes(D, 'uid'), lfs.attributes(D, 'gid')
