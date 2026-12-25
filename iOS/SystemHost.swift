@@ -37,6 +37,13 @@ enum SystemHost {
             let rc = moc_sys_open_app(bid)
             return ["code": rc == 2 && (try? app(bid)) ?? nil == nil ? 7 : Int(rc)]
         case "sys_quit":
+            // Our own application: the system does not end an application on the word of a process with the same identifier. The original closes its application and the script,
+            // which runs in a process of its own, goes on (seen on the phone); so does ours when the service runs the script. A script inside the application itself leaves it open.
+            if bid == Bundle.main.bundleIdentifier {
+                let pid = ServiceProcess.on ? moc_sys_pid(bid, nil) : 0
+                if pid > 0, pid != getpid() { kill(pid, SIGKILL) }
+                return [:]
+            }
             guard moc_sys_quit(bid) == 0 else { throw refused("app.quit") }
             return [:]
         case "sys_url":
