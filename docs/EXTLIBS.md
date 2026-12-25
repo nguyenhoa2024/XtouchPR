@@ -10,7 +10,7 @@ Tất cả nạp bằng `require` từ `package.preload`, chỉ chạy khi scrip
 |---|---|---|
 | `sqlite3`, `lsqlite3` | XONG (LuaSQLite3 0.9.6 đủ API) | `db:load_extension(tên)` trả `false, lý do` (iOS không cho) |
 | `iconv` | XONG (lua-iconv 7.1.0 nguyên bản) | `iconv.list` (bản gốc cũng chỉ có khi dịch với `HAS_ICONVLIST`) |
-| `socket`, `socket.core/url/headers/tp/http/smtp/ftp`, `mime`, `ltn12` | XONG, có công tắc | `https` qua LuaSocket (cần LuaSec), `socket.unix`, `socket.serial`, `mbox` |
+| `socket`, `socket.core/url/headers/tp/http/smtp/ftp`, `mime`, `ltn12` | XONG, có công tắc | `https` qua LuaSocket (cần LuaSec), `socket.unix`, `socket.serial` (`mbox`: có từ 0.41) |
 | `openssl` | XONG (lua-openssl 0.11.0 trên OpenSSL 1.1.1w, đủ 191 hàm của bản gốc) | `engine` (bản gốc cũng không có) |
 | `lcurl`, `curl`, `cURL` và bản `.safe` | XONG (Lua-cURLv3 0.3.13 trên libcurl) | SFTP/SCP, SMB, NTLM: mục 3.5 |
 | `unix` | XONG (lunix rel-20230807, đủ tên của bản gốc) | `fork` (iOS từ chối); mục 3.6 |

@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Thư viện | LuaSocket (TCP/UDP/DNS cho Lua): lõi `socket.core`, `mime.core` (C) và các tệp Lua socket, ltn12, mime, socket.url/headers/tp/http/smtp/ftp. Không có unix/serial/mbox |
+| Thư viện | LuaSocket (TCP/UDP/DNS cho Lua): lõi `socket.core`, `mime.core` (C) và các tệp Lua socket, ltn12, mime, socket.url/headers/tp/http/smtp/ftp. `lua/mbox.lua` (= `src/mbox.lua` của v3.1.0, nguyên văn, sha256 2a33a33bb246b4c8772ab043c863f4bfa45b61d095c08077b60f7582f9533867) nhúng ở `Lua/compat/oss_modules_embed.c`. Không có unix/serial ở đây |
 | Phiên bản | **3.1.0** |
 | Tác giả | Diego Nehab và cộng sự |
 | Giấy phép | **MIT** (xem `LICENSE`) |

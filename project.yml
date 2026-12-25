@@ -57,7 +57,7 @@ targets:
       - path: third_party/lua-spawn
         # lua-spawn (MIT): require('spawn'), require('spawn.posix').
         excludes: ["LICENSE", "*.md"]
-      # Modules of Lua/compat/net.lua. The Lua files of copas, binaryheap, timerwheel, date, lua-websockets, Lua-cURLv3 are embedded (Lua/compat/net_modules_embed.c) and not listed here.
+      # Modules of Lua/compat/net.lua. The Lua files of copas, binaryheap, timerwheel, date, lua-websockets, Lua-cURLv3 are embedded (Lua/compat/net_modules_embed.c) and not listed here. The same for serpent, inspect, slaxml, lua-path, luamqtt, mobdebug (Lua/compat/oss_modules_embed.c).
       - path: third_party/mbedtls/library      # TLS 1.2/1.3 for require('ssl'), http.download and MocCurl
       - path: third_party/luasec
         excludes: ["*.lua", "LICENSE", "*.md"]

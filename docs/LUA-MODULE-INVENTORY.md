@@ -70,3 +70,5 @@ t.self=t
 local c=table.clone(t)
 assert(c.self==c and c~=t)
 ```
+
+> Cập nhật 0.41 (2026-12-26): `serpent`, `inspect`, `mbox`, `slaxml`, `slaxdom`, `path.*`, `mqtt.*`, `mobdebug`, `LuaPanda`, `copas` 4.12.0 (`copas.future`), `binaryheap`, `timerwheel`, `date` đã nhúng trong app (`Lua/compat/net_modules_embed.c`, `Lua/compat/oss_modules_embed.c`; nguồn ở `third_party/`). Còn thiếu: `XXTEnv`, `CPDMsgCenter`, `showUI` và các mô-đun riêng của bản gốc. Xem docs/ORIGINAL-20261225.md, mục “Mô-đun mã nguồn mở đi kèm”.
