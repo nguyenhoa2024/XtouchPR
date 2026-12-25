@@ -31,6 +31,7 @@ class Device(http.server.BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer T": return self.out(b"{}", c=401)
         if p == "/snapshot": return self.out(FULL if "png" in self.path else WIDE if "0.6&t" in self.path.split("zoom=")[-1] else SMALL, "image/png")
         if p == "/app_icon": return self.out(SMALL, "image/png")
+        if p == "/api/pasteboard/read": return self.out(b"from the phone", "text/plain; charset=utf-8")
         if p == "/api/status": return self.out(json.dumps(dict(running=state["running"], paused=False)).encode())
         if p == "/api/log/stream" and STREAMS and "LogTest" in self.headers.get("User-Agent", ""): return self.out(STREAMS.pop(0).encode(), "text/event-stream")
         if p == "/api/log/stream": return self.out("data: <i>one</i>\n\ndata: ⛔︎ two\n\ndata: got {\"m\":\"a\\nb\\/c \\u1ea1\"} C:\\new\n\ndata: plain C:\\new\n\n".encode(), "text/event-stream")
@@ -78,7 +79,7 @@ class View:
 CLICK = "var t=%s;[].slice.call(document.querySelectorAll('button')).filter(function(b){return b.offsetWidth&&(b.textContent===t||b.getAttribute('aria-label')===t)})[0].click();return 1;"
 def sent(path): return [json.loads(b) if b.startswith("{") else b for p, b in seen if p.split("?")[0] == path]
 MENU = re.findall(r'Link\(href: "/([a-z_]+)(?:\.html)?"', open(os.path.join(os.path.dirname(src_file), "WebTheme.swift"), encoding="utf-8").read())
-PAGES = ["script_choose", "script_edit", "screen", "log", "applist", "xxtouch_service", "xxtouch_auth", "picker", "action_conf", "startup_conf", "user_conf", "about"]
+PAGES = ["encript", "script_choose", "script_edit", "screen", "log", "applist", "xxtouch_service", "xxtouch_auth", "picker", "action_conf", "startup_conf", "user_conf", "about"]
 for name, w, h in [("phone", 390, 800), ("small", 320, 560), ("pc", 1280, 800)]:
     v = View(w, h)
     for p in PAGES:
@@ -114,10 +115,27 @@ v.load("/script_choose.html"); puts.clear(); DROP = "var d=new DataTransfer();['
 v.js("window.confirm=function(t){__say=t;return false};" + DROP); v.wait(0.5); check(puts == ["other.lua"] and "main.lua" in v.js("return __say;"), "uploading asks before it overwrites, and still sends the others %s" % puts)
 puts.clear(); v.js("window.confirm=function(t){return true};" + DROP); v.wait(0.5); check(puts == ["main.lua", "other.lua"], "overwritten when wanted %s" % puts)
 v.js(D + "[].filter.call(document.querySelectorAll('.row .n'),function(e){return e.textContent==='pic.png'})[0].click();return 1;"); v.wait(0.4); check(v.js("return !!document.querySelector('dialog.look[open] img')&&location.pathname;") == "/script_choose.html", "a picture is shown, not opened as text")
+v.load("/encript.html"); check("XXTouch" in v.js("return document.getElementById('main').textContent;") and v.js("return __err;") == [] and v.js("return document.documentElement.scrollWidth;") <= 1280, "the address of the encryption page says why there is none")
+# a dropped folder: its files go under their paths, the folders are made first, once
+v.load("/script_choose.html"); puts.clear(); seen.clear()
+v.js("function F(n){return {isFile:true,isDirectory:false,name:n,file:function(ok){ok(new File(['x'],n))}}}function Dir(n,l){return {isFile:false,isDirectory:true,name:n,createReader:function(){var d=0;return {readEntries:function(ok){ok(d++?[]:l)}}}}}"
+     "var es=[Dir('pack',[F('a.lua'),Dir('img',[F('b.png'),F('c.png')])]),F('top.lua')],e=new Event('drop',{bubbles:true,cancelable:true});e.dataTransfer={files:[1,2],items:es.map(function(x){return {webkitGetAsEntry:function(){return x}}})};document.dispatchEvent(e);return 1;"); v.wait(0.9)
+check(sorted(puts) == ["a.lua", "b.png", "c.png", "top.lua"] and [x["directory"] for x in sent("/mkdir")] == ["/lua/scripts/pack", "/lua/scripts/pack/img"], "a dropped folder is uploaded with what is in it %s %s" % (puts, sent("/mkdir")))
 v.load("/screen.html")
 v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect(),p=function(n,x,y){i.setPointerCapture=function(){};i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width*x,clientY:r.top+r.height*y,pointerId:1,bubbles:true}))};p('pointerdown',.5,.5);p('pointerup',.5,.25);return 1;"); v.wait(0.4)
 t = sent("/touch"); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and abs(t[1]["y"] - 333) < 2, "touch in device pixels %s" % t)
 v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTON"}], "home key")
+# the wheel over the picture is one swipe; the keys of the computer go to the phone in the order typed; the clipboard card uses the clipboard commands
+seen.clear(); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();[1,2].forEach(function(){i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}))});return 1;"); v.wait(0.8)
+t = sent("/touch"); check([x["phase"] for x in t] == ["down"] + ["move"] * 4 + ["up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and 100 < t[0]["y"] - t[-1]["y"] < 540, "the wheel scrolls with one swipe upwards %s" % [(x["phase"], round(x["y"])) for x in t])
+seen.clear(); v.js("localStorage.moc_wheel='0';var i=document.querySelector('.phone');i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,bubbles:true,cancelable:true}));return 1;"); v.wait(0.4); check(sent("/touch") == [], "the wheel can be turned off"); v.js("localStorage.removeItem('moc_wheel');return 1;")
+K = "function K(k){document.body.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}))}"
+seen.clear(); v.js(K + "K('a');return 1;"); v.wait(0.4); check(sent("/spawn") == [] and sent("/press") == [], "keys stay here while the switch is off")
+v.js(CLICK % "'Computer keyboard'"); v.js(K + "K('h');K('i');K('Enter');K('x');K('ArrowLeft');K('Tab');return 1;"); v.wait(0.8)
+check(sent("/spawn") == ["sys.input_text([[hi]])", "sys.input_text([[x]])"] and sent("/press") == [{"key": "RETURN"}, {"key": "LEFTARROW"}] and [p.split("?")[0] for p, b in seen if p.split("?")[0] in ("/spawn", "/press")] == ["/spawn", "/press", "/spawn", "/press"], "typed keys reach the phone in order %s" % seen)
+seen.clear(); v.js(K + "K('Escape');K('z');return 1;"); v.wait(0.4); check(sent("/spawn") == [] and v.js("return [].filter.call(document.querySelectorAll('button'),function(b){return b.textContent==='Computer keyboard'})[0].getAttribute('aria-pressed');") == "false", "Escape gives the keyboard back")
+v.js("var a=document.querySelector('textarea[aria-label=\"Clipboard of the phone\"]');a.value='chép ạ';" + CLICK % "'Send to phone'"); v.wait(0.4); check(sent("/api/pasteboard/write") == [{"uti": "public.plain-text", "data": "chép ạ"}], "text for the clipboard of the phone %s" % sent("/api/pasteboard/write"))
+v.js(CLICK % "'Get from phone'"); v.wait(0.4); check(v.js("return document.querySelector('textarea[aria-label=\"Clipboard of the phone\"]').value;") == "from the phone", "text of the clipboard of the phone is shown")
 v.load("/script_edit.html?file=/lua/scripts/main.lua"); check(v.js("return document.querySelector('textarea').value;") == "print(1)\nprint(2)\n", "file is shown"); check(v.js("var a=document.querySelector('textarea');return a.spellcheck===false&&a.getAttribute('translate')==='no';"), "no spelling marks in the code")
 v.js("var a=document.querySelector('textarea');a.value='print(\"ă\")';a.dispatchEvent(new Event('input'));" + CLICK % "'Save'"); v.wait(0.3); import base64
 check(sent("/write_file") and base64.b64decode(sent("/write_file")[-1]["data"]).decode() == 'print("ă")', "save as UTF-8 %s" % sent("/write_file"))

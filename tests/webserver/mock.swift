@@ -278,6 +278,7 @@ final class AutomationHost {
     var stopTicket: Int { gate.ticket }; var occupied: Bool { gate.busy }; var stopRequested: Bool { gate.stopRequested }
     func requestStop() { gate.requestStop() }
     func setPaused(_ on: Bool) -> Bool { guard gate.setPaused(on) else { return false }; paused = on; return true }
+    func appendLog(_ s: String) { append(s) }
     func append(_ s: String) { log.append(s); if log.count > 1000 { log.removeFirst(log.count - 1000) }; logTotal += 1; LogFeed.shared.changed() }
     func clear() { log = []; logTotal = 0; logEra += 1; LogFeed.shared.changed() }
     var selectedScriptURL: URL? { WebApiCompat.selectedScript(UserDefaults.standard.string(forKey: Self.selectedScriptKey), root: Explorer.home) }

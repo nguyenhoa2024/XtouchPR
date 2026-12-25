@@ -4,6 +4,13 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## 0.41 (build 40) — 2026-12-25
 
+### Thêm (Web Control, so với bản gốc 1.3.8-20261225)
+- **Trang Màn hình:** gõ bằng bàn phím máy tính (công tắc “Bàn phím máy tính”, Esc để tắt); con lăn chuột trên hình cuộn màn hình máy (chọn cuộn / cuộn ngược / tắt); thẻ “Bộ nhớ tạm” đưa chữ vào bộ nhớ tạm của máy và lấy chữ về.
+- **Danh sách script:** thả cả thư mục vào trang để tải lên, giữ nguyên cây thư mục.
+- Lần đầu mở Web Control, ngôn ngữ theo trình duyệt (trình duyệt không phải tiếng Việt thì hiện tiếng Anh); vẫn đổi được ở menu.
+- `/encript.html` (địa chỉ của bản gốc) nay là trang nói rõ XtouchPR không tạo được tệp `.xxt`, thay cho lỗi 404.
+- Bảng so từng trang với bản gốc và phần còn thiếu: docs/ORIGINAL-20261225.md, mục “Web control”.
+
 ### Sửa
 - **Tác vụ “Hằng ngày” không còn chạy hai lần sát nhau sau một ngày bị lỡ.** Lần chạy bù diễn ra trong vòng 1 giờ trước giờ hẹn thì tính luôn cho giờ hẹn đó; chạy bù sớm hơn thì giờ hẹn hôm nay vẫn chạy như cũ.
 - Tác vụ “Mỗi N phút/giây” giữ đúng mốc đã định (không còn trôi 0,1–1 giây mỗi chu kỳ). Lần chạy trễ từ nửa chu kỳ trở lên (engine bận, app đóng) thì tính lại từ lúc chạy như trước.
