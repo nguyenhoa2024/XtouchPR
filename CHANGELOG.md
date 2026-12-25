@@ -62,7 +62,14 @@ Từ bản này, chuẩn để so là bản gốc mới nhất; mọi dòng dư�
 - `image.cv`: thêm nhóm `cv.core.*` (41 hàm) và `cv.imgproc.*` (66 hàm) — cùng kết quả với lệnh phẳng (`cv.core.add` = `cv.add`).
 - `image.cv` sửa cho khớp: chia ma trận số thực cho 0 nay ra 0 (trước ra NaN, ảnh đổi ra toàn đen); `absdiff`, `add`, `subtract`, `multiply`, `divide`, `compare`, `add_weighted`, `magnitude`, `phase`, `cart_to_polar`, `polar_to_cart` với hai ma trận khác cỡ / khác số kênh / khác kiểu số nay báo đúng câu của bản gốc thay vì tính tiếp; tham số contour không phải bảng báo `table expected, got …`.
 - Ngôn ngữ giao diện: thêm 繁體中文, 日本語, 한국어, Español, Português (Brasil), Русский, Français, Deutsch — đủ 11 ngôn ngữ như danh sách của bản gốc (ứng dụng, câu xin quyền của iOS, widget); `localization.set_configured_language` nhận cả 11. Trang Web Control vẫn Tiếng Việt/English.
-- Chưa có (ghi ở nhật ký 41-21): 43 hàm cv chỉ có trong nhóm của bản gốc mới, `wificonf`, `ethconf`, `localization`, `simulated_location`.
+- `ui_element` 0.6.6 đủ 25 tên (`hit_test`, `get_ui_snapshot_once`, `release`, `springboard_state`, `observe`…), `ui_elerthelper`, đối tượng `app(bundle_id | pid)`, thiết bị ảo bàn phím/chuột/tay cầm là userdata như bản gốc.
+- `wificonf`, `ethconf`, `localization`, `app.local_network_permissions`, `sys.respring`, `simulated_location` (cần entitlement `com.apple.locationd.simulation`; chưa có thì trả lý do).
+- `jscore`: đủ phương thức context/value, `eval` trả đối tượng giá trị, lỗi dạng JSON như bản gốc.
+- `image.cv`: `cv.mat.zeros/ones/eye/from_table/from_bytes`, `bytes/reshape/roi`, `filter_2d`, `sep_filter_2d`, `hough_lines`, `calc_back_project`, `corner_sub_pix`, `watershed`, nhóm `imgcodecs`, `img_hash`, `calib3d`, `features2d.bf_matcher`, `simple_blob_detector`, `objdetect.qr_code_detector`.
+- onnxruntime: `release/is_released/is_closed`; mô-đun `yolo_onnx`, `yolo_tracker`, `paddleocr_onnx`; `ncnn` (ma trận và hàm phụ), `paddleocr_ncnn`, `yolo_ncnn`, `ssl.clientparams`. Mô hình ncnn chưa chạy được (chưa nhúng thư viện), lệnh trả lý do.
+- Mạng: `async_http_request_object`, `websocket.client_gcd` / `server_gcd`, giới hạn header của `socket.http`, LuaSec `checkhost/sethost`, `vpnconf` 0.9, `XXTEnv`.
+- `sys.xtversion()` / `sys.zeversion()` trả chuỗi của bản gốc mới: `1.3.8-20261225111225`.
+- Chưa có (nhật ký 41-33): cv `orb/brisk/akaze/sift/surf/flann/hog/cascade`, nhóm `video`, `videoio`, `aruco`, `line_segment_detector`, `grab_cut`; chạy mô hình ncnn; `yolo_coreml`, `yolo_profile_runtime`; `CPDMsgCenter`, `showUI`; runtime kiểu Node trong jscore; `ui_element.observe` nhận sự kiện thật; `wificonf/ethconf.set_config`.
 
 ### Công cụ đo
 - Đo khung hình trễ ngay trên bản phát hành: có tệp `log/cb_frames_go` lúc mở ứng dụng thì mỗi lần ứng dụng rời màn hình, các khung trễ được ghi vào `log/cb_frames.txt`. Không có tệp đó thì không chạy gì. Tệp `log/cb_menu_shared` bật thử kiểu menu nhấn-giữ “một cái cho cả danh sách” để so với kiểu hiện tại.
