@@ -23,4 +23,4 @@ for _, m in ipairs { 'ocr', 'recognize' } do local o = f[m](f, img) eq(keys(o), 
 eq(f:classification(img), 'abc') assert(not pcall(f.det, f, img))                                 -- the field `det` hides the method of that name, as in the original
 local e = raised(f.detect, f, wide) assert(e:find('^onnx run failed: Got invalid dimensions for input: x') and e:find('index: 3 Got: 128 Expected: 64', 1, true), e)
 local g = f:get_model_info() eq(keys(g), 'det,det_config,dict_path,rec,rec_config') eq(g.dict_path, DICT) eq(g.det.kind, 'det') eq(g.rec.kind, 'rec') eq(g.det_config.max_side_len, 960)
-eq(f:close(), nil) eq(tostring(f), 'paddleocr_onnx{closed}')
+eq(f:close(), nil) eq(tostring(f), 'paddleocr_onnx{closed}')                                 -- the text after close() was not observed (the original's close stopped in the object that was tried): ours
