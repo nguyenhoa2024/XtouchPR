@@ -11,6 +11,6 @@ do local ok, how, code = os.execute('true') eq(ok, true) eq(how, 'exit') eq(code
 -- sys.toast(text, -1) hides at once and (text, 0..3) takes the orientation; nothing comes back.
 eq(select('#', sys.toast('x', -1)), 0) eq(select('#', sys.toast('x', 1)), 0)
 -- The version scripts compare is the original's; app.front_pid is a number, 0 for the home screen.
-eq(sys.xtversion(), '1.3.8-20260402100402') eq(math.type(app.front_pid()), 'integer') eq(type(app.front_bid()), 'string')
+eq(sys.xtversion(), '1.3.8-20261225111225') eq(math.type(app.front_pid()), 'integer') eq(type(app.front_bid()), 'string')
 -- A question the system does not know: nil.
 eq(sys.mgcopyanswer('NoSuchQuestion'), nil)

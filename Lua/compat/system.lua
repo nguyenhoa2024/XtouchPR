@@ -456,7 +456,7 @@ do
   function sys.toast(...) local o = select(2, ...) if o ~= nil and type(o) ~= 'table' and not math.tointeger(tonumber(o)) then error(("bad argument #2(options) to 'sys.toast' (opt.integer.table expected, got %s)"):format(math.type(o) or type(o)), 2) end return toast(...) end
   function sys.alert(...) local s = select(2, ...) if s ~= nil and not tonumber(s) then error(("bad argument #2(timeout) to 'sys.alert' (opt.opt.number expected, got %s)"):format(type(s)), 2) end return alert(...) end
   -- Scripts compare this number to know what they may use: the version whose functions are here. The version of XtouchPR: XTOUCHPR_VERSION.
-  XTOUCHPR_VERSION = sys.xtversion() function sys.xtversion() return '1.3.8-20260402100402' end sys.zeversion = sys.xtversion
+  XTOUCHPR_VERSION = sys.xtversion() function sys.xtversion() return '1.3.8-20261225111225' end sys.zeversion = sys.xtversion
   local empty = clear.pasteboard function clear.pasteboard(...) local l = pasteboard.dump() local ok, e = empty(...) if ok == false or ok == nil and e then return ok, e end return type(l) == 'table' and l or {} end
 end
 

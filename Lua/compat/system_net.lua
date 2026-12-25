@@ -103,6 +103,7 @@ function app.local_network_permissions(...)
   local raw, why = X.local_network(bid) if not raw then if why then return nil, why end return nil end
   local deny, chosen, cell, wifi = raw:match('^(%d+)\t(%d+)\t(-?%d+)\t(-?%d+)$') if not deny then return nil end
   deny, chosen = deny == '1', chosen == '1'
+  if not deny and not chosen then return nil end      -- a rule that only holds the mobile data choice: the application never asked for the local network, the original answers nil (seen 2026-12-26)
   return { bundleIdentifier = bid, denyMulticast = deny, multicastPreferenceSet = chosen, cellularBehavior = math.tointeger(tonumber(cell)), wifiBehavior = math.tointeger(tonumber(wifi)),
     allowsLocalNetwork = chosen and not deny, authorizationStatus = not chosen and 0 or deny and 1 or 2 }
 end
