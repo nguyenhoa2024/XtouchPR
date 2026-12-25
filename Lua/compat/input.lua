@@ -376,6 +376,8 @@ do
     style = 'Grouped', prefersLargeTitle = true, tintColor = '#2C3E50', foregroundColor = '#2C3E50', backgroundColor = '#F2F2F7', backgroundImage = '', cellBackgroundColor = '#FFFFFF', separatorColor = '#E5E5EA', selectedColor = '#2C3E5017',
     navigationBarColor = '#2C3E50', navigationTitleColor = '#FFFFFF', headerTextColor = '#333333', subheaderTextColor = '#4C4C4C', footerTextColor = '#333333', groupHeaderTextColor = '#333333', groupFooterTextColor = '#333333',
     labelColor = '#4C4C4C', valueColor = '#808080', textColor = '#4C4C4C', placeholderColor = '#AAAAAA', caretColor = '#2C3E50', disclosureIndicatorColor = '#BDBDBD', onTintColor = '#2C3E50', offTintColor = '#CCCCCC', thumbColor = '#FFFFFF' } }
+  -- The titles follow the language the application shows itself in; observed in the original (2026-12-25) for Vietnamese only, other languages keep the English words.
+  do local ok, lang = pcall(function() return sys.interface_language() end) if ok and type(lang) == 'string' and lang:sub(1, 2) == 'vi' then S.dialog_defaults.title, S.dialog_defaults.submit_title = 'Cấu hình tập lệnh', 'Gửi' end end
   for k, v in pairs(S.dialog_defaults) do dialog[k] = v end
   package.loaded.xui_dialog = dialog
   local function raise(i, want, v) local at = getinfo(2, 'n') error(fmt("bad argument #%d to %s (%s expected, got %s)", i, at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'?'", want, type(v)), 3) end

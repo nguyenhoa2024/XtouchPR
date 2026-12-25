@@ -4,3 +4,10 @@ local function eq(a, b, what) if a ~= b or math.type(a) ~= math.type(b) then err
 local function err(want, f, ...) local ok, e = pcall(f, ...) if ok or e ~= want then error(('want error %q, got %s %s'):format(want, tostring(ok), tostring(e)), 2) end end
 local function count(...) return select('#', ...) end
 
+
+-- ---------- dialog: the default titles follow the interface language (the test host says "vi", as the phone did) ----------
+do
+  local D = require('xui_dialog') eq(rawequal(D, dialog), true) eq(sys.interface_language(), 'vi')
+  eq(D.title, 'Cấu hình tập lệnh') eq(D.submit_title, 'Gửi') eq(D.close_title, 'X')
+end
+print('observed_netobj ok')

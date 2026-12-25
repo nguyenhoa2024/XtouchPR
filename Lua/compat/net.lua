@@ -38,6 +38,8 @@ preload.sz = preload.sz or function() return N.load('sz')()() end
 preload.alerthelper = preload.alerthelper or function() return N.load('misc')() end
 -- The original answers true to everything, also to nothing.
 x509_verify = x509_verify or function() return true end
+-- The original's additions to LuaSocket's Lua modules (header size limits, classify_host): net_sockext.lua, laid over the module at its first require.
+for _, k in ipairs { 'socket.http', 'socket.tp', 'socket.url' } do local open = preload[k] if open then preload[k] = function(...) return N.load('sockext')(k, open(...)) end end end
 P.app_object = function() return N.load('appobj')(P) end                                              -- app(bundle_id | pid), called by system.lua
 -- Bodies live in net_<name>.lua and are compiled at the first call.
 local function lazy(name, ...)

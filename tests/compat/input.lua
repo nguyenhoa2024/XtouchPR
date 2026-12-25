@@ -102,7 +102,7 @@ do
 end
 
 -- ---------- dialog ----------
-eq(dialog.engine, 'xui') eq(dialog.title, 'Dialog') eq(dialog.close_title, 'X') eq(dialog.submit_title, 'Submit') eq(dialog._NAME, 'xui_dialog') eq(dialog.theme.tintColor, '#2C3E50') eq(dialog.theme.prefersLargeTitle, true) eq(package.loaded.xui_dialog, dialog)
+eq(dialog.engine, 'xui') eq(dialog.title, 'Cấu hình tập lệnh') eq(dialog.close_title, 'X') eq(dialog.submit_title, 'Gửi') eq(dialog._NAME, 'xui_dialog') eq(dialog.theme.tintColor, '#2C3E50') eq(dialog.theme.prefersLargeTitle, true) eq(package.loaded.xui_dialog, dialog)
 do
   local d = dialog() local no, t = d:load() eq(no, false) eq(next(t), nil)
   for name, want in pairs { add_label = "1(label) to ':add_label' (string", add_input = "1(label) to ':add_input' (string", add_image = "1(image) to ':add_image' (table.string.userdata", add_switch = "1(label) to ':add_switch' (string", add_picker = "1(label) to ':add_picker' (string", add_radio = "1(label) to ':add_radio' (string", add_checkbox = "1(label) to ':add_checkbox' (string",
