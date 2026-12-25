@@ -35,7 +35,7 @@ for name,(kind,expected) in members.items():
                   (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica","third_party/curl","third_party/lua-curl","third_party/lua-openssl") or not x.get("excludes")) for x in sources),name+" source membership")
     if name=="MocWidget":
         check([x.get("excludes") for x in sources if x["path"]=="MocWidget"]==[["*.lproj/**"]] and
-              t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr"],"Widget localizations")
+              t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr","de"],"Widget localizations")
     if name=="MocTesseract":
         s=t["settings"]; folders=[x.strip('"').replace("$(SRCROOT)/","") for x in s["HEADER_SEARCH_PATHS"].split()]
         check(all(P(x).is_dir() for x in folders) and {str(h.parent) for d in ("third_party/tesseract","third_party/leptonica") for h in P(d).rglob("*.h")}<=set(folders)
@@ -125,7 +125,7 @@ for key in ["Camera","PhotoLibrary","PhotoLibraryAdd","LocalNetwork"]:
     k="NS"+key+"UsageDescription"
     check(info.get(k,"").strip(),k)
 import re as _re
-for lang in ("vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr"):
+for lang in ("vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr","de"):
     have=dict(_re.findall(r'^"((?:[^"\\]|\\.)+)" = "((?:[^"\\]|\\.)*)";$',P("iOS/"+lang+".lproj/InfoPlist.strings").read_text(encoding="utf-8"),_re.M))
     need=[k for k in info if k.endswith("UsageDescription")]
     check(all(have.get(k,"").strip() for k in need) and (lang!="vi" or all(have[k]==info[k].replace('"','\\"') for k in need)),lang+" permission texts")
@@ -142,13 +142,13 @@ for name,privacy in [("Moc","Resources/PrivacyInfo.xcprivacy"),("MocWidget","Res
     expected={privacy}
     if name=="Moc":
         expected|={"iOS/Assets.xcassets","Resources/tessdata","Resources/models","Resources/onnxruntime-notices.txt"}
-        for lang in ("vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr"):
+        for lang in ("vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr","de"):
             d="iOS/"+lang+".lproj"
             expected.add(d)
             for table in ("InfoPlist","Localizable"):
                 check((P(d)/(table+".strings")).stat().st_size,d+"/"+table)
     if name=="MocWidget":
-        for lang in ("vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr"):
+        for lang in ("vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr","de"):
             d="MocWidget/"+lang+".lproj"
             expected.add(d)
             check((P(d)/"Localizable.strings").stat().st_size,d+"/Localizable")

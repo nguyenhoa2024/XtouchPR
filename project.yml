@@ -1,7 +1,7 @@
 name: Moc
 options:
   developmentLanguage: vi
-  knownRegions: [vi, en, zh-Hans, zh-Hant, ja, ko, es, pt-BR, ru, fr, base]
+  knownRegions: [vi, en, zh-Hans, zh-Hant, ja, ko, es, pt-BR, ru, fr, de, base]
 # Không dùng gói Swift Package nào: mọi thư viện nằm sẵn trong repo (Lua, third_party). Chỉ mã nguồn OpenSSL được tải lúc build (scripts/build-openssl.sh, target MocOpenSSL; OPENSSL_TARBALL=<tệp> thì không cần mạng).
 # project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
 # Version of the app and its extensions. scripts/release/release-tipa.sh raises both; the MARKETING_VERSION the workflows pass on the command line is not used.
@@ -19,7 +19,7 @@ targets:
         excludes: ["Assets.xcassets", "*.lproj/**"]
       # Keep the common parent so XcodeGen groups localized tables by name.
       - path: iOS
-        includes: ["vi.lproj/**", "en.lproj/**", "zh-Hans.lproj/**", "zh-Hant.lproj/**", "ja.lproj/**", "ko.lproj/**", "es.lproj/**", "pt-BR.lproj/**", "ru.lproj/**", "fr.lproj/**"]
+        includes: ["vi.lproj/**", "en.lproj/**", "zh-Hans.lproj/**", "zh-Hant.lproj/**", "ja.lproj/**", "ko.lproj/**", "es.lproj/**", "pt-BR.lproj/**", "ru.lproj/**", "fr.lproj/**", "de.lproj/**"]
         buildPhase: resources
       - path: iOS/Assets.xcassets
         buildPhase: resources
@@ -114,7 +114,7 @@ targets:
         CFBundleDisplayName: "XtouchPR"
         CFBundleShortVersionString: "$(APP_VERSION)"
         CFBundleVersion: "$(APP_BUILD)"
-        CFBundleLocalizations: [vi, en, zh-Hans, zh-Hant, ja, ko, es, pt-BR, ru, fr]
+        CFBundleLocalizations: [vi, en, zh-Hans, zh-Hant, ja, ko, es, pt-BR, ru, fr, de]
         MocServerURL: "$(MOC_SERVER_URL)"
         MocUpdateURL: "https://changer.purysever.com/dl/xtouch.manifest.json"
         NSCameraUsageDescription: "XtouchPR dùng camera để quét mã QR/vạch và bật đèn pin khi script yêu cầu."
@@ -295,7 +295,7 @@ targets:
         excludes: ["*.lproj/**"]
       # Bảng chuỗi riêng của phần mở rộng (Bundle.main ở đây là MocWidget.appex).
       - path: MocWidget
-        includes: ["vi.lproj/**", "en.lproj/**", "zh-Hans.lproj/**", "zh-Hant.lproj/**", "ja.lproj/**", "ko.lproj/**", "es.lproj/**", "pt-BR.lproj/**", "ru.lproj/**", "fr.lproj/**"]
+        includes: ["vi.lproj/**", "en.lproj/**", "zh-Hans.lproj/**", "zh-Hant.lproj/**", "ja.lproj/**", "ko.lproj/**", "es.lproj/**", "pt-BR.lproj/**", "ru.lproj/**", "fr.lproj/**", "de.lproj/**"]
         buildPhase: resources
       - path: Shared
       - path: Resources/Widget/PrivacyInfo.xcprivacy
@@ -304,7 +304,7 @@ targets:
       path: Generated/MocWidget-Info.plist
       properties:
         CFBundleDisplayName: "XtouchPR"
-        CFBundleLocalizations: [vi, en, zh-Hans, zh-Hant, ja, ko, es, pt-BR, ru, fr]
+        CFBundleLocalizations: [vi, en, zh-Hans, zh-Hant, ja, ko, es, pt-BR, ru, fr, de]
         # Phải trùng app (iOS: "CFBundleShortVersionString of an app extension must match its parent app").
         CFBundleShortVersionString: "$(APP_VERSION)"
         CFBundleVersion: "$(APP_BUILD)"
