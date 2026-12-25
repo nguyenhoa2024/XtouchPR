@@ -314,7 +314,7 @@ do
   local TASK, PIPE = 'XXTTask2PtrMeta', 'XXTNSPipePtrMeta'
   local data = setmetatable({}, { __mode = 'k' })                        -- object -> its fields
   local function own(v, what, set) local d = data[v] if d and d.kind == what then return d end local at = getinfo(2, 'n') error(("bad argument #1 to '%s' (%s expected, got %s)"):format(at and at.name or '?', what, v == nil and 'no value' or type(v)), 3) end
-  local Pipe, T = { __name = PIPE }, { __name = TASK } Pipe.__index, T.__index = Pipe, T
+  local Pipe, T = { __name = PIPE }, {} Pipe.__index = Pipe local TM = { __name = TASK, __index = T }      -- the methods alone, as the original's table: scripts list them
   local function new(mt, kind, d) local o = N.userdata(mt) d.kind = kind data[o] = d return o end
   local function pipe() local r, w = N.pipe() if not r then error(w, 3) end return new(Pipe, PIPE, { r = r, w = w }) end
   local function shut(p, k) local fd = p[k] p[k] = nil if fd then N.close(fd) end return true end
@@ -332,7 +332,7 @@ do
     local ok, e if p.w then ok, e = N.write(p.w, tostring(s)) else e = EMPTY end if not ok then return false, '*** -[NSConcreteFileHandle writeData:]: ' .. tostring(e) end return true
   end
   function Pipe.__gc(o) local p = data[o] if p then shut(p, 'r') shut(p, 'w') end end
-  local function make(path, argv) return new(T, TASK, { path = path, argv = argv, io = {}, uid = 0, gid = 0, pgid = 0, qos = 0 }) end
+  local function make(path, argv) return new(TM, TASK, { path = path, argv = argv, io = {}, uid = 0, gid = 0, pgid = 0, qos = 0 }) end
   local function words(...) local t = { ... } for i = 1, #t do t[i] = tostring(t[i]) end return t end
   function X.task(...) local argv = words(...) return make(argv[1], argv) end
   function X.task0(...) local path = ... local argv = words(select(2, ...)) if path then path = tostring(path) end if #argv == 0 then argv[1] = path end local o = make(path, argv) data[o].zero = true return o end      -- as sys.task, the second argument is the name the program sees as argv[0]
@@ -399,7 +399,7 @@ do
   function T.release(t) own(t, TASK).free = true end                     -- the program goes on when the object is gone
   function T.termination_status(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, t.started and BUSY or IDLE end return t.code end
   function T.termination_reason(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, t.started and BUSY or IDLE end return t.how end      -- "exit", "signal"
-  function T.__gc(o) local t = data[o] if t and t.started and not t.how and not t.free then pcall(N.kill_group, t.id, 9, true) end end
+  function TM.__gc(o) local t = data[o] if t and t.started and not t.how and not t.free then pcall(N.kill_group, t.id, 9, true) end end
 end
 
 -- ---------- minirsa: RSA with PKCS#1 v1.5 padding, errors in the words of OpenSSL 1.1.1 ----------

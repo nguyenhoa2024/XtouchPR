@@ -24,7 +24,7 @@ local function disconnect(self, neutral)
 end
 local function hold(self, ms) self._busy = true local guard <close> = setmetatable({}, { __close = function() self._busy = nil end }) if ms > 0 then sleep(ms) end end
 local function copy(self) local o = {} for k, v in pairs(self._properties) do o[k] = v end return o end
-local function milliseconds(v, default) if v == nil then return default end v = num(v) if not v or v < 0 then error("bad argument #2 to 'press' (non-negative number expected)", 3) end return v end
+local function milliseconds(v, default, fn) if v == nil then return default end v = num(v) if not v or v < 0 then error(fmt("bad argument #2 to '%s' (non-negative number expected)", fn or 'press'), 3) end return v end
 
 local BOARD = {} BOARD.__index = BOARD
 local BOARD_REPORT = '\x05\x01\x09\x06\xA1\x01' .. '\x05\x07\x19\xE0\x29\xE7\x15\x00\x25\x01\x75\x01\x95\x08\x81\x02' .. '\x75\x08\x95\x01\x81\x01' ..
@@ -88,7 +88,7 @@ function MOUSE:scroll(x, y) x, y = whole(x, 1, 127, 'scroll'), whole(y, 2, 127, 
 function MOUSE:down(b) b = button(b, NAMES, 'down') local ok, e = ready(self) if not ok then return false, e end self._buttons = self._buttons | 1 << (b - 1) return mouse_send(self) end
 function MOUSE:up(b) b = button(b, NAMES, 'up') local ok, e = ready(self) if not ok then return false, e end self._buttons = self._buttons & ~(1 << (b - 1)) return mouse_send(self) end
 function MOUSE:click(b, ms)
-  b, ms = button(b, NAMES, 'click'), milliseconds(ms, 60) local ok, e = ready(self) if not ok then return false, e end
+  b, ms = button(b, NAMES, 'click'), milliseconds(ms, 60, 'click') local ok, e = ready(self) if not ok then return false, e end
   local bit = 1 << (b - 1) if self._buttons & bit ~= 0 then return false, self._label .. ': the button is already pressed' end
   self._buttons = self._buttons | bit ok, e = mouse_send(self) if not ok then return false, e end
   local guard <close> = setmetatable({}, { __close = function() if self._buttons & bit ~= 0 and self._device then self._buttons = self._buttons & ~bit mouse_send(self) end end })

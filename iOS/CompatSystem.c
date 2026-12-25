@@ -555,6 +555,17 @@ static int wifi_now_(lua_State *L){
     network(L, n); drop(n); return 1;
 }
 static int wifi_leave_(lua_State *L){ int (*leave)(id) = (int(*)(id))sym(WIFI, "WiFiDeviceClientDisassociate"); id d = wifi_device(); if(!leave || !d) return 0; lua_pushboolean(L, leave(d) == 0); return 1; }
+/* wifi_forget(ssid): true = the saved networks of that name are removed, false = none is saved, nothing = the list cannot be read. Any saved network, not only those this application added. */
+static int wifi_forget_(lua_State *L){
+    const char *want = luaL_checkstring(L, 1); int gone = 0;
+    id (*make)(void *, int) = (id(*)(void *, int))sym(WIFI, "WiFiManagerClientCreate"), (*saved)(id) = (id(*)(id))sym(WIFI, "WiFiManagerClientCopyNetworks"), (*ssid)(id) = (id(*)(id))sym(WIFI, "WiFiNetworkGetSSID");
+    void (*remove_)(id, id) = (void(*)(id, id))sym(WIFI, "WiFiManagerClientRemoveNetwork");
+    if(!make || !saved || !ssid || !remove_) return 0;
+    id manager = make(NULL, 0), all = manager ? saved(manager) : NULL;
+    if(!all){ drop(manager); return 0; }
+    for(unsigned long i = 0; i < count_of(all); i++){ const char *s = utf8(ssid(at(all, i))); if(s && !strcmp(s, want)){ remove_(manager, at(all, i)); gone = 1; } }
+    drop(all); drop(manager); lua_pushboolean(L, gone); return 1;
+}
 
 /* ---- configuration profiles ---- */
 static id profiles(void){ moc_library(PRIVATE("ManagedConfiguration")); return shared("MCProfileConnection", "sharedConnection"); }
@@ -586,14 +597,22 @@ static int profile_remove_(lua_State *L){
     id c = profiles(); if(!answers(c, "removeProfileWithIdentifier:")) return 0;
     SEND(void, id)(c, sel_registerName("removeProfileWithIdentifier:"), text(luaL_checkstring(L, 1))); lua_pushboolean(L, 1); return 1;
 }
-POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) POOLED(apps_pooled, apps_) POOLED(icon_pooled, icon_) POOLED(shown_pooled, shown_) POOLED(volume_pooled, volume_) POOLED(process_pooled, process_) POOLED(state_pooled, state_) POOLED(bids_pooled, bids_) POOLED(playing_pooled, playing_) POOLED(badge_pooled, badge_) POOLED(notifications_pooled, notifications_) POOLED(procs_pooled, procs_) POOLED(lsof_pooled, lsof_) POOLED(gestalt_pooled, gestalt_) POOLED(switch_pooled, switch_) POOLED(front_orien_pooled, front_orien_) POOLED(macs_pooled, macs_) POOLED(memory_pooled, memory_) POOLED(relief_pooled, relief_) POOLED(global_setting_pooled, global_setting_) POOLED(halt_pooled, halt_) POOLED(reboot_pooled, reboot_) POOLED(respring_pooled, respring_) POOLED(alert_shown_pooled, alert_shown_) POOLED(idfa_pooled, idfa_) POOLED(wifi_start_pooled, wifi_start_) POOLED(wifi_state_pooled, wifi_state_) POOLED(wifi_list_pooled, wifi_list_) POOLED(wifi_now_pooled, wifi_now_) POOLED(wifi_leave_pooled, wifi_leave_) POOLED(profiles_pooled, profiles_) POOLED(profile_pooled, profile_) POOLED(profile_add_pooled, profile_add_) POOLED(profile_remove_pooled, profile_remove_)
+/* restriction(key [, on]): a switch that Settings keeps in ManagedConfiguration ("forceLimitAdTracking", "allowApplePersonalizedAdvertising"), set first when `on` is given.
+   true or false as it is afterwards; nothing when this iOS has no value for the key, so a wrong key is never taken for an answer. Writing needs com.apple.managedconfiguration.profiled-access. */
+static int restriction_(lua_State *L){
+    id c = profiles(), key = text(luaL_checkstring(L, 1)); if(!key || !answers(c, "effectiveBoolValueForSetting:")) return 0;
+    if(!lua_isnoneornil(L, 2)){ if(!answers(c, "setBoolValue:forSetting:")) return 0; SEND(void, signed char, id)(c, sel_registerName("setBoolValue:forSetting:"), (signed char)lua_toboolean(L, 2), key); usleep(200000); }
+    int v = SEND(int, id)(c, sel_registerName("effectiveBoolValueForSetting:"), key); if(v != 1 && v != 2) return 0;      /* 1 = yes, 2 = no, 0 = not set */
+    lua_pushboolean(L, v == 1); return 1;
+}
+POOLED(restriction_pooled, restriction_) POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) POOLED(apps_pooled, apps_) POOLED(icon_pooled, icon_) POOLED(shown_pooled, shown_) POOLED(volume_pooled, volume_) POOLED(process_pooled, process_) POOLED(state_pooled, state_) POOLED(bids_pooled, bids_) POOLED(playing_pooled, playing_) POOLED(badge_pooled, badge_) POOLED(notifications_pooled, notifications_) POOLED(procs_pooled, procs_) POOLED(lsof_pooled, lsof_) POOLED(gestalt_pooled, gestalt_) POOLED(switch_pooled, switch_) POOLED(front_orien_pooled, front_orien_) POOLED(macs_pooled, macs_) POOLED(memory_pooled, memory_) POOLED(relief_pooled, relief_) POOLED(global_setting_pooled, global_setting_) POOLED(halt_pooled, halt_) POOLED(reboot_pooled, reboot_) POOLED(respring_pooled, respring_) POOLED(alert_shown_pooled, alert_shown_) POOLED(idfa_pooled, idfa_) POOLED(wifi_start_pooled, wifi_start_) POOLED(wifi_state_pooled, wifi_state_) POOLED(wifi_list_pooled, wifi_list_) POOLED(wifi_now_pooled, wifi_now_) POOLED(wifi_leave_pooled, wifi_leave_) POOLED(wifi_forget_pooled, wifi_forget_) POOLED(profiles_pooled, profiles_) POOLED(profile_pooled, profile_) POOLED(profile_add_pooled, profile_add_) POOLED(profile_remove_pooled, profile_remove_)
 #endif
 
 void moc_compat_system_host(struct lua_State *L){
 #if defined(__APPLE__)
 #define F(name) {#name, name##_pooled}
     static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, {"no_limit", no_limit_}, F(front), F(pid), F(app), F(apps), F(icon), F(shown), F(volume), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
-        F(global_setting), F(halt), F(reboot), F(respring), F(alert_shown), F(idfa), F(wifi_start), F(wifi_state), F(wifi_list), F(wifi_now), F(wifi_leave), F(profiles), F(profile), F(profile_add), F(profile_remove), {NULL, NULL}};
+        F(global_setting), F(halt), F(reboot), F(respring), F(alert_shown), F(idfa), F(wifi_start), F(wifi_state), F(wifi_list), F(wifi_now), F(wifi_leave), F(wifi_forget), F(profiles), F(profile), F(profile_add), F(profile_remove), F(restriction), {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 #else
     (void)L;
