@@ -8,30 +8,32 @@ Tệp này trả lời “làm tới đâu rồi”. Cập nhật mỗi lần s�
 
 ## 1. Đang làm và còn lại
 
-Cập nhật: 2026-12-25 11:22
+Cập nhật: 2026-12-25 13:35
 
 | Mã | Việc | Bản | Trạng thái | Ghi chú |
 |---|---|---|---|---|
-| 39-01 | Ghi thao tác chạm thành script | 0.39 | ✅ | từ web và từ menu phím âm lượng, dừng bằng phím, lưu, phát lại; nút trong ứng dụng chưa bấm thử |
-| 39-02 | Thư mục gốc `/`, quyền và chủ sở hữu tệp | 0.39 | 🟡 | chờ cài lên máy |
-| 39-03 | Mở `.ipa/.tipa/.deb/.mobileconfig` từ danh sách tệp | 0.39 | 🟡 | nút “Cài ứng dụng” sẽ không tự thử trên máy |
-| 39-04 | Kiểm tra cập nhật | 0.39 | 🟡 | chờ cài lên máy |
-| 39-05 | Giữ màn hình sáng khi ứng dụng đóng (`no_idle`, `device.reset_idle`) | 0.39 | 🟡 | cách làm đã thử trên máy với tự khoá 30 giây |
-| 39-06 | Tự chạy lại script khi dịch vụ hỏng (`script_on_daemon`) | 0.39 | 🟡 | chờ cài lên máy |
-| 39-07 | `sys.task`: `getpid`, `set_args`, `set_exe_path` | 0.39 | 🟡 | câu trả lời lấy từ bản gốc |
-| 39-08 | Cửa sổ script khi có ứng dụng khác phủ mờ màn hình | 0.39 | 🟡 | |
-| 39-11 | Thứ tự nút của menu phím âm lượng khi hệ thống vẽ hộp | 0.39 | 🟡 | sửa sau bản đang cài |
-| 39-09 | Module `unix` đủ 548 tên (đang thiếu 76 hàm, 220 hằng số) | 0.39 | 🔧 | nhánh `task/unix`, đã viết, chờ gộp |
-| 39-10 | Module `openssl` đủ 191 hàm (đang thiếu 117) | 0.39 | 🟡 | nhánh `task/openssl`, xong trên PC, chờ gộp và dựng |
-| 39-12 | Soát lỗi mã 0.38 và 0.39 | 0.39 | 🔧 | nhánh `task/review39` |
-| 39-13 | Rà 689 lệnh trong tài liệu gốc | 0.39 | 🔧 | nhánh `task/handbook` |
-| T-01 | Respring, tắt mở nguồn, máy không jailbreak, iPad, chữ cỡ lớn, `device.turn_off_vpn` | — | ⏳ | chưa thử |
+| 39-03 | Mở `.ipa/.tipa/.deb/.mobileconfig` từ danh sách tệp | 0.39 | 🟡 | chưa bấm thử nút “Cài ứng dụng” trên máy |
+| 39-15 | Tự cho phép thông báo, `app.pop_banner` không còn hộp hỏi | 0.39 | 🟡 | cách làm đã thử trên máy không jailbreak; chờ bản dựng để thử trong ứng dụng |
+| 39-16 | Ô nhập chữ của script khi ứng dụng vừa bị đóng: lần hỏi đầu có lúc chậm quá 4 giây | — | 🔧 | lệnh chạy đúng, chỉ chậm; bài kiểm nay chờ 7 giây |
+| T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
 | X-01 | Mã hoá `.xxt`, `app.inject`, `app.mem_*`, `app.set_tcc`, `alerthelper`, chặn hộp thoại iOS 12 | — | ⛔ | lý do ở `docs/GAP-AUDIT.md` |
 
 ## 2. Đã xong gần đây
 
 | Mã | Việc | Bản | Trạng thái | Bằng chứng |
 |---|---|---|---|---|
+| 39-01 | Ghi thao tác chạm thành script | 0.39 | ✅ | từ web và menu phím âm lượng, dừng bằng phím, lưu, phát lại |
+| 39-02 | Thư mục gốc `/`, quyền và chủ sở hữu tệp | 0.39 | ✅ | liệt kê `/`, trang chi tiết và trang quyền hiện đúng; chưa bấm “Áp dụng” trên tệp hệ thống |
+| 39-04 | Kiểm tra cập nhật | 0.39 | ✅ | báo đúng “đang dùng bản mới nhất” |
+| 39-05 | Giữ màn hình sáng khi ứng dụng đóng | 0.39 | ✅ | tự khoá 30 giây, 70 giây không khoá |
+| 39-06 | Tự chạy lại script khi dịch vụ hỏng | 0.39 | ✅ | tắt ngang, 7 giây sau script chạy lại |
+| 39-07 | `sys.task`: `getpid`, `set_args`, `set_exe_path` | 0.39 | ✅ | đủ 35 phương thức như bản gốc |
+| 39-09 | `unix` là lunix thật, 548 tên | 0.39 | ✅ | opendir, open/write/stat, regex, getaddrinfo, socketpair trên máy |
+| 39-10 | `openssl` là lua-openssl 0.11.0 trên OpenSSL 1.1.1w, 191 hàm | 0.39 | ✅ | sha256, AES, RSA, EC, bio trên máy; bản dựng nặng thêm 1,1 MB |
+| 39-12 | Soát lỗi mã 0.38 và 0.39: 7 lỗi | 0.39 | 🟡 | sửa theo đọc mã, có bài kiểm PC |
+| 39-13 | Rà lệnh theo tài liệu gốc: `forget_wifi`, `user_tracking`, bảng phương thức `sys.task` | 0.39 | 🟡 | `:step_len()` thiếu tham số giữ là lỗi, đúng như bản gốc trả lời |
+| 39-14 | `device.mute_on` hỏng ở lần gọi đầu sau khi cài | 0.39 | ✅ | bài `system` 57/57 trên cả hai máy |
+| NJ-01 | Máy **không jailbreak** (iPhone 6s, iOS 15.8.5, TrollStore): chạy nền khi đóng ứng dụng | 0.39 | ✅ | web sống, script chạy quyền root, tắt ngang dựng lại 1,2 giây, khoá màn hình 2 phút 1.980 lần hỏi không mất; root 91/91 |
 | 38-01 | Script, web, lịch, phím âm lượng chạy trong tiến trình nền; vuốt đóng ứng dụng không dừng gì | 0.38 | ✅ | 14 bài kiểm trên máy khi ứng dụng đóng; `docs/SERVICE.md` |
 | 38-02 | Tiến trình nền hỏng thì tự dựng lại | 0.38 | ✅ | 1,5 giây sau khi bị tắt ngang |
 | 38-03 | Lịch chạy đúng giờ khi ứng dụng đóng | 0.38 | ✅ | mỗi phút một lần, 3 lần liền |
@@ -50,7 +52,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
-| 0.39 | 2026-12-25 | 10 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
+| 0.39 | 2026-12-25 | 17 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
 | 0.38 | 2026-12-25 | 12 | Chạy nền thật như bản gốc |  |
 | 0.37 | 2026-12-25 | 14 | Web điều khiển: gọn và dễ dùng hơn; Sửa lỗi của web điều khiển | aa757d2 |
 | 0.36 | 2026-12-25 | 2 | Thêm | 678d87a |

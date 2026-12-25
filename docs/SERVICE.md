@@ -27,8 +27,11 @@ What the system gives only to applications, and what is done instead (iPhone 6s,
 | state of "mute" | false without a session that plays | silence plays while the sound is off |
 | `AVAudioSession.outputVolume` | stands still | `AVSystemController` |
 | pages of `xui.show`, camera for codes | no screen | the application is opened |
+| question "allow notifications" | nobody could answer it | the application allows its own notifications by writing the setting (BBSettingsGateway); the question is the fallback |
 
 Measured on 25 Dec 2026: idle 0.02 % of a processor, 0.1 wake-ups a second, 10 MB; back after `kill -9` in 1.5 s; 2586 answers in 150 s with the screen locked, none missing; an update through TrollStore without
 opening the application: a few seconds without an answer. Not tried: respring and restart of the phone.
+
+Without jailbreak (iPhone 6s, iOS 15.8.5, TrollStore, 25 Dec 2026): the same. Service back 1.2 s after it was killed; 1980 answers in 120 s with the screen locked; an update through TrollStore without opening the application.
 
 Tests: `tests/service.c` (keeper, with real processes), `tests/hostlink` (the line), all checks of `tests/device` with the application closed.

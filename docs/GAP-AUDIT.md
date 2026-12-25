@@ -13,7 +13,7 @@ How it was looked for, on the phone, both applications side by side:
 | Part | Original | Missing in 0.38 | 0.39 |
 |---|---|---|---|
 | Modules for `require` | 147 | none | |
-| Inside the modules | | `unix`: 76 functions without content, 220 constants; `openssl`: 117 functions | see CHANGELOG |
+| Inside the modules | | `unix`: 76 functions without content, 220 constants; `openssl`: 117 functions | done: lunix and lua-openssl themselves |
 | Objects | 46 kinds | `sys.task`: getpid, set_args, set_exe_path | done |
 | HTTP commands | 62 | the recorder options were refused; `script_on_daemon` had no effect; `no_idle` worked only with the application open | done |
 | Interface | | recorder, root folder, rights and owner of files, opening .ipa/.tipa/.deb/.mobileconfig, check for updates | done |
@@ -32,4 +32,4 @@ How it was looked for, on the phone, both applications side by side:
 
 ## Not looked at
 
-iPad, large text, a phone without jailbreak, respring and restart, `device.turn_off_vpn`, installing with `app.install`.
+iPad, large text, respring and restart, `device.turn_off_vpn`, installing with `app.install`. A phone without jailbreak was tried on 25 Dec 2026 (iPhone 6s, iOS 15.8.5): docs/NHAT-KY-FIX.md, NJ-01.
