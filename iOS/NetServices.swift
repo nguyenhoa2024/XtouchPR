@@ -281,10 +281,11 @@ final class NetServices: ObservableObject {
         return true
     }
     /// `ended`: the client has closed its side. Otherwise a reset, which leaves nothing behind that holds the port.
-    private func drop(_ c: WebLink, ended: Bool) {
+    /// `answered`: all of the answer was handed over; what is still on its way to a slow client leaves before the reset (PlainLink.release).
+    private func drop(_ c: WebLink, ended: Bool, answered: Bool = false) {
         lock.lock(); links[ObjectIdentifier(c)] = nil; lock.unlock()
         c.onFailure(nil)                                   // it holds the connection, which holds it
-        if ended { c.cancel() } else { c.forceCancel() }
+        if ended { c.cancel() } else if answered { c.release() } else { c.forceCancel() }
     }
 
     // MARK: xác thực (WebDAV + cổng nhật ký) — cùng mật khẩu admin/viewer của Web Control
@@ -321,13 +322,13 @@ final class NetServices: ObservableObject {
         // Mỗi kết nối một hàng đợi: đọc/ghi đĩa của kết nối này không chặn kết nối khác.
         let own = DispatchQueue(label: "vn.moc.webdav.conn", qos: .userInitiated)
         var last = Date(), ended = false
-        func end(_ byClient: Bool = false) { if !ended { ended = true; session.cancel(); drop(conn, ended: byClient) } }
+        func end(_ byClient: Bool = false, answered: Bool = false) { if !ended { ended = true; session.cancel(); drop(conn, ended: byClient, answered: answered) } }
         func farewell() { conn.write(nil, last: true) { _ in } }
         /// The answer has left: the client closes first (HttpHead.Ending). What it still sends is dropped.
         func wait() { conn.read(256 * 1024) { _, complete, error in if complete || error != nil { end(complete) } else { wait() } } }
         func close(_ how: HttpHead.Ending) {
             if how == .server { farewell() }
-            own.asyncAfter(deadline: .now() + (how == .asked ? HttpHead.patience : 2)) { if ended { return }; if how == .asked { close(.server) } else { end() } }
+            own.asyncAfter(deadline: .now() + (how == .asked ? HttpHead.patience : 2)) { if ended { return }; if how == .asked { close(.server) } else { end(answered: true) } }
         }
         func write(_ outputs: ArraySlice<DavSession.Output>, then next: @escaping () -> Void) {
             guard let first = outputs.first else { next(); return }
@@ -350,7 +351,9 @@ final class NetServices: ObservableObject {
             conn.read(256 * 1024) { data, complete, error in
                 last = Date()
                 if let data, !data.isEmpty {
-                    write(ArraySlice(session.receive(data))) { if complete || error != nil { end(complete) } else if !session.finished { pump() } }
+                    let answers = session.receive(data)
+                    last = Date()                                                // a copy or a removal may take longer than the watch allows: the time counts from its end
+                    write(ArraySlice(answers)) { if complete || error != nil { end(complete) } else if !session.finished { pump() } }
                 } else if complete || error != nil { end(complete) } else { pump() }
             }
         }

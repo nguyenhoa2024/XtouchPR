@@ -19,6 +19,10 @@ Cập nhật: 2026-12-25 19:15
 | 41-03 | Đổi tên/xoá trong “Thư mục gốc” không báo cho script đang chọn, script khởi động, lịch, bản nháp | 0.41 | 🟡 | gọi `WebControlServer.followSelection` khi mục nằm trong thư mục nhà; chờ thử trên máy |
 | 41-04 | Tiến trình nền: cài bản mới lúc app đóng có thể làm keeper thoát hẳn (tệp chương trình vắng mặt chốc lát) | 0.41 | 🟡 | `iOS/Service.c` `settled()`: chờ tệp nằm yên tới 40 s rồi `execve`, thử lại; dịch vụ thấy tệp vắng thì thoát kiểu AGAIN thay vì DONE; PC: `tests/service.c` thêm ca “waits for a program that is being replaced”; chờ thử cài đè trên máy mà không mở app |
 | 41-05 | Tiến trình nền: lịch không chạy khi rơi về chế độ một mình; Dừng lúc `os.restart` để lại dấu chạy lại; dịch vụ chết giữa script không để lại dòng nào; app nối lại không đọc lại lịch; hai cuộc đua lúc khởi động | 0.41 | 🟡 | `ServiceClient.settled` → `reconcileScheduler`; `cancelled()` gọi `note(nil)`; khoá `runningScript` + `tellInterrupted()`; `Scheduler.reload()` ở “state” đầu; keeper thử khoá 25 lần; vòng nối gọi lại `moc_service_start` |
+| 41-07 | Trình soạn: Lưu khi tệp đã bị xoá/đổi tên nơi khác thì kẹt lỗi, chỉ còn “Bỏ thay đổi”; BOM bị đẩy vào giữa dòng khi thụt lề; Return ghi LF vào tệp CRLF; giới hạn cỡ tệp UTF-16 tính sai | 0.41 | 🟡 | `iOS/TextDocument.swift` `save`, `iOS/EditorCore.swift` `type`/`shift`, `iOS/DocumentTools.swift`; tìm bằng đọc code; chờ thử trên máy |
+| 41-08 | Web Control: máy khách chậm bị cắt đuôi tệp tải (reset 2 s sau khi giao dữ liệu cho kernel) | 0.41 | 🟡 | `PlainLink.release` + `PosixSocket.unsent` (`iOS/TcpLink.swift`); PC: `tests/webserver/client.py` `test_slow_reader_gets_everything` — bản cũ nhận 4,8/6,3 MB rồi reset, bản sửa nhận đủ; chờ thử trên máy với `curl --limit-rate` |
+| 41-09 | Web: ảnh khổng lồ ở `/api/pasteboard/write`; WebDAV ngắt sau thao tác >60 s; thư mục tạm của `/spawn` không giới hạn số tệp; huỷ kết nối trước khi `start` | 0.41 | 🟡 | sửa theo đọc code; các bài web server trên PC phải vẫn qua |
+| 41-10 | Chưa sửa (ghi lại): đổi tên từ nơi khác không báo cho trình soạn đang mở (nay lưu lại dưới tên cũ, không mất chữ); iPad đổi đuôi tệp đang mở; tệp tạm `.moc-*.tmp` còn lại nếu tiến trình bị tắt giữa lúc ghi; khoá ghi không chung giữa app và tiến trình nền (khe rất hẹp) | — | ⏳ | mỗi cái cần thiết kế riêng hoặc máy iPad; không gây mất dữ liệu trong dùng thường |
 | 41-06 | Respring khi script đang chạy mãi không dừng: dịch vụ không dựng lại kết nối (đọc code, chưa thử được vì không được respring máy thử) | — | ⏳ | chưa đổi: sửa mà không thử được trên máy thì dễ sai hơn; thuộc nhóm T-01 |
 | 40-07 | Bài kiểm `input` mục “ô nhập của trang web”: trượt 2 lần trong 12 lượt trên máy jailbreak, cả hai đều ở lượt chạy cả chuỗi đầu tiên sau khi cài; chạy riêng, chạy lại, và máy không jailbreak đều đạt | 0.40 | 🟡 | chưa bắt được lúc lỗi; bài kiểm nay chờ tới 5 giây và ghi “hộp thoại còn/mất” khi trượt, lần sau có bằng chứng |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
@@ -78,7 +82,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
-| 0.41 | 2026-12-25 | 8 | Sửa; Công cụ đo |  |
+| 0.41 | 2026-12-25 | 10 | Sửa; Công cụ đo |  |
 | 0.40 | 2026-12-25 | 5 | Sửa; Thêm những gì bản gốc có mà XtouchPR còn thiếu |  |
 | 0.39 | 2026-12-25 | 19 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
 | 0.38 | 2026-12-25 | 12 | Chạy nền thật như bản gốc |  |

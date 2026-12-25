@@ -347,7 +347,8 @@ final class WebControlServer: ObservableObject {
         let next = links.values.map(\.limit).filter { $0 > now }.min()
         nextLook = .infinity
         lock.unlock()
-        for (c, l) in late { if l.answered, l.ending == .asked { farewell(c); allow(c, 2) } else { finish(c) } }
+        // An answered one that did not close: its place is free now; the reset waits for the bytes that are still leaving (a large download on a slow line).
+        for (c, l) in late { if l.answered, l.ending == .asked { farewell(c); allow(c, 2) } else if l.answered { untrack(c); c.release() } else { finish(c) } }
         if let next, next < .infinity { look(in: next - now) }
     }
     private func link(_ conn: WebLink) -> Link? { lock.lock(); defer { lock.unlock() }; return links[ObjectIdentifier(conn)] }
@@ -1490,10 +1491,14 @@ extension WebControlServer {
         case "public.png", "public.jpeg", "public.image":
             // Byte phải đúng định dạng UTI khai báo (PNG/JPEG) — không lưu JPEG dưới nhãn public.png (R11-08).
             guard let decoded = Data(base64Encoded: data, options: .ignoreUnknownCharacters),
-                  WebApiCompat.imageMatches(uti: uti, decoded), UIImage(data: decoded) != nil else {
+                  WebApiCompat.imageMatches(uti: uti, decoded), let shown = UIImage(data: decoded) else {
                 respond(conn, HTTPResponse.apiError(400, "/api/pasteboard/write: operation failed: argument error.")); return
             }
-            image = uti == "public.image" ? (UIImage(data: decoded)?.pngData() ?? decoded) : decoded
+            // Asked before anything is drawn: a small file can describe a picture that needs gigabytes. The same limit as for reading.
+            if let cg = shown.cgImage, cg.width * cg.height > PasteboardRead.pixelLimit {
+                respond(conn, HTTPResponse.apiError(413, "/api/pasteboard/write: operation failed: " + tr("Ảnh quá lớn."))); return
+            }
+            image = uti == "public.image" ? (shown.pngData() ?? decoded) : decoded
         default:
             respond(conn, HTTPResponse.apiError(400, "/api/pasteboard/write: operation failed: transfer of clipboard contents other than plain text and plain images is not supported.")); return
         }

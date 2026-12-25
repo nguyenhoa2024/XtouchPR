@@ -58,8 +58,9 @@ private struct LazyMenuAnchor: UIViewRepresentable {
     }
 
     /// Trial, only with `FrameMeter.sharedMenu`: one interaction for the whole list instead of one for each row. It finds the row under the finger and asks that row's anchor.
-    @MainActor final class ListMenus: NSObject, UIContextMenuInteractionDelegate {
-        static let shared = ListMenus()
+    /// A view only so that it lives where the anchors live (the main thread of UIKit); it is never put on the screen.
+    final class ListMenus: UIView, UIContextMenuInteractionDelegate {
+        static let shared = ListMenus(frame: .zero)
         private weak var cell: UIView?
 
         static func install(around anchor: UIView) {

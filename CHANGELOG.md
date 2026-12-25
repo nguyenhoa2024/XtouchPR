@@ -18,6 +18,17 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
   - Tiến trình nền bị tắt giữa lúc chạy script: khi dựng lại, nhật ký có dòng “Tiến trình nền dừng đột ngột khi đang chạy …”, trước đây không để lại gì.
   - Ứng dụng nối lại với tiến trình nền thì đọc lại lịch trước, tránh ghi đè giờ “đã chạy” mà tiến trình nền vừa lưu (tác vụ chạy hai lần).
   - Hai tình huống hiếm làm ứng dụng tự làm một mình cả phiên (mở ứng dụng đúng lúc tiến trình nền đang thoát; hai bên cùng chạm tệp khoá) nay tự thử lại.
+- **Trình soạn script:**
+  - Bấm “Lưu” khi tệp đã bị xoá hoặc đổi tên ở nơi khác (Web Control, WebDAV, script, “Thư mục gốc”) từng báo lỗi mãi và chỉ còn nút “Bỏ thay đổi”: nay nội dung được ghi lại dưới tên cũ; nếu tên đó giờ là thứ không đọc được như văn bản thì ghi ra bản “(xung đột)” bên cạnh.
+  - Tệp có dấu BOM đầu tệp: thụt lề dòng đầu không còn đẩy BOM vào giữa dòng (script báo lỗi cú pháp ở một ký tự không nhìn thấy).
+  - Tệp xuống dòng kiểu Windows (CRLF): phím Return chèn đúng CRLF, không còn trộn hai kiểu.
+  - Tệp UTF-16: giới hạn 2 MiB tính theo số byte thật sẽ ghi, tránh lưu ra tệp không mở lại được.
+- **Web Control / WebDAV:**
+  - Máy khách chậm (Wi-Fi yếu) tải tệp lớn hoặc ảnh chụp màn hình bị cắt đuôi: máy chủ ngắt kết nối 2 giây sau khi giao hết dữ liệu cho hệ thống, dù dữ liệu còn đang đi. Nay chờ tới khi gửi hết (dừng nếu 10 giây không byte nào đi được).
+  - `POST /api/pasteboard/write` với ảnh khổng lồ (tệp nhỏ nhưng khai kích thước rất lớn) có thể làm tiến trình bị iOS tắt vì hết bộ nhớ: nay từ chối 413 như chiều đọc.
+  - WebDAV: `COPY`/`MOVE`/`DELETE` chạy lâu hơn 60 giây làm xong nhưng máy khách lại nhận ngắt kết nối; nay tính giờ từ lúc xong việc.
+  - `/spawn` script không phải UTF-8 (GBK, có byte 0): thư mục tạm giữ tối đa 300 tệp, trước đây chỉ xoá theo tuổi 24 giờ nên có thể đầy máy.
+  - Kết nối bị huỷ trước khi bắt đầu không còn có thể đọc trên một số mô tả tệp đã đóng.
 
 ### Công cụ đo
 - Đo khung hình trễ ngay trên bản phát hành: có tệp `log/cb_frames_go` lúc mở ứng dụng thì mỗi lần ứng dụng rời màn hình, các khung trễ được ghi vào `log/cb_frames.txt`. Không có tệp đó thì không chạy gì. Tệp `log/cb_menu_shared` bật thử kiểu menu nhấn-giữ “một cái cho cả danh sách” để so với kiểu hiện tại.

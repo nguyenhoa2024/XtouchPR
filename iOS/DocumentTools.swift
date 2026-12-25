@@ -221,7 +221,7 @@ enum DocumentTools {
         func append(_ line: Substring) {
             guard !line.isEmpty else { return }
             switch operation {
-            case .right: result += pad + line
+            case .right: if line.first == "\u{FEFF}" { result += "\u{FEFF}" + pad + String(line.dropFirst()) } else { result += pad + line }      // the mark of a UTF-8 file stays its first character
             case .left:
                 let spaces = line.prefix(pad.count).prefix { $0 == " " }.count
                 result += line.dropFirst(line.first == "\t" ? 1 : spaces)

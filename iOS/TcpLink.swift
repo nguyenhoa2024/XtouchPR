@@ -23,7 +23,10 @@ protocol WebLink: AnyObject {
     func write(_ data: Data?, last: Bool, _ done: @escaping (Error?) -> Void)
     func cancel()
     func forceCancel()
+    /// The whole answer was handed over and the other side has not closed in time. As forceCancel, but not before the bytes that are still on their way have left.
+    func release()
 }
+extension WebLink { func release() { forceCancel() } }
 extension WebLink { var peerPort: Int { 0 }; func write(_ data: Data, _ done: @escaping (Error?) -> Void = { _ in }) { write(data, last: false, done) } }
 
 /// HTTPS.
@@ -81,7 +84,7 @@ final class PlainLink: WebLink {
         }
     }
     func cancel() {
-        guard let own else { close(fd); return }
+        guard let own else { over = true; close(fd); return }                 // never started: a start that comes after this finds it over
         own.async {
             guard !self.over, !self.closing else { return }
             self.closing = true
@@ -91,8 +94,20 @@ final class PlainLink: WebLink {
         }
     }
     func forceCancel() {
-        guard let own else { PosixSocket.abandon(fd); close(fd); return }
+        guard let own else { over = true; PosixSocket.abandon(fd); close(fd); return }
         own.async { self.reset() }
+    }
+    /// A reset throws away what the kernel has not sent yet: a client on a slow line would lose the end of a download or of a picture of the screen. It gets the time it needs while
+    /// bytes leave: looked at twice a second, over after 10 s without one leaving, or after 5 minutes.
+    func release() {
+        guard let own else { forceCancel(); return }
+        own.async { self.ebb(.max, 0, 0) }
+    }
+    private func ebb(_ before: Int, _ still: Int, _ looks: Int) {
+        guard !over else { return }
+        let left = PosixSocket.unsent(fd)
+        if left <= 0 || still >= 20 || looks >= 600 { reset(); return }
+        own.asyncAfter(deadline: .now() + 0.5) { self.ebb(left, left < before ? 0 : still + 1, looks + 1) }
     }
 
     // MARK: on `own`
@@ -284,6 +299,16 @@ enum PosixSocket {
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         #if canImport(Darwin)
         set(fd, SOL_SOCKET, SO_NOSIGPIPE, 1)
+        #endif
+    }
+    /// Bytes handed to the kernel that the other side has not taken yet (Darwin: SO_NWRITE, Linux: SIOCOUTQ). -1 = not known.
+    static func unsent(_ fd: Int32) -> Int {
+        var n: Int32 = 0
+        #if canImport(Darwin)
+        var size = socklen_t(MemoryLayout<Int32>.size)
+        return getsockopt(fd, SOL_SOCKET, 0x1024, &n, &size) == 0 ? Int(n) : -1
+        #else
+        return ioctl(fd, 0x5411, &n) == 0 ? Int(n) : -1
         #endif
     }
     /// The end will be a reset: nothing is sent any more, nothing stays behind.

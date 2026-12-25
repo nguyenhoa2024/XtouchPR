@@ -296,7 +296,11 @@ enum EditorCore {
     static func type(_ typed: String, in s: NSString, at sel: NSRange, _ o: Options) -> Edit? {
         guard NSMaxRange(sel) <= s.length else { return nil }
         let u = Array(typed.utf16)
-        if typed == "\n" || typed == "\r\n" || typed == "\r" { return o.autoIndent ? enter(s, sel, o) : nil }
+        if typed == "\n" || typed == "\r\n" || typed == "\r" {
+            if o.autoIndent { return enter(s, sel, o) }
+            let nl = newline(s, near: sel.location)                              // a file from Windows keeps its line ends
+            return nl == typed ? nil : Edit(range: sel, text: nl, select: NSRange(location: sel.location + nl.utf16.count, length: 0))
+        }
         if typed == "\t" { return tab(s, sel, o) }
         guard u.count == 1, let c = u.first else { return nil }
         let start = lineStart(s, sel.location)
@@ -423,7 +427,7 @@ enum EditorCore {
     /// Thụt/lùi các dòng được chọn. Một con trỏ (không chọn) -> giữ con trỏ ở đúng chữ.
     static func shift(_ s: NSString, _ sel: NSRange, _ o: Options, right: Bool) -> Edit {
         var e = mapLines(s, sel) { line in
-            if right { return line.isEmpty ? line : o.unit + line }
+            if right { return line.isEmpty ? line : line.hasPrefix("\u{FEFF}") ? "\u{FEFF}" + o.unit + String(line.dropFirst()) : o.unit + line }
             let blank = String(line.prefix { $0 == " " || $0 == "\t" })
             return blank.isEmpty ? line : removeFirstUnit(blank, o) + line.dropFirst(blank.count)
         }

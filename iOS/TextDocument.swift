@@ -17,11 +17,20 @@ enum TextDocument {
         guard text.utf8.count <= limit(url) else { throw CocoaError(.fileWriteOutOfSpace) }
         defer { FolderEvents.post(url.deletingLastPathComponent()) }          // kích thước/ngày đổi, hoặc có thêm bản xung đột
         try HomeAccess.with(url) { try FileWriteGate.perform(url) { target in
-            let current = try DocumentTools.read(target)
+            let current: (text: String, encoding: String.Encoding)
+            do { current = try DocumentTools.read(target) } catch {
+                // Nothing has that name any more (removed or renamed somewhere else): the text goes back under it. Something that cannot be read as text has it: the text goes beside it.
+                // Either way what was typed is not lost with an error that every further try would repeat.
+                var st = stat()
+                guard lstat(target.path, &st) != 0, errno == ENOENT else { throw SaveConflict(copy: try? conflictCopy(text, beside: target)) }
+                try Data(text.utf8).write(to: target, options: .withoutOverwriting)
+                return
+            }
             guard current.text.utf8.elementsEqual(original.utf8) else {
                 throw SaveConflict(copy: try? conflictCopy(text, beside: target))
             }
             guard let data = DocumentTools.encode(text, current.encoding) else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
+            guard data.count <= limit(url) else { throw CocoaError(.fileWriteOutOfSpace) }          // two bytes a character in UTF-16: a file that could not be opened again
             try data.write(to: target, options: .atomic)
         } }
         didSave?(url, text)
