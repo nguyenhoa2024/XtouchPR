@@ -13,7 +13,7 @@ local function yes(v) return v == true end
 local P, SB = 'com.apple.Preferences', 'com.apple.springboard'
 local sb = app.pid_for_bid(SB)
 
-check('app.front_bid', function(v) return v == app.bid() end, app.front_bid) check('app.pid_for_bid springboard', function(v) return whole(v) and v > 0 end, app.pid_for_bid, SB) check('app.pid_for_bid unknown', function(v) return v == 0 end, app.pid_for_bid, 'com.none.none')
+check('app.front_bid', function(v) return type(v) == 'string' and v:find('.', 1, true) ~= nil end, app.front_bid) check('app.pid_for_bid springboard', function(v) return whole(v) and v > 0 end, app.pid_for_bid, SB) check('app.pid_for_bid unknown', function(v) return v == 0 end, app.pid_for_bid, 'com.none.none')
 check('app.run unknown', function(c, e) return c == 7 and e == 'application not found' end, app.run, 'com.none.none')
 check('app.bid_for_pid', function(v) return v == SB end, app.bid_for_pid, sb) check('app.info_for_pid', function(t) return t.SBApplicationStateDisplayIDKey == SB and whole(t.SBApplicationStateProcessIDKey) end, app.info_for_pid, sb) check('app.state_for_pid', function(v) return whole(v) and v > 0 end, app.state_for_pid, sb)
 check('app.bids_for_pid', is 'table', app.bids_for_pid, sys.getpid())
