@@ -7,6 +7,7 @@ local function fail(fmt, ...) error(select('#', ...) > 0 and fmt:format(...) or 
 local safe = N.safe
 local function arg(i, words) error('\1' .. i .. ':' .. words, 0) end
 local function got(v) return v == nil and 'no value' or type(v) end
+local function named(v) local m = type(v) == 'userdata' and getmetatable(v) local n = type(m) == 'table' and rawget(m, '__name') if n == 'onnxruntime_tensor' then n = 'onnxruntime.tensor' end return type(n) == 'string' and n or got(v) end
 local function table_arg(v, i) if type(v) ~= 'table' then arg(i, 'table expected, got ' .. got(v)) end return v end
 local function number_arg(v, i) local n = tonumber(v) if not n then arg(i, 'number expected, got ' .. got(v)) end return n end
 local function options(o, i) if o == nil then return {} end return table_arg(o, i or 2) end
@@ -26,7 +27,7 @@ local function tensor_from(data, shape, dtype, ort)
 end
 -- Only a tensor will do, as in the original: a table of numbers is refused. TENSOR: the words of the function that runs (set by `of`).
 local TENSOR = false
-local function as_tensor(v, i) if is_tensor(v) then return v end arg(i or 1, TENSOR or 'onnxruntime.tensor expected, got ' .. got(v)) end
+local function as_tensor(v, i) if is_tensor(v) then return v end if N.released(v) then arg(i or 1, 'the onnxruntime.tensor has been destroyed') end arg(i or 1, TENSOR or 'onnxruntime.tensor expected, got ' .. got(v)) end
 local function numbers(v) if v == nil then return nil end if is_tensor(v) then return N.table(v) end if type(v) ~= 'table' then fail('expected MLMultiArray or a table of numbers') end return v end
 local function map_rows(t, fn)                                                                 -- tính lại từng hàng của chiều cuối bằng Lua (số khung đã nhỏ)
   local dtype, _, s = N.info(t) local v, w = N.table(t), s[#s]
@@ -314,9 +315,14 @@ local function decode_dense(out, o)                                             
   return #all == 1 and all[1] or all
 end
 local Decoder, inner = { coreml = {}, onnxruntime = {} }, setmetatable({}, { __mode = 'k' })
-for lib, mt in pairs(Decoder) do mt.__name = lib .. '.decoder' mt.__tostring = function(self) local r = inner[self] return lib .. '.decoder' .. (r and '{' .. r.task .. '}' or '') end mt.__index = {
-  decode = safe(function(self, out, o) local r = inner[self] if not r then arg(1, lib .. '.decoder expected, got ' .. got(self)) end if not is_tensor(out) then arg(2, lib == 'coreml' and 'expected MLMultiArray' or 'onnxruntime.tensor expected, got ' .. got(out)) end if o ~= nil and type(o) ~= 'table' then fail('decoder options must be a table') end return decode(out, o or {}, r) end),
-  task = function(self) return inner[self].task end, schema = function(self) local c = {} for k, v in pairs(inner[self]) do if k ~= '_soft' then c[k] = v end end return c end } end
+for lib, mt in pairs(Decoder) do mt.__name = lib .. '.decoder' mt.__tostring = function(self) local r = inner[self] return lib .. '.decoder' .. (r and '{' .. r.task .. '}' or r == false and '{destroyed}' or '') end mt.__index = {
+  decode = safe(function(self, out, o) local r = inner[self] if r == false then arg(1, 'the ' .. lib .. '.decoder has been destroyed') end if not r then arg(1, lib .. '.decoder expected, got ' .. got(self)) end if not is_tensor(out) then arg(2, lib == 'coreml' and 'expected MLMultiArray' or 'onnxruntime.tensor expected, got ' .. got(out)) end if o ~= nil and type(o) ~= 'table' then fail('decoder options must be a table') end return decode(out, o or {}, r) end),
+  task = function(self) return inner[self].task end, schema = function(self) local c = {} for k, v in pairs(inner[self]) do if k ~= '_soft' then c[k] = v end end return c end }
+  if lib == 'onnxruntime' then local m = mt.__index                                              -- release(), is_released(): the newest original (1.3.8-20261225), observed 25 Dec 2026
+    local function own(self, alive) local r = inner[self] if r == nil then arg(1, 'onnxruntime.decoder expected, got ' .. got(self)) end if alive and not r then arg(1, 'the onnxruntime.decoder has been destroyed') end return r end
+    local task, schema = m.task, m.schema m.task, m.schema = safe(function(self) own(self, true) return task(self) end), safe(function(self) own(self, true) return schema(self) end)
+    m.release, m.is_released = safe(function(self) own(self) inner[self] = false return true end), safe(function(self) return not own(self) end)
+  end end
 local function create_decoder(schema, ort) local r = schema_of(schema) local d = N.object(Decoder[ort and 'onnxruntime' or 'coreml']) inner[d] = r return d end
 
 -- ---------- masks ----------
@@ -362,7 +368,7 @@ end
 local Tracker, tracks = { coreml = {}, onnxruntime = {} }, setmetatable({}, { __mode = 'k' })
 local function overlap(a, b) local x, y = math.min(a[3], b[3]) - math.max(a[1], b[1]), math.min(a[4], b[4]) - math.max(a[2], b[2]) local i = x > 0 and y > 0 and x * y or 0 local u = (a[3] - a[1]) * (a[4] - a[2]) + (b[3] - b[1]) * (b[4] - b[2]) - i return u > 0 and i / u or 0 end
 local function tracks_of(self, lib) local r = tracks[self] if r == nil then arg(1, lib .. '.tracker expected, got ' .. got(self)) elseif not r then arg(1, 'the ' .. lib .. '.tracker has been destroyed') end return r end
-for lib, mt in pairs(Tracker) do mt.__name = lib .. '.tracker' mt.__tostring = function(self) local r = tracks[self] return lib .. '.tracker' .. (r and '{' .. #r.list .. ' tracks}' or ': destroyed') end mt.__index = {
+for lib, mt in pairs(Tracker) do mt.__name = lib .. '.tracker' mt.__tostring = function(self) local r = tracks[self] if not r and lib == 'onnxruntime' then error("bad argument #1 to '?' (the onnxruntime.tracker has been destroyed)", 0) end return lib .. '.tracker' .. (r and '{' .. #r.list .. ' tracks}' or ': destroyed') end mt.__index = {
   update = safe(function(self, list, time)
     local r = tracks_of(self, lib) if list == nil then list = {} end table_arg(list, 2) if time ~= nil then time = number_arg(time, 3) end time = whole(time or 0) local boxes = {} local function wrong(s) arg(0, s) end
     for i, d in ipairs(list) do if type(d) ~= 'table' then wrong('tracker detections must contain tables') end local b = d.box if type(b) ~= 'table' then wrong('tracker detection box must be a table') end boxes[i] = {}
@@ -375,7 +381,12 @@ for lib, mt in pairs(Tracker) do mt.__name = lib .. '.tracker' mt.__tostring = f
   end),
   reset = safe(function(self) local r = tracks_of(self, lib) r.list, r.next = {}, 1 return true end),
   state = safe(function(self) local out = {} for i, t in ipairs(tracks_of(self, lib).list) do local c = {} for k, v in pairs(t) do c[k] = v end c.box = { table.unpack(t.box) } out[i] = c end return out end),
-  close = safe(function(self) tracks_of(self, lib) tracks[self] = false return true end) } end
+  close = safe(function(self) tracks_of(self, lib) tracks[self] = false return true end) }
+  if lib == 'onnxruntime' then local m = mt.__index                                              -- observed on the newest original: release is close, both may be repeated
+    local function own(self) local r = tracks[self] if r == nil then arg(1, 'onnxruntime.tracker expected, got ' .. got(self)) end return r end
+    m.close = safe(function(self) own(self) tracks[self] = false return true end) m.release = m.close
+    m.is_closed = safe(function(self) return not own(self) end) m.is_released = m.is_closed
+  end end
 local function tracker(o, ort) o = options(o, 1) local function amount(k, d) return tonumber(o[k]) or d end local t = N.object(Tracker[ort and 'onnxruntime' or 'coreml']) tracks[t] = { iou = amount('iou_threshold', 0.3), age = amount('max_age', 30), hits = amount('min_hits', 1), list = {}, next = 1 } return t end
 
 -- ---------- texts, choices ----------
@@ -426,6 +437,8 @@ local function build(ort)
   T.shape = safe(shape_of) T[ort and 'type' or 'data_type'] = safe(first_type) T[ort and 'size' or 'count'] = safe(function(self) return (select(2, N.info(self))) end)
   if ort then
     T.rank = safe(function(self) return #shape_of(self) end)
+    T.is_released = safe(function(self) local r = N.released(self) if r == nil then arg(1, 'onnxruntime.tensor expected, got ' .. got(self)) end return r end)
+    T.release = safe(function(self) if N.released(self) == nil then arg(1, 'onnxruntime.tensor expected, got ' .. got(self)) end N.release(self) return true end)
     T.bytes, T.get = safe(N.bytes), safe(function(self, ...) if select('#', ...) == #shape_of(self) then for i = 1, select('#', ...) do if math.type((select(i, ...))) ~= 'integer' then fail('indices must be integers') end end end return N.get(self, ...) end)
     T.set = safe(function(self, ...) N.set(self, ...) return true end)
     T.fill = safe(function(self, v) if type(v) == 'table' then local ok, t = pcall(N.from, v, shape_of(self), first_type(self), true) if not ok then fail('%s', tostring(t):find 'count' and 'tensor fill data count does not match shape' or tostring(t)) end N.copy_into(self, t) return true end if first_type(self) ~= 'bool' or type(v) ~= 'boolean' then v = number_arg(v, 2) end N.copy_into(self, N.from(v, shape_of(self), first_type(self), true)) return true end)
@@ -846,14 +859,21 @@ local function onnx()
   local need_lib = 'onnxruntime: bản dựng này không có thư viện ONNX Runtime; dùng coreml cho suy luận'
   -- Values without memory of the library: text tensors, sequences, maps, optionals, sparse tensors. Objects whose data (names with "_") is in `state`.
   local state, name_of = setmetatable({}, { __mode = 'k' }), nil
+  local guard, raws = safe, setmetatable({}, { __mode = 'k' }) local function safe(f) local g = guard(f) raws[g] = f return g end      -- the function inside, for `sealed`
+  -- release(), is_released() and the words of a released or a foreign object, as the newest original (1.3.8-20261225) says them (observed 25 Dec 2026).
+  -- sealed(methods, mt, alive, wrong, dead): every method checks its object first.
+  local function sealed(c, mt, alive, wrong, dead)
+    for k, f in pairs(c) do if type(f) == 'function' then local r = raws[f] or f
+      c[k] = guard(function(self, ...) if type(self) ~= 'userdata' or getmetatable(self) ~= mt then arg(1, wrong(self)) end if not alive(self) then arg(1, dead) end return r(self, ...) end) end end
+  end
   local function class(label)
     local c, mt = {}, { __name = 'onnxruntime.' .. label } mt.__index = function(o, k) local m = c[k] if m ~= nil then return m end if type(k) == 'string' and k:byte() == 95 then return state[o][k] end end
     mt.__newindex = function(o, k, v) if type(k) == 'string' and k:byte() == 95 then state[o][k] = v return end error('attempt to index a userdata value', 2) end
-    mt.__tostring = function(o) return ('onnxruntime.%s(%s)'):format(label, name_of(o)) end c.mt = mt return c
+    mt.__tostring = function(o) if not state[o] then error("bad argument #1 to '?' (the onnxruntime value has been destroyed)", 0) end return ('onnxruntime.%s(%s)'):format(label, name_of(o)) end c.mt = mt return c
   end
   local Str, Seq, Map, Opt, Sparse = class 'tensor', class 'sequence', class 'map', class 'value', class 'sparse_tensor'
   local function make(d, c) local o = N.object(c.mt) state[o] = d return o end
-  local function is(v, c) return type(v) == 'userdata' and getmetatable(v) == c.mt end
+  local function is(v, c) return type(v) == 'userdata' and getmetatable(v) == c.mt and state[v] and true or false end      -- a released value is none
   local function whole(v, what) local n = math.tointeger(v) if not n then fail('%s phải là số nguyên', what) end return n end
   local function sizes(s) if type(s) ~= 'table' then fail('shape phải là bảng') end local c, out = 1, {} for i, n in ipairs(s) do out[i] = whole(n, 'shape') if out[i] < 0 then fail('kích thước âm') end c = c * out[i] end return out, c end
   local function word(v) return type(v) == 'number' and tostring(v) or type(v) == 'string' and v or nil end
@@ -867,7 +887,7 @@ local function onnx()
     local o, a, s = 0, table.pack(...), t._s if a.n - last ~= #s then fail('index count does not match tensor rank') end
     for i, n in ipairs(s) do local k = math.tointeger(a[i]) if type(a[i]) ~= 'number' or not k then fail('indices must be integers') end if k < 1 or k > n then fail('index out of range') end o = o * n + k - 1 end return o + 1, a[#s + 1]
   end
-  Str.mt.__tostring = function(self) return ('onnxruntime.tensor(string, shape=[%s])'):format(table.concat(self._s, ', ')) end
+  Str.mt.__tostring = function(self) if not state[self] then error("bad argument #1 to '?' (the onnxruntime.tensor has been destroyed)", 0) end return ('onnxruntime.tensor(string, shape=[%s])'):format(table.concat(self._s, ', ')) end
   function Str:shape() return table.move(self._s, 1, #self._s, 1, {}) end
   function Str:rank() return #self._s end function Str:size() return #self._d end function Str:type() return 'string' end
   Str.to_table = function(self) return table.move(self._d, 1, #self._d, 1, {}) end
@@ -947,6 +967,14 @@ local function onnx()
   function Sparse:indices() local f = {} for i, k in ipairs(self._f) do for d = #self._s, 1, -1 do f[(i - 1) * #self._s + d] = k % self._s[d] + 1 k = k // self._s[d] end end return N.from(f, { #self._f, #self._s }, 'int64', true) end
   Sparse.to_dense = safe(function(self) local t = N.new(self._t, self._s, true) local flat, v = N.reshape(t, { (select(2, N.info(t))) }), N.table(self._v) for i, k in ipairs(self._f) do N.set(flat, k + 1, v[i]) end return t end)
 
+  function Sparse:get() return nil, 'Input is not of type sequence or map.' end
+  for c, w in pairs { [Str] = { function(v) return 'onnxruntime.tensor expected, got ' .. got(v) end, 'the onnxruntime.tensor has been destroyed' }, [Seq] = {}, [Map] = {}, [Sparse] = {}, [Opt] = { nil, 'expected onnxruntime value userdata' } } do
+    local wrong, mt = w[1] or function() return 'expected onnxruntime value userdata' end, c.mt c.mt = nil
+    sealed(c, mt, function(o) return state[o] end, wrong, w[2] or 'the onnxruntime value has been destroyed') c.mt = mt
+    local function own(self) if type(self) ~= 'userdata' or getmetatable(self) ~= mt then arg(1, wrong(self)) end end
+    c.release, c.is_released = guard(function(self) own(self) state[self] = false return true end), guard(function(self) own(self) return not state[self] end)
+  end
+
   -- đối tượng Lua <-> dạng của OrtBridge.h
   local function raw(v, name)
     if is_tensor(v) then return v elseif is(v, Str) then return { kind = 'string', shape = v._s, data = v._d } elseif is(v, Opt) then return raw(v._v, name)
@@ -970,12 +998,18 @@ local function onnx()
 
   O.version, O.providers = safe(R.version), safe(function() local l = {} for _, k in ipairs(R.providers()) do if k ~= 'XnnpackExecutionProvider' then l[#l + 1] = k end end return l end)                      -- the library knows XNNPACK too, the original does not
   O.configure = safe(function(o) table_arg(o, 1) return R.configure(o.log_severity_level or 2, o.log_id or 'XtouchPR', o.use_global_thread_pools and true or false, integer(o.global_intra_op_num_threads or 0), integer(o.global_inter_op_num_threads or 0)) end)
-  local no_ops = 'custom op: iOS không cho ứng dụng nạp thư viện động'
-  function O.load_custom_op_library() return nil, no_ops end
+  -- Custom operator libraries, as the newest original answers (observed 25 Dec 2026): the handle only remembers a file that exists; the library is loaded when a session takes it.
+  -- iOS loads no code that is not signed with the application, so that step always ends with the reason (the original gives dyld's words there).
+  local function no_ops(path) return ('Failed to load library %s with error: iOS only loads code that is signed with the application'):format(path) end
   -- Objects without data of their own; what belongs to them is in `hidden`. Used after close(): "the onnxruntime.session has been destroyed".
   local hidden = setmetatable({}, { __mode = 'k' }) local function object(name) local c = {} return c, { __index = c, __name = 'onnxruntime.' .. name, __tostring = function(o) return ('onnxruntime.%s(%p)'):format(name, o) end } end
   local RunOptions, RUN = object 'run_options' local Session, SESSION = object 'session' local Binding, BINDING = object 'io_binding'
   local function new(mt, state) local o = N.object(mt) hidden[o] = state return o end local function mine(v, mt) return type(v) == 'userdata' and getmetatable(v) == mt end
+  local Library, LIBRARY = object 'custom_op_library' LIBRARY.__tostring = function(o) local s = hidden[o] if s.dead then error("bad argument #1 to '?' (invalid custom op library handle)", 0) end return ('onnxruntime.custom_op_library(%s)'):format(s.path) end
+  local function library(self) if not mine(self, LIBRARY) then arg(1, 'onnxruntime.custom_op_library expected, got ' .. named(self)) end return hidden[self] end
+  Library.release, Library.is_released = guard(function(self) library(self).dead = true return true end), guard(function(self) return library(self).dead == true end)
+  local function library_path(p) p = tostring(p) if not file_there(p) then fail('custom op library not found: %s', p) end return p end
+  O.load_custom_op_library = guard(function(p) if type(p) ~= 'string' and type(p) ~= 'number' then arg(1, 'string expected, got ' .. got(p)) end return new(LIBRARY, { path = library_path(p) }) end)
   O.run_options = safe(function(o) o = options(o, 1) local r = new(RUN, { h = R.run_options(), tag = '', severity = -1, verbosity = 0 }) for k in pairs { tag = 1, log_severity_level = 1, log_verbosity_level = 1 } do if o[k] ~= nil then local v, e = r[k](r, o[k]) if v == nil then fail('%s', e) end end end return r end)
   for name, k in pairs { tag = 'tag', log_severity_level = 'severity', log_verbosity_level = 'verbosity' } do RunOptions[name] = safe(function(self, v) local s = hidden[self] if v ~= nil then if k == 'tag' then if type(v) ~= 'string' and type(v) ~= 'number' then fail('field `tag` must be a string') end v = tostring(v) elseif math.type(v) ~= 'integer' then fail('field `%s` must be an integer', name) end R.run_set(s.h, k, v) s[k] = v end return s[k] end) end      -- reads and, with a value, sets
   RunOptions.terminate, RunOptions.reset_terminate = safe(function(self) return R.run_set(hidden[self].h, 'terminate', true) end), safe(function(self) return R.run_set(hidden[self].h, 'terminate', false) end)
@@ -992,7 +1026,7 @@ local function onnx()
   end
   local LEVELS, MODES = { disable = 0, basic = 1, extended = 2, all = 99 }, { sequential = 0, parallel = 1 }
   local function session_options(o)
-    o = options(o) if o.custom_op_libraries ~= nil then fail('%s', no_ops) end local function yes(...) for _, k in ipairs { ... } do if o[k] ~= nil and type(o[k]) ~= 'boolean' then fail('field `%s` must be a boolean', k) end end end yes('deterministic_compute', 'enable_cpu_mem_arena', 'enable_mem_pattern', 'disable_per_session_threads')
+    o = options(o) local libs = o.custom_op_libraries if libs ~= nil then if type(libs) ~= 'table' or mine(libs, LIBRARY) then libs = { libs } end for _, l in ipairs(libs) do fail('%s', no_ops(mine(l, LIBRARY) and hidden[l].path or tostring(l))) end end local function yes(...) for _, k in ipairs { ... } do if o[k] ~= nil and type(o[k]) ~= 'boolean' then fail('field `%s` must be a boolean', k) end end end yes('deterministic_compute', 'enable_cpu_mem_arena', 'enable_mem_pattern', 'disable_per_session_threads')
     if o.config_entries ~= nil then if type(o.config_entries) ~= 'table' then fail('field `config_entries` must be a table') end for k, v in pairs(o.config_entries) do if type(k) ~= 'string' or type(v) ~= 'string' then fail('field `config_entries` must contain string keys and values') end end end
     if o.free_dimension_overrides ~= nil and type(o.free_dimension_overrides) ~= 'table' then fail('field `free_dimension_overrides` must be an array table') end
     local r = { config = o.config_entries, fallback = o.fallback_to_cpu ~= false, shared = o.disable_per_session_threads, dims = {}, providers = {} }
@@ -1023,8 +1057,11 @@ local function onnx()
   for i, k in ipairs { 'inputs', 'outputs' } do Session['memory_info_for_' .. k] = safe(function(self) local s = live(self) local r = R.memory(s.h, i - 1) for j, x in ipairs(s[i == 1 and 'input' or 'output']) do if r[j] then r[x.name] = r[j] end end return r end) end
   Session.metadata, Session.end_profiling, Session.profiling_start_time_ns = safe(function(self) return R.metadata(live(self).h) end), safe(function(self) return R.profiling(live(self).h, false) end), safe(function(self) return R.profiling(live(self).h, true) end)
   Session.set_ep_dynamic_options = safe(function(self, o) local l = {} for k, v in pairs(options(o)) do l[#l + 1] = { tostring(k), tostring(v) } end return R.dynamic(live(self).h, l) end)
-  function Session:register_custom_op_library() return nil, no_ops end
-  Session.close = safe(function(self) local s = live(self) R.close(s.h) s.h = nil return true end) SESSION.__gc = function(self) local s = hidden[self] if s and s.h then R.close(s.h) s.h = nil end end
+  function Session:register_custom_op_library(l)
+    if mine(l, LIBRARY) then if hidden[l].dead then arg(2, 'invalid custom op library handle') end return nil, no_ops(hidden[l].path) end
+    if type(l) ~= 'string' and type(l) ~= 'number' then arg(2, 'onnxruntime.custom_op_library expected, got ' .. named(l)) end return nil, no_ops(library_path(l))
+  end
+  SESSION.__gc = function(self) local s = hidden[self] if s and s.h then R.close(s.h) s.h = nil end end
 
   -- Giá trị có đúng loại mô hình khai không: ORT không kiểm hết, vài phép đọc thẳng vùng nhớ của giá trị sai loại hoặc rỗng.
   local function other(v, want, name) fail("input with name: '%s' expected to be of type: %d but received a %s", name, want, is(v, Seq) and 'tensor sequence' or is(v, Map) and 'map' or is(v, Sparse) and 'sparse tensor' or 'tensor') end
@@ -1045,8 +1082,8 @@ local function onnx()
       else if not known(v) or N.kind(v) == 0 then fail('inputs must contain only onnxruntime values') end fits(v, x, x.name) list[#list + 1] = { x.name, raw(v, x.name) } end
     end return list
   end
-  local function go(s, inputs, names, ro)
-    if ro ~= nil and not mine(ro, RUN) then fail('run_options must be onnxruntime.run_options') end local want = {}
+  local function go(s, inputs, names, ro, at)
+    if ro ~= nil and not mine(ro, RUN) then fail('run_options must be onnxruntime.run_options') end if ro ~= nil and hidden[ro].dead then arg(at or 4, 'the onnxruntime.run_options has been destroyed') end local want = {}
     if names == nil then for i, x in ipairs(s.output) do want[i] = x.name end else if type(names) ~= 'table' then fail('output names must be an array table') end if #names == 0 then fail('At least one output should be requested.') end for i, n in ipairs(names) do if type(n) ~= 'string' or not s.output[n] then fail('Invalid output name: %s', tostring(n)) end want[i] = n end end
     local r, out = finish_job(R.run(s.h, inputs, want, ro and hidden[ro].h)), {} for i, n in ipairs(want) do out[i] = wrap(r[i]) out[n] = out[i] end return out, want
   end
@@ -1063,8 +1100,8 @@ local function onnx()
   end)
   Session.create_io_binding = safe(function(self) local s = live(self) return new(BINDING, { s = s, i = {}, o = {}, r = {} }) end)
   Session.run_with_iobinding = safe(function(self, b, ro)
-    local s, x = live(self), mine(b, BINDING) and hidden[b] or arg(2, 'onnxruntime.io_binding expected, got ' .. got(b)) if x.s ~= s then fail('binding thuộc session khác') end local names = {} for i, o in ipairs(x.o) do names[i] = o[1] end if #names == 0 then fail('At least one output should be requested.') end for _, n in ipairs(names) do if not s.output[n] then fail('Invalid output name: %s', n) end end
-    local out = go(s, feed(s, x.i), names, ro) for i, o in ipairs(x.o) do if o[2] then out[i] = store(o[2], out[i], o[1]) out[o[1]] = out[i] end end x.r = out return out
+    local s, x = live(self), mine(b, BINDING) and hidden[b] or arg(2, 'onnxruntime.io_binding expected, got ' .. got(b)) if x.dead or not x.s.h then arg(2, 'the onnxruntime.io_binding has been destroyed') end if x.s ~= s then fail('binding thuộc session khác') end local names = {} for i, o in ipairs(x.o) do names[i] = o[1] end if #names == 0 then fail('At least one output should be requested.') end for _, n in ipairs(names) do if not s.output[n] then fail('Invalid output name: %s', n) end end
+    local out = go(s, feed(s, x.i), names, ro, 3) for i, o in ipairs(x.o) do if o[2] then out[i] = store(o[2], out[i], o[1]) out[o[1]] = out[i] end end x.r = out return out
   end)
   Binding.bind_input = safe(function(self, name, v) local x = hidden[self] if type(name) ~= 'string' then arg(2, 'string expected, got ' .. got(name)) end if not known(v) or N.kind(v) == 0 then fail('inputs must contain only onnxruntime values') end if not (x.s.input[name] or x.s.overridable_initializer[name]) then fail('Failed to find input name in the mapping: %s', tostring(name)) end x.i[name] = v return true end)
   Binding.bind_output = safe(function(self, name, spec)                                          -- mode = "device": kết quả vẫn nằm ở bộ nhớ chung, CPU đọc được
@@ -1077,6 +1114,17 @@ local function onnx()
   function Binding:clear_inputs() hidden[self].i = {} return true end function Binding:clear_outputs() hidden[self].o, hidden[self].r = {}, {} return true end
   function Binding:synchronize_inputs() return true end function Binding:synchronize_outputs() return true end
   function Binding:get_outputs() local r = {} for k, v in pairs(hidden[self].r) do r[k] = v end return r end
+  -- Every method checks its object; release() and close() may be repeated (observed on the newest original, 25 Dec 2026). A binding ends with its session.
+  local ALIVE = { [RUN] = function(o) return not hidden[o].dead end, [SESSION] = function(o) return hidden[o].h ~= nil end, [BINDING] = function(o) local x = hidden[o] return not x.dead and x.s.h ~= nil end }
+  for c, mt in pairs { [RunOptions] = RUN, [Session] = SESSION, [Binding] = BINDING } do
+    local name = mt.__name local function wrong(v) return name .. ' expected, got ' .. got(v) end local alive, text = ALIVE[mt], mt.__tostring
+    sealed(c, mt, alive, wrong, 'the ' .. name .. ' has been destroyed')
+    mt.__tostring = function(o) if not alive(o) then error(("bad argument #1 to '?' (the %s has been destroyed)"):format(name), 0) end return text(o) end
+    local function own(self) if not mine(self, mt) then arg(1, wrong(self)) end return hidden[self] end
+    c.release = guard(function(self) local s = own(self) if mt == SESSION then if s.h then R.close(s.h) s.h = nil end else s.dead = true end return true end)
+    c.is_released = guard(function(self) own(self) return not alive(self) end)
+  end
+  Session.close, Session.is_closed = Session.release, Session.is_released
   return O
 end
 return onnx

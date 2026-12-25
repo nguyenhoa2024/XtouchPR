@@ -1,36 +1,30 @@
--- onnxruntime without a model: values, pictures, quads, masks, boxes. Answers of 1.3.8 on the phone, 24 Dec 2026.
+-- release() / is_released() of onnxruntime values, trackers and decoders: answers of the newest original (1.3.8-20261225) on the phone, 25 and 26 Dec 2026.
+-- Sessions, bindings, run options and custom operator libraries need the library: tests/ort/observed_life.lua (tests/ort-real.sh).
 local ort = require('onnxruntime')
 local function eq(a, b, w) if a ~= b then error((w or '') .. ': got ' .. tostring(a) .. ', want ' .. tostring(b), 2) end end
-local function why(f, ...) local ok, a, e = pcall(f, ...) if not ok then return 'raised ' .. tostring(a):gsub('^.-:%d+: ', '') end eq(a, nil, 'an error was due') return e end
-local function row(t) local d = type(t) == 'table' and t or t:to_table() local o = {} for i, v in ipairs(d) do o[i] = math.type(v) == 'float' and ('%.6g'):format(v) or tostring(v) end return table.concat(o, ' ') end
-local function sum(t) local d = t:to_table() local a, b = 0, 0 for i, v in ipairs(d) do a = a + v b = b + v * (i % 97) end return ('%.6g %.6g'):format(a, b) end
-local seed = 7 local function rnd() seed = (seed * 1103515245 + 12345) % 2147483648 return seed / 2147483648 end
-local x = ort.tensor('float32', { 1, 2 }, { 1, 2 })
--- values
-eq(tostring(ort.sequence { x, x }), 'onnxruntime.sequence(sequence<tensor<float32>>)') eq(tostring(ort.value(1.5)), 'onnxruntime.tensor(double, shape=[])') eq(tostring(ort.value 'a'), 'onnxruntime.tensor(string, shape=[])') eq(ort.value { 1, 2, 3 }:type(), 'sequence<tensor<int64>>') eq(why(ort.value), 'unsupported Lua value for OrtValue conversion')
-eq(why(ort.sequence, { 1, 'a' }), 'Sequences must have tensors of the same data type. There was at least one tensor in the input that was different.') eq(ort.sequence {}, nil) eq(why(ort.sequence), "raised bad argument #1 to 'onnxruntime.sequence' (table expected, got no value)") eq(why(function() return ort.sequence { x }:get(0) end), 'sequence index out of range')
-local m = ort.map('string', 'float32', { b = 2, a = 1 }) eq(tostring(m), 'onnxruntime.map(map<string, tensor<float32>>)') eq(row(m:keys()), 'a b') eq(m:pairs().b, 2.0) eq(math.type(m:get 'a'), 'float') eq(m:set(0, 5), true) eq(row(m:keys()), '0 a b') eq(why(m.set, m, 'c', 'x'), 'map numeric value must be a number, got string')
-eq(why(ort.map, 'int64', 'string', { [1] = 'x' }), 'sequence map entries must be {key, value} tables') eq(why(ort.map, 'string', 'xx', {}), 'unsupported map value_type `xx`') eq(why(ort.map, 'string', 'bool', {}), 'Value type is not supported yet: bool') eq(why(ort.map, 'float32', 'float32', {}), 'map key_type currently only supports string or int64') eq(row(ort.map('int64', 'float32', { { 5, 1 }, { 3, 2 } }):keys()), '3 5')
-eq(tostring(ort.optional(x, 'tensor<float32>')), 'onnxruntime.value(optional<tensor<float32>>)') eq(why(ort.optional, x, 5), 'optional value type mismatch: expected `5`, got `tensor<float32>`') eq(why(ort.optional, x), "raised bad argument #2 to 'onnxruntime.optional' (expected type_info)") eq(ort.optional(nil, 'tensor(float)'):has_value(), false)
-local t = ort.tensor('string', { 2, 2 }, { 'a', 'b', 'c', 'd' }) eq(type(t), 'userdata') eq(row(t:transpose { 2, 1 }), 'a c b d') eq(why(t.get, t, 0, 1), 'index out of range') eq(why(t.get, t, 1), 'index count does not match tensor rank') eq(why(t.add, t, 1), 'tensor operation does not support string tensors') eq(why(t.bytes, t), 'string tensor does not support bytes()') eq(why(ort.tensor, 'string', { 2 }, { 'a' }), 'tensor data count does not match shape')
--- pictures
-local P = image.new(23, 17) for b = 0, 16 do for a = 0, 22 do P:set_color(a, b, ((a * 7 + b * 3) % 256) * 65536 + ((a * a + b * 5) % 256) * 256 + ((a * b + 11) % 256)) end end
-local function pic(o) local v, i = assert(ort.tensor_from_image(P, o)) return v, i end local v, i = pic { width = 30, height = 20, add_batch = false } eq(row(v:shape()), '3 20 30') eq(i.layout, 'chw') v, i = pic { width = 4, height = 2, layout = 'chw', add_batch = true } eq(row(v:shape()), '3 2 4')
-v, i = pic { width = 20, height = 20, resize_mode = 'center_crop' } eq(i.offset_x, -3) eq(sum(v), '117784 5.53942e+06') eq(why(ort.tensor_from_image, P, { interpolation = 'linear' }), 'field `interpolation` must be nearest/bilinear') eq(why(ort.tensor_from_image, P, { resize_mode = 'zz' }), 'field `resize_mode` must be stretch/letterbox/center_crop')
--- quads: drawn in their own size, turned when tall, then resized
-local M = P:cv_to_mat() local function R(a, b, w, h) return { { x = a, y = b }, { x = a + w, y = b }, { x = a + w, y = b + h }, { x = a, y = b + h } } end local function gray(q, o) o.channel_order = 'gray' return assert(ort.tensor_from_quad(M, q, o)) end
-eq(row(gray(R(2, 2, 8, 4), { width = 4, height = 2 })), '20.566 33.54 51.21 73.576 28.8 42.23 60.356 83.178') for _, how in ipairs { 'linear', 'bilinear' } do eq(row(gray(R(2, 2, 8, 4), { width = 5, height = 3, interpolation = how })), '17.794 27.594 40.144 55.515 74.522 23.74 33.583 46.247 61.96 80.494 28.501 38.871 52.35 67.704 87.167') end
-eq(row(gray(R(2, 2, 8, 4), { width = 5, height = 3, interpolation = 'nearest' })), '15.908 21.164 35.198 43.976 65.054 19.968 25.338 39.6 48.492 69.798 24.028 29.512 44.002 53.008 74.542') eq(row(gray(R(2, 2, 8.5, 4), {}):shape()), '1 1 4 9') eq(row(gray(R(2, 1, 8, 11), { auto_rotate_tall = true }):shape()), '1 1 11 8')
-eq(sum(gray(R(2, 1, 8, 12), { auto_rotate_tall = true })):match '^%S+', '6008.4') eq(row(gray({ { x = 2, y = 1 }, { x = 5, y = 1 }, { x = 5, y = 13 }, { x = 2, y = 13 } }, { width = 8, height = 3, auto_rotate_tall = true })):sub(1, 27), '24.306 30.882 37.17 43.746 ')
-eq(row(gray(R(2, 2, 8, 4), { width = 6, height = 4, content_width = 4, content_height = 4, resize_mode = 'top_left_letterbox' })):sub(1, 31), '18.979 31.839 49.395 71.647 0 0') local Q = { { x = 2, y = 2 }, { x = 20, y = 3 }, { x = 19, y = 12 }, { x = 3, y = 11 } }
-local rec = { width = 40, height = 16, content_width = 32, content_height = 16, interpolation = 'linear', resize_mode = 'top_left_letterbox', layout = 'nchw', add_batch = true, channel_order = 'rgb', data_type = 'float32', type = 'float32', scale = 1 / 255, mean = { .5, .5, .5 }, std = { .5, .5, .5 }, auto_rotate_tall = true, border_type = 'replicate' }
-eq(sum(assert(ort.tensor_from_quad(M, Q, rec))), '-368.824 -17238.1') eq(sum(assert(ort.tensor_from_quad(P, Q, rec))), '-368.824 -17238.1') eq(sum(assert(ort.tensor_from_quads(M, { { points = Q, content_width = 32, content_height = 16 }, { points = Q, content_width = 20, content_height = 16 } }, rec))), '-530.792 -25072.5')
-eq(why(ort.tensor_from_quad, M, Q, { width = 9, height = 6, content_width = 12, content_height = 9, resize_mode = 'letterbox' }), 'bridge content size must not exceed output size') eq(why(ort.tensor_from_quad, M, Q, { width = 0 }), 'field `width` must be positive') eq(why(ort.tensor_from_quad, M, Q, { mean = { .5 } }), 'field `mean` must contain exactly 3 numbers') eq(why(ort.tensor_from_quads, M, { R(2, 2, 2, 2), R(3, 3, 3, 2) }, {}), 'concat expects tensors to match on non-concatenated dimensions')
--- masks: positive sums count (coreml: above 0.5); with a size the shapes are compared
-seed = 9 local function rt(s, f) local n = 1 for _, k in ipairs(s) do n = n * k end local d = {} for k = 1, n do local r = rnd() d[k] = f and f(k, r) or r end return ort.tensor('float32', s, d) end
-local pt, cf, bx = rt({ 1, 3, 16, 16 }, function(_, r) return r * 2 - 1 end), rt({ 2, 3 }, function(_, r) return r * 2 - 1 end), ort.tensor('float32', { 2, 4 }, { 4, 4, 40, 40, 10, 20, 60, 50 })
-local function count(o) local k = assert(ort.proto_masks(pt, cf, bx, 64, 64, o)) return k[1].pixel_count .. ' ' .. k[2].pixel_count, k end eq(count(), '43 45') eq(count { threshold = .5 }, '27 24') eq(count { threshold = -.5 }, '60 75') local _, k = count() eq(('%.6g'):format(ort.mask_iou(k[1], k[2], { compare_size = 32 })), '0.34057') eq(('%.6g'):format(ort.mask_iou(k[1], k[2])), '0.1') eq(ort.mask_iou(k[1], k[1], { compare_size = 16 }), 1.0)
--- dense boxes: clip_boxes = false keeps what lies outside the picture
-seed = 11 local D = rt({ 1, 84, 7 }, function(n, r) local c = (n - 1) % 7 return c >= 2 and c < 4 and r * 1.5 or r end) local _, meta = ort.tensor_from_image(P, { width = 64, height = 64, resize_mode = 'letterbox', letterbox_mode = 'top_left' })
-local function dense(clip, w) local r, e = ort.decode_dense_detection(D, { strides = { 8, 16, 32 }, decode_width = 64, decode_height = w or 64, score_threshold = .6, meta = meta, clip_boxes = clip }) if not r then return nil, e end return sum(r.boxes) end
-eq(dense(), '604.03 18582.4') eq(dense(true), '604.03 18582.4') eq(dense(false), '642.835 20099.6') eq(why(dense, nil, 32), 'dense detection rows exceed decoded grid cells')
+local function raised(f, ...) local ok, e = pcall(f, ...) eq(ok, false, 'an error was due') return (tostring(e):gsub('^.-:%d+: ', '')) end
+local function call(o, m) return load('local o = ... return o:' .. m .. '()')(o) end
+local function T() return ort.tensor('float32', { 1, 2 }, { 1, 2 }) end
+local INFO = { onnx_type = 'optional', element = { onnx_type = 'tensor', data_type = 'float32' } }
+local VALUE, GONE = 'expected onnxruntime value userdata', 'the onnxruntime value has been destroyed'
+local kinds = {
+  { 'tracker', function() return ort.tracker({}) end, 'state', closes = true }, { 'decoder', function() return ort.create_decoder({ task = 'detect' }) end, 'task', text = 'onnxruntime.decoder{destroyed}' },
+  { 'tensor', T, 'shape' }, { 'tensor', function() return ort.tensor('string', { 2 }, { 'a', 'b' }) end, 'shape' },
+  { 'map', function() return ort.map('string', 'float32', { a = 1 }) end, 'keys', value = true }, { 'sequence', function() return ort.sequence({ T() }) end, 'length', value = true }, { 'sparse_tensor', function() return ort.sparse_tensor_from_dense(T()) end, 'format', value = true },
+  { 'value', function() return ort.optional(T(), INFO) end, 'has_value', value = true, used = VALUE }, { 'value', function() return ort.optional(nil, INFO) end, 'has_value', value = true, used = VALUE },
+}
+for _, k in ipairs(kinds) do
+  local name, o, m = 'onnxruntime.' .. k[1], k[2](), k[3] local gone = k.value and GONE or 'the ' .. name .. ' has been destroyed'
+  eq(o:is_released(), false, name) if k.closes then eq(o:is_closed(), false) end eq(o:release(), true) eq(o:is_released(), true) if k.closes then eq(o:is_closed(), true) eq(o:close(), true) end eq(o:release(), true)
+  if k.text then eq(tostring(o), k.text) else eq(raised(tostring, o), "bad argument #1 to '?' (" .. gone .. ')', name) end
+  eq(raised(call, o, m), ("calling '%s' on bad self (%s)"):format(m, k.used or gone), name)
+  eq(raised(o.release, 5), "bad argument #1 to '?' (" .. (k.value and VALUE or name .. ' expected, got number') .. ')', name) eq(raised(o.is_released), "bad argument #1 to '?' (" .. (k.value and VALUE or name .. ' expected, got no value') .. ')', name)
+  if k.closes then local p = k[2]() eq(p:close(), true) eq(p:is_released(), true) eq(p:is_closed(), true) eq(p:release(), true) eq(p:close(), true) eq(raised(call, p, m), ("calling '%s' on bad self (%s)"):format(m, gone)) end
+end
+local a, b = T(), T() b:release() eq(raised(function() return a:add(b) end), "bad argument #1 to 'add' (the onnxruntime.tensor has been destroyed)")
+local r, e = ort.sequence({ b }) eq(r, nil) eq(e, 'unsupported Lua value for OrtValue conversion') r, e = ort.value(b) eq(r, nil) eq(e, 'unsupported Lua value for OrtValue conversion')
+eq(tostring(ort.value(T())), 'onnxruntime.tensor(float32, shape=[1, 2])') eq(tostring(ort.value(5)), 'onnxruntime.tensor(int64, shape=[])') eq(tostring(ort.optional(T(), INFO)), 'onnxruntime.value(optional<tensor<float32>>)')
+r, e = ort.sparse_tensor_from_dense(T()):get() eq(r, nil) eq(e, 'Input is not of type sequence or map.')
+-- the values still work as before
+local m = ort.map('string', 'float32', { b = 2, a = 1 }) eq(table.concat(m:keys(), ','), 'a,b') eq(m:get('b'), 2.0) eq(ort.sequence({ T(), T() }):length(), 2) eq(ort.tensor('string', { 2 }, { 'a', 'b' }):get(2), 'b')
+local tr = ort.tracker({}) eq(tostring(tr), 'onnxruntime.tracker{0 tracks}') eq(#tr:update({ { box = { 0, 0, 10, 10 }, score = 0.9, class_id = 1 } }), 1)

@@ -97,6 +97,7 @@ static Tsr *tsr_test(lua_State *L, int idx){ Tsr *t=(Tsr*)luaL_testudata(L,idx,T
 static int tsr_gc(lua_State *L){ Tsr *t=tsr_test(L,1); if(t) tsr_drop(t); return 0; }
 static Tsr *tsr_arg_at(lua_State *L, int idx, int i){
     Tsr *t=tsr_test(L,idx), *o; if(t && t->b) return t;
+    if(t && t->ort) tsr_raise(L,i,"the onnxruntime.tensor has been destroyed");                  /* after release() */
     if(!t && (o=tsr_test(L,1))!=NULL && o->ort) tsr_raise(L,i,"onnxruntime.tensor expected, got %s",luaL_typename(L,idx));
     tsr_raise(L,i,"\2%s",luaL_typename(L,idx)); return t;
 }
@@ -218,7 +219,9 @@ static int tl_info(lua_State *L){                                           /* -
     for(int k=0;k<2;k++){ lua_createtable(L,t->rank,0); for(int i=0;i<t->rank;i++){ lua_pushinteger(L,k?t->st[i]:t->n[i]); lua_rawseti(L,-2,i+1); } }
     lua_pushboolean(L,tsr_contig(t)); return 5;
 }
-static int tl_kind(lua_State *L){ Tsr *t=tsr_test(L,1); if(!t) lua_pushnil(L); else lua_pushinteger(L,t->ort); return 1; }
+static int tl_kind(lua_State *L){ Tsr *t=tsr_test(L,1); if(!t || (t->ort && !t->b)) lua_pushnil(L); else lua_pushinteger(L,t->ort); return 1; }      /* a released onnxruntime tensor is no tensor any more */
+static int tl_released(lua_State *L){ Tsr *t=tsr_test(L,1); if(!t || !t->ort) lua_pushnil(L); else lua_pushboolean(L,!t->b); return 1; }      /* onnxruntime tensor -> released?; anything else -> nil */
+static int tl_release(lua_State *L){ Tsr *t=tsr_test(L,1); if(t && t->ort) tsr_drop(t); return 0; }
 static void tsr_value(lua_State *L, const unsigned char *p, int type){
     if(tsr_float(type)) lua_pushnumber(L,tsr_load(p,type));
     else if(type==TS_BOOL) lua_pushboolean(L,*p);
@@ -349,7 +352,7 @@ static int tl_concat(lua_State *L){                                         /* (
 typedef struct { const double *v; const Tsr *t; int scalar, truth; int64_t st[TSR_DIMS]; } TsrArg;
 static TsrArg tsr_arg(lua_State *L, int idx, int ort, int i, const char *text, const char *said){                       /* tensor, number, text of a number, boolean */
     TsrArg a; memset(&a,0,sizeof a);
-    if(tsr_test(L,idx)){ a.t=tsr_check(L,idx); a.v=tsr_read(L,a.t); return a; }
+    if(tsr_test(L,idx)){ a.t=tsr_arg_at(L,idx,i); a.v=tsr_read(L,a.t); return a; }
     if(ort && lua_type(L,idx)==LUA_TBOOLEAN){ a.truth=1; lua_pushinteger(L,lua_toboolean(L,idx)); lua_replace(L,idx); }
     if(!lua_isnumber(L,idx)){ if(ort && said) tsr_say(L,said); else if(ort) tsr_raise(L,i,"number expected, got %s",luaL_typename(L,idx)); else tsr_raise(L,i,"%s",text); }
     double *v=tsr_tmp(L,1); v[0]=lua_tonumber(L,idx); a.v=v; a.scalar=1; return a;
@@ -732,7 +735,8 @@ static int tl_db(lua_State *L){ lua_settop(L,9);
     return 1;
 }
 static int tsr_tostring(lua_State *L){                                       /* in the original's words; a multi array of coreml is written with its name and address */
-    Tsr *t=tsr_test(L,1); if(!t || !t->ort){ lua_pushfstring(L,"%s: %p",t?TSR_MT[0]:luaL_typename(L,1),lua_topointer(L,1)); return 1; } luaL_Buffer b; luaL_buffinit(L,&b); luaL_addstring(&b,"onnxruntime.tensor("); luaL_addstring(&b,TSR_NAME[t->type]); luaL_addstring(&b,", shape=[");
+    Tsr *t=tsr_test(L,1); if(t && t->ort && !t->b) return luaL_error(L,"bad argument #1 to '?' (the onnxruntime.tensor has been destroyed)");
+    if(!t || !t->ort){ lua_pushfstring(L,"%s: %p",t?TSR_MT[0]:luaL_typename(L,1),lua_topointer(L,1)); return 1; } luaL_Buffer b; luaL_buffinit(L,&b); luaL_addstring(&b,"onnxruntime.tensor("); luaL_addstring(&b,TSR_NAME[t->type]); luaL_addstring(&b,", shape=[");
     for(int k=0;k<t->rank;k++){ char d[32]; snprintf(d,sizeof d,k?", %lld":"%lld",(long long)t->n[k]); luaL_addstring(&b,d); }
     luaL_addstring(&b,"])"); luaL_pushresult(&b); return 1;
 }
@@ -777,7 +781,7 @@ static void tsr_open(lua_State *L){                                         /* Ä
     static const luaL_Reg fns[]={{"new",tl_new},{"from",tl_from},{"from_bytes",tl_from_bytes},{"bytes",tl_bytes},{"info",tl_info},{"kind",tl_kind},{"table",tl_table},{"get",tl_get},{"set",tl_set},{"cast",tl_cast},{"copy_into",tl_copy_into},
         {"reshape",tl_reshape},{"transpose",tl_transpose},{"squeeze",tl_squeeze},{"unsqueeze",tl_unsqueeze},{"slice",tl_slice},{"select",tl_select},{"index",tl_index},{"concat",tl_concat},{"binary",tl_binary},{"where",tl_where},{"unary",tl_unary},{"matmul",tl_matmul},{"dot",tl_dot},
         {"reduce",tl_reduce},{"soft",tl_soft},{"sort",tl_sort},{"nms",tl_nms},{"rect_iou",tl_rect_iou},{"corners",tl_corners},{"affine",tl_affine},{"candidates",tl_candidates},{"dense",tl_dense},{"from_image",tl_from_image},{"to_image",tl_to_image},
-        {"masks",tl_masks},{"mask_crop",tl_mask_crop},{"mask_resize",tl_mask_resize},{"mask_iou",tl_mask_iou},{"mask_polygon",tl_mask_polygon},{"proto",tl_proto},{"db",tl_db},{"methods",tl_methods},{"method_table",tl_method_table},{"object",tl_object},{"safe",tl_safe},{NULL,NULL}};
+        {"masks",tl_masks},{"mask_crop",tl_mask_crop},{"mask_resize",tl_mask_resize},{"mask_iou",tl_mask_iou},{"mask_polygon",tl_mask_polygon},{"proto",tl_proto},{"db",tl_db},{"methods",tl_methods},{"method_table",tl_method_table},{"object",tl_object},{"safe",tl_safe},{"released",tl_released},{"release",tl_release},{NULL,NULL}};
     for(int k=0;k<2;k++){ if(luaL_newmetatable(L,TSR_MT[k])){ lua_pushcfunction(L,tsr_gc); lua_setfield(L,-2,"__gc"); lua_pushcfunction(L,tsr_tostring); lua_setfield(L,-2,"__tostring"); } lua_pop(L,1); }
     lua_newtable(L); luaL_setfuncs(L,fns,0);
 }
