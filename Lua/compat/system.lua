@@ -310,6 +310,7 @@ do
     for _ = 1, 5 do local shown = N.alert_shown() if shown == nil then return false, missing('sys.dismiss_alerts') end if not shown then return end key.press('ESCAPE') msleep(400) end
     if N.alert_shown() == false then return end return false, 'sys.dismiss_alerts: hộp thoại vẫn còn'
   end
+  package.loaded['moc.alert_shown'] = N.alert_shown                                           -- for ui_elerthelper (input_elert.lua): true | false | nothing when the system does not tell
   function sys.hide_keyboard() local ok, e = key.press(0x0C, 0x1AE) if not ok then return false, e end end                         -- the key "show or hide the keyboard on the screen"
 end
 
