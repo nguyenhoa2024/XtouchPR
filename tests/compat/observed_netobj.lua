@@ -1,0 +1,6 @@
+-- Network objects, app(...) and small modules of the original 1.3.8-20261225: the answers it gave on 2026-12-25 (iPhone 6s, iOS 15.8.5, not jailbroken),
+-- app(...) is in tests/compat/system_appobj.lua (it needs the applications of tests/compat/system_host.h).
+local function eq(a, b, what) if a ~= b or math.type(a) ~= math.type(b) then error(('%s: got %s, want %s'):format(what or '?', tostring(a), tostring(b)), 2) end end
+local function err(want, f, ...) local ok, e = pcall(f, ...) if ok or e ~= want then error(('want error %q, got %s %s'):format(want, tostring(ok), tostring(e)), 2) end end
+local function count(...) return select('#', ...) end
+

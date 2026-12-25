@@ -38,6 +38,7 @@ preload.sz = preload.sz or function() return N.load('sz')()() end
 preload.alerthelper = preload.alerthelper or function() return N.load('misc')() end
 -- The original answers true to everything, also to nothing.
 x509_verify = x509_verify or function() return true end
+P.app_object = function() return N.load('appobj')(P) end                                              -- app(bundle_id | pid), called by system.lua
 -- Bodies live in net_<name>.lua and are compiled at the first call.
 local function lazy(name, ...)
   local args, m = table.pack(...) return function(k) return function(...) m = m or N.load(name)(P, table.unpack(args, 1, args.n)) return m[k](...) end end

@@ -476,3 +476,4 @@ end
 
 -- ---------- wificonf, ethconf, localization, simulated_location, app.local_network_permissions, sys.respring: system_net.lua ----------
 N.net(P, N, { list = list, text = text })
+if P.app_object then P.app_object() P.app_object = nil end                                           -- app(bundle_id | pid): Lua/compat/net_appobj.lua

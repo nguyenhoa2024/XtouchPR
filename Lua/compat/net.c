@@ -17,6 +17,7 @@ extern int moc_load_compat_net_sz(lua_State *L);
 extern int moc_load_compat_net_misc(lua_State *L);
 extern int moc_load_compat_net_bit32(lua_State *L);
 extern int moc_load_compat_net_ev(lua_State *L);
+extern int moc_load_compat_net_appobj(lua_State *L);
 extern void moc_compat_net_ev(lua_State *L);                  /* net_ev.c */
 /* C libraries of third_party. WEAK: a build without one of them gives a clear error at require. */
 extern int luaopen_yaml(lua_State *L) __attribute__((weak));
@@ -58,7 +59,7 @@ static int l_open(lua_State *L) {
 }
 /* load(name): the compiled chunk of net_<name>.lua. */
 static int l_load(lua_State *L) {
-    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"curl", moc_load_compat_net_curl}, {"http", moc_load_compat_net_http}, {"sz", moc_load_compat_net_sz}, {"misc", moc_load_compat_net_misc}, {"bit32", moc_load_compat_net_bit32}, {"ev", moc_load_compat_net_ev}};
+    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"curl", moc_load_compat_net_curl}, {"http", moc_load_compat_net_http}, {"sz", moc_load_compat_net_sz}, {"misc", moc_load_compat_net_misc}, {"bit32", moc_load_compat_net_bit32}, {"ev", moc_load_compat_net_ev}, {"appobj", moc_load_compat_net_appobj}};
     const char *name = luaL_checkstring(L, 1);
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(PART[i].name, name)) return PART[i].load(L) ? lua_error(L) : 1;
     return luaL_error(L, "net: %s", name);
