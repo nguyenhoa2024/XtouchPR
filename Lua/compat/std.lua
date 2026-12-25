@@ -358,7 +358,7 @@ local extra
 local function more() extra = extra or N.part('extra')(P, N, { check = check_named, where = where, cbad = cbad, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
 for _, n in ipairs { 'argchecker', 'table_deep', 'functor', 'minirsa', 'json2' } do package.preload[n] = function() return more()[n] end end
 do local printer = make_print_ make_print_ = nil package.preload.make_print = function() return function() return printer() end end end
-package.preload.no_os_execute = function() return { rm_rf = function(...) return sys.rm_rf(...) end } end                     -- named in the FAQ (roothide): deleting without a shell
+package.preload.no_os_execute = function() return more().no_os_execute end                                                -- the original's module of that name: work on files and programs without a shell
 package.preload.zlib = N.zlib
 do
   local posix

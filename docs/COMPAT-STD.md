@@ -84,6 +84,34 @@ Not followed on purpose: `string.format('%s', 'a\0b')` keeps the whole string (t
 
 Different on purpose: errors raised inside a bound function arrive (the original loses them), `bad_arg` with wrong arguments fails at another place, RSA takes DER keys too, a failed `sys.lchmod` gives nil and the reason instead of -1 and refuses a missing mode (the original then takes all rights away), objects of `sys.task` are equal when they are the same, `tostring` of `json.null`.
 
+## `require('no_os_execute')`
+Work on files and programs without a shell: the module of that name in the original (`_VERSION` 0.4.3). Written from what the original answered and left on the disk of the phone on 25 Dec 2026, in a scratch folder of its own (`tests/compat/observed_noexec.lua`). The functions never raise for a path that is missing; they raise only for an argument of the wrong kind, worded as a C function called through `pcall` words it (`bad argument #1 to '?' (string expected, got table)`). A number given as a path is its digits.
+
+| Call | Does | Returns |
+|---|---|---|
+| `mkdir_p(path, …)` | makes every folder named, with the folders above it | nothing, also when it could not |
+| `cp_r(from, to)` | copies a file or a whole folder. An existing folder `to` receives it under its own name; folders are merged, files replaced (a replaced file keeps its rights), links inside stay links, a link given as `from` is followed. Rights, owner and dates are not carried over. Further arguments are not read | a list of complaints, empty when all went well: `No such file or directory "<from>"`, `<from> == <to>`, `cannot overwrite non-directory "<to>" with directory "<from>"` (both as real paths), `cannot create directory "<to>": No such file or directory` |
+| `rm_rf(path, …)` | deletes every item named; a link goes, not what it points to | a list of complaints: `<path>: No such file or directory "<path>"`. A name of one character is the error `bad argument #n to '?' (path too short)` |
+| `clear_dirs(path, …)` | empties every folder named (hidden items too); the folder stays; a link to a folder empties that folder | a list of complaints: `not a directory "<path>"` |
+| `lchmod_r(path, mode)` | rights for the item and all below it, links themselves included. `mode` is a whole number (or its text) read by its decimal digits: `755` is rwxr-xr-x. This differs from `sys.lchmod_r`, which takes the number as it is | nothing. Errors: `(integer expected, got …)`, `(mode value range 0000 ~ 7777, got 77777)`, `(mode value range 0000 ~ 7777, field range 0 ~ 7, got 0448)` |
+| `lchown_r(path, uid, gid)` | owner for the item and all below it; whole numbers (or their text) | nothing |
+| `lchownmod_r(path, uid, gid, mode)` | both at once | nothing |
+| `killall(signal, name, …)` | `sys.killall` | nothing |
+| `run_cmd(program, argument, …)` | `require('spawn').run` | `true, "exit", 0`; `nil, "exit", code`; `nil, message, errno` when it could not start |
+| `system(line)` | `require('spawn').system`: `/bin/sh -c line` | the same; on a phone without `/bin/sh`: `nil, "No such file or directory", 2`, as the original on such a phone. `os.execute` has a shell of its own and works there |
+| `respring()` | restarts SpringBoard | nothing |
+
+```lua
+local nx = require 'no_os_execute'
+nx.mkdir_p(XXT_HOME_PATH .. '/work/a', XXT_HOME_PATH .. '/work/b')
+local wrong = nx.cp_r(XXT_HOME_PATH .. '/lua/scripts', XXT_HOME_PATH .. '/work/a')
+for _, line in ipairs(wrong) do nLog(line) end
+nx.lchmod_r(XXT_HOME_PATH .. '/work', 755)
+assert(#nx.rm_rf(XXT_HOME_PATH .. '/work') == 0)
+```
+
+Not observed in the original, so ours by assumption: `respring` (it was never called there); the shortest path `rm_rf` accepts (one character was refused; here two or more are accepted); the wording when a file cannot be read or written (`cannot open "<path>": …`, `cannot create regular file "<path>": …`); an owner below zero (−1 for the user made root the owner there; here every negative number is 0). Known difference: a folder copied into itself arrives once; the original nested it until the path was too long.
+
 ## Not compared
 | Name | Assumed here | Why not |
 |---|---|---|

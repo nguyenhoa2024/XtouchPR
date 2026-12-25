@@ -2,6 +2,16 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.40 (build 39) — 2026-12-25
+
+### Sửa
+- **Vuốt danh sách tệp không còn khựng.** Lần vuốt đầu tiên trong một thư mục trước đây rớt 6 khung hình liền (mỗi khung trễ khoảng 50 ms trên iPhone 6s): cứ mỗi dòng mới hiện ra, iOS dựng luôn cả menu nhấn-giữ của dòng đó, mất khoảng 30 ms một dòng. Nay menu chỉ được dựng khi nhấn giữ. Các mục trong menu giữ nguyên.
+
+### Thêm những gì bản gốc có mà XtouchPR còn thiếu
+- `require('no_os_execute')` đủ 12 tên như bản gốc (trước chỉ có `rm_rf`): `mkdir_p`, `cp_r`, `rm_rf`, `clear_dirs`, `lchmod_r`, `lchown_r`, `lchownmod_r`, `killall`, `run_cmd`, `system`, `respring`, `_VERSION`. `rm_rf` nay trả danh sách lỗi như bản gốc (trước trả `true`/`false`). Chi tiết: docs/COMPAT-STD.md.
+- `require('dm')._VERSION`.
+- Đã đối chiếu toàn bộ 748 tên lệnh trong tài liệu công khai của bản gốc mới nhất (build 20261225) và 117 mô-đun có trong máy bản gốc: ngoài hai mục trên không còn tên nào thiếu.
+
 ## 0.39 (build 38) — 2026-12-25
 
 ### Thêm những gì bản gốc có mà XtouchPR còn thiếu

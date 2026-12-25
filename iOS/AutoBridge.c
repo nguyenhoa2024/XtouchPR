@@ -6329,6 +6329,7 @@ static const char *PRELUDE =
  "    findStr = find_str, findMatrix = find_matrix, ocr = ocr,\n"
  "    set_path = set_path, set_dict = set_dict, load_dict = load_dict, use_dict = use_dict,\n"
  "    find_str = find_str, find_matrix = find_matrix,\n"
+ "    _VERSION = '0.1.2',                              -- the version of dm.lua whose calls these are (its _AUTHOR is not repeated: this code is not his)\n"
  "  }\n"
  "end\n"
  "function matrix_dict.load_file(p)\n"

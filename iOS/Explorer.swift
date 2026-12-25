@@ -810,63 +810,50 @@ struct Explorer: View {
         .listRowBackground(isOpen(item) ? AppTheme.page.opacity(0.5) : Color(uiColor: .systemBackground))
         .swipeActions(edge: .leading, allowsFullSwipe: false) { ForEach(actions(item)) { a in Button(action: a.run) { Label(a.title, systemImage: a.id) }.tint(a.color) } }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button { removal = item } label: { Label(tr("Xóa"), systemImage: "trash") }.tint(AppTheme.danger) }
-        .contextMenu { ExplorerRowMenu(list: self, item: item) }
+        .lazyContextMenu { menuEntries(item) }
     }
-    @ViewBuilder fileprivate func menuItems(_ item: Entry) -> some View {
-        Button(tr("Chi tiết mục")) { details = item }
+    /// What a long press on the row offers. Made when the menu opens (iOS/LazyMenu.swift), so it shows the state of that moment.
+    private func menuEntries(_ item: Entry) -> [MenuEntry] {
+        var out = [MenuEntry(title: tr("Chi tiết mục")) { details = item }]
         if item.link == nil {
-            Button(tr("Nén thành ZIP")) { archive([item]) }
-            Button(tr("Nén có mật khẩu…")) { locking = Placement(mode: .copy, items: [item]) }
+            out.append(MenuEntry(title: tr("Nén thành ZIP")) { archive([item]) })
+            out.append(MenuEntry(title: tr("Nén có mật khẩu…")) { locking = Placement(mode: .copy, items: [item]) })
         }
-        Button(tr("Đổi tên")) { ask(item.folder, item) }
-        Group {                                          // ViewBuilder của SDK cũ nhận tối đa 10 mục một khối
-            Button { hold(.copy, [item]) } label: { Label(tr("Sao chép"), systemImage: "doc.on.doc") }
-            Button { hold(.move, [item]) } label: { Label(tr("Cắt"), systemImage: "scissors") }
-            Button(tr("Di chuyển…")) { placing = Placement(mode: .move, items: [item]) }
-            Button(tr("Sao chép tới…")) { placing = Placement(mode: .copy, items: [item]) }
-            if item.link == nil {
-                Button { placing = Placement(mode: .link, items: [item]) } label: { Label(tr("Tạo liên kết…"), systemImage: "link") }
-            }
-        }
+        out.append(MenuEntry(title: tr("Đổi tên")) { ask(item.folder, item) })
+        out.append(MenuEntry(title: tr("Sao chép"), symbol: "doc.on.doc") { hold(.copy, [item]) })
+        out.append(MenuEntry(title: tr("Cắt"), symbol: "scissors") { hold(.move, [item]) })
+        out.append(MenuEntry(title: tr("Di chuyển…")) { placing = Placement(mode: .move, items: [item]) })
+        out.append(MenuEntry(title: tr("Sao chép tới…")) { placing = Placement(mode: .copy, items: [item]) })
+        if item.link == nil { out.append(MenuEntry(title: tr("Tạo liên kết…"), symbol: "link") { placing = Placement(mode: .link, items: [item]) }) }
         if item.package, let target = item.target {
-            Button { browsing = target } label: { Label(tr("Xem nội dung gói"), systemImage: "shippingbox") }
-            Button { aboutPackage = item } label: { Label(tr("Thông tin gói"), systemImage: "info.circle") }
+            out.append(MenuEntry(title: tr("Xem nội dung gói"), symbol: "shippingbox") { browsing = target })
+            out.append(MenuEntry(title: tr("Thông tin gói"), symbol: "info.circle") { aboutPackage = item })
         }
         if !item.folder, let target = item.target, PathBytes.hasExtension(target.lastPathComponent, "xpa") {
-            Button { installPackage(target) } label: { Label(tr("Cài gói vào thư mục này"), systemImage: "square.and.arrow.down") }
+            out.append(MenuEntry(title: tr("Cài gói vào thư mục này"), symbol: "square.and.arrow.down") { installPackage(target) })
         }
         if let target = item.target, item.package || (!item.folder && target.pathExtension.lowercased() == "lua") {
-            Button { if item.package { openPackage(target, run: true) } else { runScript(target) } } label: { Label(tr("Chạy bằng engine"), systemImage: "play.fill") }
-                // Not disabled by AutomationHost.running: the menu is built when the row is drawn and would keep the old state; runFile reports when busy.
+            out.append(MenuEntry(title: tr("Chạy bằng engine"), symbol: "play.fill") { if item.package { openPackage(target, run: true) } else { runScript(target) } })   // runFile reports when busy
             if item.isSelected(selectedScript) {
-                Button { AutomationHost.shared.selectScript(nil); selectedScript = "" } label: {
-                    Label(tr("Bỏ chọn script"), systemImage: "checkmark.circle")
-                }
+                out.append(MenuEntry(title: tr("Bỏ chọn script"), symbol: "checkmark.circle") { AutomationHost.shared.selectScript(nil); selectedScript = "" })
             } else {
-                Button { AutomationHost.shared.selectScript(target); selectedScript = relativePath(target) } label: {
-                    Label(tr("Chọn làm script chạy"), systemImage: "checkmark.circle.fill")
-                }
+                out.append(MenuEntry(title: tr("Chọn làm script chạy"), symbol: "checkmark.circle.fill") { AutomationHost.shared.selectScript(target); selectedScript = relativePath(target) })
             }
         }
         if !item.folder, let target = item.target {
-            Menu(tr("Mở bằng…")) {
-                ForEach(OpenWith.choices(for: target)) { v in
-                    Button(v == OpenWith.viewer(for: target) ? tr(v.titleKey) + " · " + tr("mặc định") : tr(v.titleKey)) {
-                        if let openInDetail { openInDetail(target, v) } else { openWith = OpenWithTarget(url: target, viewer: v) }
-                    }
-                }
-                if !target.pathExtension.isEmpty { defaultViewerMenu(target.pathExtension.lowercased()) }
-            }
-            Button(tr("Nhân bản")) { duplicate(item) }
-            if #available(iOS 16, *) {
-                ShareLink(item: target)
-            } else {
-                Button { sharedFile = item } label: {
-                    Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up")
+            let usual = OpenWith.viewer(for: target)
+            var with = OpenWith.choices(for: target).map { v in
+                MenuEntry(title: v == usual ? tr(v.titleKey) + " · " + tr("mặc định") : tr(v.titleKey)) {
+                    if let openInDetail { openInDetail(target, v) } else { openWith = OpenWithTarget(url: target, viewer: v) }
                 }
             }
+            if !target.pathExtension.isEmpty { with.append(defaultViewerMenu(target.pathExtension.lowercased())) }
+            out.append(MenuEntry(title: tr("Mở bằng…"), children: with))
+            out.append(MenuEntry(title: tr("Nhân bản")) { duplicate(item) })
+            out.append(MenuEntry(title: tr("Chia sẻ"), symbol: "square.and.arrow.up") { sharedFile = item })
         }
-        Button(tr("Xóa"), role: .destructive) { removal = item }
+        out.append(MenuEntry(title: tr("Xóa"), symbol: "trash", destructive: true) { removal = item })
+        return out
     }
 
     /// iPad: this file is the one open in the content column.
@@ -876,13 +863,11 @@ struct Explorer: View {
     }
 
     /// "Luôn mở .xyz bằng…" (Allow Open Method của bản gốc): nhớ trình cho mọi tệp cùng đuôi.
-    private func defaultViewerMenu(_ ext: String) -> some View {
-        Menu(String(format: tr("Luôn mở .%@ bằng…"), ext)) {
-            ForEach(OpenWith.Viewer.allCases) { v in
-                Button { OpenWith.remember(v, for: ext) } label: { if OpenWith.saved[ext] == v.rawValue { Label(tr(v.titleKey), systemImage: "checkmark") } else { Text(tr(v.titleKey)) } }
-            }
-            if OpenWith.saved[ext] != nil { Button(tr("Mặc định của ứng dụng")) { OpenWith.remember(nil, for: ext) } }
-        }
+    private func defaultViewerMenu(_ ext: String) -> MenuEntry {
+        let kept = OpenWith.saved[ext]
+        var list = OpenWith.Viewer.allCases.map { v in MenuEntry(title: tr(v.titleKey), checked: kept == v.rawValue) { OpenWith.remember(v, for: ext) } }
+        if kept != nil { list.append(MenuEntry(title: tr("Mặc định của ứng dụng")) { OpenWith.remember(nil, for: ext) }) }
+        return MenuEntry(title: String(format: tr("Luôn mở .%@ bằng…"), ext), children: list)
     }
 
     /// Nén một hay nhiều mục đang xem thành một tệp ZIP trong thư mục này.
@@ -1302,13 +1287,6 @@ private struct ExplorerRow: View, Equatable {
     nonisolated static func == (a: ExplorerRow, b: ExplorerRow) -> Bool { a.look == b.look && a.item == b.item }
     var body: some View { list.row(item) }
 }
-/// Built when the menu opens, not with every row.
-private struct ExplorerRowMenu: View {
-    let list: Explorer
-    let item: Entry
-    var body: some View { list.menuItems(item) }
-}
-
 private struct PackageDetails: View {
     let url: URL
     @State private var info: XppInfo?

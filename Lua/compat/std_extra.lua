@@ -463,6 +463,84 @@ do
   X.minirsa = M
 end
 
+-- ---------- no_os_execute ----------
+-- File and process work without a shell: the module of the original, 0.4.3. Every answer below was observed there on 25 Dec 2026 with a scratch folder, except: respring (never
+-- called), "path too short" (seen for a name of one character only), and the words for a file that cannot be read or written. Copying a folder into itself ends here after one
+-- level; the original went on until the path was too long.
+do
+  local lfs, M = require 'lfs', { _VERSION = '0.4.3' }
+  local function text(i, n, v)                                           -- a number is its digits; anything else is refused the way a C function called through pcall words it
+    local t = type(v) if t == 'string' then return v end if t == 'number' then return tostring(math.type(v) == 'float' and v == math.floor(v) and math.tointeger(v) or v) end
+    error(("bad argument #%d to '?' (string expected, got %s)"):format(i, i > n and 'no value' or t), 0)
+  end
+  local function quiet(fn, ...)                                          -- the function of `sys` under its own rules; its complaint without the name, its answer dropped
+    local r = table.pack(pcall(fn, ...)) if not r[1] then error((tostring(r[2]):gsub("^[^\n]-bad argument (#%d+) to '[^']*'", "bad argument %1 to '?'")), 0) end
+  end
+  local function short(e) e = tostring(e) return e:match('^Error Domain=%S+ Code=%-?%d+ "(.-)" UserInfo') or e end
+  local function names(folder) local t = {} if pcall(function() for n in lfs.dir(folder) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end end) then table.sort(t) return t end end
+  local function gone(path, errs)
+    if not lfs.symlinkattributes(path) then errs[#errs + 1] = ('%s: No such file or directory "%s"'):format(path, path) return end
+    local ok, e = file.remove(path) if not ok then errs[#errs + 1] = ('%s: %s "%s"'):format(path, short(e), path) end
+  end
+  function M.mkdir_p(...) local n = select('#', ...) for i = 1, n do sys.mkdir_p(text(i, n, (select(i, ...)))) end end
+  function M.rm_rf(...)
+    local n, errs = select('#', ...), {}
+    for i = 1, n do local path = text(i, n, (select(i, ...))) if #path < 2 then error(("bad argument #%d to '?' (path too short)"):format(i), 0) end gone(path, errs) end
+    return errs
+  end
+  function M.clear_dirs(...)
+    local n, errs = select('#', ...), {}
+    for i = 1, n do
+      local path = text(i, n, (select(i, ...))) local a = lfs.attributes(path) local inside = a and a.mode == 'directory' and names(path)
+      if not inside then errs[#errs + 1] = ('not a directory "%s"'):format(path) else for _, name in ipairs(inside) do gone(path .. '/' .. name, errs) end end
+    end
+    return errs
+  end
+  local function bytes(from, to, errs)                                   -- an existing file keeps its rights, a new one gets the usual ones; times and owner are not carried over
+    local i, e = io.open(from, 'rb') if not i then errs[#errs + 1] = ('cannot open "%s": %s'):format(from, tostring(e):gsub('^.-: ', '')) return end
+    local o, e2 = io.open(to, 'wb') if not o then i:close() errs[#errs + 1] = ('cannot create regular file "%s": %s'):format(to, tostring(e2):gsub('^.-: ', '')) return end
+    while true do local part = i:read(1048576) if not part then break end local ok, e3 = o:write(part) if not ok then errs[#errs + 1] = ('cannot write "%s": %s'):format(to, tostring(e3):gsub('^.-: ', '')) break end end
+    i:close() o:close()
+  end
+  local function copy(from, to, errs, top, follow)
+    local a = (follow and lfs.attributes or lfs.symlinkattributes)(from) if not a then errs[#errs + 1] = ('No such file or directory "%s"'):format(from) return end
+    if a.mode == 'link' then local target = lfs.symlinkattributes(from, 'target') if lfs.symlinkattributes(to) then file.remove(to) end local ok, e = lfs.link(target, to, true) if not ok then errs[#errs + 1] = ('cannot create symbolic link "%s": %s'):format(to, tostring(e):gsub('^.-: ', '')) end return end
+    if a.mode ~= 'directory' then return bytes(from, to, errs) end
+    local b = lfs.attributes(to)
+    if b and b.mode ~= 'directory' then errs[#errs + 1] = ('cannot overwrite non-directory "%s" with directory "%s"'):format(sys.realpath(to) or to, sys.realpath(from) or from) return end
+    local inside = names(from) or {}                                     -- read before the target exists: it may lie inside
+    if not b then local ok, e = lfs.mkdir(to) if not ok then errs[#errs + 1] = ('cannot create directory "%s": %s'):format(to, tostring(e):gsub('^.-: ', '')) return end end
+    top = top or sys.realpath(to)
+    for _, name in ipairs(inside) do local child = from .. '/' .. name if sys.realpath(child) ~= top or lfs.symlinkattributes(child, 'mode') == 'link' then copy(child, to .. '/' .. name, errs, top) end end
+  end
+  function M.cp_r(...)
+    local n = select('#', ...) local from, to, errs = text(1, n, (...)), text(2, n, (select(2, ...))), {}
+    if not lfs.attributes(from) then return { ('No such file or directory "%s"'):format(from) } end
+    local same = sys.realpath(from) if same and same == sys.realpath(to) then return { from .. ' == ' .. to } end
+    local b = lfs.attributes(to) if b and b.mode == 'directory' then to = to:gsub('/+$', '') .. '/' .. (from:gsub('/+$', ''):match('[^/]*$')) end
+    copy(from, to, errs, nil, true) return errs
+  end
+  -- Rights and owner are checked by the module itself: whole numbers only (also as text), and the rights are read as their decimal digits (755 = rwxr-xr-x), unlike `sys.lchmod_r`.
+  local function whole(i, n, v)
+    local t = type(v) local k = (t == 'number' or t == 'string') and math.tointeger(tonumber(v)) if k then return k end
+    error(("bad argument #%d to '?' (integer expected, got %s)"):format(i, i > n and 'no value' or t == 'number' and 'float' or t), 0)
+  end
+  local function rights(i, n, v)
+    local k = whole(i, n, v) if k < 0 or k > 7777 then error(("bad argument #%d to '?' (mode value range 0000 ~ 7777, got %d)"):format(i, k), 0) end
+    local digits = ('%04d'):format(k) if digits:find('[89]') then error(("bad argument #%d to '?' (mode value range 0000 ~ 7777, field range 0 ~ 7, got %s)"):format(i, digits), 0) end
+    return tonumber(digits, 8)
+  end
+  local function owner(i, n, v) local k = whole(i, n, v) return k < 0 and 0 or k end      -- -1 made root the owner there (seen for the user only)
+  function M.lchmod_r(...) local n = select('#', ...) local path, mode = text(1, n, (...)), rights(2, n, (select(2, ...))) sys.lchmod_r(path, mode) end
+  function M.lchown_r(...) local n = select('#', ...) local path, uid, gid = text(1, n, (...)), owner(2, n, (select(2, ...))), owner(3, n, (select(3, ...))) sys.lchown_r(path, uid, gid) end
+  function M.lchownmod_r(...) local n = select('#', ...) local path, uid, gid, mode = text(1, n, (...)), owner(2, n, (select(2, ...))), owner(3, n, (select(3, ...))), rights(4, n, (select(4, ...))) sys.lchownmod_r(path, uid, gid, mode) end
+  function M.killall(...) local n = select('#', ...) local signal = whole(1, n, (...)) quiet(sys.killall, signal, select(2, ...)) end
+  function M.run_cmd(...) return require('spawn').run(...) end
+  function M.system(line) return require('spawn').system(line) end
+  function M.respring() if not (N.respring and N.respring()) then P.root('power', { how = 'respring' }) end end
+  X.no_os_execute = M
+end
+
 -- ---------- sys.killall_except_self(signal [, name, …]) ----------
 function X.killall_except_self(...)                                      -- without names: every process but the script's own (the app and its root helper) and those of the system itself, as kill(-1) does
   local signal = check(1, 'signal', 'sys.killall_except_self', 'integer', ...) if select('#', ...) > 1 then return (P.raw or sys).killall(signal, select(2, ...)) end
