@@ -52,6 +52,12 @@ enum CompatSystem {
         final class Answer { var error: String?; let done = DispatchSemaphore(value: 0) }
         let center = UNUserNotificationCenter.current(), a = Answer()
         DispatchQueue.main.sync { if center.delegate == nil { center.delegate = presenter } }
+        // The first time iOS asks the user, and only an application on the screen can show that question: the service lets the application ask (seen on a fresh installation: no answer for 60 s).
+        if ServiceProcess.on {
+            let known = DispatchSemaphore(value: 0); var fresh = false
+            center.getNotificationSettings { fresh = $0.authorizationStatus == .notDetermined; known.signal() }
+            if known.wait(timeout: .now() + 5) == .success, fresh { _ = ServiceProcess.call("notify", [:], front: true, stop: { moc_host_should_stop() != 0 }) }
+        }
         center.requestAuthorization(options: [.alert]) { allowed, error in
             guard allowed else { a.error = error?.localizedDescription ?? "chưa được phép gửi thông báo"; a.done.signal(); return }
             let content = UNMutableNotificationContent()

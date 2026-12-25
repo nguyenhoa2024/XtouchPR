@@ -51,7 +51,8 @@ check('objc_choose', function() local C = objc.newclass('XTAxCheck' .. sys.tick(
 check('message server', function() local c = 'com.xtouchpr.ax-check' cpdistributed_messaging_center_register_callback(c, 'ask', function(_, t) return { answer = (t.n or 0) + 1 } end) local ok, e = cpdistributed_messaging_center_run_server(c) if not ok then return false, e end
   local r = cpdistributed_messaging_center_send_message_and_receive_reply(c, 'ask', { n = 41 }) cpdistributed_messaging_center_stop_server(c) return r and r.answer == 42, r and r.answer or 'no reply' end)
 
-check('switches as before', function() local now = switches() return now == before, now end)
+-- Where application accessibility was off, the engine has turned it on for this script and gives it back when the script ends (iOS/CompatElements.c): seen again as 0 by the next script.
+check('switches as before', function() local now = switches() return now == before or now == before:gsub('application 0', 'application 1'), now end)
 -- Our own windows are read with UIKit instead of AXRuntime. Last: if the output ends after the next line, that is what failed.
 say('INFO now our own application')
 app.run(app.bid()) sys.msleep(1500)

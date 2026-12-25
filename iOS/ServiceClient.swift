@@ -2,6 +2,7 @@
 import Combine
 import Foundation
 import UIKit
+import UserNotifications
 
 /// The application side of the service (iOS/ServiceProcess.swift). While the two are joined, AutomationHost, WebControlServer, NetServices and Scheduler of this process do nothing themselves: they
 /// show what the service tells and pass on what the user wants. Where no service comes up, they do the work here, as before 0.38. Main thread.
@@ -156,6 +157,7 @@ import UIKit
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.calls.remove(id); answer(["rc": Int(rc), "text": String(cString: out), "error": String(cString: err)]) } }
             }
         case "scan_close": closeCodeScanner()
+        case "notify": UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in DispatchQueue.main.async { MainActor.assumeIsolated { answer(["ok": ok]) } } }
         case "system_alert":                                              // SpringBoard takes it only from an application, also from one in the background
             let texts = m["buttons"] as? [String] ?? [], fields = (m["fields"] as? [String] ?? []).map { (title: $0, value: "") }
             calls.insert(id)

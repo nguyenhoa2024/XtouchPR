@@ -574,10 +574,13 @@ open class UNMutableNotificationContent: UNNotificationContent { public override
 open class UNNotificationRequest: NSObject { public convenience init(identifier: String, content: UNNotificationContent, trigger: UNNotificationTrigger?) { self.init() } }
 open class UNNotification: NSObject {}
 public protocol UNUserNotificationCenterDelegate: NSObjectProtocol { func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) }
+public enum UNAuthorizationStatus: Int { case notDetermined, denied, authorized, provisional, ephemeral }
+open class UNNotificationSettings: NSObject { open var authorizationStatus: UNAuthorizationStatus { .notDetermined } }
 open class UNUserNotificationCenter: NSObject {
     override init() {}
     open class func current() -> UNUserNotificationCenter { fatalError() }
     weak open var delegate: UNUserNotificationCenterDelegate?
+    open func getNotificationSettings(completionHandler: @escaping (UNNotificationSettings) -> Void) {}
     open func requestAuthorization(options: UNAuthorizationOptions = [], completionHandler: @escaping @Sendable (Bool, Error?) -> Void) {}
     open func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)? = nil) {}
 }
