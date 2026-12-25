@@ -50,6 +50,7 @@ Cập nhật: 2026-12-25 19:15
 | 41-34 | Sự cố đêm 25→26/12: PC khởi động lại, thư mục tạm bị xoá, mất phần chưa commit của các nhánh việc; làm lại từ bản ghi. Bộ kiểm sau khi gộp bắt được: `msgsnd` của luaposix đọc quá bộ đệm (ASan), hàm ngôn ngữ thiếu pool, 2 bài kiểm cũ ghi hành vi cũ | `third_party/luaposix/ext/posix/sys/msg.c`, `iOS/HostPool.h`, `tests/dataapi.c`, `tests/luadebug.c` | ✅ | nhánh việc nay nằm ở chỗ không bị xoá, commit 15 phút/lần |
 | 41-35 | Thử 0.41 trên hai máy (build đầu) thấy 3 chỗ lệch bản gốc mới: `app('bid').__pid__meta` luôn 0 (gốc: pid lúc tạo); `app.local_network_permissions` trả bảng cho app chưa hỏi quyền (gốc: nil); `sys.xtversion()` còn chuỗi của bản gốc cũ | `Lua/compat/net_appobj.lua`, `system_net.lua`, `system.lua` | ✅ | so trực tiếp bằng `orig2.sh`/`mine2.sh`; build lại một lần |
 | 41-36 | Bằng chứng thử máy 0.41: máy không jailbreak 11 nhóm 0 lỗi (445 PASS); máy jailbreak 2 lỗi cũ của bài thử trên RootHide (thư mục thử rỗng, có từ 0.39); soát tên: khớp 3310 / thiếu 147 / lệch 0 (0.40: 3070 / 387 / 0); tải chậm 3 145 728 byte đủ; `/is_running` pid = `unix.getpid()`; `ui_element.snapshot` 0,09 s | — | ✅ | CHƯA thử trên máy: lịch hẹn (41-17), script khởi động, phím âm lượng từ web, dịch vụ `ui_elerthelper` bấm cảnh báo thật, `sys.respring`, giao diện 8 ngôn ngữ mới, bàn phím/cuộn chuột trang màn hình |
+| 41-37 | Phát hành 0.41 (build 40) sáng 26/12, dựng từ `95ce07d` (lần dựng thứ hai: lần đầu `3cc58cb` dùng để thử máy, tìm ra 41-35). PC: 86/86 + WEBKIT OK + CONSOLE OK trên `95ce07d`; hai máy: 11 nhóm, máy không jailbreak 0 lỗi; bản tải công khai trùng sha256 | — | ✅ | còn lệch bản gốc đã biết: câu lỗi của `yolo_*`/`paddleocr_*` không có tiền tố tệp; `simulated_location` chờ entitlement |
 | 41-06 | Respring khi script đang chạy mãi không dừng: dịch vụ không dựng lại kết nối (đọc code, chưa thử được vì không được respring máy thử) | — | ⏳ | chưa đổi: sửa mà không thử được trên máy thì dễ sai hơn; thuộc nhóm T-01 |
 | 40-07 | Bài kiểm `input` mục “ô nhập của trang web”: trượt 2 lần trong 12 lượt trên máy jailbreak, cả hai đều ở lượt chạy cả chuỗi đầu tiên sau khi cài; chạy riêng, chạy lại, và máy không jailbreak đều đạt | 0.40 | 🟡 | chưa bắt được lúc lỗi; bài kiểm nay chờ tới 5 giây và ghi “hộp thoại còn/mất” khi trượt, lần sau có bằng chứng |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
@@ -109,7 +110,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
-| 0.41 | 2026-12-25 | 34 | Thêm (Web Control, so với bản gốc 1.3.8-20261225); Sửa; Theo bản gốc mới nhất (1.3.8-20261225); Công cụ đo |  |
+| 0.41 | 2026-12-25 | 41 | Thêm (Web Control, so với bản gốc 1.3.8-20261225); Sửa; Theo bản gốc mới nhất (1.3.8-20261225); Công cụ đo |  |
 | 0.40 | 2026-12-25 | 5 | Sửa; Thêm những gì bản gốc có mà XtouchPR còn thiếu |  |
 | 0.39 | 2026-12-25 | 19 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
 | 0.38 | 2026-12-25 | 12 | Chạy nền thật như bản gốc |  |
