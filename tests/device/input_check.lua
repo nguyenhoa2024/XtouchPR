@@ -51,7 +51,12 @@ check('a field of the page asks for text', function()
   -- The dialog is there when the screen has stopped changing: 0.7 s as a rule, 1.4 s the first time after an installation, longer when the application has to be started for it.
   local t, still, last = sys.mtime(), 0 repeat sys.msleep(150) local c = screen.get_color(W * 9 // 10, H * 245 // 1000) + screen.get_color(W // 2, H * 9 // 10) * 7 if c == last and (helper 'keyboard' or {}).prompts ~= was then still = still + 1 else still = 0 end last = c until still >= 5 or sys.mtime() - t > 9000
   local k = helper 'keyboard' or {} if k.visible then webview.eval('document.activeElement.blur()') return 'keyboard' end if (k.prompts or 0) <= was then return false, 'nobody asks ' .. json.encode(k) end
-  sys.input_text('abc') sys.msleep(700) touch.tap(W * 0.68, H * 0.4235) sys.msleep(1200) local got = webview.eval('document.getElementById("i").value') sys.dismiss_alerts() return got == 'abc' and 'a dialog of the system, the text arrives', 'a dialog, but the field holds "' .. tostring(got) .. '"' end)
+  -- The answer is waited for, not assumed after a fixed time: on a phone that is busy (the first minutes after an installation) it came later than 1.2 s once in a while.
+  local function dialog() return screen.get_color(W * 9 // 10, H * 245 // 1000) + screen.get_color(W // 2, H * 9 // 10) * 7 end
+  local shown = dialog() sys.input_text('abc') sys.msleep(700) touch.tap(W * 0.68, H * 0.4235) local t2, got = sys.mtime()
+  repeat sys.msleep(200) got = webview.eval('document.getElementById("i").value') until got == 'abc' or sys.mtime() - t2 > 5000
+  local took, left = sys.mtime() - t2, dialog() == shown sys.dismiss_alerts()
+  return got == 'abc' and ('a dialog of the system, the text arrives %d ms after OK'):format(took), ('a dialog, but the field holds "%s" %d ms after OK; the dialog is %s; %s'):format(tostring(got), took, left and 'still there' or 'gone', json.encode(helper 'keyboard' or {})) end)
 webview.destroy() sys.msleep(300)
 check('Settings is untouched below', function() return app.front_bid() == 'com.apple.Preferences', app.front_bid() end)
 check('message box above Settings', function() local t = sys.mtime() thread.dispatch(function() sys.msleep(1200) touch.tap(W // 2, math.floor((H / K + 20) / 2 + 40) * K) end) local b = sys.alert('XXTouch', 6, 'Check', 'OK') t = sys.mtime() - t return b == 0 and t < 4000 and t .. ' ms', ('button %s after %d ms'):format(tostring(b), t) end)

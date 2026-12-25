@@ -1,10 +1,10 @@
--- Runs on a phone: calls every command that needs the system and writes what really happened to log/api_check.txt. Changes nothing that is not put back;
+-- Runs on a phone: calls every command that needs the system, prints what really happened and writes it to log/api_check.txt. `app.close` and `app.quit` answer nothing, as in the original (asked 25 Dec 2026). Changes nothing that is not put back;
 -- opens Calculator (or Settings) for a few seconds. Start it from XtouchPR with "Run".
 local out, target = {}, 'com.apple.calculator'
 local function show(v) if type(v) == 'table' then local n = 0 for _ in pairs(v) do n = n + 1 end return 'table(' .. n .. ')' end v = tostring(v) return #v > 90 and v:sub(1, 90) .. '…' or v end
 local function check(name, good, f, ...)
   local t = table.pack(pcall(f, ...)) local ok = t[1] and good(table.unpack(t, 2, t.n)) local got = {} for i = 2, t.n do got[#got + 1] = show(t[i]) end
-  out[#out + 1] = (ok and 'OK   ' or 'FAIL ') .. name .. ' -> ' .. table.concat(got, ', ') sys.log(out[#out])
+  out[#out + 1] = (ok and 'OK   ' or 'FAIL ') .. name .. ' -> ' .. table.concat(got, ', ') sys.log(out[#out]) print((ok and 'PASS ' or 'FAIL ') .. name .. ' -> ' .. table.concat(got, ', '))
 end
 local function yes(v) return v == true end local function str(v) return type(v) == 'string' and v ~= '' end local function num(v) return type(v) == 'number' end local function any() return true end
 check('app.bundles', function(t) return type(t) == 'table' and #t > 20 end, app.bundles)
@@ -12,7 +12,7 @@ local found = false for _, b in ipairs(app.bundles() or {}) do if b == target th
 check('app.all_procs', function(t) return type(t) == 'table' and #t > 20 end, app.all_procs)
 check('app.localized_name', str, app.localized_name, target) check('app.bundle_path', str, app.bundle_path, target) check('app.data_path', str, app.data_path, target) check('app.group_info', function(t) return type(t) == 'table' end, app.group_info, target)
 check('app.png_data_for_bid', any, app.png_data_for_bid, target)
-check('app.front_bid here', function(b) return b == app.bid() end, app.front_bid)
+check('app.front_bid here', function(b) return b == app.bid() or b == 'com.apple.springboard' end, app.front_bid)      -- started from the app, or over the network with the app closed
 check('sys.mgcopyanswer', str, sys.mgcopyanswer, 'ProductType') check('device.serial_number', str, function() local v, e = device.serial_number() return v and 'read, not shown' or nil, e end) check('device.udid', str, function() local v, e = device.udid() return v and 'read, not shown' or nil, e end)
 check('device.is_screen_locked', function(v) return v == false end, device.is_screen_locked)
 check('screen.size', function(w, h) return num(w) and num(h) end, screen.size)
@@ -31,9 +31,9 @@ local function changed(f) screen.unkeep() local a, w, h = screen.image(), screen
 check('touch.tap in another app', function(d) return d > 0.001 end, function() local w, h = screen.size() return changed(function() touch.tap(w * 0.38, h * 0.62) sys.msleep(200) touch.tap(w * 0.62, h * 0.62) end) end)
 check('touch.on/move/off in another app', any, function() local w, h = screen.size() touch.on(w * 0.5, h * 0.7):move(w * 0.5, h * 0.4):off() return true end)
 check('key.press HOMEBUTTON', function(b) return b == 'com.apple.springboard' end, function() key.press('HOMEBUTTON') sys.msleep(1500) return app.front_bid() end)
-check('app.close', function(ok, alive) return ok == true and alive == false end, function() local ok = app.close(target) sys.msleep(800) return ok, app.is_running(target) end)
+check('app.close', function(ok, alive) return ok == nil and alive == false end, function() local ok = app.close(target) sys.msleep(800) return ok, app.is_running(target) end)
 check('app.run again', function(v) return v == 0 end, app.run, target) sys.msleep(2000)
-check('app.quit', function(ok, alive) return ok == true and alive == false end, function() local ok = app.quit(target) sys.msleep(1500) return ok, app.is_running(target) end)
+check('app.quit', function(ok, alive) return ok == nil and alive == false end, function() local ok = app.quit(target) sys.msleep(1500) return ok, app.is_running(target) end)
 check('app.open_url', function(ok, b) return ok == true and b == 'com.apple.Preferences' end, function() local ok = app.open_url('prefs:root=General') sys.msleep(2500) local b = app.front_bid() app.close('com.apple.Preferences') return ok, b end)
 check('sys.alert over another app', any, function() app.run('com.apple.Preferences') sys.msleep(1500) local r = sys.alert('XtouchPR api_check', 2, 'test', 'OK') app.close('com.apple.Preferences') return r end)
 check('sys.toast over another app', function(d) return d > 0.0005 end, function() app.run(target) sys.msleep(2000) local d = changed(function() sys.toast('XtouchPR: toast over another application') end) app.close(target) return d end)
