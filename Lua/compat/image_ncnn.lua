@@ -28,6 +28,10 @@ local function plain(v, i, name) if is_mat(v) then local t = inner[v] if not t t
   if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do if is_mat(x) then o[k] = inner[x] or bad(i, name, 'ncnn.mat has been destroyed', 4) else o[k] = x end end return o end return v end
 local function forward(name) return function(m, ...) local t = self_of(m) local a = table.pack(...) for i = 1, a.n do a[i] = plain(a[i], i + 1, '?') end return answer(pcall(t[name], t, table.unpack(a, 1, a.n))) end end
 for _, name in ipairs { 'add', 'argmax', 'bytes', 'clamp', 'clone', 'copy_from_bytes', 'div', 'dot', 'exp', 'fill', 'flatten', 'gather', 'matmul', 'mul', 'normalize', 'rank', 'reshape', 'select', 'set', 'shape', 'sigmoid', 'size', 'slice', 'softmax', 'sort', 'squeeze', 'sub', 'topk', 'transpose', 'type', 'unsqueeze', 'to_table' } do Mat[name] = forward(name) end
+-- With a number the result keeps the type of the matrix (the tensors make it double).
+for _, name in ipairs { 'add', 'sub', 'mul', 'div' } do Mat[name] = function(m, v) local t = self_of(m) if is_mat(v) then v = inner[v] or bad(2, '?', 'ncnn.mat has been destroyed') elseif type(v) ~= 'number' then bad(2, '?', 'number expected, got ' .. got(v, true)) end
+  local ok, r, e = pcall(t[name], t, v) if not ok then error(words(r), 2) end if not r then return nil, words(e) end if type(v) == 'number' and r:type() ~= t:type() then r = r:to(t:type()) end return wrap(r) end end
+function Mat.transpose(m, order) local t = self_of(m) if order == nil then order = {} local n = #t:shape() for i = 1, n do order[i] = n + 1 - i end end return answer(pcall(t.transpose, t, order)) end      -- no order: the axes turned round
 function Mat.dims(m) return #self_of(m):shape() end
 function Mat.is_released(m) if inner[m] == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end return not inner[m] end
 function Mat.release(m) if inner[m] == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end inner[m] = false return true end
@@ -57,7 +61,8 @@ local function tell(meta, layout) if type(meta) ~= 'table' then return meta end 
 function M.mat_from_image(im, o)
   if not E.is(im) then bad(1, 'ncnn.mat_from_image', 'expected image_object') end if type(o) ~= 'table' then return nil, 'options must be a table' end
   local given = {} for k, v in pairs(o) do given[k] = v end given.layout = 'nchw' local ok, t, meta = pcall(ort().tensor_from_image, im, given) if not ok then error(words(t), 2) end if not t then return nil, words(meta) end
-  return wrap(t:squeeze(1)), tell(meta, 'chw')
+  local told = tell(meta, 'chw') if type(told) == 'table' and told.letterbox_mode == nil then told.letterbox_mode = o.letterbox_mode or (told.resize_mode ~= 'letterbox' and told.resize_mode) or 'center' end      -- seen: 'stretch' with a stretched picture; the word for a letterbox is UNVERIFIED
+  return wrap(t:squeeze(1)), told
 end
 -- Helpers the tensors already have under the same name; matrices go in and come out. UNVERIFIED beyond the calls listed in docs/ORIGINAL-20261225.md.
 local function helper(name, from) return function(...) local a = table.pack(...) for i = 1, a.n do a[i] = plain(a[i], i, 'ncnn.' .. name) end return answer(pcall(ort()[from or name], table.unpack(a, 1, a.n))) end end
