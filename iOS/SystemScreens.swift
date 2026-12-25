@@ -162,13 +162,14 @@ struct AppListScreen: View {
     private func offerStop() {
         guard !asking else { return }
         asking = true
-        let name = AutomationHost.shared.current
+        let name = AutomationHost.shared.current, held = AutomationHost.shared.paused
         // It blocks until it is answered or the script has ended: not on one of the few threads of Swift tasks.
         DispatchQueue.global(qos: .userInitiated).async {
-            let stop = SystemAlert.choose(title: "XtouchPR", message: name, buttons: [tr("Dừng script"), tr("Hủy")], seconds: 15, stop: { !AutomationHost.shared.occupied }) == 1
+            let picked = SystemAlert.choose(title: "XtouchPR", message: name, buttons: [held ? tr("Tiếp tục") : tr("Tạm dừng"), tr("Dừng script"), tr("Hủy")], seconds: 15, stop: { !AutomationHost.shared.occupied })
             Task { @MainActor in
                 VolumeKeys.shared.asking = false
-                if stop, AutomationHost.shared.running { AutomationHost.shared.requestStop() }
+                guard AutomationHost.shared.running else { return }
+                if picked == 1 { AutomationHost.shared.setPaused(!held) } else if picked == 2 { AutomationHost.shared.requestStop() }
             }
         }
     }

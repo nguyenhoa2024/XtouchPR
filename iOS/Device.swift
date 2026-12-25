@@ -95,7 +95,7 @@ private func deviceNumberValue(_ key: String) -> Double? {
         let v = moc_sys_brightness()
         return v >= 0 ? v : Double(UIScreen.main.brightness)
     case "protected_data": return UIApplication.shared.isProtectedDataAvailable ? 1 : 0           // 0 = locked (with a passcode)
-    case "volume": return Double(AVAudioSession.sharedInstance().outputVolume)
+    case "volume": let v = moc_sys_volume(-1); return v >= 0 ? v : Double(AVAudioSession.sharedInstance().outputVolume)
     case "logical_w": return Double(UIScreen.main.bounds.size.width)
     case "logical_h": return Double(UIScreen.main.bounds.size.height)
     case "screen_scale": return Double(UIScreen.main.scale)

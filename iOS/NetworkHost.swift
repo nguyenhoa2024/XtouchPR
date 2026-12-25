@@ -118,8 +118,9 @@ private final class LocationAsk: NSObject, CLLocationManagerDelegate {
     }
 }
 
-/// Đặt âm lượng phương tiện bằng thanh trượt của MPVolumeView (cách công khai duy nhất). Không thấy thanh trượt thì báo lỗi.
+/// The system's own way works whatever is in front; the slider of MPVolumeView only while this application is.
 private func setVolume(_ value: Float, _ stop: () -> Bool) throws {
+    if moc_sys_volume(Double(min(1, max(0, value)))) >= 0 { return }
     let w = NetWait<Bool>()
     DispatchQueue.main.async {
         guard let window = topViewController()?.viewIfLoaded?.window else { w.finish(false); return }

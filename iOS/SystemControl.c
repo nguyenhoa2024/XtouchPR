@@ -307,6 +307,18 @@ static id truth(int on){ return ((id(*)(id,SEL,signed char))objc_msgSend)((id)ob
 static int flag(id o, const char *name){ return answers(o,name) ? ((signed char(*)(id,SEL))objc_msgSend)(o, sel_registerName(name)) != 0 : -1; }
 static void put_flag(id o, const char *name, int on){ if(answers(o,name)) ((void(*)(id,SEL,signed char))objc_msgSend)(o, sel_registerName(name), (signed char)on); }
 
+/* Volume of what plays or would play, whatever application is in front. The number of the audio session stands still in a process without a session that is open. */
+double moc_sys_volume(double value){
+    moc_library(PRIVATE("MediaExperience")); moc_library(PRIVATE("Celestial"));
+    id c = shared("AVSystemController","sharedAVSystemController"); float now = -1; id name = NULL;
+    if(value >= 0){
+        if(!answers(c,"setActiveCategoryVolumeTo:")) return -1;
+        ((signed char(*)(id,SEL,float))objc_msgSend)(c, sel_registerName("setActiveCategoryVolumeTo:"), value > 1 ? 1.f : (float)value); usleep(50000);
+    }
+    if(!answers(c,"getActiveCategoryVolume:andName:") || !((signed char(*)(id,SEL,float*,id*))objc_msgSend)(c, sel_registerName("getActiveCategoryVolume:andName:"), &now, &name)) return -1;
+    return now;
+}
+
 static id wifi_device(id *manager){                                               /* the caller drops it */
     id (*make)(void*, int) = (id(*)(void*,int))sym(PRIVATE("MobileWiFi"),"WiFiManagerClientCreate"), (*list)(id) = (id(*)(id))sym(NULL,"WiFiManagerClientCopyDevices");
     static id kept; if(!kept && make) kept = make(NULL, 0);

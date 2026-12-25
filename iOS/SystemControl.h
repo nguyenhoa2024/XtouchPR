@@ -31,6 +31,7 @@ char *moc_sys_procs(void);
 int moc_sys_kill(int pid, int sig);
 /* Bytes, -1 = unknown. */
 double moc_sys_memory(int pid);
+double moc_sys_volume(double value);                 /* below 0 asks. 0…1, -1 not available */
 /* 1 locked, 0 not, -1 unknown. */
 int moc_sys_locked(void);
 /* 1 = the lock screen asks for a passcode, or it is not known. */
