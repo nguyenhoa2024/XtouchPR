@@ -75,13 +75,17 @@ enum ScriptSource {
         for old in (try? fm.contentsOfDirectory(at: store, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {          // earlier ones; the file stays while the script may start itself again (os.restart)
             if let at = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate, at < Date(timeIntervalSinceNow: -86400) { try? fm.removeItem(at: old) }
         }
-        // Not more than 300 of them either: a controller that sends such a script every few seconds would fill the disk within the day.
-        let kept = ((try? fm.contentsOfDirectory(at: store, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
-            .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
-        if kept.count >= 300 { for (old, _) in kept.sorted(by: { $0.1 > $1.1 }).dropFirst(299) { try? fm.removeItem(at: old) } }
         do { try fm.createDirectory(at: store, withIntermediateDirectories: true); try body(data).write(to: url) } catch { return .failure(.unreadable) }
         let p = quoted(url.path)
         return .success("local f, e = io.open(\(p), \"rb\") if not f then error(e, 0) end local s = f:read(\"a\") f:close() f, e = load(s, \"\") if not f then error(e, 0) end return f(...)")
+    }
+    /// Not more than 300 of them either: a controller that sends such a script every few seconds would fill the disk within the day. Only when a new run has just been accepted:
+    /// then no older script runs any more that could ask for its file again (os.restart), and the newest file is the one of that run.
+    static func trim(_ store: URL, keep: Int = 300) {
+        let fm = FileManager.default
+        let all = ((try? fm.contentsOfDirectory(at: store, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+            .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
+        if all.count > keep { for (old, _) in all.sorted(by: { $0.1 > $1.1 }).dropFirst(keep) { try? fm.removeItem(at: old) } }
     }
     /// `program` left this file to the engine: its text has still to be checked.
     static func byEngine(_ code: String) -> Bool { code.hasPrefix(opening) }

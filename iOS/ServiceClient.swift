@@ -113,7 +113,7 @@ import UserNotifications
         planned = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             self.planned = false
-            let c = self.settings.changes(self.domain)
+            let c = self.settings.changes(self.domain, skip: [AutomationHost.inRun])
             if !c.set.isEmpty || !c.drop.isEmpty { self.link?.send(["op": "settings", "set": c.set, "drop": c.drop]) }
         }
     }

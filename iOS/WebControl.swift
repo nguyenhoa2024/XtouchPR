@@ -2135,6 +2135,7 @@ extension WebControlServer {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 if AutomationHost.shared.running { self.compatReply(conn, Code.running, Say.running); return }     // 3: đã có script đang chạy (tài liệu)
+                let store = Self.sentScripts; DispatchQueue.global(qos: .utility).async { ScriptSource.trim(store) }      // scripts kept in a file: only now, when no older one runs
                 // Đặt khoá spawn_args trên luồng engine, sau khi lần chạy đã được nhận và trước khi script chạy: không chờ khoá kho trên main, không ghi đè khoá của script
                 // khác, và không đặt được thì không chạy.
                 let publish: () -> String? = {

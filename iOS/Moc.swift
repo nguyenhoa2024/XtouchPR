@@ -279,7 +279,8 @@ struct LicenseView: View {
             session = LicenseSession()
             Scheduler.shared.eligibleUntil = .distantPast   // hết hạn -> chặn cả chạy nền
             message = tr("Giấy phép hết hạn.")
-            if serverConfigured { await submit(false) }      // perhaps prolonged meanwhile
+            // Perhaps prolonged meanwhile. Not awaited here: clearing the session has just changed `expiry`, the id of this very task, and a request made inside it would be cancelled with it.
+            if serverConfigured { Task { await submit(false) } }
         }
         .onScenePhase { p in
             if p == .active {
@@ -313,6 +314,9 @@ struct LicenseView: View {
         // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.
         .onChange(of: checkTick) { _ in
             reconcileScheduler()
+            #if os(iOS)
+            ServiceClient.shared.send(["op": "licence"])        // the service reads what was just confirmed again, also when the date itself did not change
+            #endif
             guard active && !awaitingNetwork else { return }
             Startup.shared.later {
                 guard Scheduler.shared.isEligibleNow() else { return }       // refused meanwhile

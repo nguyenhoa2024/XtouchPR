@@ -13,8 +13,15 @@ final class FrameMeter: NSObject {
 
     private var link: CADisplayLink?, last = 0.0, clock = 0.0, began = 0.0, frames = 0, late: [(at: Double, took: Double)] = []
 
+    /// The look for the file is not on the way of the start: the home folder is found on another queue (LaunchListing), and this waits for it there.
     func begin() {
-        guard link == nil, FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent("cb_frames_go").path) else { return }
+        DispatchQueue.global(qos: .utility).async {
+            guard FileManager.default.fileExists(atPath: Self.folder.appendingPathComponent("cb_frames_go").path) else { return }
+            DispatchQueue.main.async { self.start() }
+        }
+    }
+    private func start() {
+        guard link == nil else { return }
         let made = CADisplayLink(target: self, selector: #selector(tick(_:)))
         made.add(to: .main, forMode: .common); link = made
         NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationDidEnterBackgroundNotification"), object: nil, queue: .main) { [weak self] _ in self?.write() }

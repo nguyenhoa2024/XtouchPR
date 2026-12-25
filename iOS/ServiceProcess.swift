@@ -115,12 +115,15 @@ enum AppState {
     private static func leave(_ code: Int32) {
         guard !leaving else { return }
         leaving = true
-        DispatchQueue.global().asyncAfter(deadline: .now() + 2.5) { _exit(code) }
+        AutomationHost.shared.forgetRun()
+        // A script that does not end in time is left behind, but not with a finger on the screen: the system would keep it there. The second line is for a release that does not come back.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2.5) { moc_hid_release_touches(); moc_hid_drain(); _exit(code) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3.2) { _exit(code) }
         let host = AutomationHost.shared
         if host.running { host.requestStop() }
         func end(_ tries: Int) {
             if host.running, tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { end(tries - 1) }; return }
-            DispatchQueue.global().async { moc_hid_drain(); _exit(code) }
+            DispatchQueue.global().async { moc_hid_release_touches(); moc_hid_drain(); _exit(code) }      // also the finger of remote control (WebConsoleApi)
         }
         WebControlServer.quit()
         end(30)
@@ -156,7 +159,7 @@ enum AppState {
     }
     private static var domain: [String: Any] { UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:] }
     private static func tellSettings() {
-        let c = settings.changes(domain)
+        let c = settings.changes(domain, skip: [AutomationHost.inRun])        // its own note: a copy coming back late from the application would bring it to life again
         if !c.set.isEmpty || !c.drop.isEmpty { tell(["op": "settings", "set": c.set, "drop": c.drop]) }
     }
 
@@ -210,6 +213,7 @@ enum AppState {
             net.reload(); VolumeKeys.shared.apply(); web.checkStreams()
             if set["schedulerEligibleUntil"] != nil { licence() } else { schedule() }
         case "schedule": Scheduler.shared.reload()
+        case "licence": licence()                                         // the application has asked the server: what it stored counts from now
         case "begun": if let id = m["id"] as? Int { begun.insert(id) }
         case "answer": if let id = m["id"] as? Int { calls.removeValue(forKey: id)?(m) }
         default: break

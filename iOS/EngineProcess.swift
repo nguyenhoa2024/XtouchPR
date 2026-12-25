@@ -60,7 +60,8 @@ enum EngineProcess {
     private static func stop(_ queue: DispatchQueue) {
         stopping = true
         moc_auto_hurry(1); moc_nap_end()
-        queue.asyncAfter(deadline: .now() + 2.5) { fflush(nil); _exit(143) }      // a script that does not look
+        queue.asyncAfter(deadline: .now() + 2.5) { fflush(nil); moc_hid_release_touches(); moc_hid_drain(); _exit(143) }      // a script that does not look; its fingers do not stay on the screen
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3.2) { _exit(143) }                              // another queue: for a release that does not come back
     }
     /// The date the application noted when it last confirmed the licence (Scheduler.eligibleUntil), in the settings of "mobile". Not readable: the application that started this process had checked it.
     private static func expired() -> Bool {

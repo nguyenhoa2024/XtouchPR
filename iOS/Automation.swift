@@ -132,7 +132,9 @@ final class AutomationHost: ObservableObject {
     #endif
 
     // ---------- a run the service did not see the end of ----------
-    private static let inRun = "runningScript"
+    static let inRun = "runningScript"
+    /// The service leaves on purpose (another version, nobody needs it): a script it has to leave behind did not break it.
+    func forgetRun() { mark(nil) }
     private func mark(_ name: String?) {
         #if os(iOS)
         guard ServiceProcess.on else { return }

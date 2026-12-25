@@ -29,6 +29,15 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
   - WebDAV: `COPY`/`MOVE`/`DELETE` chạy lâu hơn 60 giây làm xong nhưng máy khách lại nhận ngắt kết nối; nay tính giờ từ lúc xong việc.
   - `/spawn` script không phải UTF-8 (GBK, có byte 0): thư mục tạm giữ tối đa 300 tệp, trước đây chỉ xoá theo tuổi 24 giờ nên có thể đầy máy.
   - Kết nối bị huỷ trước khi bắt đầu không còn có thể đọc trên một số mô tả tệp đã đóng.
+- **Giấy phép (phía máy):**
+  - Ứng dụng báo “Đã kích hoạt” nhưng bấm chạy lại nhận “Chưa xác minh giấy phép.”, lịch và Web Control vẫn tắt (gặp khi script đổi ngày giờ máy rồi đổi lại): tiến trình nền không đọc lại kết quả xác minh nếu ngày hết hạn không đổi. Nay ứng dụng báo cho nó sau mỗi lần xác minh.
+  - Ứng dụng đang mở đúng lúc hết hạn mà mã đã được gia hạn trên máy chủ: lần hỏi lại máy chủ tự huỷ chính nó nên vẫn hiện bị khoá. Nay lần hỏi đó chạy trọn.
+- **Lệnh tệp của script:**
+  - `file.copy` / `file.move` với đường dẫn tương đối mà đích nằm trong nguồn (`file.copy('data', '<thư mục hiện tại>/data/sub')`) tự lồng thư mục vào chính nó hàng nghìn tầng (đo trên máy ở 0.40: 2.825 thư mục trong 30 giây). Nay bị từ chối `Invalid argument` như với đường dẫn đầy đủ.
+  - Chế độ ghi đè (`'o'`): bấm Dừng giữa lúc chép làm đích biến mất (bản cũ nằm lại dưới tên `đích.moc-…`). Nay bản mới được dựng xong bên cạnh rồi mới đổi chỗ; dừng giữa chừng thì đích cũ còn nguyên.
+  - Hỏi bản gốc rồi giữ nguyên (không phải lỗi): `file.unzip` gặp tệp chắn chỗ một thư mục vẫn trả `true`; `file.zip` của thư mục đang chứa chính tệp zip thì nén luôn tệp zip cũ; đối tượng `touch.on` bị nhả bằng `touch.off(số)` rồi dùng lại sẽ lấy đúng ngón đó.
+- Tiến trình bị buộc thoát (script không dừng kịp, cài bản mới) nay nhả mọi ngón tay đang giữ trước khi thoát, kể cả ngón của điều khiển từ xa.
+- `screen.capture3` / `screen.surfbytes`: khi không chụp được thì hướng màn hình của script được trả lại.
 
 ### Công cụ đo
 - Đo khung hình trễ ngay trên bản phát hành: có tệp `log/cb_frames_go` lúc mở ứng dụng thì mỗi lần ứng dụng rời màn hình, các khung trễ được ghi vào `log/cb_frames.txt`. Không có tệp đó thì không chạy gì. Tệp `log/cb_menu_shared` bật thử kiểu menu nhấn-giữ “một cái cho cả danh sách” để so với kiểu hiện tại.

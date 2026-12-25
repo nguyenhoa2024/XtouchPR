@@ -99,14 +99,23 @@ final class PlainLink: WebLink {
     }
     /// A reset throws away what the kernel has not sent yet: a client on a slow line would lose the end of a download or of a picture of the screen. It gets the time it needs while
     /// bytes leave: looked at twice a second, over after 10 s without one leaving, or after 5 minutes.
+    /// Not more than 16 at a time: they are in nobody's count of places any more, and each holds a descriptor.
     func release() {
         guard let own else { forceCancel(); return }
-        own.async { self.ebb(.max, 0, 0) }
+        own.async {
+            guard !self.over else { return }
+            if PosixSocket.unsent(self.fd) <= 0 { self.reset(); return }
+            if Self.ebbing(1) > 16 { _ = Self.ebbing(-1); self.reset(); return }
+            self.ebb(.max, 0, 0)
+        }
     }
+    private static let ebbLock = NSLock()
+    private static var ebbs = 0
+    private static func ebbing(_ change: Int) -> Int { ebbLock.lock(); defer { ebbLock.unlock() }; ebbs += change; return ebbs }
+    /// Every way out of it gives its place back, once.
     private func ebb(_ before: Int, _ still: Int, _ looks: Int) {
-        guard !over else { return }
-        let left = PosixSocket.unsent(fd)
-        if left <= 0 || still >= 20 || looks >= 600 { reset(); return }
+        let left = over ? 0 : PosixSocket.unsent(fd)
+        if left <= 0 || still >= 20 || looks >= 600 { _ = Self.ebbing(-1); reset(); return }
         own.asyncAfter(deadline: .now() + 0.5) { self.ebb(left, left < before ? 0 : still + 1, looks + 1) }
     }
 

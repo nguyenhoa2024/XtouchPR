@@ -278,9 +278,10 @@ end
 screen.ORIENTATION_HOME_ON_BOTTOM, screen.ORIENTATION_HOME_ON_RIGHT, screen.ORIENTATION_HOME_ON_LEFT, screen.ORIENTATION_HOME_ON_TOP = 0, 1, 2, 3
 alias(screen, 'is_keeped', 'is_kept') alias(screen, 'is_colors', 'is_color') alias(screen, 'orientation', 'current_init_orien')
 screen.capture2 = screen.image                                                                  -- the original ends on it
-function screen.capture3() local o = screen.init(0) local im = screen.image() screen.init(o) local data = im:png_data() im:destroy() return data end      -- PNG data of the whole upright screen; arguments and screen.init change nothing
+local function upright_image() local o = screen.init(0) local ok, im = pcall(screen.image) screen.init(o) if not ok then error(im, 3) end return im end      -- the orientation of the script comes back also when no picture could be made
+function screen.capture3() local im = upright_image() local data = im:png_data() im:destroy() return data end      -- PNG data of the whole upright screen; arguments and screen.init change nothing
 function screen.is_window_surface_fallback() return false end
-function screen.surfbytes() local o = screen.init(0) local im = screen.image() screen.init(o) local a, b, c, d = N.surface(im) im:destroy() return a, b, c, d end      -- the panel's own orientation
+function screen.surfbytes() local im = upright_image() local a, b, c, d = N.surface(im) im:destroy() return a, b, c, d end      -- the panel's own orientation
 do
   local find, unrotate, max, min = P.img_find_image, screen.unrotate_xy, math.max, math.min
   function screen.find_image(...)

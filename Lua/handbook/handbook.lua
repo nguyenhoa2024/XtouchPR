@@ -261,7 +261,7 @@ local function check(ok, e, code) if not ok then stop { text = tostring(e), no =
 local function names(dir, as_is) local t = {} for n in lfs.dir(dir) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end if not as_is then table.sort(t) end return t end
 local function kind(p) local a = link_info(p) return a and a.mode end
 local function inside(a, b) return b == a or b:sub(1, #a + 1) == (a == '/' and '/' or a .. '/') end          -- b là a hoặc nằm trong a
-local function real(p) return normalize((path.resolve_symlinks(file.dir(p)) or '.') .. '/' .. file.name(p)) end
+local function real(p) if p:sub(1, 1) ~= '/' then p = (lfs.currentdir() or '.') .. '/' .. p end return normalize((path.resolve_symlinks(file.dir(p)) or '.') .. '/' .. file.name(p)) end      -- a relative path too: "data" and "<here>/data/sub" contain each other
 -- Whole trees in one step (Lua/moctree.c), as the app or by the root helper. A failed copy leaves nothing behind.
 function fs.remove(p) check(P.tree_remove(p)) end
 function fs.copy(src, dst) check(P.tree_copy(src, dst)) end
@@ -273,11 +273,18 @@ function fs.replace(src, dst, move)                                      -- dst 
   local a, b, same = P.kinds(src, dst)
   if a == 'file' and b == 'file' and not move then check(P.copy_bytes(src, dst)) return end
   if move and a ~= 'directory' and b ~= 'directory' and not same then local ok, e, code = os.rename(src, dst) if ok then return end if code ~= 18 then check(ok, e, code) end end      -- one step; two names of one file would both stay
-  local bak repeat bak = ('%s.moc-%08x'):format(dst, math.random(0, 0xFFFFFFFF)) until not kind(bak)
-  check(os.rename(dst, bak))
-  local ok, e = pcall(fs.put, src, dst, move)
-  if not ok then os.rename(bak, dst) error(e, 0) end
+  -- The new one is made beside the old one first, then the two change places in two short steps. A Stop (after which no function runs any more, so nothing could be put back) or the
+  -- end of the process in the middle of a long copy leaves the old one where it was.
+  local function beside() local p repeat p = ('%s.moc-%08x'):format(dst, math.random(0, 0xFFFFFFFF)) until not kind(p) return p end
+  local new, renamed = beside(), false
+  if move then local ok, e, code = os.rename(src, new) if ok then renamed = true elseif code ~= 18 then check(ok, e, code) end end
+  if not renamed then fs.copy(src, new) end
+  local bak = beside()
+  local ok, e, code = os.rename(dst, bak)
+  if ok then ok, e, code = os.rename(new, dst) if not ok then os.rename(bak, dst) end end
+  if not ok then if renamed then os.rename(new, src) else pcall(fs.remove, new) end check(ok, e, code) end
   fs.remove(bak)
+  if move and not renamed then fs.remove(src) end
 end
 function fs.merge(src, dst, over, move)
   for _, n in ipairs(names(src)) do
