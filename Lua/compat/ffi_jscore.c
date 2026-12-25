@@ -1,10 +1,14 @@
 /* require 'jscore': JavaScript through JavaScriptCore, which is loaded at the first use. The objects follow what the original (XXTouch 1.3.8-20261225) answered on 2026-12-25, see
    docs/ORIGINAL-20261225.md, section "jscore":
      c = jscore.context()        every result is a value object; a failure is nil and a JSON text {"column":..,"message":..,"stack":..,"line":..,"name":..,"sourceURL":..}
-     c:eval(code [, name])  c:get(name)  c:set(name, value)  c:set_json(name, json)  c:value(lua value)  c:global()  c:check_syntax(code [, name])  c:dofile(path)  c:pointer()  c:release()
+     c:eval(code [, name])  c:get(name)  c:set(name, value)  c:set_json(name, json)  c:value(lua value)  c:global()  c:check_syntax(code [, name])  c:pointer()  c:release()
+     c:preload(name, code)       a module for require(name) in JavaScript       c:dofile(path)  runs a file as a module       c:eval_async  c:dofile_async  run at once, tell nothing
+     c:pump()  c:pump_async()    nothing to do here: these contexts have no timers       c:remote_inspection_enabled() -> false
      v:type()  v:is_array() is_boolean is_date is_null is_number is_object is_string is_undefined  v:to_bool() to_number to_string to_json to_object (and the names without "_", to_boolean)
      v:get(key)  v:set(key, value)  v:set_json(key, json)  v:call(...)  v:call_as(this, ...)  v:invoke(name, ...)  v:new(...)  v:pointer()  v:release()
-   Ours only: a Lua function given to JavaScript becomes a function there (the original refuses it: "unsupported Lua value type"); jscore.preload(code) runs in every context made later. */
+   jscore.preload(name, code): the module for every context made later.
+   Ours only: a Lua function given to JavaScript becomes a function there (the original refuses it: "unsupported Lua value type").
+   Not here: the original's contexts are a whole runtime (console, timers, fetch, require of fs/net/http/..., sys, touch, screen, app, ...); ours have the language and require of preloaded modules. */
 #include "ffi_lock.h"
 #include <dlfcn.h>
 #include <stdint.h>
@@ -20,7 +24,7 @@ typedef Val (*CallFn)(Ctx ctx, Obj function, Obj self, size_t count, const Val a
 typedef struct { int version; unsigned attributes; const char *name; void *parent; const void *values, *functions; void (*initialize)(Ctx, Obj); void (*finalize)(Obj); void *has, *get, *set, *del, *names; CallFn call; void *construct, *instance, *convert; } ClassDef;      /* JSClassDefinition */
 #define FUNCTIONS(X) \
   X(Ctx, JSGlobalContextCreateInGroup, (void *group, void *cls)) X(Ctx, JSGlobalContextRetain, (Ctx)) X(void, JSGlobalContextRelease, (Ctx)) X(void *, JSContextGetGroup, (Ctx)) X(Obj, JSContextGetGlobalObject, (Ctx)) \
-  X(Str, JSStringCreateWithUTF8CString, (const char *)) X(void, JSStringRelease, (Str)) X(size_t, JSStringGetMaximumUTF8CStringSize, (Str)) X(size_t, JSStringGetUTF8CString, (Str, char *, size_t)) \
+  X(Str, JSStringCreateWithUTF8CString, (const char *)) X(Str, JSStringCreateWithCharacters, (const uint16_t *, size_t)) X(void, JSStringRelease, (Str)) X(size_t, JSStringGetMaximumUTF8CStringSize, (Str)) X(size_t, JSStringGetUTF8CString, (Str, char *, size_t)) \
   X(Val, JSEvaluateScript, (Ctx, Str, Obj, Str, int, Val *)) X(int, JSValueGetType, (Ctx, Val)) X(Val, JSValueMakeNumber, (Ctx, double)) X(Val, JSValueMakeBoolean, (Ctx, _Bool)) X(Val, JSValueMakeString, (Ctx, Str)) \
   X(Val, JSValueMakeNull, (Ctx)) X(Val, JSValueMakeUndefined, (Ctx)) X(double, JSValueToNumber, (Ctx, Val, Val *)) X(_Bool, JSValueToBoolean, (Ctx, Val)) X(Str, JSValueToStringCopy, (Ctx, Val, Val *)) \
   X(void, JSValueProtect, (Ctx, Val)) X(void, JSValueUnprotect, (Ctx, Val)) X(_Bool, JSValueIsArray, (Ctx, Val)) X(_Bool, JSValueIsStrictEqual, (Ctx, Val, Val)) \
@@ -32,16 +36,21 @@ typedef struct { int version; unsigned attributes; const char *name; void *paren
 #define DECLARE(ret, name, args) static ret (*name) args;
 FUNCTIONS(DECLARE)
 static void (*limit)(void *group, double seconds, _Bool (*ends)(Ctx, void *), void *arg);      /* JSContextGroupSetExecutionTimeLimit: exported, not in the public header */
-static void *lua_class;
+static void *lua_class, *box_class;
 extern int moc_host_should_stop(void);
 extern void moc_lua_poll(lua_State *L);
 int moc_jscore_open(lua_State *L);
 
 #define CTX "XXTJSCContextPtrMeta"                                        /* the original's names: they are in its argument errors */
 #define VALUE "XXTJSValuePtrMeta"
-typedef struct { Ctx ctx; } Context;
-typedef struct { Ctx ctx; Val v; } Value;
+/* One per JavaScript context. release() of the context only marks it: its values still hold protected references, the context goes with the last of them. */
+typedef struct { Ctx ctx; int refs, dead; } Shared;
+typedef struct { Shared *s; Ctx ctx; } Context;                          /* ctx: NULL once this object is released */
+typedef struct { Shared *s; Ctx ctx; Val v; } Value;
 static const char k_shared = 0, k_preload = 0;
+static void drop(Shared *s) { if (s && !--s->refs) { JSGlobalContextRelease(s->ctx); free(s); } }
+/* The Shared of a context: kept in the private slot of an object that the global object holds, so a value that comes back from JavaScript finds it. */
+static Shared *shared_of(Ctx ctx);
 
 static void push_string(lua_State *L, Str s) {
   size_t n = s ? JSStringGetMaximumUTF8CStringSize(s) : 0;
@@ -53,12 +62,34 @@ static void push_string(lua_State *L, Str s) {
   JSStringRelease(s);
 }
 static Str text(const char *s) { return JSStringCreateWithUTF8CString(s); }
+/* A Lua string: bytes after a zero byte count too (seen: 'a\0b' has length 3 there). */
+static Str text_of(lua_State *L, int i) {
+  size_t n, m = 0;
+  const unsigned char *p = (const unsigned char *)lua_tolstring(L, i, &n);
+  if (strlen((const char *)p) == n) return text((const char *)p);
+  uint16_t *w = malloc((n + 1) * sizeof *w);
+  if (!w) luaL_error(L, "not enough memory");
+  for (size_t k = 0; k < n; ) {
+    unsigned c = p[k], len = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
+    if (!len || k + len > n) { w[m++] = 0xfffd; k++; continue; }
+    c = len == 1 ? c : c & (0xffu >> (len + 1));
+    for (unsigned j = 1; j < len; j++) c = (c << 6) | (p[k + j] & 0x3f);
+    k += len;
+    if (c >= 0x10000) { c -= 0x10000; w[m++] = (uint16_t)(0xd800 | (c >> 10)); w[m++] = (uint16_t)(0xdc00 | (c & 0x3ff)); } else w[m++] = (uint16_t)c;
+  }
+  Str s = JSStringCreateWithCharacters(w, m);
+  free(w);
+  return s;
+}
 static Val property(Ctx ctx, Obj o, const char *name, Val *error) { Str s = text(name); Val v = JSObjectGetProperty(ctx, o, s, error); JSStringRelease(s); return v; }
 static void push_value(lua_State *L, Ctx ctx, Val v) {
   Value *u = lua_newuserdatauv(L, sizeof *u, 0);
+  Shared *s = shared_of(ctx);
+  if (!s) luaL_error(L, "jscore: not a context of this module");
   if (!v) v = JSValueMakeUndefined(ctx);
-  *u = (Value){JSGlobalContextRetain(ctx), v};
-  JSValueProtect(ctx, v);
+  *u = (Value){s, s->ctx, v};
+  s->refs++;
+  JSValueProtect(s->ctx, v);
   luaL_setmetatable(L, VALUE);
 }
 /* What a Lua function called from JavaScript gets (ours only): plain values by value, objects as value objects. */
@@ -93,10 +124,10 @@ static void push_error(lua_State *L, Ctx ctx, Val exception) {
   for (int i = 0; i < 6; i++) {
     Val v = o ? property(ctx, o, known[i], NULL) : NULL;
     if (v && JSValueGetType(ctx, v) == 0) v = NULL;
-    if (!v && i == 1) { Str s = JSValueToStringCopy(ctx, exception, NULL); if (s) { v = JSValueMakeString(ctx, s); JSStringRelease(s); } }
+    if (!v && i == 1) { Str s = JSValueGetType(ctx, exception) > 1 ? JSValueToStringCopy(ctx, exception, NULL) : text("Unknown error"); if (s) { v = JSValueMakeString(ctx, s); JSStringRelease(s); } }
     if (v) add_json(L, &b, ctx, v, known[i], &count);
   }
-  if (o) {
+  if (o && !JSValueIsArray(ctx, exception)) {                          /* seen: a thrown list gives its text only */
     void *names = JSObjectCopyPropertyNames(ctx, o);
     for (size_t i = 0, n = JSPropertyNameArrayGetCount(names); i < n; i++) {
       Str s = JSPropertyNameArrayGetNameAtIndex(names, i);
@@ -110,6 +141,10 @@ static void push_error(lua_State *L, Ctx ctx, Val exception) {
   luaL_addchar(&b, '}');
   luaL_pushresult(&b);
 }
+static Shared *shared_of(Ctx ctx) {
+  Val v = property(ctx, JSContextGetGlobalObject(ctx), "__moc_shared", NULL);
+  return v && JSValueGetType(ctx, v) == 5 ? JSObjectGetPrivate((Obj)(uintptr_t)v) : NULL;
+}
 static int failure(lua_State *L, Ctx ctx, Val exception) { lua_pushnil(L); push_error(L, ctx, exception); return 2; }
 
 typedef struct { unsigned script; int ref; } Function;                   /* stays allocated: JavaScript may keep the function */
@@ -117,20 +152,22 @@ typedef struct { unsigned script; int ref; } Function;                   /* stay
 static void convertible(lua_State *L, int i, int arg, int depth) {
   int t = lua_type(L, i);
   if (depth > 64 || (t == LUA_TLIGHTUSERDATA && lua_touserdata(L, i)) || t == LUA_TTHREAD || (t == LUA_TUSERDATA && !luaL_testudata(L, i, VALUE))) luaL_argerror(L, arg, "unsupported Lua value type");
-  if (t == LUA_TUSERDATA && !((Value *)lua_touserdata(L, i))->ctx) luaL_argerror(L, arg, "jscore value has been released");
+  if (t == LUA_TUSERDATA && !((Value *)lua_touserdata(L, i))->ctx) luaL_argerror(L, arg, "value is destroyed");
+  if (t == LUA_TUSERDATA && ((Value *)lua_touserdata(L, i))->s->dead) luaL_argerror(L, arg, "value context is destroyed");
   if (t != LUA_TTABLE) return;
   luaL_checkstack(L, 8, NULL);
   i = lua_absindex(L, i);
   for (lua_pushnil(L); lua_next(L, i); lua_pop(L, 1)) convertible(L, -1, arg, depth + 1);
 }
-/* A table with a text key is an object of its text keys; otherwise a list of [1..#t]; the empty table is an object. Seen: {1,2,k='v'} -> {"k":"v"}, {} -> {}. */
+/* A table with a text key is an object of its text keys; otherwise the list t[1], t[2], ... up to the first nil; without t[1] an empty object.
+   Seen: {1,2,k='v'} -> {"k":"v"}, {} -> {}, {[1]='a',[3]='c'} -> ["a"], {[1.5]='x',[10]='y',z=1} -> {"z":1}, {[true]='x'} -> {}. */
 static Val from_lua(lua_State *L, Ctx ctx, int i, int depth) {
   luaL_checkstack(L, 8, NULL);
   i = lua_absindex(L, i);
   switch (lua_type(L, i)) {
     case LUA_TBOOLEAN: return JSValueMakeBoolean(ctx, lua_toboolean(L, i));
     case LUA_TNUMBER: return JSValueMakeNumber(ctx, lua_tonumber(L, i));
-    case LUA_TSTRING: { Str s = text(lua_tostring(L, i)); Val v = JSValueMakeString(ctx, s); JSStringRelease(s); return v; }
+    case LUA_TSTRING: { Str s = text_of(L, i); Val v = JSValueMakeString(ctx, s); JSStringRelease(s); return v; }
     case LUA_TLIGHTUSERDATA: return JSValueMakeNull(ctx);
     case LUA_TUSERDATA: return ((Value *)lua_touserdata(L, i))->v;
     case LUA_TFUNCTION: {
@@ -142,8 +179,10 @@ static Val from_lua(lua_State *L, Ctx ctx, int i, int depth) {
       return JSObjectMake(ctx, lua_class, f);
     }
     case LUA_TTABLE: {
-      lua_Unsigned n = lua_rawlen(L, i);
+      lua_Unsigned n = 0;
       int named = 0;
+      while (lua_rawgeti(L, i, (lua_Integer)n + 1) != LUA_TNIL) { n++; lua_pop(L, 1); }
+      lua_pop(L, 1);
       for (lua_pushnil(L); lua_next(L, i); lua_pop(L, 1)) if (lua_type(L, -2) == LUA_TSTRING) { named = 1; lua_pop(L, 2); break; }
       if (named) n = 0;
       Obj o = n ? JSObjectMakeArray(ctx, 0, NULL, NULL) : JSObjectMake(ctx, NULL, NULL);
@@ -224,9 +263,11 @@ static Str caller_name(lua_State *L) {
   luaL_Buffer b;
   luaL_buffinit(L, &b);
   luaL_addstring(&b, "lua-traceback:///");
+  int slash = 0;                                                         /* as a URL path is written: ":" stays only after the first "/" */
   if (a) for (a += 2, e = strchr(a, '\n') ? strchr(a, '\n') : a + strlen(a); a < e; a++) {
     unsigned char ch = (unsigned char)*a;
-    if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch && strchr("-._~!$&'()*+,;=", ch))) luaL_addchar(&b, (char)ch);
+    if (ch == '/') slash = 1;
+    if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch && strchr("/()!*@&=+$,~_-.'", ch)) || (ch == ':' && slash)) luaL_addchar(&b, (char)ch);
     else { char hex[4]; snprintf(hex, sizeof hex, "%%%02X", ch); luaL_addlstring(&b, hex, 3); }
   }
   luaL_pushresult(&b);
@@ -234,35 +275,106 @@ static Str caller_name(lua_State *L) {
   lua_pop(L, 2);
   return s;
 }
-static Context *context_arg(lua_State *L) { Context *c = luaL_checkudata(L, 1, CTX); if (!c->ctx) luaL_argerror(L, 1, "jscore context has been released"); return c; }
+static Context *context_arg(lua_State *L) { Context *c = luaL_checkudata(L, 1, CTX); if (!c->ctx || c->s->dead) luaL_argerror(L, 1, "context is destroyed"); return c; }
 static int evaluate(lua_State *L, Context *c, const char *code, const char *name) {
   Outgoing o = {.ctx = c->ctx, .code = text(code), .name = name ? text(name) : caller_name(L)};
   return run(L, &o);
 }
 static int l_eval(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); return evaluate(L, c, code, luaL_optstring(L, 3, NULL)); }
-static int l_check_syntax(lua_State *L) {
-  Context *c = context_arg(L);
-  const char *code = luaL_checkstring(L, 2), *name = luaL_optstring(L, 3, NULL);
-  Str s = text(code), n = name ? text(name) : caller_name(L);
+/* Seen: the code has run when this returns, nothing comes back, an exception is not told, a function as second argument is accepted and not called. */
+static int l_eval_async(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); evaluate(L, c, code, lua_type(L, 3) == LUA_TSTRING ? lua_tostring(L, 3) : NULL); return 0; }
+static int syntax(lua_State *L, Ctx ctx, const char *code, const char *name) {      /* true, or false and the error; without a name the error has no sourceURL */
+  Str s = text(code), n = name ? text(name) : NULL;
   Val error = NULL;
-  _Bool ok = JSCheckScriptSyntax(c->ctx, s, n, 1, &error);
-  JSStringRelease(s); JSStringRelease(n);
-  if (!ok && error) return failure(L, c->ctx, error);
+  _Bool ok = JSCheckScriptSyntax(ctx, s, n, 1, &error);
+  JSStringRelease(s); if (n) JSStringRelease(n);
   lua_pushboolean(L, ok);
+  if (ok || !error) return 1;
+  push_error(L, ctx, error);
+  return 2;
+}
+static int l_check_syntax(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); return syntax(L, c->ctx, code, luaL_optstring(L, 3, NULL)); }
+/* Modules: preload(name, code) keeps the code as a function for require(name); dofile(path) runs a file the same way, once, and gives undefined. */
+static const char modules[] =
+  "(function (g) { var sources = Object.create(null), cache = Object.create(null);\n"
+  "function require(name) { name = String(name); if (name in cache) return cache[name].exports;\n"
+  "  if (!(name in sources)) throw new Error(\"Cannot find module '\" + name + \"'\");\n"
+  "  var module = { exports: {}, id: name, filename: name, loaded: false }; cache[name] = module;\n"
+  "  try { sources[name].call(module.exports, module.exports, require, module, name, '') } catch (e) { delete cache[name]; throw e }\n"
+  "  module.loaded = true; return module.exports }\n"
+  "Object.defineProperty(g, 'require', { value: require, writable: true, configurable: true });\n"
+  "Object.defineProperty(g, '__moc_define', { value: function (name, body, run) { if (!run) { sources[name] = body; return }\n"
+  "  var module = { exports: {}, id: name, filename: name, loaded: false }, at = name.lastIndexOf('/');\n"
+  "  return [module.exports, require, module, name, at > 0 ? name.slice(0, at) : ''] } }) })(this)";      /* the caller runs it: no frame of ours in the stack of an error */
+#define WRAP_OPEN "(function (exports, require, module, __filename, __dirname) {"
+#define WRAP_CLOSE "\n})"
+/* code is at the top of the stack: define it as the module name, or run it at once. Results as eval; on success undefined. */
+static int define(lua_State *L, Context *c, const char *name, int now) {
+  lua_pushfstring(L, WRAP_OPEN "%s" WRAP_CLOSE, lua_tostring(L, -1));
+  Outgoing o = {.ctx = c->ctx, .code = text(lua_tostring(L, -1)), .name = text(name)};
+  moc_unlocked(L, outgoing, &o);
+  JSStringRelease(o.code); JSStringRelease(o.name);
+  if (o.error || !o.result) { moc_lua_poll(L); return o.error ? failure(L, c->ctx, o.error) : (lua_pushnil(L), 1); }
+  Val f = property(c->ctx, JSContextGetGlobalObject(c->ctx), "__moc_define", NULL), args[3];
+  if (!f || JSValueGetType(c->ctx, f) != 5) { lua_pushnil(L); lua_pushliteral(L, "{\"message\":\"modules are not available\",\"name\":\"Error\"}"); return 2; }
+  JSValueProtect(c->ctx, o.result);
+  Str s = text(name);
+  args[0] = JSValueMakeString(c->ctx, s); args[1] = o.result; args[2] = JSValueMakeBoolean(c->ctx, now);
+  JSStringRelease(s);
+  JSValueProtect(c->ctx, args[0]);
+  Outgoing call = {.ctx = c->ctx, .function = (Obj)(uintptr_t)f, .count = 3, .args = args};
+  moc_unlocked(L, outgoing, &call);
+  JSValueUnprotect(c->ctx, args[0]); JSValueUnprotect(c->ctx, o.result);
+  moc_lua_poll(L);
+  if (call.error) return failure(L, c->ctx, call.error);
+  if (now && call.result && JSValueGetType(c->ctx, call.result) == 5) {
+    Obj list = (Obj)(uintptr_t)call.result;
+    Val with[5];
+    JSValueProtect(c->ctx, list); JSValueProtect(c->ctx, o.result);
+    for (unsigned i = 0; i < 5; i++) with[i] = JSObjectGetPropertyAtIndex(c->ctx, list, i, NULL);
+    Outgoing body = {.ctx = c->ctx, .function = (Obj)(uintptr_t)o.result, .self = (Obj)(uintptr_t)with[0], .count = 5, .args = with};
+    moc_unlocked(L, outgoing, &body);
+    JSValueUnprotect(c->ctx, list); JSValueUnprotect(c->ctx, o.result);
+    moc_lua_poll(L);
+    if (body.error) return failure(L, c->ctx, body.error);
+  }
+  push_value(L, c->ctx, NULL);
+  return 1;
+}
+static int l_ctx_preload(lua_State *L) {
+  Context *c = context_arg(L);
+  const char *name = luaL_checkstring(L, 2);
+  luaL_checkstring(L, 3);
+  lua_settop(L, 3);
+  lua_pushfstring(L, WRAP_OPEN "%s" WRAP_CLOSE, lua_tostring(L, 3));
+  int n = syntax(L, c->ctx, lua_tostring(L, -1), NULL);
+  if (n == 2) return 2;
+  lua_settop(L, 3);
+  n = define(L, c, name, 0);
+  if (n == 2) { lua_pushboolean(L, 0); lua_replace(L, -3); return 2; }
+  lua_pushboolean(L, 1);
   return 1;
 }
 static int l_dofile(lua_State *L) {
   Context *c = context_arg(L);
   const char *path = luaL_checkstring(L, 2);
   FILE *f = fopen(path, "rb");
-  if (!f) { lua_pushnil(L); lua_pushfstring(L, "cannot open %s", path); return 2; }
+  if (!f) {                                                              /* the original's error comes from its own JavaScript and has line, column and sourceURL of that too */
+    luaL_gsub(L, path, "\\", "\\\\"); luaL_gsub(L, lua_tostring(L, -1), "\"", "\\\""); luaL_gsub(L, lua_tostring(L, -1), "/", "\\/");
+    lua_pushnil(L); lua_pushfstring(L, "{\"message\":\"dofile: Cannot find module '%s'\",\"name\":\"Error\"}", lua_tostring(L, -2));
+    return 2;
+  }
   luaL_Buffer b;
   luaL_buffinit(L, &b);
   for (size_t n; (n = fread(luaL_prepbuffer(&b), 1, LUAL_BUFFERSIZE, f)) > 0; ) luaL_addsize(&b, n);
   fclose(f);
   luaL_pushresult(&b);
-  return evaluate(L, c, lua_tostring(L, -1), path);
+  return define(L, c, path, 1);
 }
+static int l_dofile_async(lua_State *L) { l_dofile(L); return 0; }      /* not seen apart from "returns nothing": taken to be as eval_async */
+/* Timers and promises of the original's runtime are served by pump; these contexts have no timers and JavaScriptCore runs promise reactions when a call returns. Seen: no result, any argument. */
+static int l_pump(lua_State *L) { context_arg(L); return 0; }
+static int l_inspection(lua_State *L) { context_arg(L); lua_pushboolean(L, 0); return 1; }      /* seen: false, also with (false); never turned on here */
 
 /* Properties: of a value (numbers and texts have them too), or of the global object. */
 static Obj target(lua_State *L, Ctx ctx, Val v, int *results) {
@@ -307,26 +419,35 @@ static int ctx_set_json(lua_State *L) { return set(L, context_arg(L)->ctx, NULL,
 static int ctx_value(lua_State *L) { Context *c = context_arg(L); push_value(L, c->ctx, argument(L, c->ctx, 2)); return 1; }
 static int ctx_global(lua_State *L) { Context *c = context_arg(L); push_value(L, c->ctx, JSContextGetGlobalObject(c->ctx)); return 1; }
 static int ctx_pointer(lua_State *L) { lua_pushlightuserdata(L, (void *)context_arg(L)->ctx); return 1; }
-static int ctx_gc(lua_State *L) { Context *c = luaL_checkudata(L, 1, CTX); if (c->ctx) JSGlobalContextRelease(c->ctx); c->ctx = NULL; return 0; }
-static int ctx_release(lua_State *L) { ctx_gc(L); lua_pushboolean(L, 1); return 1; }
-static int ctx_text(lua_State *L) { lua_pushfstring(L, "[jscore context:%p]", (void *)((Context *)luaL_checkudata(L, 1, CTX))->ctx); return 1; }
+static int ctx_gc(lua_State *L) { Context *c = luaL_checkudata(L, 1, CTX); if (c->ctx) drop(c->s); c->ctx = NULL; return 0; }
+static int ctx_release(lua_State *L) { Context *c = luaL_checkudata(L, 1, CTX); if (c->ctx) c->s->dead = 1; return ctx_gc(L); }      /* its values end with it: "value context is destroyed" */
+static int ctx_text(lua_State *L) {
+  Context *c = luaL_checkudata(L, 1, CTX);
+  if (!c->ctx || c->s->dead) lua_pushliteral(L, "[jscore context: destroyed]"); else lua_pushfstring(L, "[jscore context:%p]", (void *)c->ctx);
+  return 1;
+}
 
-static Value *value_arg(lua_State *L) { Value *u = luaL_checkudata(L, 1, VALUE); if (!u->ctx) luaL_argerror(L, 1, "jscore value has been released"); return u; }
+static Value *value_arg(lua_State *L) {
+  Value *u = luaL_checkudata(L, 1, VALUE);
+  if (!u->ctx) luaL_argerror(L, 1, "value is destroyed");
+  if (u->s->dead) luaL_argerror(L, 1, "value context is destroyed");
+  return u;
+}
 static int val_get(lua_State *L) { Value *u = value_arg(L); return get(L, u->ctx, u->v); }
 static int val_set(lua_State *L) { Value *u = value_arg(L); return set(L, u->ctx, u->v, 0); }
 static int val_set_json(lua_State *L) { Value *u = value_arg(L); return set(L, u->ctx, u->v, 1); }
 static int val_gc(lua_State *L) {
   Value *u = luaL_checkudata(L, 1, VALUE);
-  if (u->ctx) { JSValueUnprotect(u->ctx, u->v); JSGlobalContextRelease(u->ctx); }
+  if (u->ctx) { JSValueUnprotect(u->ctx, u->v); drop(u->s); }
   u->ctx = NULL;
   return 0;
 }
-static int val_release(lua_State *L) { val_gc(L); lua_pushboolean(L, 1); return 1; }
+static int val_release(lua_State *L) { return val_gc(L); }               /* seen: no result, twice is fine */
 static int val_pointer(lua_State *L) { lua_pushlightuserdata(L, (void *)(uintptr_t)value_arg(L)->v); return 1; }
 static int val_text(lua_State *L) {
   Value *u = luaL_checkudata(L, 1, VALUE);
   Val error = NULL;
-  if (!u->ctx) { lua_pushliteral(L, "[jscore value: released]"); return 1; }
+  if (!u->ctx || u->s->dead) { lua_pushliteral(L, "[jscore value: destroyed]"); return 1; }
   Str s = JSValueToStringCopy(u->ctx, u->v, &error);
   if (error || !s) { if (error) push_error(L, u->ctx, error); else lua_pushliteral(L, "{}"); lua_pushfstring(L, "[jscore error: %s]", lua_tostring(L, -1)); return 1; }
   push_string(L, s);
@@ -375,8 +496,9 @@ static int val_to_json(lua_State *L) {                                   /* JSON
   return 1;
 }
 /* By value, as the original's to_object: numbers are floats, undefined and null are jscore.null, a date is "Date<|:|>" and its ISO text, lists count from 1, an object is a table of its own
-   properties without the undefined ones (a function or a regular expression: an empty table). memo: objects already seen, for structures that contain themselves. */
-static void plain(lua_State *L, Ctx ctx, Val v, int memo, int depth) {
+   properties without the undefined ones (a function or a regular expression: an empty table). Seen: 49 levels below the first table, the 50th is empty; that also ends a structure that
+   contains itself (its tables are not the same table). */
+static void plain(lua_State *L, Ctx ctx, Val v, int depth) {
   luaL_checkstack(L, 10, "structure nested too deeply");
   switch (JSValueGetType(ctx, v)) {
     case 0: case 1: lua_pushlightuserdata(L, NULL); return;
@@ -394,15 +516,12 @@ static void plain(lua_State *L, Ctx ctx, Val v, int memo, int depth) {
     if (s) { push_string(L, s); lua_concat(L, 2); }
     return;
   }
-  if (lua_rawgetp(L, memo, v) == LUA_TTABLE) return;
-  lua_pop(L, 1);
   lua_newtable(L);
-  lua_pushvalue(L, -1); lua_rawsetp(L, memo, v);
-  if (depth > 150) return;
+  if (depth >= 49) return;
   if (JSValueIsArray(ctx, v)) {
     Val length = property(ctx, o, "length", NULL);
     double n = length ? JSValueToNumber(ctx, length, NULL) : 0;
-    for (unsigned i = 0; (double)i < n && i < 0x7ffffffe; i++) { Val e = JSObjectGetPropertyAtIndex(ctx, o, i, NULL); plain(L, ctx, e ? e : JSValueMakeUndefined(ctx), memo, depth + 1); lua_rawseti(L, -2, (lua_Integer)i + 1); }
+    for (unsigned i = 0; (double)i < n && i < 0x7ffffffe; i++) { Val e = JSObjectGetPropertyAtIndex(ctx, o, i, NULL); plain(L, ctx, e ? e : JSValueMakeUndefined(ctx), depth + 1); lua_rawseti(L, -2, (lua_Integer)i + 1); }
     return;
   }
   void *names = JSObjectCopyPropertyNames(ctx, o);
@@ -414,12 +533,12 @@ static void plain(lua_State *L, Ctx ctx, Val v, int memo, int depth) {
     char *p = lua_newuserdatauv(L, m ? m : 1, 0);
     m = JSStringGetUTF8CString(s, p, m);
     lua_pushlstring(L, p, m ? m - 1 : 0); lua_remove(L, -2);
-    plain(L, ctx, e, memo, depth + 1);
+    plain(L, ctx, e, depth + 1);
     lua_rawset(L, -3);
   }
   JSPropertyNameArrayRelease(names);
 }
-static int val_to_object(lua_State *L) { Value *u = value_arg(L); lua_settop(L, 1); lua_newtable(L); plain(L, u->ctx, u->v, 2, 0); return 1; }
+static int val_to_object(lua_State *L) { Value *u = value_arg(L); lua_settop(L, 1); plain(L, u->ctx, u->v, 0); return 1; }
 
 static int refused(lua_State *L, Value *u, const char *what) {           /* an object: the JSON of a TypeError; anything else: the bare text. Both seen. */
   lua_pushnil(L);
@@ -472,13 +591,25 @@ static int val_invoke(lua_State *L) {                                    /* this
   return n;
 }
 
-static void prepare(lua_State *L, Ctx ctx) {                             /* a new context is on top */
-  if (limit) limit(JSContextGetGroup(ctx), 0.1, ends, NULL);
+/* A new context object is on top, its JavaScript context is made here. Then the modules of jscore.preload. */
+static void create(lua_State *L) {
+  Context *c = lua_touserdata(L, -1);
+  Shared *s = calloc(1, sizeof *s);
+  if (!s) luaL_error(L, "not enough memory");
+  s->ctx = JSGlobalContextCreateInGroup(NULL, NULL);
+  if (!s->ctx) { free(s); luaL_error(L, "cannot create a JavaScript context"); }
+  s->refs = 1;
+  c->s = s; c->ctx = s->ctx;
+  if (limit) limit(JSContextGetGroup(s->ctx), 0.1, ends, NULL);
+  Str name = text("__moc_shared"), code = text(modules);
+  JSObjectSetProperty(s->ctx, JSContextGetGlobalObject(s->ctx), name, JSObjectMake(s->ctx, box_class, s), 2 | 4 | 8, NULL);      /* read only, not listed, not deletable */
+  JSEvaluateScript(s->ctx, code, NULL, NULL, 1, NULL);
+  JSStringRelease(name); JSStringRelease(code);
   int top = lua_gettop(L);
   if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_preload) == LUA_TTABLE) {
-    for (lua_Integer i = 1; lua_rawgeti(L, top + 1, i) == LUA_TSTRING; i++) {
-      lua_pushcfunction(L, l_eval); lua_pushvalue(L, top); lua_pushvalue(L, -3); lua_pushliteral(L, "preload"); lua_call(L, 3, 2);
-      if (lua_isnil(L, -2) && lua_isstring(L, -1)) luaL_error(L, "jscore.preload: %s", lua_tostring(L, -1));
+    for (lua_Integer i = 1; lua_rawgeti(L, top + 1, i) == LUA_TSTRING; i += 2) {
+      lua_rawgeti(L, top + 1, i + 1);
+      define(L, c, lua_tostring(L, -2), 0);                              /* a module that does not parse is not there */
       lua_settop(L, top + 1);
     }
   }
@@ -486,36 +617,34 @@ static void prepare(lua_State *L, Ctx ctx) {                             /* a ne
 }
 static int l_context(lua_State *L) {
   Context *c = lua_newuserdatauv(L, sizeof *c, 0);
-  c->ctx = NULL;
+  *c = (Context){NULL, NULL};
   luaL_setmetatable(L, CTX);
-  c->ctx = JSGlobalContextCreateInGroup(NULL, NULL);
-  if (!c->ctx) return luaL_error(L, "cannot create a JavaScript context");
-  prepare(L, c->ctx);
+  create(L);
   return 1;
 }
 static int l_shared(lua_State *L) {                                      /* one context per script; every call gives a new object for it, as the original does */
   lua_settop(L, 0);
-  if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_shared) != LUA_TUSERDATA || !((Context *)lua_touserdata(L, -1))->ctx) {
+  Context *owner = lua_rawgetp(L, LUA_REGISTRYINDEX, &k_shared) == LUA_TUSERDATA ? lua_touserdata(L, 1) : NULL;
+  if (!owner || !owner->ctx || owner->s->dead) {
     lua_settop(L, 0);
-    Context *c = lua_newuserdatauv(L, sizeof *c, 0);
-    c->ctx = NULL;
-    luaL_setmetatable(L, CTX);
-    c->ctx = JSGlobalContextCreateInGroup(NULL, NULL);
-    if (!c->ctx) return luaL_error(L, "cannot create a JavaScript context");
-    prepare(L, c->ctx);
+    l_context(L);
     lua_pushvalue(L, 1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_shared);
+    owner = lua_touserdata(L, 1);
   }
-  Context *owner = lua_touserdata(L, 1), *c = lua_newuserdatauv(L, sizeof *c, 0);
-  c->ctx = NULL;
+  Context *c = lua_newuserdatauv(L, sizeof *c, 0);
+  *c = (Context){NULL, NULL};
   luaL_setmetatable(L, CTX);
-  c->ctx = JSGlobalContextRetain(owner->ctx);
+  c->s = owner->s; c->ctx = owner->ctx; c->s->refs++;
   return 1;
 }
-static int l_preload(lua_State *L) {
-  luaL_checkstring(L, 1);
+static int l_preload(lua_State *L) {                                     /* seen: (name, code) -> true; the module is there in contexts made afterwards */
+  luaL_checkstring(L, 1); luaL_checkstring(L, 2);
   if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_preload) != LUA_TTABLE) { lua_newtable(L); lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_preload); }
-  lua_pushvalue(L, 1); lua_rawseti(L, -2, (lua_Integer)lua_rawlen(L, -2) + 1);
-  return 0;
+  lua_Integer n = (lua_Integer)lua_rawlen(L, -1);
+  lua_pushvalue(L, 1); lua_rawseti(L, -2, n + 1);
+  lua_pushvalue(L, 2); lua_rawseti(L, -2, n + 2);
+  lua_pushboolean(L, 1);
+  return 1;
 }
 static int l_is_context(lua_State *L) { lua_pushboolean(L, luaL_testudata(L, 1, CTX) != NULL); return 1; }
 static int l_is_value(lua_State *L) { lua_pushboolean(L, luaL_testudata(L, 1, VALUE) != NULL); return 1; }
@@ -528,6 +657,7 @@ int moc_jscore_open(lua_State *L) {
   static const luaL_Reg fns[] = {{"context", l_context}, {"shared_context", l_shared}, {"is_context", l_is_context}, {"is_value", l_is_value}, {"preload", l_preload}, {NULL, NULL}};
   static const luaL_Reg ctx_meta[] = {{"__gc", ctx_gc}, {"__tostring", ctx_text}, {NULL, NULL}};
   static const luaL_Reg ctx_methods[] = {{"eval", l_eval}, {"get", ctx_get}, {"set", ctx_set}, {"set_json", ctx_set_json}, {"value", ctx_value}, {"global", ctx_global}, {"check_syntax", l_check_syntax}, {"dofile", l_dofile},
+    {"dofile_async", l_dofile_async}, {"eval_async", l_eval_async}, {"preload", l_ctx_preload}, {"pump", l_pump}, {"pump_async", l_pump}, {"remote_inspection_enabled", l_inspection},
     {"pointer", ctx_pointer}, {"release", ctx_release}, {NULL, NULL}};
   static const luaL_Reg val_meta[] = {{"__gc", val_gc}, {"__tostring", val_text}, {NULL, NULL}};
   static const luaL_Reg val_methods[] = {{"get", val_get}, {"set", val_set}, {"set_json", val_set_json}, {"call", val_call}, {"call_as", val_call_as}, {"invoke", val_invoke}, {"new", val_new}, {"type", val_type},
@@ -547,6 +677,8 @@ int moc_jscore_open(lua_State *L) {
     *(void **)&limit = dlsym(h, "JSContextGroupSetExecutionTimeLimit");
     ClassDef def = {.name = "LuaFunction", .call = incoming};
     lua_class = JSClassCreate(&def);
+    ClassDef box = {.name = "Box"};
+    box_class = JSClassCreate(&box);
   }
   class_new(L, CTX, ctx_meta, ctx_methods); class_new(L, VALUE, val_meta, val_methods);
   luaL_newlib(L, fns);
