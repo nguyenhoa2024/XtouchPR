@@ -10,11 +10,12 @@ Dear Apple Developer Support,
 
 We are developing **XtouchPR**, an on-device automation and file-management utility for iOS 15+. The app lets users write and run local Lua scripts to automate repetitive tasks on **their own device**. It collects no personal data, contains no analytics or advertising SDKs, and sends nothing off-device except through an optional local-network (LAN) control server and a user-initiated HTTP client.
 
-Most of the app already uses public APIs only (file management, scripting, JSON/plist, image pixel processing, clipboard, dialogs, device/app info, HTTP client, local Web Control). Three capabilities require input and screen access that, to our knowledge, are gated behind private entitlements. We would like your official guidance on whether and how these can be supported:
+Most of the app already uses public APIs only (file management, scripting, JSON/plist, image pixel processing, clipboard, dialogs, device/app info, HTTP client, local Web Control). Four capabilities require input, screen or location-simulation access that, to our knowledge, are gated behind private entitlements. We would like your official guidance on whether and how these can be supported:
 
 1. **Synthesising HID touch/keyboard events** so a user's script can replay input on their own device (community references cite `com.apple.private.hid.client.event-dispatch (+ com.apple.private.hid.client.service-protected)`). We have found no public API for system-wide input injection.
 2. **Capturing the full screen** (beyond the app's own view) so scripts can detect on-screen state. ReplayKit appears to be the only public option and does not capture other apps.
 3. **Launching/terminating other applications** for orchestration (public `UIApplication.open(url:)` can open but not terminate or query).
+4. **Simulating the device location** so a user's script can test location-dependent flows on their own device (`CLSimulationManager` of CoreLocation, which `locationd` honours only for a process signed with `com.apple.locationd.simulation` = `true`). The only public route we know is Xcode's location simulation, which needs a Mac attached. The entitlement is **not** in our build; the script module `simulated_location` returns an explanatory error until it is.
 
 For each, we have:
 - Isolated the feature behind a capability layer that is **disabled** unless the entitlement is present (absence returns a clean error, never a crash).

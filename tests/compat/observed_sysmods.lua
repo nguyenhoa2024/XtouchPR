@@ -110,7 +110,7 @@ do
   local f = L.localizer(C, 'fr') eq(f('OK'), 'ok-vi') eq(f('OK', 'fr'), 'ok-vi') eq(f(), nil) eq(f(5), 5) eq(L.localizer('volume_key')('Options'), 'Options') raises('attempt to index a number value', L.localizer(5), 'OK')
   -- request_scope
   local s = L.request_scope() eq(keys(s), 'catalog_proxy current enter leave') eq(s.current(), 'en') eq(L.request_scope('fr').current(), 'fr')
-  for _, v in ipairs { 'fr,vi;q=0.9', 5, {} } do eq(L.request_scope(v).current(), 'en', 'a header is no language name') end eq(L.request_scope(nil, 'ko').current(), 'en')
+  for _, v in ipairs { 'fr,vi;q=0.9', 5, {} } do eq(L.request_scope(v).current(), 'en', 'a header is no language name') end eq(L.request_scope(nil, 'ko').current(), 'en') eq(L.request_scope('fr-CA,fr;q=0.9').current(), 'fr') eq(L.normalize('fr-CA,fr;q=0.9'), 'fr') eq(L.normalize('fr-CA;q=1'), 'fr')
   local fr = L.request_scope('fr') local p = fr:catalog_proxy(C) eq(next(p), nil) eq(keys(getmetatable(p)), '__index __newindex') eq(p.Options, 'opt-fr') eq(p.only, 'only-en') eq(p.nokey, nil) eq(p.fr, nil) eq(#p, 0)
   raises('localized catalog is read-only', function() p.OK = 1 end)
   raises("attempt to call a nil value (method 'current')", function() return fr.catalog_proxy(C).OK end)

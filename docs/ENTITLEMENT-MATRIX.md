@@ -25,6 +25,7 @@
 |---|---|---|---|
 | `com.apple.security.application-groups` = `[group.com.xtouchpr.XXTExplorer]` | **Moc + MocWidget** (cả hai) | Widget đọc `MocStatus` qua App Group | 🟠 **ĐÃ KHAI BÁO 2026-12-22 · CHƯA XÁC MINH** (`Entitlements.plist`, `MocWidget.entitlements`). Chữ ký không có quyền này thì `MocShared` lùi `.standard`, widget hiện "chưa cấu hình" (không crash) |
 | `platform-application` / `no-sandbox` / `QuartzCore.secure-mode` | Moc | Chụp toàn màn hình app khác | ⛔ HOÃN (từng gây crash) |
+| `com.apple.locationd.simulation` = `true` | Moc | `require('simulated_location')`: `CLSimulationManager` (CoreLocation) gửi vị trí giả cho `locationd`, và `locationd` chỉ nghe tiến trình có quyền này (`iOS/LocationSim.c`) | 🔴 **CHƯA KHAI BÁO (2026-12-26)** — chủ dự án xin Apple rồi tự thêm vào `Entitlements.plist`. Chưa có thì mọi lệnh trả `nil` + câu báo thiếu quyền, không giả thành công; chưa kiểm được trên máy |
 
 - **Keychain:** `WebControl`/`WebAuth` dùng Keychain mục MẶC ĐỊNH của app → **không cần**
   `keychain-access-groups` riêng. Chỉ cần nếu muốn chia sẻ secret giữa app và widget (hiện không).

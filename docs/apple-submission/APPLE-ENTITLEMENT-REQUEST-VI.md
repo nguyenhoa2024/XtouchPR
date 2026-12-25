@@ -10,11 +10,12 @@ Kính gửi Apple Developer Support,
 
 Chúng tôi đang phát triển **XtouchPR**, tiện ích tự động hoá + quản lý tệp trên iOS 15+. App cho phép người dùng viết & chạy script Lua cục bộ để tự động hoá tác vụ lặp lại trên **chính thiết bị của họ**. App không thu thập dữ liệu cá nhân, không SDK analytics/quảng cáo, không gửi gì ra ngoài trừ qua server điều khiển mạng cục bộ (LAN, tuỳ chọn) và HTTP client do người dùng chủ động.
 
-Phần lớn app đã chỉ dùng API công khai (quản lý tệp, scripting, JSON/plist, xử lý ảnh pixel, clipboard, hộp thoại, thông tin thiết bị/app, HTTP client, Web Control cục bộ). Ba năng lực cần truy cập input và màn hình mà theo hiểu biết của chúng tôi nằm sau entitlement riêng tư. Chúng tôi mong nhận hướng dẫn chính thức:
+Phần lớn app đã chỉ dùng API công khai (quản lý tệp, scripting, JSON/plist, xử lý ảnh pixel, clipboard, hộp thoại, thông tin thiết bị/app, HTTP client, Web Control cục bộ). Bốn năng lực cần truy cập input, màn hình hoặc giả lập vị trí mà theo hiểu biết của chúng tôi nằm sau entitlement riêng tư. Chúng tôi mong nhận hướng dẫn chính thức:
 
 1. **Sinh sự kiện HID chạm/phím** để script người dùng phát lại thao tác trên chính thiết bị (tài liệu cộng đồng nhắc `com.apple.private.hid.client.event-dispatch (+ com.apple.private.hid.client.service-protected)`). Chúng tôi không tìm thấy API công khai để bơm input toàn hệ thống.
 2. **Chụp toàn màn hình** (ngoài view của app) để script nhận biết trạng thái. ReplayKit dường như là lựa chọn công khai duy nhất và không chụp được app khác.
 3. **Khởi chạy/kết thúc app khác** để điều phối (`UIApplication.open(url:)` công khai chỉ mở, không kết thúc/truy vấn).
+4. **Giả lập vị trí của thiết bị** để script người dùng thử các luồng phụ thuộc vị trí trên chính thiết bị (`CLSimulationManager` của CoreLocation; `locationd` chỉ nghe tiến trình được ký với `com.apple.locationd.simulation` = `true`). Đường công khai duy nhất chúng tôi biết là giả lập vị trí của Xcode, cần cắm máy Mac. Bản build hiện **chưa** có quyền này; mô-đun `simulated_location` trả về câu báo lý do cho tới khi có.
 
 Với mỗi năng lực, chúng tôi đã: cô lập sau lớp capability **mặc định tắt** (thiếu quyền → trả lỗi sạch, không crash); tài liệu hoá dữ liệu truy cập & biện pháp bảo vệ riêng tư (không lưu/không gửi buffer màn hình mặc định; không gửi định danh phần cứng; ưu tiên `identifierForVendor`); và đã triển khai mọi logic hợp lệ bằng API công khai.
 
