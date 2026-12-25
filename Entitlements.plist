@@ -344,6 +344,8 @@
 	<true/>
 	<key>com.apple.locationd.vehicle_data</key>
 	<true/>
+	<key>com.apple.locationd.simulation</key>
+	<true/>
 	<key>com.apple.logd.admin</key>
 	<true/>
 	<key>com.apple.lsapplicationproxy.deviceidentifierforvendor</key>
