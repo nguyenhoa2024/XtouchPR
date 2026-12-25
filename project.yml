@@ -6,8 +6,8 @@ options:
 # project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
 # Version of the app and its extensions. scripts/release/release-tipa.sh raises both; the MARKETING_VERSION the workflows pass on the command line is not used.
 settings:
-  APP_VERSION: "0.38"
-  APP_BUILD: "37"
+  APP_VERSION: "0.39"
+  APP_BUILD: "38"
 targets:
   Moc:
     type: application
@@ -113,6 +113,7 @@ targets:
         CFBundleVersion: "$(APP_BUILD)"
         CFBundleLocalizations: [vi, en, zh-Hans]
         MocServerURL: "$(MOC_SERVER_URL)"
+        MocUpdateURL: "https://changer.purysever.com/dl/xtouch.manifest.json"
         NSCameraUsageDescription: "XtouchPR dùng camera để quét mã QR/vạch và bật đèn pin khi script yêu cầu."
         NSContactsUsageDescription: "XtouchPR thêm hoặc xoá liên hệ khi script của bạn yêu cầu."
         NSPhotoLibraryAddUsageDescription: "XtouchPR thêm bản sao ảnh/video vào album khi bạn chọn lưu."

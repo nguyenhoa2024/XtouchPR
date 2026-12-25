@@ -432,11 +432,12 @@ enum WebApiCompat {
     /// nền hoặc dịch vụ mạng chưa có -> luôn false; yêu cầu bật bị từ chối (không giả vờ đã áp dụng).
     static let userConfStore: [String: String] = ["no_idle": "noIdle", "script_end_hint": "scriptEndHint",
                                                   "allow_cors": "webAllowCORS", "show_user_touch_pose": "showTouchPose",
-                                                  "touchelf_httpd": "netTouchElf", "launch_daemons": "launchDaemons"]
+                                                  "touchelf_httpd": "netTouchElf", "launch_daemons": "launchDaemons", "script_on_daemon": "scriptOnDaemon"]
     static func userConf(read: (String) -> Bool) -> [String: Any] {
         var out: [String: Any] = [:]
         for k in userConfKeys { out[k] = userConfStore[k].map(read) ?? false }
-        for k in ["no_paste_alert_16", "record_volume_up", "record_volume_down", "record_legacy_format", "device_control_toggle"] { out[k] = false }     // the original has them, XtouchPR does not
+        for k in ["no_paste_alert_16", "device_control_toggle"] { out[k] = false }     // the original has them, XtouchPR does not
+        for (k, key) in ["record_volume_up": "recordVolumeUp", "record_volume_down": "recordVolumeDown", "record_legacy_format": "recordLegacyFormat"] { out[k] = read(key) }
         out["record_volume"] = 0
         out["startup_run"] = read("startupRun")
         out["unsupported"] = userConfKeys.filter { userConfStore[$0] == nil }

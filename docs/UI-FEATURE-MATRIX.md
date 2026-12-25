@@ -1,5 +1,7 @@
 # Bảng chức năng giao diện và Web Control (247 mục của bản gốc)
 
+> **Trạng thái cũ (2026-12-22, trước khi có máy thử).** Nhiều dòng “GIỚI HẠN iOS”, “CHỜ QUYỀN”, “CẦN QUYỀN APPLE”, “iOS KHÔNG CHO” dưới đây nay đã chạy trên iPhone 6s cài bằng TrollStore. Tình trạng hiện tại: `docs/GAP-AUDIT.md` và `docs/ORIGINAL-COMPARISON.md`.
+
 > 2026-12-22. Mẫu số là danh sách mục của bản gốc (phân tích tĩnh XXTExplorer 1.3.8), không bỏ mục nào. Tỷ lệ = (CÓ + ½ MỘT PHẦN) / tổng.
 > Mọi trạng thái là mức **mã nguồn**: kiểm trên Linux như cột bên dưới từng nhóm. **Chưa build bằng Xcode, chưa chạy trên iPhone/iPad.** Quy trình thử trên máy: `docs/DEVICE-TEST-MATRIX.md` (mã FB-…).
 

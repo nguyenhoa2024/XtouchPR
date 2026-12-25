@@ -34,6 +34,7 @@ enum AppState {
     private static var appShown = false                                 // not in the background: only then it is told what goes on, a sleeping application does not listen
     private static var sinks: Set<AnyCancellable> = [], ending: DispatchSourceSignal?, idle = 0, leaving = false
     private static var stale = false                                    // SpringBoard is another one than at the start
+    private static var resumed = false                                  // script_on_daemon has had its turn
     private static var confirmed = false                                // the licence, see `licence`
     private static var settings = SettingsDiff([:]), planned: Set<String> = [], lastState = Data(), cursor = LogStream.Cursor(era: -1, total: 0)
 
@@ -57,7 +58,7 @@ enum AppState {
         VolumeKeys.shared.apply()
         // Whatever changes is told to the application, once per turn of the main loop.
         let host = AutomationHost.shared, web = WebControlServer.shared, net = NetServices.shared, plan = Scheduler.shared
-        for p in [host.objectWillChange, web.objectWillChange, net.objectWillChange] { p.sink { _ in soon("state") { tellState() } }.store(in: &sinks) }
+        for p in [host.objectWillChange, web.objectWillChange, net.objectWillChange, TouchRecorder.shared.objectWillChange] { p.sink { _ in soon("state") { tellState() } }.store(in: &sinks) }
         host.output.objectWillChange.sink { _ in soon("log", 0.1) { tellLog() } }.store(in: &sinks)
         plan.objectWillChange.sink { _ in soon("schedule", 0.3) { schedule() } }.store(in: &sinks)
         plan.saved = { soon("saved", 0.1) { tell(["op": "schedule"]) } }
@@ -79,7 +80,7 @@ enum AppState {
     /// date alone counts).
     private static func licence() {
         confirmed = LicenseVault.load().flatMap { m in (try? Credentials.load()).map { m.session(device: $0.device, key: $0.key, now: Date()) != nil } } ?? true
-        if licensed { WebControlServer.shared.serveAsWanted(); startupScript() } else {
+        if licensed { WebControlServer.shared.serveAsWanted(); startupScript(); if !resumed { resumed = true; AutomationHost.shared.resumeGuarded() } } else {
             WebControlServer.shared.stop()
             if AutomationHost.shared.running { AutomationHost.shared.requestStop() }
         }
@@ -99,7 +100,7 @@ enum AppState {
     private static func look() {
         let running = AutomationHost.shared.running
         if !licensed, WebControlServer.shared.running || running { licence() }
-        guard !running else { idle = 0; return }
+        guard !running, !TouchRecorder.shared.on else { idle = 0; return }
         if stale { leave(Int32(MOC_SERVICE_AGAIN)); return }
         guard app == nil else { idle = 0; return }
         switch moc_service_replaced() { case 1: leave(Int32(MOC_SERVICE_AGAIN)); return; case 2: leave(Int32(MOC_SERVICE_DONE)); return; default: break }
@@ -140,7 +141,8 @@ enum AppState {
     private static func tell(_ m: [String: Any]) { app?.send(m) }
     private static func tellState() {
         let h = AutomationHost.shared
-        let m: [String: Any] = ["op": "state", "running": h.running, "paused": h.paused, "current": h.current, "error": h.lastError ?? "", "web": WebControlServer.shared.described(), "net": NetServices.shared.described()]
+        let m: [String: Any] = ["op": "state", "running": h.running, "paused": h.paused, "current": h.current, "error": h.lastError ?? "", "web": WebControlServer.shared.described(), "net": NetServices.shared.described(),
+                                "recording": TouchRecorder.shared.on, "recorded": TouchRecorder.shared.last]
         guard appShown || lastState.isEmpty, app != nil, let d = try? JSONSerialization.data(withJSONObject: m, options: .sortedKeys), d != lastState else { return }
         lastState = d; tell(m)
     }
@@ -177,6 +179,9 @@ enum AppState {
             guard let path = text("path") else { return }
             guard licensed else { done(m["id"] as? Int ?? 0)(false, tr("Chưa xác minh giấy phép.")); return }
             host.runFile(URL(fileURLWithPath: path), bundle: text("bundle").map { URL(fileURLWithPath: $0) }, viaApp: m["viaApp"] as? Bool ?? true, completion: done(m["id"] as? Int ?? 0))
+        case "record":
+            guard m["on"] as? Bool == true else { TouchRecorder.shared.endAndTell(); return }
+            if licensed, let why = TouchRecorder.shared.begin() { AppNotices.shared.fail(why) }
         case "stop": host.requestStop()
         case "pause": host.setPaused(m["on"] as? Bool ?? true)
         case "clear": host.clear()
@@ -199,6 +204,7 @@ enum AppState {
             if set["webUseTLS"] != nil { web.setUseTLS(UserDefaults.standard.bool(forKey: "webUseTLS")) }
             if set["showTouchPose"] != nil { _ = moc_hid_show_pose(UserDefaults.standard.bool(forKey: "showTouchPose") ? 1 : 0) }
             if set[Daemons.key] != nil { Daemons.changed() }
+            if set[MocIdle.key] != nil { MocIdle.apply() }
             net.reload(); VolumeKeys.shared.apply(); web.checkStreams()
             if set["schedulerEligibleUntil"] != nil { licence() } else { schedule() }
         case "schedule": Scheduler.shared.reload()

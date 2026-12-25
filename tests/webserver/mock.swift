@@ -272,7 +272,7 @@ enum Admission: Equatable { case accepted, deferred, rejected(String); var refus
 /// A script "runs" until it is stopped; "short" ones end at once.
 final class AutomationHost {
     nonisolated(unsafe) static let shared = AutomationHost()
-    static let selectedScriptKey = "selectedScript"
+    static let selectedScriptKey = "selectedScript", guardKey = "scriptOnDaemon"
     private let gate = RunGate(), queue = DispatchQueue(label: "engine")
     private(set) var log: [String] = [], logTotal = 0, logEra = 0, running = false, paused = false, lastError: String?
     var stopTicket: Int { gate.ticket }; var occupied: Bool { gate.busy }; var stopRequested: Bool { gate.stopRequested }
@@ -320,4 +320,12 @@ final class ServiceClient {
     static let phase = Phase.alone, linked = false
     static func order(_ work: @escaping (Bool) -> Void) { work(false) }
     func send(_ m: [String: Any]) {}
+}
+
+@MainActor final class TouchRecorder {
+    nonisolated(unsafe) static let shared = TouchRecorder(); nonisolated init() {}
+    nonisolated static let upKey = "recordVolumeUp", downKey = "recordVolumeDown", oldKey = "recordLegacyFormat"
+    private(set) var on = false, last = ""
+    func begin() -> String? { on = true; return nil }
+    func end() -> Result<URL, XppPackage.Failure> { guard on else { return .failure(.init(message: "not recording")) }; on = false; last = "rec_1.lua"; return .success(URL(fileURLWithPath: "/x/rec_1.lua")) }
 }

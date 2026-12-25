@@ -62,4 +62,8 @@ void moc_hid_touch_accuracy(double value);
 void moc_hid_touch_mode(int mode);
 int moc_hid_is_ours(uint64_t stamp);
 void moc_hid_release_touches(void);
+/* ---- the recorder of hid_start_record, for the application too (iOS/TouchRecorder.swift). lines: one "RA(milliseconds,function,…)" per event, otherwise statements ---- */
+int moc_record_begin(int lines);                                /* 0 = it records, 1 = it did already, 2 = the system refuses */
+char *moc_record_end(void);                                     /* what was recorded, free() */
+int moc_record_on(void);
 #endif

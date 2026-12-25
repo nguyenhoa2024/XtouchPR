@@ -26,7 +26,7 @@ enum ScriptUI {
     static let hopeless = "fallback: "
 
     private static let lock = NSLock()
-    private static var run = 1, failures = 0, used = false                      // of the script that runs; runs in a row without a helper; the script has asked it for something
+    private static var run = 1, failures = 0, failed = 0.0, used = false                      // of the script that runs; runs in a row without a helper; the script has asked it for something
     private static var off: Set<String> = []                                    // kinds drawn the older way for the rest of this script; "": all
     private static var logged: Set<String> = []
     private static func locked<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
@@ -44,12 +44,13 @@ enum ScriptUI {
     private static func once(_ line: String) { if locked({ logged.count < 200 && logged.insert(line).inserted }) { log(line) } }
 
     private static func fail(_ kind: String, _ why: String) {
-        locked { off.insert(kind); if kind.isEmpty { failures += 1 } }
+        locked { off.insert(kind); if kind.isEmpty { failures += 1; failed = ProcessInfo.processInfo.systemUptime } }
         once("⚠︎ " + String(format: tr("Cửa sổ của script không vẽ được bằng tiến trình riêng, dùng cách cũ: %@"), why))
     }
     /// "web_open" belongs to the kind "web".
     private static func kind(_ op: String) -> String { String(op.prefix { $0 != "_" }) }
-    static func usable(_ op: String) -> Bool { locked { !off.contains("") && !off.contains(kind(op)) && failures < 3 } }
+    /// After three failures in a row it is left alone for a minute: what was in the way may be gone, and this process lives for weeks.
+    static func usable(_ op: String) -> Bool { locked { !off.contains("") && !off.contains(kind(op)) && (failures < 3 || ProcessInfo.processInfo.systemUptime - failed > 60) } }
 
     /// A script starts: when its text speaks of windows, the helper comes up beside it, with a page ready if it speaks of pages. The script does not wait. Nothing is said when it fails: the
     /// first real window finds out by itself.

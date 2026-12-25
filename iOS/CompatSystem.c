@@ -348,6 +348,11 @@ int moc_cs_front_orien(void){
     static const int map[] = {-1, 0, 3, 1, 2};                                    /* UIInterfaceOrientation: portrait, upside down, landscape right (home at the right), landscape left */
     return v < 1 || v > 4 ? -1 : map[v];
 }
+/* The time until the display goes dark starts anew, whatever application is in front (tried with 30 seconds on iOS 15.8). 0 = done */
+int moc_cs_stay_lit(void){
+    double t = seconds(); id s = ax_server(); if(!answers(s, "resetDimTimer")) return 1;
+    SEND(void)(s, sel_registerName("resetDimTimer")); ax_done(t); return 0;
+}
 /* front_orien(): nil = unknown */
 static int front_orien_(lua_State *L){ int v = moc_cs_front_orien(); if(v < 0) return 0; lua_pushinteger(L, v); return 1; }
 /* switch(name[, on]): true / false = the state now, nil = not available. "bluetooth" needs the main thread and goes through SystemHost.swift. */

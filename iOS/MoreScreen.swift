@@ -18,6 +18,7 @@ struct MoreScreen: View {
     let journal: () -> AnyView
     let license: () -> AnyView
     @ObservedObject private var server = WebControlServer.shared
+    @ObservedObject private var update = AppUpdate.shared
     @AppStorage("webPort") private var webPort = 46980
     @State private var openServer = false
     @State private var asked: Job?
@@ -40,6 +41,7 @@ struct MoreScreen: View {
         }
         .listStyle(.grouped)
         .navigationTitle(tr("Khác"))
+        .task { await update.quietly() }
         .background(link)
         .confirmationDialog(asked?.question ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), titleVisibility: .visible, presenting: asked) { job in
             Button(job.title, role: .destructive) { perform(job) }
@@ -80,6 +82,7 @@ struct MoreScreen: View {
     private var settings: some View {
         Section(tr("Cài đặt")) {
             NavigationLink { ShortcutScreen() } label: { MoreRow(title: tr("Phím tắt"), symbol: "switch.2") }
+            NavigationLink { RecorderScreen() } label: { MoreRow(title: tr("Ghi thao tác"), symbol: "record.circle") }
             NavigationLink { SchedulerPanel() } label: { MoreRow(title: tr("Script tự chạy"), symbol: "calendar.badge.clock") }
             NavigationLink { Form { Preferences() }.listStyle(.grouped).navigationTitle(tr("Tuỳ chọn")) } label: { MoreRow(title: tr("Tuỳ chọn"), symbol: "person.crop.circle.badge.checkmark") }
         }
@@ -88,6 +91,7 @@ struct MoreScreen: View {
     private var system: some View {
         Section(tr("Hệ thống")) {
             NavigationLink { AppListScreen() } label: { MoreRow(title: tr("Danh sách ứng dụng"), symbol: "list.bullet.rectangle.portrait") }
+            NavigationLink { RootBrowser() } label: { MoreRow(title: tr("Thư mục gốc"), symbol: "externaldrive") }
             entry(.caches, "paintbrush")
             entry(.all, "trash.slash")
             entry(.respring, "arrow.triangle.2.circlepath")
@@ -150,7 +154,9 @@ struct MoreScreen: View {
             NavigationLink { WebControlPanel() } label: { MoreRow(title: tr("Mật khẩu và máy chủ"), symbol: "lock") }
             NavigationLink { NetServicesPanel() } label: { MoreRow(title: tr("Dịch vụ mạng"), symbol: "network") }
             NavigationLink { PermissionsView() } label: { MoreRow(title: tr("Quyền truy cập"), symbol: "lock.shield") }
-            NavigationLink { AboutScreen() } label: { MoreRow(title: tr("Giới thiệu XtouchPR"), symbol: "at") }
+            NavigationLink { AboutScreen() } label: {
+                HStack { MoreRow(title: tr("Giới thiệu XtouchPR"), symbol: "at"); if let r = update.newer { Text(String(format: tr("Có bản %@"), r.versionName)).font(.footnote).foregroundColor(AppTheme.brand) } }
+            }
         }
     }
 
@@ -226,6 +232,7 @@ private struct AboutScreen: View {
                 valueRow(tr("Phiên bản"), value: AppDetails.version())
                 valueRow(tr("Thư mục chính"), value: AppScope.documents.path)
             } footer: { Text(tr("Nhận dạng chữ trong ảnh và chạy Lua ngay trên thiết bị.")) }
+            UpdateSection()
             Section { NavigationLink(tr("Giấy phép thư viện")) { LibraryCredits() } }
         }
         .listStyle(.grouped)

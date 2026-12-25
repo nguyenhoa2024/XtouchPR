@@ -1,5 +1,7 @@
 # Đối chiếu với handbook công khai của XXTouch
 
+> **Trạng thái cũ (2026-12-22, trước khi có máy thử).** Nhiều dòng “GIỚI HẠN iOS”, “CHỜ QUYỀN”, “CẦN QUYỀN APPLE”, “iOS KHÔNG CHO” dưới đây nay đã chạy trên iPhone 6s cài bằng TrollStore. Tình trạng hiện tại: `docs/GAP-AUDIT.md` và `docs/ORIGINAL-COMPARISON.md`.
+
 Nguồn: https://xxtouch.app/docs/handbook/ (463 trang, đọc ngày 2026-12-22). Mẫu số là **mọi tên** hàm, phương thức, hằng số được ghi trong handbook: **689** tên, gồm cả các trang gộp nhiều hàm (`coreml`, tensor, bộ tách từ, `onnxruntime`). Danh sách tên nằm ở `tests/handbook/names.lua`: test hỏng nếu engine thiếu tên nào; mã nguồn: `Lua/handbook/handbook.lua`, `iOS/AutoBridge.c`, `iOS/*Host.swift`.
 
 | Trạng thái | Số tên | Nghĩa |

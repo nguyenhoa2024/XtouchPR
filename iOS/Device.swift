@@ -213,8 +213,22 @@ enum MocIdle {
     /// Effective state = user setting OR script (device.reset_idle/keep awake) OR Web Control running. Call on main.
     static func apply() {
         guard Thread.isMainThread else { DispatchQueue.main.async { apply() }; return }
-        if AppState.none { return }                                      // the application does it, on the same settings
+        // The service has no window that could keep the display on: it starts the time of the auto-lock again and again. As in the original this counts while remote access is on.
+        if AppState.none { lit(ServiceProcess.on && (preferred && WebControlServer.shared.running || deviceKeepAwake)); return }
         UIApplication.shared.isIdleTimerDisabled = preferred || deviceKeepAwake || WebControlServer.shared.running
+    }
+}
+
+extension MocIdle {
+    private static var again: DispatchSourceTimer?
+    /// The shortest auto-lock is 30 seconds. A display that the user has turned off stays dark.
+    fileprivate static func lit(_ on: Bool) {
+        if !on { again?.cancel(); again = nil; return }
+        guard again == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        t.schedule(deadline: .now(), repeating: 20, leeway: .seconds(4))
+        t.setEventHandler { autoreleasepool { if moc_sys_locked() == 0 { _ = moc_cs_stay_lit() } } }
+        t.resume(); again = t
     }
 }
 
@@ -269,7 +283,10 @@ func deviceActionError(_ key: String, _ arg: Double) -> String? {
         AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
         #endif
     case "reset_idle":
-        if ServiceProcess.on { ServiceProcess.order("idle", ["value": arg]); return nil }
+        if ServiceProcess.on {
+            if arg >= 0 { deviceKeepAwake = arg != 0; MocIdle.apply() } else { DispatchQueue.global(qos: .userInitiated).async { _ = moc_cs_stay_lit() } }
+            ServiceProcess.order("idle", ["value": arg]); return nil
+        }
         if arg < 0 {
             // Đặt lại bộ đếm tự khóa: bật rồi trả isIdleTimerDisabled (iOS khởi động lại bộ đếm). Chỉ hiệu lực khi app foreground.
             if !deviceKeepAwake && !MocIdle.preferred {

@@ -2,6 +2,22 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.39 (build 38) — 2026-12-25
+
+### Thêm những gì bản gốc có mà XtouchPR còn thiếu
+- **Ghi thao tác**: mọi lần chạm và phím bấm, ở ứng dụng nào cũng được, thành một script `rec_….lua` trong “Script của tôi”. Bắt đầu từ menu phím âm lượng, từ Khác → Ghi thao tác, hoặc từ trang Màn hình trên web; dừng bằng phím âm lượng. Trong script có `play_speed` (tốc độ) và `play_times` (số lần lặp).
+- **Thư mục gốc**: Khác → Thư mục gốc duyệt mọi thư mục của máy; mở, chép về, đổi tên, xoá. Quyền và chủ sở hữu của tệp đổi được ở đây và trong “Chi tiết mục” của danh sách script.
+- Chạm vào tệp `.ipa`, `.tipa`, `.mobileconfig`, `.deb` thì hiện thông tin gói và nút cài, hoặc mở bằng ứng dụng khác.
+- **Kiểm tra cập nhật** trong Khác → Giới thiệu XtouchPR; có bản mới thì hiện ngay ở mục đó.
+- “Giữ màn hình sáng” (`no_idle`) có tác dụng khi truy cập từ xa đang bật, không cần mở XtouchPR. `device.reset_idle()` cũng vậy.
+- “Tự chạy lại script khi dịch vụ lỗi” (`script_on_daemon`): tiến trình nền hỏng thì script đang chạy được chạy lại; hỏng năm lần liền thì thôi.
+- `sys.task`: thêm `getpid`, `set_args`, `set_exe_path`.
+- `/set_record_volume_up_on` và các lệnh cùng nhóm nay có tác dụng.
+
+### Sửa
+- Cửa sổ của script không còn bị chuyển sang cách cũ khi lúc đó có cửa sổ của ứng dụng khác phủ mờ màn hình.
+- `app.pid_for_bid` với mã của chính XtouchPR trả số tiến trình của ứng dụng, không phải của tiến trình nền.
+
 ## 0.38 (build 37) — 2026-12-25
 
 ### Chạy nền thật như bản gốc

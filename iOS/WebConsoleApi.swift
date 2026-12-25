@@ -13,6 +13,7 @@ enum WebConsoleApi {
         "/set_click_volume_up_action": .admin, "/set_click_volume_down_action": .admin, "/set_hold_volume_up_action": .admin, "/set_hold_volume_down_action": .admin,
         "/set_startup_run_on": .admin, "/set_startup_run_off": .admin, "/select_startup_script_file": .admin,
         "/get_record_conf": .viewer, "/set_record_volume_up_on": .admin, "/set_record_volume_up_off": .admin, "/set_record_volume_down_on": .admin, "/set_record_volume_down_off": .admin,
+        "/record_state": .viewer, "/start_record": .admin, "/stop_record": .admin, "/set_record_legacy_format": .admin,
         "/set_no_nosim_alert_on": .admin, "/set_no_nosim_alert_off": .admin, "/set_no_low_power_alert_on": .admin, "/set_no_low_power_alert_off": .admin,
         "/set_no_need_pushid_alert_on": .admin, "/set_no_need_pushid_alert_off": .admin,
         "/set_device_name": .admin, "/set_volume": .admin, "/lock_screen": .admin, "/unlock_screen": .admin, "/open_remote_access": .admin,
@@ -148,10 +149,22 @@ enum WebConsoleApi {
             guard let url = WebControlServer.scriptFile(name) else { return bad(WebApiCompat.Say.missing, 4) }
             UserDefaults.standard.set(WebApiCompat.lexicalRelative(url, root: Explorer.home), forKey: startupScript)
             return ok()
-        // Recording by volume button and the alerts of iOS 12 and older do not exist here: off is what they are, on is refused.
-        case "/get_record_conf": return ok(["record_volume_up": false, "record_volume_down": false, "record_legacy_format": false])
+        // The alerts of iOS 12 and older do not exist here: off is what they are, on is refused.
+        case "/get_record_conf": return ok(["record_volume_up": UserDefaults.standard.bool(forKey: TouchRecorder.upKey), "record_volume_down": UserDefaults.standard.bool(forKey: TouchRecorder.downKey),
+                                            "record_legacy_format": UserDefaults.standard.bool(forKey: TouchRecorder.oldKey)])
+        case "/set_record_volume_up_on", "/set_record_volume_up_off": UserDefaults.standard.set(path.hasSuffix("_on"), forKey: TouchRecorder.upKey); return ok()
+        case "/set_record_volume_down_on", "/set_record_volume_down_off": UserDefaults.standard.set(path.hasSuffix("_on"), forKey: TouchRecorder.downKey); return ok()
+        case "/set_record_legacy_format": UserDefaults.standard.set(body["enabled"] as? Bool ?? (body["record_legacy_format"] as? Bool ?? false), forKey: TouchRecorder.oldKey); return ok()
+        case "/record_state": return ok(DispatchQueue.main.sync { MainActor.assumeIsolated { ["recording": TouchRecorder.shared.on, "last": TouchRecorder.shared.last] } })
+        case "/start_record":
+            let why = DispatchQueue.main.sync { MainActor.assumeIsolated { TouchRecorder.shared.begin() } }
+            return why.map { bad($0, 1) } ?? ok()
+        case "/stop_record":
+            switch DispatchQueue.main.sync(execute: { MainActor.assumeIsolated { TouchRecorder.shared.end() } }) {
+            case .success(let f): return ok(["filename": f.lastPathComponent, "path": "/lua/scripts/" + f.lastPathComponent])
+            case .failure(let e): return bad(e.message, 1)
+            }
         case let p where p.hasSuffix("_off"): return ok()
-        case "/set_record_volume_up_on", "/set_record_volume_down_on": return bad(tr("XtouchPR chưa ghi thao tác bằng phím âm lượng."), 1)
         case "/set_no_nosim_alert_on", "/set_no_low_power_alert_on", "/set_no_need_pushid_alert_on": return bad(tr("Tuỳ chọn này chỉ có trên iOS 12 trở xuống đã jailbreak."), 1)
         case "/set_device_name":
             guard let name = body["name"] as? String, !name.isEmpty, !name.utf8.contains(0) else { return badArgument }

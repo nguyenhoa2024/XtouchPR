@@ -24,11 +24,11 @@ python3 -I tests/shadow_check.py . || exit 1
 python3 -I tests/typecheck/prepare.py "$out" iOS Shared MocWidget MocBroadcast
 echo "== ứng dụng"
 # Not only -typecheck: a missing return is found one step later.
-swiftc -emit-sil -Onone -o /dev/null -wmo -swift-version 5 -module-name XtouchPR -parse-as-library -I "$out/mod" -import-objc-header iOS/Bridge.h -I iOS -Xfrontend -debug-time-function-bodies "$out"/app/*.swift >"$out/app.log" 2>&1 || true
+swiftc -emit-sil -Onone -o /dev/null -wmo -swift-version 5 -module-name XtouchPR -parse-as-library -I "$out/mod" -import-objc-header iOS/Bridge.h -I iOS -Xfrontend -debug-time-function-bodies "$out"/app/*.swift >"$out/app.log" 2>&1 || stopped="app ${stopped:-}"
 echo "== widget"
-swiftc -typecheck -wmo -swift-version 5 -module-name MocWidget -parse-as-library -I "$out/mod" "$out"/widget/*.swift 2>"$out/widget.log" || true
+swiftc -typecheck -wmo -swift-version 5 -module-name MocWidget -parse-as-library -I "$out/mod" "$out"/widget/*.swift 2>"$out/widget.log" || stopped="widget ${stopped:-}"
 echo "== phần mở rộng ghi màn hình"
-swiftc -typecheck -wmo -swift-version 5 -module-name MocBroadcast -parse-as-library -I "$out/mod" -import-objc-header MocBroadcast/Bridge.h "$out"/broadcast/*.swift 2>"$out/broadcast.log" || true
+swiftc -typecheck -wmo -swift-version 5 -module-name MocBroadcast -parse-as-library -I "$out/mod" -import-objc-header MocBroadcast/Bridge.h "$out"/broadcast/*.swift 2>"$out/broadcast.log" || stopped="broadcast ${stopped:-}"
 # Xcode refuses an expression that is too heavy to type-check ("unable to type-check this expression in reasonable time"). The fake SDK has far fewer overloads and
 # still accepts it, but the body stands out: Explorer.body took 586 ms with everything else below 125. Relative to its neighbours, so machine load does not matter.
 grep -E '^[0-9.]+ms' "$out/app.log" | sort -rn | awk -F'\t' '!seen[$2]++' > "$out/slow.txt" || true
@@ -36,4 +36,6 @@ heavy=$(awk -F'ms' 'NR==1{top=$1} NR==6{if (top > 3 * $1) print "yes"}' "$out/sl
 if [ -n "$heavy" ]; then echo "TYPECHECK: too heavy for Xcode, split it: $(head -1 "$out/slow.txt" | sed "s|$out/app/||")"; exit 1; fi
 errors=$(cat "$out/app.log" "$out/widget.log" "$out/broadcast.log" | grep -cE '^/.*: error:' || true)
 grep -hE '^/.*: error:' "$out/app.log" "$out/widget.log" "$out/broadcast.log" | sed "s|$out/||" | head -${MAX:-60} || true
+# The compiler can end without a line of that form, for example over the bridging header.
+if [ "$errors" -eq 0 ] && [ -n "${stopped:-}" ]; then for l in $stopped; do grep -E "error" "$out/$l.log" | head -8; done; echo "TYPECHECK: the compiler stopped ($stopped)"; exit 1; fi
 if [ "$errors" -eq 0 ]; then echo "TYPECHECK OK (SDK giả${SDK:+, kiểu $SDK} — không phải build Xcode)"; else echo "TYPECHECK: $errors lỗi"; exit 1; fi

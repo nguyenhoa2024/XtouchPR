@@ -30,6 +30,7 @@ struct Preferences: View {
     @AppStorage("noIdle") private var noIdle = false
     @AppStorage("scriptEndHint") private var endHint = false
     @AppStorage("showTouchPose") private var showPose = false
+    @AppStorage(AutomationHost.guardKey) private var guardRun = false
     @AppStorage("scriptSockets") private var scriptSockets = true
     @AppStorage("selectLaunched") private var selectLaunched = false
     @State private var language = AppLanguage.current
@@ -89,6 +90,7 @@ struct Preferences: View {
                         #endif
                     }
                 Toggle(tr("Thông báo khi script kết thúc"), isOn: $endHint)
+                Toggle(tr("Tự chạy lại script khi dịch vụ lỗi"), isOn: $guardRun)
                 Toggle(tr("Hiện điểm chạm của script"), isOn: $showPose)       // show_user_touch_pose gốc
                     .onChange(of: showPose) { on in
                         #if os(iOS)
@@ -168,6 +170,7 @@ struct FileViewer: View {
             #else
             Text(url.lastPathComponent)
             #endif
+        case .install: PackageInstaller(url: url)
         case .quickLook:
             #if os(iOS)
             QuickLookPreview(url: url).navigationTitle(url.lastPathComponent).ignoresSafeArea(edges: .bottom)
@@ -1497,6 +1500,7 @@ private struct ItemDetails: View {
             if let date = item.modified {
                 valueRow(tr("Ngày thay đổi"), value: date.formatted())
             }
+            if item.link == nil { Section { NavigationLink(tr("Quyền và chủ sở hữu")) { FileRights(path: item.id.path, folder: item.folder) } } }
             Section(tr("Đường dẫn")) {
                 Text(verbatim: item.id.path).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                 Button(copied ? tr("Đã sao chép.") : tr("Sao chép đường dẫn")) { UIPasteboard.general.string = item.id.path; copied = true }

@@ -47,6 +47,7 @@ enum ServiceWindows {
     /// Shows a few pixels in a corner for a moment and looks for them in a screenshot. `done`: nil, or why nothing can be shown.
     static func test(_ done: @escaping (String?) -> Void) {
         moc_ui_step(21, "window")
+        corner = pixel()
         guard let w = ScriptOverlay.open(level: 10_000_020) else { done("step 21: no window"); return }
         w.passThrough = true
         w.frame = CGRect(x: 0, y: 0, width: 4, height: 4)
@@ -67,16 +68,21 @@ enum ServiceWindows {
             }
         }
     }
-    /// nil: cannot tell (locked or dark screen, no permission for screenshots).
-    private static func magenta() -> Bool? {
+    private static var corner: [UInt8]?                                // what was there before
+    private static func pixel() -> [UInt8]? {
         var w = 0.0, h = 0.0, pixels: UnsafeMutablePointer<UInt8>?
         guard moc_sys_locked() != 1, moc_host_screen_size(&w, &h) == 0, moc_sys_screen(Int32(w), Int32(h), &pixels) == 0, let pixels else { return nil }
         defer { free(pixels) }
-        for y in 0 ..< 8 { for x in 0 ..< 8 {
-            let p = pixels + (y * Int(w) + x) * 4
-            if p[0] > 180, p[1] < 90, p[2] > 180 { return true }
-        } }
-        return false
+        let p = pixels + (3 * Int(w) + 3) * 4
+        return [p[0], p[1], p[2]]
+    }
+    /// nil: cannot tell (locked or dark screen, no permission for screenshots). A window of another application may lie above ours and darken it (seen with the menu of the original): the colour is
+    /// known by its proportions then, and has to be new.
+    private static func magenta() -> Bool? {
+        guard let p = pixel() else { return nil }
+        if p[0] > 180, p[1] < 90, p[2] > 180 { return true }
+        guard let c = corner, p[0] > 50, p[2] > 50, Int(p[1]) * 3 < Int(p[0]), abs(Int(p[0]) - Int(p[2])) < 40 else { return false }
+        return zip(p, c).contains { abs(Int($0) - Int($1)) > 24 }
     }
 }
 

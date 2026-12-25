@@ -1,3 +1,4 @@
+#include <sys/types.h>
 #include "../Shared/FrameShare.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -7,6 +8,13 @@
 #include "RootHelper.h"
 int moc_fs_take(const char *path, const char *home);            /* gives what belongs to root inside `home` to the app: the folders down to `path`, and `path` with its content. 1 = done */
 int moc_fs_remove(const char *path, int keep, char *at);     /* Lua/mocroot.h: a whole folder (keep 1: only what is inside), with the root helper when needed. 0 or errno; at: 1024 bytes or NULL */
+/* The same for the file list of the whole device (iOS/RootBrowser.swift). list: records as in Lua/moctree.h, free(). */
+int moc_fs_list(const char *path, int depth, size_t limit, char **records, size_t *size);
+int moc_fs_copy(const char *from, const char *to, int file);
+int moc_fs_attr(const char *path, int what, mode_t mode, uid_t uid, gid_t gid, char *at);     /* what: 1 rights, 2 owner; everything inside too */
+void moc_fs_forget(void);                                     /* takes those copies away */
+const char *moc_fs_readable(const char *path, char *buf);     /* the path, or that of a private copy when the application may not read it. buf: 4096 bytes */
+int mp_chmod(const char *path, mode_t mode); int mp_chown(const char *path, uid_t uid, gid_t gid); int mp_rename(const char *from, const char *to);
 #include "LaunchClock.h"
 #include "CompatSystem.h"
 #include "CompatInput.h"

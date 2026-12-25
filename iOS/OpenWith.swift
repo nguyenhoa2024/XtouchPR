@@ -5,7 +5,7 @@ import Foundation
 /// ZIP hỏng) — chọn sai trình không ghi gì vào tệp. Logic thuần Foundation (test Linux: tests/openwith).
 enum OpenWith {
     enum Viewer: String, CaseIterable, Identifiable {
-        case studio, text, image, archive, sqlite, object, log, web, quickLook
+        case studio, text, image, archive, sqlite, object, log, web, install, quickLook
         var id: String { rawValue }
 
         /// Khoá bản địa hoá (tr) của tên trình.
@@ -19,6 +19,7 @@ enum OpenWith {
             case .object: return "Trình xem plist/JSON"
             case .log: return "Trình xem nhật ký"
             case .web: return "Trình xem trang web"
+            case .install: return "Cài đặt gói"
             case .quickLook: return "Xem nhanh"
             }
         }
@@ -37,6 +38,7 @@ enum OpenWith {
         case "plist": return .object
         case "log": return .log
         case "html", "htm": return .web
+        case "ipa", "tipa", "deb", "mobileconfig": return .install
         default: return TextDocument.accepts(url) || textual.contains(ext) ? .text : .quickLook
         }
     }

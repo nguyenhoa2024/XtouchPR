@@ -142,6 +142,7 @@ struct AppListScreen: View {
     private func act(_ button: Int, _ kind: VolumeGesture.Kind) {
         // Without a confirmed licence the buttons only change the volume, like every other way to start a script. A script that runs can always be ended: a page of it may cover every other button.
         guard AutomationHost.shared.running || (ServiceProcess.on || AppState.active) && Scheduler.shared.isEligibleNow() else { return }
+        if TouchRecorder.shared.on { TouchRecorder.shared.endAndTell(); return }
         let up = button == 0xE9, key = kind == .press ? (up ? Self.pressUp : Self.pressDown) : (up ? Self.holdUp : Self.holdDown)
         let fallback = kind == .press ? Action.menu : Action.none
         switch Action(rawValue: UserDefaults.standard.object(forKey: key) as? Int ?? fallback.rawValue) ?? fallback {
@@ -175,13 +176,15 @@ struct AppListScreen: View {
     }
 
     private func offerStart() {
-        guard !asking, let url = AutomationHost.shared.selectedScriptURL else { return }
+        guard !asking else { return }
         asking = true
+        let name = AutomationHost.shared.selectedScriptURL?.lastPathComponent, first = name == nil ? [] : [tr("Chạy script")]
         DispatchQueue.global(qos: .userInitiated).async {
-            let start = SystemAlert.choose(title: "XtouchPR", message: url.lastPathComponent, buttons: [tr("Chạy script"), tr("Hủy")], seconds: 15, stop: { AutomationHost.shared.occupied }) == 1
+            let picked = SystemAlert.choose(title: "XtouchPR", message: name ?? tr("Chưa chọn script"), buttons: first + [tr("Ghi thao tác"), tr("Hủy")], seconds: 15, stop: { AutomationHost.shared.occupied })
             Task { @MainActor in
                 VolumeKeys.shared.asking = false
-                if start, !AutomationHost.shared.running { VolumeKeys.shared.toggle() }
+                guard !AutomationHost.shared.running, picked > 0 else { return }
+                if picked == 1, name != nil { VolumeKeys.shared.toggle() } else if picked == first.count + 1, let why = TouchRecorder.shared.begin() { AppNotices.shared.fail(why) }
             }
         }
     }
@@ -191,6 +194,7 @@ struct AppListScreen: View {
         let host = AutomationHost.shared, name = host.selectedScriptURL?.lastPathComponent ?? tr("Chưa chọn script")
         let box = UIAlertController(title: "XtouchPR", message: name, preferredStyle: .alert)
         if host.running || host.selectedScriptURL != nil { box.addAction(UIAlertAction(title: host.running ? tr("Dừng script") : tr("Chạy script"), style: .default) { _ in self.toggle() }) }
+        if !host.running { box.addAction(UIAlertAction(title: tr("Ghi thao tác"), style: .default) { _ in if let why = TouchRecorder.shared.begin() { AppNotices.shared.fail(why) } }) }
         box.addAction(UIAlertAction(title: tr("Hủy"), style: .cancel))
         top.present(box, animated: true)
     }

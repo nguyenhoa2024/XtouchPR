@@ -967,15 +967,17 @@ final class WebControlServer: ObservableObject {
         }
     }
 
-    private static func inspectUpdate(_ comps: [String]) -> [String: Any] {
-        let path = Explorer.home.appendingPathComponent(comps.joined(separator: "/")).path, info = Bundle.main.infoDictionary ?? [:]
+    private static func inspectUpdate(_ comps: [String]) -> [String: Any] { package(at: Explorer.home.appendingPathComponent(comps.joined(separator: "/"))) }
+    /// What stands in an .ipa or .tipa, for the list of files too (iOS/PackageInstaller.swift).
+    static func package(at file: URL) -> [String: Any] {
+        let path = file.path, info = Bundle.main.infoDictionary ?? [:]
         let size = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value ?? 0
         let handle = FileHandle(forReadingAtPath: path)
         let head = (try? handle?.read(upToCount: 8)) ?? nil
         try? handle?.seek(toOffset: UInt64(max(0, size - Int64(UpdatePackage.tailLength))))
         let tail = (try? handle?.read(upToCount: UpdatePackage.tailLength)) ?? nil
         try? handle?.close()
-        let name = comps.last ?? ""
+        let name = file.lastPathComponent
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let found = UpdatePackage.inspect(name: name, size: size, head: head ?? Data(), tail: tail ?? Data(), currentIdentifier: Bundle.main.bundleIdentifier ?? "",
                                           currentVersion: info["CFBundleShortVersionString"] as? String ?? "", currentBuild: info["CFBundleVersion"] as? String ?? "",
@@ -1996,6 +1998,8 @@ extension WebControlServer {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 let d = UserDefaults.standard
+                // As the original: not while a script runs.
+                if want["script_on_daemon"] == true, !d.bool(forKey: AutomationHost.guardKey), AutomationHost.shared.running { self.compatReply(conn, 1, tr("Không đổi được khi script đang chạy.")); return }
                 // R23-04: phản hồi của CHÍNH yêu cầu này theo chính sách CORS lúc nhận (tắt allow_cors từ trang khác nguồn
                 // vẫn nhận được kết quả); yêu cầu sau theo giá trị mới.
                 let corsNow = WebControlServer.allowCORS

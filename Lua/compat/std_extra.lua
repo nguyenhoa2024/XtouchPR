@@ -354,6 +354,14 @@ do
   end
   function T.args(t) t = own(t, TASK) local o = {} for i = t.zero and 1 or 2, #t.argv do o[#o + 1] = t.argv[i] end return o end
   function T.exe_path(t) return own(t, TASK).path end
+  function T.set_exe_path(t, ...)                                        -- a relative path counts from the working directory
+    t = idle(own(t, TASK)) local p = ... if type(p) ~= 'string' and type(p) ~= 'number' then cbad(2, 'set_exe_path', 'string', select('#', ...) + 1, p) end
+    p = tostring(p) if p:sub(1, 1) ~= '/' then p = ((t.cwd or lfs.currentdir()) .. '/' .. p):gsub('^//', '/') end t.path = p if not t.zero then t.argv[1] = p end return true
+  end
+  function T.set_args(t, ...)                                            -- sys.task0: the first one is the name the program sees
+    t = idle(own(t, TASK)) local a = ... if type(a) ~= 'table' then cbad(2, 'set_args', 'table', select('#', ...) + 1, a) end
+    local v = {} if not t.zero then v[1] = t.path or '' end for i = 1, #a do v[#v + 1] = tostring(a[i]) end t.argv = v return true
+  end
   local function why(path, e, c) if c == 2 then return ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('([^/]*)/*$')) end return path .. ': ' .. tostring(e) end
   function T.launch(t)                                                   -- true | false, reason
     t = idle(own(t, TASK)) if not t.path then return false, 'The launch path is not set.' end local fds, tmp = {}, {}
@@ -382,6 +390,7 @@ do
     poll(t) return true
   end
   function T.pid(t) return own(t, TASK).id or 0 end
+  T.getpid = T.pid
   function T.is_running(t) t = own(t, TASK) poll(t, true) return t.started == true and t.how == nil end
   local IDLE, BUSY = 'XXTTask: task not launched', 'XXTTask: task still running'
   local function signal(t, s, group) poll(t, true) if t.how then return true end return N.kill_group(t.id, s, group) == true end

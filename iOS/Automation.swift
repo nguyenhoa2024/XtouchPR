@@ -107,8 +107,33 @@ final class AutomationHost: ObservableObject {
         return true
     }
 
+    // ---------- script_on_daemon: the script that ran when the service broke runs again when it is back ----------
+    static let guardKey = "scriptOnDaemon"
+    private static let guarded = "guardedScript", guardedTries = "guardedTries"
+    private func note(_ path: String?) {
+        #if os(iOS)
+        guard ServiceProcess.on else { return }
+        let d = UserDefaults.standard
+        if let path, d.bool(forKey: Self.guardKey) { d.set(path, forKey: Self.guarded) } else if d.object(forKey: Self.guarded) != nil { d.removeObject(forKey: Self.guarded); d.removeObject(forKey: Self.guardedTries) }
+        #endif
+    }
+    #if os(iOS)
+    /// Once, when the service begins. A script that breaks the service each time is left alone after five times.
+    func resumeGuarded() {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: Self.guardKey), let path = d.string(forKey: Self.guarded), !running, FileManager.default.fileExists(atPath: path) else { return }
+        let n = d.integer(forKey: Self.guardedTries) + 1
+        guard n <= 5 else { appendLog("⛔︎ " + String(format: tr("“%@” làm hỏng dịch vụ năm lần liền, không tự chạy lại nữa."), (path as NSString).lastPathComponent)); note(nil); return }
+        d.set(n, forKey: Self.guardedTries)
+        appendLog("↻ " + String(format: tr("Dịch vụ vừa dựng lại, chạy tiếp “%@”."), (path as NSString).lastPathComponent))
+        runFile(URL(fileURLWithPath: path), viaApp: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in if self?.running == true { d.set(0, forKey: Self.guardedTries) } }
+    }
+    #endif
+
     private func release() {
         gate.leave()
+        note(nil)
         running = false
         BackgroundKeeper.shared.end(.script)
         paused = false
@@ -251,6 +276,7 @@ final class AutomationHost: ObservableObject {
         lastError = nil
         appendLog("▶︎ " + tr("Bắt đầu") + (label.map { " · \($0)" } ?? ""))
         publishEngineStatus(running: true, name: label ?? "", ok: true, message: "", at: nil)
+        note(context?.bundle ?? context?.script)
         queue.async {
             if let why = prepare?() {
                 DispatchQueue.main.async {

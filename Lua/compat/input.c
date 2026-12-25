@@ -41,7 +41,7 @@ static const char *key_label(unsigned page, unsigned usage){                    
 enum { RECORD_LIMIT = 16 * 1024 * 1024 };
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;                                      /* everything below: written by the watching thread, read by the script */
 static struct { char *s; size_t n, cap; } g_record;
-static int g_recording, g_table, g_feeding;
+static int g_recording, g_table, g_feeding, g_host;                                             /* host: the application records, not the script */
 static double g_first, g_last;
 static double clock_ms(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec * 1000 + (double)t.tv_nsec / 1e6; }
 static void write_line(const char *s){
@@ -93,16 +93,25 @@ static int watch(int *what, int on){                                            
     pthread_mutex_lock(&g_lock); *what = 0; pthread_mutex_unlock(&g_lock); return 1;
 }
 static int n_feed(lua_State *L){ if(watch(&g_feeding, lua_toboolean(L,1))) return unavailable(L, "xxtouch.hid_event"); lua_pushboolean(L,1); return 1; }
+int moc_record_on(void){ return g_recording; }
+static int begin(int lines, int host){
+    if(g_recording) return 1;
+    pthread_mutex_lock(&g_lock); g_record.n = 0; if(g_record.s) *g_record.s = 0; g_table = lines; g_host = host; g_first = g_last = clock_ms(); pthread_mutex_unlock(&g_lock);
+    return watch(&g_recording, 1) ? 2 : 0;
+}
+int moc_record_begin(int lines){ return begin(lines, 1); }
+char *moc_record_end(void){
+    (void)watch(&g_recording, 0);
+    pthread_mutex_lock(&g_lock); char *s = g_record.s; g_record.s = NULL; g_record.n = g_record.cap = 0; pthread_mutex_unlock(&g_lock);
+    return s ? s : strdup("");
+}
 static int n_record(lua_State *L){                                                              /* (one RA(...) line per event with its time?) */
-    pthread_mutex_lock(&g_lock); g_record.n = 0; if(g_record.s) *g_record.s = 0; g_table = lua_toboolean(L,1); g_first = g_last = clock_ms(); pthread_mutex_unlock(&g_lock);
-    if(watch(&g_recording, 1)) return unavailable(L, "hid_start_record");
+    if(begin(lua_toboolean(L,1), 0) == 2) return unavailable(L, "hid_start_record");
     lua_pushboolean(L,1); return 1;
 }
 static int n_recording(lua_State *L){ lua_pushboolean(L, g_recording); return 1; }
 static int n_recorded(lua_State *L){
-    (void)watch(&g_recording, 0);
-    pthread_mutex_lock(&g_lock); char *s = g_record.s; size_t n = g_record.n; g_record.s = NULL; g_record.n = g_record.cap = 0; pthread_mutex_unlock(&g_lock);
-    lua_pushlstring(L, s ? s : "", s ? n : 0); free(s); return 1;
+    char *s = moc_record_end(); lua_pushstring(L, s ? s : ""); free(s); return 1;
 }
 
 /* ---------- touch and key details ---------- */
@@ -184,9 +193,9 @@ void moc_compat_input(lua_State *L){
 }
 /* End of the script, before anything else is torn down. */
 void moc_compat_input_leave(void){
-    pthread_mutex_lock(&g_lock); int on = g_recording || g_feeding; g_recording = g_feeding = 0; pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); int keep = g_recording && g_host, on = (g_recording || g_feeding) && !keep; g_recording = keep; g_feeding = 0; pthread_mutex_unlock(&g_lock);
     if(on && moc_input_watch) moc_input_watch(MOC_WATCH_SCRIPT, NULL);
-    free(g_record.s); memset(&g_record, 0, sizeof g_record);
+    if(!keep){ free(g_record.s); memset(&g_record, 0, sizeof g_record); }
     while(g_devices) device_close(g_devices);
     if(moc_hid_release_touches) moc_hid_release_touches();
     if(moc_input_elements_end) moc_input_elements_end();

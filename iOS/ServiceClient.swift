@@ -124,6 +124,7 @@ import UIKit
             host.follow(running: m["running"] as? Bool ?? false, paused: m["paused"] as? Bool ?? false, current: m["current"] as? String ?? "", error: (m["error"] as? String).flatMap { $0.isEmpty ? nil : $0 })
             WebControlServer.shared.follow(m["web"] as? [String: Any] ?? [:])
             NetServices.shared.follow(m["net"] as? [String: Any] ?? [:])
+            TouchRecorder.shared.follow(m["recording"] as? Bool ?? false, m["recorded"] as? String ?? "")
             if first { decided(.linked) }
         case "log": host.follow(lines: m["lines"] as? [String] ?? [], reset: m["reset"] as? Bool ?? false)
         case "done": if let id = m["id"] as? Int { runs.removeValue(forKey: id)?(m["ok"] as? Bool ?? false, m["text"] as? String ?? "") }
