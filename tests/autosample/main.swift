@@ -16,7 +16,7 @@ let o = AutomationSample.Words.original
 check(AutomationSample.example(.local) == AutomationSample.example(o), "khoá = nguyên văn tiếng Việt")
 check(AutomationSample.example(o).contains("sys.log('Màn hình: '..w..'x'..h)") && AutomationSample.example(o).hasPrefix("-- Ví dụ đầy đủ API:\n-- touch.tap(100, 200)            touch.swipe("), "giữ nguyên ví dụ cũ")
 var seen = Set<String>()
-for lang in ["vi", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "pt-BR", "ru"] {
+for lang in ["vi", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "pt-BR", "ru", "fr"] {
     let t = table(lang)
     func word(_ k: String) -> String { check(t[k] != nil, "\(lang): \(k)"); return t[k] ?? "" }
     let w = AutomationSample.Words(title: word(o.title), screen: word(o.screen), found: word(o.found), missing: word(o.missing), shot: word(o.shot))
