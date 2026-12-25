@@ -72,6 +72,25 @@
     },
     {
       "type": "library",
+      "name": "quirc",
+      "version": "1.2",
+      "description": "QR code recognition (finder patterns, grid, Reed-Solomon, payload) behind image.cv objdetect.qr_code_detector. Compiled into Lua/compat/image_cv_feat.c through Lua/compat/image_cv_qr.h with its symbols renamed moc_quirc_*. Source in third_party/quirc/.",
+      "purl": "pkg:github/dlbeer/quirc@v1.2",
+      "licenses": [{ "license": { "id": "ISC" } }],
+      "hashes": [
+        { "alg": "SHA-256", "content": "73c12ea33d337ec38fb81218c7674f57dba7ec0570bddd5c7f7a977c0deb64c5" }
+      ],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/dlbeer/quirc/archive/refs/tags/v1.2.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/dlbeer/quirc" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "source tarball (tag v1.2)" },
+        { "name": "local_patch", "value": "none; only lib/ is kept, QUIRC_MAX_REGIONS is set by the including file" }
+      ]
+    },
+    {
+      "type": "library",
       "name": "luasocket",
       "version": "3.1.0",
       "description": "LuaSocket: socket.core + mime.core (C) and socket/ltn12/mime/url/headers/tp/http/smtp/ftp (Lua, embedded). Sockets are available to scripts only when the user enables the setting (default off); remote-debug sessions (/api/script/<p>/debug) use socket.core for LuaPanda. Source in third_party/luasocket/.",

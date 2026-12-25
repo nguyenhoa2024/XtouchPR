@@ -247,8 +247,7 @@ static unsigned char PAIRS[256];                                             /* 
 static float dist_f32(const float *a, const float *b, int n, int norm){
     float d=0; int j=0;
     if(norm==L1){ for(;j<=n-4;j+=4){ float t0=fabsf(a[j]-b[j]), t1=fabsf(a[j+1]-b[j+1]), t2=fabsf(a[j+2]-b[j+2]), t3=fabsf(a[j+3]-b[j+3]); float s=t0+t1; s+=t2; s+=t3; d+=s; } for(;j<n;j++) d+=fabsf(a[j]-b[j]); return d; }
-    for(;j<=n-4;j+=4){ float t0=a[j]-b[j], t1=a[j+1]-b[j+1], t2=a[j+2]-b[j+2], t3=a[j+3]-b[j+3]; float p0=t0*t0, p1=t1*t1, p2=t2*t2, p3=t3*t3, s=p0+p1; s+=p2; s+=p3; d+=s; }
-    for(;j<n;j++){ float t=a[j]-b[j], p=t*t; d+=p; }
+    for(;j<n;j++){ float t=a[j]-b[j]; d=fmaf(t,t,d); }                       /* each square joins the sum unrounded, as the phone's fused multiply-add does: observed on the original to the last digit */
     return sqrtf(d);
 }
 static float dist_u8(const unsigned char *a, const unsigned char *b, int n, int norm){

@@ -8,6 +8,7 @@
 | ZIPFoundation | commit `e7048f0569f0ba37df26f8357f560b9d25e9a284` | `project.yml` `packages.ZIPFoundation.revision` | github.com/weichsel/ZIPFoundation | pin bằng revision (không cần Package.resolved) |
 | OpenCV | `4.10.0` | `scripts/opencv.sha256` + script | codeload.github.com/opencv/opencv tag 4.10.0 | **SHA-256 `b2171af5…6eb9`** verify trước giải nén |
 | minizip-ng | `4.0.7` | vendored `third_party/minizip-ng/` | — (trong repo) | — |
+| quirc | `1.2` (ISC) | vendored `third_party/quirc/` (chỉ `lib/`; biên dịch qua `Lua/compat/image_cv_qr.h`, không thêm vào `project.yml`) | github.com/dlbeer/quirc tag v1.2 | SHA-256 tarball `73c12ea3…64c5` (`third_party/quirc/README.provenance.md`) |
 | Lua | `5.4.7` | vendored `Lua/` | — | — |
 | LPeg | `1.1.0` | vendored `Lua/lpeg/` | — | — |
 | LPegLabel | `1.6.1` | vendored `Lua/lpeglabel/` (ký hiệu `lpl_*`) | — | — |

@@ -193,6 +193,7 @@ enum WebControlPage {
     <li>LPeg 1.1.0 — MIT</li>
     <li>LPegLabel 1.6.1 — MIT</li>
     <li>minizip-ng 4.0.7 — Zlib</li>
+    <li>quirc 1.2 — ISC</li>
     <li>LuaSocket 3.1.0 — MIT</li>
     <li>lsqlite3 0.9.6 — MIT</li>
     <li>lua-iconv 7.1.0 — MIT</li>
