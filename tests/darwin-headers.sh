@@ -35,5 +35,13 @@ want = " ".join(re.findall(r"\[\[(.*?)\]\]", open("tests/extlibs/unix_names.lua"
 have = set(re.findall(r"\{ \"(\w+)\"", sys.stdin.read())) | {"RLIM_INFINITY", "RLIM_SAVED_CUR", "RLIM_SAVED_MAX"}
 gone = [n for n in want if n not in have]; print("names of unix: %d of %d" % (len(want) - len(gone), len(want)), *gone); sys.exit(len(want) != 548 or bool(gone))'
 then :; else bad=$((bad+1)); fi
-echo "skipped (need Apple frameworks):$skipped"
+# The static library MocOpenSSL: the headers of OpenSSL are not in this repository (MOC_OPENSSL_IOS=<folder> bash scripts/build-openssl.sh ios <folder>, also on Linux).
+if [ -f "${MOC_OPENSSL_IOS:-}/include/openssl/opensslconf.h" ]; then
+  for f in $(ls third_party/lua-openssl/src/*.c third_party/lua-openssl/deps/*.c | grep -vE '/(ec_util|group|point)\.c$'); do
+    if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -w -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Werror=int-conversion \
+        -DNDEBUG=1 -I "$MOC_OPENSSL_IOS/include" -I third_party/lua-openssl/deps -I Lua "$f" 2>&1); then ok=$((ok+2))
+    else bad=$((bad+1)); echo "$out" | grep -E "error" | head -5; fi
+  done
+else skipped="$skipped third_party/lua-openssl(MOC_OPENSSL_IOS)"; fi
+echo "skipped (need Apple frameworks or OpenSSL):$skipped"
 [ $bad = 0 ] && echo "DARWIN HEADERS OK ($((ok/2)) files, Release and Debug)" || { echo "DARWIN HEADERS FAILED ($bad of $((ok+bad)) compilations)"; exit 1; }

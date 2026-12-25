@@ -33,6 +33,7 @@ local GCM = {                                                          -- {khoá
 local BTK = {'9FFA3167B83C6EB22D125840B2DB6B8799CF6389C0925BD8B688060EEEB1BA60', '4E0E02F3647048D0C2360B44941A5690'}
 local openssl = require('openssl') local cipher, digest, hmac, hex = openssl.cipher, openssl.digest, openssl.hmac, openssl.hex
 local function un(s) return hex(s, false) end
+local real = openssl.version() ~= 'XtouchPR-subset'                    -- lua-openssl with OpenSSL (third_party/lua-openssl); else Lua/extlibs/openssl.lua, the part of it that a build without OpenSSL has
 local PT = un '6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710'
 local KEY = {['128'] = un '2b7e151628aed2a6abf7158809cf4f3c', ['192'] = un '8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b', ['256'] = un '603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4'}
 -- đưa dữ liệu theo khúc lẻ, đủ mọi độ dài khúc: kết quả phải như đưa một lần
@@ -42,7 +43,7 @@ for alg, want in pairs(SP) do
   assert(hex(assert(cipher.encrypt(alg, PT, key, iv, false))) == want, alg) assert(cipher.decrypt(alg, un(want), key, iv, false) == PT, alg)
   for _, k in ipairs {1, 5, 16, 17, 31, 33} do
     local e = cipher.new(alg, true, key, iv, false) assert(hex(pieces(e, PT, k)) == want, alg .. k)
-    assert(e:init(key, iv)) e:padding(false) assert(hex(pieces(e, PT, k + 1)) == want)
+    assert(e:init(key, iv, true)) e:padding(false) assert(hex(pieces(e, PT, k + 1)) == want)
     local d = cipher.get(alg):decrypt_new(key, iv) d:padding(false) assert(pieces(d, un(want), k) == PT, alg .. k)
   end
 end
@@ -63,22 +64,22 @@ for _, mode in ipairs {'ecb', 'cbc'} do for n = 0, 33 do
   local s = ('q'):rep(n) local c = assert(cipher.encrypt('AES-256-' .. mode, s, 'khoa', 'iv')) assert(#c == (n // 16 + 1) * 16 and cipher.decrypt('aes-256-' .. mode, c, 'khoa', 'iv') == s)
   local d = cipher.decrypt_new('aes-256-' .. mode, 'khoa', 'iv') assert(pieces(d, c, 7) == s)
 end end
-openssl.clear_error() local r, why, code = cipher.decrypt('aes-128-cbc', ('x'):rep(32), 'khoa', 'iv') assert(r == nil and why:find('bad decrypt') and code == 0x6065064) assert(openssl.error() == why and openssl.error() == nil and openssl.errors() == '')
-r, why, code = cipher.decrypt('aes-128-cbc', 'cut', 'k', 'v') assert(r == nil and why:find('wrong final block length') and code == 0x606506D) r, why = cipher.encrypt('aes-128-ecb', 'abc', 'k', nil, false) assert(r == nil and type(why) == 'string') assert(cipher.decrypt('aes-128-cbc', '', 'k', 'v') == nil)
+openssl.clear_error() local r, why, code = cipher.decrypt('aes-128-cbc', ('x'):rep(32), 'khoa', 'iv') assert(r == nil and why:find('bad decrypt') and code == 0x6065064) assert(real and openssl.error() == nil or openssl.error() == why and openssl.error() == nil and openssl.errors() == '')      -- lua-openssl hands out an error once
+r, why, code = cipher.decrypt('aes-128-cbc', 'cut', 'k', 'v') assert(r == nil and why:find('wrong final block length') and code == 0x606506D) r, why = cipher.encrypt('aes-128-ecb', 'abc', 'k', nil, false) assert(r == nil and type(why) == 'string') assert(cipher.decrypt('aes-128-cbc', '', 'k', 'v') == nil and cipher.decrypt('aes-128-ctr', '', 'k', 'v') == '')
 openssl.clear_error()
 -- khoá/IV ngắn đệm 0, dài thì cắt (như lua-openssl); IV bỏ trống = 0
 assert(cipher.encrypt('aes-128-cbc', 'x', 'k', 'v') == cipher.encrypt('aes-128-cbc', 'x', 'k' .. ('\0'):rep(15), 'v' .. ('\0'):rep(20)) and cipher.encrypt('aes-128-cbc', 'x', 'k') == cipher.encrypt('aes-128-cbc', 'x', 'k', ('\0'):rep(16)))
 -- ctx: update chia khối giữ/trả như EVP; init lại; đổi chiều với cipher.new; info
 local e = cipher.new('aes-128-cbc', true, 'k', 'v') assert(e:update('') == '' and e:update(('a'):rep(15)) == '' and #e:update('b') == 16 and #e:final() == 16)
-assert(e:init('k', 'v', true)) local c = e:update('abc') .. e:final() assert(e:init('k', 'v', false)) assert(e:update(c) == '' and e:final() == 'abc') assert(e:ctrl(cipher.EVP_CTRL_INIT) == true and select('#', e:update('x')) == 1)
-local i = e:info() assert(i.block_size == 16 and i.key_length == 16 and i.iv_length == 16 and i.nid == 419 and i.cipher == cipher.get('aes-128-cbc')) e:close() assert(not pcall(e.update, e, 'x'))
+assert(e:init('k', 'v', true)) local c = e:update('abc') .. e:final() assert(e:init('k', 'v', false)) assert(e:update(c) == '' and e:final() == 'abc') assert(real or e:ctrl(cipher.EVP_CTRL_INIT) == true) assert(select('#', e:update('x')) == 1)
+local i = e:info() assert(i.block_size == 16 and i.key_length == 16 and i.iv_length == 16 and i.nid == 419 and i.cipher:info().name == 'AES-128-CBC') e:close() assert(not pcall(e.update, e, 'x'))
 i = cipher.get('aes-256-gcm'):info() assert(i.name == 'id-aes256-GCM' and i.key_length == 32 and i.iv_length == 12 and i.block_size == 1 and i.mode == 6)
-assert(cipher.get(419) == cipher.get('AES-128-CBC') and cipher.get('aes128') == cipher.get(419) and cipher.get(906) == cipher.get('aes-256-ctr') and cipher.get(901) == cipher.get('id-aes256-GCM') and cipher.get(421) == cipher.get('aes-128-cfb') and cipher.get(428) == cipher.get('aes-256-ofb'))
-r, why, code = cipher.get('bf-cbc') assert(r == nil and why:find('must be a string, NID number', 1, true) and code == 'unknown') assert(not pcall(cipher.get) and not pcall(cipher.get, {}) and not pcall(cipher.encrypt, 'bf-cbc', 'x', 'k') and not pcall(cipher.encrypt, 'aes-128-cbc', nil, 'k'))
-assert(#cipher.list(false) == 42 and #cipher.list() == #cipher.list(true) and #cipher.list() > 42) for _, n in ipairs(cipher.list()) do assert(cipher.get(n), n) end
+for a, b in pairs {[419] = 'AES-128-CBC', aes128 = 419, [906] = 'aes-256-ctr', [901] = 'id-aes256-GCM', [421] = 'aes-128-cfb', [428] = 'aes-256-ofb'} do assert(cipher.get(a):info().name == cipher.get(b):info().name, a) end
+if real then r, why = pcall(cipher.get, 'khong') assert(not r and why:find('must be a string, NID number', 1, true)) else r, why, code = cipher.get('khong') assert(r == nil and why:find('must be a string, NID number', 1, true) and code == 'unknown') end assert(not pcall(cipher.get) and not pcall(cipher.get, {}) and not pcall(cipher.encrypt, 'khong', 'x', 'k') and not pcall(cipher.encrypt, 'aes-128-cbc', nil, 'k'))
+assert((real and #cipher.list(false) >= 142 or #cipher.list(false) == 42) and #cipher.list() == #cipher.list(true) and #cipher.list() > 42) for _, n in ipairs(cipher.list()) do assert(cipher.get(n), n) end
 local g = cipher.encrypt_new('aes-128-gcm') assert(g:update('x') == nil and g:init('k', 'v') and g:ctrl(cipher.EVP_CTRL_GCM_GET_TAG, 16) == nil and g:update('x') and g:final() and #g:ctrl(cipher.EVP_CTRL_GCM_GET_TAG, 12) == 12 and not pcall(g.ctrl, g, 0x10, 3) and not pcall(g.ctrl, g, 0x13, 1))
-assert(cipher.cipher('aes-128-ctr', true, 'abc', 'k', 'v') == cipher('aes-128-ctr', true, 'abc', 'k', 'v') and cipher.get('aes-128-ctr'):encrypt('abc', 'k', 'v') == cipher.encrypt('aes-128-ctr', 'abc', 'k', 'v'))
-assert(cipher.encrypt_new('aes-128-ecb', 'k', nil, nil, false):update(('x'):rep(16)) ~= '' and cipher.get('aes-128-ecb'):encrypt_new('k', nil, false):final() == '')
+assert(cipher.cipher('aes-128-ctr', true, 'abc', 'k', 'v') == cipher.encrypt('aes-128-ctr', 'abc', 'k', 'v') and cipher.get('aes-128-ctr'):encrypt('abc', 'k', 'v') == cipher.encrypt('aes-128-ctr', 'abc', 'k', 'v'))
+assert(cipher.encrypt_new('aes-128-ecb', 'k', nil, nil, false):update(('x'):rep(16)) ~= '' and (real or cipher.get('aes-128-ecb'):encrypt_new('k', nil, false):final() == ''))
 -- bộ đếm CTR tràn qua 2^64 và 2^128; GCM > 4096 byte (nhiều lô)
 local a, b = cipher.encrypt('aes-128-ctr', ('\0'):rep(64), 'k', ('\xff'):rep(16)), cipher.encrypt('aes-128-ecb', ('\xff'):rep(16) .. ('\0'):rep(16) .. ('\0'):rep(15) .. '\1' .. ('\0'):rep(15) .. '\2', 'k', nil, false) assert(a == b)
 local big = ('0123456789'):rep(3001) for _, alg in ipairs {'aes-192-ctr', 'aes-128-ofb', 'aes-256-cfb', 'aes-128-cbc', 'aes-256-ecb'} do local x = cipher.encrypt(alg, big, 'k', 'v') assert(pieces(cipher.encrypt_new(alg, 'k', 'v'), big, 4099) == x and cipher.decrypt(alg, x, 'k', 'v') == big, alg) end
@@ -87,12 +88,12 @@ for n, v in pairs {md5 = {'900150983cd24fb0d6963f7d28e17f72', 'd41d8cd98f00b204e
   sha224 = {'23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7', 'd14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f'}, sha256 = {'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'},
   sha384 = {'cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7', '38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b'},
   sha512 = {'ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f', 'cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e'}} do
-  assert(digest.digest(n, 'abc') == v[1] and digest.digest(n:upper(), '', false) == v[2] and hex(digest.digest(n, 'abc', true)) == v[1] and digest(n, 'abc') == v[1], n)
-  local md = digest.get(n) assert(hex(md:digest('abc')) == v[1] and md:info().size * 2 == #v[1] and digest.get(md:info().nid) == md)
-  for len = 0, 260, 13 do local s = ('z'):rep(len) local x = md:new() for k = 1, len, 7 do assert(x:update(s:sub(k, k + 6)) == true) end assert(x:final() == digest.digest(n, s) and x:final() == digest.digest(n, s)) assert(x:reset() and x:final(s, true) == md:digest(s)) end
+  assert(digest.digest(n, 'abc') == v[1] and digest.digest(n:upper(), '', false) == v[2] and hex(digest.digest(n, 'abc', true)) == v[1], n)
+  local md = digest.get(n) assert(hex(md:digest('abc')) == v[1] and md:info().size * 2 == #v[1] and digest.get(md:info().nid):info().name == md:info().name)
+  for len = 0, 260, 13 do local s = ('z'):rep(len) local x = md:new() for k = 1, len, 7 do assert(x:update(s:sub(k, k + 6)) == true) end assert(x:final() == digest.digest(n, s) and (real or x:final() == digest.digest(n, s))) assert(x:reset() and x:final(s, true) == md:digest(s)) end
 end
 local x = digest.new('sha1') x:update('ab') assert(x:final('c') == digest.digest('sha1', 'abc') and x:info().size == 20 and select('#', x:final()) == 1) x:reset() x:update('abc') assert(x:final(true) == digest.digest('sha1', 'abc', true))
-assert(#digest.list(false) == 13 and #digest.list() > 13) r, why, code = digest.get('khong') assert(r == nil and code == 'unknown') assert(not pcall(digest.get, {}) and not pcall(digest.new, 'khong'))
+assert(#digest.list(false) == (real and 22 or 13) and #digest.list() > 22) if real then assert(not pcall(digest.get, 'khong')) else r, why, code = digest.get('khong') assert(r == nil and code == 'unknown') end assert(not pcall(digest.get, {}) and not pcall(digest.new, 'khong'))
 -- hmac: RFC 4231 ca 1, 2, 6 (khoá dài hơn khối)
 local function hm(k, m, a, b, c, d) for n, v in pairs {sha224 = a, sha256 = b, sha384 = c, sha512 = d} do assert(hmac.hmac(n, m, k) == v and hex(hmac.hmac(n, m, k, true)) == v, n) local h = hmac.new(n, k) assert(h:update(m:sub(1, 3)) == true and h:size() * 2 == #v and h:final(m:sub(4)) == v) h = hmac.new(n, k) assert(hex(h:final(m, true)) == v) end end
 hm(('\x0b'):rep(20), 'Hi There', '896fb1128abbdf196832107cd49df33f47b4b1169912ba4f53684b22', 'b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7', 'afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59cfaea9ea9076ede7f4af152e8b2fa9cb6', '87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854')
@@ -102,13 +103,16 @@ assert(hmac.hmac('md5', 'what do ya want for nothing?', 'Jefe') == '750c783e6ab0
 -- BytesToKey: `openssl enc -aes-256-cbc -md sha256 -S 0102030405060708 -k matkhau -P`
 local k, v = cipher.get('aes-256-cbc'):BytesToKey('matkhau', un '0102030405060708', 'sha256') assert(hex(k) == BTK[1]:lower() and hex(v) == BTK[2]:lower() and not pcall(cipher.get(419).BytesToKey, cipher.get(419), 'x', 'ngan'))
 -- hex/base64/random/version
-assert(hex('\0\xff') == '00ff' and hex('') == '' and hex('00FF', false) == '\0\xff' and hex('0g', false) == nil and hex('123', false) == nil) local s = 'The quick brown fox jumps over the lazy dog.'
+assert(hex('\0\xff') == '00ff' and hex('') == '' and hex('00FF', false) == '\0\xff') if not real then assert(hex('0g', false) == nil and hex('123', false) == nil) end local s = 'The quick brown fox jumps over the lazy dog.'
 assert(openssl.base64(s, false) == nil and openssl.base64(openssl.base64(s), false) == s and openssl.base64(s, true, false) == openssl.base64(s) .. '\n' and openssl.base64(('a'):rep(48), true, false) == ('YWFh'):rep(16) .. '\n' and openssl.base64(openssl.base64(('b'):rep(100), true, false), false, false) == ('b'):rep(100))
-assert(#openssl.random(0) == 0 and #openssl.random(3 << 20) == 3 << 20 and #openssl.random(16, true) == 16 and not pcall(openssl.random, -1)) local a1, a2, a3, a4 = openssl.version() assert(a1 == 'XtouchPR-subset' and a2 == 'Lua 5.3' and a3:find('không có OpenSSL') and a4.num == 0 and openssl.version_ge(3, 0) == false and select(3, openssl.version(true)) == 0)
-assert(#openssl.list('digests') > 6 and openssl.rand_status() and openssl.FIPS_mode() == false and openssl.features().sm4 == true)
--- phần chưa có: nêu tên đầy đủ
-for _, f in ipairs {{'openssl.pkey.new', function() openssl.pkey.new('rsa') end}, {'openssl.x509.read', function() openssl.x509.read('') end}, {'openssl.digest.signInit', function() digest.signInit('sha1') end}, {'openssl.engine', function() openssl.engine('x') end}, {'openssl.kdf.derive', function() openssl.kdf.derive() end}, {'openssl.cipher.fetch', function() cipher.fetch('x') end}} do
-  local ok, m = pcall(f[2]) assert(not ok and m:find(f[1] .. ': chưa hỗ trợ trong XtouchPR', 1, true), m)
+assert(real and not pcall(openssl.random, 0) or #openssl.random(0) == 0) assert(#openssl.random(3 << 20) == 3 << 20 and #openssl.random(16, true) == 16 and not pcall(openssl.random, -1)) local a1, a2, a3, a4 = openssl.version() assert(a2 == 'Lua 5.3' and select(2, openssl.version(true)) == (real and 503 or 504))
+assert(#openssl.list('digests') > 6 and openssl.rand_status() and openssl.FIPS_mode() == false)
+if real then assert(a1 == '0.11.0' and a3 == 'OpenSSL 1.1.1w  11 Sep 2023' and select(3, openssl.version(true)) == 0x1010117f)
+else assert(a3:find('không có OpenSSL') and a4.num == 0 and openssl.version_ge(3, 0) == false and select(3, openssl.version(true)) == 0 and openssl.features().sm4 == true)
+  -- phần chưa có: nêu tên đầy đủ
+  for _, f in ipairs {{'openssl.pkey.new', function() openssl.pkey.new('rsa') end}, {'openssl.x509.read', function() openssl.x509.read('') end}, {'openssl.digest.signInit', function() digest.signInit('sha1') end}, {'openssl.engine', function() openssl.engine('x') end}, {'openssl.kdf.derive', function() openssl.kdf.derive() end}, {'openssl.cipher.fetch', function() cipher.fetch('x') end}} do
+    local ok, m = pcall(f[2]) assert(not ok and m:find(f[1] .. ': chưa hỗ trợ trong XtouchPR', 1, true), m)
+  end
 end
 assert(openssl.khong_co_ten_nay == nil)
 

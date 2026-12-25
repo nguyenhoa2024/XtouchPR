@@ -302,6 +302,27 @@ int main(int argc, char **argv){
     same("after the unix cases", &was);
     stop_case(__LINE__,"openssl.digest 64 MB lap","local o = require('openssl') local h, b = o.digest.new('sha256'), ('x'):rep(64 << 20) sys.log('ARM') for i = 1, 200 do h:update(b) end sys.log('KHONG')");
     stop_case(__LINE__,"openssl.cipher ctr lap","local o = require('openssl') local h, b = o.cipher.encrypt_new('aes-128-ctr', 'k', 'v'), ('x'):rep(32 << 20) sys.log('ARM') for i = 1, 2000 do h:update(b) end sys.log('KHONG')");
+#ifdef MOC_OSSL                                                               /* lua-openssl: waits of its BIOs and long searches for primes */
+#define OS "local o = require('openssl') local bio, mute, full = o.bio, '127.0.0.1:' .. os.getenv('MUTE_PORT'), '127.0.0.1:' .. os.getenv('FULL_PORT') local function tls(b) local c = o.ssl.ctx_new('TLS') c:verify_mode(o.ssl.none) return c:ssl(b, b, false) end "
+    fast = 1;
+    stop_case(__LINE__,"openssl: name being resolved", OS "sys.log('ARM') bio.connect('treo.test:80') sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: connecting", OS "sys.log('ARM') bio.connect(full) sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: read", OS "local b = assert(bio.connect(mute)) sys.log('ARM') pcall(b.read, b) sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: write nobody reads", OS "local b, s = assert(bio.connect(mute)), ('x'):rep(50000000) sys.log('ARM') b:write(s) sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: accept", OS "local b = assert(bio.accept('127.0.0.1:0')) assert(b:accept(true)) sys.log('ARM') b:accept() sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: accept by read", OS "local b = assert(bio.accept('127.0.0.1:0')) sys.log('ARM') b:read() sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: handshake, bio", OS "local x = tls(assert(bio.connect(mute))) sys.log('ARM') x:connect() sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: handshake, number", OS "local b = assert(bio.connect(mute)) local x = o.ssl.ctx_new('TLS'):ssl(b:fd(), false) sys.log('ARM') x:handshake() sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: handshake, ctx:bio", OS "local b = assert(o.ssl.ctx_new('TLS'):bio(mute)) sys.log('ARM') b:handshake() sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: datagram", OS "local b = bio.dgram(assert(bio.connect(mute)):fd()) sys.log('ARM') b:read(10) sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: pcall around it", OS "sys.log('ARM') while true do pcall(function() bio.connect('treo.test:80') end) end");
+    fast = 0;
+    stop_case(__LINE__,"openssl: RSA key", OS "sys.log('ARM') while true do o.pkey.new('rsa', 8192) end");
+    stop_case(__LINE__,"openssl: DH parameters", OS "sys.log('ARM') o.dh.generate_parameters(4096) sys.log('KHONG')");
+    stop_case(__LINE__,"openssl: prime", OS "sys.log('ARM') while true do o.bn.aprime(4096) end");
+    for(int i=0;i<2;i++) run(__LINE__, OS "local t = {oid = '1.2.3.4.5.6', sn = 'mocShort', ln = 'mocLong'} assert(o.asn1.new_object(t):ln() == 'mocLong')",0,NULL);      /* objects outlive the script */
+    logn = 0; logs[0] = 0; run(__LINE__, OS "local b = assert(bio.connect('may.test:' .. os.getenv('HTTP_PORT'))) assert(b:write('GET /ngan HTTP/1.0\\r\\n\\r\\n')) local t = {} while true do local s = b:read(4096) if not s or s == '' then break end t[#t + 1] = s end assert(table.concat(t):find('abcdxyz', 1, true)) for i = 1, 5 do b:write('more') end sys.log(tostring(b:fd() > 0))",0,NULL);      /* no SIGPIPE */
+#endif
     /* os.exit trong hàm SQL: câu lệnh bị cắt, script kết thúc bình thường, không chạy tiếp */
     logn = 0; logs[0] = 0; run(__LINE__,"local s = require('sqlite3') local db = s.open_memory() db:create_function('thoat', 0, function() os.exit() end) db:exec('WITH RECURSIVE c(x) AS (SELECT thoat() UNION ALL SELECT x+1 FROM c) SELECT count(*) FROM c') sys.log('KHONG')",0,NULL);
     if(strstr(logs,"KHONG")){ fails++; printf("FAIL os.exit trong hàm SQL\n"); }

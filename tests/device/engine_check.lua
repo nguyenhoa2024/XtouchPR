@@ -40,7 +40,12 @@ check('string.from_gbk', function() local v, e = string.from_gbk('\xff\xff') ret
 -- Lua 5.3 behaviour
 check('math.randomseed takes any number', function() math.randomseed(sys.time()) return math.random(1, 10) <= 10 end)
 check('a <= b from __lt alone', function() local m = { __lt = function(a, b) return a.v < b.v end } return setmetatable({ v = 1 }, m) <= setmetatable({ v = 2 }, m) end)
--- keys (mbedTLS inside the app)
+-- openssl: the real library. The sum is that of a PC, over the assembler for ARM
+check('openssl: ciphers and digests as on a PC', function() local o = require 'openssl' local s, t = ('abc'):rep(1000), {} put('INFO ' .. table.concat({ o.version() }, ', '))
+  for _, n in ipairs { 'md5', 'sha1', 'sha256', 'sha512', 'sha3-256', 'sm3', 'ripemd160', 'blake2b512' } do t[#t + 1] = o.digest.digest(n, s) end
+  for _, n in ipairs { 'aes-128-cbc', 'aes-256-ctr', 'aes-256-gcm', 'aes-128-xts', 'chacha20', 'chacha20-poly1305', 'des-ede3-cbc', 'camellia-256-cbc', 'sm4-ctr', 'rc4', 'aria-128-ctr' } do local k = o.cipher.get(n):info().key_length t[#t + 1] = o.digest.digest('sha256', o.cipher.encrypt(n, s, ('0123456789abcdeffedcba9876543210'):sub(1, k), 'ivivivivivivivi1')) end
+  local h = o.digest.digest('sha256', table.concat(t)) return h == '91b723419bc0d8fc9ab280b72af42fc58ab5652ef6fec2610c274fd2d38e14e3', h end)
+check('openssl.ec, X25519', function() local o = require 'openssl' local function key(n) return n and o.pkey.new('ec', n) or o.pkey.ctx_new('X25519'):keygen() end for _, n in ipairs { 'prime256v1', 'secp384r1', false } do local a, b = key(n), key(n) if a:derive(b) ~= b:derive(a) then return false, n or 'X25519' end end return true end)
 check('openssl.pkey', function() local pkey = require('openssl').pkey local t = sys.mtime() local k = assert(pkey.new('rsa', 2048)) put(('INFO new RSA key 2048 bits %.0f ms'):format(sys.mtime() - t)) local pub = assert(pkey.read(k:get_public():export()))
   return k:decrypt(pub:encrypt('hello')) == 'hello' and pub:verify('m', k:sign('m')) == true and not pub:verify('n', k:sign('m')) and k:decrypt(pub:encrypt('x', 'oaep'), 'oaep') == 'x' end)
 for _, n in ipairs { 'f1', 'f2', 'f3', 'big.lua' } do os.remove(D .. '/' .. n) end os.remove(D)

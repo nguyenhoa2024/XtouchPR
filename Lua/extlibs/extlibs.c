@@ -20,6 +20,8 @@ extern void moc_luasocket_set_stop(int (*f)(void)) __attribute__((weak));
 extern int luaopen_lcurl(lua_State *L) __attribute__((weak));               /* Lua-cURLv3 on libcurl: third_party/lua-curl, third_party/curl */
 extern int luaopen_lcurl_safe(lua_State *L) __attribute__((weak));
 extern void moc_lcurl_set_host(int (*stopping)(void), int (*check)(lua_State *)) __attribute__((weak));
+extern int luaopen_openssl(lua_State *L) __attribute__((weak));             /* lua-openssl on OpenSSL: third_party/lua-openssl, scripts/build-openssl.sh. Without it openssl.lua and openssl_pk.c, a part of it on the hashes and ciphers below */
+extern void moc_lossl_set_host(int (*stopping)(void), int (*check)(lua_State *)) __attribute__((weak));
 /* AES-ECB không đệm của nền tảng (iOS: CommonCrypto; test: libcrypto). keylen 16/24/32, n chia hết cho 16; 0 = xong. */
 extern int moc_host_aes_ecb(int encrypt, const unsigned char *key, size_t keylen, const unsigned char *in, size_t n, unsigned char *out) __attribute__((weak));
 
@@ -433,12 +435,17 @@ static int ext_lcurl(lua_State *L){                                        /* lc
     if(!luaopen_lcurl || !luaopen_lcurl_safe || !moc_lcurl_set_host) return luaL_error(L, "require('%s'): bản dựng này không có libcurl", name);
     moc_lcurl_set_host(H->stopping, H->check); lua_settop(L,0); return safe ? luaopen_lcurl_safe(L) : luaopen_lcurl(L);
 }
+static int ext_openssl(lua_State *L){
+    moc_lossl_set_host(H->stopping, H->check); if(moc_luasocket_set_stop) moc_luasocket_set_stop(H->stopping);      /* bio.connect finds names through moc_getaddrinfo of LuaSocket */
+    lua_settop(L,0); return luaopen_openssl(L);
+}
 void moc_extlibs_register(lua_State *L, const MocExtHost *host){
     static const luaL_Reg c[] = {{"socket.core",ext_socket_core},{"mime.core",ext_mime_core},{"sqlite3",ext_sqlite},{"lsqlite3",ext_sqlite},{"iconv",ext_iconv},{"lcurl",ext_lcurl},{"lcurl.safe",ext_lcurl},{"curl",ext_lcurl},{"curl.safe",ext_lcurl},{NULL,NULL}};
     static const char *const tls[] = {"ssl", "ssl.https"};
     H = host;
     for(const MocLuaModule *m = MOC_LUASOCKET_LUA; m->name; m++){ lua_pushlightuserdata(L,(void*)(uintptr_t)m); lua_pushcclosure(L, ext_socket_lua, 1); lua_setfield(L,-2,m->name); }
     for(const MocLuaModule *m = MOC_EXTLIBS_LUA; m->name; m++){ lua_pushlightuserdata(L,(void*)(uintptr_t)m); lua_pushcclosure(L, ext_own, 1); lua_setfield(L,-2,m->name); }
+    if(luaopen_openssl && moc_lossl_set_host){ lua_pushcfunction(L, ext_openssl); lua_setfield(L,-2,"openssl"); }
     luaL_setfuncs(L, c, 0);
     for(size_t i = 0; i < sizeof tls / sizeof *tls; i++){ if(lua_getfield(L,-1,tls[i]) == LUA_TNIL){ lua_pushcfunction(L, ext_no_tls); lua_setfield(L,-3,tls[i]); } lua_pop(L,1); }     /* Lua/compat/net.lua registers LuaSec first */
 }
@@ -447,4 +454,6 @@ void moc_extlibs_end(void){
     if(moc_lsqlite_set_host) moc_lsqlite_set_host(NULL, NULL);
     if(moc_lcurl_set_host) moc_lcurl_set_host(NULL, NULL);
     moc_unix_end();
+    if(moc_lossl_set_host) moc_lossl_set_host(NULL, NULL);
+    if(g_umask_set){ umask(g_umask); g_umask_set = 0; }
 }

@@ -1,0 +1,57 @@
+/* XtouchPR links everything into one program: names that others there use too (LuaSocket has the same auxiliar.c) or may use. */
+#ifndef LOSSL_NAMES_H
+#define LOSSL_NAMES_H
+#define BN_get lossl_BN_get
+#define auxiliar_add2group lossl_auxiliar_add2group
+#define auxiliar_checkboolean lossl_auxiliar_checkboolean
+#define auxiliar_checkclass lossl_auxiliar_checkclass
+#define auxiliar_checkgroup lossl_auxiliar_checkgroup
+#define auxiliar_checkoption lossl_auxiliar_checkoption
+#define auxiliar_enumerate lossl_auxiliar_enumerate
+#define auxiliar_getclassudata lossl_auxiliar_getclassudata
+#define auxiliar_getgroupudata lossl_auxiliar_getgroupudata
+#define auxiliar_newclass lossl_auxiliar_newclass
+#define auxiliar_open lossl_auxiliar_open
+#define auxiliar_setclass lossl_auxiliar_setclass
+#define auxiliar_tostring lossl_auxiliar_tostring
+#define auxiliar_typeerror lossl_auxiliar_typeerror
+#define bin2hex lossl_bin2hex
+#define bio_is_der lossl_bio_is_der
+#define get_cipher lossl_get_cipher
+#define get_digest lossl_get_digest
+#define hex2bin lossl_hex2bin
+#define load_bio_object lossl_load_bio_object
+#define luaopen_asn1 lossl_luaopen_asn1
+#define luaopen_bio lossl_luaopen_bio
+#define luaopen_bn lossl_luaopen_bn
+#define luaopen_cipher lossl_luaopen_cipher
+#define luaopen_cms lossl_luaopen_cms
+#define luaopen_dh lossl_luaopen_dh
+#define luaopen_digest lossl_luaopen_digest
+#define luaopen_dsa lossl_luaopen_dsa
+#define luaopen_ec lossl_luaopen_ec
+#define luaopen_ec_group lossl_luaopen_ec_group
+#define luaopen_ec_point lossl_luaopen_ec_point
+#define luaopen_group lossl_luaopen_group
+#define luaopen_hmac lossl_luaopen_hmac
+#define luaopen_kdf lossl_luaopen_kdf
+#define luaopen_mac lossl_luaopen_mac
+#define luaopen_ocsp lossl_luaopen_ocsp
+#define luaopen_param lossl_luaopen_param
+#define luaopen_pkcs12 lossl_luaopen_pkcs12
+#define luaopen_pkcs7 lossl_luaopen_pkcs7
+#define luaopen_pkey lossl_luaopen_pkey
+#define luaopen_point lossl_luaopen_point
+#define luaopen_provider lossl_luaopen_provider
+#define luaopen_rsa lossl_luaopen_rsa
+#define luaopen_srp lossl_luaopen_srp
+#define luaopen_ssl lossl_luaopen_ssl
+#define luaopen_ts lossl_luaopen_ts
+#define luaopen_x509 lossl_luaopen_x509
+#define luaopen_x509_crl lossl_luaopen_x509_crl
+#define luaopen_x509_req lossl_luaopen_x509_req
+#define opt_cipher lossl_opt_cipher
+#define opt_digest lossl_opt_digest
+#define posrelat lossl_posrelat
+#define to_hex lossl_to_hex
+#endif

@@ -8,8 +8,9 @@ for f in iOS/AutoBridge.c iOS/FtpBackend.c iOS/HttpFile.c iOS/MatrixDict.c tests
   o="$D/o/$(tr / _ <<<"$f").o"; [ "$o" -nt "$f" ] || cc -std=c11 -D_DEFAULT_SOURCE -O1 -g -I Lua -I iOS -I third_party/mbedtls/include -c "$f" -o "$o" 2>"$D/cc.log" || { head -5 "$D/cc.log"; exit 1; }
 done
 bash tests/curl/build.sh "$D/o" || exit 1      # mbedTLS, libcurl, Lua-cURLv3
+SSL=(); if [ -n "$MOC_OPENSSL_PREFIX" ]; then bash tests/ossl/build.sh "$D/o" || exit 1; SSL=("$MOC_OPENSSL_PREFIX/lib/libssl.a" "$MOC_OPENSSL_PREFIX/lib/libcrypto.a" -Xlinker --exclude-libs -Xlinker ALL); else rm -f "$D"/o/lossl_*.o; fi      # lua-openssl; without it Lua/extlibs/openssl.lua
 [ "$D/run" -nt iOS/CompatNet.swift ] && [ "$D/run" -nt iOS/HttpHost.swift ] && [ "$D/run" -nt iOS/HttpSessions.swift ] && [ -z "$(find "$D/o" -newer "$D/run" -name '*.o')" ] || \
-  swiftc -O -import-objc-header $T/bridge.h iOS/HttpHost.swift iOS/HttpSessions.swift iOS/CompatNet.swift $T/main.swift "$D"/o/*.o -lm -lpthread -ldl -lz -o "$D/run" 2>"$D/swift.log" || { grep -E "error|undefined" "$D/swift.log" | head; exit 1; }
+  swiftc -O -import-objc-header $T/bridge.h iOS/HttpHost.swift iOS/HttpSessions.swift iOS/CompatNet.swift $T/main.swift "$D"/o/*.o "${SSL[@]}" -lm -lpthread -ldl -lz -o "$D/run" 2>"$D/swift.log" || { grep -E "error|undefined" "$D/swift.log" | head; exit 1; }
 row() { python3 -I -c 'import socket,random
 while True:
     p=random.randrange(20000,32000); s=[socket.socket(socket.AF_INET,socket.SOCK_DGRAM if i==10 else socket.SOCK_STREAM) for i in range(11)]

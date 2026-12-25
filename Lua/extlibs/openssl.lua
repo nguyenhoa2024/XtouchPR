@@ -1,3 +1,4 @@
+-- The application has the real library (third_party/lua-openssl, extlibs.c: ext_openssl). This file and openssl_pk.c stand in for it in builds without OpenSSL: the test programs that do not need it.
 -- require('openssl') — tập con tương thích của zhaozg/lua-openssl (https://zhaozg.github.io/lua-openssl/, README và thư mục test
 -- của kho đó), tự viết; không kèm mã OpenSSL. Khối AES lấy từ nền tảng (CommonCrypto), chế độ khối và hàm băm ở extlibs.c.
 -- Có: random, hex, base64, version, version_ge, list, error(s); cipher.* cho aes-128/192/256 ecb|cbc|ctr|cfb|ofb|gcm|cfb8, des, des-ede, des-ede3, sm4, rc4, chacha20;

@@ -24,7 +24,6 @@ The recorded answers are kept as tests: `tests/compat/observed_1223.lua`, `obser
 - `%s` with a NUL keeps the whole string, tonumber of 2^63 and more is a float, string.random with an odd pool works, `for` up to math.maxinteger ends: the original loses data, fails or hangs
 - unpack, coroutine.close, warn, crypto exist here only
 - the original runs the script inside a coroutine (coroutine.isyieldable() is true in the main chunk)
-- openssl: no DES, no engine-specific calls; RSA keys under 1024 bits; objects are tables.
 - ev constants are integers (floats there); errors inside bundled modules show other paths
 
 
@@ -556,3 +555,17 @@ coreml model request predict() with whole-number class labels or a dictionary wi
 - httpGet with 0.5 s works (the original answers "" to every fraction).
 - Pages of webview.show without an address of their own always have a server: the web server while it runs without TLS, else iOS/PageServer.swift on 127.0.0.1 (port of the system's choice, from the first page to the end of the script; /js/… and /proc_get, /proc_put, /proc_queue_push, /proc_queue_pop, /proc_queue_clear, everything else 404).
 - Stays different: a page that hides its address (referrer policy "no-referrer", history.pushState to another path, srcdoc frames) gets 404 for /proc_* from the small server; location.pathname is "/<secret>/" there instead of "/"; /api/proc-value and /api/proc-queue only with remote access on.
+
+# openssl (25 Dec 2026)
+The module is the real one now: lua-openssl 0.11.0 on OpenSSL 1.1.1w (the original: 1.1.1q). Its table has the 191 functions of the original, no more and no less (tests/ossl/names.txt); `engine` is missing in both. The results recorded on the
+phone before (ciphers, digests, texts and numbers of errors: tests/extlibs/openssl.lua) come out the same. Not compared with the original yet: everything that was not there before.
+### Changed against our own module of before
+- Objects are userdata; `cipher.get(a) == cipher.get(a)` is false; `cipher.get`, `digest.get` raise an error for an unknown name instead of nil, text, "unknown"; `cipher(…)`, `digest(…)` cannot be called.
+- ctx:init(key, iv) of cipher.new without the third argument decrypts; a second digest_ctx:final() gives another value; encrypt_new takes the engine, not the padding, as argument 4; `openssl.error()` is empty when the call has handed out the error.
+- `pkey:parse().type` is "RSA", "EC"; numbers given as text to pkey.new are decimal, or hexadecimal after X, not bytes, and a key with p and q needs dmp1, dmq1, iqmp too; rsa:sign takes a value of any length; x509:serial() is hexadecimal text;
+  asn1_time:tostring() is the raw text, toprint() the readable one; no subject_alt_name in x509:parse(); bn.div(1, 0) and bn.number('abc') are 0, no shifts.
+- hex('0g', false) and hex('123', false) decode what they can, random(0) is an error, base64('') has no result. Gone: version_ge, features, mac, param, provider, cipher.fetch, digest.fetch (names of other versions).
+### Stays different
+- Better than there: integers for asn1.new_integer, x509:serial, pkey.new (0.11.0 always reads argument 3), cipher.decrypt(''), GCM with an IV of more than 16 bytes, bio:close() of a TLS connection, `openssl.base64` of a file. Mistakes that end
+  the original's process are errors (closed objects, contexts without a key, …). Stop ends waits and searches for primes.
+- OpenSSL 1.1.1w against 1.1.1q: only holes closed.
