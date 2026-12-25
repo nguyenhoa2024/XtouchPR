@@ -688,8 +688,9 @@ fi
 
 # 3w) Bản địa hoá: mọi khoá tr("...") literal trong iOS/*.swift có đủ ở vi/en/zh-Hans Localizable.strings.
 python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
+python3 -I tests/l10n_check.py . | tail -1 | grep -q "L10N CHECK OK"   # every .lproj: keys and format specifiers of the English table, registered in project.yml and AppLanguage
 python3 -I tests/bar_items.py . | tail -1 | grep -q "BARITEMS OK"      # buttons of the coloured navigation bars can be seen
-echo "PASS: khoá bản địa hoá đủ 3 ngôn ngữ (vi/en/zh-Hans)"
+echo "PASS: localization tables complete ($(ls -d iOS/*.lproj | wc -l) languages)"
 
 # 3w1) Ghi công mã nguồn mở: SBOM = màn "Giấy phép thư viện" = mục Giới thiệu của trang Web Control (tên, phiên bản, giấy phép).
 # Network part of Lua/compat with real servers on the loopback address (needs swiftc, openssl).

@@ -22,7 +22,7 @@ enum JournalExport {
     }
     private static let events: [Event] = {
         var all = Set(keys)
-        for language in ["vi", "en", "zh-Hans"] {
+        for language in AppLanguage.allCases.map(\.rawValue) where language != "system" {
             guard let path = Bundle.main.path(forResource: language, ofType: "lproj"), let bundle = Bundle(path: path) else { continue }
             all.formUnion(keys.map { tr($0, bundle: bundle) })
         }

@@ -1,0 +1,6 @@
+"NSPhotoLibraryAddUsageDescription" = "當你選擇儲存時，XtouchPR 會將照片或影片的副本加入你的照片圖庫。";
+"NSPhotoLibraryUsageDescription" = "XtouchPR 會讀取你選擇的照片，以進行文字辨識（OCR）與圖片比對；當腳本呼叫 clear.all_photos 且經你確認後，XtouchPR 會從你的照片圖庫中刪除照片與影片。";
+"NSCameraUsageDescription" = "XtouchPR 使用相機掃描 QR 碼與條碼，並在腳本要求時開啟手電筒。";
+"NSContactsUsageDescription" = "XtouchPR 會在你的腳本要求時加入或移除聯絡人。";
+"NSLocalNetworkUsageDescription" = "XtouchPR 會連接區域網路中的 XXTouch 以遠端控制腳本、在你開始偵錯時連接偵錯腳本的電腦（VS Code/LuaPanda），並在你開啟相關服務時，讓其他裝置找到此裝置、開啟其檔案（WebDAV）或讀取其日誌。";
+"NSLocationWhenInUseUsageDescription" = "XtouchPR 會在你的腳本要求時讀取已連線 Wi-Fi 網路的名稱；iOS 要求取得位置權限才能執行此操作。";

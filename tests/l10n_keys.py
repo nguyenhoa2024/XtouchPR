@@ -9,7 +9,8 @@ import re
 import sys
 
 root = sys.argv[1] if len(sys.argv) > 1 else "."
-langs = ["vi", "en", "zh-Hans"]
+# Every language the application has a table for (vi, en, zh-Hans and the ones added like the original).
+langs = sorted(d[:-6] for d in os.listdir(os.path.join(root, "iOS")) if d.endswith(".lproj"))
 pair = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
 call = re.compile(r'\btr\(\s*"((?:[^"\\]|\\.)*)"\s*[,)]')
 spec = re.compile(r'%(?:(\d+)\$)?[-+ 0#]*\d*(?:\.\d+)?(l{0,2}[diufxX@sc]|%)')
