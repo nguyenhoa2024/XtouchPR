@@ -8,11 +8,11 @@ Tệp này trả lời “làm tới đâu rồi”. Cập nhật mỗi lần s�
 
 ## 1. Đang làm và còn lại
 
-Cập nhật: 2026-12-25 11:20
+Cập nhật: 2026-12-25 11:22
 
 | Mã | Việc | Bản | Trạng thái | Ghi chú |
 |---|---|---|---|---|
-| 39-01 | Ghi thao tác chạm thành script (phím âm lượng, ứng dụng, web) | 0.39 | 🟡 | chờ cài lên máy |
+| 39-01 | Ghi thao tác chạm thành script | 0.39 | ✅ | từ web và từ menu phím âm lượng, dừng bằng phím, lưu, phát lại; nút trong ứng dụng chưa bấm thử |
 | 39-02 | Thư mục gốc `/`, quyền và chủ sở hữu tệp | 0.39 | 🟡 | chờ cài lên máy |
 | 39-03 | Mở `.ipa/.tipa/.deb/.mobileconfig` từ danh sách tệp | 0.39 | 🟡 | nút “Cài ứng dụng” sẽ không tự thử trên máy |
 | 39-04 | Kiểm tra cập nhật | 0.39 | 🟡 | chờ cài lên máy |
@@ -20,8 +20,11 @@ Cập nhật: 2026-12-25 11:20
 | 39-06 | Tự chạy lại script khi dịch vụ hỏng (`script_on_daemon`) | 0.39 | 🟡 | chờ cài lên máy |
 | 39-07 | `sys.task`: `getpid`, `set_args`, `set_exe_path` | 0.39 | 🟡 | câu trả lời lấy từ bản gốc |
 | 39-08 | Cửa sổ script khi có ứng dụng khác phủ mờ màn hình | 0.39 | 🟡 | |
-| 39-09 | Module `unix` đủ 548 tên (đang thiếu 76 hàm, 220 hằng số) | 0.39 | 🔧 | dùng thư viện gốc lunix |
-| 39-10 | Module `openssl` đủ 191 hàm (đang thiếu 117) | 0.39 | 🔧 | dùng lua-openssl với OpenSSL thật |
+| 39-11 | Thứ tự nút của menu phím âm lượng khi hệ thống vẽ hộp | 0.39 | 🟡 | sửa sau bản đang cài |
+| 39-09 | Module `unix` đủ 548 tên (đang thiếu 76 hàm, 220 hằng số) | 0.39 | 🔧 | nhánh `task/unix`, đã viết, chờ gộp |
+| 39-10 | Module `openssl` đủ 191 hàm (đang thiếu 117) | 0.39 | 🟡 | nhánh `task/openssl`, xong trên PC, chờ gộp và dựng |
+| 39-12 | Soát lỗi mã 0.38 và 0.39 | 0.39 | 🔧 | nhánh `task/review39` |
+| 39-13 | Rà 689 lệnh trong tài liệu gốc | 0.39 | 🔧 | nhánh `task/handbook` |
 | T-01 | Respring, tắt mở nguồn, máy không jailbreak, iPad, chữ cỡ lớn, `device.turn_off_vpn` | — | ⏳ | chưa thử |
 | X-01 | Mã hoá `.xxt`, `app.inject`, `app.mem_*`, `app.set_tcc`, `alerthelper`, chặn hộp thoại iOS 12 | — | ⛔ | lý do ở `docs/GAP-AUDIT.md` |
 
