@@ -106,10 +106,11 @@ static const char *utf8(id v){
 static void words(Text *t, const char *key, id v){ const char *s = utf8(v); if(s && *s){ name(t, key); quoted(t, s); } }
 
 /* ---------- one element ---------- */
+/* In the order the original names them, as far as it was seen (2026-12-25: Header, StaticText, Image and NotEnabled before Scrollable; then Button, Selected, TabButton); the rest by bit. */
 static const struct { unsigned long long bit; const char *name; } TRAITS[] = {
-    {1ULL,"Button"},{1ULL<<1,"Link"},{1ULL<<2,"Image"},{1ULL<<3,"Selected"},{1ULL<<4,"PlaysSound"},{1ULL<<5,"KeyboardKey"},{1ULL<<6,"StaticText"},{1ULL<<7,"SummaryElement"},{1ULL<<8,"NotEnabled"},{1ULL<<9,"UpdatesFrequently"},
+    {1ULL<<1,"Link"},{1ULL<<2,"Image"},{1ULL<<4,"PlaysSound"},{1ULL<<5,"KeyboardKey"},{1ULL<<6,"StaticText"},{1ULL<<7,"SummaryElement"},{1ULL<<8,"NotEnabled"},{1ULL<<9,"UpdatesFrequently"},
     {1ULL<<10,"SearchField"},{1ULL<<11,"StartsMediaSession"},{1ULL<<12,"Adjustable"},{1ULL<<13,"AllowsDirectInteraction"},{1ULL<<14,"CausesPageTurn"},{1ULL<<15,"TabBar"},{1ULL<<16,"Header"},{1ULL<<17,"WebContent"},
-    {1ULL<<18,"TextEntry"},{1ULL<<21,"IsEditing"},{1ULL<<33,"Scrollable"},{1ULL<<53,"Toggle"}};
+    {1ULL<<18,"TextEntry"},{1ULL<<21,"IsEditing"},{1ULL<<33,"Scrollable"},{1ULL,"Button"},{1ULL<<3,"Selected"},{1ULL<<28,"TabButton"},{1ULL<<53,"Toggle"}};
 enum { MOST = 5000 };                                                                           /* elements in one answer, children included */
 typedef struct {
     Text out; const MocElementQuery *q; int left, shown, hung;
@@ -146,7 +147,7 @@ static void element(Walk *w, id e, int depth){
     if(count_of(values) == ASKED) for(int i = 0; i < ASKED; i++) v[i] = item(values, (unsigned long)i);
     unsigned long long traits = answers(e,"traits") ? SEND(unsigned long long)(e, sel_registerName("traits")) : 0;
     add(t, "{", 1);
-    words(t, "text", ask(e,"label")); words(t, "value", ask(e,"value")); words(t, "identifier", ask(e,"identifier")); words(t, "hint", ask(e,"hint")); words(t, "bundleId", v[BUNDLE]); words(t, "speakThisString", v[SPOKEN]);
+    words(t, "text", ask(e,"label")); { const char *val = utf8(ask(e,"value")); if(val){ name(t, "value"); quoted(t, val); } }    /* an empty value is a value (cells of a list in the original) */ words(t, "identifier", ask(e,"identifier")); words(t, "hint", ask(e,"hint")); words(t, "bundleId", v[BUNDLE]); words(t, "speakThisString", v[SPOKEN]);
     unsigned long inputs = count_of(v[INPUTS]);
     if(inputs){
         int some = 0; words(t, "speechInputLabel", item(v[INPUTS], 0)); name(t, "userInputLabels"); add(t, "[", 1);
