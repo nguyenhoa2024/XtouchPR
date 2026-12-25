@@ -20,7 +20,7 @@ require_file "$app/Assets.car"
 require_file "$app/tessdata/eng.traineddata"
 for name in det_opt.nb rec_opt.nb cls_opt.nb dict.txt config.txt; do require_file "$app/models/ppocr_ch/$name"; done
 /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon' "$app/Info.plist"
-for locale in vi en zh-Hans zh-Hant ja; do
+for locale in vi en zh-Hans zh-Hant ja ko; do
     for name in Localizable InfoPlist; do
         path="$app/$locale.lproj/$name.strings"
         require_file "$path"
