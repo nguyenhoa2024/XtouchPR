@@ -511,3 +511,74 @@ __attribute__((weak)) int moc_host_aes_ecb(int enc, const unsigned char *key, si
     return !ok;
 }
 #endif
+
+/* ----- wificonf, ethconf, app.local_network_permissions, localization, simulated_location (Lua/compat/system_net.c, system_sim.c) -----
+   An imitation of what iOS/NetConfig.c, iOS/LocationSim.c and iOS/SystemHost.swift answer. The proc key stub.netconfig chooses: "none" = iOS refuses, "bare" = only the stored settings.
+   stub.locsim = "refuse": no entitlement. Every call to the location manager adds a letter to stub.locsim.ops (S stop, C clear, A append, F flush, G start). */
+char *moc_proc_get_copy(const char *key, size_t *n);
+static int stub_is(const char *key, const char *value){ char *v = moc_proc_get_copy(key, NULL); int r = v && !strcmp(v, value); free(v); return r; }
+#define SV_IP4(body) "<key>IPv4</key><dict>" body "</dict>"
+#define SV_FACE(dev, hw, name) "<key>Interface</key><dict><key>DeviceName</key><string>" dev "</string><key>Hardware</key><string>" hw "</string><key>Type</key><string>Ethernet</string><key>UserDefinedName</key><string>" name "</string></dict><key>UserDefinedName</key><string>" name "</string>"
+#define SV_PROXY "<key>Proxies</key><dict><key>ExceptionsList</key><array><string>*.local</string><string>169.254/16</string></array><key>FTPPassive</key><integer>1</integer></dict>"
+#define SV_WIFI(id, ip4, dns) "<key>" id "</key><dict>" SV_FACE("en0", "AirPort", "Wi-Fi") SV_IP4(ip4) "<key>IPv6</key><dict><key>ConfigMethod</key><string>Automatic</string></dict><key>DNS</key><dict>" dns "</dict>" SV_PROXY "</dict>"
+#define SV_DHCP "<key>ConfigMethod</key><string>DHCP</string>"
+#define SV_SET(id, name, wifi) "<key>" id "</key><dict><key>UserDefinedName</key><string>" name "</string><key>Network</key><dict><key>Global</key><dict><key>IPv4</key><dict><key>ServiceOrder</key><array>" \
+    "<string>S-AWDL</string><string>S-ETH</string><string>" wifi "</string><string>S-CELL1</string><string>S-CELL2</string><string>S-VPN</string></array></dict></dict><key>Service</key><dict>" \
+    SV_LINK("S-AWDL") SV_LINK("S-ETH") SV_LINK(wifi) SV_LINK("S-CELL1") SV_LINK("S-CELL2") SV_LINK("S-VPN") "</dict></dict></dict>"
+#define SV_LINK(id) "<key>" id "</key><dict><key>__LINK__</key><string>/NetworkServices/" id "</string></dict>"
+char *moc_netconfig_copy(size_t *size, char **why){
+    static const char HEAD[] = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>CurrentSet</key><string>/Sets/SET-HOME</string><key>NetworkServices</key><dict>"
+        SV_WIFI("S-WIFI-AUTO", SV_DHCP, "") SV_WIFI("S-WIFI-CAFE", SV_DHCP, "")
+        SV_WIFI("S-WIFI-HOME", "<key>Addresses</key><array><string>192.168.1.50</string></array><key>ConfigMethod</key><string>Manual</string><key>Router</key><string>192.168.1.1</string><key>SubnetMasks</key><array><string>255.255.255.0</string></array>",
+            "<key>ServerAddresses</key><array><string>8.8.8.8</string><string>1.1.1.1</string></array>")
+        "<key>S-ETH</key><dict>" SV_FACE("en2", "Ethernet", "Ethernet Adaptor (en2)") SV_IP4(SV_DHCP) "<key>DNS</key><dict></dict></dict>"
+        "<key>S-AWDL</key><dict>" SV_FACE("awdl0", "AirPort", "AWDL") "</dict>"
+        "<key>S-CELL1</key><dict>" SV_FACE("ip1", "com.apple.CommCenter", "com.apple.CommCenter (ip1)") "<key>com.apple.CommCenter</key><dict><key>Available</key><integer>1</integer><key>Version</key><integer>1</integer></dict></dict>"
+        "<key>S-CELL2</key><dict>" SV_FACE("ip2", "com.apple.CommCenter", "com.apple.CommCenter (ip2)") "</dict>"
+        "<key>S-VPN</key><dict><key>UserDefinedName</key><string>VPN</string></dict>"
+        "</dict><key>Sets</key><dict>" SV_SET("SET-AUTO", "Automatic", "S-WIFI-AUTO") SV_SET("SET-HOME", "home", "S-WIFI-HOME") SV_SET("SET-CAFE", "cafe 5G", "S-WIFI-CAFE") "</dict>";
+    static const char LIVE[] = "<key>PrimaryService</key><string>S-WIFI-HOME</string><key>CurrentWiFi</key><string>home</string><key>SavedWiFi</key><array><string>cafe 5G</string><string>home</string><string>plain</string></array>";
+    if(stub_is("stub.netconfig", "none")){ if(why) *why = strdup("network configuration: iOS does not let this application read it"); return NULL; }
+    int bare = stub_is("stub.netconfig", "bare");
+    char *s = malloc(sizeof HEAD + sizeof LIVE + 32); if(!s) return NULL;
+    int n = snprintf(s, sizeof HEAD + sizeof LIVE + 32, "%s%s</dict></plist>", HEAD, bare ? "" : LIVE);
+    if(size) *size = (size_t)n;
+    return s;
+}
+char *moc_netconfig_local_network(const char *bundle, char **why){
+    if(!strcmp(bundle, "com.stub.allowed")) return strdup("0\t1\t0\t0");
+    if(!strcmp(bundle, "com.stub.fresh")) return strdup("1\t0\t0\t0");
+    if(!strcmp(bundle, "com.stub.denied")) return strdup("1\t1\t0\t2");
+    if(!strcmp(bundle, "com.stub.refused") && why) *why = strdup("app.local_network_permissions: iOS refused: stub");
+    return NULL;
+}
+char *moc_host_interface_language(const char *set, char **why){
+    static char chosen[16] = "system";
+    if(set){
+        if(strcmp(set, "system") && strcmp(set, "vi") && strcmp(set, "en") && strcmp(set, "zh-Hans")){ if(why) *why = strdup("localization: XtouchPR has no interface in that language"); return NULL; }
+        snprintf(chosen, sizeof chosen, "%s", set);
+    }
+    return strdup(chosen);
+}
+#include "../iOS/LocationSim.h"
+static MocSimPlayback stub_playback = {0, 0, -1, -1, -1};
+static void stub_op(char c){ char *v = moc_proc_get_copy("stub.locsim.ops", NULL); size_t n = v ? strlen(v) : 0; char *w = malloc(n + 2); if(w){ if(n) memcpy(w, v, n); w[n] = c; w[n + 1] = 0; if(n < 4000) moc_proc_set("stub.locsim.ops", w); free(w); } free(v); }
+const char *moc_locsim_refusal(void){ return stub_is("stub.locsim", "refuse") ? "simulated_location: this build is not signed with the entitlement com.apple.locationd.simulation, iOS ignores simulated locations without it" : NULL; }
+void *moc_locsim_open(void){ static int one; stub_playback = (MocSimPlayback){0, 0, -1, -1, -1}; return &one; }
+void moc_locsim_close(void *m){ (void)m; }
+void moc_locsim_append(void *m, const MocSimLocation *o){
+    (void)m; char line[240]; snprintf(line, sizeof line, "%.6f %.6f %.1f %.1f %.1f %.2f %.3f", o->latitude, o->longitude, o->altitude, o->horizontal_accuracy, o->vertical_accuracy, o->course, o->speed);
+    moc_proc_set("stub.locsim.last", line); stub_op('A');
+}
+void moc_locsim_flush(void *m){ (void)m; stub_op('F'); }
+void moc_locsim_start(void *m){ (void)m; stub_op('G'); }
+void moc_locsim_stop(void *m){ (void)m; stub_op('S'); }
+void moc_locsim_clear(void *m){ (void)m; stub_op('C'); }
+void moc_locsim_playback(void *m, MocSimPlayback *p, int fields){
+    (void)m; if(!fields){ *p = stub_playback; return; }
+    if(fields & MOC_LOCSIM_DELIVERY) stub_playback.delivery_behavior = p->delivery_behavior;
+    if(fields & MOC_LOCSIM_REPEAT) stub_playback.repeat_behavior = p->repeat_behavior;
+    if(fields & MOC_LOCSIM_DISTANCE) stub_playback.distance = p->distance;
+    if(fields & MOC_LOCSIM_INTERVAL) stub_playback.interval = p->interval;
+    if(fields & MOC_LOCSIM_SPEED) stub_playback.speed = p->speed;
+}

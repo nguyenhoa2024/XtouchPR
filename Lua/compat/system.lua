@@ -473,3 +473,6 @@ do
   as(sys, 'remove_all_xattrs', function(v, e) if v then return v end return false, e end)
   as(sys, 'killall', function() end) as(sys, 'dlopen', function(v) return v or 0 end)
 end
+
+-- ---------- wificonf, ethconf, localization, simulated_location, app.local_network_permissions, sys.respring: system_net.lua ----------
+N.net(P, N, { list = list, text = text })
