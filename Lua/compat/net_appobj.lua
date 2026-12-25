@@ -27,7 +27,7 @@ accept('close', either) accept('uninstall', either) app.kill = app.close
 OBJ.bid, OBJ.pid, OBJ.is_running, OBJ.running, OBJ.bundle_path, OBJ.data_path, OBJ.used_memory = app.bid_for_pid, app.pid_for_bid, app.is_running, app.is_running, app.bundle_path, app.data_path, app.used_memory
 OBJ.run, OBJ.close, OBJ.kill, OBJ.uninstall = app.run, app.close, app.kill, app.uninstall
 local function new(_, v)
-  if type(v) == 'string' then local ok, p = pcall(app.pid_for_bid, v) return setmetatable({ __bid__meta = v, __pid__meta = ok and math.type(p) == 'integer' and p or 0 }, OBJ)      -- the process at this moment, 0 when it does not run (seen on the original 2026-12-26) end
+  if type(v) == 'string' then local ok, p = pcall(app.pid_for_bid, v) return setmetatable({ __bid__meta = v, __pid__meta = ok and math.type(p) == 'integer' and p or 0 }, OBJ) end      -- the process at this moment, 0 when it does not run (seen on the original 2026-12-26)
   if type(v) == 'number' then return setmetatable({ __bid__meta = app.bid_for_pid(v), __pid__meta = v }, OBJ) end      -- 1.5: the error of bid_for_pid
   -- Named as the calling line names it ("global 'app'"); the plain name after pcall(app, …).
   local at, by = debug.getinfo(1, 'n'), debug.getinfo(2, 'l') local name = "'app'"
