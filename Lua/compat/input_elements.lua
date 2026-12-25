@@ -37,7 +37,7 @@ local function fetch(o, how)
   end
   local level, most = floor(num(o.max_level) or 0), floor(num(o.max_elements) or 0) if most <= 0 then most = 5000 end                    -- 0, -1, text: no limit
   local children = how.tree if o.fallback_children ~= nil then children = o.fallback_children end
-  local t, e = ask('input_elements', { pid = pid and floor(pid) or 0, x = o.x, y = o.y, depth = not how.tree and 0 or level <= 0 and 20 or min(20, level - 1), max = min(5000, most),
+  local t, e = ask('input_elements', { pid = pid and floor(pid) or 0, x = o.x, y = o.y, depth = not how.tree and 0 or level <= 0 and 2 or min(20, level - 1), max = min(5000, most),
     children = children and true or false, sample = o.hit_test and 2 or o.fallback_hit_test and 1 or 0, spacing = num(o.hit_test_spacing) or 40, hits = how.hits and true or false, no_visible = o.exclude_visibility and true or false, no_map = o.exclude_map and true or false }, true)
   if not t then return nil, e end local list = json.decode(t.json or '', false) if type(list) ~= 'table' then return nil, 'ui_element: answer not understood' end
   local function shape(l, depth)
@@ -65,23 +65,25 @@ end
 local function dressed(list, combo) for _, e in ipairs(list) do dress(e, combo) end return list end
 
 -- ---------- handles ----------
--- The original keeps the element of the other process behind every element it hands out, under a handle. Here an action finds its place from the fields of the table, so a handle is a name
--- with a life of its own: alive until released, until its element is collected, or until the snapshot that owns it is collected.
-local live, owner = {}, setmetatable({}, { __mode = 'k' })                                    -- handle -> true; snapshot -> its handles
-local ELEMENT = { __gc = function(e) local h = rawget(e, 'elementHandle') if type(h) == 'string' then live[h] = nil end end }
-local SNAP_ELEMENT = { __gc = function() end }                                               -- elements of a snapshot: their handles go with the snapshot
+-- The original keeps the element of the other process behind every element it hands out, under a handle that is counted: every table that carries it holds it once. Here an action finds
+-- its place from the fields of the table, so a handle is a name with the same life: held until released, until its table is collected, or until the snapshot that owns the table is collected.
+local live, owner, owned = {}, setmetatable({}, { __mode = 'k' }), setmetatable({}, { __mode = 'k' })        -- handle -> holders; snapshot -> its elements; element of a snapshot -> true
+local function drop(h) local n = live[h] if n then live[h] = n > 1 and n - 1 or nil return 1 end return 0 end
+local ELEMENT = { __gc = function(e) if owned[e] then return end local h = rawget(e, 'elementHandle') if type(h) == 'string' then drop(h) end end }      -- one metatable for every element, as in the original
 local seed = os.time() * 1000003 + (tonumber(tostring(live):match('0x(%x+)') or '', 16) or 0)                         -- a generator of its own: the script's math.random sequence is left alone
 local function bits(n) seed = seed * 6364136223846793005 + 1442695040888963407 return seed >> (64 - n) end
 local function handle() local s = fmt('%08X-%04X-4%03X-%04X-%012X', bits(32), bits(16), bits(12), 0x8000 | bits(14), bits(48)) if live[s] then return handle() end return s end
-local function retain(e, into) local h = handle() live[h] = true e.elementHandle, e.__ui_element_handle, e.handleAlive = h, h, true if into then into[#into + 1] = h end return setmetatable(e, into and SNAP_ELEMENT or ELEMENT) end
+local function retain(e, into) local h = handle() live[h] = 1 e.elementHandle, e.__ui_element_handle, e.handleAlive = h, h, true if into then into[#into + 1] = e owned[e] = true end return setmetatable(e, ELEMENT) end
 local function retain_all(list, into) for _, e in ipairs(list) do retain(e, into) if e.children then retain_all(e.children, into) end end return list end
+-- What a method of a snapshot hands out: a table of its own that holds the same handle once more.
+local function again_held(e) local c = copy(e) local h = rawget(c, 'elementHandle') if type(h) == 'string' and live[h] then live[h] = live[h] + 1 else c.elementHandle, c.__ui_element_handle, c.handleAlive = nil, nil, false end return setmetatable(c, ELEMENT) end
 local function let_go(t) local h = rawget(t, 'elementHandle') or rawget(t, '__ui_element_handle') if h == nil and rawget(t, 'handleAlive') == nil then return 0 end
-  local n = type(h) == 'string' and live[h] and 1 or 0 if n == 1 then live[h] = nil end t.elementHandle, t.__ui_element_handle, t.handleAlive = nil, nil, false return n end
+  local n = type(h) == 'string' and drop(h) or 0 t.elementHandle, t.__ui_element_handle, t.handleAlive = nil, nil, false return n end
 -- The table itself counts; elements inside another table are released without being counted; a snapshot counts all of its own.
 local function release(t)
   local count, seen = 0, {}
   local function inside(v, counted) if seen[v] then return end seen[v] = true local n = let_go(v) if counted then count = count + n end for _, x in pairs(v) do if type(x) == 'table' then inside(x, counted) end end end
-  if owner[t] then inside(t.elements or {}, true) for _, h in ipairs(owner[t]) do if live[h] then live[h] = nil count = count + 1 end end owner[t] = {} return true, count end
+  if owner[t] then inside(t.elements or {}, true) for _, e in ipairs(owner[t]) do if not seen[e] then count = count + let_go(e) end end return true, count end
   count = let_go(t) seen[t] = true for _, x in pairs(t) do if type(x) == 'table' then inside(x, false) end end return true, count
 end
 
@@ -132,16 +134,16 @@ local function point_only(v) return num(v.x) and num(v.y) and v.width == nil and
 
 -- ---------- the functions, once for every way of naming them ----------
 local Shot = {}                                                                             -- methods of a snapshot
-local SHOT = { __index = Shot, __gc = function(s) for _, h in ipairs(owner[s] or {}) do live[h] = nil end end }
+local SHOT = { __index = Shot, __gc = function(s) for _, e in ipairs(owner[s] or {}) do local h = rawget(e, 'elementHandle') if type(h) == 'string' then drop(h) end end end }      -- the tables keep their fields; their handles are gone
 local function listing(c, o, combo) conflict(c, o) o.x, o.y = nil, nil local list, e = fetch(o, { hits = o.include_hit_state }) if not list or #list == 0 then return no('cannot get app ui elements', e) end return dressed(list, combo or o.include_hit_state) end
 -- What find and find_all of the tables read: the accessible elements with their hit state. What a snapshot reads: containers and children too.
 local function reading(c, o, tree) conflict(c, o) o.x, o.y = nil, nil local list, e, pid = fetch(o, { tree = tree, hits = not o.exclude_hit_state }) if not list or #list == 0 then return no('cannot get app ui elements', e) end return dressed(list, true), nil, pid end
 local function snapshot(c, o) local list, e, why = reading(c, o, true) if not list then return no(e, why) end local s = setmetatable({ elements = list, count = #list }, SHOT) owner[s] = {} retain_all(list, owner[s]) return s end
 local function selector(c, i, v) if type(v) ~= 'table' then fail(c, i, 'selector table expected') end return v end
 local function find(c, ui, s, o) local list if ui then list = ui.elements else local e list, e = reading(c, o) if not list then return nil, e end end
-  local e = search(list, s, {})[place(s)] if not e then return nil, 'target not found' end if ui then return copy(e) end return retain(e) end
+  local e = search(list, s, {})[place(s)] if not e then return nil, 'target not found' end if ui then return again_held(e) end return retain(e) end
 local function find_all(c, ui, s, o) local list if ui then list = ui.elements else list = reading(c, o) if not list then return {} end end
-  local found = search(list, s, {}) for i, e in ipairs(found) do if ui then found[i] = copy(e) else retain(e) end end return found end
+  local found = search(list, s, {}) for i, e in ipairs(found) do if ui then found[i] = again_held(e) else retain(e) end end return found end
 local function numbers(c, n, x, y, strict)
   for i, q in ipairs { x or false, y or false } do
     if strict then if not (type(q) == 'number' or type(q) == 'string' and tonumber(q)) then fail(c, i, 'number expected, got ' .. plain(n, i, q or nil)) end if not integer(q) then fail(c, i, 'number has no integer representation') end
@@ -231,17 +233,36 @@ end
 local function once(o)
   o.x, o.y = nil, nil local list, e, pid = fetch(o, { tree = true, hits = true }) if not list or #list == 0 then return no('cannot get app ui elements', e) end dressed(list, true)
   local tried, plain_ones, most = 0, 0, floor(num(o.max_elements) or 0)
-  local function count(l, top) for _, v in ipairs(l) do if v.hitVerified then tried = tried + 1 end if top and v.isAccessibleElement ~= false then plain_ones = plain_ones + 1 end if v.children then count(v.children) end end end count(list, true)
+  local nodes = 0                                                                            -- seen on an accessible element of the top level: depth 1, index from 0, node_id 'n' and a number, source 'app.explorerElements'
+  local function count(l, depth) for i, v in ipairs(l) do
+    if v.hitVerified then tried = tried + 1 end if depth == 1 and v.isAccessibleElement ~= false then plain_ones = plain_ones + 1 v.source = 'app.explorerElements' end
+    v.depth, v.index, v.node_id = depth, i - 1, 'n' .. nodes nodes = nodes + 1 if v.children then count(v.children, depth + 1) end end end count(list, 1)
   return { format = 'ui_snapshot_once', version = 1, pid = whole(pid) or pid, elements = list, count = #list, complete = not (most > 0 and #list >= most), enhanced = true, primaryHadElements = true,
     hitTest = o.hit_test == true, hitTestSpacing = (num(o.hit_test_spacing) or 40) + 0.0, hitTestTopLayerOnly = false, topLayerHitTestRan = o.hit_test == true, fallbackHitTest = o.fallback_hit_test ~= false, includeHitState = o.include_hit_state == true,
     sourceCounts = { ['app.explorerElements'] = plain_ones, ['hitTest.center'] = tried } }
 end
--- Notifications of other applications do not reach XtouchPR: the arguments are checked as the original checks them, then the reason is given. No observer object is ever handed out,
--- so expand (which takes an element of an observer) has nothing it could accept.
+-- observe: the arguments are checked as the original checks them and an observer is handed out. Notifications of other applications do not reach XtouchPR, so the function is never
+-- called: the observer says so itself (is_running() false, last_error() the reason). expand takes an element that an observer gave to its function: there is none.
+local TOKENS = { screen_changed = true, layout_changed = true, announcement = true, page_scrolled = true }
+local OBSERVER = 'app.xxtouch.ui_element.observer'
+local WHY = 'ui_element.observe: notifications of other applications are not available to XtouchPR'
+local Watch, watching = {}, setmetatable({}, { __mode = 'k' })
+local WATCH = { __index = Watch, __name = OBSERVER, __gc = function() end, __tostring = function(w) return 'ui_element.observer: ' .. (watching[w] and watching[w].id or '0x0') end }
+local function watch(n, w) if not watching[w] then error(fmt("bad argument #1 to '?' (%s expected, got %s)", OBSERVER, n < 1 and 'no value' or type(w)), 0) end return watching[w] end
+local function token(v) if type(v) ~= 'string' or not TOKENS[v] then error("bad argument #2 to '?' (unknown notification token)", 0) end return v end
+function Watch.is_running(...) watch(select('#', ...), (...)) return false end
+function Watch.last_error(...) local w = watch(select('#', ...), (...)) return not w.closed and WHY or nil end
+function Watch.add(...) local n, w, v = select('#', ...), ... w = watch(n, w) w.tokens[token(v)] = true return true end
+function Watch.remove(...) local n, w, v = select('#', ...), ... w = watch(n, w) w.tokens[token(v)] = nil return true end
+function Watch.close(...) local w = watch(select('#', ...), (...)) w.closed = true return true end
 local function observe(c, ...)
-  local n, a, f = select('#', ...), ... if a ~= nil and type(a) ~= 'table' and type(a) ~= 'number' and type(a) ~= 'string' then fail(c, 1, 'table expected, got ' .. type(a)) end
-  if type(f) ~= 'function' then if type(a) == 'string' then fail(c, 1, 'unknown notification token') end fail(c, 2, 'function expected, got ' .. plain(n, 2, f)) end
-  return nil, 'ui_element.observe: notifications of other applications are not available to XtouchPR'
+  local n, a, f = select('#', ...), ... local tokens = {}
+  if a ~= nil and type(a) ~= 'table' and type(a) ~= 'number' and type(a) ~= 'string' then fail(c, 1, 'table expected, got ' .. type(a)) end
+  if type(a) == 'string' then if not TOKENS[a] then fail(c, 1, 'unknown notification token') end tokens[a] = true end
+  if type(a) == 'table' then for _, v in ipairs(a) do if type(v) ~= 'string' or not TOKENS[v] then fail(c, 1, 'notification token array expected') end tokens[v] = true end end
+  if type(f) ~= 'function' then fail(c, 2, 'function expected, got ' .. plain(n, 2, f)) end
+  if type(a) == 'number' then fail(c, 1, 'unknown notification token') end
+  local w = {} watching[w] = { tokens = tokens, call = f, id = tostring(w):match('0x%x+') } return setmetatable(w, WATCH)
 end
 
 -- ---------- the two tables ----------

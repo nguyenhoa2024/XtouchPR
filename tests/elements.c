@@ -140,7 +140,7 @@ int main(int argc, char **argv){
     s = run((MocElementQuery){.pid = getpid()}); CHECK(!s && strstr(why_,"UIKit")); on_top = 5; state = 0; s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && strstr(why_,"XtouchPR"));
     s = run((MocElementQuery){.pid = 100, .hits = 1}); CHECK(times(s,"\"hitVerified\":true") == 2 && times(s,"\"canHit\":true") == 3); free(s); state = 2; contexts = 1; s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s);
     s = run((MocElementQuery){.pid = 60}); CHECK(times(s,"\"text\"") == 2); free(s); contexts = on_top = 0;
-    unsigned long long bit; int names_ = 0; while(moc_input_trait(names_, &bit)) names_++; CHECK(names_ == 23 && !strcmp(moc_input_trait(0,&bit),"Link") && bit == 2 && !strcmp(moc_input_trait(21,&bit),"TabButton") && bit == (1ULL << 28) && !moc_input_trait(-1,&bit));
+    unsigned long long bit; int names_ = 0; while(moc_input_trait(names_, &bit)) names_++; CHECK(names_ == 25 && !strcmp(moc_input_trait(0,&bit),"Link") && bit == 2 && !strcmp(moc_input_trait(20,&bit),"TabButton") && bit == (1ULL << 28) && !moc_input_trait(-1,&bit));
     balanced(__LINE__);
     /* stop: at once when the main thread is the one that waits, after the running question otherwise */
     on_top = 2; hang_ms = 600; stop_after(60); t = now(); s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && now() - t < 200); on_top = 0; stop_now = 0; usleep(700000);

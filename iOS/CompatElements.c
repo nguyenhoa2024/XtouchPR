@@ -106,11 +106,13 @@ static const char *utf8(id v){
 static void words(Text *t, const char *key, id v){ const char *s = utf8(v); if(s && *s){ name(t, key); quoted(t, s); } }
 
 /* ---------- one element ---------- */
-/* In the order the original names them, as far as it was seen (2026-12-25: Header, StaticText, Image and NotEnabled before Scrollable; then Button, Selected, TabButton); the rest by bit. */
+/* In the order the original names them, as far as it was seen (2026-12-25/26: StaticText, Header, Image, NotEnabled and AllowsLayoutChangeInStatusBar before Scrollable; then Button, Selected,
+   TabButton; Scrollable, Adjustable, UpdatesFrequently, StatusBarElement); the rest by bit. Bits 23 and 58 were only seen together: 23 is taken as the status bar element, 58 as the other. */
 static const struct { unsigned long long bit; const char *name; } TRAITS[] = {
-    {1ULL<<1,"Link"},{1ULL<<2,"Image"},{1ULL<<4,"PlaysSound"},{1ULL<<5,"KeyboardKey"},{1ULL<<6,"StaticText"},{1ULL<<7,"SummaryElement"},{1ULL<<8,"NotEnabled"},{1ULL<<9,"UpdatesFrequently"},
-    {1ULL<<10,"SearchField"},{1ULL<<11,"StartsMediaSession"},{1ULL<<12,"Adjustable"},{1ULL<<13,"AllowsDirectInteraction"},{1ULL<<14,"CausesPageTurn"},{1ULL<<15,"TabBar"},{1ULL<<16,"Header"},{1ULL<<17,"WebContent"},
-    {1ULL<<18,"TextEntry"},{1ULL<<21,"IsEditing"},{1ULL<<33,"Scrollable"},{1ULL,"Button"},{1ULL<<3,"Selected"},{1ULL<<28,"TabButton"},{1ULL<<53,"Toggle"}};
+    {1ULL<<1,"Link"},{1ULL<<2,"Image"},{1ULL<<4,"PlaysSound"},{1ULL<<5,"KeyboardKey"},{1ULL<<6,"StaticText"},{1ULL<<7,"SummaryElement"},{1ULL<<8,"NotEnabled"},
+    {1ULL<<10,"SearchField"},{1ULL<<11,"StartsMediaSession"},{1ULL<<13,"AllowsDirectInteraction"},{1ULL<<14,"CausesPageTurn"},{1ULL<<15,"TabBar"},{1ULL<<16,"Header"},{1ULL<<17,"WebContent"},
+    {1ULL<<18,"TextEntry"},{1ULL<<21,"IsEditing"},{1ULL<<58,"AllowsLayoutChangeInStatusBar"},{1ULL<<33,"Scrollable"},{1ULL,"Button"},{1ULL<<3,"Selected"},{1ULL<<28,"TabButton"},
+    {1ULL<<12,"Adjustable"},{1ULL<<9,"UpdatesFrequently"},{1ULL<<23,"StatusBarElement"},{1ULL<<53,"Toggle"}};
 enum { MOST = 5000 };                                                                           /* elements in one answer, children included */
 typedef struct {
     Text out; const MocElementQuery *q; int left, shown, hung;
