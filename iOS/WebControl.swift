@@ -1215,6 +1215,8 @@ final class WebControlServer: ObservableObject {
         guard let l = link(conn) else { return }
         note(conn) { $0.answered = true }
         if l.ending == .server { farewell(conn) }
+        // It may be one that reads to our end instead of the length: programs that send hundreds of commands must not lose two seconds with each.
+        else if l.ending == .asked { queue.asyncAfter(deadline: .now() + HttpHead.patience) { [weak self] in if let self, self.link(conn)?.ending == .asked { self.farewell(conn) } } }
         allow(conn, l.unread ? 5 : 2)
         drop(conn)
     }

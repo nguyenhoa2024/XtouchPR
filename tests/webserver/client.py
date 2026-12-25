@@ -235,7 +235,7 @@ def test_client_closes_first():
     check(until(lambda: tell("open") == "0"), "all closed: " + tell("open")); check(not held() - old, "%d connections hold the port after ordinary requests" % len(held() - old))
 def test_client_that_does_not_close():
     old = held(); c = connect(); c.sendall(head("GET", "/api/status", {}, None)); out, how, t = rest(c, 6); check(Reply(out).j.get("running") is False and how == "reset" and 1.5 < t < 3.5 and not held() - old, "reset after two seconds: %s after %.1f s" % (how, t))
-    c = connect(); c.sendall(head("GET", "/api/status", {"Connection": "close"}, None)); out, how, t = rest(c, 6); check(Reply(out).status == 200 and how == "end" and 1.5 < t < 3.5, "one that asked for the end gets it in order: %s after %.1f s" % (how, t))
+    c = connect(); c.sendall(head("GET", "/api/status", {"Connection": "close"}, None)); out, how, t = rest(c, 6); check(Reply(out).status == 200 and how == "end" and 0.05 < t < 1, "one that asked for the end gets it in order: %s after %.1f s" % (how, t))
     c = connect(); c.sendall(b"GET /api/status HTTP/1.0\r\n\r\n"); out, how, t = rest(c, 6); check(Reply(out).status == 200 and how == "end" and t < 1, "HTTP/1.0 is told at once: %s after %.1f s" % (how, t))
 def test_dropped_connections():
     tell("set webOpenLan 1"); old = held(); t = post("/api/login", {"password": ""}, Content_Type="application/json").j.get("token"); s = stream({"Authorization": "Bearer %s" % t}); s.recv(100); idle = connect(); idle.sendall(b"GET /half"); time.sleep(0.1)

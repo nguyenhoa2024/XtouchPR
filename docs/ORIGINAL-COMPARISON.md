@@ -459,7 +459,10 @@ Stays different, on purpose:
 
 # Life of a script
 - Raw descriptors (posix.open, pipe, socket, dup) end with the script, as with the process of the original.
-- Volume buttons stop a running script above other applications too.
+- Volume buttons open the menu above every application, also with XtouchPR closed (0.38). The original offers Launch, Record, Cancel, and Pause, Stop, Cancel while a script runs; ours has no Record there. With both installed both menus appear.
+- The engine, the web server and the schedule are processes beside the application, as the daemon of the original: closing the application ends nothing (0.38, docs/SERVICE.md).
+- A client that sends "Connection: close" and reads to the end of the connection gets that end after 0.1 s (2 s before 0.38, at once in the original).
+- iOS drops connections whose source port is the port of the server (one in about 28,000): the same with both.
 
 # Touches and keys, event by event (24 Dec 2026)
 - Recorder: the original cuts coordinates, and the event keeps places as 1/65536 of the screen, so 200 reads 199 (375 stays 375). Ours does the same now. Times count from hid_start_record. RA lines of one event with several fingers stand between `touch.hand_begin` and `touch.hand_end`; device buttons have names (`key.down,"HOMEBUTTON"`). Pressure is written for moves only.

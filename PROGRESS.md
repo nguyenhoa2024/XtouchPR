@@ -2,7 +2,12 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại (0.35, đêm 24 rạng 25-12-2026)
+## Vị trí hiện tại (0.38, 25-12-2026)
+- 0.36: máy chủ giấy phép nhận thông tin máy. 0.37: web điều khiển gọn lại trong một khung. 0.38: script, web, lịch, phím âm lượng chạy trong tiến trình nền riêng, đóng ứng dụng không dừng gì (`docs/SERVICE.md`).
+- Thử 0.38 với ứng dụng đã vuốt đóng: 14 bài `tests/device`, 24 bước dùng web, lịch mỗi phút, khoá màn hình 150 giây, giết tiến trình nền, cập nhật qua TrollStore không mở ứng dụng.
+- Chưa thử: respring, tắt mở nguồn, máy không bẻ khoá, iPad, cỡ chữ lớn, `device.turn_off_vpn`.
+
+## Vị trí trước (0.35, đêm 24 rạng 25-12-2026)
 - Phát hành qua GitHub (`scripts/release/release-tipa.sh`), cài và thử trên iPhone 6s iOS 15.8.8. Mỗi bản: `CHANGELOG.md`. So với bản gốc: `docs/ORIGINAL-COMPARISON.md` (kết quả đo) và `tests/compat/observed_*.lua` (câu trả lời đã ghi).
 - Đêm nay (0.26 → 0.35): Paddle OCR và YOLOv3, chạm và phím so từng sự kiện, màn hình ở bốn hướng, tệp và zip theo trạng thái trên đĩa, mạng so từng byte, CoreML/ONNX, API web, trang web của script không cần bật truy cập từ xa, dừng script bằng phím âm lượng khi ở ứng dụng khác.
 - Kiểm trên máy: 14 bài `tests/device/*_check.lua`; chỉ còn 2 mục không đạt của `root_check` (RootHide). Kiểm trên PC: `bash tests/run-automation.sh` hoặc `python3 -I tests/parallel.py` (84 mảnh).

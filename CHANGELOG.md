@@ -15,6 +15,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Ô nhập chữ của `dialog()` và trang web của script nổi trên ứng dụng khác vẫn hỏi chữ được khi XtouchPR đã đóng.
 - `app.front_bid()` và các lệnh dựa vào nó chạy đúng cả trong script nền (`launch_*`, `daemons`), trước đây luôn trả về màn hình chính.
 - `device.set_volume`, `device.volume` dùng cách của hệ thống, không cần XtouchPR ở phía trước.
+- Phần mềm trên máy tính gửi lệnh rồi chờ điện thoại đóng kết nối không còn mất 2 giây mỗi lệnh (nay 0,1 giây).
 - Máy không cho dựng tiến trình nền thì ứng dụng tự làm mọi việc như các bản trước, và nhật ký nói rõ lý do.
 
 ## 0.37 (build 36) — 2026-12-25

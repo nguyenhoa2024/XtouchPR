@@ -12,6 +12,8 @@ struct HttpHead: Equatable {
     /// that is opened again in that time cannot listen: so the client goes first. `client`: it knows the end of the answer and closes. `asked`: it sent "Connection: close" and may
     /// wait for ours, which comes after a while. `server`: HTTP/1.0 or an unreadable request, only our end tells that the answer is complete.
     enum Ending { case client, asked, server }
+    /// How long a client that sent "Connection: close" gets to close first.
+    static let patience = 0.1
     var ending: Ending { http10 ? .server : headers["connection"]?.lowercased().contains("close") == true ? .asked : .client }
     static let limit = 32 * 1024
 

@@ -327,7 +327,7 @@ final class NetServices: ObservableObject {
         func wait() { conn.read(256 * 1024) { _, complete, error in if complete || error != nil { end(complete) } else { wait() } } }
         func close(_ how: HttpHead.Ending) {
             if how == .server { farewell() }
-            own.asyncAfter(deadline: .now() + 2) { if ended { return }; if how == .asked { close(.server) } else { end() } }
+            own.asyncAfter(deadline: .now() + (how == .asked ? HttpHead.patience : 2)) { if ended { return }; if how == .asked { close(.server) } else { end() } }
         }
         func write(_ outputs: ArraySlice<DavSession.Output>, then next: @escaping () -> Void) {
             guard let first = outputs.first else { next(); return }

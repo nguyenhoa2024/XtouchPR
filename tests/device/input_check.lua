@@ -47,7 +47,7 @@ local before = service().pid
 check('the page scrolls', function() touch.on(W // 2, H * 3 // 4):move(W // 2, H // 4):off() sys.msleep(900) local s, why = webview.eval('window.scrollY') if not s then return false, 'no page: ' .. tostring(why) end local y = tonumber(s) or 0 webview.eval('window.scrollTo(0,0)') return y > 50 and y .. ' points', y end)
 check('the process lives on after scrolling', function() local v = service() return v.pid == before, ('%s, then %s, last end: %s'):format(tostring(before), tostring(v.pid), tostring(v.reason)) end)
 check('a field of the page asks for text', function()
-  sys.msleep(300) local was = (helper 'keyboard' or {}).prompts or 0 webview.eval('n=0;document.getElementById("i").oninput=function(){n=7};1') touch.tap(120 * K, 320 * K) sys.msleep(1800)
+  sys.msleep(300) local was = (helper 'keyboard' or {}).prompts or 0 webview.eval('n=0;document.getElementById("i").oninput=function(){n=7};1') touch.tap(120 * K, 320 * K) sys.msleep(app.is_running(app.bid()) and 1800 or 4000)
   local k = helper 'keyboard' or {} if k.visible then webview.eval('document.activeElement.blur()') return 'keyboard' end if (k.prompts or 0) <= was then return false, 'nobody asks ' .. json.encode(k) end
   sys.input_text('abc') sys.msleep(700) touch.tap(W * 0.68, H * 0.4235) sys.msleep(1200) local got = webview.eval('document.getElementById("i").value') sys.dismiss_alerts() return got == 'abc' and 'a dialog of the system, the text arrives', 'a dialog, but the field holds "' .. tostring(got) .. '"' end)
 webview.destroy() sys.msleep(300)
