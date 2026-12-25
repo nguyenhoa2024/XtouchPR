@@ -8,13 +8,16 @@ Tệp này trả lời “làm tới đâu rồi”. Cập nhật mỗi lần s�
 
 ## 1. Đang làm và còn lại
 
-Cập nhật: 2026-12-25 17:10
+Cập nhật: 2026-12-25 18:40
 
 | Mã | Việc | Bản | Trạng thái | Ghi chú |
 |---|---|---|---|---|
 | 39-03 | Mở `.ipa/.tipa/.deb/.mobileconfig` từ danh sách tệp | 0.39 | 🟡 | chưa bấm thử nút “Cài ứng dụng” trên máy |
 | 39-19 | Máy đã cài bản trước ngày đổi logo vẫn hiện logo cũ trong 0,6 giây đầu khi mở ứng dụng | — | ⏳ | gói ứng dụng chỉ có logo mới; ảnh khởi động do tiến trình `splashboardd` của iOS vẽ, nó chạy từ lúc bật máy và giữ bộ ảnh cũ trong bộ nhớ (xoá ảnh đệm ở `Library/SplashBoard/Snapshots/<bundle id>` thì nó vẽ lại vẫn ra logo cũ). Đã thử đổi tên ảnh và màu của màn hình khởi động kèm tệp ảnh rời: vẫn ra logo cũ. Hết sau khi khởi động lại máy, respring, hoặc khởi động lại riêng tiến trình đó |
-| 40-01 | Cuộn danh sách trong ứng dụng giật: mỗi lượt cuộn lên xuống tốn 1,2 giây CPU trên iPhone 6s (ứng dụng bản gốc 0,58, Cài đặt 0,37), ở cả tab tệp lẫn tab “Khác” | 0.40 | 🔧 | đo khi không có script chạy; đang đo từng thành phần của dòng bằng bản thử |
+| 40-07 | Bài kiểm `input` mục “ô nhập của trang web”: trượt 2 lần trong 12 lượt trên máy jailbreak, cả hai đều ở lượt chạy cả chuỗi đầu tiên sau khi cài; chạy riêng, chạy lại, và máy không jailbreak đều đạt | 0.40 | 🟡 | chưa bắt được lúc lỗi; bài kiểm nay chờ tới 5 giây và ghi “hộp thoại còn/mất” khi trượt, lần sau có bằng chứng |
+| 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
+| 40-09 | Vuốt trái trên một dòng bằng chạm của script chỉ đẩy dòng 24 pt, không hiện “Xóa” | — | 🟡 | 0.39 cũng vậy; chưa biết do chạm giả lập hay do ứng dụng, chưa thử bằng tay |
+| 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
 | X-01 | Mã hoá `.xxt`, `app.inject`, `app.mem_*`, `app.set_tcc`, `alerthelper`, chặn hộp thoại iOS 12 | — | ⛔ | lý do ở `docs/GAP-AUDIT.md` |
 
@@ -22,6 +25,12 @@ Cập nhật: 2026-12-25 17:10
 
 | Mã | Việc | Bản | Trạng thái | Bằng chứng |
 |---|---|---|---|---|
+| 40-01 | Vuốt danh sách tệp bị khựng | 0.40 | ✅ | nguyên nhân: SwiftUI dựng cả menu nhấn-giữ cho từng dòng mới hiện (~30 ms/dòng trên iPhone 6s). Menu nay dựng khi nhấn giữ (`iOS/LazyMenu.swift`). Đếm khung trễ lần vuốt đầu, máy jailbreak: trước 6 khung ~50 ms; sau 2–3 khung 36–48 ms (3 lượt); không có menu 1–2. Menu đủ mục trên cả hai máy; nhấn giữ rồi kéo cho kết quả như 0.39 |
+| 40-02 | `require('no_os_execute')` đủ 12 tên như bản gốc 0.4.3 | 0.40 | ✅ | bốn bộ thử chạy ở cả hai engine trên máy jailbreak: khác nhau chỉ ở chủ tệp mới tạo (40-10) và chép thư mục vào chính nó (cố ý không lồng vô hạn) |
+| 40-03 | `require('dm')._VERSION` | 0.40 | ✅ | `0.1.2` trên cả hai máy |
+| 40-04 | `sys.chmod/lchmod/chown/lchown/lchmod_r/lchown_r/lchownmod_r` nhận tham số thiếu hoặc sai như bản gốc | 0.40 | ✅ | 54 dòng thử + 11 dòng bổ sung: trùng bản gốc từng dòng trên cả hai máy; `tests/compat/observed_rights.lua` |
+| 40-05 | Soát tên lệnh so với bản gốc mới nhất (build 20261225) và 117 mô-đun trong máy bản gốc | 0.40 | ✅ | ngoài 40-02 và 40-03 không còn tên nào thiếu; máy thử đang chạy bản gốc 20260402 nên hành vi các lệnh mới hơn chưa so được |
+| 40-06 | Bài kiểm `api` trên máy: in kết quả ra để đếm được; `app.close`, `app.quit` không trả gì (như bản gốc) | 0.40 | ✅ | 43/43 trên cả hai máy; trước đây bộ đếm luôn hiện 0 và 3 mục báo lỗi do kỳ vọng cũ |
 | 39-01 | Ghi thao tác chạm thành script | 0.39 | ✅ | từ web và menu phím âm lượng, dừng bằng phím, lưu, phát lại |
 | 39-02 | Thư mục gốc `/`, quyền và chủ sở hữu tệp | 0.39 | ✅ | liệt kê `/`, trang chi tiết và trang quyền hiện đúng; chưa bấm “Áp dụng” trên tệp hệ thống |
 | 39-04 | Kiểm tra cập nhật | 0.39 | ✅ | báo đúng “đang dùng bản mới nhất” |
@@ -59,6 +68,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
+| 0.40 | 2026-12-25 | 5 | Sửa; Thêm những gì bản gốc có mà XtouchPR còn thiếu |  |
 | 0.39 | 2026-12-25 | 19 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
 | 0.38 | 2026-12-25 | 12 | Chạy nền thật như bản gốc |  |
 | 0.37 | 2026-12-25 | 14 | Web điều khiển: gọn và dễ dùng hơn; Sửa lỗi của web điều khiển | aa757d2 |
