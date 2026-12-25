@@ -1,0 +1,6 @@
+"NSPhotoLibraryAddUsageDescription" = "O XtouchPR adiciona uma cópia da foto ou do vídeo à sua fototeca quando você escolhe salvar.";
+"NSPhotoLibraryUsageDescription" = "O XtouchPR lê as fotos que você escolhe para reconhecimento de texto (OCR) e correspondência de imagens; quando um script chama clear.all_photos e você confirma, o XtouchPR apaga fotos e vídeos da sua fototeca.";
+"NSCameraUsageDescription" = "O XtouchPR usa a câmera para escanear códigos QR e códigos de barras, e para ligar a lanterna quando um script solicita.";
+"NSContactsUsageDescription" = "O XtouchPR adiciona ou remove contatos quando o seu script solicita.";
+"NSLocalNetworkUsageDescription" = "O XtouchPR se conecta ao XXTouch na sua rede local para controlar scripts remotamente e ao computador que depura um script (VS Code/LuaPanda) quando você inicia a depuração, e permite que outros dispositivos encontrem este, abram os arquivos dele (WebDAV) ou leiam o registro dele quando você ativa esses serviços.";
+"NSLocationWhenInUseUsageDescription" = "O XtouchPR lê o nome da rede Wi-Fi conectada quando o seu script solicita; o iOS exige acesso à localização para isso.";

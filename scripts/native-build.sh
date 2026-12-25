@@ -43,7 +43,7 @@ check_bundle "$app" com.xtouchpr.XXTExplorer
 check_bundle "$widget" com.xtouchpr.XXTExplorer.widget
 test -s "$app/Assets.car"
 [[ $("$buddy" -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$app/Info.plist") == AppIcon ]]
-for lang in vi en zh-Hans zh-Hant ja ko es; do
+for lang in vi en zh-Hans zh-Hant ja ko es pt-BR; do
   for table in Localizable InfoPlist; do
     test -s "$app/$lang.lproj/$table.strings"
     plutil -lint "$app/$lang.lproj/$table.strings"
