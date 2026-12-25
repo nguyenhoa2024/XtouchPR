@@ -165,7 +165,7 @@ struct AppListScreen: View {
         let name = AutomationHost.shared.current
         // It blocks until it is answered or the script has ended: not on one of the few threads of Swift tasks.
         DispatchQueue.global(qos: .userInitiated).async {
-            let stop = SystemAlert.show(title: "XtouchPR", message: name, buttons: [tr("Dừng script"), tr("Hủy")], fields: [], seconds: 15, stop: { !AutomationHost.shared.occupied })?.button == 1
+            let stop = SystemAlert.choose(title: "XtouchPR", message: name, buttons: [tr("Dừng script"), tr("Hủy")], seconds: 15, stop: { !AutomationHost.shared.occupied }) == 1
             Task { @MainActor in
                 VolumeKeys.shared.asking = false
                 if stop, AutomationHost.shared.running { AutomationHost.shared.requestStop() }
@@ -177,7 +177,7 @@ struct AppListScreen: View {
         guard !asking, let url = AutomationHost.shared.selectedScriptURL else { return }
         asking = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let start = SystemAlert.show(title: "XtouchPR", message: url.lastPathComponent, buttons: [tr("Chạy script"), tr("Hủy")], fields: [], seconds: 15, stop: { AutomationHost.shared.occupied })?.button == 1
+            let start = SystemAlert.choose(title: "XtouchPR", message: url.lastPathComponent, buttons: [tr("Chạy script"), tr("Hủy")], seconds: 15, stop: { AutomationHost.shared.occupied }) == 1
             Task { @MainActor in
                 VolumeKeys.shared.asking = false
                 if start, !AutomationHost.shared.running { VolumeKeys.shared.toggle() }

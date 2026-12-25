@@ -10,6 +10,7 @@ void *moc_symbol(const char *library, const char *name);
 char *moc_sys_apps(void);
 /* 0 = asked, 1 = not available on this iOS, 2 = refused. */
 int moc_sys_open_app(const char *bundle);
+int moc_sys_wake_app(const char *bundle);           /* started, or woken, behind the application in front */
 int moc_sys_open_url(const char *address);
 int moc_sys_can_open_url(const char *address);      /* 1 an application takes it, 0 none, -1 cannot tell */
 int moc_sys_uninstall(const char *bundle);

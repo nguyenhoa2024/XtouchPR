@@ -104,6 +104,11 @@ int moc_sys_open_app(const char *bundle){
     return ((signed char(*)(id,SEL,id))objc_msgSend)(space, sel_registerName("openApplicationWithBundleID:"), text(bundle)) ? 0 : 2;
 }
 
+int moc_sys_wake_app(const char *bundle){
+    int (*launch)(id, signed char) = (int(*)(id,signed char))sym(SBS,"SBSLaunchApplicationWithIdentifier");
+    return !launch ? 1 : launch(text(bundle), 1) ? 2 : 0;
+}
+
 int moc_sys_open_url(const char *address){
     id url = text(address) ? ((id(*)(id,SEL,id))objc_msgSend)((id)objc_getClass("NSURL"), sel_registerName("URLWithString:"), text(address)) : NULL;
     id space = shared("LSApplicationWorkspace","defaultWorkspace");

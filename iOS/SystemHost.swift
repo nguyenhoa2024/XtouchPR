@@ -179,8 +179,17 @@ func moc_host_silence(_ on: Int32) -> Int32 { BackgroundKeeper.silence(on != 0) 
 
 /// Dialog of a script while another application is in front: a system alert instead of a window of this app.
 enum SystemAlert {
+    /// Without fields: the helper process for windows draws the box, where it can. Number of the button, 0 = none.
+    static func choose(title: String, message: String, buttons: [String], seconds: Double, stop: @escaping () -> Bool) -> Int {
+        if ServiceProcess.on, let r = try? ScriptUI.ask("alert", ["id": "choose", "title": title, "message": message, "buttons": buttons, "timeout": seconds], seconds: 0, stop: stop) { return r["button"] as? Int ?? 0 }
+        return show(title: title, message: message, buttons: buttons, fields: [], seconds: seconds, stop: stop)?.button ?? 0
+    }
     /// nil = the system shows none.
     static func show(title: String, message: String, buttons: [String], fields: [(title: String, value: String)], seconds: Double, stop: @escaping () -> Bool) -> (button: Int, texts: [String])? {
+        if ServiceProcess.on {
+            guard let r = ServiceProcess.call("system_alert", ["title": title, "message": message, "buttons": buttons, "fields": fields.map(\.title), "seconds": seconds], front: false, stop: stop), let button = r["button"] as? Int else { return nil }
+            return (button, r["texts"] as? [String] ?? [])
+        }
         final class Box { let stop: () -> Bool; init(_ s: @escaping () -> Bool) { stop = s } }
         let box = Unmanaged.passRetained(Box(stop)); defer { box.release() }
         let b = buttons.prefix(3).map { strdup($0) }, f = fields.prefix(2).map { strdup($0.title) }

@@ -50,8 +50,8 @@ do
   local function known(bid) if N.app then return N.app(bid, 'bundle') ~= nil end return old.bundle_path(bid) ~= nil end
   if N.front then
     function app.front_bid() local b = N.front() if b then return b end return old.front_bid() end
-    function app.pid_for_bid(...) local bid = text('app.pid_for_bid', 1, 'bundle_id', ...) if bid == old.bid() then return sys.getpid() end return N.pid(bid) end
-    function app.is_running(...) local bid = text('app.is_running', 1, 'bundle_id', ...) return bid == old.bid() or N.pid(bid) ~= 0 end
+    function app.pid_for_bid(...) local bid = text('app.pid_for_bid', 1, 'bundle_id', ...) return N.pid(bid) end
+    function app.is_running(...) local bid = text('app.is_running', 1, 'bundle_id', ...) return N.pid(bid) ~= 0 end
     function app.front_pid() local bid = app.front_bid() if not bid or bid == 'com.apple.springboard' or bid == 'com.apple.backboardd' then return 0 end return app.pid_for_bid(bid) end
   else
     function app.pid_for_bid(...) return old.pid_for_bid(text('app.pid_for_bid', 1, 'bundle_id', ...)) end

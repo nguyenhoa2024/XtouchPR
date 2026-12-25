@@ -140,6 +140,7 @@ import UIKit
     /// A script needs this application: a page of a package (xui.show), the camera for a code.
     private func call(_ m: [String: Any]) {
         let id = m["id"] as? Int ?? 0
+        if id != 0 { link?.send(["op": "begun", "id": id]) }
         func answer(_ a: [String: Any]) { if id != 0 { link?.send(a.merging(["op": "answer", "id": id]) { $1 }) } }
         switch m["what"] as? String {
         case "xui":
@@ -153,6 +154,15 @@ import UIKit
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.calls.remove(id); answer(["rc": Int(rc), "text": String(cString: out), "error": String(cString: err)]) } }
             }
         case "scan_close": closeCodeScanner()
+        case "system_alert":                                              // SpringBoard takes it only from an application, also from one in the background
+            let texts = m["buttons"] as? [String] ?? [], fields = (m["fields"] as? [String] ?? []).map { (title: $0, value: "") }
+            calls.insert(id)
+            BackgroundKeeper.shared.begin(.script)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let stop = { !DispatchQueue.main.sync { MainActor.assumeIsolated { self.calls.contains(id) } } }
+                let r = SystemAlert.show(title: m["title"] as? String ?? "", message: m["message"] as? String ?? "", buttons: texts, fields: fields, seconds: (m["seconds"] as? NSNumber)?.doubleValue ?? 0, stop: stop)
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.calls.remove(id); answer(r.map { ["button": $0.button, "texts": $0.texts] } ?? [:]); BackgroundKeeper.shared.end(.script) } }
+            }
         case "toast": MocToast.show(m["text"] as? String ?? "", orien: m["orien"] as? Int ?? 0)
         case "idle": _ = deviceActionError("reset_idle", (m["value"] as? NSNumber)?.doubleValue ?? -1)
         case let kind? where kind == "alert" || kind == "form":            // the helper for windows does not work here

@@ -202,20 +202,23 @@ enum AppState {
             net.reload(); VolumeKeys.shared.apply(); web.checkStreams()
             if set["schedulerEligibleUntil"] != nil { licence() } else { schedule() }
         case "schedule": Scheduler.shared.reload()
+        case "begun": if let id = m["id"] as? Int { begun.insert(id) }
         case "answer": if let id = m["id"] as? Int { calls.removeValue(forKey: id)?(m) }
         default: break
         }
     }
 
     // ---------- what only an application can show ----------
-    private static var calls: [Int: ([String: Any]) -> Void] = [:], lastCall = 0
-    /// Asks the application, which is opened for it when `front` and it is not on the screen. Not on the main thread. nil: it did not come, or the script was stopped.
+    private static var calls: [Int: ([String: Any]) -> Void] = [:], lastCall = 0, begun: Set<Int> = []
+    /// Asks the application. `front`: it is opened for it when it is not on the screen; otherwise it is started or woken behind the application in front, and opened only when it does not listen
+    /// there. Not on the main thread. nil: it did not come, or the script was stopped.
     nonisolated static func call(_ what: String, _ args: [String: Any], front: Bool, stop: @escaping () -> Bool) -> [String: Any]? {
         func main<T>(_ work: @MainActor @escaping () -> T) -> T { DispatchQueue.main.sync { MainActor.assumeIsolated(work) } }
-        if front, !main({ app != nil && appActive }) {
-            guard let own = Bundle.main.bundleIdentifier, moc_sys_open_app(own) == 0 else { return nil }
-            for _ in 0 ..< 120 where !main({ app != nil && appActive }) { if stop() { return nil }; usleep(100_000) }
-            usleep(400_000)
+        let own = Bundle.main.bundleIdentifier ?? ""
+        if !main({ app != nil && appActive }) {
+            guard (front ? moc_sys_open_app(own) : moc_sys_wake_app(own)) == 0 else { return nil }
+            for _ in 0 ..< 120 where !main({ app != nil && (appActive || !front) }) { if stop() { return nil }; usleep(100_000) }
+            if front { usleep(400_000) }
         }
         final class Box { var answer: [String: Any]?; let sem = DispatchSemaphore(value: 0) }
         let box = Box()
@@ -226,8 +229,15 @@ enum AppState {
             tell(args.merging(["op": "call", "id": id, "what": what]) { $1 })
             return id
         }) else { return nil }
+        var turns = 0, before = ""
+        defer {
+            main { calls[id] = nil; begun.remove(id) }
+            if !before.isEmpty, before != "com.apple.springboard", before != own { _ = moc_sys_open_app(before) }
+        }
         while box.sem.wait(timeout: .now() + 0.1) == .timedOut {
-            if stop() || main({ app == nil }) { main { calls[id] = nil; tell(["op": "call_end", "id": id]) }; return nil }
+            turns += 1
+            if turns == 30, !main({ begun.contains(id) }), let p = moc_sys_front() { before = String(cString: p); free(p); _ = moc_sys_open_app(own) }
+            if stop() || main({ app == nil }) { main { tell(["op": "call_end", "id": id]) }; return nil }
         }
         return box.answer
     }
