@@ -290,6 +290,7 @@ do
   -- Virtual keyboard, mouse and gamepad: input_devices.lua, loaded when one is connected.
   S.code, S.pauses, S.type_text = code, pauses, type_text
   mouse, gamepad = mouse or {}, gamepad or {}
+  for n, m in pairs { mouse = mouse, gamepad = gamepad } do package.loaded[n] = package.loaded[n] or m package.preload[n] = package.preload[n] or function() return m end end      -- require('mouse'), as in the original
   later('devices', key, { 'connect_keyboard', 'connect_global_keyboard' }) later('devices', mouse, { 'connect' }) later('devices', gamepad, { 'connect' })
   function key.get_global_keyboard() return S.global end
   function key.disconnect_global_keyboard() if not S.global then return true end return S.global:disconnect() end

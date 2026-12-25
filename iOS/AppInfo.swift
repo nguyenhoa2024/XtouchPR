@@ -48,6 +48,10 @@ private func appInfoString(_ key: String) -> String? {
         }
         return nil
     case "language": return Locale.preferredLanguages.first
+    case "interface_language": return Bundle.main.preferredLocalizations.first                // the language the application shows itself in
+    case "ports": let p = NetServices.ports; return "\(p.web),\(p.udp),\(p.webdav),\(p.log)"
+    case "serial": guard let p = moc_sys_answer("SerialNumber") else { return nil }; defer { free(p) }; return String(cString: p)
+    case "preferences": return Bundle.main.bundleIdentifier.map { NSHomeDirectory() + "/Library/Preferences/" + $0 + ".plist" }
     case "languages": return Locale.preferredLanguages.prefix(8).joined(separator: ",")     // thứ tự ưu tiên cho .lproj của gói XPP
     case "bundle_path": return Bundle.main.bundlePath
     case "data_path":

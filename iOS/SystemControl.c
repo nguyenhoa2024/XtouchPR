@@ -396,6 +396,16 @@ int moc_sys_autolock(int seconds){
     ((void(*)(id,SEL,id,id))objc_msgSend)(c, sel_registerName("setValue:forSetting:"), number(seconds > 0 ? seconds : 2147483647), text("maxInactivity"));
     return 0;
 }
+/* seconds until the display locks by itself; 0 = never, -1 = not known (seen on iOS 15.8: "never" is kept as INT_MAX) */
+int moc_sys_autolock_now(void){
+    moc_library(PRIVATE("ManagedConfiguration"));
+    id c = shared("MCProfileConnection","sharedConnection");
+    if(!answers(c,"effectiveValueForSetting:")) return -1;
+    id v = ((id(*)(id,SEL,id))objc_msgSend)(c, sel_registerName("effectiveValueForSetting:"), text("maxInactivity"));
+    if(!v || !answers(v,"longLongValue")) return -1;
+    long long s = ((long long(*)(id,SEL))objc_msgSend)(v, sel_registerName("longLongValue"));
+    return s <= 0 || s >= 2147483647 ? 0 : (int)s;
+}
 /* backboardd, entitlement com.apple.backboard.displaybrightness */
 double moc_sys_brightness(void){ static float (*_Atomic known)(void); float (*get)(void) = known; if(!get) known = get = (float(*)(void))sym(PRIVATE("BackBoardServices"),"BKSDisplayBrightnessGetCurrent"); double v = get ? get() : -1; return v >= 0 && v <= 1 ? v : -1; }
 int moc_sys_set_brightness(double level){

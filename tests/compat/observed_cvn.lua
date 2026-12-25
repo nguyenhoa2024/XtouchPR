@@ -1,6 +1,7 @@
 -- The same calls as on the original engine (iPhone 6s, iOS 15.8.8, version 1.3.8, 2026-12-24) and the lines it printed; each has to appear again. Long lines: length and hash. Left out: lines that hang on
 -- the last digits of its arithmetic (Lab, matching, lines) and what needs the phone. image.cv: arguments, options ({ inplace =, return_image =, return_threshold =, return_hierarchy = ... }), words and numbers
 -- for kinds, messages, number of results, colours and scalars, what is left unchanged; pictures, pos, color, matrix_dict.
+-- Since 2026-12-25 the reference is 1.3.8-20261225: a contour that is no table is named as that version names it ("table expected, got ..."); the older one said "(contour)" for those too.
 local lines = {} local function print(...) local t = table.pack(...) for i = 1, t.n do t[i] = tostring(t[i]) end lines[#lines + 1] = table.concat(t, '\t') end
 local function short(x) x = x:gsub('(%[string \\*"\\*"%]):%d+:', '%1:#:') if #x <= 110 then return x end local v = 5381 for i = 1, #x do v = (v * 33 + x:byte(i)) & 0xffffffffffff end return ('%s #%d %x'):format(x:match('^[^\t]*'), #x, v) end
 local function told(name, want) local have = {} for _, x in ipairs(lines) do x = short(x) have[x] = (have[x] or 0) + 1 end lines = {} for x in want:gmatch('[^\n]+') do if (have[x] or 0) < 1 then local key, near = x:match('^[^\t#]*'), '' for y in pairs(have) do if y:sub(1, #key) == key then near = near .. '\n  have ' .. y end end error(name .. ': want ' .. x .. near, 0) end have[x] = have[x] - 1 end end
@@ -1003,15 +1004,15 @@ ppt l	1:true | f1
 icc	1:true | {area=f47,contour={1={x=f1,y=f6},2={x=f1,y=f1},3={x=f9,y=f1},4={x=f7,y=f9}}}
 pt	1:true | {1={x=f1,y=f1},2={x=f12,y=f1},3={x=f12,y=f9},4={x=f1,y=f9}}
 tf t	1:false | "bad argument #2 to 'image.cv.transform' (expected image_object or cv.mat)"
-cont x	1:false | "bad argument #1 to 'image.cv.bounding_rect' (contour)"
+cont x	1:false | "bad argument #1 to 'image.cv.bounding_rect' (table expected, got string)"
 cont {}	1:false | "bad argument #1 to 'image.cv.bounding_rect' (contour)"
 cont {1=1}	1:false | "bad argument #2 to 'image.cv.bounding_rect' (contour point)"
 cont {1={1=1,2=2},2={1=3}}	1:false | "bad argument #2 to 'image.cv.bounding_rect' (contour point)"
 cont {1={x=1}}	1:false | "bad argument #2 to 'image.cv.bounding_rect' (contour point)"
-cont 5	1:false | "bad argument #1 to 'image.cv.bounding_rect' (contour)"
+cont 5	1:false | "bad argument #1 to 'image.cv.bounding_rect' (table expected, got number)"
 cont {1={1=1,2=2},2={1=3,2=4},3={1=5,2=1}}	1:true | {height=4,width=5,x=1,y=1}
 cont {1=1,2=2,3=3,4=4,5=5,6=1}	1:false | "bad argument #2 to 'image.cv.bounding_rect' (contour point)"
-cont0	1:false | "bad argument #1 to 'image.cv.contour_area' (contour)"
+cont0	1:false | "bad argument #1 to 'image.cv.contour_area' (table expected, got no value)"
 hl #399 abd7326295d3
 hl0	1:false | "bad argument #2 to 'image.cv.hough_lines_p' (number expected, got no value)"
 hl3 #545 dd1b554e30ae
@@ -1368,7 +1369,7 @@ ptt	1:true | f0
 ptt e	1:false | "bad argument #2 to 'image.cv.point_polygon_test' (point)"
 fe 5	1:false | "bad argument #1 to 'image.cv.fit_ellipse' (fit_ellipse requires at least 5 points)"
 ms g	1:false | "bad argument #1 to 'image.cv.match_shapes' (contour1)"
-ca G	1:false | "bad argument #1 to 'image.cv.contour_area' (contour)"
+ca G	1:false | "bad argument #1 to 'image.cv.contour_area' (table expected, got cv.mat)"
 ct M #113 f6327bd3b0a
 blend	1:false | "bad argument #5 to 'image.cv.add_weighted' (number expected, got table)"
 ff C #192 648e9a28afe8

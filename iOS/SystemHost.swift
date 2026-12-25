@@ -82,6 +82,10 @@ enum SystemHost {
         case "sys_autolock":
             guard moc_sys_autolock(Int32(truncatingIfNeeded: (spec["seconds"] as? NSNumber)?.intValue ?? 0)) == 0 else { throw refused("device.set_autolock_time") }
             return [:]
+        case "sys_autolock_now":
+            let s = moc_sys_autolock_now()
+            guard s >= 0 else { throw refused("sys.autolock_time") }
+            return ["seconds": Int(s)]
         case "sys_name":
             guard moc_sys_set_name(spec["name"] as? String ?? "") == 0 else { throw refused("device.set_name") }
             return [:]

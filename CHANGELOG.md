@@ -39,6 +39,15 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Tiến trình bị buộc thoát (script không dừng kịp, cài bản mới) nay nhả mọi ngón tay đang giữ trước khi thoát, kể cả ngón của điều khiển từ xa.
 - `screen.capture3` / `screen.surfbytes`: khi không chụp được thì hướng màn hình của script được trả lại.
 
+### Theo bản gốc mới nhất (1.3.8-20261225)
+Từ bản này, chuẩn để so là bản gốc mới nhất; mọi dòng dưới đây đã hỏi trực tiếp bản gốc đó trên máy thật.
+- Lệnh mới: `sys.assistive_touch()` / `sys.set_assistive_touch(bật)`, `sys.reduce_motion()` / `sys.set_reduce_motion(bật)`, `sys.reduce_motion_slide()` / `sys.set_reduce_motion_slide(bật)`, `sys.autolock_time()` / `sys.set_autolock_time(phút)` (số phút là số thực; không truyền gì hoặc số âm = không bao giờ khoá), `sys.runtime_ports()`, `sys.interface_language()`.
+- Hằng mới: `XXT_LOGICAL_HOME_PATH`, `XXT_LOGICAL_CONF_FILE_NAME`, `XXT_DEVICE_SERIAL`, `XXT_RUNTIME_GENERATION`, `XXT_RUNTIME_PORTS`, `XXT_RUNTIME_PROFILE`, `XXT_PREFERENCES_PATH`, `XXT_USER_DEFAULTS_PATH` (hai hằng cuối trỏ tới tệp cài đặt của chính XtouchPR).
+- `require('gamepad')`, `require('mouse')` trả về đúng bảng `gamepad`, `mouse`; `unix.raw_readlink`, `unix.raw_symlink`.
+- `image.cv`: thêm nhóm `cv.core.*` (41 hàm) và `cv.imgproc.*` (66 hàm) — cùng kết quả với lệnh phẳng (`cv.core.add` = `cv.add`).
+- `image.cv` sửa cho khớp: chia ma trận số thực cho 0 nay ra 0 (trước ra NaN, ảnh đổi ra toàn đen); `absdiff`, `add`, `subtract`, `multiply`, `divide`, `compare`, `add_weighted`, `magnitude`, `phase`, `cart_to_polar`, `polar_to_cart` với hai ma trận khác cỡ / khác số kênh / khác kiểu số nay báo đúng câu của bản gốc thay vì tính tiếp; tham số contour không phải bảng báo `table expected, got …`.
+- Chưa có (ghi ở nhật ký 41-21): 43 hàm cv chỉ có trong nhóm của bản gốc mới, `wificonf`, `ethconf`, `localization`, `simulated_location`.
+
 ### Công cụ đo
 - Đo khung hình trễ ngay trên bản phát hành: có tệp `log/cb_frames_go` lúc mở ứng dụng thì mỗi lần ứng dụng rời màn hình, các khung trễ được ghi vào `log/cb_frames.txt`. Không có tệp đó thì không chạy gì. Tệp `log/cb_menu_shared` bật thử kiểu menu nhấn-giữ “một cái cho cả danh sách” để so với kiểu hiện tại.
 

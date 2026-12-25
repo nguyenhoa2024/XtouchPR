@@ -41,6 +41,13 @@ local function given(t) return t or {} end
 exec('execl', U.exec, listed) exec('execlp', U.execp, listed) exec('execvp', U.execp, given)
 exec('execve', U.exec, function(t, env) local e = {} for _, s in ipairs(env or {}) do local k, v = tostring(s):match('^([^=]+)=(.*)$') if k then e[k] = v end end return t or {}, e end)
 
+-- raw_readlink, raw_symlink: the original has them since 1.3.8-20261225 (observed 2026-12-25: true, or false / nil with the message and the number; a message without a line). Here they are
+-- readlink and symlink under names of their own.
+local readlink, symlink = M.readlink, M.symlink
+local function path(fn, i, n, v) if type(v) ~= 'string' and type(v) ~= 'number' then error(("bad argument #%d to 'unix.%s' (string expected, got %s)"):format(i, fn, n < i and 'no value' or type(v)), 0) end return tostring(v) end
+function M.raw_readlink(...) local v, e, c = readlink(path('raw_readlink', 1, select('#', ...), (...))) if v then return v end return nil, e, c end
+function M.raw_symlink(...) local n, a, b = select('#', ...), ... a, b = path('raw_symlink', 1, n, a), path('raw_symlink', 2, n, b) local ok, e, c = symlink(a, b) if ok then return true end return false, e, c end
+
 -- Constants that lunix does not have and this module had before.
 for _, m in ipairs { U, S, require 'posix.fcntl', require 'posix.sys.wait', require 'posix.sys.resource', require 'posix.syslog', require 'posix.fnmatch' } do
   for k, v in pairs(m) do if math.type(v) == 'integer' and k:match('^_?[A-Z]') and M[k] == nil then M[k] = v end end

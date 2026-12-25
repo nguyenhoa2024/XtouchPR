@@ -359,6 +359,8 @@ end
 E.raw = M if E.plain then for k, f in pairs(M) do methods[k] = methods[k] or f end return M end                                                 -- plain: tests/cvmat
 for k, v in pairs(M) do P[k] = v end
 local mtype, tointeger = math.type, math.tointeger
+local BODY, entry = setmetatable({}, { __mode = 'k' }), K.entry                                    -- a public function -> the Lua function it enters
+local function enter(f) local g = entry(f) BODY[g] = f return g end
 local function flag(o, key, i, fn) if not o then return false end local v = o[key] if v == nil then return false end if type(v) ~= 'boolean' then bad(i, fn, key) end return v end
 local READ = {
   m = function(v, i, n, fn) return M_(v, i, fn) end,
@@ -369,14 +371,15 @@ local READ = {
   ['6'] = function(v, i, n, fn) return numbers(v, 6, i, fn) end, ['9'] = function(v, i, n, fn) return numbers(v, 9, i, fn) end,
   p = function(v, i, n, fn) local x, y = XY(v, i, fn, fn == 'flood_fill' and 'seed_point' or 'center') return { x = x, y = y } end,
   -- points: whole numbers, others count as 0
-  c = function(v, i, n, fn) if type(v) ~= 'table' or #v == 0 then return v end local o = {} for k = 1, #v do local p = v[k] local x, y if type(p) == 'table' then x, y = tonumber(p.x or p[1]), tonumber(p.y or p[2]) end if not x or not y then bad(n + 1, fn, 'contour point') end o[k] = { x = tointeger(x) or 0, y = tointeger(y) or 0 } end return o end,
+  -- A contour. Since 1.3.8-20261225 the original names what it got in place of a table and refuses an empty one before it reads the next argument (observed 2026-12-25); `loose`: the drawing functions, which take what they get.
+  c = function(v, i, n, fn, loose) if not loose then if type(v) ~= 'table' then bad(i, fn, 'table expected, got ' .. got(v)) end if #v == 0 then bad(i, fn, 'contour') end end if type(v) ~= 'table' or #v == 0 then return v end local o = {} for k = 1, #v do local p = v[k] local x, y if type(p) == 'table' then x, y = tonumber(p.x or p[1]), tonumber(p.y or p[2]) end if not x or not y then bad(n + 1, fn, 'contour point') end o[k] = { x = tointeger(x) or 0, y = tointeger(y) or 0 } end return o end,
 }
 -- spec: one letter for each argument. m matrix, i whole number, n number, s string, t table, c contour, * anything; capital: may be missing; with ? besides: the options may stand in its place; o: options.
 -- For a function with o: run(options, ...), and `keep` tells what of inplace and return_image it knows ("i", "r", "ir").
 local count                                                                                       -- number of arguments of the call being made
 local function def(name, spec, run, keep, first)
   local kinds, soft, opt = {}, {}, false for k, q in spec:gmatch '(%S)(%??)' do kinds[#kinds + 1] = k soft[#kinds] = q == '?' opt = opt or k == 'o' end keep = keep or '' local change, picture = keep:find('i', 1, true), keep:find('r', 1, true)
-  P[name] = K.entry(function(...)
+  P[name] = enter(function(...)
     if first then local r = first(select('#', ...), ...) if r ~= nil then return r end end
     local v, n, o, at = { ... }, select('#', ...), nil, nil local given = v[1] count = n
     for i, k in ipairs(kinds) do local x = v[i]
@@ -401,22 +404,30 @@ local function uneven(k) return k | 1 end
 -- The second operand: a matrix, or numbers brought to the type of the first
 local LIMIT = { uint8 = { 0, 255 }, int8 = { -128, 127 }, uint16 = { 0, 65535 }, int16 = { -32768, 32767 }, int32 = { -2147483648, 2147483647 } }
 local function even(v) local r = floor(v + 0.5) if r - v == 0.5 and r % 2 == 1 then r = r - 1 end return r end
+-- Two matrices of one call, as the original tells of them (observed 2026-12-25 on 1.3.8-20261225): the size first, then the channels alone ('channels') or with the kind of number ('types').
+local function fits(name, i, a, b, what)
+  local r, c, ch, t = K.info(a) local r2, c2, ch2, t2 = K.info(b) if r ~= r2 or c ~= c2 then bad(i, name, 'src sizes must match') end
+  if ch ~= ch2 or what == 'types' and t ~= t2 then bad(i, name, 'src ' .. what .. ' must match') end return b
+end
+-- The two of magnitude, phase and the polar functions: one channel each, named as OpenCV names them.
+local function pair(name, a, b, first, other) if select(3, K.info(a)) ~= 1 then bad(1, name, first) end if select(3, K.info(b)) ~= 1 then bad(2, name, other) end return fits(name, 2, a, b, 'channels') end
 local function second(name, a, b)
-  if is_mat(b) or is_image(b) then return M_(b, 2, name) end local s, l = shade(a, b, 2, name, 'scalar'), LIMIT[select(4, K.info(a))] if l then for i, v in ipairs(s) do s[i] = v == v and max(l[1], min(l[2], even(v))) or 0 end end return s
+  if is_mat(b) or is_image(b) then return fits(name, 2, a, M_(b, 2, name), 'channels') end local s, l = shade(a, b, 2, name, 'scalar'), LIMIT[select(4, K.info(a))] if l then for i, v in ipairs(s) do s[i] = v == v and max(l[1], min(l[2], even(v))) or 0 end end return s
 end
 
 for _, name in ipairs { 'add', 'subtract' } do local op = name == 'add' and 'add' or 'sub' def(name, 'm * o', function(o, a, b) return K.arith(op, a, second(name, a, b), nil, nil, nil, nil, dtype(o.dtype)) end, 'r') end
 for name, op in pairs { multiply = 'mul', divide = 'div' } do def(name, 'm * N o', function(o, a, b, k) return K.arith(op, a, second(name, a, b), k or 1, nil, nil, nil, dtype(o.dtype)) end, 'r') end
 local function mat_or_nil(k) return (is_mat(k) or is_image(k)) and k or nil end
 for _, name in ipairs { 'bitwise_and', 'bitwise_or', 'bitwise_xor' } do local f = M[name] def(name, 'm m *? o', function(_, a, b, k) return f(a, b, mat_or_nil(k)) end, 'r') end      -- a mask stands before the options, never in them
-for _, name in ipairs { 'absdiff', 'magnitude' } do local f = M[name] def(name, 'm m o', function(_, a, b) return f(a, b) end, 'r') end
-def('bitwise_not', 'm *? o', function(_, a, k) return M.bitwise_not(a, mat_or_nil(k)) end, 'r') def('add_weighted', 'm n m n N o', function(o, a, p, b, q, g) return K.arith('weighted', a, b, p, q, g or 0, nil, dtype(o.dtype)) end, 'r')
-def('phase', 'm m *', M.phase) def('cart_to_polar', 'm m *', M.cart_to_polar) def('polar_to_cart', 'm m *', M.polar_to_cart)
+def('absdiff', 'm m o', function(_, a, b) return M.absdiff(a, fits('absdiff', 2, a, b, 'types')) end, 'r') def('magnitude', 'm m o', function(_, a, b) return M.magnitude(a, pair('magnitude', a, b, 'x', 'y')) end, 'r')
+def('bitwise_not', 'm *? o', function(_, a, k) return M.bitwise_not(a, mat_or_nil(k)) end, 'r') def('add_weighted', 'm n m n N o', function(o, a, p, b, q, g) return K.arith('weighted', a, fits('add_weighted', 3, a, b, 'types'), p, q, g or 0, nil, dtype(o.dtype)) end, 'r')
+def('phase', 'm m *', function(a, b, d) return M.phase(a, pair('phase', a, b, 'x', 'y'), d) end) def('cart_to_polar', 'm m *', function(a, b, d) return M.cart_to_polar(a, pair('cart_to_polar', a, b, 'x', 'y'), d) end)
+def('polar_to_cart', 'm m *', function(a, b, d) return M.polar_to_cart(a, pair('polar_to_cart', a, b, 'magnitude', 'angle'), d) end)
 def('compare', 'm * s o', function(_, a, b, op) return K.arith(code(op, { eq = 'eq', gt = 'gt', ge = 'ge', lt = 'lt', le = 'le', ne = 'ne', [0] = 'eq', 'gt', 'ge', 'lt', 'le', 'ne' }, 'compare op'), a, second('compare', a, b)) end, 'r')
 def('convert_scale_abs', 'm N N o', function(_, a, k, d) return M.convert_scale_abs(a, k, d) end, 'r') def('in_range', 'm * * o', function(_, a, lo, hi) lo = shade(a, lo, 2, 'in_range', 'lower') return K.range(a, lo, shade(a, hi, 3, 'in_range', 'upper')) end, 'r')
 def('set_to', 'm * *', function(a, v, k) v = shade(a, v, 2, 'set_to', 'value') a = K.convert(a) K.fill(a, v, mat_or_nil(k) and M_(k, 3, 'set_to')) return a end) def('copy_to', 'm', function(a) return K.convert(a) end)      -- the original pays no attention to a target and a mask
 local NORMS = { l1 = 'l1', l2 = 'l2', inf = 'inf', minmax = 'minmax', [1] = 'inf', [2] = 'l1', [4] = 'l2', [32] = 'minmax' }
-P.norm = K.entry(function(a, ...) a = M_(a, 1, 'norm') local n, b, how, mask = select('#', ...) + 1, ... if is_mat(b) or is_image(b) then b = M_(b, 2, 'norm') if how ~= nil then how = READ.s(how, 3, n, 'norm') end else mask = how if b ~= nil then how = READ.s(b, 2, n, 'norm') else how = nil end b = nil end return M.norm(a, b, code(how, NORMS, 'normalize type'), mat_or_nil(mask)) end)
+P.norm = enter(function(a, ...) a = M_(a, 1, 'norm') local n, b, how, mask = select('#', ...) + 1, ... if is_mat(b) or is_image(b) then b = M_(b, 2, 'norm') if how ~= nil then how = READ.s(how, 3, n, 'norm') end else mask = how if b ~= nil then how = READ.s(b, 2, n, 'norm') else how = nil end b = nil end return M.norm(a, b, code(how, NORMS, 'normalize type'), mat_or_nil(mask)) end)
 def('normalize', 'm o', function(o, a) return M.normalize(a, tonumber(o.alpha) or 0, tonumber(o.beta) or 255, code(o.norm_type, NORMS, 'normalize type') or 'minmax', dtype(o.dtype)) end, 'r')
 
 -- A word is searched for its parts, a whole number is OpenCV's sum of codes.
@@ -458,7 +469,7 @@ def('cvt_color', 'm s o', function(_, a, how) how = CODES[tostring(how):lower()]
 def('create_hanning_window', 'i i *', function(w, h, d) if d ~= nil and type(d) ~= 'string' and mtype(d) ~= 'integer' then bad(3, 'create_hanning_window', 'type_name must be a string or integer') end return M.create_hanning_window(w, h, dtype(d) == 'float64' and 'float64' or 'float32') end)
 
 -- (picture or matrix[, mode]): bgra (the default), rgb = rgba, bgr or gray
-P.from_image = K.entry(function(v, mode) v = M_(v, 1, 'from_image') if mode == nil then return v end if type(mode) ~= 'string' and type(mode) ~= 'number' then bad(2, 'from_image', 'string expected, got ' .. got(mode)) end
+P.from_image = enter(function(v, mode) v = M_(v, 1, 'from_image') if mode == nil then return v end if type(mode) ~= 'string' and type(mode) ~= 'number' then bad(2, 'from_image', 'string expected, got ' .. got(mode)) end
   local how, _, _, n = tostring(mode):lower(), K.info(v) if how == 'bgra' then return v end if how == 'grey' then how = 'gray' elseif how == 'rgb' then how = 'rgba' end if how ~= 'gray' and how ~= 'rgba' and how ~= 'bgr' then error('invalid color mode: ' .. tostring(mode), 0) end
   return n == 4 and M.cvt_color(v, 'bgra2' .. how) or n == 3 and M.cvt_color(v, 'bgr2' .. how) or v end)
 for _, name in ipairs { 'to_image', 'split', 'sum', 'count_non_zero', 'find_non_zero', 'min_max_loc' } do def(name, 'm', function(a) return M[name](a) end) end for _, name in ipairs { 'mean', 'mean_std_dev' } do def(name, 'm *', function(a, k) return M[name](a, (is_mat(k) or is_image(k)) and k or nil) end) end
@@ -480,9 +491,9 @@ def('arc_length', 'c *', function(c, closed) return M.arc_length(c, closed and t
 def('bounding_rect', 'c', function(c) local r = M.bounding_rect(c) return { x = r.x, y = r.y, width = r.width, height = r.height } end) def('convex_hull', 'c', function(c) local h = M.convex_hull(c) for _, p in ipairs(h) do p.x, p.y = tointeger(p.x) or p.x, tointeger(p.y) or p.y end return h end)
 def('fit_line', 'c S N N N', function(c, how, ...) if type(c) == 'table' and #c == 1 then return { 1.0, 0.0, c[1].x + 0.0, c[1].y + 0.0, vx = 1.0, vy = 0.0, x = c[1].x + 0.0, y = c[1].y + 0.0 } end local r = M.fit_line(c, code(how, { l1 = 1, l2 = 2, l12 = 4, fair = 5, welsch = 6, huber = 7, 1, 2, [4] = 4, [5] = 5, [6] = 6, [7] = 7 }, 'distance type'), ...) r.x0, r.y0 = nil, nil return r end)
 for _, name in ipairs { 'fit_ellipse', 'fit_ellipse_direct', 'fit_ellipse_ams' } do def(name, 'c', function(c) if type(c) == 'table' and #c > 0 and #c < 5 then bad(1, name, name .. ' requires at least 5 points') end return M[name](c) end) end
-for _, name in ipairs { 'moments', 'hu_moments' } do P[name] = K.entry(function(c, ...) if type(c) == 'table' and not c.nu20 then c = READ.c(c, 1, 1 + select('#', ...), name) end return M[name](c) end) end
-for name, n in pairs { get_affine_transform = 3, get_perspective_transform = 4 } do P[name] = K.entry(function(a, b, ...) for i, l in ipairs { a or false, b or false } do local ok = type(l) == 'table' and #l == n for k = 1, ok and n or 0 do if type(l[k]) ~= 'table' then ok = false end end if not ok then bad(i, name, i == 1 and 'src points' or 'dst points') end for k = 1, n do local p = l[k] if not tonumber(p.x or p[1]) or not tonumber(p.y or p[2]) then bad(3 + select('#', ...), name, 'point') end end end return M[name](a, b) end) end
-for _, name in ipairs { 'transform', 'perspective_transform' } do P[name] = K.entry(function(p, m, ...) if type(p) == 'table' then for i = 1, #p do if type(p[i]) ~= 'table' then bad(3 + select('#', ...), name, 'point') end end end return M[name](p, M_(m, 2, name)) end) end
+for _, name in ipairs { 'moments', 'hu_moments' } do P[name] = enter(function(c, ...) if type(c) == 'table' and not c.nu20 then c = READ.c(c, 1, 1 + select('#', ...), name, true) elseif not is_mat(c) and not is_image(c) then bad(1, name, 'table expected, got ' .. got(c)) end return M[name](c) end) end
+for name, n in pairs { get_affine_transform = 3, get_perspective_transform = 4 } do P[name] = enter(function(a, b, ...) for i, l in ipairs { a or false, b or false } do local ok = type(l) == 'table' and #l == n for k = 1, ok and n or 0 do if type(l[k]) ~= 'table' then ok = false end end if not ok then bad(i, name, i == 1 and 'src points' or 'dst points') end for k = 1, n do local p = l[k] if not tonumber(p.x or p[1]) or not tonumber(p.y or p[2]) then bad(3 + select('#', ...), name, 'point') end end end return M[name](a, b) end) end
+for _, name in ipairs { 'transform', 'perspective_transform' } do P[name] = enter(function(p, m, ...) if type(p) == 'table' then for i = 1, #p do if type(p[i]) ~= 'table' then bad(3 + select('#', ...), name, 'point') end end end return M[name](p, M_(m, 2, name)) end) end
 
 -- Drawing: on a copy, which is returned as what was given, matrix or picture.
 local function draw(name, spec, run) def(name, spec, function(v, ...) return run(v, ...) end) end
@@ -491,9 +502,9 @@ READ.v = function(v, i, n, fn) M_(v, i, fn) return v end                        
 local function tint(v, c, i, fn) local m = is_mat(v) and v or M_(v, 1, fn) local s = shade(m, c, i, fn) if select(3, K.info(m)) >= 3 then return { r = s[3], g = s[2], b = s[1], a = s[4] } end return s end
 draw('line', 'v i i i i * I', function(v, a, b, c, d, s, t) return (M.line(on(v), a, b, c, d, tint(v, s, 6, 'line'), t)) end) draw('rectangle', 'v i i i i * I', function(v, a, b, c, d, s, t) return (M.rectangle(on(v), a, b, c, d, tint(v, s, 6, 'rectangle'), t)) end)
 draw('circle', 'v i i i * I', function(v, x, y, r, s, t) return (M.circle(on(v), x, y, r, tint(v, s, 5, 'circle'), t)) end)
-P.polylines = K.entry(function(v, c, closed, s, t, ...) M_(v, 1, 'polylines') local n = select('#', ...) + (t ~= nil and 5 or 4) if type(c) ~= 'table' then bad(2, 'polylines', 'points') end if #c > 0 and type(c[1]) ~= 'table' then bad(n + 1, 'polylines', 'contour') end c = READ.c(c, 2, n, 'polylines') s = tint(v, s, 4, 'polylines') if #c == 0 then return on(v) end return (M.polylines(on(v), c, closed, s, t)) end)
-draw('fill_poly', 'v * * S', function(v, c, s) c, s = READ.c(c, 2, count, 'fill_poly'), tint(v, s, 3, 'fill_poly') if type(c) == 'table' and #c == 0 then return on(v) end return (M.fill_poly(on(v), c, s)) end)
-draw('draw_contours', 'v * * I', function(v, c, s, t) c, s = READ.c(c, 2, count, 'draw_contours'), tint(v, s, 3, 'draw_contours') if type(c) == 'table' and #c == 0 then return on(v) end return (M.draw_contours(on(v), c, -1, s, t)) end)
+P.polylines = enter(function(v, c, closed, s, t, ...) M_(v, 1, 'polylines') local n = select('#', ...) + (t ~= nil and 5 or 4) if type(c) ~= 'table' then bad(2, 'polylines', 'points') end if #c > 0 and type(c[1]) ~= 'table' then bad(n + 1, 'polylines', 'contour') end c = READ.c(c, 2, n, 'polylines', true) s = tint(v, s, 4, 'polylines') if #c == 0 then return on(v) end return (M.polylines(on(v), c, closed, s, t)) end)
+draw('fill_poly', 'v * * S', function(v, c, s) c, s = READ.c(c, 2, count, 'fill_poly', true), tint(v, s, 3, 'fill_poly') if type(c) == 'table' and #c == 0 then return on(v) end return (M.fill_poly(on(v), c, s)) end)
+draw('draw_contours', 'v * * I', function(v, c, s, t) c, s = READ.c(c, 2, count, 'draw_contours', true), tint(v, s, 3, 'draw_contours') if type(c) == 'table' and #c == 0 then return on(v) end return (M.draw_contours(on(v), c, -1, s, t)) end)
 -- Widths of the letters from the blank to "~" and the height of a line, as the original answers for OpenCV's fonts.
 local FONTS = { simplex = { 21, 9 }, plain = { 9, 5 }, duplex = { 21, 9 }, complex = { 21, 9 }, triplex = { 21, 9 }, complex_small = { 13, 6 }, script_simplex = { 21, 9 }, script_complex = { 21, 9 } }                   -- above and below the line; the letters: image_font.h
 for i, w in ipairs { 'plain', 'duplex', 'complex', 'triplex', 'complex_small', 'script_simplex', 'script_complex' } do FONTS[i] = FONTS[w] FONTS[w][3] = i end FONTS[0] = FONTS.simplex FONTS.simplex[3] = 0 FONTS.script_complex = { 21, 9, 3 }                                                -- by its name the original draws `complex` (all widths are those)
@@ -517,7 +528,19 @@ for name in ([[absdiff adaptive_threshold add add_weighted bilateral_filter bitw
   phase_correlate polar_to_cart polylines put_text pyr_down pyr_up rectangle reduce remap repeat resize rotate scharr set_to sobel split subtract sum threshold to_image transpose warp_affine warp_perspective]]):gmatch '%S+' do methods[name] = P[name] end
 for name, f in pairs { size = methods.size, shape = methods.shape, channels = methods.channels, depth = methods.depth, type = methods.type, clone = methods.clone } do local keep = P[name] def(name, 'm', function(a) return f(a) end) methods[name], P[name] = P[name], keep end
 do local keep = P.astype def('astype', 'm s o', function(_, a, to) return K.convert(a, dtype(to) or fail('invalid astype target: ' .. tostring(to))) end, 'r') methods.astype, P.astype = P.astype, keep end
-for name, f in pairs(P) do if type(f) == 'function' and f == M[name] and name ~= '_of' then P[name] = K.entry(f) end end
+for name, f in pairs(P) do if type(f) == 'function' and f == M[name] and name ~= '_of' then P[name] = enter(f) end end
+-- The groups the original has since 1.3.8-20261225, named after OpenCV's modules (observed 2026-12-25 with 35 calls: cv.core.add answers as cv.add does, and is a function of its own, which a message
+-- names by the calling line or '?'). Not here: what it has in a group only (features2d, objdetect, video ..., eight of imgproc, the constructors of cv.mat), and so _VERSION stays the older one.
+for group, names in pairs {
+  core = [[absdiff add add_weighted bitwise_and bitwise_not bitwise_or bitwise_xor cart_to_polar compare convert_scale_abs copy_make_border copy_to count_non_zero divide extract_channel find_non_zero flip hconcat in_range
+    insert_channel magnitude mean mean_std_dev merge min_max_loc multiply norm normalize perspective_transform phase polar_to_cart reduce repeat rotate set_to split subtract sum transform transpose vconcat]],
+  imgproc = [[adaptive_threshold approx_poly_dp arc_length bilateral_filter blur bounding_rect box_points calc_hist canny circle clahe compare_hist connected_components_with_stats contour_area convex_hull create_hanning_window
+    cvt_color dilate distance_transform draw_contours equalize_hist erode fill_poly find_contours fit_ellipse fit_ellipse_ams fit_ellipse_direct fit_line flood_fill gaussian_blur get_affine_transform get_perspective_transform
+    get_rect_sub_pix get_rotation_matrix_2d get_structuring_element get_text_size good_features_to_track hough_circles hough_lines_p hu_moments intersect_convex_convex laplacian line match_shapes match_template median_blur
+    min_area_rect min_enclosing_circle min_enclosing_triangle moments morphology_ex phase_correlate point_polygon_test polylines put_text pyr_down pyr_up rectangle remap resize rotated_rectangle_intersection scharr sobel
+    threshold warp_affine warp_perspective]] } do
+  local t = {} for name in names:gmatch '%S+' do local f = P[name] if f then t[name] = BODY[f] and entry(BODY[f]) or f end end P[group] = t
+end
 -- A picture passes for a matrix.
 function P.is(v) return is_mat(v) or is_image(v) end function P.type(v) if is_mat(v) then return 'cv.mat' end return is_image(v) and 'image_object' or nil end
 return P

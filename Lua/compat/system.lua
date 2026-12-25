@@ -200,6 +200,24 @@ do
   function device.volume(...) if (...) == nil then return old.volume() end return N.volume and N.volume(text('device.volume', 1, nil, ...)) or old.volume() end      -- ([category]): "Ringtone"
   function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return done(or_root(ok, e, 'name', nil, s)) end
   function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return done(or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0)) end
+  -- The names the original has since 1.3.8-20261225 for what device.* asks and sets (observed there on 2026-12-25, iPhone 6s, iOS 15.8.5): the setters take a boolean and answer true,
+  -- minutes are a float, a part of a minute counts, nothing or a number below 0 is "never".
+  for n, name in pairs { assistive_touch = 'assistive', reduce_motion = 'motion', reduce_motion_slide = 'slide' } do
+    local read = device['is_' .. n .. '_on']
+    sys[n] = function() return read() end
+    sys['set_' .. n] = function(...)
+      local on = ... if type(on) ~= 'boolean' then bad('sys.set_' .. n, 1, nil, 'boolean', ...) end
+      local v if N.switch then v = N.switch(name, on) end
+      if v == nil then local t, e = ask('sys_switch', { name = name, value = on and 1 or 0 }) if not t then return false, e end v = t.on == true end
+      if v ~= on then return false, 'sys.set_' .. n .. ': hệ thống không đổi trạng thái' end return true
+    end
+  end
+  function sys.autolock_time() local t, e = ask('sys_autolock_now') if not t or type(t.seconds) ~= 'number' then return nil, e or missing('sys.autolock_time') end return t.seconds / 60 end
+  function sys.set_autolock_time(...)
+    local v = ... if v ~= nil then v = tonumber(v) or bad('sys.set_autolock_time', 1, nil, 'number', ...) end
+    local s = v and v == v and v > 0 and math.tointeger(math.min(math.floor(v * 60), 0x7ffffffe)) or 0
+    local t, why = ask('sys_autolock', { seconds = s }) local ok, e = or_root(t, why, 'autolock', s) if not ok then return false, e end return true
+  end
   function device.play_sound(...) local v = ... if type(v) ~= 'number' then text('device.play_sound', 1, 'file_name', ...) end old.play_sound(...) end      -- a number is a system sound, an extension; a file that is not there: silence, as in the original
   local wrapped = {}                                                                         -- two names of one function stay one function
   for n in ('turn_on_bluetooth turn_off_bluetooth bluetooth_on bluetooth_off assistive_touch_on assistive_touch_off reduce_motion_on reduce_motion_off lock_screen stop_sound vibrator vibrate reset_idle'):gmatch('%S+') do
@@ -406,6 +424,16 @@ do
   function G.playAudio(path, ...) if path ~= nil then return device.play_sound(path, ...) end end      -- assumed: TouchSprite's playAudio(path)
   function G.XXTHomeDirectory() return (XXT_HOME_PATH or '') .. '/' end
   G.XXT_INTER_NAME, G.XXT_PKG_TYPE, G.JB_ROOT_DIR, G.ROOT_USR_BIN_PATH = '1ferver', 'trollstore', '/', '/usr/bin'      -- SHELL_EXE_PATH: std.lua
+  -- Since 1.3.8-20261225 (observed 2026-12-25): one installation has one home folder and one set of ports, so the "logical" names are the plain ones and the generation is 1.
+  -- A new table at every call of sys.runtime_ports(); XXT_RUNTIME_PORTS is what was set when the script started.
+  local function ports() local t = {} local s = P.app_info and P.app_info('ports') or '' local i = 0 for n in s:gmatch('%d+') do i = i + 1 t[({ 'port', 'udp_port', 'webdav_port', 'log_port' })[i] or i] = math.tointeger(tonumber(n)) end return t end
+  sys.runtime_ports = sys.runtime_ports or function() return ports() end
+  sys.interface_language = sys.interface_language or function() return P.app_info and P.app_info('interface_language') or 'en' end
+  local function info(k) local v = P.app_info and P.app_info(k) if type(v) == 'string' and v ~= '' then return v end end
+  local serial, prefs = info('serial') or '', info('preferences')                                -- the file in which this application keeps its settings, as the original's names tell of its own
+  G.XXT_LOGICAL_HOME_PATH, G.XXT_LOGICAL_CONF_FILE_NAME, G.XXT_DEVICE_SERIAL, G.XXT_RUNTIME_GENERATION, G.XXT_RUNTIME_PORTS = XXT_HOME_PATH, XXT_CONF_FILE_NAME, serial, 1, ports()
+  G.XXT_PREFERENCES_PATH, G.XXT_USER_DEFAULTS_PATH = prefs, prefs
+  G.XXT_RUNTIME_PROFILE = { home = XXT_HOME_PATH, logicalHome = XXT_HOME_PATH, config = XXT_CONF_FILE_NAME, logicalConfig = XXT_CONF_FILE_NAME, deviceSerial = serial, generation = 1, preferences = prefs }
   G.XXT_ADD1S_PATH, G.XXT_IPA_INSTALLER_PATH = (XXT_SYSTEM_PATH or '') .. '/bin/add1s', (XXT_SYSTEM_PATH or '') .. '/bin/1nstaller'       -- helper programs of the original: the names exist, the files do not
   for k, v in pairs(G) do add(_G, k, v) end
 end

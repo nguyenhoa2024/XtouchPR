@@ -121,7 +121,7 @@ static int k_arith(lua_State *L){
 #define EACH(E) for(size_t i=0;i<n;i++){ double A=u[i], B=v[i]; u[i]=(E); } break
 #define BITS(E) for(size_t i=0;i<n;i++){ int64_t A=(int64_t)u[i], B=(int64_t)v[i]; int64_t r=(E); (void)B; if(a->type==U8) r&=255; if(a->type==U16) r&=65535; u[i]=(double)r; } break
         switch(op){
-        case 0: EACH(A+B); case 1: EACH(A-B); case 2: EACH(A*B*p); case 3: EACH(B!=0?A*p/B:a->type>=F32?A*p/B:0); case 4: EACH(fabs(A-B)); case 5: EACH(o->type==U8?(double)fmaf((float)A,(float)p,fmaf((float)B,(float)q,(float)g)):A*p+B*q+g);
+        case 0: EACH(A+B); case 1: EACH(A-B); case 2: EACH(A*B*p); case 3: EACH(B!=0?A*p/B:0);                 /* nothing over 0 is 0 for every kind of number, as in OpenCV 3.4 (seen in the original for float32 and float64) */ case 4: EACH(fabs(A-B)); case 5: EACH(o->type==U8?(double)fmaf((float)A,(float)p,fmaf((float)B,(float)q,(float)g)):A*p+B*q+g);
         case 6: BITS(A&B); case 7: BITS(A|B); case 8: BITS(A^B); case 9: BITS(~A);
         case 10: EACH(A==B?255:0); case 11: EACH(A>B?255:0); case 12: EACH(A>=B?255:0); case 13: EACH(A<B?255:0); case 14: EACH(A<=B?255:0); case 15: EACH(A!=B?255:0);
         case 16: EACH(A<B?A:B); case 17: EACH(A>B?A:B); case 18: EACH(sqrt(A*A+B*B)); case 19: EACH(angle_of((float)B,(float)A)*p); case 20: EACH(A*cos(B*p)); case 21: EACH(A*sin(B*p)); default: EACH(B-A);

@@ -237,6 +237,10 @@ int moc_host_app_str(const char *key, char *out, size_t cap){
     else if(!strcmp(key,"languages")) v=getenv("MOC_STUB_LANGS");
     else if(!strcmp(key,"localized_name")) v="XtouchPR";
     else if(!strcmp(key,"language")) v="vi";
+    else if(!strcmp(key,"ports")) v="46980,46953,46981,46982";
+    else if(!strcmp(key,"interface_language")) v="vi";
+    else if(!strcmp(key,"serial")) v="STUBSERIAL01";
+    else if(!strcmp(key,"preferences")) v="/stub/Library/Preferences/com.xtouchpr.XXTExplorer.plist";
     else if(!strcmp(key,"script_sockets")) v=getenv("MOC_STUB_SOCKETS");                           /* công tắc LuaSocket: mặc định tắt */
     if(!v) return 1;
     snprintf(out, cap, "%s", v);

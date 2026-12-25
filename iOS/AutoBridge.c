@@ -7615,6 +7615,12 @@ static int l_hb_img_features(lua_State *L){                              /* (ả
 extern int moc_load_coreml(lua_State *L);   /* Lua/handbook/coreml_embed.c */
 /* (biểu thức, chuỗi) -> JSON mảng các đoạn khớp, theo NSRegularExpression. */
 extern int (moc_host_regex)(const char *pattern, const char *text, char **json, char *err, size_t errcap) __attribute__((weak));
+/* (key) -> text the host knows, for the keys the compat layer asks; nil = not known */
+static int l_hb_app_info(lua_State *L){
+    const char *k = luaL_checkstring(L, 1);
+    if(strcmp(k, "ports") && strcmp(k, "interface_language") && strcmp(k, "serial") && strcmp(k, "preferences")) return 0;
+    return app_str(L, k);
+}
 static int l_hb_regex(lua_State *L){
     const char *p = luaL_checkstring(L,1), *t = luaL_checkstring(L,2); char err[256] = ""; OwnBox *own = ownbox_new(L);
     if(!moc_host_regex){ lua_pushnil(L); lua_pushliteral(L,"biểu thức chính quy chỉ có trên iOS"); return 2; }
@@ -7653,7 +7659,7 @@ void moc_auto_warm(void){
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
     static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"die",l_hb_die},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"kinds",l_hb_kinds},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
         {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"view_scale",l_screen_view_scale},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
-        {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
+        {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{"app_info",l_hb_app_info},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;
     lua_newtable(L); luaL_setfuncs(L, fns, 0);
     lua_pushcfunction(L, l_coreml_load); lua_setfield(L,-2,"coreml_load");
