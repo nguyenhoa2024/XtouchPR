@@ -49,44 +49,8 @@
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include "mocpath.h"                                         /* after every system header */
-#include "compat/std.h"
+#include "compat/std_calls.h"
 
-static double px_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
-static void px_wait(lua_State *L, double seconds) {
-    double end = px_now() + seconds, left;
-    moc_lua_poll(L);
-    while ((left = end - px_now()) > 0) {
-        double s = left > 0.05 ? 0.05 : left;
-        struct timespec t = {(time_t)s, (long)((s - (double)(time_t)s) * 1e9)};
-        nanosleep(&t, NULL);
-        moc_lua_poll(L);
-    }
-}
-static unsigned px_sleep(lua_State *L, unsigned n) { px_wait(L, (double)n); return 0; }
-static int px_nanosleep(lua_State *L, const struct timespec *want, struct timespec *rem) {
-    if (want->tv_sec < 0 || want->tv_nsec < 0 || want->tv_nsec > 999999999) { errno = EINVAL; return -1; }
-    px_wait(L, (double)want->tv_sec + (double)want->tv_nsec / 1e9);
-    if (rem) memset(rem, 0, sizeof *rem);
-    return 0;
-}
-static int px_poll(lua_State *L, struct pollfd *p, nfds_t n, int ms) {
-    double end = px_now() + ms / 1e3;
-    for (;;) {
-        double left = ms < 0 ? 0.1 : end - px_now();
-        int r = poll(p, n, left <= 0 ? 0 : left > 0.1 ? 100 : (int)ceil(left * 1e3));
-        if (r != 0 || (ms >= 0 && end - px_now() <= 0)) return r;
-        moc_lua_poll(L);
-    }
-}
-static ssize_t px_read(lua_State *L, int fd, void *b, size_t n) { moc_std_wait_fd(L, fd, POLLIN); return read(fd, b, n); }
-static ssize_t px_write(lua_State *L, int fd, const void *b, size_t n) { moc_std_wait_fd(L, fd, POLLOUT); return write(fd, b, n); }
-static ssize_t px_recv(lua_State *L, int fd, void *b, size_t n, int f) { moc_std_wait_fd(L, fd, POLLIN); return recv(fd, b, n, f); }
-static ssize_t px_recvfrom(lua_State *L, int fd, void *b, size_t n, int f, struct sockaddr *a, socklen_t *l) { moc_std_wait_fd(L, fd, POLLIN); return recvfrom(fd, b, n, f, a, l); }
-#ifndef MSG_NOSIGNAL
-#define MSG_NOSIGNAL 0                                       /* Darwin: SO_NOSIGPIPE is set when the socket is made */
-#endif
-static ssize_t px_send(lua_State *L, int fd, const void *b, size_t n, int f) { moc_std_wait_fd(L, fd, POLLOUT); return send(fd, b, n, f | MSG_NOSIGNAL); }
-static ssize_t px_sendto(lua_State *L, int fd, const void *b, size_t n, int f, const struct sockaddr *a, socklen_t l) { moc_std_wait_fd(L, fd, POLLOUT); return sendto(fd, b, n, f | MSG_NOSIGNAL, a, l); }
 /* Raw descriptors of the script. In the original its process ends with it; here the application lives on and would keep them: a port stays taken, and after some hundred runs no file can be opened.
    Known by number and file: a number that was given back in another way may belong to the application by now. */
 enum { PX_FDS = 1024 };
@@ -96,44 +60,16 @@ int moc_std_fd_mine(int fd) {
     if (fd > 2 && fd < PX_FDS && !fstat(fd, &s)) { px_fds[fd].dev = s.st_dev; px_fds[fd].ino = s.st_ino; px_fds[fd].mode = s.st_mode & S_IFMT; px_fds[fd].on = 1; }
     errno = e; return fd;
 }
-static void px_lose(int fd) { if (fd >= 0 && fd < PX_FDS) px_fds[fd].on = 0; }
+void moc_std_fd_lose(int fd) { if (fd >= 0 && fd < PX_FDS) px_fds[fd].on = 0; }
+static int px_std[3] = {-1, -1, -1};
+void moc_std_fd_change(int fd) { if (fd >= 0 && fd < 3 && px_std[fd] < 0 && !moc_std_forked) px_std[fd] = fcntl(fd, F_DUPFD_CLOEXEC, 64); }
 void moc_std_fds_end(void) {
+    if (px_std[1] >= 0 || px_std[2] >= 0) fflush(NULL);       /* what the script has written goes where it wanted it */
+    for (int fd = 0; fd < 3; fd++) if (px_std[fd] >= 0) { dup2(px_std[fd], fd); close(px_std[fd]); px_std[fd] = -1; }
     for (int fd = 0; fd < PX_FDS; fd++) if (px_fds[fd].on) {
         struct stat s; px_fds[fd].on = 0;
         if (!fstat(fd, &s) && s.st_dev == px_fds[fd].dev && s.st_ino == px_fds[fd].ino && (s.st_mode & S_IFMT) == px_fds[fd].mode) close(fd);
     }
-}
-static int px_open(const char *p, int f, mode_t m) { return moc_std_fd_mine(open(p, f, m)); }
-static int px_open2(const char *p, int f) { return px_open(p, f, 0666); }
-static int px_close(int fd) { px_lose(fd); return close(fd); }
-static int px_dup2(int a, int b) { int r = dup2(a, b); return r >= 0 && a != b ? moc_std_fd_mine(r) : r; }
-static int px_pipe(int p[2]) { int r = pipe(p); if (!r) { moc_std_fd_mine(p[0]); moc_std_fd_mine(p[1]); } return r; }
-static int px_socketpair(int d, int t, int o, int p[2]) { int r = socketpair(d, t, o, p); if (!r) { moc_std_fd_mine(p[0]); moc_std_fd_mine(p[1]); } return r; }
-static FILE *px_fdopen(int fd, const char *mode) { FILE *f = fdopen(fd, mode); if (f) px_lose(fd); return f; }       /* belongs to the file handle now */
-static int px_mkstemp(char *t) { return moc_std_fd_mine(mkstemp(t)); }
-static int px_quiet(int fd) {
-#ifdef SO_NOSIGPIPE
-    int on = 1; if (fd >= 0) setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
-#endif
-    return moc_std_fd_mine(fd);
-}
-static int px_accept(lua_State *L, int fd, struct sockaddr *a, socklen_t *l) { moc_std_wait_fd(L, fd, POLLIN); return px_quiet(accept(fd, a, l)); }
-static int px_connect(lua_State *L, int fd, const struct sockaddr *a, socklen_t l) {
-    int fl = fcntl(fd, F_GETFL), e = 0; socklen_t el = sizeof e;
-    if (fl < 0) return -1;
-    if (fl & O_NONBLOCK) return connect(fd, a, l);
-    fcntl(fd, F_SETFL, fl | O_NONBLOCK);
-    int r = connect(fd, a, l);
-    if (r < 0 && errno == EINPROGRESS) {
-        struct pollfd p = {fd, POLLOUT, 0};
-        while ((r = poll(&p, 1, 100)) == 0 || (r < 0 && errno == EINTR)) if (!moc_host_should_stop || moc_std_forked || !moc_host_should_stop()) continue; else break;
-        if (r > 0) { r = getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &el); if (!r && e) { errno = e; r = -1; } }
-        else if (r == 0) { errno = EINTR; r = -1; }
-    }
-    e = errno; fcntl(fd, F_SETFL, fl);
-    moc_lua_poll(L);
-    errno = e;
-    return r;
 }
 static int px_fcntl_lock(lua_State *L, int fd, int cmd, struct flock *k) {
     if (cmd != F_SETLKW) return fcntl(fd, cmd, k);
@@ -164,7 +100,7 @@ static int px_linkat(int a, const char *p, int b, const char *q, int f) { MOC_P2
 #undef open
 #undef mkstemp
 #define PX_OPEN(a, b, c, f, ...) f
-#define open(...) PX_OPEN(__VA_ARGS__, px_open, px_open2, 0)(__VA_ARGS__)
+#define open(...) px_polled(L, PX_OPEN(__VA_ARGS__, px_open, px_open2, 0)(__VA_ARGS__))
 #define mkstemp(t) px_mkstemp(t)
 #define close(f) px_close(f)
 #define dup(f) moc_std_fd_mine(dup(f))

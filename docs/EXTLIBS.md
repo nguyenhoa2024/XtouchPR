@@ -13,16 +13,16 @@ Tất cả nạp bằng `require` từ `package.preload`, chỉ chạy khi scrip
 | `socket`, `socket.core/url/headers/tp/http/smtp/ftp`, `mime`, `ltn12` | XONG, có công tắc | `https` qua LuaSocket (cần LuaSec), `socket.unix`, `socket.serial`, `mbox` |
 | `openssl` | MỘT PHẦN: cipher, digest, hmac, bn, pkey, rsa, x509 (đọc, kiểm) | mục 3.4 |
 | `lcurl`, `curl`, `cURL` và bản `.safe` | XONG (Lua-cURLv3 0.3.13 trên libcurl) | SFTP/SCP, SMB, NTLM: mục 3.5 |
-| `unix` | MỘT PHẦN (tệp, quyền, tiến trình của mình, thời gian) | mục 3.6 |
+| `unix` | XONG (lunix rel-20230807, đủ tên của bản gốc) | `fork` (iOS từ chối); mục 3.6 |
 
 ## 2. Cách ghép
 
-- `Lua/extlibs/extlibs.c` (tự viết): đăng ký module, cổng socket, băm theo luồng, chế độ AES, hàm `unix`. Engine cho mượn phần của nó qua `MocExtHost`
+- `Lua/extlibs/extlibs.c` (tự viết): đăng ký module, cổng socket, băm theo luồng, chế độ AES. `Lua/extlibs/lunix.c`: thư viện của `unix`. Engine cho mượn phần của nó qua `MocExtHost`
   (`extlibs.h`), nên `iOS/AutoBridge.c` chỉ thêm một khối ~10 dòng, một lời gọi đăng ký và một lời gọi dọn.
 - `Lua/extlibs/{openssl,unix}.lua` (tự viết) và 9 tệp Lua nguyên bản của LuaSocket được nhúng bằng `tests/gen_lua_pack.py` (hai lệnh sinh lại nằm trong
   `tests/run-automation.sh`, mục 3y1b; regression sinh lại rồi `cmp`).
 - Ký hiệu weak: bản dựng/test không liên kết SQLite, iconv hay LuaSocket vẫn liên kết được; `require` khi đó báo "bản dựng này không có …".
-- Kết thúc lần chạy: `moc_extlibs_end()` gỡ móc Dừng của LuaSocket/lsqlite3/libcurl, trả umask và `sqlite3_temp_directory`. Thư mục làm việc do engine trả như trước.
+- Kết thúc lần chạy: `moc_extlibs_end()` gỡ móc Dừng của LuaSocket/lsqlite3/libcurl, trả nhật ký hệ thống và `sqlite3_temp_directory`; umask, môi trường, tín hiệu, giới hạn: `moc_std_leave` (`Lua/compat/std_proc.c`). Thư mục làm việc do engine trả như trước.
 - Phiên gỡ lỗi: mã `=ext/…` là hộp đen như mã nội bộ khác.
 - Sửa kèm: lỗi không bắt là đối tượng có `__tostring` (vd. lỗi lcurl) nay hiện nội dung thay cho "lỗi không rõ".
 
@@ -104,20 +104,32 @@ Tài liệu: https://github.com/Lua-cURL/Lua-cURLv3 (README, `doc/`) và trang `
 - Đã so 354 trường hợp với curl 7.85.0 + OpenSSL dựng trên máy tính (`tests/compat_net/lcurl.lua`, `lcurl.expected`) và 141 kết quả với bản gốc trên máy. Còn khác: xem `docs/ORIGINAL-COMPARISON.md`.
 
 ### 3.6 unix
-Lỗi: hàm trả giá trị -> `nil, thông báo, errno`; hàm chỉ báo xong -> `false, thông báo, errno`.
+lunix `rel-20230807`, cùng thư viện với bản gốc (bản gốc dùng phiên bản nào thì chưa rõ): `third_party/lunix` (gần như nguyên bản, `moc.patch`), dựng qua `Lua/extlibs/lunix.c`; `Lua/extlibs/unix.lua` chỉ thay vài hàm. Tài liệu: https://github.com/wahern/lunix (README, `doc/lunix.pdf`).
+Đủ 548 tên của bản gốc (hàm và hằng; danh sách ở `tests/extlibs/unix_names.lua`; kiểm bằng header Darwin ở `tests/darwin-headers.sh`, trên Linux thiếu 13 hằng chỉ Darwin có), thêm `openat fopenat fstatat mkdirat renameat unlinkat symlinkat readlinkat` và hằng `S_IF*`, `S_IR*`…, `RLIMIT_AS`, `SIGWINCH`….
+Không có trên iOS nên là `nil`, như bản gốc: `dup3 fdatasync posix_fallocate posix_fadvise mkfifoat`. `unix.unsafe` (đọc ghi bộ nhớ trực tiếp) không đăng ký.
 
-| Nhóm | Hàm |
+Lỗi: hàm trả giá trị -> `nil, thông báo, errno`; hàm chỉ báo xong -> `false, thông báo, errno`; mã gần nhất: `unix.errno`.
+
+Script chạy trong một luồng của tiến trình sống lâu, không có tiến trình riêng, nên:
+
+| Việc | Cách làm |
 |---|---|
-| tệp | `access chmod fchmod chown fchown lchown link symlink readlink realpath rename rmdir unlink mkdir mkpath truncate stat fstat lstat` |
-| thư mục, quyền mặc định | `chdir getcwd umask getmode` (trả lại khi script kết thúc) |
-| tiến trình, hệ thống | `getpid getppid getuid geteuid getgid getegid uname gethostname getprogname getenv getifaddrs strerror` |
-| thời gian | `gettimeofday([nguyên]) clock_gettime([id]) sleep(giây)` (dừng được, tác vụ khác vẫn chạy) |
-| khác | `arc4random arc4random_buf arc4random_uniform arc4random_stir bitand bitor xor compl S_ISREG…`, hằng `E* S_I* AF_* IFF_* *_OK CLOCK_*` |
+| `sleep` | qua `sys.msleep`: Dừng được, tác vụ khác vẫn chạy |
+| `read write send* recv* accept connect poll wait* lockf fcntl(F_SETLKW) fgetc sigwait sigtimedwait getaddrinfo getnameinfo`, `open`/`fopen` một tệp FIFO | Dừng được trong khoảng 0,1 giây; tác vụ khác đứng chờ, như `posix.*` |
+| `exit _exit raise kill` (chính mình) `alarm`, `exec*` | kết thúc script, không kết thúc ứng dụng. `exec*` chạy chương trình thay chỗ script, `execve` với đúng môi trường được đưa |
+| `sigaction sigprocmask` | tín hiệu của script: script đọc lại đúng cái nó đặt, bộ xử lý của ứng dụng không bị lộ và được trả lại; mặt nạ của các luồng không đổi |
+| mô tả tệp của `open socket pipe dup opendir posix_openpt`… | script không đóng thì đóng khi nó kết thúc; 0, 1, 2 bị `dup2` hay `close` thì được trả lại |
+| `chdir umask setenv unsetenv environ setlocale setrlimit setlogmask openlog`, khoá `stdout` của `flockfile` | trả lại khi script kết thúc; trong lúc chạy có tác dụng với cả tiến trình |
+| `chroot` | luôn `EPERM` (không quay lại được) |
+| `fork` | iOS từ chối: `nil, thông báo, 1` |
+| đường dẫn | ánh xạ `1ferver`, việc bị từ chối thì nhờ root helper, như các hàm tệp khác |
 
-- Quyền nhận số nguyên (kể cả `420.0` như ví dụ tài liệu), `"0644"`, hoặc ký hiệu `"u+rw,go-w"` tính từ quyền hiện tại như chmod(1). Chuỗi `"644"` là số thập phân, như lunix.
-- Nhận đường dẫn hoặc tệp `io.open`; số mô tả tệp bị từ chối (có thể là tệp của chính ứng dụng).
-- Chưa có, ném `unix.<x>: chưa hỗ trợ trong XtouchPR`: `fork exec* kill wait* setuid… sigaction… open read write… socket… opendir readdir getpwnam regcomp setenv unsetenv` và các hàm còn lại của lunix.
-  `setenv` bỏ vì đổi môi trường của cả ứng dụng và engine cũng không có `os.setenv`.
+Khác lunix, có chủ ý:
+- Ký hiệu quyền (`"u+rw,go-w"`) tính từ quyền hiện tại như chmod(1) và như tài liệu của lunix. lunix nguyên bản bắt đầu từ 0: ở đó `chmod(f, "u+x")` để lại đúng một quyền, `"u=rw,go=r"` thành 0044. Chuỗi vô nghĩa là lỗi, lunix đặt quyền 0. `420.0` là 420 (lunix: 0). Số lớn hơn 07777 lấy 12 bit cuối, như lunix.
+- `open(f, "a")` tạo tệp nếu chưa có, `"a+"` đọc được. Đường dẫn chứa byte 0 là lỗi. Tệp đã đóng là lỗi. `getprogname()` là `"XtouchPR"`; `getuid`… là 0 khi có root helper, như `sys.getuid`.
+- Công tắc socket ở mục 2 chỉ nói về LuaSocket; `unix.socket` như `posix.sys.socket`, không theo công tắc.
+
+Giới hạn: `h:read()` trên tệp mở từ ống hay ổ cắm (`fpipe`, `fdopen`) chờ trong hệ thống, Dừng chỉ có tác dụng khi có dữ liệu; dùng `unix.read` hoặc `unix.fgetc`.
 
 ## 4. Nguồn
 
@@ -128,15 +140,16 @@ Lỗi: hàm trả giá trị -> `nil, thông báo, errno`; hàm chỉ báo xong 
 | LuaSocket 3.1.0 (MIT) | https://github.com/lunarmodules/luasocket/archive/refs/tags/v3.1.0.tar.gz | `bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e` |
 | curl 8.24.0 (curl) | https://curl.se/download/curl-8.24.0.tar.xz | `fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174` |
 | Lua-cURLv3 0.3.13 (MIT) | https://github.com/Lua-cURL/Lua-cURLv3 | `aba40511a7cac4422c0238d1db42b2124ea5a727b0745f7f434f3dc119cbb2db` |
+| lunix rel-20230807, commit e868d18 (MIT) | https://github.com/wahern/lunix | `769874aa5a282ac12174125024b00d632ad3c68781d073c135ef9f539d791ee2` |
 
-Bản vá: `third_party/lsqlite3/moc.patch` (gỡ ra đúng bản gốc, regression kiểm), `usocket.c`/`timeout.c`/`inet.c` của LuaSocket (+ `moc_resolve.c` tự viết). `luaiconv.c`, `mime.c` và các tệp Lua: nguyên bản.
+Bản vá: `third_party/lsqlite3/moc.patch`, `third_party/lunix/moc.patch` (gỡ ra đúng bản gốc, regression kiểm), `usocket.c`/`timeout.c`/`inet.c` của LuaSocket (+ `moc_resolve.c` tự viết). `luaiconv.c`, `mime.c` và các tệp Lua: nguyên bản.
 Bản vá của curl và Lua-cURLv3: `xtouchpr.patch` trong thư mục của chúng.
-Giao diện của `openssl`, `unix` tra ở: tài liệu + README + thư mục test của zhaozg/lua-openssl, README + `doc/lunix.tex` của wahern/lunix; khi tài liệu mâu thuẫn thì xem thêm
-chữ ký hàm trong mã nguồn (cả hai dự án đều giấy phép MIT). Không chép mã. Số hằng lấy từ `evp.h`/`obj_mac.h` công khai.
+Giao diện của `openssl` tra ở: tài liệu + README + thư mục test của zhaozg/lua-openssl; khi tài liệu mâu thuẫn thì xem thêm
+chữ ký hàm trong mã nguồn (giấy phép MIT). Không chép mã. Số hằng lấy từ `evp.h`/`obj_mac.h` công khai.
 
 ## 5. Kiểm thử
 
-Bước 3y1b của `tests/run-automation.sh`: `tests/extlibs.c` + `tests/extlibs/*.lua` (ví dụ nguyên văn của tài liệu, vectơ NIST SP 800-38A, GCM, FIPS 180-4, RFC 4231/2202, 21 ca bấm Dừng) và 300 ca ngẫu nhiên đối chiếu Python (`tests/extlibs_diff.py`). ASan/UBSan và TSan sạch. AES khối và HTTP trên Linux do libcrypto và một máy khách TCP nhỏ làm thay: phần CommonCrypto và URLSession **chưa** chạy thật.
+Bước 3y1b của `tests/run-automation.sh`: `tests/extlibs.c` + `tests/extlibs/*.lua` (ví dụ nguyên văn của tài liệu, vectơ NIST SP 800-38A, GCM, FIPS 180-4, RFC 4231/2202, các ca bấm Dừng) và 300 ca ngẫu nhiên đối chiếu Python (`tests/extlibs_diff.py`). ASan/UBSan và TSan sạch. AES khối và HTTP trên Linux do libcrypto và một máy khách TCP nhỏ làm thay: phần CommonCrypto và URLSession **chưa** chạy thật.
 
 ## 6. Giới hạn và việc còn lại
 
@@ -144,4 +157,5 @@ Bước 3y1b của `tests/run-automation.sh`: `tests/extlibs.c` + `tests/extlibs
 - Chưa chạy trên iPhone: AES qua CommonCrypto (có `testAESBlocks` theo FIPS-197 trong `tests/device/CryptoHostTests.swift`), tên bảng mã iconv, mã NSURLError, hộp thoại Mạng cục bộ khi mở socket.
 - Nút Dừng không cắt được giữa chừng: một lệnh máy ảo SQLite rất dài (vd. sắp xếp lớn khi tạo chỉ mục) và một lần `cd:iconv` trên chuỗi rất lớn.
 - Bấm Dừng khi DNS treo: luồng phân giải bị bỏ lại và tự kết thúc khi iOS trả lời.
-- `unix.umask` có tác dụng với cả ứng dụng trong lúc script chạy.
+- `unix.umask`, `chdir`, `setenv`, `setlocale`, `setrlimit` có tác dụng với cả ứng dụng trong lúc script chạy.
+- `unix` chưa chạy trên iPhone: tín hiệu và `alarm`, `unix.open` một FIFO, `poll` trên ống, `getifaddrs`, `readdir`, mở lại mô tả tệp qua `/dev/fd` và `/.vol` (`unix.opendir(fd)`, `unix.open(fd)`).

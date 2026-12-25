@@ -12,7 +12,10 @@
 #include <poll.h>
 #include <dlfcn.h>
 #include <netdb.h>
+#include <fcntl.h>
+#include <locale.h>
 #include <signal.h>
+#include <syslog.h>
 #include <sys/resource.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -167,6 +170,26 @@ int moc_host_http_job(const char *method,const char *url,const char *headers,con
 }
 
 static int fails;
+/* What a script can change in the process: the same before and after it. */
+static void host_sig(int s){ (void)s; }
+typedef struct { int fds, logmask, out; rlim_t files; mode_t mask; void (*sig[32])(int); sigset_t held; char cwd[512], loc[128], env[64]; ino_t std[3]; } Proc;
+static void *try_out(void *r){ if(!ftrylockfile(stdout)){ funlockfile(stdout); *(int*)r = 1; } return NULL; }
+static void look(Proc *p){
+    memset(p,0,sizeof *p); for(int fd=0;fd<1024;fd++) p->fds += fcntl(fd,F_GETFD) >= 0;
+    for(int fd=0;fd<3;fd++){ struct stat s; p->std[fd] = fstat(fd,&s) ? 0 : s.st_ino; }
+    struct rlimit r; getrlimit(RLIMIT_NOFILE,&r); p->files = r.rlim_cur; p->mask = umask(0); umask(p->mask); p->logmask = setlogmask(0);
+    for(int s=1;s<32;s++){ struct sigaction a; if(!sigaction(s,NULL,&a)) p->sig[s] = a.sa_handler; }
+    sigemptyset(&p->held); pthread_sigmask(SIG_BLOCK,NULL,&p->held);
+    if(!getcwd(p->cwd,sizeof p->cwd)) p->cwd[0] = 0;
+    snprintf(p->loc,sizeof p->loc,"%s",setlocale(LC_ALL,NULL)); snprintf(p->env,sizeof p->env,"%s %s %s",getenv("EXT_VAR"),getenv("UX_LEFT") ? "UX_LEFT" : "",getenv("UX_LEFT2") ? "UX_LEFT2" : "");
+    pthread_t t; if(!pthread_create(&t,NULL,try_out,&p->out)) pthread_join(t,NULL);
+}
+static void same(const char *file, const Proc *a){
+    Proc b; look(&b); for(int i=0;i<600 && b.fds > a->fds;i++){ usleep(10000); look(&b); }        /* the servers close theirs a little later, and a name lookup that was given up its pipe */
+#define SAME(what, ok) if(!(ok)){ fails++; printf("FAIL %s left behind: %s\n", file, what); }
+    SAME("descriptors", b.fds <= a->fds) SAME("standard descriptors", !memcmp(a->std,b.std,sizeof b.std)) SAME("limit", a->files == b.files) SAME("umask", a->mask == b.mask) SAME("log mask", a->logmask == b.logmask) SAME("signal handlers", !memcmp(a->sig,b.sig,sizeof b.sig)) SAME("blocked signals", !memcmp(&a->held,&b.held,sizeof b.held))
+    SAME("folder", !strcmp(a->cwd,b.cwd)) SAME("locale", !strcmp(a->loc,b.loc)) SAME("environment", !strcmp(a->env,b.env)) SAME("lock of stdout", b.out)
+}
 static void run(int line, const char *code, int want_rc, const char *want){
     char out[8192]; int rc = moc_auto_run(code, out, sizeof out);
     if(rc != want_rc || (want && !strstr(out,want))){ fails++; printf("FAIL %d: rc=%d %s\n", line, rc, out); }
@@ -197,13 +220,11 @@ int main(int argc, char **argv){
         for(int i=0;i<4;i++){ int c = socket(AF_INET,SOCK_STREAM|SOCK_NONBLOCK,0); if(connect(c,(struct sockaddr*)&a,sizeof a) && errno != EINPROGRESS) return 3; }
         usleep(50000); snprintf(p,sizeof p,"%d",ntohs(a.sin_port)); setenv("FULL_PORT",p,1);
     }
-    mode_t m0 = umask(022); umask(m0); char cwd0[4096], cwd1[4096]; if(!getcwd(cwd0,sizeof cwd0)) return 2;
+    signal(SIGTERM,host_sig); signal(SIGUSR1,host_sig); Proc was; look(&was);
     for(int i=0;i<files;i++){
         int before = fails; logn = 0; logs[0] = 0; setenv("MOC_STUB_SOCKETS", strstr(argv[i+2],"off") ? "0" : "1", 1); double t0 = now_s();
-        run(0, lua[i], 0, NULL); if(fails != before) printf("  ^ %s\n%s", argv[i+2], logs); else printf("  %-34s %.0f ms\n", strrchr(argv[i+2],'/') + 1, (now_s() - t0) * 1000);
+        run(0, lua[i], 0, NULL); same(strrchr(argv[i+2],'/') + 1, &was); if(fails != before) printf("  ^ %s\n%s", argv[i+2], logs); else printf("  %-34s %.0f ms\n", strrchr(argv[i+2],'/') + 1, (now_s() - t0) * 1000);
     }
-    mode_t m1 = umask(022); umask(m1); if(m0 != m1){ fails++; printf("FAIL umask không được trả lại: %o -> %o\n",(unsigned)m0,(unsigned)m1); }
-    if(!getcwd(cwd1,sizeof cwd1) || strcmp(cwd0,cwd1)){ fails++; printf("FAIL thư mục làm việc không được trả lại\n"); }
     setenv("MOC_STUB_SOCKETS","1",1);
 #define SLOW "local n = 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) SELECT count(*) FROM c' "
     stop_case(__LINE__,"sqlite3 db:exec","local s = require('sqlite3') local db = s.open_memory() " SLOW "sys.log('ARM') pcall(db.exec, db, n) sys.log('KHONG')");
@@ -247,7 +268,38 @@ int main(int argc, char **argv){
     stop_case(__LINE__,"lcurl: tftp", LC "sys.log('ARM') c.easy{url = 'tftp://127.0.0.1:9/x'}:perform() sys.log('KHONG')");
     stop_case(__LINE__,"lcurl: ftp", LC "sys.log('ARM') c.easy{url = 'ftp://' .. mute}:perform() sys.log('KHONG')");
     fast = 0;
-    stop_case(__LINE__,"unix.sleep","local u = require('unix') sys.log('ARM') u.sleep(30) sys.log('KHONG')");
+#define UX "local u = require('unix') local r, w = u.pipe() local TCP, LO = { u.AF_INET, u.SOCK_STREAM }, { family = u.AF_INET, addr = '127.0.0.1', port = 0 } local function s() return u.socket(TCP[1], TCP[2]) end "
+#define UXS(name, before, call) stop_case(__LINE__, "unix: " name, UX before " sys.log('ARM') " call " sys.log('KHONG')")
+    look(&was);                                                            /* the silent server has kept its side of the connections above */
+    UXS("sleep", "", "u.sleep(30)");
+    UXS("read", "", "u.read(r, 1)");
+    UXS("write, nobody reads", "", "u.write(w, ('x'):rep(1 << 22))");
+    UXS("send, nobody reads", "local a, b = u.socketpair(u.AF_UNIX, u.SOCK_STREAM)", "u.send(a, ('x'):rep(1 << 24))");
+    UXS("poll", "", "u.poll({ [r] = { events = u.POLLIN } })");
+    UXS("fgetc", "local f = u.fdopen(r, 'r')", "u.fgetc(f)");
+    UXS("accept", "local l = s() u.bind(l, LO) u.listen(l)", "u.accept(l)");
+    UXS("recv", "local a, b = u.socketpair(u.AF_UNIX, u.SOCK_STREAM)", "u.recv(b, 9)");
+    UXS("recvfrom", "local c = u.socket(u.AF_INET, u.SOCK_DGRAM) u.bind(c, LO)", "u.recvfrom(c, 9)");
+    UXS("recvfromto", "local c = u.socket(u.AF_INET, u.SOCK_DGRAM) u.bind(c, LO)", "u.recvfromto(c, 9)");
+    UXS("connect", "local c = s()", "u.connect(c, { family = u.AF_INET, addr = '127.0.0.1', port = tonumber(os.getenv('FULL_PORT')) })");
+    UXS("getaddrinfo", "", "u.getaddrinfo('treo.test')");
+    UXS("connect to a name", "local c = s()", "u.connect(c, { family = u.AF_INET, addr = 'treo.test', port = 80 })");
+    UXS("open of a pipe file", "u.unlink('pf') assert(u.mkfifo('pf'))", "u.open('pf')");
+    UXS("fopen of a pipe file", "u.unlink('pf') assert(u.mkfifo('pf'))", "u.fopen('pf', 'w')");
+    UXS("sigwait", "", "u.sigwait({ u.SIGUSR1 })");
+    UXS("sigtimedwait, everything blocked", "u.sigprocmask(u.SIG_BLOCK, '*')", "u.sigtimedwait('*', 60)");
+    UXS("wait", "if u.fork() == 0 then u.sleep(30) u._exit() end", "u.wait()");
+#define LOCKED_FILE "local fd = u.open('lk', 'w+') if u.fork() == 0 then u.lockf(fd, u.F_LOCK) u.write(w, 'x') u.sleep(30) u._exit() end u.read(r, 1)"
+    UXS("lockf", LOCKED_FILE, "u.lockf(fd, u.F_LOCK)");
+    UXS("fcntl F_SETLKW", LOCKED_FILE, "u.fcntl(fd, u.F_SETLKW, { type = u.F_WRLCK })");
+    /* what ends a process ends the script: no error, nothing runs after it, and this process goes on */
+    static const char *const ends[] = {"u.exit()", "u.exit(3)", "u.exit(false)", "u._exit(1)", "pcall(u.exit)", "u.raise(u.SIGABRT)", "u.raise(u.SIGTERM)", "u.kill(u.getpid(), u.SIGKILL)", "u.kill(0, u.SIGINT)", "u.alarm(1) u.sleep(9)", "u.execl('/bin/true', 'true')",
+        "u.execvp('true', { 'true' })", "u.execve('/bin/true', { 'true' }, {})", "u.sigprocmask(u.SIG_BLOCK, { u.SIGTERM }) u.raise(u.SIGTERM) sys.log('held') u.sigprocmask(u.SIG_UNBLOCK, { u.SIGTERM }) u.sleep(5)"};
+    for(size_t i=0;i<sizeof ends/sizeof *ends;i++){
+        char code[512], out[4096]; snprintf(code,sizeof code,"local u = require('unix') %s sys.log('KHONG')",ends[i]); logn = 0; logs[0] = 0; int rc = moc_auto_run(code,out,sizeof out);
+        if(rc || strstr(logs,"KHONG") || (strstr(ends[i],"held") && !strstr(logs,"held"))){ fails++; printf("FAIL %s: rc=%d %s [%s]\n",ends[i],rc,out,logs); }
+    }
+    same("after the unix cases", &was);
     stop_case(__LINE__,"openssl.digest 64 MB lap","local o = require('openssl') local h, b = o.digest.new('sha256'), ('x'):rep(64 << 20) sys.log('ARM') for i = 1, 200 do h:update(b) end sys.log('KHONG')");
     stop_case(__LINE__,"openssl.cipher ctr lap","local o = require('openssl') local h, b = o.cipher.encrypt_new('aes-128-ctr', 'k', 'v'), ('x'):rep(32 << 20) sys.log('ARM') for i = 1, 2000 do h:update(b) end sys.log('KHONG')");
     /* os.exit trong hàm SQL: câu lệnh bị cắt, script kết thúc bình thường, không chạy tiếp */

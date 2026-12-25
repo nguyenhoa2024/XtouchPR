@@ -4,12 +4,12 @@ local real = {}                                                          -- upst
 local function ok0(a, e, c) if a then return 0 end return nil, e, c end
 local function arg(i, v, t, fn) if type(v) ~= t then error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, fn, t, v == nil and 'no value' or type(v)), 3) end return v end
 local function int(i, v, fn) local n = math.tointeger(v) if not n then error(("bad argument #%d to '%s' (integer expected, got %s)"):format(i, fn, v == nil and 'no value' or type(v)), 3) end return n end
--- Runs a program in place of the script: its input and output are the app's, and the script ends with it.
-local function replace(fn, raw) return function(path, argt)
+-- Runs a program in place of the script: its input and output are the app's, and the script ends with it. env ({ name = value }): for execve of unix.lua, not in luaposix.
+local function replace(fn, raw) return function(path, argt, env)
   arg(1, path, 'string', fn) arg(2, argt, 'table', fn)
   if N.forked() then return raw(path, argt) end
   local a = { argt[0] or path } for i = 1, #argt do a[i + 1] = tostring(argt[i]) end
-  local pid, e, c = N.spawn(fn == 'exec' and not path:find('/', 1, true) and './' .. path or path, a, { stdin = 0, stdout = 1, stderr = 2 })
+  local pid, e, c = N.spawn(fn == 'exec' and not path:find('/', 1, true) and './' .. path or path, a, { stdin = 0, stdout = 1, stderr = 2, env = env })
   if not pid then return nil, path .. ': ' .. e, c end
   N.wait(pid) return exit(true)
 end end

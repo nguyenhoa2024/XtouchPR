@@ -22,5 +22,5 @@ typedef struct {
     void (*sha512)(uint64_t *, const unsigned char *);
 } MocExtHost;
 void moc_extlibs_register(lua_State *L, const MocExtHost *host);        /* bảng package.preload ở đỉnh stack */
-void moc_extlibs_end(void);                                             /* sau lua_close: gỡ mọi móc, trả umask */
+void moc_extlibs_end(void);                                             /* sau lua_close: gỡ mọi móc */
 #endif

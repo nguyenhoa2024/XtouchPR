@@ -28,5 +28,12 @@ for f in $(find third_party/curl third_party/lua-curl -name '*.c' | sort); do
       -DHAVE_CONFIG_H=1 -DBUILDING_LIBCURL=1 -DNDEBUG=1 -I third_party/curl/port -I third_party/curl/include -I third_party/curl/lib -I third_party/mbedtls/include -I Lua "$f" 2>&1); then ok=$((ok+2))
   else bad=$((bad+1)); echo "$out" | grep -E "error" | head -5; fi
 done
+# The names of the original's unix module (both lists of tests/extlibs/unix_names.lua): the table entries that are left of lunix with these headers.
+if clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -std=gnu11 -w -E -P -I Lua -I iOS Lua/extlibs/lunix.c | python3 -I -c '
+import re, sys
+want = " ".join(re.findall(r"\[\[(.*?)\]\]", open("tests/extlibs/unix_names.lua", encoding="utf-8").read(), re.S)[:2]).split()
+have = set(re.findall(r"\{ \"(\w+)\"", sys.stdin.read())) | {"RLIM_INFINITY", "RLIM_SAVED_CUR", "RLIM_SAVED_MAX"}
+gone = [n for n in want if n not in have]; print("names of unix: %d of %d" % (len(want) - len(gone), len(want)), *gone); sys.exit(len(want) != 548 or bool(gone))'
+then :; else bad=$((bad+1)); fi
 echo "skipped (need Apple frameworks):$skipped"
 [ $bad = 0 ] && echo "DARWIN HEADERS OK ($((ok/2)) files, Release and Debug)" || { echo "DARWIN HEADERS FAILED ($bad of $((ok+bad)) compilations)"; exit 1; }
