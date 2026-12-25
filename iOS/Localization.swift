@@ -7,7 +7,7 @@ func tr(_ key: String, bundle: Bundle = .main) -> String {
 
 /// Ngôn ngữ giao diện chọn trong ứng dụng (Interface Language của bản gốc). Ghi `AppleLanguages` của riêng ứng dụng: iOS đọc khoá này lúc khởi động nên cần mở lại.
 enum AppLanguage: String, CaseIterable, Identifiable {
-    case system, en, zh = "zh-Hans", zhHant = "zh-Hant", vi, ja, ko, es, ptBR = "pt-BR"
+    case system, en, zh = "zh-Hans", zhHant = "zh-Hant", vi, ja, ko, es, ptBR = "pt-BR", ru
     var id: String { rawValue }
     /// Tên hiện bằng chính ngôn ngữ đó.
     var name: String {
@@ -21,6 +21,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .ko: return "한국어"
         case .es: return "Español"
         case .ptBR: return "Português (Brasil)"
+        case .ru: return "Русский"
         }
     }
     static let key = "AppleLanguages", chosenKey = "interfaceLanguage"

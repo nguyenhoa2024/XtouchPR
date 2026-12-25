@@ -35,13 +35,13 @@ OpenWith.remember(.object, for: "JSON"); check(OpenWith.viewer(for: u("x.json"))
 OpenWith.remember(nil, for: "json"); check(OpenWith.viewer(for: u("x.json")) == .text && UserDefaults.standard.object(forKey: OpenWith.savedKey) == nil, "quên")
 // ngôn ngữ giao diện
 let store = UserDefaults(suiteName: "moc-openwith-test")!; AppLanguage.zh.apply(store); check(store.stringArray(forKey: "AppleLanguages") == ["zh-Hans"] && store.string(forKey: AppLanguage.chosenKey) == "zh-Hans", "đặt ngôn ngữ")
-AppLanguage.system.apply(store); check(store.string(forKey: AppLanguage.chosenKey) == nil, "về hệ thống"); check(Set(AppLanguage.allCases.map(\.rawValue)) == ["system", "vi", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "pt-BR"], "đủ ngôn ngữ có bản dịch")
+AppLanguage.system.apply(store); check(store.string(forKey: AppLanguage.chosenKey) == nil, "về hệ thống"); check(Set(AppLanguage.allCases.map(\.rawValue)) == ["system", "vi", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "pt-BR", "ru"], "đủ ngôn ngữ có bản dịch")
 let a = OpenWithTarget(url: u("a.lua"), viewer: .studio), b = OpenWithTarget(url: u("a.lua"), viewer: .text)
 check(a.id != b.id, "cùng tệp khác trình = mục khác")
 
 // Khoá tên trình (tr(v.titleKey) không phải literal -> l10n_keys.py không thấy) phải có trong cả 3 bảng.
 let root = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
-for lang in ["vi", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "pt-BR"] {
+for lang in ["vi", "en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "pt-BR", "ru"] {
     let path = root.appendingPathComponent("iOS/\(lang).lproj/Localizable.strings").path
     guard let data = FileManager.default.contents(atPath: path),
           let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String] else {
