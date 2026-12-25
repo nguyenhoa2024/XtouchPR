@@ -455,5 +455,4 @@ void moc_extlibs_end(void){
     if(moc_lcurl_set_host) moc_lcurl_set_host(NULL, NULL);
     moc_unix_end();
     if(moc_lossl_set_host) moc_lossl_set_host(NULL, NULL);
-    if(g_umask_set){ umask(g_umask); g_umask_set = 0; }
 }
