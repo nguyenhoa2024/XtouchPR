@@ -33,12 +33,11 @@ import SwiftUI
 
 /// Asks to close an application that still runs the old version. Looked at each time it comes to the front.
 struct UpdatedAlert: ViewModifier {
-    @Environment(\.scenePhase) private var phase
     @State private var shown = false
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: phase) { p in if p == .active, InstalledCopy.current.replaced { shown = true } }
+            .onScenePhase { p in if p == .active, InstalledCopy.current.replaced { shown = true } }
             .alert(tr("Đã cài bản mới"), isPresented: $shown) {
                 Button(tr("Đóng ứng dụng")) {
                     // A script lets go of the screen first: a finger it holds down would stay there.

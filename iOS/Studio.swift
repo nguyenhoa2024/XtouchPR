@@ -110,7 +110,6 @@ struct Studio: View {
     @State private var left: Int?                // khung đã biến mất: mã bản nháp để lại
     @State private var edits = 0
     @State private var photos: [PickedPhoto] = []
-    @Environment(\.scenePhase) private var phase
     @AppStorage("pasteDetect") private var pasteDetect = false
     @State private var offerPaste = false
     @State private var input = ""
@@ -143,7 +142,7 @@ struct Studio: View {
         .modifier(UnsavedNavigation(dirty: file != nil && dirty, file: file))
         .onDisappear { keepScratch(); left = loaded ? file.map { DraftStore.shared.leave($0, draft) } ?? 0 : 0 }        // chưa nạp xong: load() tự trả lại bản nháp đã nhận
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
-        .onChange(of: phase) { p in refreshPasteOffer(); if p != .active { keep(); keepScratch() } }
+        .onScenePhase { p in refreshPasteOffer(); if p != .active { keep(); keepScratch() } }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
         .onAppear {
             left = nil
@@ -355,7 +354,7 @@ struct Studio: View {
     }
 
     private func refreshPasteOffer() {
-        offerPaste = pasteDetect && phase == .active && UIPasteboard.general.hasStrings
+        offerPaste = pasteDetect && ScenePhaseNow.value == .active && UIPasteboard.general.hasStrings
     }
 
     @MainActor private func process(_ item: PickedPhoto?) async {

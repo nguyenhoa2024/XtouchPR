@@ -243,7 +243,6 @@ struct PermissionsView: View {
         let status: Int32
         var id: String { cap.rawValue }
     }
-    @Environment(\.scenePhase) private var phase
     @State private var rows: [Row] = []
     @State private var requesting: String?
 
@@ -280,7 +279,7 @@ struct PermissionsView: View {
         }
         .navigationTitle(tr("Quyền truy cập"))
         .onAppear { reload() }
-        .onChange(of: phase) { p in if p == .active { reload() } }   // quay lại từ Cài đặt iOS
+        .onScenePhase { p in if p == .active { reload() } }   // quay lại từ Cài đặt iOS
     }
 
     @MainActor private func reload() {

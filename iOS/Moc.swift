@@ -229,7 +229,6 @@ struct LicenseView: View {
     @State private var recoveryKey: String?
     @State private var phone: [String: String] = [:]
     @State private var confirmForget = false
-    @Environment(\.scenePhase) private var phase
 
     // Kept, not observed: an entry in the journal or an opened file must not build the whole application again.
     @State private var journal = Journal()
@@ -282,7 +281,7 @@ struct LicenseView: View {
             message = tr("Giấy phép hết hạn.")
             if serverConfigured { await submit(false) }      // perhaps prolonged meanwhile
         }
-        .onChange(of: phase) { p in
+        .onScenePhase { p in
             if p == .active {
                 #if os(iOS)
                 MocIdle.apply()          // tuỳ chọn "Giữ màn hình sáng" (no_idle) khi trở lại foreground
@@ -465,11 +464,11 @@ struct LicenseView: View {
 
     // Scheduler runs only when verified, in the background only if the user wants that. Web Control follows its own rule (ServeStep, tests/netcore).
     @MainActor private func reconcileScheduler() {
-        let may = active && !busy && !awaitingNetwork, behind = may && phase != .active && Scheduler.shared.staysAwake
-        if may && phase == .active || behind { Scheduler.shared.start() } else { Scheduler.shared.stop() }
+        let may = active && !busy && !awaitingNetwork, behind = may && ScenePhaseNow.value != .active && Scheduler.shared.staysAwake
+        if may && ScenePhaseNow.value == .active || behind { Scheduler.shared.start() } else { Scheduler.shared.stop() }
         #if os(iOS)
         if behind, ServiceClient.phase == .alone { BackgroundKeeper.shared.begin(.schedule) } else { BackgroundKeeper.shared.end(.schedule) }
-        let now: ServeStep.Phase = phase == .active ? .active : phase == .background ? .background : .inactive
+        let phase = ScenePhaseNow.value, now: ServeStep.Phase = phase == .active ? .active : phase == .background ? .background : .inactive
         switch ServeStep.next(now, licensed: active, checking: busy, offline: awaitingNetwork) {
         case .resume: WebControlServer.shared.resume()
         case .keep: break

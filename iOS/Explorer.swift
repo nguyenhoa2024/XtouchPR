@@ -253,7 +253,6 @@ struct Explorer: View {
     @AppStorage("pasteDetect") private var pasteDetect = false
     @AppStorage("selectLaunched") private var selectLaunched = false
     @AppStorage(AutomationHost.selectedScriptKey) private var selectedScript = ""
-    @Environment(\.scenePhase) private var phase
 
     private func relativePath(_ url: URL) -> String { Self.folderComps(url)?.joined(separator: "/") ?? "" }
 
@@ -919,7 +918,7 @@ struct Explorer: View {
     }
     private func refreshOffer() {
         #if os(iOS)
-        offerURL = pasteDetect && phase == .active && UIPasteboard.general.hasURLs       // chỉ hỏi "có liên kết không", chưa đọc nội dung
+        offerURL = pasteDetect && ScenePhaseNow.value == .active && UIPasteboard.general.hasURLs       // chỉ hỏi "có liên kết không", chưa đọc nội dung
         #endif
     }
     /// Gợi ý tải từ liên kết trong bộ nhớ tạm; chỉ đọc khi người dùng bấm.
@@ -1285,7 +1284,7 @@ struct Explorer: View {
             #endif
             Button(tr("Đóng"), role: .cancel) {}
         }
-        .onChange(of: phase) { p in
+        .onScenePhase { p in
             refreshOffer()
             if p == .active && onScreen { refresh() }           // tệp có thể đã đổi từ ứng dụng khác khi ở nền
         }

@@ -37,7 +37,6 @@ struct DocumentView: View {
     @State private var round = 0                 // tăng để đọc lại tệp
     @State private var edits = 0                 // tăng mỗi lần nội dung đổi
     @State private var left: Int?                // khung đã biến mất: mã bản nháp để lại
-    @Environment(\.scenePhase) private var phase
     @AppStorage("indent") private var indent = 4
     @AppStorage("editorReadOnly") private var readOnly = false
 
@@ -77,7 +76,7 @@ struct DocumentView: View {
             guard edits > 0, (try? await Task.sleep(nanoseconds: 2_000_000_000)) != nil else { return }
             keep()
         }
-        .onChange(of: phase) { if $0 != .active { keep() } }
+        .onScenePhase { if $0 != .active { keep() } }
         .onAppear { left = nil }
         .onDisappear { left = original == nil ? 0 : DraftStore.shared.leave(url, draft) }        // chưa nạp xong thì không có gì để ghi hay xoá
     }
