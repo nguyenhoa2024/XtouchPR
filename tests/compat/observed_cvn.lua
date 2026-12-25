@@ -109,8 +109,8 @@ m.release	1:true | nil
 m.step	1:true | nil
 m.data	1:true | nil
 m.ptr	1:true | nil
-m.reshape	1:true | nil
-m.roi	1:true | nil
+m.reshape	1:true | function
+m.roi	1:true | function
 m.row	1:true | nil
 m.col	1:true | nil
 m.dims	1:true | nil
@@ -1344,7 +1344,7 @@ local isboth = cv.is
 local a = pic(16, 12) local M = cv.from_image(a) local G = cv.cvt_color(M, 'BGRA2GRAY') local C3 = cv.cvt_color(M, 'BGRA2BGR')
 local cvis = cv.is cv.is = function(v) return not image.is(v) and cvis(v) end
 local tri = { { x = 0, y = 0 }, { x = 9, y = 1 }, { x = 7, y = 9 }, { x = 1, y = 6 } }
-p('mat t', function() local o = {} for k, v in pairs(cv.mat) do o[#o + 1] = tostring(k) .. ':' .. type(v) end return table.concat(o, ' ') end)
+p('mat t', function() local o = {} for k, v in pairs(cv.mat) do o[#o + 1] = tostring(k) .. ':' .. type(v) end table.sort(o) return table.concat(o, ' ') end)      -- 1.3.8-20261225 has the constructors too
 local function px(...) local d = image.load_pixels_data(string.char(...):rep(4), 2, 2, 8) local c, al = d:get_color(0, 0) return ('%06x'):format(c & 0xffffff), al, select('#', image.load_pixels_data(string.char(...):rep(4), 2, 2, 8)) end
 p('px1', px, 10, 20, 30, 255) p('px2', px, 255, 0, 0, 0) p('px3', px, 0, 255, 0, 0) p('px4', px, 0, 0, 255, 0) p('px5', px, 0, 0, 0, 255) p('px6', px, 200, 100, 50, 128) p('px7', px, 100, 100, 100, 100) p('pxr', function() local x = pic(4, 3) local s = {} for y = 0, 2 do for i = 0, 3 do local c = x:get_color(i, y) s[#s + 1] = string.char(c & 255, c >> 8 & 255, c >> 16 & 255, 255) end end local r, t = image.load_pixels_data(table.concat(s), 4, 3, 16) return x, r, math.type(t), t < 1 end) p('px bad', image.load_pixels_data, 'abc', 2, 2, 8) p('px row', function() return (image.load_pixels_data(('\10\20\30\255'):rep(8), 1, 4, 8)) end)
 p('poly m', function() return G:polylines({ tri }, true, 255) end) p('poly 0', function() return G:polylines({}, true, 255) end) p('poly f', function() return G:polylines({ 1, 2, 3, 4 }, true, 255) end) p('fp 0', function() return G:fill_poly({}, 255) end) p('dc 0', function() return G:draw_contours({}, 255) end) p('line 3', function() return C3:line(1, 1, 9, 9, { 255, 0, 0 }, 3) end) p('gat 3', cv.get_affine_transform, { { 0, 0 }, { 5, 0 } }, tri) p('gat x', cv.get_affine_transform, { { 0, 0 }, { 5, 0 }, { 0, 'x' } }, { { 0, 0 }, { 5, 0 }, { 0, 5 } }) p('fl flat', cv.fit_line, { 0, 0, 5, 0 }) p('fl 1', cv.fit_line, { { 1, 1 } }) p('hull 1', cv.convex_hull, { { 1, 1 } }) p('ptt', cv.point_polygon_test, tri, { x = 0, y = 0 }) p('ptt e', cv.point_polygon_test, tri, { x = 5 }) p('fe 5', cv.fit_ellipse, { { 0, 0 }, { 5, 0 }, { 0, 5 } }) p('ms g', cv.match_shapes, G, G) p('ca G', cv.contour_area, G) p('ct M', cv.copy_to, G) p('blend', cv.add_weighted, G, 0.5, G, 0.5, { return_image = true })
@@ -1353,7 +1353,7 @@ p('hsv', function() local o = {} for h = 0, 250, 10 do local q = C3:set_to({ 200
 p('pt', function() local x = cv.cvt_color(cv.from_image(image.new(40, 40)), 'BGRA2GRAY') local r = x:put_text('l', { x = 5, y = 30 }, 'simplex', 1, 255, 1) return x:sum(), r:sum()[1] > 0, r:type() end) p('res m', function() return M:resize(8, 6):type(), cv.resize(a, 8, 6) end) p('resc', cv.resize_copy, a, 8, 6) p('resc m', cv.resize_copy, M, 8, 6) p('bin', cv.binaryzation, a, 100) p('bin m', cv.binaryzation, G, 100) p('bin c', cv.binaryzation_copy, a, 100) p('bin 0', cv.binaryzation, a) p('binz 0', cv.binarize_copy, a) p('fi 0', cv.find_image, a) p('fi m', cv.find_image, M, M) p('fi', cv.find_image, a, a) p('fio', cv.find_image_old, a, a) p('ts', function() return #cv.to_shapes(a) end) p('cmp', cv.compare_image, a, a) p('ver', cv.version) p('hash', function() return cv._VERSION, cv._CV_VERSION, cv._AUTHOR end) p('bif', cv.min_max_loc, G, B)
 cv.is, cv.mat.cvn_y = isboth, nil
 told('last points', [=[
-mat t	1:true | "is:function"
+mat t	1:true | "eye:function from_bytes:function from_table:function is:function ones:function zeros:function"
 poly m	1:false | "[string \"\"]:#: bad argument #4 to 'polylines' (contour point)"
 poly 0 #115 e44a57aba93a
 poly f	1:false | "[string \"\"]:#: bad argument #4 to 'polylines' (contour)"

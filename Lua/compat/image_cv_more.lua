@@ -125,18 +125,17 @@ end)
 local function bytes_gray(a, i) local _, _, ch, d = info(a) if d ~= 'uint8' then bad(i, 'unsupported image depth for this operation') end if ch == 1 then return a end if ch ~= 3 and ch ~= 4 then fail('image.cv: 1, 3 or 4 channels expected') end return gray(a) end
 -- (source, rho, theta, threshold) -> { { rho =, theta = }, ... }, the lines with the most points first. Arguments behind the threshold are not read.
 pub('imgproc', 'hough_lines', function(...)
-  local n, a, rho, theta, t = select('#', ...), ... rho, theta, t = num(rho, 2, n), num(theta, 3, n), int(t, 4, n) a = src(a, 1)
-  if not (rho > 0) then bad(2, 'rho must be positive') end if not (theta > 0) then bad(3, 'theta must be positive') end if t <= 0 then bad(4, 'threshold must be positive') end
+  local n, a, rho, theta, t = select('#', ...), ... rho, theta, t = num(rho, 2, n), num(theta, 3, n), int(t, 4, n)
+  if not (rho > 0) then bad(2, 'rho must be positive') end if not (theta > 0) then bad(3, 'theta must be positive') end if t <= 0 then bad(4, 'threshold must be positive') end a = src(a, 1)
   return N.hough(bytes_gray(a, 1), rho, theta, math.min(t, 2147483647))
 end)
 -- (source, histogram, { channel[, channel] }, { low, high[, low, high] }[, scale]) -> matrix of one channel of the kind of the source: for every pixel the value of its bin, times scale.
 pub('imgproc', 'calc_back_project', function(...)
-  local n, a, h, chans, ranges, scale = select('#', ...), ... a = src(a, 1) h = src(h, 2) tab(chans, 3, n) tab(ranges, 4, n) if scale == nil then scale = 1 else scale = num(scale, 5, n) end
-  local hr, hc, hch, hd = info(h) if hch ~= 1 or hd ~= 'float32' then bad(2, 'expected a non-empty single-channel float32 histogram') end local dims = (hr == 1 or hc == 1) and 1 or 2 local _, _, ch, d = info(a)
-  local count = #chans if count < 1 or count > dims then bad(3, 'invalid channel count') end if count ~= dims then bad(3, 'channel count must match histogram dimensions') end
-  local c = {} for i = 1, count do c[i] = inner_int(chans[i]) end for i = 1, count do if c[i] < 0 or c[i] >= ch then bad(3, 'channel out of bounds') end end
-  if #ranges ~= 2 * count then bad(4, 'each channel needs a low and high range') end local r = {} for i = 1, 2 * count do r[i] = inner_num(ranges[i]) end
-  for i = 1, count do local lo, hi = r[2 * i - 1], r[2 * i] if not (lo < hi) or lo == -huge or hi == huge then bad(4, 'histogram range must be finite and increasing') end end
+  local n, a, h, chans, ranges, scale = select('#', ...), ... a = src(a, 1) h = src(h, 2)
+  local hr, hc, hch, hd = info(h) if hch ~= 1 or hd ~= 'float32' then bad(2, 'expected a non-empty single-channel float32 histogram') end local dims = (hr == 1 or hc == 1) and 1 or 2 local _, _, ch, d = info(a) tab(chans, 3, n) tab(ranges, 4, n)
+  local count = #chans if count < 1 or count > dims then bad(3, 'invalid channel count') end if count ~= dims then bad(3, 'channel count must match histogram dimensions') end if #ranges ~= 2 * count then bad(4, 'each channel needs a low and high range') end
+  local c = {} for i = 1, count do c[i] = inner_int(chans[i]) end for i = 1, count do if c[i] < 0 or c[i] >= ch then bad(3, 'channel out of bounds') end end local r = {} for i = 1, 2 * count do r[i] = inner_num(ranges[i]) end
+  for i = 1, count do local lo, hi = r[2 * i - 1], r[2 * i] if not (lo < hi) or lo == -huge or hi == huge then bad(4, 'histogram range must be finite and increasing') end end if scale == nil then scale = 1 else scale = num(scale, 5, n) end
   if d ~= 'uint8' and d ~= 'uint16' and d ~= 'float32' then fail('image.cv: calc_back_project takes uint8, uint16 or float32') end
   return N.backproject(a, h, c[1], r[1], r[2], c[2], r[3], r[4], scale)
 end)
@@ -230,7 +229,7 @@ local function encode(ext, m, o)
   local f = ENC[(ext:match('%.([^.]*)$') or ''):lower()] if not f then return nil, 'image.cv: could not find encoder for the specified extension' end return quiet(f, m, o)
 end
 -- (".png", source[, { option, value, ... }]) -> the file as a string, or nil and why. Options are OpenCV's numbers: 1 JPEG quality (95), 16 PNG compression (0 to 9).
-pub('imgcodecs', 'imencode', function(...) local n, ext, a, o = select('#', ...), ... str(ext, 1, n) a = src(a, 2) o = codec_options(o, 3, n) return encode(ext, a, o) end)
+pub('imgcodecs', 'imencode', function(...) local n, ext, a, o = select('#', ...), ... if type(ext) == 'number' then ext = tostring(ext) end str(ext, 1, n) a = src(a, 2) o = codec_options(o, 3, n) return encode(ext, a, o) end)
 -- (path, source[, options]) -> true, or false and why
 pub('imgcodecs', 'imwrite', function(...)
   local n, path, a, o = select('#', ...), ... str(path, 1, n) a = src(a, 2) o = codec_options(o, 3, n) if not path:match('%.[^./]*$') then return false, 'could not write image' end
@@ -262,7 +261,7 @@ function DEC.pnm(s)
   local kind = tonumber(s:sub(2, 2)) local at = 3 local function word() while true do local a, b = s:find('^%s+', at) if a then at = b + 1 end if s:sub(at, at) == '#' then at = (s:find('\n', at, true) or #s) + 1 elseif not a then break end end
     local a, b = s:find('^%S+', at) if not a then return nil end at = b + 1 return s:sub(a, b) end
   if kind == 7 then local w, h, ch, top, tuple while true do local k = word() if not k or k == 'ENDHDR' then break end local v = word() if k == 'WIDTH' then w = tonumber(v) elseif k == 'HEIGHT' then h = tonumber(v) elseif k == 'DEPTH' then ch = tonumber(v) elseif k == 'MAXVAL' then top = tonumber(v) elseif k == 'TUPLTYPE' then tuple = v end end
-    at = at + 1 if not (w and h and ch and top) or (ch ~= 1 and ch ~= 3 and ch ~= 4) or w < 1 or h < 1 or w > 65535 or h > 65535 or (top ~= 255 and top ~= 65535) then return nil end local size = top == 65535 and 2 or 1 local body = s:sub(at, at + w * h * ch * size - 1) if #body < w * h * ch * size then return nil end
+    at = at + 1 if not (w and h and ch and top) or (ch ~= 1 and ch ~= 3 and not (ch == 4 and tuple)) or w < 1 or h < 1 or w > 65535 or h > 65535 or (top ~= 255 and top ~= 65535) then return nil end local size = top == 65535 and 2 or 1 local body = s:sub(at, at + w * h * ch * size - 1) if #body < w * h * ch * size then return nil end
     local m = K.new(h, w, ch, size == 2 and 'uint16' or 'uint8') N.from_bytes(m, size == 2 and N.swap16(body) or body) if tuple and tuple:find('^RGB') and ch >= 3 then return m, ch == 3 and 'rgb' or 'rgba' end return m, ch == 1 and 'gray' or ch == 3 and 'bgr' or 'bgra' end
   if not kind or kind < 1 or kind > 6 then return nil end local w, h = tonumber(word()), tonumber(word()) local top = (kind == 1 or kind == 4) and 1 or tonumber(word()) if not (w and h and top) or w < 1 or h < 1 or w > 65535 or h > 65535 or top < 1 or top > 65535 then return nil end
   local ch, wide = (kind == 3 or kind == 6) and 3 or 1, top > 255 local m = K.new(h, w, ch, wide and 'uint16' or 'uint8') local count = w * h * ch

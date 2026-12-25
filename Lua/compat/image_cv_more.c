@@ -188,7 +188,7 @@ static int n_block_hash(lua_State *L){                                      /* (
     Mat *m=mat(L,1); int mode=(int)luaL_checkinteger(L,2); if(m->type!=U8 || m->ch!=1 || m->cols!=256 || m->rows!=256) return luaL_error(L,"image.cv: 256 x 256 bytes expected");
     int step=mode?8:16, per=mode?31:16, blocks=per*per; Mat *o=mat_new(L,1,blocks/8+blocks%8,1,U8); double total=0; for(size_t i=0;i<65536;i++) total+=m->data[i]; double median=total/65536; unsigned bits=0; unsigned char *out=o->data; int i=0;
     for(int row=0;row<=240;row+=step) for(int col=0;col<=240;col+=step,i++){ double s=0; for(int y=0;y<16;y++){ const unsigned char *p=m->data+(size_t)(row+y)*256+(size_t)col; for(int x=0;x<16;x++) s+=p[x]; }
-        int r=i%8; if(s/256<median) bits&=~(1u<<r); else bits|=1u<<r; if(r==7) *out++=(unsigned char)bits; else if(i==blocks-1) *out=(unsigned char)bits; }      /* the last byte keeps the upper bits of the one before */
+        int r=i%8; if(s/256<median) bits&=~(1u<<r); else bits|=1u<<r; if(r==7) *out++=(unsigned char)bits; else if(i==blocks-1) *out=(unsigned char)(bits&((2u<<r)-1u)); }      /* the last byte: only the bits that are left over */
     return 1;
 }
 static int n_hamming(lua_State *L){                                         /* (bytes, bytes of the same shape) -> number of bits that differ */
