@@ -37,15 +37,17 @@ def growth(name, count, n, one, room):
     crowd(n, max(200, count // 5), one); a = rest(); t = time.time(); crowd(n, count, one); took = time.time() - t; b = rest()
     print("%s: %d requests of %d clients in %.0f s, %d -> %d KiB (%+d); %s" % (name, count, n, took, a, b, b - a, facts()))
     if b - a > room: fail("%s grew by %d KiB" % (name, b - a))
-def quiet(name, most, seconds=4):
-    time.sleep(1); z = switches(); a = switches(); time.sleep(seconds); n = max(0, switches() - a - (a - z)) / seconds      # without those of the question itself
+# monitor: libdispatch on Linux looks at its worker threads once a second from the first use of a concurrent queue on (_dispatch_workq_monitor_pools); iOS has no such timer.
+# It is taken off, and the time is long enough for a timer of our own of one second to show above the cost of the questions, which differs by a few wake-ups.
+def quiet(name, most, seconds=4, monitor=0):
+    time.sleep(1); z = switches(); a = switches(); time.sleep(seconds); n = max(0, switches() - a - (a - z) - monitor * seconds) / seconds      # without those of the question itself
     print("%s: %.1f wake-ups a second" % (name, n))
     if n > most: fail("%s: %.1f wake-ups a second" % (name, n))
 c.write("soak.txt", "x"); c.tell("start"); c.until(lambda: c.tell("state").startswith("true"))
 quiet("nobody asks", 1)
 growth("pictures", N, 6, picture, 128)
 growth("everything else", N, 8, mixed, 128)
-quiet("nobody asks any more", 1)
+quiet("nobody asks any more", 0.8, 10, 1)
 streams = [c.stream() for _ in range(3)]; rest(); quiet("three browsers read a log without new lines", 2, 16)      # one heartbeat to each of them
 # A flood of lines with one browser that does not read: nothing queues up for it.
 a = size()
@@ -59,5 +61,5 @@ for i in range(300): s = c.stream(); s.recv(300); s.close()
 if not c.until(lambda: c.tell("open") == "0", 20): fail("log readers stay: " + c.tell("open"))
 b = rest(); print("300 log readers came and went: %+d KiB" % (b - a))
 if b - a > 64: fail("log readers leave %d KiB behind" % (b - a))
-quiet("log readers have gone", 1)
+quiet("log readers have gone", 0.8, 10, 1)
 c.srv.stdin.close(); c.srv.wait(10); print("SOAK WEB OK" if not bad and not c.bad else "SOAK WEB FAILED"); sys.exit(bool(bad or c.bad))
