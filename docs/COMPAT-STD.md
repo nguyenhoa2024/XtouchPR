@@ -112,6 +112,22 @@ assert(#nx.rm_rf(XXT_HOME_PATH .. '/work') == 0)
 
 Not observed in the original, so ours by assumption: `respring` (it was never called there); the shortest path `rm_rf` accepts (one character was refused; here two or more are accepted); the wording when a file cannot be read or written (`cannot open "<path>": …`, `cannot create regular file "<path>": …`); an owner below zero (−1 for the user made root the owner there; here every negative number is 0). Known difference: a folder copied into itself arrives once; the original nested it until the path was too long.
 
+## Rights and owner: arguments left out or wrong (compared on 25 December 2026)
+`sys.chmod`, `sys.lchmod`, `sys.chown`, `sys.lchown`, `sys.lchmod_r`, `sys.lchown_r`, `sys.lchownmod_r` answer 0 when done, -1 when not, and 0 for a tree that does not exist. The arguments are read as the original reads them:
+
+| Argument | Accepted | Otherwise |
+|---|---|---|
+| path | text, or a number (taken as its text) | `bad argument #1 to 'sys.lchmod_r' (string expected, got no value)` |
+| rights | a whole number taken as it is (`493` = rwxr-xr-x; `493.0` too); text of three or four octal digits (`'755'`, `'0700'`); the nine letters of `ls -l` (`'rwxr-x---'`); **left out, `nil` or `''`: 0, every right is taken away** | `invalid mode: must be a integer or a string` (boolean, table, `755.5`); `` invalid mode: `78` length is not 9 or 4 ``; `` invalid mode: `rwx` contains invalid character 'r' at position 1 `` |
+| owner, group | a whole number or its text; **left out or `nil`: stays as it is** | `number expected, got string`; `number has no integer representation` |
+
+```lua
+sys.lchown_r(XXT_HOME_PATH .. '/work', 501)          -- owner only, the group stays
+sys.lchown_r(XXT_HOME_PATH .. '/work', nil, 501)     -- group only
+sys.lchmod_r(XXT_HOME_PATH .. '/work', 'rwxr-xr-x')  -- the same as '755' and 493
+```
+Mind `sys.lchmod_r(path)` and `sys.lchownmod_r(path, uid, gid)` without rights: as in the original, the tree is left with no rights at all. Test: `tests/compat/observed_rights.lua`. Assumed, not observed: which letters besides `rwx-` the nine-letter form takes (here also `s`, `S`, `t`, `T` in their places), and that text of one or two digits is refused by its length as `'78'` was.
+
 ## Not compared
 | Name | Assumed here | Why not |
 |---|---|---|

@@ -7,6 +7,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ### Sửa
 - **Vuốt danh sách tệp không còn khựng.** Lần vuốt đầu tiên trong một thư mục trước đây rớt 6 khung hình liền (mỗi khung trễ khoảng 50 ms trên iPhone 6s): cứ mỗi dòng mới hiện ra, iOS dựng luôn cả menu nhấn-giữ của dòng đó, mất khoảng 30 ms một dòng. Nay menu chỉ được dựng khi nhấn giữ. Các mục trong menu giữ nguyên.
 
+- **Lệnh đổi quyền và chủ sở hữu nhận tham số như bản gốc.** `sys.lchown_r(path, uid)`, `sys.lchown(path, uid)`, `sys.chown(path, uid)` (thiếu nhóm) trước đây báo lỗi làm dừng script; nay thiếu chủ hoặc nhóm thì phần đó giữ nguyên, như bản gốc. `sys.chmod`, `sys.lchmod`, `sys.lchmod_r`, `sys.lchownmod_r` thiếu quyền (hoặc `''`) thì đặt quyền 0 như bản gốc thay vì báo lỗi; chuỗi quyền 3 hoặc 4 chữ số bát phân hoặc 9 chữ kiểu `rwxr-xr-x`; lời báo lỗi khi sai tham số khớp bản gốc. Chi tiết: docs/COMPAT-STD.md.
+
 ### Thêm những gì bản gốc có mà XtouchPR còn thiếu
 - `require('no_os_execute')` đủ 12 tên như bản gốc (trước chỉ có `rm_rf`): `mkdir_p`, `cp_r`, `rm_rf`, `clear_dirs`, `lchmod_r`, `lchown_r`, `lchownmod_r`, `killall`, `run_cmd`, `system`, `respring`, `_VERSION`. `rm_rf` nay trả danh sách lỗi như bản gốc (trước trả `true`/`false`). Chi tiết: docs/COMPAT-STD.md.
 - `require('dm')._VERSION`.
