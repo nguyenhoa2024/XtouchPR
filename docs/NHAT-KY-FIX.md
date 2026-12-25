@@ -36,6 +36,9 @@ Cập nhật: 2026-12-25 15:00
 | 39-15 | Tự cho phép thông báo, `app.pop_banner` không còn hộp hỏi | 0.39 | ✅ | máy không jailbreak: đặt quyền về “từ chối”, đóng ứng dụng, gọi lệnh → banner hiện, iOS không hỏi, quyền về “cho phép” |
 | 39-17 | Rời XtouchPR và quay lại dựng lại cả giao diện: 0,64 giây CPU lúc rời, 0,73 giây lúc quay lại; ứng dụng do script mở lên trước chậm 1,5 giây | 0.39 | ✅ | iPhone 6s sau khi sửa: 0,24 và 0,25 giây; mở Cài đặt từ XtouchPR 0,28 giây (bản gốc 0,22) |
 | 39-18 | Bài đo “máy chủ web nghỉ khi không ai hỏi” trượt 2/4 lần chạy đủ | 0.39 | ✅ | không phải lỗi ứng dụng: libdispatch bản Linux tự thức mỗi giây (`_dispatch_workq_monitor_pools`), iOS không có; bài đo nay trừ nhịp đó và đo 10 giây |
+| 39-20 | `app.quit` với chính id của XtouchPR không làm gì; bản gốc đóng giao diện, script chạy tiếp | 0.39 | 🟡 | so trực tiếp hai bản trên máy jailbreak; sửa xong chờ bản dựng để thử |
+| 39-21 | `engine_check` trượt 3 mục trên cả hai máy | 0.39 | ✅ | engine đúng, bài kiểm giả định sai (bộ dọn rác theo thế hệ, `file.list(…, true)` trả cả thư mục như bản gốc, `set_brightness` không trả giá trị); máy không jailbreak 17/17 |
+| 39-22 | Script tự kill: số tiến trình viết dạng chữ làm chết cả dịch vụ nền (tự hồi sau 2 giây); `kill -9 <số>` trong shell dựng sẵn không dừng script | 0.39 | 🟡 | thấy trên máy không jailbreak; sửa và có bài kiểm PC (`tests/stdstop.c`), chờ bản dựng |
 | NJ-01 | Máy **không jailbreak** (iPhone 6s, iOS 15.8.5, TrollStore): chạy nền khi đóng ứng dụng | 0.39 | ✅ | web sống, script chạy quyền root, tắt ngang dựng lại 1,2 giây, khoá màn hình 2 phút 1.980 lần hỏi không mất; root 91/91 |
 | 38-01 | Script, web, lịch, phím âm lượng chạy trong tiến trình nền; vuốt đóng ứng dụng không dừng gì | 0.38 | ✅ | 14 bài kiểm trên máy khi ứng dụng đóng; `docs/SERVICE.md` |
 | 38-02 | Tiến trình nền hỏng thì tự dựng lại | 0.38 | ✅ | 1,5 giây sau khi bị tắt ngang |
@@ -55,7 +58,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
-| 0.39 | 2026-12-25 | 18 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
+| 0.39 | 2026-12-25 | 20 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
 | 0.38 | 2026-12-25 | 12 | Chạy nền thật như bản gốc |  |
 | 0.37 | 2026-12-25 | 14 | Web điều khiển: gọn và dễ dùng hơn; Sửa lỗi của web điều khiển | aa757d2 |
 | 0.36 | 2026-12-25 | 2 | Thêm | 678d87a |
