@@ -316,8 +316,8 @@ do
   function sys.rm_rf(...)                                                -- a missing item is an error, in the short words (observed 24 Dec 2026)
     local ok, e = file.remove((check(1, 'path', 'sys.rm_rf', 'string', ...))) if ok then return true end return false, tostring(e):match('^Error Domain=%S+ Code=%-?%d+ "(.-)" UserInfo') or e
   end
-  local kill = sys.kill                                                  -- 0 and the own number mean the script, not the app
-  function sys.kill(...) local pid, signal = ... if select('#', ...) == 0 then error("bad argument #1 to 'sys.kill' (number expected, got no value)", 2) end if pid == 0 or pid == sys.getpid() then local ok, e = N.kill(pid, signal) if ok then return true end return false, e end return kill(pid, signal) end
+  local kill = sys.kill                                                  -- 0 and the own number mean the script, not the app; also written as text ("123"), which went to the real kill and ended the whole service
+  function sys.kill(...) local pid, signal = ... if select('#', ...) == 0 then error("bad argument #1 to 'sys.kill' (number expected, got no value)", 2) end local own = tointeger(tonumber(pid)) if own == 0 or own == sys.getpid() then local ok, e = N.kill(own, signal) if ok then return true end return false, e end return kill(pid, signal) end
   function sys.port() return 46952 end                                   -- the port of the original's service, which scripts use to call it
 end
 

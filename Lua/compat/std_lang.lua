@@ -632,7 +632,7 @@ local BASHVAR = {
   LINENO = function(st) return tostring(st.line) end, RANDOM = function() return tostring(math.random(0, 32767)) end, SECONDS = function(st) return ('%d'):format((N.mach_ms() - st.root.begun) // 1000) end,
   BASH_VERSION = function() return '5.1.16(1)-release' end, BASH_VERSINFO = function() return { v = { [0] = '5', '1', '16', '1', 'release', 'arm-apple-darwin' } } end, BASH = function() return '/bin/bash' end,
   UID = function() return tostring(N.shell_uid()) end, EUID = function() return tostring(N.shell_uid()) end, PIPESTATUS = function(st) return { v = st.pipestatus or { [0] = tostring(st.code) } } end,
-  HOSTNAME = function() return (sys.utsname() or {}).nodename or 'localhost' end, OSTYPE = function() return 'darwin' end, EPOCHSECONDS = function() return tostring(os.time()) end, BASHPID = function() return tostring(sys.getpid()) end,
+  HOSTNAME = function() return (sys.utsname() or {}).nodename or 'localhost' end, OSTYPE = function() return 'darwin' end, EPOCHSECONDS = function() return tostring(os.time()) end, BASHPID = function(st) st.root.self = true return tostring(sys.getpid()) end,
   FUNCNAME = function(st) return { v = st.funcname and { [0] = st.funcname } or {} } end, SHLVL = function() return '1' end,
 }
 local function raw(st, name)                                             -- text | table | nil
@@ -650,7 +650,7 @@ local function get(st, name)                                             -- a va
   local c = byte(name)
   if c and (c < 65) then                                                 -- ? $ ! # - 0 1 …
     if name == '?' then return tostring(st.code) elseif name == '#' then return tostring(#st.args) elseif name == '0' then return st.zero or st.bash and 'bash' or 'sh'
-    elseif name == '$' then return tostring(sys.getpid()) elseif name == '!' then return st.lastjob
+    elseif name == '$' then st.root.self = true return tostring(sys.getpid()) elseif name == '!' then return st.lastjob      -- root.self: this shell has named itself, see kill
     elseif name == '-' then local t = {} for _, f in ipairs(FLAGS) do if st.opt[f[2]] then t[#t + 1] = f[2] end end return concat(t) .. (st.bash and 'hBc' or '')
     elseif find(name, '^%d+$') then return st.args[tonumber(name)] end
   end
