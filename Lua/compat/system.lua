@@ -386,8 +386,9 @@ do
   M.install, M.import = put('profile.install', false), put('profile.import', true)                     -- import: waits in Settings until the user accepts it (assumed)
   function M.remove(...) local id = text('profile.remove', 1, nil, ...) if N.profile_remove and N.profile and N.profile(id) then N.profile_remove(id) end end
   function M.clear() for _, id in ipairs(M.list()) do M.remove(id) end end
-  package.loaded.vpnconf = vpnconf vpnconf._VERSION = '0.7'
+  package.loaded.vpnconf = vpnconf vpnconf._VERSION = '0.9'                              -- the getters agree with 0.9 (observed 2026-12-25); what connects or changes a configuration was not compared
   local select_, delete, create = vpnconf.select, vpnconf.delete, vpnconf.create
+  do local all = vpnconf.list local function mark(l, ...) if type(l) == 'table' and getmetatable(l) == nil then list(l) end return l, ... end function vpnconf.list(...) return mark(all(...)) end end      -- the original's list carries a metatable (taken to be the array mark)
   function vpnconf.create(t) if type(t) == 'table' and (type(t.server) ~= 'string' or t.server == '') then return false, 'vpnconf.create: thiếu server' end return create(t) end
   function vpnconf.select(...) return select_(text('vpnconf.select', 1, nil, ...)) end
   function vpnconf.delete(...) return delete(text('vpnconf.delete', 1, nil, ...)) end

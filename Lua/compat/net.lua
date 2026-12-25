@@ -39,6 +39,8 @@ preload.alerthelper = preload.alerthelper or function() return N.load('misc')() 
 -- The original answers true to everything, also to nothing.
 x509_verify = x509_verify or function() return true end
 -- The original's additions to LuaSocket's Lua modules (header size limits, classify_host): net_sockext.lua, laid over the module at its first require.
+-- XXTEnv of the original: require answers true and changes nothing (the XXT_* names are there from the start, here too).
+preload.XXTEnv = preload.XXTEnv or function() return true end
 -- The original's additions to lua-websockets (GCD client and server, frame.new_decoder, two tools): net_wsgcd.lua.
 for _, k in ipairs { 'websocket.frame', 'websocket.tools' } do local open = preload[k] if open then preload[k] = function(...) return N.load('wsgcd')(k, open(...)) end end end
 for _, k in ipairs { 'websocket.client_gcd', 'websocket.server_gcd' } do preload[k] = preload[k] or function() return N.load('wsgcd')(k) end end

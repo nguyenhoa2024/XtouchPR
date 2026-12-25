@@ -10,4 +10,10 @@ do
   local D = require('xui_dialog') eq(rawequal(D, dialog), true) eq(sys.interface_language(), 'vi')
   eq(D.title, 'Cấu hình tập lệnh') eq(D.submit_title, 'Gửi') eq(D.close_title, 'X')
 end
+
+-- ---------- XXTEnv: true, and no new global ----------
+do
+  local before = {} for k in pairs(_G) do before[k] = true end eq(require('XXTEnv'), true) for k in pairs(_G) do eq(before[k], true, 'new global ' .. tostring(k)) end
+  for _, k in ipairs { 'XXT_HOME_PATH', 'XXT_LOG_PATH', 'XXT_LUA_PATH', 'XXT_RES_PATH', 'XXT_SCRIPTS_PATH', 'XXT_SYSTEM_PATH', 'XXT_PKG_TYPE' } do eq(type(_G[k]), 'string', k) end
+end
 print('observed_netobj ok')

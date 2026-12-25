@@ -31,3 +31,12 @@ eq(device.is_vpn_on(), false) eq(vpnconf.select(ROCKET), true)
 
 -- argument errors
 eq(select(2, pcall(vpnconf.select)), "bad argument #1 to 'vpnconf.select' (string expected, got no value)") eq(vpnconf.create(5), false)
+
+-- Getters as the original's vpnconf 0.9 answered on 2026-12-25 (1.3.8-20261225; nothing was connected, made or removed there): arguments are ignored, shapes as below.
+do
+  local function names(t) local ks = {} for k, v in pairs(t) do ks[#ks + 1] = k .. ':' .. type(v) end table.sort(ks) return table.concat(ks, ' ') end
+  eq(vpnconf._VERSION, '0.9') eq(names(vpnconf.status()), 'connected:boolean disconnected:boolean state:string text:string') eq(names(vpnconf.status(5)), names(vpnconf.status())) eq(names(vpnconf.status('cb_none_x')), names(vpnconf.status()))
+  local l = vpnconf.list() eq(type(l), 'table') eq(names(l[1]), 'VPNID:string dispName:string') eq(getmetatable(l) ~= nil, true, 'the list is marked as an array')
+  eq(select('#', vpnconf.selected()), 1) eq(type(vpnconf.selected()), 'string') eq(select('#', vpnconf.selected(5)), 1) eq(vpnconf.selected(5), vpnconf.selected())
+  local n = 0 for _ in pairs(vpnconf) do n = n + 1 end eq(n, 9, 'eight functions and _VERSION')
+end
