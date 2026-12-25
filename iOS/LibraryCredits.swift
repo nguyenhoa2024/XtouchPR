@@ -465,12 +465,6 @@ private struct NetLibraryCredits: View {
             Section("copas 4.12.0") { Text(verbatim: Self.mit("Copyright © 2005-2013 Kepler Project, 2015-2026 Thijs Schreijer.")).textSelection(.enabled) }
             Section("binaryheap 0.4") { Text(verbatim: Self.mit("Copyright © 2015-2019 Thijs Schreijer.")).textSelection(.enabled) }
             Section("timerwheel 1.0.2") { Text(verbatim: Self.mit("Copyright (c) 2018-2022 Thijs Schreijer.")).textSelection(.enabled) }
-            Section("serpent 0.303") { Text(verbatim: Self.mit("Copyright (c) 2012-2018 Paul Kulchenko (paul@kulchenko.com).")).textSelection(.enabled) }
-            Section("inspect.lua 3.1.3") { Text(verbatim: Self.mit("Copyright (c) 2013 Enrique García Cota.")).textSelection(.enabled) }
-            Section("SLAXML 0.8") { Text(verbatim: Self.mit("Copyright (c) 2013-2018 Gavin Kistner.")).textSelection(.enabled) }
-            Section("lua-path 0.3.1") { Text(verbatim: Self.mit("Copyright (C) 2013-2016 Alexey Melnichuk.")).textSelection(.enabled) }
-            Section("luamqtt 3.4.3") { Text(verbatim: Self.mit("Copyright (c) 2018 Alexander Kiranov.")).textSelection(.enabled) }
-            Section("MobDebug 0.805") { Text(verbatim: Self.mit("Copyright (C) 2011-2018 Paul Kulchenko.")).textSelection(.enabled) }
             Section("date 2.2.1") { Text(verbatim: Self.mit("Copyright (c) 2013-2021 Thijs Schreijer")).textSelection(.enabled) }
             Section("lua-websockets 2.2") { Text(verbatim: Self.mit("Copyright (c) 2012 by Gerhard Lipp")).textSelection(.enabled) }
             Section("lyaml 6.2.9") { Text(verbatim: Self.mit("Copyright (C) 2013-2026 Gary V. Vaughan")).textSelection(.enabled) }
@@ -494,6 +488,14 @@ private struct NetLibraryCredits: View {
         Group {
             Section("lua-openssl 0.11.0") { Text(verbatim: Self.mit("Copyright (c) 2011 - 2025 zhaozg, zhaozg(at)gmail.com")).textSelection(.enabled) }
             Section("OpenSSL 1.1.1w") { Text(verbatim: Self.openssl).textSelection(.enabled) }
+        }
+        Group {                                                             // open source Lua modules of scripts (Lua/compat/oss_modules_embed.c); a group of its own: a view builder takes ten
+            Section("serpent 0.303") { Text(verbatim: Self.mit("Copyright (c) 2012-2018 Paul Kulchenko (paul@kulchenko.com).")).textSelection(.enabled) }
+            Section("inspect.lua 3.1.3") { Text(verbatim: Self.mit("Copyright (c) 2013 Enrique García Cota.")).textSelection(.enabled) }
+            Section("SLAXML 0.8") { Text(verbatim: Self.mit("Copyright (c) 2013-2018 Gavin Kistner.")).textSelection(.enabled) }
+            Section("lua-path 0.3.1") { Text(verbatim: Self.mit("Copyright (C) 2013-2016 Alexey Melnichuk.")).textSelection(.enabled) }
+            Section("luamqtt 3.4.3") { Text(verbatim: Self.mit("Copyright (c) 2018 Alexander Kiranov.")).textSelection(.enabled) }
+            Section("MobDebug 0.805") { Text(verbatim: Self.mit("Copyright (C) 2011-2018 Paul Kulchenko.")).textSelection(.enabled) }
         }
     }
     private static func mit(_ owner: String) -> String { owner + "\n\n" + mitText }
