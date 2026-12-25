@@ -1973,7 +1973,12 @@ def('mv','bfinS:t:TuvZ','backup::=b force=f interactive=i no-clobber=n strip-tra
     end
     do
       local saved=there and backup(f,to) or '' local ok,e=os.rename(p,(to:gsub('(.)/+$','%1')))
-      if not ok and why(e):find('[Cc]ross%-device') then if there then file.remove(to) end ok,e=file.move(p,to) end
+      if not ok and why(e):find('[Cc]ross%-device') then
+        -- Between two volumes the files are copied. What is in the way is taken out first, but a folder only when it is empty: rename() on one volume refuses a folder that holds something too.
+        local clear,ce=true if there then local t=to:gsub('(.)/+$','%1') if there.mode=='directory' then clear,ce=lfs.rmdir(t) else clear,ce=os.remove(t) end end
+        if not clear then x.err('inter-device move failed: '..q(given)..' to '..q(to)..'; unable to remove target: '..why(ce)) goto next end
+        ok,e=file.move(p,to)
+      end
       if not ok then x.err('cannot move '..q(given)..' to '..q(to)..': '..why(e)) elseif f.v then x.out('renamed '..q(given)..' -> '..q(to)..saved..'\n') end
     end
     ::next::
