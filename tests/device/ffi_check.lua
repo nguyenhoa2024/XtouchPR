@@ -64,7 +64,7 @@ info('sb_ping', sb_ping)
 check('NSLog', function() NSLog('ffi check %@ %d', { 1 }, 5) NSLog 'plain' end)
 
 -- ---------- JavaScript, processes ----------
-check('jscore', function() local js = require 'jscore' local c = js.context() c.twice = function(x) return x * 2 end eq(c:eval 'twice(21)', 42) local r, e = c:eval 'throw new Error("no")' eq(e, 'Error: no') end)
+check('jscore', function() local js = require 'jscore' local c = js.context() c:set('twice', function(x) return x * 2 end) eq(c:eval('twice(21)'):to_object(), 42.0) local r, e = c:eval('throw "no"') eq(e, '{"message":"no"}') end)      -- as the original since 0.42: value objects, JSON errors
 check('spawn.posix', function() local s = require 'spawn' local r, _, code = s.run '/nonexistent/tool' eq(r, nil) eq(code, 2) end)
 
 print(('%d passed, %d failed'):format(good, bad))
