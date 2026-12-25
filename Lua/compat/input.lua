@@ -436,6 +436,7 @@ S.builtin, S.elements = { _VERSION = '0.4.7' }, {}
 later('elements', S.builtin, { 'list_text_elements', 'text_element_at_position', 'get_auto_restart_call_count', 'set_auto_restart_call_count_threshold', 'stop_service' })
 later('elements', S.elements, { 'list_text_elements', 'text_element_at_position', 'snapshot', 'find', 'find_all', 'click', 'scroll', 'input_text', 'set_text', 'clear_text', 'toggle', 'set_checked', 'set_value', 'increase', 'decrease' })
 ui_element_builtin, ui_element = S.builtin, S.elements package.loaded.ui_element_builtin, package.loaded.ui_element = ui_element_builtin, ui_element
+for n, m in pairs { key = key, ui_element = ui_element, xui_dialog = package.loaded.xui_dialog } do package.preload[n] = package.preload[n] or function() return m end end      -- package.preload names them too in the original (1.3.8-20261225)
 
 -- ---------- secureview: views of the script that screenshots and recordings leave out ----------
 -- Observed: create() takes no arguments and gives an object of the module objc with an empty frame that grows with the view around it; the others answer nothing (add_subview: false) when they get no view.

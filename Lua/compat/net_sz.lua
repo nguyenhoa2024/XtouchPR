@@ -11,6 +11,7 @@ end
 return function()
   same_as('socket')
   local system = {} for k in SYSTEM:gmatch('%S+') do system[k] = sys[k] end
+  for k, v in pairs(sys) do if system[k] == nil then system[k] = v end end      -- every name of sys, as in the original (1.3.8-20261225: 81 names of sys, the same functions)
   system.osversion, system.localwifiaddr, system.xtversion = sys.version, device.ifaddrs, sys.zeversion or sys.xtversion
   if sys.mgcopyanswer then system.btmac = function() return sys.mgcopyanswer('BluetoothAddress') end end
   local sz = {

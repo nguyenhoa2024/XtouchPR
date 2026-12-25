@@ -39,7 +39,8 @@ local PATCH = {
   ['posix.sys.resource'] = function(m) local raw = m.setrlimit m.setrlimit = function(r, t) if math.tointeger(r) then N.keep_limit(r) end return raw(r, t) end end,
 }
 for _, n in ipairs { 'ctype', 'dirent', 'errno', 'fcntl', 'fnmatch', 'glob', 'grp', 'libgen', 'poll', 'pwd', 'sched', 'signal', 'stdio', 'stdlib', 'sys.msg', 'sys.resource', 'sys.socket', 'sys.stat', 'sys.statvfs', 'sys.time', 'sys.times', 'sys.utsname', 'sys.wait', 'syslog', 'termio', 'time', 'unistd', 'utime' } do
-  local name = 'posix.' .. n package.preload[name] = function() local m = N[name]() if PATCH[name] then PATCH[name](m) end return m end
+  local name = 'posix.' .. n package.preload[name] = function() local m = N[name]() if PATCH[name] then PATCH[name](m) end
+    if type(m) == 'table' and type(m.version) == 'string' then m.version = (m.version:gsub('for Lua 5%.%d', 'for ' .. _VERSION, 1)) end return m end      -- the version of Lua that scripts see, as posix.version says it
 end
 for _, n in ipairs { '_base', '_bitwise', '_strict', 'compat', 'deprecated', 'sys', 'util' } do package.preload['posix.' .. n] = function(...) return N.luaposix('posix.' .. n)(...) end end
 package.preload['posix.version'] = function() return 'posix for ' .. _VERSION .. ' / luaposix 36.3' end

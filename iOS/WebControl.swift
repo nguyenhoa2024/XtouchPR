@@ -1438,8 +1438,8 @@ extension WebControlServer {
     private static var scriptsDir: URL { Explorer.home.appendingPathComponent("lua/scripts") }
 
     private func compatReply(_ conn: WebLink, _ code: Int, _ message: String, data: Any? = nil, detail: Any? = nil,
-                             cors: Bool? = nil) {
-        respond(conn, HTTPResponse.json(WebApiCompat.reply([("code", code), ("message", link(conn)?.english == true ? WebApiCompat.Say.original(message) : message), ("detail", detail), ("data", data)]), cors: cors))
+                             cors: Bool? = nil, pid: Int? = nil) {
+        respond(conn, HTTPResponse.json(WebApiCompat.reply([("code", code), ("message", link(conn)?.english == true ? WebApiCompat.Say.original(message) : message), ("detail", detail), ("data", data), ("pid", pid)]), cors: cors))
     }
 
     /// GET /api/pasteboard/read (gốc): văn bản -> text/plain; không có thì ảnh PNG -> image/png, JPEG -> image/jpeg;
@@ -1942,7 +1942,7 @@ extension WebControlServer {
             "system": ["scrw": Int(nb.width), "scrh": Int(nb.height), "os": "ios", "name": dev.name,
                        "sn": Self.answer("SerialNumber"), "ndid": "", "udid": Self.answer("UniqueDeviceID"), "version": dev.systemVersion,
                        "ip": WebControlPanel.wifiIPv4() ?? "127.0.0.1",
-                       "battery": battery < 0 ? 0 : Double(battery),
+                       "battery": battery < 0 ? 0 : Double(battery), "is_locked": moc_sys_locked() == 1,
                        "log": log],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
@@ -1987,6 +1987,9 @@ extension WebControlServer {
                     d["battery_level"] = Double(level)
                     d["battery_state"] = power == .charging ? "Charging" : power == .full ? "Full" : power == .unplugged ? "Unplugged" : "Unknown"
                     d["is_running"] = running; d["is_paused"] = paused; d["nowDate"] = Int(Date().timeIntervalSince1970); d["expireDate"] = Self.expireDate(until)
+                    // Keys of the newest original (2026-12-25): the lock state and the other ports. "port" above is the port this request came to.
+                    let ports = NetServices.ports
+                    d["is_locked"] = moc_sys_locked() == 1; d["udp_port"] = ports.udp; d["webdav_port"] = ports.webdav; d["log_port"] = ports.log
                     self.compatReply(conn, 0, done, data: d.merging(Self.addresses(name)) { $1 })
                 }
             }
@@ -2152,7 +2155,9 @@ extension WebControlServer {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 // The original answers "running" with the error until the script is recycled; here the script has ended, its error stays readable until the next one starts.
                 let host = AutomationHost.shared, on = host.running, error = on || host.stopRequested ? nil : host.lastError.map { $0.hasPrefix("[string \"\"]") ? ":" + $0.dropFirst(11) : $0 }
-                self.compatReply(conn, on ? Code.running : Code.ok, on ? Say.running : done, data: on || error != nil ? ["runtime_error": error ?? "", "is_script_paused": host.paused] as [String: Any] : nil)
+                // "pid": the process that runs the scripts, idle or not (the newest original, 2026-12-25: the same number a script reads with unix.getpid()).
+                self.compatReply(conn, on ? Code.running : Code.ok, on ? Say.running : done, data: on || error != nil ? ["runtime_error": error ?? "", "is_script_paused": host.paused] as [String: Any] : nil,
+                                 pid: Int(ProcessInfo.processInfo.processIdentifier))
             }
         case "/pause_script", "/resume_script":
             // Again, or without a script: nothing happens and it is no failure, as in the original.
