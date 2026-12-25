@@ -76,6 +76,9 @@ eq(sent(function() assert(key.input_text('你好\b', true)) end), 'key.down(7,42
 eq(hid_recording(), false) eq(hid_stop_record(), '') eq(hid_start_record(), true) eq(hid_recording(), true) eq(hid_stop_record(), '') hid_start_record('') touch.on(1, 100, 8) sys.msleep(30) touch.off(1) key.press('F11')
 do local s = hid_stop_record() local t = s:match('^RA%(0,touch%.on,1,100,8,0,0%)\nRA%((%d+),touch%.off,1,100,8,0,0%)\nRA%(%d+,key%.down,7,68%)\nRA%(%d+,key%.up,7,68%)\n$') assert(t and tonumber(t) >= 29, s) eq(hid_recording(), false) end
 hid_start_record() touch.on(1, 100, 8) sys.msleep(30) touch.off(1) do local s = hid_stop_record() assert(s:find('touch.on(1,100,8,0,0)\nsys.msleep(3', 1, true), s) assert(load(s)) end
+-- the application records (TouchRecorder): a script neither ends that nor takes it away
+eq(sys.mgcopyanswer('host record'), '0 ') touch.on(1, 3, 4) eq(hid_recording(), true) eq(hid_start_record(), false) eq(hid_stop_record(), '') touch.off(1)
+do local s = sys.mgcopyanswer('host recorded') assert(s:find('touch.on,1,3,4', 1, true) and s:find('touch.off,1,3,4', 1, true), s) eq(hid_recording(), false) end
 do
   local seen = {} local id = thread.register_event('xxtouch.hid_event', function(v) seen[#seen + 1] = json.decode(v) end) touch.on(100, 100):off() key.press('homebutton') sys.msleep(80) thread.unregister_event('xxtouch.hid_event', id)
   eq(#seen, 4) eq(seen[1].event_type, 'touch') eq(seen[1].event_name, 'touch.on') eq(seen[1].x, 100) eq(seen[1].finger_id, 1) eq(seen[1].simulated, true) eq(seen[2].event_name, 'touch.off') eq(seen[3].event_name, 'key.down') eq(seen[3].key_name, 'HOMEBUTTON') eq(seen[4].code, 64) eq(seen[4].page, 12) assert(math.abs(seen[1].time - os.time()) < 5) touch.tap(1, 1) sys.msleep(20) eq(#seen, 4, 'no callback left')

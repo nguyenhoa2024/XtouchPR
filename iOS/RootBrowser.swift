@@ -239,7 +239,8 @@ struct FileRights: View {
     @MainActor private func apply() {
         guard let u = Self.number(uid, group: false), let g = Self.number(gid, group: true) else { note = tr("Không có người dùng hoặc nhóm này."); failed = true; return }
         busy = true
-        let p = path, m = mode_t(truncatingIfNeeded: mode), all = folder && inside
+        // chown and chmod follow a link and would change what it leads to (/tmp, /var, /etc are links): the tree walk gives a link its rights itself.
+        let p = path, m = mode_t(truncatingIfNeeded: mode), all = folder && inside || before.map { $0.st_mode & S_IFMT == S_IFLNK } == true
         Task {
             let code = await Task.detached(priority: .userInitiated) { () -> Int32 in
                 if all { return moc_fs_attr(p, 3, m, u, g, nil) }

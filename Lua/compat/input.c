@@ -111,6 +111,8 @@ static int n_record(lua_State *L){                                              
 }
 static int n_recording(lua_State *L){ lua_pushboolean(L, g_recording); return 1; }
 static int n_recorded(lua_State *L){
+    pthread_mutex_lock(&g_lock); int theirs = g_recording && g_host; pthread_mutex_unlock(&g_lock);
+    if(theirs){ lua_pushliteral(L, ""); return 1; }                                             /* hid_stop_record of a script must not end and take away what the application records */
     char *s = moc_record_end(); lua_pushstring(L, s ? s : ""); free(s); return 1;
 }
 
@@ -193,9 +195,10 @@ void moc_compat_input(lua_State *L){
 }
 /* End of the script, before anything else is torn down. */
 void moc_compat_input_leave(void){
-    pthread_mutex_lock(&g_lock); int keep = g_recording && g_host, on = (g_recording || g_feeding) && !keep; g_recording = keep; g_feeding = 0; pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); int keep = g_recording && g_host, on = (g_recording || g_feeding) && !keep; g_recording = keep; g_feeding = 0;
+    if(!keep){ free(g_record.s); memset(&g_record, 0, sizeof g_record); }                       /* under the lock: the application may begin to record at this moment */
+    pthread_mutex_unlock(&g_lock);
     if(on && moc_input_watch) moc_input_watch(MOC_WATCH_SCRIPT, NULL);
-    if(!keep){ free(g_record.s); memset(&g_record, 0, sizeof g_record); }
     while(g_devices) device_close(g_devices);
     if(moc_hid_release_touches) moc_hid_release_touches();
     if(moc_input_elements_end) moc_input_elements_end();

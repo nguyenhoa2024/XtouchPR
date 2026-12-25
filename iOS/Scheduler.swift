@@ -68,7 +68,8 @@ final class Scheduler: ObservableObject {
         load()
     }
     /// What the files say, also after the other process wrote them (iOS/ServiceProcess.swift). Nothing is written back.
-    func reload() { if !loading { loading = true; load() } }
+    func reload() { if loading { stale = true } else { loading = true; load() } }
+    private var stale = false                             // written again while they were read
     /// This process has saved the tasks or the history.
     var saved: () -> Void = {}
     private func load() {
@@ -76,6 +77,7 @@ final class Scheduler: ObservableObject {
             let tasks = Self.read(ScheduledTask.self, from: tasksURL)
             let records = Self.read(RunRecord.self, from: historyURL)
             DispatchQueue.main.async {
+                if self.stale { self.stale = false; self.load(); return }
                 self.tasksUnreadable = tasks == nil
                 self.historyUnreadable = records == nil
                 self.tasks = tasks ?? []

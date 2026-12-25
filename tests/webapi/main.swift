@@ -328,8 +328,8 @@ do {
     check((c["no_idle"] as? Bool) == true && (c["script_end_hint"] as? Bool) == true && (c["allow_cors"] as? Bool) == false
           && (c["show_user_touch_pose"] as? Bool) == false && (c["no_nosim_alert"] as? Bool) == false, "user_conf: giá trị đọc từ kho")
     let un = c["unsupported"] as? [String] ?? []
-    check(un == ["script_on_daemon", "use_classic_control_alert", "no_nosim_alert", "no_nosim_statusbar", "no_low_power_alert",
-                 "no_need_pushid_alert"], "user_conf: 6 khoá không làm được, đúng thứ tự: \(un)")
+    check(un == ["use_classic_control_alert", "no_nosim_alert", "no_nosim_statusbar", "no_low_power_alert",
+                 "no_need_pushid_alert"], "user_conf: 5 khoá không làm được, đúng thứ tự: \(un)")
     check(JSONSerialization.isValidJSONObject(["code": 0, "message": "", "data": c]), "user_conf: JSON hoá được")
     for bad in ["", "[]", "null", #"{"no_idle":1}"#, #"{"no_idle":"true"}"#, "{"] {
         check(WebApiCompat.parseUserConf(Data(bad.utf8)) == nil, "set_user_conf: thân không hợp lệ bị từ chối: \(bad)")

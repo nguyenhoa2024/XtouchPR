@@ -2,11 +2,11 @@ import Foundation
 
 /// What the recorder saw, as a script that does it again. Pure text, test: tests/recording.
 enum TouchRecording {
-    /// `lines`: one "RA(milliseconds,function,…)" per event (Lua/compat/input.c). Left out: the volume buttons that are not wanted, and what belongs to a finger that was down before the recording began
+    /// `lines`: one "RA(milliseconds,function,…)" per event (Lua/compat/input.c). Left out: the volume buttons that are not wanted, buttons that are not let go of, and what belongs to a finger that was down before the recording began
     /// (the one that tapped "record").
     static func clean(_ text: String, up: Bool, down: Bool) -> [String] {
         var held: Set<Substring> = []
-        return text.split(separator: "\n").compactMap { line in
+        var lines: [String] = text.split(separator: "\n").compactMap { line in
             if !up, line.contains("\"VOLUMEUP\"") { return nil }
             if !down, line.contains("\"VOLUMEDOWN\"") { return nil }
             guard let call = line.range(of: "touch.") else { return String(line) }
@@ -19,6 +19,14 @@ enum TouchRecording {
             }
             return String(line)
         }
+        // A button that is still down at the end (the volume button held to stop the recording): played back it would stay down for ever, nothing lets go of keys when a script ends.
+        var pressed: [String: [Int]] = [:]                                                               // a button that is held says "down" again and again
+        for (i, line) in lines.enumerated() {
+            if let r = line.range(of: "key.down") { pressed[String(line[r.upperBound...]), default: []].append(i) }
+            else if let r = line.range(of: "key.up") { pressed[String(line[r.upperBound...])] = nil }
+        }
+        for i in pressed.values.joined().sorted(by: >) { lines.remove(at: i) }
+        return lines
     }
     /// play_speed and play_times are what people change afterwards; the names are those of the original's recordings, which other tools know.
     static func script(_ lines: [String], old: Bool, at: String) -> String {
