@@ -21,6 +21,8 @@ int moc_fs_kind(const char *path, int follow);                /* Lua/mocroot.h: 
 #include "CompatInput.h"
 #include "RootSystem.h"
 #include "VpnControl.h"
+#include "NetConfig.h"
+#include "LocationSim.h"
 #include "ScriptUIApp.h"
 #include "TessBridge.h"
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */

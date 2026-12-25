@@ -178,6 +178,17 @@ final class BackgroundKeeper {
     }
 }
 
+/// localization.configured_language / set_configured_language (Lua/compat/system_net.c): the language of the interface, "system" when it follows iOS.
+/// `set` nil only reads. A language the interface does not have: nil and the reason in `why`. The caller frees both.
+@_cdecl("moc_host_interface_language")
+func moc_host_interface_language(_ set: UnsafePointer<CChar>?, _ why: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> UnsafeMutablePointer<CChar>? {
+    if let set {
+        guard let language = AppLanguage(rawValue: String(cString: set)) else { why?.pointee = strdup("localization: XtouchPR has no interface in that language"); return nil }
+        language.apply()
+    }
+    return strdup(AppLanguage.current.rawValue)
+}
+
 @_cdecl("moc_host_silence")
 func moc_host_silence(_ on: Int32) -> Int32 { BackgroundKeeper.silence(on != 0) ? 1 : 0 }
 
