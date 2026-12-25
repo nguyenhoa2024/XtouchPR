@@ -34,6 +34,7 @@ typedef struct Walk {
     int (*leaf)(struct Walk *, const char *);
     int what; mode_t mode; uid_t uid; gid_t gid;
     int (*put)(void *, const void *, size_t); void *ctx;
+    dev_t top_dev; ino_t top_ino;                            /* copy: the folder being made, never read as a source */
 } Walk;
 
 static void times_of(const struct stat *s, struct timespec out[2]) {      /* read, changed */
@@ -206,15 +207,33 @@ static int cp_rights(int fd, const char *name, mode_t mode, const struct timespe
     (void)utimensat(fd, name, times, AT_SYMLINK_NOFOLLOW); return 0;
 }
 static int cp_leave(Walk *w, const char *name) { const Level *l = &w->lv[w->depth]; return cp_rights(w->to, name, l->mode, l->times, w->uid, w->gid); }          /* the level it has just left */
+/* A folder copied to a place inside itself would find the copy just begun among its own names, level after level, until the disk is full.
+   Refused where the paths show it; cp_enter is for what they do not show (a folder that cannot be resolved from here). */
+static int inside_itself(const char *from, const char *to) {
+    const char *cut = strrchr(to, '/'); size_t n = cut ? (size_t)(cut - to) : 0; char up[PATH_MAX], *a, *b; int in = 0;
+    if (n >= sizeof up) return 0;
+    if (!cut) strcpy(up, "."); else if (!n) strcpy(up, "/"); else { memcpy(up, to, n); up[n] = 0; }
+    if (!(a = realpath(from, NULL))) return 0;
+    if ((b = realpath(up, NULL))) { size_t k = strlen(a); in = k == 1 || (!strncmp(a, b, k) && (!b[k] || b[k] == '/')); }
+    free(a); free(b); return in;
+}
+static int cp_enter(Walk *w, const char *name) {
+    struct stat s;
+    return !fstatat(w->dir, name, &s, AT_SYMLINK_NOFOLLOW) && s.st_dev == w->top_dev && s.st_ino == w->top_ino ? -1 : 0;
+}
 int moc_tree_copy(const char *from, const char *to, uid_t uid, gid_t gid, MocTree *t) {
     struct stat s; int e; char *buf = NULL; begin(t);
     if (lstat(from, &s)) return errno;
     if (S_ISLNK(s.st_mode)) return copy_link(AT_FDCWD, from, AT_FDCWD, to, uid, gid);
     if (!S_ISDIR(s.st_mode)) { e = copy_one(AT_FDCWD, from, 0, AT_FDCWD, to, uid, gid, &buf, t); free(buf); return e; }
-    Walk w = {.t = t, .to = -1, .leaf = cp_leaf, .opened = cp_opened, .leave = cp_leave, .uid = uid, .gid = gid};
+    if (inside_itself(from, to)) return EINVAL;
+    Walk w = {.t = t, .to = -1, .enter = cp_enter, .leaf = cp_leaf, .opened = cp_opened, .leave = cp_leave, .uid = uid, .gid = gid};
     if ((w.dir = open(from, FOLDER)) < 0) return errno;
     if (mkdir(to, 0700)) { e = errno; close(w.dir); return e; }
     if ((w.to = open(to, FOLDER)) < 0) { e = errno; close(w.dir); rmdir(to); return e; }
+    if (fstat(w.to, &s)) { e = errno; close(w.dir); close(w.to); rmdir(to); return e; }
+    w.top_dev = s.st_dev; w.top_ino = s.st_ino;
+    if (fstat(w.dir, &s)) { e = errno; close(w.dir); close(w.to); rmdir(to); return e; }
     e = walk(&w);
     if (!e) { struct timespec when[2]; times_of(&s, when); e = cp_rights(AT_FDCWD, to, s.st_mode, when, uid, gid); }
     if (e) { MocTree quiet = {0}; moc_tree_remove(to, 0, &quiet); }

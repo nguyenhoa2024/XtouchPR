@@ -2,6 +2,26 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.41 (build 40) — 2026-12-25
+
+### Sửa
+- **`require('no_os_execute').cp_r` có thể làm mất dữ liệu (lỗi của 0.40).** Chép một tệp vào chính thư mục đang chứa nó (`cp_r(dir .. '/a.txt', dir)`), hoặc chép một thư mục vào thư mục cha của nó, làm các tệp đó thành rỗng; nay trả `<from> == <to>` và giữ nguyên, như bản gốc. Khi nguồn có một liên kết trùng tên với một thư mục ở đích thì thư mục đó bị xoá; nay giữ nguyên và báo `cannot overwrite directory … with file …`, như bản gốc.
+- `cp_r` còn khớp bản gốc ở: liên kết đưa vào làm nguồn thì nằm ở đích dưới tên của thứ nó trỏ tới; tên đích mới mà thư mục chứa nó không có thì báo `cannot create directory "<to>": No such file or directory`; lời báo khi không ghi được tệp là `<đường dẫn>: <lý do> "<đường dẫn>"`; lỗi đọc giữa chừng và lỗi lúc đóng tệp được báo thay vì bỏ qua. Tệp ống/thiết bị không bị đọc (trước đây treo). Một tệp có hai tên (hard link) chép đè lên tên kia thì giữ nguyên (bản gốc làm rỗng tệp). Đã so từng dòng với bản gốc trên máy: docs/COMPAT-STD.md.
+- Menu nhấn-giữ của dòng: nhận ô danh sách theo kiểu của nó thay vì theo tên lớp (iOS 16 trở lên).
+- **“Thư mục gốc” (trình duyệt toàn máy), ba chỗ có thể mất dữ liệu:** “Chép vào Script của tôi” ghi đè lên script trùng tên mà không hỏi, nay bản chép nhận tên trống kế tiếp (`a 2.lua`); chép một thư mục vào chính nó (ví dụ thư mục `lua` vào “Script của tôi”) chạy mãi tới khi đầy máy, nay bị từ chối ngay (`Invalid argument`), kể cả khi script gọi tới; đổi tên trong thư mục chỉ root đọc được có thể đè mất tệp đã có tên đó, nay báo `File exists`. Ngoài ra chỉ còn chép được tệp thường và thư mục (chép `/dev/zero` không có điểm dừng).
+- Đổi tên hoặc xoá trong “Thư mục gốc” một mục nằm trong thư mục nhà: script đang chọn, script khởi động, tác vụ hẹn giờ và bản nháp đi theo, như khi làm ở danh sách chính.
+- Chép trong danh sách tệp: nếu tên đích vừa bị bên khác tạo ra đúng lúc đó thì không còn xoá nhầm mục của bên đó khi dọn.
+- **Tiến trình nền:**
+  - Cài bản mới bằng TrollStore lúc ứng dụng đang đóng không còn làm tiến trình nền tắt hẳn: nó chờ tệp chương trình mới nằm yên (tới 40 giây) rồi tự chuyển sang bản mới.
+  - Máy không dựng được tiến trình nền (hoặc nó hỏng quá 4 lần): lịch hẹn giờ nay chạy ngay trong ứng dụng, trước đây phải ra nền rồi vào lại mới chạy.
+  - Bấm Dừng đúng lúc script đang `os.restart` (bật `script_on_daemon`): lần tiến trình nền dựng lại kế tiếp không còn tự chạy lại script đã dừng.
+  - Tiến trình nền bị tắt giữa lúc chạy script: khi dựng lại, nhật ký có dòng “Tiến trình nền dừng đột ngột khi đang chạy …”, trước đây không để lại gì.
+  - Ứng dụng nối lại với tiến trình nền thì đọc lại lịch trước, tránh ghi đè giờ “đã chạy” mà tiến trình nền vừa lưu (tác vụ chạy hai lần).
+  - Hai tình huống hiếm làm ứng dụng tự làm một mình cả phiên (mở ứng dụng đúng lúc tiến trình nền đang thoát; hai bên cùng chạm tệp khoá) nay tự thử lại.
+
+### Công cụ đo
+- Đo khung hình trễ ngay trên bản phát hành: có tệp `log/cb_frames_go` lúc mở ứng dụng thì mỗi lần ứng dụng rời màn hình, các khung trễ được ghi vào `log/cb_frames.txt`. Không có tệp đó thì không chạy gì. Tệp `log/cb_menu_shared` bật thử kiểu menu nhấn-giữ “một cái cho cả danh sách” để so với kiểu hiện tại.
+
 ## 0.40 (build 39) — 2026-12-25
 
 ### Sửa

@@ -8,15 +8,20 @@ Tệp này trả lời “làm tới đâu rồi”. Cập nhật mỗi lần s�
 
 ## 1. Đang làm và còn lại
 
-Cập nhật: 2026-12-25 18:40
+Cập nhật: 2026-12-25 19:15
 
 | Mã | Việc | Bản | Trạng thái | Ghi chú |
 |---|---|---|---|---|
 | 39-03 | Mở `.ipa/.tipa/.deb/.mobileconfig` từ danh sách tệp | 0.39 | 🟡 | chưa bấm thử nút “Cài ứng dụng” trên máy |
 | 39-19 | Máy đã cài bản trước ngày đổi logo vẫn hiện logo cũ trong 0,6 giây đầu khi mở ứng dụng | — | ⏳ | gói ứng dụng chỉ có logo mới; ảnh khởi động do tiến trình `splashboardd` của iOS vẽ, nó chạy từ lúc bật máy và giữ bộ ảnh cũ trong bộ nhớ (xoá ảnh đệm ở `Library/SplashBoard/Snapshots/<bundle id>` thì nó vẽ lại vẫn ra logo cũ). Đã thử đổi tên ảnh và màu của màn hình khởi động kèm tệp ảnh rời: vẫn ra logo cũ. Hết sau khi khởi động lại máy, respring, hoặc khởi động lại riêng tiến trình đó |
+| 41-01 | `no_os_execute.cp_r` của 0.40 làm rỗng tệp khi chép vào chính thư mục chứa nó, và xoá thư mục ở đích khi nguồn có liên kết trùng tên | 0.41 | 🟡 | viết lại theo ~30 tình huống hỏi bản gốc trên máy (`tests/compat/observed_noexec.lua`); PC đạt; chờ build 0.41 để so từng dòng trên máy bằng `T/names/noexec8–10.lua` |
+| 41-02 | “Thư mục gốc”: “Chép vào Script của tôi” đè script trùng tên; chép thư mục vào chính nó chạy mãi; đổi tên trong thư mục chỉ root đọc được đè tệp có sẵn; chép thiết bị (`/dev/zero`) không dừng | 0.41 | 🟡 | tìm bằng đọc code, chưa ai gặp; sửa ở `iOS/RootBrowser.swift` (`copyHome`, `moc_fs_kind`), `Lua/moctree.c` (`inside_itself`, `cp_enter`); PC: `tests/roothelper.c` thêm 3 kiểm; chờ bản build để bấm thử trên máy |
+| 41-03 | Đổi tên/xoá trong “Thư mục gốc” không báo cho script đang chọn, script khởi động, lịch, bản nháp | 0.41 | 🟡 | gọi `WebControlServer.followSelection` khi mục nằm trong thư mục nhà; chờ thử trên máy |
+| 41-04 | Tiến trình nền: cài bản mới lúc app đóng có thể làm keeper thoát hẳn (tệp chương trình vắng mặt chốc lát) | 0.41 | 🟡 | `iOS/Service.c` `settled()`: chờ tệp nằm yên tới 40 s rồi `execve`, thử lại; dịch vụ thấy tệp vắng thì thoát kiểu AGAIN thay vì DONE; PC: `tests/service.c` thêm ca “waits for a program that is being replaced”; chờ thử cài đè trên máy mà không mở app |
+| 41-05 | Tiến trình nền: lịch không chạy khi rơi về chế độ một mình; Dừng lúc `os.restart` để lại dấu chạy lại; dịch vụ chết giữa script không để lại dòng nào; app nối lại không đọc lại lịch; hai cuộc đua lúc khởi động | 0.41 | 🟡 | `ServiceClient.settled` → `reconcileScheduler`; `cancelled()` gọi `note(nil)`; khoá `runningScript` + `tellInterrupted()`; `Scheduler.reload()` ở “state” đầu; keeper thử khoá 25 lần; vòng nối gọi lại `moc_service_start` |
+| 41-06 | Respring khi script đang chạy mãi không dừng: dịch vụ không dựng lại kết nối (đọc code, chưa thử được vì không được respring máy thử) | — | ⏳ | chưa đổi: sửa mà không thử được trên máy thì dễ sai hơn; thuộc nhóm T-01 |
 | 40-07 | Bài kiểm `input` mục “ô nhập của trang web”: trượt 2 lần trong 12 lượt trên máy jailbreak, cả hai đều ở lượt chạy cả chuỗi đầu tiên sau khi cài; chạy riêng, chạy lại, và máy không jailbreak đều đạt | 0.40 | 🟡 | chưa bắt được lúc lỗi; bài kiểm nay chờ tới 5 giây và ghi “hộp thoại còn/mất” khi trượt, lần sau có bằng chứng |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
-| 40-09 | Vuốt trái trên một dòng bằng chạm của script chỉ đẩy dòng 24 pt, không hiện “Xóa” | — | 🟡 | 0.39 cũng vậy; chưa biết do chạm giả lập hay do ứng dụng, chưa thử bằng tay |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
 | X-01 | Mã hoá `.xxt`, `app.inject`, `app.mem_*`, `app.set_tcc`, `alerthelper`, chặn hộp thoại iOS 12 | — | ⛔ | lý do ở `docs/GAP-AUDIT.md` |
@@ -25,6 +30,11 @@ Cập nhật: 2026-12-25 18:40
 
 | Mã | Việc | Bản | Trạng thái | Bằng chứng |
 |---|---|---|---|---|
+| 40-09 | Vuốt trái một dòng để hiện “Xóa” | 0.40 | ✅ | hiện đúng và giữ nguyên sau khi nhả tay (máy không jailbreak); lần trước không hiện là do cú vuốt của script quá ngắn |
+| 40-11 | Các mục của menu nhấn-giữ mới: Chi tiết, Đổi tên, Chia sẻ, Xóa (có hỏi lại) | 0.40 | ✅ | bấm từng mục trên tệp thử ở máy không jailbreak; tệp bị xoá đúng, danh sách cập nhật |
+| 40-12 | Trang “Quyền và chủ sở hữu”: nút “Áp dụng” | 0.40 | ✅ | bật hai quyền, bấm Áp dụng → `rwxrw-r--`, hiện “Đã đổi.” (trước đây chưa từng bấm) |
+| 40-13 | CPU lúc rảnh và bộ nhớ của tiến trình nền so với bản gốc | 0.40 | ✅ | rảnh: 0,01–0,02 % CPU, <1 lần đánh thức/giây (gốc tương đương); đang chạy script ngủ: 1,1 % (gốc 3,6 %); bộ nhớ tổng ~147 MB (gốc ~136 MB) |
+| 40-14 | Danh sách tệp không tự cập nhật khi script tạo/xoá tệp lúc đang mở | — | ✅ | bản gốc cũng vậy (8 giây không đổi ở cả hai); kéo xuống để làm mới |
 | 40-01 | Vuốt danh sách tệp bị khựng | 0.40 | ✅ | nguyên nhân: SwiftUI dựng cả menu nhấn-giữ cho từng dòng mới hiện (~30 ms/dòng trên iPhone 6s). Menu nay dựng khi nhấn giữ (`iOS/LazyMenu.swift`). Đếm khung trễ lần vuốt đầu, máy jailbreak: trước 6 khung ~50 ms; sau 2–3 khung 36–48 ms (3 lượt); không có menu 1–2. Menu đủ mục trên cả hai máy; nhấn giữ rồi kéo cho kết quả như 0.39 |
 | 40-02 | `require('no_os_execute')` đủ 12 tên như bản gốc 0.4.3 | 0.40 | ✅ | bốn bộ thử chạy ở cả hai engine trên máy jailbreak: khác nhau chỉ ở chủ tệp mới tạo (40-10) và chép thư mục vào chính nó (cố ý không lồng vô hạn) |
 | 40-03 | `require('dm')._VERSION` | 0.40 | ✅ | `0.1.2` trên cả hai máy |
@@ -68,6 +78,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
+| 0.41 | 2026-12-25 | 8 | Sửa; Công cụ đo |  |
 | 0.40 | 2026-12-25 | 5 | Sửa; Thêm những gì bản gốc có mà XtouchPR còn thiếu |  |
 | 0.39 | 2026-12-25 | 19 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
 | 0.38 | 2026-12-25 | 12 | Chạy nền thật như bản gốc |  |

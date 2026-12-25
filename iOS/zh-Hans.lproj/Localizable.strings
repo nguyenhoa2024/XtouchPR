@@ -961,6 +961,7 @@
 "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "应用仍在运行旧版本。请关闭后重新打开以使用新版本。正在运行的脚本会停止。";
 "Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "任务会按时运行，关闭 XtouchPR 后也是。设备开机后，请打开一次 XtouchPR。";
 "Tiến trình nền đã dừng." = "后台服务已停止。";
+"Tiến trình nền dừng đột ngột khi đang chạy “%@”." = "后台服务在运行“%@”时意外停止。";
 "Không dựng được tiến trình nền (%@): script và truy cập từ xa sẽ dừng khi đóng ứng dụng." = "无法启动后台服务（%@）：关闭应用后脚本和远程访问将停止。";
 "Cập nhật" = "更新";
 "Đang kiểm tra…" = "正在检查…";

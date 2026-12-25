@@ -103,10 +103,25 @@ int moc_service_start(const char *dir) {
 /* ---------- the keeper ---------- */
 static volatile sig_atomic_t g_child, g_end;
 static void on_term(int s) { g_end = 1; if (g_child > 0) kill((pid_t)g_child, s); }
+/* The program as it is once nobody writes it any more: an installer takes the old one away, then copies the new one. 0 = it stays away. */
+#ifndef MOC_SERVICE_PATIENCE
+#define MOC_SERVICE_PATIENCE 40                                                /* seconds */
+#endif
+static int settled(char *out, size_t cap) {
+    char last[ROOM] = ""; int same = 0;
+    for (int i = 0; i < MOC_SERVICE_PATIENCE * 2 && !g_end; i++) {
+        if (identity(out, cap)) { *last = 0; same = 0; }
+        else if (*last && !strcmp(out, last)) { if (++same == 2) return 1; }
+        else { snprintf(last, sizeof last, "%s", out); same = 0; }
+        nap(500);
+    }
+    return 0;
+}
 int moc_service_main(const char *dir) {
     char p[ROOM], mine[ROOM]; lock_path(p, dir);
     int fd = open(p, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB)) return 1;                      /* another one runs */
+    if (fd < 0) return 1;
+    for (int i = 0; flock(fd, LOCK_EX | LOCK_NB); i++) { if (i == 25) return 1; nap(20); }      /* another one runs; holder() of the application has the file for a moment only */
     if (identity(mine, sizeof mine) || ftruncate(fd, 0) || dprintf(fd, "%d\n%s", (int)getpid(), mine) < 0) return 1;
     struct sigaction a; memset(&a, 0, sizeof a); a.sa_handler = on_term; sigemptyset(&a.sa_mask);      /* no SA_RESTART: a wait ends */
     sigaction(SIGTERM, &a, NULL); signal(SIGHUP, SIG_IGN); signal(SIGPIPE, SIG_IGN);
@@ -119,10 +134,15 @@ int moc_service_main(const char *dir) {
         while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
         g_child = 0;
         if (g_end || (WIFEXITED(status) && WEXITSTATUS(status) == MOC_SERVICE_DONE)) return 0;
-        char then[ROOM]; if (identity(then, sizeof then)) return 0;            /* removed */
-        if (strcmp(then, mine)) {                                              /* another version: over as that one, the lock goes with this process */
-            char exe[2048]; if (self_path(exe, sizeof exe)) return 1;
-            char *argv[] = {exe, (char *)MOC_SERVICE_ARGUMENT, (char *)dir, NULL}; execve(exe, argv, environ); return 1;
+        char then[ROOM];
+        if (identity(then, sizeof then) || strcmp(then, mine)) {
+            if (!settled(then, sizeof then)) return 0;                         /* removed */
+            if (strcmp(then, mine)) {                                          /* another version: over as that one, the lock goes with this process */
+                char exe[2048]; if (self_path(exe, sizeof exe)) return 1;
+                char *argv[] = {exe, (char *)MOC_SERVICE_ARGUMENT, (char *)dir, NULL};
+                for (int i = 0; i < MOC_SERVICE_PATIENCE && !g_end; i++) { execve(exe, argv, environ); nap(1000); }
+                return 1;
+            }
         }
         /* It broke. At once the first times; one that breaks again and again must not eat the battery. */
         if (now() - begun > 600) broken = 0;

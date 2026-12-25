@@ -40,7 +40,8 @@ import UserNotifications
         let dir = ServiceProcess.folder
         DispatchQueue.global(qos: .userInitiated).async {
             var code = moc_service_start(dir), line: HostLink?
-            if code == 0 { for _ in 0 ..< 160 { line = HostLink.connect(ServiceProcess.socket); if line != nil { break }; usleep(50_000) } }
+            // A service that was just leaving when it was asked for is gone a moment later: started again then, not waited for.
+            if code == 0 { for i in 0 ..< 160 { line = HostLink.connect(ServiceProcess.socket); if line != nil { break }; usleep(50_000); if i % 10 == 9, moc_service_running(dir) == 0 { code = moc_service_start(dir); if code != 0 { break } } } }
             if code == 0, line == nil { code = ETIMEDOUT }
             DispatchQueue.main.async { MainActor.assumeIsolated { self.asked(line, code) } }
         }
@@ -53,10 +54,13 @@ import UserNotifications
         line.send(["op": "hello", "pid": Int(getpid()), "active": AppState.active, "shown": !AppState.behind, "edges": ScriptUI.edges()])
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { if self.link === line, Self.phase == .asking { self.link = nil; line.close(); self.alone("no answer") } }
     }
+    /// Who does the work is known, or has changed: the schedule of this process runs only when it is alone (iOS/Moc.swift).
+    static let settled = Notification.Name("MocServiceSettled")
     private func decided(_ p: Phase) {
         Self.phase = p
         let work = waiting; waiting = []
         work.forEach { $0() }
+        NotificationCenter.default.post(name: Self.settled, object: nil)
     }
     private func alone(_ why: String) {
         Self.phase = .asking
@@ -121,7 +125,7 @@ import UserNotifications
         case "hello": hello(m["pid"] as? Int ?? 0)
         case "state":
             let first = Self.phase == .asking
-            if first { Self.phase = .linked }
+            if first { Self.phase = .linked; Scheduler.shared.reload() }      // what the service noted while the line was down: before anything here is saved over it
             host.follow(running: m["running"] as? Bool ?? false, paused: m["paused"] as? Bool ?? false, current: m["current"] as? String ?? "", error: (m["error"] as? String).flatMap { $0.isEmpty ? nil : $0 })
             WebControlServer.shared.follow(m["web"] as? [String: Any] ?? [:])
             NetServices.shared.follow(m["net"] as? [String: Any] ?? [:])

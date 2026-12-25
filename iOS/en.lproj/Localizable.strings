@@ -959,6 +959,7 @@
 "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "The app is still running the old version. Close it and open it again to use the new one. A running script stops.";
 "Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Tasks run on time, also when XtouchPR is closed. After switching the device on, open XtouchPR once.";
 "Tiến trình nền đã dừng." = "The background service has stopped.";
+"Tiến trình nền dừng đột ngột khi đang chạy “%@”." = "The background service ended unexpectedly while “%@” was running.";
 "Không dựng được tiến trình nền (%@): script và truy cập từ xa sẽ dừng khi đóng ứng dụng." = "The background service could not be started (%@): scripts and remote access will stop when the app is closed.";
 "Cập nhật" = "Update";
 "Đang kiểm tra…" = "Checking…";

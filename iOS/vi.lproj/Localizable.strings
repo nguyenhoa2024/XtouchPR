@@ -961,6 +961,7 @@
 "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng." = "Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng.";
 "Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Tác vụ chạy đúng giờ kể cả khi đã đóng XtouchPR. Sau khi bật nguồn máy, hãy mở XtouchPR một lần.";
 "Tiến trình nền đã dừng." = "Tiến trình nền đã dừng.";
+"Tiến trình nền dừng đột ngột khi đang chạy “%@”." = "Tiến trình nền dừng đột ngột khi đang chạy “%@”.";
 "Không dựng được tiến trình nền (%@): script và truy cập từ xa sẽ dừng khi đóng ứng dụng." = "Không dựng được tiến trình nền (%@): script và truy cập từ xa sẽ dừng khi đóng ứng dụng.";
 "Cập nhật" = "Cập nhật";
 "Đang kiểm tra…" = "Đang kiểm tra…";

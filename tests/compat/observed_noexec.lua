@@ -3,7 +3,7 @@ local function eq(a, b, w) if a ~= b or math.type(a) ~= math.type(b) then error(
 local function err(f, ...) local ok, e = pcall(f, ...) assert(not ok, 'no error') return tostring(e) end
 local function put(p, x) local f = assert(io.open(p, 'wb')) f:write(x) f:close() end local function got(p) local f = io.open(p, 'rb') if not f then return nil end local x = f:read('a') f:close() return x end
 local function count(...) return select('#', ...) end
-local function said(t, w) eq(type(t), 'table', w) return table.concat(t, ' | ') end
+local function said(t, w) eq(type(t), 'table', w) table.sort(t) return table.concat(t, ' | ') end      -- sorted: the complaints come in the order of the folder
 local function tree(p, out, pre) out, pre = out or {}, pre or '' local names = {} if pcall(function() for n in lfs.dir(p) do if n ~= '.' and n ~= '..' then names[#names + 1] = n end end end) then table.sort(names) for _, n in ipairs(names) do out[#out + 1] = pre .. n if lfs.symlinkattributes(p .. '/' .. n, 'mode') == 'directory' then tree(p .. '/' .. n, out, pre .. n .. '/') end end end return table.concat(out, ' ') end
 local M = require 'no_os_execute' local R = file.currentdir() .. '/observed-noexec' local function at(p, k) return lfs.symlinkattributes(R .. '/' .. p, k) end
 eq(M._VERSION, '0.4.3') eq(require 'no_os_execute', M) eq(getmetatable(M), nil)
@@ -37,6 +37,42 @@ eq(said(M.cp_r(R .. '/a/same', R .. '/x1', R .. '/x2')), '') eq(got(R .. '/x1'),
 eq(err(M.cp_r), "bad argument #1 to '?' (string expected, got no value)") eq(err(M.cp_r, R .. '/a'), "bad argument #2 to '?' (string expected, got no value)")
 -- ours only: a folder copied into itself arrives once (the original nested it until the path was too long)
 eq(said(M.cp_r(R .. '/emptyd', R .. '/emptyd/in')), '') eq(tree(R .. '/emptyd'), 'in in/same same')
+-- cp_r when the copy would land on its source, and files, folders and links meeting each other (three more runs on the phone, 25 Dec 2026)
+do local Q = R .. '/q' M.mkdir_p(Q .. '/d/sub', Q .. '/s', Q .. '/t/s/data', Q .. '/u', Q .. '/v/a.txt', Q .. '/out', Q .. '/other', Q .. '/s2/dd', Q .. '/s2/de', Q .. '/d2/s2', Q .. '/src/realdir') local RQ = sys.realpath(Q)
+  local function mode(p) return lfs.symlinkattributes(Q .. p, 'mode') end local function leads(p) return lfs.symlinkattributes(Q .. p, 'target') end
+  put(Q .. '/a.txt', 'hello') put(Q .. '/b.txt', 'bee') put(Q .. '/d/f', 'eff') put(Q .. '/d/sub/g', 'gee') put(Q .. '/t/s/data/k', 'kay') lfs.link('../a.txt', Q .. '/s/data', true) lfs.link('b.txt', Q .. '/l2', true)
+  -- into the folder it is in: refused, with both names as they were given
+  eq(said(M.cp_r(Q .. '/a.txt', Q)), Q .. '/a.txt == ' .. Q) eq(said(M.cp_r(Q .. '/a.txt', Q .. '/')), Q .. '/a.txt == ' .. Q .. '/') eq(got(Q .. '/a.txt'), 'hello')
+  eq(said(M.cp_r(Q .. '/d', Q)), Q .. '/d == ' .. Q) eq(got(Q .. '/d/f'), 'eff') eq(got(Q .. '/d/sub/g'), 'gee') eq(mode('/d/d'), nil)
+  eq(said(M.cp_r(Q .. '/a.txt', Q .. '/l2')), '') eq(mode('/l2'), 'link') eq(got(Q .. '/b.txt'), 'hello')                                    -- through a link to another file
+  eq(said(M.cp_r(Q .. '/s', Q .. '/t')), ('cannot overwrite directory "%s" with file "%s"'):format(RQ .. '/t/s/data', RQ .. '/s/data')) eq(mode('/t/s/data'), 'directory') eq(got(Q .. '/t/s/data/k'), 'kay')
+  eq(said(M.cp_r(Q .. '/a.txt', Q .. '/u/sub')), '') eq(got(Q .. '/u/sub'), 'hello')
+  eq(said(M.cp_r(Q .. '/a.txt', Q .. '/v')), ('%s: Is a directory "%s"'):format(RQ .. '/v/a.txt', RQ .. '/v/a.txt')) eq(mode('/v/a.txt'), 'directory') eq(mode('/v/a.txt/a.txt'), nil)
+  -- a tree over a tree: a file, a link to a folder and a link to a file do not replace a folder; a link replaces a file and a link; a folder goes through a link to a folder
+  put(Q .. '/src/f', 'file') put(Q .. '/src/realdir/x', 'ex') put(Q .. '/other/o', 'oh') put(Q .. '/src/plain', 'new') M.mkdir_p(Q .. '/dst/src/f', Q .. '/dst/src/ld/keep', Q .. '/dst/src/lf2') put(Q .. '/dst/src/plain', 'old') put(Q .. '/dst/src/lf', 'was a file')
+  lfs.link('realdir', Q .. '/src/ld', true) lfs.link('f', Q .. '/src/lf', true) lfs.link('f', Q .. '/src/lf2', true) lfs.link('nowhere', Q .. '/src/broken', true) lfs.link('../../other', Q .. '/dst/src/realdir', true) lfs.link('plain', Q .. '/dst/src/broken', true)
+  do local w = {} for _, n in ipairs { 'f', 'ld', 'lf2' } do w[#w + 1] = ('cannot overwrite directory "%s" with file "%s"'):format(RQ .. '/dst/src/' .. n, RQ .. '/src/' .. n) end eq(said(M.cp_r(Q .. '/src', Q .. '/dst')), table.concat(w, ' | ')) end
+  eq(mode('/dst/src/f'), 'directory') eq(mode('/dst/src/ld/keep'), 'directory') eq(mode('/dst/src/lf2'), 'directory') eq(leads('/dst/src/lf'), 'f') eq(got(Q .. '/dst/src/plain'), 'new') eq(leads('/dst/src/broken'), 'nowhere')
+  eq(leads('/dst/src/realdir'), '../../other') eq(got(Q .. '/other/x'), 'ex') eq(got(Q .. '/other/o'), 'oh') eq(got(Q .. '/src/f'), 'file')
+  -- a link given by name lands under the name of what it leads to
+  lfs.link('src/realdir', Q .. '/topld', true) lfs.link('src/f', Q .. '/toplf', true) lfs.link('nowhere', Q .. '/topbroken', true)
+  eq(said(M.cp_r(Q .. '/topld', Q .. '/out')), '') eq(said(M.cp_r(Q .. '/toplf', Q .. '/out')), '') eq(said(M.cp_r(Q .. '/topld', Q .. '/out/n1')), '') eq(said(M.cp_r(Q .. '/toplf', Q .. '/out/n2')), '')
+  eq(tree(Q .. '/out'), 'f n1 n1/x n2 realdir realdir/x') eq(got(Q .. '/out/n2'), 'file') eq(got(Q .. '/out/f'), 'file')
+  eq(said(M.cp_r(Q .. '/topbroken', Q .. '/out')), ('No such file or directory "%s"'):format(Q .. '/topbroken')) eq(mode('/out/topbroken'), nil)
+  eq(said(M.cp_r(Q .. '/toplf', Q .. '/src/f')), Q .. '/toplf == ' .. Q .. '/src/f') eq(said(M.cp_r(Q .. '/src/f', Q .. '/toplf')), Q .. '/src/f == ' .. Q .. '/toplf') eq(said(M.cp_r(Q .. '/src/realdir', Q .. '/topld')), Q .. '/src/realdir == ' .. Q .. '/topld') eq(got(Q .. '/src/f'), 'file') eq(mode('/toplf'), 'link')
+  -- a new name needs the folder before its last "/"
+  eq(said(M.cp_r(Q .. '/src/f', Q .. '/nodir/x')), ('cannot create directory "%s": No such file or directory'):format(Q .. '/nodir/x')) eq(said(M.cp_r(Q .. '/src/f', Q .. '/out/n3/')), ('cannot create directory "%s": No such file or directory'):format(Q .. '/out/n3/')) eq(mode('/out/n3'), nil) eq(mode('/nodir'), nil)
+  -- inside a tree, meeting links: a file is written through a link (also one that leads nowhere), never over a folder; a folder does not replace a file; where a link leads nowhere the files inside complain
+  put(Q .. '/s2/p', 'pee') put(Q .. '/s2/q', 'queue') put(Q .. '/s2/r', 'are') put(Q .. '/s2/dd/in', 'inn') put(Q .. '/s2/de/in', 'inn2')
+  lfs.link('../../other', Q .. '/d2/s2/p', true) lfs.link('nowhere2', Q .. '/d2/s2/q', true) lfs.link('../../other/o', Q .. '/d2/s2/r', true) lfs.link('../../other/o', Q .. '/d2/s2/dd', true) lfs.link('nowhere3', Q .. '/d2/s2/de', true)
+  eq(said(M.cp_r(Q .. '/s2', Q .. '/d2')), table.concat({ ('%s: No such file or directory "%s"'):format(RQ .. '/d2/s2/de/in', RQ .. '/d2/s2/de/in'), ('cannot overwrite directory "%s" with file "%s"'):format(RQ .. '/d2/s2/p', RQ .. '/s2/p'), ('cannot overwrite non-directory "%s" with directory "%s"'):format(RQ .. '/d2/s2/dd', RQ .. '/s2/dd') }, ' | '))
+  eq(tree(Q .. '/d2'), 's2 s2/dd s2/de s2/nowhere2 s2/p s2/q s2/r') eq(got(Q .. '/d2/s2/nowhere2'), 'queue') eq(leads('/d2/s2/q'), 'nowhere2') eq(leads('/d2/s2/r'), '../../other/o') eq(got(Q .. '/other/o'), 'are') eq(leads('/d2/s2/de'), 'nowhere3')
+  -- ours only: one file under two names stays as it is (the original leaves it empty, answering {} as well)
+  put(Q .. '/h1', 'hard') lfs.link(Q .. '/h1', Q .. '/h2') eq(said(M.cp_r(Q .. '/h1', Q .. '/h2')), '') eq(got(Q .. '/h1'), 'hard') eq(got(Q .. '/h2'), 'hard')
+  M.mkdir_p(Q .. '/hs', Q .. '/hd/hs') put(Q .. '/hs/k', 'kept') lfs.link(Q .. '/hs/k', Q .. '/hd/hs/k') eq(said(M.cp_r(Q .. '/hs', Q .. '/hd')), '') eq(got(Q .. '/hs/k'), 'kept')
+  -- ours only: a pipe is not read
+  if pcall(require, 'posix') and require('posix').mkfifo and require('posix').mkfifo(Q .. '/pipe') then eq(said(M.cp_r(Q .. '/pipe', Q .. '/pipe2')), ('cannot copy special file "%s"'):format(RQ .. '/pipe')) eq(mode('/pipe2'), nil) end
+end
 
 -- clear_dirs: empties every folder named, hidden items too; the folder stays; a link to a folder empties that folder
 put(R .. '/b/.dot', 'd') eq(said(M.clear_dirs(R .. '/b')), '') eq(tree(R .. '/b'), '') eq(at('b', 'mode'), 'directory')

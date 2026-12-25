@@ -385,6 +385,11 @@ int moc_fs_attr(const char *p, int what, mode_t mode, uid_t uid, gid_t gid, char
     if (at) memcpy(at, t.at, sizeof t.at);
     return e;
 }
+int moc_fs_kind(const char *path, int follow) {
+    char a[MOC_PATH_MAX]; struct stat s; path = moc_path_map(path, a);
+    if (!*path) { errno = ENOENT; return -1; }
+    return (follow ? mp_stat(path, &s) : mp_lstat(path, &s)) ? -1 : (int)(s.st_mode & S_IFMT);
+}
 int moc_fs_copy(const char *from, const char *to, int file) {
     char a[MOC_PATH_MAX], b[MOC_PATH_MAX], dir[MOC_PATH_MAX]; MocTree t = {.stop = stopped};
     from = moc_path_map(from, a); to = moc_path_map(to, b);

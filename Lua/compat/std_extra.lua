@@ -474,7 +474,7 @@ do
     error(("bad argument #%d to '?' (string expected, got %s)"):format(i, i > n and 'no value' or t), 0)
   end
   local function quiet(fn, ...)                                          -- the function of `sys` under its own rules; its complaint without the name, its answer dropped
-    local r = table.pack(pcall(fn, ...)) if not r[1] then error((tostring(r[2]):gsub("^[^\n]-bad argument (#%d+) to '[^']*'", "bad argument %1 to '?'")), 0) end
+    local r = table.pack(pcall(fn, ...)) if not r[1] then if P.is_ctl and P.is_ctl(r[2]) then error(r[2], 0) end error((tostring(r[2]):gsub("^[^\n]-bad argument (#%d+) to '[^']*'", "bad argument %1 to '?'")), 0) end
   end
   local function short(e) e = tostring(e) return e:match('^Error Domain=%S+ Code=%-?%d+ "(.-)" UserInfo') or e end
   local function names(folder) local t = {} if pcall(function() for n in lfs.dir(folder) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end end) then table.sort(t) return t end end
@@ -496,29 +496,52 @@ do
     end
     return errs
   end
+  -- cp_r as the original does it (observed 25 Dec 2026, tests/compat/observed_noexec.lua). Both ends are made real paths first; the names below them are added as they are.
+  -- A complaint about a file that cannot be written is `<path>: <reason> "<path>"`.
+  local function why(path, e) e = tostring(e) if e:sub(1, #path + 2) == path .. ': ' then e = e:sub(#path + 3) end return ('%s: %s "%s"'):format(path, e, path) end
   local function bytes(from, to, errs)                                   -- an existing file keeps its rights, a new one gets the usual ones; times and owner are not carried over
-    local i, e = io.open(from, 'rb') if not i then errs[#errs + 1] = ('cannot open "%s": %s'):format(from, tostring(e):gsub('^.-: ', '')) return end
-    local o, e2 = io.open(to, 'wb') if not o then i:close() errs[#errs + 1] = ('cannot create regular file "%s": %s'):format(to, tostring(e2):gsub('^.-: ', '')) return end
-    while true do local part = i:read(1048576) if not part then break end local ok, e3 = o:write(part) if not ok then errs[#errs + 1] = ('cannot write "%s": %s'):format(to, tostring(e3):gsub('^.-: ', '')) break end end
-    i:close() o:close()
+    local a, b = lfs.attributes(from), lfs.attributes(to)
+    if a and b and a.dev == b.dev and a.ino == b.ino then return end      -- one file under two names. The original empties it; here it stays as it is.
+    if a and a.mode ~= 'file' then errs[#errs + 1] = ('cannot copy special file "%s"'):format(from) return end      -- a pipe or a device would never end
+    local i, e = io.open(from, 'rb') if not i then errs[#errs + 1] = why(from, e) return end
+    local o, e2 = io.open(to, 'wb') if not o then i:close() errs[#errs + 1] = why(to, e2) return end
+    while true do
+      local part, e3 = i:read(1048576) if not part then if e3 then errs[#errs + 1] = why(from, e3) end break end
+      local ok, e4 = o:write(part) if not ok then errs[#errs + 1] = why(to, e4) break end
+    end
+    i:close() local ok, e5 = o:close() if not ok then errs[#errs + 1] = why(to, e5) end
   end
-  local function copy(from, to, errs, top, follow)
-    local a = (follow and lfs.attributes or lfs.symlinkattributes)(from) if not a then errs[#errs + 1] = ('No such file or directory "%s"'):format(from) return end
-    if a.mode == 'link' then local target = lfs.symlinkattributes(from, 'target') if lfs.symlinkattributes(to) then file.remove(to) end local ok, e = lfs.link(target, to, true) if not ok then errs[#errs + 1] = ('cannot create symbolic link "%s": %s'):format(to, tostring(e):gsub('^.-: ', '')) end return end
-    if a.mode ~= 'directory' then return bytes(from, to, errs) end
-    local b = lfs.attributes(to)
-    if b and b.mode ~= 'directory' then errs[#errs + 1] = ('cannot overwrite non-directory "%s" with directory "%s"'):format(sys.realpath(to) or to, sys.realpath(from) or from) return end
-    local inside = names(from) or {}                                     -- read before the target exists: it may lie inside
-    if not b then local ok, e = lfs.mkdir(to) if not ok then errs[#errs + 1] = ('cannot create directory "%s": %s'):format(to, tostring(e):gsub('^.-: ', '')) return end end
+  local function entries(folder) local t = {} if pcall(function() for n in lfs.dir(folder) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end end) then return t end end      -- in the order of the folder, as the original goes
+  local function copy(from, to, errs, top, first)
+    local a = (first and lfs.attributes or lfs.symlinkattributes)(from) if not a then errs[#errs + 1] = ('No such file or directory "%s"'):format(from) return end
+    local there = lfs.attributes(to, 'mode')                             -- through a link, as the original looks at it
+    if a.mode ~= 'directory' then
+      if there == 'directory' and not first then errs[#errs + 1] = ('cannot overwrite directory "%s" with file "%s"'):format(to, from) return end      -- the first name: the system's own "Is a directory" below
+      if a.mode ~= 'link' then return bytes(from, to, errs) end
+      if lfs.symlinkattributes(to, 'mode') then os.remove(to) end        -- a file or a link there gives way to the link; never a folder
+      local ok, e = lfs.link(lfs.symlinkattributes(from, 'target'), to, true) if not ok then errs[#errs + 1] = why(to, e) end return
+    end
+    if there and there ~= 'directory' then errs[#errs + 1] = ('cannot overwrite non-directory "%s" with directory "%s"'):format(to, from) return end
+    local inside = entries(from) or {}                                   -- read before the target exists: it may lie inside
+    if not there then local ok, e = lfs.mkdir(to) if not ok and first then errs[#errs + 1] = ('cannot create directory "%s": %s'):format(to, (tostring(e):gsub('^.-: ', ''))) return end end      -- below the first name the original goes on, and the files inside complain
     top = top or sys.realpath(to)
     for _, name in ipairs(inside) do local child = from .. '/' .. name if sys.realpath(child) ~= top or lfs.symlinkattributes(child, 'mode') == 'link' then copy(child, to .. '/' .. name, errs, top) end end
   end
   function M.cp_r(...)
-    local n = select('#', ...) local from, to, errs = text(1, n, (...)), text(2, n, (select(2, ...))), {}
-    if not lfs.attributes(from) then return { ('No such file or directory "%s"'):format(from) } end
-    local same = sys.realpath(from) if same and same == sys.realpath(to) then return { from .. ' == ' .. to } end
-    local b = lfs.attributes(to) if b and b.mode == 'directory' then to = to:gsub('/+$', '') .. '/' .. (from:gsub('/+$', ''):match('[^/]*$')) end
-    copy(from, to, errs, nil, true) return errs
+    local n = select('#', ...) local from, to = text(1, n, (...)), text(2, n, (select(2, ...)))
+    local real = lfs.attributes(from) and sys.realpath(from) if not real then return { ('No such file or directory "%s"'):format(from) } end
+    local target = lfs.attributes(to) and sys.realpath(to)
+    if target == real then return { from .. ' == ' .. to } end
+    if target and lfs.attributes(target, 'mode') == 'directory' then      -- into a folder: under the name of what the source really is (a link is followed)
+      target = target:gsub('/+$', '') .. '/' .. real:match('[^/]*$')
+      if lfs.attributes(target) and sys.realpath(target) == real then return { from .. ' == ' .. to } end
+    elseif not target then                                               -- a new name: what stands before its last "/" has to be a folder
+      local folder, name = to:match('^(.*)/([^/]*)$') if not folder then folder, name = '.', to elseif folder == '' then folder = '/' end
+      local parent = lfs.attributes(folder, 'mode') == 'directory' and sys.realpath(folder)
+      if not parent or name == '' then return { ('cannot create directory "%s": No such file or directory'):format(to) } end
+      target = parent:gsub('/+$', '') .. '/' .. name
+    end
+    local errs = {} copy(real, target, errs, nil, true) return errs
   end
   -- Rights and owner are checked by the module itself: whole numbers only (also as text), and the rights are read as their decimal digits (755 = rwxr-xr-x), unlike `sys.lchmod_r`.
   local function whole(i, n, v)

@@ -152,6 +152,9 @@ static void trees(void){
     CHECK(moc_tree_list("t", 1, names, NULL, &t) == 0 && !strstr(seen, "a/g") && strstr(seen, "f ")); *seen = 0;
     CHECK(moc_tree_copy("t", "c", (uid_t)-1, (gid_t)-1, &t) == 0); CHECK(lstat("c/link", &s) == 0 && S_ISLNK(s.st_mode)); CHECK(stat("c/f", &s) == 0 && (s.st_mode & 0777) == 0640 && s.st_size == 5); CHECK(stat("c/a/b", &s) == 0 && (s.st_mode & 0777) == 0555); { struct stat o; CHECK(stat("t/f", &o) == 0 && stat("c/f", &s) == 0 && o.st_mtime == s.st_mtime); CHECK(stat("t/a", &o) == 0 && stat("c/a", &s) == 0 && o.st_mtime == s.st_mtime && o.st_atime == s.st_atime); }
     CHECK(moc_tree_copy("t", "c", (uid_t)-1, (gid_t)-1, &t) == EEXIST); CHECK(stat("c/f", &s) == 0); CHECK(moc_tree_copy("none", "d", (uid_t)-1, (gid_t)-1, &t) == ENOENT);
+    /* into itself: refused before anything is made; a neighbour whose name begins alike is another folder */
+    CHECK(moc_tree_copy("t", "t/in", (uid_t)-1, (gid_t)-1, &t) == EINVAL && lstat("t/in", &s) != 0); CHECK(moc_tree_copy("t", "t/a/in", (uid_t)-1, (gid_t)-1, &t) == EINVAL && lstat("t/a/in", &s) != 0);
+    CHECK(moc_tree_copy("t/a", "t/a2", (uid_t)-1, (gid_t)-1, &t) == 0 && stat("t/a2/g", &s) == 0 && moc_tree_remove("t/a2", 0, &t) == 0);
     CHECK(moc_tree_attr("c", MOC_TREE_MODE, 0600, 0, 0, &t) == 0 && stat("c", &s) == 0 && (s.st_mode & 0777) == 0600); CHECK(moc_tree_attr("c", MOC_TREE_MODE, 0700, 0, 0, &t) == 0 && stat("c/a/g", &s) == 0 && (s.st_mode & 0777) == 0700); CHECK(stat("outside/keep", &s) == 0 && (s.st_mode & 0777) != 0700);
     CHECK(moc_copy_file("t/f", "outside/keep2", (uid_t)-1, (gid_t)-1, &t) == 0 && moc_copy_file("t/a/g", "outside/keep2", (uid_t)-1, (gid_t)-1, &t) == 0 && stat("outside/keep2", &s) == 0 && s.st_size == 1); CHECK(moc_copy_file("t/a", "outside/x", (uid_t)-1, (gid_t)-1, &t) == EISDIR);
     /* removing: links are removed, not followed; "." and ".." are no names; what is inside only */

@@ -65,6 +65,7 @@ enum AppState {
         if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) }
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { soon("settings", 0.2) { tellSettings() } } }
         DispatchQueue.global(qos: .userInitiated).async { moc_root_begin(); moc_auto_warm(); _ = InputHost.marker; free(moc_sys_front()) }
+        AutomationHost.shared.tellInterrupted()
         licence()
         Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in MainActor.assumeIsolated { autoreleasepool { look() } } }.tolerance = 5
         watchSpringBoard()
@@ -103,7 +104,8 @@ enum AppState {
         guard !running, !TouchRecorder.shared.on else { idle = 0; return }
         if stale { leave(Int32(MOC_SERVICE_AGAIN)); return }
         guard app == nil else { idle = 0; return }
-        switch moc_service_replaced() { case 1: leave(Int32(MOC_SERVICE_AGAIN)); return; case 2: leave(Int32(MOC_SERVICE_DONE)); return; default: break }
+        // Another version, or the program is away for now (an installer takes the old one out before the new one is in): the keeper waits for what comes and goes over to it.
+        if moc_service_replaced() != 0 { leave(Int32(MOC_SERVICE_AGAIN)); return }
         // Nobody needs it: no application, no remote access, no schedule, no script for the volume buttons.
         let needed = WebControlServer.wanted || Scheduler.shared.isLoading || Scheduler.shared.staysAwake || VolumeKeys.enabled && AutomationHost.shared.selectedScriptURL != nil
         idle = needed && licensed ? 0 : idle + 1

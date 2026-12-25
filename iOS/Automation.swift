@@ -131,9 +131,28 @@ final class AutomationHost: ObservableObject {
     }
     #endif
 
+    // ---------- a run the service did not see the end of ----------
+    private static let inRun = "runningScript"
+    private func mark(_ name: String?) {
+        #if os(iOS)
+        guard ServiceProcess.on else { return }
+        let d = UserDefaults.standard
+        if let name { d.set(name, forKey: Self.inRun) } else if d.object(forKey: Self.inRun) != nil { d.removeObject(forKey: Self.inRun) }
+        #endif
+    }
+    #if os(iOS)
+    /// Once, when the service begins, before anything runs: the service before it ended in the middle of a script, and the log it kept went with it.
+    func tellInterrupted() {
+        let d = UserDefaults.standard
+        guard let name = d.string(forKey: Self.inRun) else { return }
+        d.removeObject(forKey: Self.inRun)
+        appendLog("⛔︎ " + String(format: tr("Tiến trình nền dừng đột ngột khi đang chạy “%@”."), name.isEmpty ? "script" : (name as NSString).lastPathComponent))
+    }
+    #endif
+
     private func release() {
         gate.leave()
-        note(nil)
+        note(nil); mark(nil)
         running = false
         BackgroundKeeper.shared.end(.script)
         paused = false
@@ -276,7 +295,7 @@ final class AutomationHost: ObservableObject {
         lastError = nil
         appendLog("▶︎ " + tr("Bắt đầu") + (label.map { " · \($0)" } ?? ""))
         publishEngineStatus(running: true, name: label ?? "", ok: true, message: "", at: nil)
-        note(context?.bundle ?? context?.script)
+        note(context?.bundle ?? context?.script); mark(context?.bundle ?? context?.script ?? label ?? "")
         queue.async {
             if let why = prepare?() {
                 DispatchQueue.main.async {
@@ -452,6 +471,7 @@ final class AutomationHost: ObservableObject {
     private func cancelled(_ name: String, ran: Bool, _ completion: ((Bool, String) -> Void)?) -> String {
         let text = tr("Đã dừng")
         running = false
+        note(nil); mark(nil)                                        // os.restart kept both: a script that was stopped must not come back with the next service
         BackgroundKeeper.shared.end(.script)                        // begun by the run before os.restart
         paused = false
         appendLog("■ " + text)

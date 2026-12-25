@@ -16,6 +16,8 @@ Scripts, the web control, the network services, the schedule and the volume butt
 - Licence: the service starts nothing without the date the application noted and what the Keychain says.
 - No service (a phone that refuses to start processes): the application does everything itself as before 0.38, and the log says why.
 - Start-up script: once for each keeper, so not after a crash of the service.
+- A new version installed while the application is closed: the keeper waits until the new program file lies still (up to 40 s, `settled()` in iOS/Service.c) and goes over to it. A program that stays away ends the keeper.
+- A script that ran when the service ended without a word is named in the log of the next service (`runningScript`, `tellInterrupted`).
 - After a respring the service starts over by itself. After switching the phone off, XtouchPR has to be opened once.
 
 What the system gives only to applications, and what is done instead (iPhone 6s, iOS 15.8.8):

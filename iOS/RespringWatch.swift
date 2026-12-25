@@ -35,6 +35,7 @@ enum RespringWatch {
         if words.count == 2, words[1] == MOC_UI_ARGUMENT { ScriptUIHelper.main() }
         if words.count == 2, words[1] == MOC_ROOT_ARGUMENT { exit(moc_root_main()) }
         LaunchClock.mark("main")
+        FrameMeter.shared.begin()                                                                 // only with its file in log/: a stutter measured without a special build
         LaunchListing.shared.begin(root: { Explorer.home }, folder: { Explorer.scripts }, display: { .saved() })
         DispatchQueue.global(qos: .userInitiated).async { _ = LicenseVault.load() }              // opens the connection to the Keychain, `LicenseView.open` finds it warm
         MocApp.main()

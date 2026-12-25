@@ -321,9 +321,9 @@ enum AnchoredFS {
         guard try statAt(sd, sn) != nil else { throw Failure(errno: ENOENT, what: "source not found") }
         let (dd, dn) = try parent(root, to, create: true)
         guard try statAt(dd, dn) == nil else { throw Failure(errno: EEXIST, what: "destination exists") }
-        var later: [(path: [String], mode: mode_t)] = []
+        var later: [(path: [String], mode: mode_t)] = [], made = false
         do {
-            try copyAt(sd, sn, dd, dn, depth: 0, path: [dn], later: &later)
+            try copyAt(sd, sn, dd, dn, depth: 0, path: [dn], later: &later, made: &made)
             // R27-04: thư mục nguồn thiếu quyền chủ (vd 0555) được tạo với chủ rwx để chép con; trả quyền đúng SAU KHI
             // chép xong CẢ CÂY, sâu trước — lỗi giữa chừng vẫn dọn được (mọi thư mục đích còn rwx cho chủ).
             for t in later.sorted(by: { $0.path.count > $1.path.count }) {
@@ -331,11 +331,12 @@ enum AnchoredFS {
                 guard fchmod(d.fd, t.mode) == 0 else { throw fail("đặt quyền thư mục \(t.path.joined(separator: "/"))") }
             }
         }
-        catch { try? removeAt(dd, dn); throw error }
+        // Only what this call made is taken away again: a name that appeared in between belongs to whoever put it there.
+        catch { if made { try? removeAt(dd, dn) }; throw error }
     }
 
     private static func copyAt(_ sd: Dir, _ sn: String, _ dd: Dir, _ dn: String, depth: Int, path: [String],
-                               later: inout [(path: [String], mode: mode_t)]) throws {
+                               later: inout [(path: [String], mode: mode_t)], made: inout Bool) throws {
         guard depth < maxDepth else { throw Failure(errno: ELOOP, what: "cây thư mục quá sâu") }
         if Task.isCancelled { throw Failure(errno: ECANCELED, what: dn) }                     // Cancel pressed: the partial copy is cleaned up like any other failure
         guard let st = try statAt(sd, sn) else { throw Failure(errno: ENOENT, what: "không có \(sn)") }
@@ -344,6 +345,7 @@ enum AnchoredFS {
             guard again(dd.fd, dn, { mkdirat(dd.fd, dn, mode | 0o700) }) == 0 else {
                 throw errno == EEXIST ? Failure(errno: EEXIST, what: "destination exists") : fail("tạo thư mục \(dn)")
             }
+            made = true
             let s = try openDir(sd, sn), d = try openDir(dd, dn)
             if mode & 0o700 != 0o700 {
                 // quyền cuối = như mkdirat(mode) (umask vẫn áp cho nhóm/khác): bỏ các bit chủ mà nguồn không có
@@ -351,7 +353,7 @@ enum AnchoredFS {
                 guard fstat(d.fd, &cur) == 0 else { throw fail("đọc quyền \(dn)") }
                 later.append((path, mode_t(UInt32(cur.st_mode) & 0o777) & ~(0o700 & ~mode)))
             }
-            for child in try entries(s) { try copyAt(s, child, d, child, depth: depth + 1, path: path + [child], later: &later) }
+            for child in try entries(s) { try copyAt(s, child, d, child, depth: depth + 1, path: path + [child], later: &later, made: &made) }
             return
         }
         if isLink(st) {
@@ -362,6 +364,7 @@ enum AnchoredFS {
             guard again(dd.fd, dn, { symlinkat(buf, dd.fd, dn) }) == 0 else {
                 throw errno == EEXIST ? Failure(errno: EEXIST, what: "destination exists") : fail("tạo liên kết \(dn)")
             }
+            made = true
             return
         }
         guard isReg(st) else { throw Failure(errno: EINVAL, what: "không chép được loại mục này: \(sn)") }
@@ -372,6 +375,7 @@ enum AnchoredFS {
         guard fstat(ifd, &ist) == 0, isReg(ist) else { throw Failure(errno: EINVAL, what: "\(sn) không còn là tệp thường") }
         let ofd = again(dd.fd, dn) { openat(dd.fd, dn, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode) }
         guard ofd >= 0 else { throw errno == EEXIST ? Failure(errno: EEXIST, what: "destination exists") : fail("tạo \(dn)") }
+        made = true
         defer { close(ofd) }
         var chunk = [UInt8](repeating: 0, count: 1 << 16)
         while true {

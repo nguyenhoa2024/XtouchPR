@@ -127,7 +127,7 @@ private struct RootItem: View {
             Section {
                 if entry.link, let t = target { NavigationLink(tr("Mở thư mục đích")) { RootBrowser(path: t) } }
                 if !entry.folder { Button(tr("Mở")) { view() } }
-                Button(tr("Chép vào “Script của tôi”")) { work(tr("Đã chép.")) { moc_fs_copy(entry.path, Explorer.scripts.appendingPathComponent(entry.name).path, entry.folder ? 0 : 1) } }
+                Button(tr("Chép vào “Script của tôi”")) { work(tr("Đã chép.")) { RootItem.copyHome(entry.path, folder: entry.folder) } }
                 Button(tr("Sao chép đường dẫn")) { UIPasteboard.general.string = entry.path; AppNotices.shared.say(tr("Đã sao chép.")) }
                 Button(tr("Đổi tên")) { name = entry.name; asking = true }
                 Button(tr("Xóa"), role: .destructive) { removing = true }
@@ -153,7 +153,7 @@ private struct RootItem: View {
             }
         }
         .confirmationDialog(String(format: tr("Xoá “%@”? Không khôi phục được."), entry.path), isPresented: $removing, titleVisibility: .visible) {
-            Button(tr("Xóa"), role: .destructive) { work(tr("Đã xoá."), leave: true) { moc_fs_remove(entry.path, 0, nil) } }
+            Button(tr("Xóa"), role: .destructive) { work(tr("Đã xoá."), leave: true, removed: true) { moc_fs_remove(entry.path, 0, nil) } }
             Button(tr("Hủy"), role: .cancel) {}
         }
     }
@@ -175,14 +175,38 @@ private struct RootItem: View {
     @MainActor private func rename() {
         asking = false
         let to = (entry.path as NSString).deletingLastPathComponent + "/" + name
-        work(tr("Đã đổi tên."), leave: true) { access(to, F_OK) == 0 ? EEXIST : mp_rename(entry.path, to) == 0 ? 0 : errno }
+        let from = entry.path
+        // Asked with the root helper and without following a link: a name in a folder the app cannot look into is not a free name.
+        work(tr("Đã đổi tên."), leave: true, moved: to) { moc_fs_kind(to, 0) >= 0 ? EEXIST : mp_rename(from, to) == 0 ? 0 : errno }
     }
-    @MainActor private func work(_ said: String, leave: Bool = false, _ job: @escaping @Sendable () -> Int32) {
+    /// Never over a script that is there already: the copy gets the next free name. Only files and folders; a device has no end.
+    nonisolated static func copyHome(_ path: String, folder: Bool) -> Int32 {
+        if !folder {
+            let kind = moc_fs_kind(path, 1)
+            guard kind >= 0 else { return errno }
+            guard UInt32(kind) == UInt32(S_IFREG) else { return UInt32(kind) == UInt32(S_IFDIR) ? EISDIR : ENOTSUP }
+        }
+        let name = FileOps.freeName(root: Explorer.scripts, in: [], (path as NSString).lastPathComponent)
+        return moc_fs_copy(path, Explorer.scripts.appendingPathComponent(name).path, folder ? 0 : 1)
+    }
+    /// What the app remembers by path (chosen script, start-up script, scheduled tasks, drafts) follows a change made here, as from its own list.
+    @MainActor private func follow(_ to: String?) {
+        for home in Set([Explorer.home.path, Explorer.home.resolvingSymlinksInPath().path]) {
+            guard entry.path.hasPrefix(home + "/") else { continue }
+            let old = String(entry.path.dropFirst(home.count + 1))
+            guard let to else { WebControlServer.followSelection(from: old, to: ""); return }
+            if to.hasPrefix(home + "/") { WebControlServer.followSelection(from: old, to: String(to.dropFirst(home.count + 1))) }
+            return
+        }
+    }
+    /// moved: the new path after a rename; removed: the entry is gone.
+    @MainActor private func work(_ said: String, leave: Bool = false, moved: String? = nil, removed: Bool = false, _ job: @escaping @Sendable () -> Int32) {
         busy = true
         Task {
             let code = await Task.detached(priority: .userInitiated, operation: job).value
             busy = false
             if let why = RootEntry.reason(code) { AppNotices.shared.fail(why); return }
+            if moved != nil || removed { follow(moved) }
             AppNotices.shared.say(said); FolderEvents.post(Explorer.scripts)
             if leave { dismiss() }
         }

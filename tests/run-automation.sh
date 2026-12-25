@@ -247,7 +247,7 @@ cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tes
 cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
 "$dir/scriptui" | tail -1 | grep -q "SCRIPT UI OK"
 # The service that goes on when the application is closed: its keeper, with real processes.
-cc -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -Wno-format-truncation -Wno-unused-result tests/service.c iOS/Service.c -ldl -lpthread -o "$dir/service"
+cc -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -Wno-format-truncation -Wno-unused-result -DMOC_SERVICE_PATIENCE=3 tests/service.c iOS/Service.c -ldl -lpthread -o "$dir/service"
 "$dir/service" | tail -1 | grep -q "SERVICE OK"
 # System functions that need root (jobs, application data, keychain, identifiers, canvas size, packages), in a folder of its own, without root.
 cc -std=c11 -D_GNU_SOURCE -DMOC_ROOT_TEST -O1 -g -Wall -Wextra -Werror -Wno-format-truncation -fsanitize=address,undefined tests/rootsys.c iOS/RootSystem.c iOS/RootJobs.c -ldl -lpthread -o "$dir/rootsys"

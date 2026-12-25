@@ -15,6 +15,7 @@ int moc_fs_attr(const char *path, int what, mode_t mode, uid_t uid, gid_t gid, c
 void moc_fs_forget(void);                                     /* takes those copies away */
 const char *moc_fs_readable(const char *path, char *buf);     /* the path, or that of a private copy when the application may not read it. buf: 4096 bytes */
 int mp_chmod(const char *path, mode_t mode); int mp_chown(const char *path, uid_t uid, gid_t gid); int mp_rename(const char *from, const char *to);
+int moc_fs_kind(const char *path, int follow);                /* Lua/mocroot.h: the type bits of st_mode, with the root helper where the app may not look; -1 and errno when nothing is there */
 #include "LaunchClock.h"
 #include "CompatSystem.h"
 #include "CompatInput.h"

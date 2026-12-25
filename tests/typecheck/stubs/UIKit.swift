@@ -154,7 +154,7 @@ extension NSObject {
     public var accessibilityElements: [Any]? { get { nil } set {} }; public func accessibilityElementCount() -> Int { 0 }; public func accessibilityElement(at index: Int) -> Any? { nil }
 }
 open class UIView: UIResponder, UIAccessibilityIdentification {
-    public func addInteraction(_ interaction: UIInteraction) {}; public func removeInteraction(_ interaction: UIInteraction) {}
+    public func addInteraction(_ interaction: UIInteraction) {}; public var interactions: [UIInteraction] { get { [] } set {} }; public func removeInteraction(_ interaction: UIInteraction) {}
     public struct AutoresizingMask: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let flexibleWidth = Self(rawValue: 2), flexibleHeight = Self(rawValue: 16), flexibleBottomMargin = Self(rawValue: 32), flexibleTopMargin = Self(rawValue: 8), flexibleLeftMargin = Self(rawValue: 1), flexibleRightMargin = Self(rawValue: 4) }
     public enum ContentMode: Int { case scaleToFill, scaleAspectFit, scaleAspectFill, redraw, center }
     public struct AnimationOptions: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let curveEaseOut = Self(rawValue: 2), beginFromCurrentState = Self(rawValue: 4), allowUserInteraction = Self(rawValue: 1) }
@@ -163,7 +163,7 @@ open class UIView: UIResponder, UIAccessibilityIdentification {
     open var backgroundColor: UIColor?; public var alpha: CGFloat = 1, isHidden = false, tag = 0, clipsToBounds = false, isUserInteractionEnabled = true, isOpaque = true, autoresizingMask = AutoresizingMask(), contentMode = ContentMode.scaleToFill, translatesAutoresizingMaskIntoConstraints = true, accessibilityIdentifier: String?, tintColor: UIColor!, overrideUserInterfaceStyle = UIUserInterfaceStyle.unspecified
     public var layer: CALayer { fatalError() }; public var window: UIWindow? { nil }; public var superview: UIView? { nil }; public var subviews: [UIView] { [] }; public var traitCollection: UITraitCollection { fatalError() }; open var safeAreaInsets: UIEdgeInsets { .zero }
     open func addSubview(_ v: UIView) {}; public func isDescendant(of view: UIView) -> Bool { false }; open func hitTest(_ p: CGPoint, with: UIEvent?) -> UIView? { nil }; open func point(inside: CGPoint, with: UIEvent?) -> Bool { true }; @discardableResult public func endEditing(_ force: Bool) -> Bool { false }; public func insertSubview(_ v: UIView, at: Int) {}; public func insertSubview(_ v: UIView, belowSubview: UIView) {}; public func insertSubview(_ v: UIView, aboveSubview: UIView) {}; public func bringSubviewToFront(_ v: UIView) {}; public func removeFromSuperview() {}
-    open func layoutSubviews() {}; public func setNeedsLayout() {}; public func layoutIfNeeded() {}; public func setNeedsDisplay() {}; public func setNeedsDisplay(_ r: CGRect) {}; open func draw(_ r: CGRect) {}; public func sizeToFit() {}; open func sizeThatFits(_ s: CGSize) -> CGSize { s }; open func didMoveToWindow() {}; open func traitCollectionDidChange(_ p: UITraitCollection?) {}
+    open func layoutSubviews() {}; public func setNeedsLayout() {}; public func layoutIfNeeded() {}; public func setNeedsDisplay() {}; public func setNeedsDisplay(_ r: CGRect) {}; open func draw(_ r: CGRect) {}; public func sizeToFit() {}; open func sizeThatFits(_ s: CGSize) -> CGSize { s }; open func didMoveToWindow() {}; open func didMoveToSuperview() {}; open func traitCollectionDidChange(_ p: UITraitCollection?) {}
     open var intrinsicContentSize: CGSize { .zero }; public func invalidateIntrinsicContentSize() {}
     public var gestureRecognizers: [UIGestureRecognizer]? { get { nil } set {} }; public func addGestureRecognizer(_ g: UIGestureRecognizer) {}; public func convert(_ p: CGPoint, to: UIView?) -> CGPoint { p }; public func convert(_ r: CGRect, to: UIView?) -> CGRect { r }; public func convert(_ p: CGPoint, from: UIView?) -> CGPoint { p }
     public static func animate(withDuration: TimeInterval, delay: TimeInterval, options: AnimationOptions = [], animations: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {}
@@ -232,8 +232,11 @@ public final class UIMenu: UIMenuElement { public struct Options: OptionSet { pu
 public protocol UIInteraction: AnyObject {}
 public final class UIContextMenuConfiguration: NSObject { public convenience init(identifier: NSCopying?, previewProvider: (() -> UIViewController?)?, actionProvider: (([UIMenuElement]) -> UIMenu?)? = nil) { self.init() } }
 public protocol UIContextMenuInteractionDelegate: AnyObject { func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? }
-public final class UIContextMenuInteraction: NSObject, UIInteraction { public init(delegate: UIContextMenuInteractionDelegate) {} }
+public final class UIContextMenuInteraction: NSObject, UIInteraction { public init(delegate: UIContextMenuInteractionDelegate) {}; public weak var delegate: UIContextMenuInteractionDelegate? { nil }; public weak var view: UIView? { nil } }
+open class UITargetedPreview: NSObject { public init(view: UIView) {} }
+open class UICollectionView: UIScrollView {}
 open class UITableViewCell: UIView {}
+open class UICollectionViewCell: UIView {}
 open class UIStackView: UIView { public enum Distribution: Int { case fill, fillEqually }; public enum Alignment: Int { case fill, leading, center, trailing }; public convenience init() { self.init(frame: .zero) }; public convenience init(arrangedSubviews: [UIView]) { self.init(frame: .zero) }; public var axis = NSLayoutConstraint.Axis.horizontal, spacing: CGFloat = 0, alignment = Alignment.fill, distribution = Distribution.fill; public func addArrangedSubview(_ v: UIView) {}; public var arrangedSubviews: [UIView] { [] } }
 public protocol UIScrollViewDelegate: AnyObject { func scrollViewDidScroll(_ v: UIScrollView) }
 extension UIScrollViewDelegate { public func scrollViewDidScroll(_ v: UIScrollView) {} }

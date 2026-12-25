@@ -306,6 +306,9 @@ struct LicenseView: View {
             reconcileScheduler()
         }
         .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: ServiceClient.settled)) { _ in reconcileScheduler() }      // no service after all: the schedule is this process's work
+        #endif
         // Tín hiệu hoàn tất rõ ràng: đổi giá trị SAU MỖI lần submit xong, kể cả khi SwiftUI gộp
         // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.
         .onChange(of: checkTick) { _ in

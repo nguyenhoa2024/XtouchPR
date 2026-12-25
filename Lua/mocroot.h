@@ -32,6 +32,7 @@ extern int (*moc_fs_stop)(void);                             /* the engine's que
 
 /* Whole folders, with paths of scripts. 0 or errno. `at`: 1024 bytes for the entry an error happened at, or NULL. Tried as the app, repeated by the helper as ONE request. */
 int moc_fs_remove(const char *p, int keep, char *at);
+int moc_fs_kind(const char *path, int follow);               /* st_mode & S_IFMT of the entry (follow 0: of a link itself), or -1 and errno */
 int moc_fs_copy(const char *from, const char *to, int file); /* file: one file, an existing `to` is replaced */
 int moc_fs_attr(const char *p, int what, mode_t mode, uid_t uid, gid_t gid, char *at);
 int moc_fs_list(const char *p, int depth, size_t limit, char **records, size_t *size);       /* MocEntry records, free(); more than `limit` entries: E2BIG */

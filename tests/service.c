@@ -56,6 +56,8 @@ int main(int argc, char **argv) {
     assert(!moc_service_start(dir) && until("up", 5)); count("up", &a); nap(1100); copy(argv[0], exe); assert(moc_service_running(dir) && !moc_service_current(dir));
     ask("again"); assert(until("up", 6)); count("up", &b); assert(b != a && gone(a) && moc_service_current(dir)); puts("PASS goes over to a new version");
     nap(1100); copy(argv[0], exe); assert(!moc_service_current(dir) && !moc_service_start(dir) && until("up", 7) && moc_service_current(dir) && gone(b)); count("up", &a); puts("PASS the application replaces an old one");
-    unlink(exe); ask("break"); assert(gone(a)); for (int i = 0; i < 200 && moc_service_running(dir); i++) nap(20); assert(!moc_service_running(dir)); puts("PASS ends when the program was removed");
+    /* an installer: the program is away for a moment, then the new one is written */
+    unlink(exe); ask("break"); assert(gone(a)); nap(700); assert(moc_service_running(dir)); copy(argv[0], exe); assert(until("up", 8) && moc_service_current(dir)); count("up", &a); puts("PASS waits for a program that is being replaced");
+    unlink(exe); ask("break"); assert(gone(a)); for (int i = 0; i < 400 && moc_service_running(dir); i++) nap(20); assert(!moc_service_running(dir)); puts("PASS ends when the program was removed");
     snprintf(line, sizeof line, "rm -r '%s'", dir); assert(!system(line)); puts("SERVICE OK"); return 0;
 }
