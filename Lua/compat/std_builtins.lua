@@ -887,7 +887,7 @@ C.kill = function(st, a, _, out, err)
       elseif name ~= 0 and not QUIETLY[name] then coroutine.close(job.co) job.code = 128 + NUMBER[name] end
     elseif find(s, '^%%') then if st.bash then complain('') else fail(st, 'No such job: ' .. s) end
     elseif not find(s, '^%-?%d+$') then if st.bash then warn(st, s .. ': arguments must be process or job IDs') code = 1 else fail(st, 'Illegal number: ' .. s) end
-    elseif s == me then                                                  -- this shell, not the application
+    elseif s == me and st.root.self then                                 -- this shell, not the application. A shell knows its number from $$ alone: the same number written out is the script's own process, which sys.kill ends
       if name ~= 0 then
         local t = st.root.st.traps[name]
         if t and t ~= '' then st.root.signals[name] = true st.root.signaled = true

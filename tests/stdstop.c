@@ -83,8 +83,11 @@ int main(int argc, char **argv){
         "setmetatable({}, { __gc = function() assert(p.write(s, '') ~= nil or true) p.close(s) end })", 0);
     { int n = 0, a = open("/dev/null", O_RDONLY); check("the script with descriptors ran", g_rc == 0); if(g_rc) printf("     %s\n", g_out); for(int fd = 3; fd < 256; fd++) if(fd != a && fcntl(fd, F_GETFD) != -1) n++; check("no descriptor is left", n == left_open); close(a); }
     /* Ending the "process" ends the script only. */
-    static const char *const ends[] = {"require('posix')._exit(3)", "require('posix').abort()", "local p = require 'posix' p.raise(p.SIGTERM)", "local p = require 'posix' p.kill(require('posix.unistd').getpid(), 9)", "require('posix').execp('true', {})", "require('posix').alarm(1) while true do sys.msleep(5) end", "lua_exit()", "thread.exit()", "pcall(require('posix')._exit, 1)"};
+    static const char *const ends[] = {"require('posix')._exit(3)", "require('posix').abort()", "local p = require 'posix' p.raise(p.SIGTERM)", "local p = require 'posix' p.kill(require('posix.unistd').getpid(), 9)", "sys.kill(sys.getpid(), 9)", "sys.kill(tostring(sys.getpid()), '9')", "sys.kill(sys.getpid() + 0.0, 15)", "os.setenv('MOC_NO_SHELL', '1') os.execute('kill -9 ' .. sys.getpid())", "require('posix').execp('true', {})", "require('posix').alarm(1) while true do sys.msleep(5) end", "lua_exit()", "thread.exit()", "pcall(require('posix')._exit, 1)"};
     for(size_t i = 0; i < sizeof ends / sizeof *ends; i++){ char c[300]; snprintf(c, sizeof c, "%s sys.log('AFTER')", ends[i]); run(ends[i], c, 0); check(ends[i], g_rc == 0 && !strstr(rec, "AFTER")); }
+    /* The shell that names itself ends alone, as a program of its own would: the script goes on with the signal as the result. */
+    run("kill $$", "os.setenv('MOC_NO_SHELL', '1') local ok, how, n = os.execute('kill -9 $$') sys.log(tostring(ok) .. how .. n) ok, how, n = os.execute('echo $$ > /dev/null; kill -15 ' .. sys.getpid()) sys.log(tostring(ok) .. how .. n)", 0);
+    check("kill $$ ends the shell only", g_rc == 0 && !strcmp(rec, "falsesignal9\nfalsesignal15\n"));
     /* A child that runs to the end of the script must not come back into this program. */
     run("fork without _exit", "local k = require('posix').fork() if k ~= 0 then require('posix').wait(k) sys.log('PARENT') end", 0); check("fork without _exit", g_rc == 0 && !strcmp(rec, "PARENT\n"));
     puts(bad ? "STDSTOP FAIL" : "STDSTOP OK"); return bad != 0;
