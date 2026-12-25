@@ -8,12 +8,13 @@ Tệp này trả lời “làm tới đâu rồi”. Cập nhật mỗi lần s�
 
 ## 1. Đang làm và còn lại
 
-Cập nhật: 2026-12-25 15:00
+Cập nhật: 2026-12-25 17:10
 
 | Mã | Việc | Bản | Trạng thái | Ghi chú |
 |---|---|---|---|---|
 | 39-03 | Mở `.ipa/.tipa/.deb/.mobileconfig` từ danh sách tệp | 0.39 | 🟡 | chưa bấm thử nút “Cài ứng dụng” trên máy |
 | 39-19 | Máy đã cài bản trước ngày đổi logo vẫn hiện logo cũ trong 0,6 giây đầu khi mở ứng dụng | — | ⏳ | gói ứng dụng chỉ có logo mới; ảnh khởi động do tiến trình `splashboardd` của iOS vẽ, nó chạy từ lúc bật máy và giữ bộ ảnh cũ trong bộ nhớ (xoá ảnh đệm ở `Library/SplashBoard/Snapshots/<bundle id>` thì nó vẽ lại vẫn ra logo cũ). Đã thử đổi tên ảnh và màu của màn hình khởi động kèm tệp ảnh rời: vẫn ra logo cũ. Hết sau khi khởi động lại máy, respring, hoặc khởi động lại riêng tiến trình đó |
+| 40-01 | Cuộn danh sách trong ứng dụng giật: mỗi lượt cuộn lên xuống tốn 1,2 giây CPU trên iPhone 6s (ứng dụng bản gốc 0,58, Cài đặt 0,37), ở cả tab tệp lẫn tab “Khác” | 0.40 | 🔧 | đo khi không có script chạy; đang đo từng thành phần của dòng bằng bản thử |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
 | X-01 | Mã hoá `.xxt`, `app.inject`, `app.mem_*`, `app.set_tcc`, `alerthelper`, chặn hộp thoại iOS 12 | — | ⛔ | lý do ở `docs/GAP-AUDIT.md` |
 
@@ -38,7 +39,7 @@ Cập nhật: 2026-12-25 15:00
 | 39-20 | `app.quit` với chính id của XtouchPR không đóng ứng dụng (bản gốc thì đóng) | — | ⛔ | chủ dự án quyết định 2026-12-25: giữ nguyên `app.quit`, đóng ứng dụng bằng `app.close` — lệnh này chạy giống bản gốc (so trên máy jailbreak) |
 | 39-16 | Mục kiểm “a field of the page asks for text” trượt ở lần chạy đầu sau khi cài | 0.39 | ✅ | không phải lỗi lệnh: hộp nhập lần đầu sau khi cài hiện sau 1,4 giây (bình thường 0,7), bài kiểm gõ chữ quá sớm; nay chờ tới khi hộp hiện xong |
 | 39-21 | `engine_check` trượt 3 mục trên cả hai máy | 0.39 | ✅ | engine đúng, bài kiểm giả định sai (bộ dọn rác theo thế hệ, `file.list(…, true)` trả cả thư mục như bản gốc, `set_brightness` không trả giá trị); máy không jailbreak 17/17 |
-| 39-22 | Script tự kill: số tiến trình viết dạng chữ làm chết cả dịch vụ nền (tự hồi sau 2 giây); `kill -9 <số>` trong shell dựng sẵn không dừng script | 0.39 | 🟡 | thấy trên máy không jailbreak; sửa và có bài kiểm PC (`tests/stdstop.c`), chờ bản dựng |
+| 39-22 | Script tự kill: số tiến trình viết dạng chữ làm chết cả dịch vụ nền (tự hồi sau 2 giây); `kill -9 <số>` trong shell dựng sẵn không dừng script | 0.39 | ✅ | cả hai máy: script dừng, số tiến trình của dịch vụ giữ nguyên; `kill -9 $$` chỉ dừng shell |
 | NJ-01 | Máy **không jailbreak** (iPhone 6s, iOS 15.8.5, TrollStore): chạy nền khi đóng ứng dụng | 0.39 | ✅ | web sống, script chạy quyền root, tắt ngang dựng lại 1,2 giây, khoá màn hình 2 phút 1.980 lần hỏi không mất; root 91/91 |
 | 38-01 | Script, web, lịch, phím âm lượng chạy trong tiến trình nền; vuốt đóng ứng dụng không dừng gì | 0.38 | ✅ | 14 bài kiểm trên máy khi ứng dụng đóng; `docs/SERVICE.md` |
 | 38-02 | Tiến trình nền hỏng thì tự dựng lại | 0.38 | ✅ | 1,5 giây sau khi bị tắt ngang |
