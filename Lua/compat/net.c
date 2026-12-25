@@ -20,6 +20,7 @@ extern int moc_load_compat_net_ev(lua_State *L);
 extern int moc_load_compat_net_appobj(lua_State *L);
 extern int moc_load_compat_net_sockext(lua_State *L);
 extern int moc_load_compat_net_wsgcd(lua_State *L);
+extern int moc_load_compat_net_asyncreq(lua_State *L);
 extern void moc_compat_net_ev(lua_State *L);                  /* net_ev.c */
 /* C libraries of third_party. WEAK: a build without one of them gives a clear error at require. */
 extern int luaopen_yaml(lua_State *L) __attribute__((weak));
@@ -61,7 +62,7 @@ static int l_open(lua_State *L) {
 }
 /* load(name): the compiled chunk of net_<name>.lua. */
 static int l_load(lua_State *L) {
-    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"curl", moc_load_compat_net_curl}, {"http", moc_load_compat_net_http}, {"sz", moc_load_compat_net_sz}, {"misc", moc_load_compat_net_misc}, {"bit32", moc_load_compat_net_bit32}, {"ev", moc_load_compat_net_ev}, {"appobj", moc_load_compat_net_appobj}, {"sockext", moc_load_compat_net_sockext}, {"wsgcd", moc_load_compat_net_wsgcd}};
+    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"curl", moc_load_compat_net_curl}, {"http", moc_load_compat_net_http}, {"sz", moc_load_compat_net_sz}, {"misc", moc_load_compat_net_misc}, {"bit32", moc_load_compat_net_bit32}, {"ev", moc_load_compat_net_ev}, {"appobj", moc_load_compat_net_appobj}, {"sockext", moc_load_compat_net_sockext}, {"wsgcd", moc_load_compat_net_wsgcd}, {"asyncreq", moc_load_compat_net_asyncreq}};
     const char *name = luaL_checkstring(L, 1);
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(PART[i].name, name)) return PART[i].load(L) ? lua_error(L) : 1;
     return luaL_error(L, "net: %s", name);
@@ -74,7 +75,7 @@ extern void *moc_host_net_session(const char *spec) __attribute__((weak));
 extern void moc_host_net_session_free(void *h) __attribute__((weak));
 extern char *moc_host_net_cookies(const char *url, int remove) __attribute__((weak));
 #include "HostPool.h"
-#define REQ_MT "moc.net_request"
+#define REQ_MT "async_http_request_object"      /* the name the original gives it; its methods: net_asyncreq.lua */
 #define SESSION_MT "proxy_session_object"
 static int no_host(lua_State *L) { lua_pushnil(L); lua_pushliteral(L, "http: this build has no streaming host"); return 2; }
 static void push_free(lua_State *L, char *s) { if (s) lua_pushstring(L, s); else lua_pushnil(L); free(s); }
@@ -112,7 +113,7 @@ static int l_cookies(lua_State *L) {
 static void http_types(lua_State *L) {                      /* leaves the metatable of proxy sessions in N.session_mt */
     static const luaL_Reg req[] = {{"poll", l_req_poll}, {"close", l_req_close}, {"__gc", l_req_close}, {"__close", l_req_close}, {NULL, NULL}};
     if (luaL_newmetatable(L, REQ_MT)) { luaL_setfuncs(L, req, 0); lua_pushvalue(L, -1); lua_setfield(L, -2, "__index"); lua_pushboolean(L, 0); lua_setfield(L, -2, "__metatable"); }
-    lua_pop(L, 1);
+    lua_setfield(L, -2, "request_mt");
     if (luaL_newmetatable(L, SESSION_MT)) { lua_pushcfunction(L, l_session_gc); lua_setfield(L, -2, "__gc"); }
     lua_setfield(L, -2, "session_mt");
 }

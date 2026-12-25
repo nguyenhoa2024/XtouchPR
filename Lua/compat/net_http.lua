@@ -3,6 +3,7 @@ local P, N = ...
 local error = P.error                                                    -- names functions as the calling line does (Lua/handbook/handbook.lua)
 local pcall, type, tonumber, tostring, setmetatable, getmetatable = pcall, type, tonumber, tostring, setmetatable, getmetatable
 local M = {}
+N.load('asyncreq')(P, N.request_mt)                                                                             -- the methods of s.__req: net_asyncreq.lua
 local function bad(n, what, name, want, got) P.fail(("bad argument #%d%s to '%s' (%s expected, got %s)"):format(n, what and '(' .. what .. ')' or '', name, want, got)) end
 local function is_session(v) return type(v) == 'userdata' and getmetatable(v) == N.session_mt end
 local function text(v, name) if type(v) == 'number' then v = tostring(v) end if type(v) ~= 'string' then bad(1, nil, name, 'string', v == nil and 'no value' or type(v)) end return v end
