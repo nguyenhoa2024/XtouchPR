@@ -5,6 +5,13 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ## 0.41 (build 40) — 2026-12-25
 
 ### Sửa
+- **Tác vụ “Hằng ngày” không còn chạy hai lần sát nhau sau một ngày bị lỡ.** Lần chạy bù diễn ra trong vòng 1 giờ trước giờ hẹn thì tính luôn cho giờ hẹn đó; chạy bù sớm hơn thì giờ hẹn hôm nay vẫn chạy như cũ.
+- Tác vụ “Mỗi N phút/giây” giữ đúng mốc đã định (không còn trôi 0,1–1 giây mỗi chu kỳ). Lần chạy trễ từ nửa chu kỳ trở lên (engine bận, app đóng) thì tính lại từ lúc chạy như trước.
+- Tác vụ hẹn giờ tới hạn lúc đang ghi thao tác thì chờ ghi xong mới chạy, như khi có script đang chạy.
+- Script khởi động gặp “Engine đang bận” (một tác vụ lịch chạy bù trước, một script được chạy tiếp) không còn bị bỏ: thử lại sau 1, 2, 4, 8, 15 giây rồi mỗi 30 giây, tối đa 10 phút; nhật ký có dòng báo đang chờ. Tắt mục này hoặc chọn script khác trong lúc chờ thì lần chờ bị huỷ.
+- Script khởi động chạy đúng một lần cho mỗi lần bật nguồn máy và mỗi bản cài, kể cả khi không có gì giữ tiến trình nền (trước đây mỗi lần mở app là chạy lại). Sau khi cập nhật lên bản này, script chạy thêm một lần.
+- Tắt/bật “phím âm lượng” từ trang web có hiệu lực ngay trong app đang mở, không cần mở lại.
+- `mv` của shell có sẵn, khi chuyển giữa hai ổ: không còn xoá thư mục đích đang có tệp; báo `inter-device move failed … unable to remove target: Directory not empty` như coreutils. Thư mục đích rỗng và tệp đích vẫn được thay như trước.
 - **`require('no_os_execute').cp_r` có thể làm mất dữ liệu (lỗi của 0.40).** Chép một tệp vào chính thư mục đang chứa nó (`cp_r(dir .. '/a.txt', dir)`), hoặc chép một thư mục vào thư mục cha của nó, làm các tệp đó thành rỗng; nay trả `<from> == <to>` và giữ nguyên, như bản gốc. Khi nguồn có một liên kết trùng tên với một thư mục ở đích thì thư mục đó bị xoá; nay giữ nguyên và báo `cannot overwrite directory … with file …`, như bản gốc.
 - `cp_r` còn khớp bản gốc ở: liên kết đưa vào làm nguồn thì nằm ở đích dưới tên của thứ nó trỏ tới; tên đích mới mà thư mục chứa nó không có thì báo `cannot create directory "<to>": No such file or directory`; lời báo khi không ghi được tệp là `<đường dẫn>: <lý do> "<đường dẫn>"`; lỗi đọc giữa chừng và lỗi lúc đóng tệp được báo thay vì bỏ qua. Tệp ống/thiết bị không bị đọc (trước đây treo). Một tệp có hai tên (hard link) chép đè lên tên kia thì giữ nguyên (bản gốc làm rỗng tệp). Đã so từng dòng với bản gốc trên máy: docs/COMPAT-STD.md.
 - Menu nhấn-giữ của dòng: nhận ô danh sách theo kiểu của nó thay vì theo tên lớp (iOS 16 trở lên).
