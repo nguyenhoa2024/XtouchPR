@@ -222,7 +222,7 @@ for _, name in ipairs { 'image.tess_ocr', 'ddddocr', 'captcha_recognizer', 'yolo
 end
 local ncnn_parts
 for _, name in ipairs { 'ncnn', 'paddleocr_ncnn', 'yolo_ncnn', 'ssl.clientparams' } do package.preload[name] = function() if not ncnn_parts then ncnn_parts = N.load_ncnn { object = N.object, is = is } end return ncnn_parts[name] end end      -- Lua/compat/image_ncnn.lua
-local yolo for _, name in ipairs { 'yolo_onnx', 'yolo_tracker' } do package.preload[name] = function() if not yolo then yolo = N.load_yolo { image = image, is = is } end return yolo[name] end end      -- image_yolo.lua
+local yolo for _, name in ipairs { 'yolo_onnx', 'yolo_tracker', 'paddleocr_onnx' } do package.preload[name] = function() if not yolo then yolo = N.load_yolo { image = image, is = is } end return yolo[name] end end      -- image_yolo.lua
 IM.cv_to_mat = method(function(...)
   mats() local self, mode = ... local full = 'image.cv.from_image' if not module.is(self) and not is(self) or is(self) and N.is_destroyed(self) then argue(1, 'expected image_object or cv.mat', full) end
   if mode ~= nil and type(mode) ~= 'string' and type(mode) ~= 'number' then argue(2, 'string expected, got ' .. named(mode), full) end local m = module.from_image(self, mode) return m
