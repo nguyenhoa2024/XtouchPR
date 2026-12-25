@@ -85,14 +85,26 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
         *out = strdup(r); return 0;
     }
     if(!strcmp(kind,"input_elements")){                                      /* a page with a title, a text field, a switch that is on, a slider at half, two equal buttons and one below the screen */
+#define WIFI "{\"text\":\"Wi-Fi\",\"value\":\"1\",\"x\":0,\"y\":240,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":280},\"traits\":9007199254740993,\"traitsDescription\":[\"Button\",\"Toggle\"],\"isVisible\":true}"
         static const char LIST[] = "{\"text\":\"Title\",\"x\":10,\"y\":40,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":70},\"traits\":65600,\"traitsDescription\":[\"StaticText\",\"Header\"],\"isVisible\":true,\"bundleId\":\"com.a\"},"
             "{\"text\":\"Search\",\"x\":10,\"y\":140,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":170},\"traits\":2359296,\"traitsDescription\":[\"TextEntry\",\"IsEditing\"],\"hasTextEntry\":true,\"isVisible\":true},"
-            "{\"text\":\"Wi-Fi\",\"value\":\"1\",\"x\":0,\"y\":240,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":280},\"traits\":9007199254740993,\"traitsDescription\":[\"Button\",\"Toggle\"],\"isVisible\":true},"
+            WIFI ","
             "{\"text\":\"Volume\",\"value\":\"50%%\",\"x\":0,\"y\":340,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":380},\"traits\":4096,\"traitsDescription\":[\"Adjustable\"],\"isVisible\":true},"
             "{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":true,\"children\":[{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":50,\"height\":80,\"centerPoint\":{\"x\":25,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"]}]},"
             "{\"text\":\"Below\",\"x\":0,\"y\":2440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":2480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":false}";
         if(strstr(spec,"\"pid\":1,") || strstr(spec,"\"pid\":1}")){ *out = strdup("{\"ok\":false,\"error\":\"none\"}"); return 0; }
-        const char *from = strstr(spec,"\"x\":") ? "{\"text\":\"Wi-Fi\",\"value\":\"1\"}" : LIST; int hits = strstr(spec,"\"hits\":true") != NULL, hidden = strstr(spec,"\"no_visible\":true") != NULL;
+        {   /* tests/compat/observed_uielem.lua feeds its own trees: ax_tree.json (the list of an application), ax_at.json (the element at a place); every question is noted in ax_asked.txt */
+            FILE *f = fopen("ax_tree.json", "rb");
+            if(f){
+                FILE *log = fopen("ax_asked.txt", "ab"); if(log){ fprintf(log, "%s\n", spec); fclose(log); }
+                if(strstr(spec,"\"x\":")){ fclose(f); f = fopen("ax_at.json", "rb"); }
+                if(!f || strstr(spec,"\"pid\":99999")){ if(f) fclose(f); *out = strdup("{\"ok\":false,\"error\":\"none\"}"); return 0; }
+                char *s = malloc(1 << 20), *o = s; int c; o += sprintf(o, "{\"ok\":true,\"json\":\"");
+                while((c = fgetc(f)) != EOF && o - s < (1 << 20) - 16){ if(c == '"' || c == '\\') *o++ = '\\'; if(c >= 32) *o++ = (char)c; }
+                fclose(f); strcpy(o, "\"}"); *out = s; return 0;
+            }
+        }
+        const char *from = strstr(spec,"\"x\":") ? WIFI : LIST;                                /* at a place: the whole element that is there */ int hits = strstr(spec,"\"hits\":true") != NULL, hidden = strstr(spec,"\"no_visible\":true") != NULL;
         char *s = malloc(sizeof LIST * 4), *o = s; o += sprintf(o, "{\"ok\":true,\"json\":\"[");                       /* like the host: the list is a text inside the answer */
         for(const char *p = from; *p; p++){
             if(hidden && !strncmp(p, ",\"isVisible\":", 13)){ p += strcspn(p + 1, ",}"); continue; }

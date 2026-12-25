@@ -1,141 +1,284 @@
--- Text elements of the application in front: ui_element_builtin (original) and the documented module ui_element.
+-- Elements of the application in front: `ui_element_builtin` and the module `ui_element` (two tables with functions of their own, as in the original).
+-- Names, argument checks, messages, result counts and field sets: what the original 1.3.8-20261225 (ui_element 0.6.6) answered on 2026-12-25; tests/compat/observed_uielem.lua.
 local P, N, S = ...
-local error, getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type = error, getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type
-local fmt, floor, ceil, max, min = string.format, math.floor, math.ceil, math.max, math.min
-local bad, cbad, got, plain, finite, num, text, ask, sleep = S.bad, S.cbad, S.got, S.plain, S.finite, S.num, S.text, S.ask, S.sleep
+local error, getmetatable, ipairs, next, pairs, pcall, rawget, select, setmetatable, tonumber, tostring, type = error, getmetatable, ipairs, next, pairs, pcall, rawget, select, setmetatable, tonumber, tostring, type
+local fmt, floor, ceil, max, min, whole = string.format, math.floor, math.ceil, math.max, math.min, math.tointeger
+local num, ask, sleep = S.num, S.ask, S.sleep
 
-local NUMBERS = { button = 'Button', link = 'Link', image = 'Image', static_text = 'StaticText', header = 'Header', search_field = 'SearchField', keyboard_key = 'KeyboardKey', scrollable = 'Scrollable', slider = 'Adjustable', picker = 'Adjustable', switch = 'Toggle' }
+-- ---------- argument errors ----------
+-- c: who is named. The builtin functions name themselves and give no place; the functions of the module are named '?' and carry a place where the original does; the methods of a snapshot
+-- are named 'fn' and count the snapshot as argument 1.
+local function fail(c, i, what) error(fmt("bad argument #%d to '%s' (%s)", i + (c.shift or 0), c.name, what), c.place and 1 or 0) end
+local function named(n, i, v) return n < i and 'no value' or math.type(v) or type(v) end
+local function plain(n, i, v) return n < i and 'no value' or type(v) end
+local function integer(v) if type(v) == 'number' then return whole(v) end if type(v) == 'string' then local n = tonumber(v) return n and whole(n) end end
+local function no(why) return nil, why end                                                     -- two results, as in the original; the reason of the host is not passed on
+local function copy(t) local o = {} for k, x in pairs(t) do o[k] = x end return o end
+-- Options of the builtin functions: nothing, a table, or the pid as a whole number.
+local function options(c, i, v)
+  if v == nil then return {} end if type(v) == 'table' then return copy(v) end
+  if type(v) == 'number' then if not whole(v) then fail(c, i, 'number has no integer representation') end return { pid = whole(v) } end
+  fail(c, i, 'expected integer or table')
+end
+-- The same in the functions the module checks itself: text that is a whole number counts.
+local function loose(i, n, v) if v == nil then return {} end if type(v) == 'table' then return copy(v) end local p = integer(v) if p then return { pid = p } end error(fmt("bad argument #%d to '?' (opt.integer.table expected, got %s)", i, named(n, i, v)), 0) end
+local function conflict(c, o) if o.exclude_hit_state and o.include_hit_state then fail(c, 1, 'exclude_hit_state conflicts with include_hit_state') end end
+
+-- ---------- reading ----------
 local function has(e, trait) for _, t in ipairs(e.traitsDescription or {}) do if t == trait then return true end end return false end
--- o: the options of the documentation; o.x, o.y: only the element there, without a pid of whatever application is in front at that place. children: read the children when there is no list (fallback_children).
-local function fetch(o, children)
-  local pid = o.pid if pid == nil and not o.x then local e pid, e = app.front_pid() if not pid then return nil, e end end
-  if pid == 0 then pid = select(2, pcall(app.pid_for_bid, 'com.apple.springboard')) end if pid ~= nil or not o.x then pid = num(pid) if not pid or pid <= 0 then return nil, 'ui_element: không rõ ứng dụng đang ở trước' end end
-  if o.fallback_children ~= nil then children = o.fallback_children end
-  local t, e = ask('input_elements', { pid = pid and floor(pid) or 0, x = o.x, y = o.y, depth = max(0, min(20, floor(num(o.max_level) or 0))), max = max(1, min(5000, floor(num(o.max_elements) or 1000))),
-    children = children and true or false, sample = o.hit_test and 2 or o.fallback_hit_test and 1 or 0, spacing = num(o.hit_test_spacing) or 40, hits = o.include_hit_state and true or false, no_visible = o.exclude_visibility and true or false, no_map = o.exclude_map and true or false }, true)
-  if not t then return nil, e end local list = json.decode(t.json or '', false) if type(list) ~= 'table' then return nil, 'ui_element: kết quả không hợp lệ' end
-  for _, v in ipairs(list) do for _, k in ipairs { 'x', 'y', 'width', 'height' } do local n = v[k] if type(n) == 'number' then v[k] = n + 0.0 end end local c = v.centerPoint if type(c) == 'table' and c.x and c.y then c.x, c.y = c.x + 0.0, c.y + 0.0 end end      -- fractions in the original, also when they are whole
-  return list
+local HIT = { 'canHit', 'hitVerified', 'hitTestPoint', 'hitTestPointLogical' }
+-- o: the options; o.x, o.y: only the element there. how.tree: containers and children stay (snapshot); otherwise the accessible elements alone. how.hits: with the hit state.
+-- A pid that is no number above 0 is the application in front. Results: list, reason, pid.
+local function fetch(o, how)
+  local pid = integer(o.pid) if pid and pid <= 0 then pid = nil end
+  if pid == nil and not o.x then
+    local ok, p = pcall(app.front_pid) pid = ok and num(p) or nil if pid == 0 then pid = select(2, pcall(app.pid_for_bid, 'com.apple.springboard')) pid = num(pid) end
+    if not pid or pid <= 0 then return nil, 'ui_element: the application in front is not known' end
+  end
+  local level, most = floor(num(o.max_level) or 0), floor(num(o.max_elements) or 0) if most <= 0 then most = 5000 end                    -- 0, -1, text: no limit
+  local children = how.tree if o.fallback_children ~= nil then children = o.fallback_children end
+  local t, e = ask('input_elements', { pid = pid and floor(pid) or 0, x = o.x, y = o.y, depth = not how.tree and 0 or level <= 0 and 20 or min(20, level - 1), max = min(5000, most),
+    children = children and true or false, sample = o.hit_test and 2 or o.fallback_hit_test and 1 or 0, spacing = num(o.hit_test_spacing) or 40, hits = how.hits and true or false, no_visible = o.exclude_visibility and true or false, no_map = o.exclude_map and true or false }, true)
+  if not t then return nil, e end local list = json.decode(t.json or '', false) if type(list) ~= 'table' then return nil, 'ui_element: answer not understood' end
+  local function shape(l, depth)
+    local out = {}
+    for _, v in ipairs(l) do if type(v) == 'table' and (how.tree or o.x or v.isAccessibleElement ~= false) and #out < most then
+      out[#out + 1] = v
+      for _, k in ipairs { 'x', 'y', 'width', 'height' } do local n = v[k] if type(n) == 'number' then v[k] = n + 0.0 end end              -- fractions in the original, also when they are whole
+      for _, k in ipairs { 'centerPoint', 'hitTestPoint', 'hitTestPointLogical' } do local c = v[k] if type(c) == 'table' and c.x and c.y then c.x, c.y = c.x + 0.0, c.y + 0.0 end end
+      if not how.hits then for _, k in ipairs(HIT) do v[k] = nil end end
+      if type(v.children) == 'table' and how.tree and (level <= 0 or depth < level) then v.children = shape(v.children, depth + 1) else v.children = nil end
+    end end
+    return out
+  end
+  return shape(list, 1), nil, pid
 end
-local builtin = S.builtin
-local function options(v, i, fn) if v == nil then return {} end if type(v) == 'table' then local o = {} for k, x in pairs(v) do o[k] = x end return o end if num(v) then return { pid = v } end error(fmt("bad argument #%d to 'ui_element_builtin.%s' (expected integer or table)", i, fn), 3) end
--- A third result says why (the original gives two).
-function builtin.list_text_elements(v) local o = options(v, 1, 'list_text_elements') o.x, o.y = nil, nil if (num(o.pid) or -1) < 0 then o.pid = nil end local list, e = fetch(o) if not list or #list == 0 then return nil, 'cannot get app ui elements', e end return list end
-local function element_at(...)
-  local n, x, y, v = select('#', ...), ... local a, b = num(x), num(y)
-  if not a then cbad(1, 'ui_element_builtin.text_element_at_position', 'number', plain(n, 1, x)) end if not b then cbad(2, 'ui_element_builtin.text_element_at_position', 'number', plain(n, 2, y)) end
-  local o = options(v, 3, 'text_element_at_position') o.x, o.y = a, b if a < 0 or b < 0 then return nil, 'cannot get ui element at position' end
-  local list, e = fetch(o) if not (list and list[1]) and o.pid == nil then o.pid = app.front_pid() if o.pid then list, e = fetch(o) end end      -- nobody in front there: the application in front
-  if not list or not list[1] then return nil, 'cannot get ui element at position', e end return list[1]
-end
-function builtin.text_element_at_position(...)                                               -- whole places only; two results when there is none
-  local n, x, y = select('#', ...), ... for i, q in ipairs { x or false, y or false } do if not num(q) then cbad(i, 'ui_element_builtin.text_element_at_position', 'number', plain(n, i, q or nil)) end end x, y = num(x), num(y) if x ~= floor(x) or y ~= floor(y) then error(fmt("bad argument #%d to 'text_element_at_position' (number has no integer representation)", x ~= floor(x) and 1 or 2), 2) end
-  local item, e = element_at(...) if item then return item end return nil, e
-end
--- The original counts how often it had to restart its helper process; there is none here.
-function builtin.get_auto_restart_call_count() return 0 end
-function builtin.set_auto_restart_call_count_threshold(...) local n, v = select('#', ...), ... if not num(v) then cbad(1, 'ui_element_builtin.set_auto_restart_call_count_threshold', 'number', plain(n, 1, v)) end if num(v) % 1 ~= 0 then error("bad argument #1 to 'ui_element_builtin.set_auto_restart_call_count_threshold' (number has no integer representation)", 2) end end
-function builtin.stop_service() ask('input_elements_end', {}, true) return true end
-
--- Documented module `ui_element`: elements by description, actions carried out with touches and keys.
-local U, Shot = S.elements, {} Shot.__index = Shot
 local function checked(e) if e.checked ~= nil then return e.checked end return nil end
-local function dress(e)
+-- Fields worked out from the traits. combo: the functions that also say `isComboBox`.
+local function dress(e, combo)
   e.isSelected, e.isToggle, e.isAdjustable = has(e, 'Selected'), has(e, 'Toggle'), has(e, 'Adjustable') if has(e, 'TextEntry') or has(e, 'SearchField') then e.hasTextEntry = true end
+  if combo and e.isComboBox == nil then e.isComboBox = false end
   if e.isToggle then if e.value == '1' or e.value == '0' then e.checked = e.value == '1' end elseif e.isSelected then e.checked = true end
   local pct = type(e.value) == 'string' and e.value:match('^%s*([%d%.,]+)%s*%%') if pct and e.isAdjustable then e.absoluteValue = (tonumber((pct:gsub(',', '.'))) or 0) / 100 end
-  for _, c in ipairs(e.children or {}) do dress(c) end return e
+  for _, c in ipairs(e.children or {}) do dress(c, combo) end return e
 end
+local function dressed(list, combo) for _, e in ipairs(list) do dress(e, combo) end return list end
+
+-- ---------- handles ----------
+-- The original keeps the element of the other process behind every element it hands out, under a handle. Here an action finds its place from the fields of the table, so a handle is a name
+-- with a life of its own: alive until released, until its element is collected, or until the snapshot that owns it is collected.
+local live, owner = {}, setmetatable({}, { __mode = 'k' })                                    -- handle -> true; snapshot -> its handles
+local ELEMENT = { __gc = function(e) local h = rawget(e, 'elementHandle') if type(h) == 'string' then live[h] = nil end end }
+local SNAP_ELEMENT = { __gc = function() end }                                               -- elements of a snapshot: their handles go with the snapshot
+local seed = os.time() * 1000003 + (tonumber(tostring(live):match('0x(%x+)') or '', 16) or 0)                         -- a generator of its own: the script's math.random sequence is left alone
+local function bits(n) seed = seed * 6364136223846793005 + 1442695040888963407 return seed >> (64 - n) end
+local function handle() local s = fmt('%08X-%04X-4%03X-%04X-%012X', bits(32), bits(16), bits(12), 0x8000 | bits(14), bits(48)) if live[s] then return handle() end return s end
+local function retain(e, into) local h = handle() live[h] = true e.elementHandle, e.__ui_element_handle, e.handleAlive = h, h, true if into then into[#into + 1] = h end return setmetatable(e, into and SNAP_ELEMENT or ELEMENT) end
+local function retain_all(list, into) for _, e in ipairs(list) do retain(e, into) if e.children then retain_all(e.children, into) end end return list end
+local function let_go(t) local h = rawget(t, 'elementHandle') or rawget(t, '__ui_element_handle') if h == nil and rawget(t, 'handleAlive') == nil then return 0 end
+  local n = type(h) == 'string' and live[h] and 1 or 0 if n == 1 then live[h] = nil end t.elementHandle, t.__ui_element_handle, t.handleAlive = nil, nil, false return n end
+-- The table itself counts; elements inside another table are released without being counted; a snapshot counts all of its own.
+local function release(t)
+  local count, seen = 0, {}
+  local function inside(v, counted) if seen[v] then return end seen[v] = true local n = let_go(v) if counted then count = count + n end for _, x in pairs(v) do if type(x) == 'table' then inside(x, counted) end end end
+  if owner[t] then inside(t.elements or {}, true) for _, h in ipairs(owner[t]) do if live[h] then live[h] = nil count = count + 1 end end owner[t] = {} return true, count end
+  count = let_go(t) seen[t] = true for _, x in pairs(t) do if type(x) == 'table' then inside(x, false) end end return true, count
+end
+
+-- ---------- selectors ----------
+local ROLES = { button = 'Button', link = 'Link', image = 'Image', statictext = 'StaticText', header = 'Header', searchfield = 'SearchField', keyboardkey = 'KeyboardKey', scrollable = 'Scrollable', slider = 'Adjustable', picker = 'Adjustable', switch = 'Toggle' }
+local function squeeze(s) return (s:lower():gsub('[%s_%-]', '')) end
 local function role_of(e, role)
-  if role == 'text_field' then return e.hasTextEntry == true or has(e, 'TextEntry') or has(e, 'SearchField') elseif role == 'checkbox' or role == 'radio' then return e.isToggle or has(e, 'Button') and e.checked ~= nil
-  elseif role == 'slider' then return e.isAdjustable and e.absoluteValue ~= nil elseif role == 'picker' then return e.isAdjustable and e.absoluteValue == nil elseif role == 'keyboard_key' then return e.isKeyboardKey == true or has(e, 'KeyboardKey') end
-  return NUMBERS[role] ~= nil and has(e, NUMBERS[role])
+  if type(role) ~= 'string' then return false end role = squeeze(role)
+  if role == 'textfield' then return e.hasTextEntry == true or has(e, 'TextEntry') or has(e, 'SearchField') elseif role == 'checkbox' or role == 'radio' then return e.isToggle or has(e, 'Button') and e.checked ~= nil and not has(e, 'TabButton')
+  elseif role == 'slider' then return e.isAdjustable and e.absoluteValue ~= nil elseif role == 'picker' then return e.isAdjustable and e.absoluteValue == nil elseif role == 'keyboardkey' then return e.isKeyboardKey == true or has(e, 'KeyboardKey') end
+  if ROLES[role] and has(e, ROLES[role]) then return true end
+  for _, t in ipairs(e.traitsDescription or {}) do if squeeze(t) == role then return true end end return false                              -- any trait by its name: 'tab_button', 'Selected'
+end
+local function trait(e, name) if type(name) ~= 'string' then return true end name = name:lower() for _, t in ipairs(e.traitsDescription or {}) do if t:lower() == name then return true end end return false end
+-- Yes and no as the original reads them: numbers but 0; text that begins with Y, y, T, t or a digit 1-9 (after blanks, a sign and zeros).
+local function truth(v)
+  if type(v) == 'boolean' then return v end if type(v) == 'number' then return v ~= 0 end
+  if type(v) == 'string' then return v:match('^%s*[+-]?0*([YyTt1-9])') ~= nil end
+  error('ui_element: a selector field that is yes or no got a ' .. type(v), 0)
 end
 local function inside_screen(e) local w, h = screen.size() local c = e.centerPoint return c ~= nil and c.x >= 0 and c.y >= 0 and c.x <= w and c.y <= h end
-local function reachable(e) if e.hitVerified then return e.canHit end return e.isVisible ~= false and inside_screen(e) end
+local function reachable(e) if e.hitVerified then return e.canHit == true end return e.isVisible ~= false and inside_screen(e) end
+local function words(v) return type(v) == 'string' and v or type(v) == 'number' and tostring(v) or nil end
+local function same_text(have, want) want = words(want) if want == nil then return false end if want == '' then return true end return have == want end       -- an empty text asks nothing
+local function part_of(have, want) want = words(want) if want == nil then return false end if want == '' then return true end return have ~= nil and tostring(have):find(want, 1, true) ~= nil end
+local FLAGS = { 'isVisible', 'canHit', 'hitVerified', 'hasTextEntry', 'hasWebContent', 'isSelected', 'isToggle', 'isAccessibleElement', 'isKeyboardKey', 'isAdjustable', 'isMap', 'isMathEquation', 'isComboBox' }
 local function matches(e, s)
-  local title = s.title or s.text if title ~= nil and e.text ~= title then return false end
-  if s.text_contains ~= nil and not (e.text and e.text:find(s.text_contains, 1, true)) then return false end
-  if s.value ~= nil and tostring(e.value) ~= (type(s.value) == 'boolean' and (s.value and '1' or '0') or tostring(s.value)) then return false end if s.value_contains ~= nil and not (e.value and tostring(e.value):find(s.value_contains, 1, true)) then return false end
-  if s.identifier ~= nil and e.identifier ~= s.identifier then return false end if s.bundle_id ~= nil and e.bundleId ~= s.bundle_id then return false end
+  if s.title ~= nil and not same_text(e.text, s.title) then return false end if s.text ~= nil and not same_text(e.text, s.text) then return false end
+  if s.text_contains ~= nil and not part_of(e.text, s.text_contains) then return false end
+  if s.value ~= nil then local v = s.value if type(v) == 'boolean' then v = v and '1' or '0' end if not same_text(e.value ~= nil and tostring(e.value) or nil, v) then return false end end
+  if s.value_contains ~= nil and not part_of(e.value, s.value_contains) then return false end
+  if s.identifier ~= nil and not same_text(e.identifier, s.identifier) then return false end
+  for _, k in ipairs { 'bundle_id', 'bundleId', 'speakThisString', 'speechInputLabel' } do if s[k] ~= nil and not same_text(e[k == 'bundle_id' and 'bundleId' or k], s[k]) then return false end end
   if s.role ~= nil and not role_of(e, s.role) then return false end
-  if s.traits ~= nil then for _, t in ipairs(type(s.traits) == 'table' and s.traits or { s.traits }) do if not has(e, t) then return false end end end
-  if s.visible ~= nil and (e.isVisible ~= false) ~= s.visible then return false end if s.hittable ~= nil and reachable(e) ~= s.hittable then return false end
-  if s.checked ~= nil and checked(e) ~= s.checked then return false end if s.selected ~= nil and e.isSelected ~= s.selected then return false end
+  for _, k in ipairs { 'traits', 'traitsDescription' } do local t = s[k] if type(t) == 'string' then if not trait(e, t) then return false end elseif type(t) == 'table' then for _, name in ipairs(t) do if not trait(e, name) then return false end end end end
+  if s.visible ~= nil and (e.isVisible ~= false) ~= truth(s.visible) then return false end if s.hittable ~= nil and reachable(e) ~= truth(s.hittable) then return false end
+  if s.checked ~= nil and checked(e) ~= truth(s.checked) then return false end if s.selected ~= nil and (e.isSelected == true or nil) ~= truth(s.selected) then return false end
+  -- the fields of an element: a table that came out of an earlier answer finds its element again
+  for _, k in ipairs(FLAGS) do if s[k] ~= nil and (k == 'isVisible' and e[k] ~= false or e[k] == true) ~= truth(s[k]) then return false end end
+  for _, k in ipairs { 'x', 'y', 'width', 'height', 'windowContextId', 'windowDisplayId' } do if s[k] ~= nil and e[k] ~= tonumber(s[k]) then return false end end
+  for k, names in pairs { centerPoint = { 'x', 'y' }, selectedTextRange = { 'location', 'length' } } do local w = s[k] if w ~= nil then local h = e[k] if type(w) ~= 'table' or type(h) ~= 'table' then return false end for _, f in ipairs(names) do if h[f] ~= tonumber(w[f]) then return false end end end end
   return true
 end
 local function search(list, s, out) for _, e in ipairs(list) do if matches(e, s) then out[#out + 1] = e end if e.children then search(e.children, s, out) end end return out end
-local function selector(v, fn) if type(v) ~= 'table' then error(fmt("bad argument #1 to 'ui_element.%s' (table expected, got %s)", fn, math.type(v) or type(v)), 3) end return v end
-local function finish(list, o)
-  if o.exclude_hit_state and o.include_hit_state then return nil, 'exclude_hit_state and include_hit_state cannot be used together' end
-  for _, e in ipairs(list) do dress(e) end return list
+local function place(s) local i = integer(s.index) if not i or i < 1 then return 1 end return i end                                          -- anything that is no place counts as the first
+-- A selector with nothing but a place: a touch there (kept from earlier versions). Not for a table that describes an element.
+local function point_only(v) return num(v.x) and num(v.y) and v.width == nil and v.centerPoint == nil and not (v.title or v.text or v.role or v.identifier or v.traits or v.text_contains or v.value or v.index) end
+
+-- ---------- the functions, once for every way of naming them ----------
+local Shot = {}                                                                             -- methods of a snapshot
+local SHOT = { __index = Shot, __gc = function(s) for _, h in ipairs(owner[s] or {}) do live[h] = nil end end }
+local function listing(c, o, combo) conflict(c, o) o.x, o.y = nil, nil local list, e = fetch(o, { hits = o.include_hit_state }) if not list or #list == 0 then return no('cannot get app ui elements', e) end return dressed(list, combo or o.include_hit_state) end
+-- What find and find_all of the tables read: the accessible elements with their hit state. What a snapshot reads: containers and children too.
+local function reading(c, o, tree) conflict(c, o) o.x, o.y = nil, nil local list, e, pid = fetch(o, { tree = tree, hits = not o.exclude_hit_state }) if not list or #list == 0 then return no('cannot get app ui elements', e) end return dressed(list, true), nil, pid end
+local function snapshot(c, o) local list, e, why = reading(c, o, true) if not list then return no(e, why) end local s = setmetatable({ elements = list, count = #list }, SHOT) owner[s] = {} retain_all(list, owner[s]) return s end
+local function selector(c, i, v) if type(v) ~= 'table' then fail(c, i, 'selector table expected') end return v end
+local function find(c, ui, s, o) local list if ui then list = ui.elements else local e list, e = reading(c, o) if not list then return nil, e end end
+  local e = search(list, s, {})[place(s)] if not e then return nil, 'target not found' end if ui then return copy(e) end return retain(e) end
+local function find_all(c, ui, s, o) local list if ui then list = ui.elements else list = reading(c, o) if not list then return {} end end
+  local found = search(list, s, {}) for i, e in ipairs(found) do if ui then found[i] = copy(e) else retain(e) end end return found end
+local function numbers(c, n, x, y, strict)
+  for i, q in ipairs { x or false, y or false } do
+    if strict then if not (type(q) == 'number' or type(q) == 'string' and tonumber(q)) then fail(c, i, 'number expected, got ' .. plain(n, i, q or nil)) end if not integer(q) then fail(c, i, 'number has no integer representation') end
+    elseif not integer(q) then local v = q or nil fail(c, i, 'integer expected, got ' .. named(n, i, v)) end
+  end return integer(x), integer(y)
 end
-local function opts(o) if o == nil then return {} end if type(o) == 'table' then return o end return { pid = num(o) } end
-function U.list_text_elements(o) local list, e, why = builtin.list_text_elements(o) if not list then return nil, e, why end return finish(list, opts(o)) end
-function U.text_element_at_position(x, y, o) local item, e, reason = element_at(x, y, o) if not item then return nil, e, reason end local l, why = finish({ item }, opts(o)) return l and l[1], why end
-function U.snapshot(o)
-  local c = {} for k, v in pairs(opts(o)) do c[k] = v end if c.max_level == nil then c.max_level = 1 end c.x, c.y = nil, nil                                         -- x, y of the options: where an action touches
-  local list, e = fetch(c, true) if not list then return nil, e or 'cannot get app ui elements' end list, e = finish(list, c) if not list then return nil, e end
-  return setmetatable({ elements = list, count = #list }, Shot)
+local function element_at(o, x, y)
+  o.x, o.y = x, y if x < 0 or y < 0 then return nil, 'cannot get ui element at position' end
+  if integer(o.pid) and integer(o.pid) <= 0 then o.pid = nil end
+  local how = { hits = o.include_hit_state }
+  local list, e = fetch(o, how) if not (list and list[1]) and o.pid == nil then o.pid = select(2, pcall(app.front_pid)) if num(o.pid) then list, e = fetch(o, how) end end      -- nobody in front there: the application in front
+  if not list or not list[1] then return no('cannot get ui element at position', e) end return dress(list[1], true)
 end
-function Shot:find_all(s) return search(self.elements, selector(s, 'find_all'), {}) end
-function Shot:find(s) local list = search(self.elements, selector(s, 'find'), {}) local e = list[math.tointeger(s.index) or 1] if not e then return nil, 'target not found' end return e end
-function U.find(s, o) selector(s, 'find') local ui, e = U.snapshot(o) if not ui then return nil, e end return ui:find(s) end
-function U.find_all(s, o) selector(s, 'find_all') local ui = U.snapshot(o) if not ui then return {} end return ui:find_all(s) end
 
 -- Target of an action: an element of an earlier answer, a point, or a selector looked up now (or in the snapshot).
-local function target(ui, v, o, fn)
-  selector(v, fn) if v.centerPoint or v.traits and v.width then return v end
-  if num(v.x) and num(v.y) and not (v.title or v.text or v.role) then return { centerPoint = { x = num(v.x), y = num(v.y) } } end
-  local e if not ui then ui, e = U.snapshot(o) if not ui then return nil, e end end
-  local list = search(ui.elements, v, {}) if v.index then e = list[v.index] else if #list > 1 then return nil, 'ambiguous target' end e = list[1] end
+local function target(c, ui, v, o)
+  if v.centerPoint or v.traits and v.width then return v end
+  if point_only(v) then return { centerPoint = { x = num(v.x), y = num(v.y) } } end
+  local list if ui then list = ui.elements else local e list, e = reading(c, o) if not list then return nil, e end end
+  local found, e = search(list, v, {}) if v.index ~= nil then e = found[place(v)] else if #found > 1 then return nil, 'ambiguous target' end e = found[1] end
   if not e then return nil, 'target not found' end if not e.centerPoint or not inside_screen(e) then return nil, 'target not hittable' end return e
 end
 local function xy(x, y) return screen.rotate_xy(x, y, screen.current_init_orien()) end                                  -- elements are in portrait pixels, touches in the script's orientation
 -- An alert of the system above the application would take the touch.
-local function covered(e) if not e.traits or not e.bundleId then return false end local top = element_at(e.centerPoint.x, e.centerPoint.y) return top ~= nil and top.bundleId == 'com.apple.springboard' and e.bundleId ~= top.bundleId end
+local function covered(e) if not e.traits or not e.bundleId then return false end local top = element_at({}, floor(e.centerPoint.x), floor(e.centerPoint.y)) return top ~= nil and top.bundleId == 'com.apple.springboard' and e.bundleId ~= top.bundleId end
 local function tap(e) if covered(e) then return nil, 'target not hittable' end local x, y = xy(e.centerPoint.x, e.centerPoint.y) local _, why = touch.tap(x, y) if why then return nil, why end return true, { method = 'touch', x = e.centerPoint.x, y = e.centerPoint.y } end
 local function drag(x1, y1, x2, y2, ms) local a, b = xy(x1, y1) local c, d = xy(x2, y2) local ok, why = touch.swipe(a, b, c, d, ms or 300, 20) if not ok then return nil, why end return true, { method = 'touch', from = { x = x1, y = y1 }, to = { x = x2, y = y2 } } end
 local A = {}
-function A.click(ui, v, o) local e, why = target(ui, v, o, 'click') if not e then return nil, why end return tap(e) end
-function A.scroll(ui, a, b, c)
-  local e, way, o if type(a) == 'table' then way, o = b, c local why e, why = target(ui, a, o, 'scroll') if not e then return nil, why end else way, o = a, b end
-  o = opts(o) local w, h = screen.size() local box = e and e.width and e.width > 80 and e.height > 80 and e or { x = 0, y = 0, width = w, height = h }
+local function aim(c, v) if type(v) ~= 'table' then fail(c, 1, 'selector or element table expected') end return v end
+local function wording(c, n, v) if type(v) ~= 'string' and type(v) ~= 'number' then fail(c, 2, 'string expected, got ' .. plain(n, 2, v)) end return tostring(v) end
+function A.click(c, ui, v, o) aim(c, v) o = options(c, 2, o) local e, why = target(c, ui, v, o) if not e then return nil, why end return tap(e) end
+local WAYS = { down = true, up = true, left = true, right = true, top = true, bottom = true }
+-- Unlike the original, which never comes back from a scroll or set_value whose selector matches nothing, the failure is returned.
+function A.scroll(c, ui, a, b, d)
+  local e, way, o
+  if type(a) == 'table' then if not WAYS[b] then fail(c, 2, 'direction expected') end way, o = b, options(c, 3, d)
+  elseif type(a) == 'string' or type(a) == 'number' then if not WAYS[a] then fail(c, 1, 'direction expected') end way, o = a, options(c, 2, b)
+  else fail(c, 1, 'selector, element table or direction expected') end
+  if type(a) == 'table' then local why e, why = target(c, ui, a, o) if not e then return nil, why end end
+  local w, h = screen.size() local box = e and e.width and e.width > 80 and e.height > 80 and e or { x = 0, y = 0, width = w, height = h }
   local p = o.point or num(o.x) and { x = o.x, y = o.y } or e and e.centerPoint or { x = w / 2, y = h / 2 } local dx, dy, times = 0, 0, max(1, floor(num(o.steps) or 1))
-  if way == 'down' then dy = -0.45 elseif way == 'up' then dy = 0.45 elseif way == 'left' then dx = 0.6 elseif way == 'right' then dx = -0.6 elseif way == 'top' then dy, times = 0.6, 12 elseif way == 'bottom' then dy, times = -0.6, 12
-  else error("bad argument to 'ui_element.scroll' ('down', 'up', 'left', 'right', 'top' or 'bottom' expected)", 3) end
+  if way == 'down' then dy = -0.45 elseif way == 'up' then dy = 0.45 elseif way == 'left' then dx = 0.6 elseif way == 'right' then dx = -0.6 elseif way == 'top' then dy, times = 0.6, 12 else dy, times = -0.6, 12 end
   local x1, y1 = p.x - dx * box.width / 2, p.y - dy * box.height / 2 local x2, y2 = p.x + dx * box.width / 2, p.y + dy * box.height / 2
   local ok, info for _ = 1, times do ok, info = drag(max(2, min(w - 2, x1)), max(2, min(h - 2, y1)), max(2, min(w - 2, x2)), max(2, min(h - 2, y2)), (way == 'top' or way == 'bottom') and 120 or 350) if not ok then return nil, info end sleep(150) end
   return true, info
 end
-local function again(e, o) local new = U.text_element_at_position(e.centerPoint.x, e.centerPoint.y, { pid = opts(o).pid }) return new end
+local function again(e, o) local now = element_at({ pid = o.pid }, floor(e.centerPoint.x), floor(e.centerPoint.y)) return now and now.text == e.text and now or nil end      -- the same element, read once more
 local function chord(k) key.down('LEFTCOMMAND') sleep(30) local _, why = key.press(k) sleep(30) key.up('LEFTCOMMAND') return why end
-local function editing(o) for _ = 1, 10 do sleep(100) local list = fetch { pid = opts(o).pid } if list and search(list, { traits = 'IsEditing' }, {})[1] then return true end end return false end      -- the keyboard is there; some applications never say so
+local function editing(o) for _ = 1, 10 do sleep(100) local list = fetch({ pid = o.pid }, {}) if list and search(list, { traits = 'IsEditing' }, {})[1] then return true end end return false end      -- the keyboard is there; some applications never say so
 local function write(e, s, replace, o)
   local ok, info = tap(e) if not ok then return nil, info end editing(o) if replace then local why = chord('A') if why then return nil, why end sleep(100) key.press('BACKSPACE') sleep(100) end
   if s ~= '' then local why ok, why = key.input_text(s) if not ok then ok, why = sys.input_text(s) if why then return nil, why end end end
   info.text = s return true, info
 end
-local function words(v, fn) if type(v) ~= 'string' and type(v) ~= 'number' then error(fmt("bad argument #2 to 'ui_element.%s' (string expected, got %s)", fn, type(v)), 3) end return tostring(v) end
-function A.input_text(ui, v, s, o) s = words(s, 'input_text') local e, why = target(ui, v, o, 'input_text') if not e then return nil, why end return write(e, s, false, o) end
-function A.set_text(ui, v, s, o) s = words(s, 'set_text') local e, why = target(ui, v, o, 'set_text') if not e then return nil, why end return write(e, s, true, o) end
-function A.clear_text(ui, v, o) local e, why = target(ui, v, o, 'clear_text') if not e then return nil, why end return write(e, '', true, o) end
-function A.toggle(ui, v, o) local e, why = target(ui, v, o, 'toggle') if not e then return nil, why end if checked(e) == nil then e = again(e, o) or e end if checked(e) == nil then return nil, 'state unavailable' end
+function A.input_text(c, ui, ...) local n, v, s, o = select('#', ...), ... aim(c, v) s = wording(c, n, s) o = options(c, 3, o) local e, why = target(c, ui, v, o) if not e then return nil, why end return write(e, s, false, o) end
+function A.set_text(c, ui, ...) local n, v, s, o = select('#', ...), ... aim(c, v) s = wording(c, n, s) o = options(c, 3, o) local e, why = target(c, ui, v, o) if not e then return nil, why end return write(e, s, true, o) end
+function A.clear_text(c, ui, v, o) aim(c, v) o = options(c, 2, o) local e, why = target(c, ui, v, o) if not e then return nil, why end return write(e, '', true, o) end
+function A.toggle(c, ui, v, o) aim(c, v) o = options(c, 2, o) local e, why = target(c, ui, v, o) if not e then return nil, why end if checked(e) == nil then e = again(e, o) or e end if checked(e) == nil then return nil, 'state unavailable' end
   local ok, info = tap(e) if not ok then return nil, info end info.checked = not checked(e) return true, info end
-function A.set_checked(ui, v, on, o) if type(on) ~= 'boolean' then error(fmt("bad argument #2 to 'ui_element.set_checked' (boolean expected, got %s)", type(on)), 3) end local e, why = target(ui, v, o, 'set_checked') if not e then return nil, why end
+local function set_checked(e, on, o)
   if checked(e) == nil then e = again(e, o) or e end if checked(e) == nil then return nil, 'state unavailable' end if checked(e) == on then return true, { checked = on, changed = false } end
-  local ok, info = tap(e) if not ok then return nil, info end sleep(400) local now = again(e, o) if now and checked(now) ~= nil and checked(now) ~= on then return nil, 'value unchanged' end info.checked = on return true, info end
+  local ok, info = tap(e) if not ok then return nil, info end sleep(400) local now = again(e, o) if now and checked(now) ~= nil and checked(now) ~= on then return nil, 'value unchanged' end info.checked = on return true, info
+end
+-- The wanted state is read like the yes and no of a selector; the original gives no argument error for it.
+function A.set_checked(c, ui, v, on, o) aim(c, v) o = options(c, 3, o) local e, why = target(c, ui, v, o) if not e then return nil, why end local ok, yes = pcall(truth, on) return set_checked(e, ok and yes or false, o) end
 -- A slider: from its knob to the wanted place. The knob does not reach the ends of the frame.
 local function slide(e, to) if not e.width or e.width < 40 then return nil, 'target not adjustable' end local edge = min(e.width / 4, 14 * (screen.scale_factor() or 2)) local span, y = e.width - 2 * edge, e.y + e.height / 2
   return drag(e.x + edge + span * max(0, min(1, e.absoluteValue or 0)), y, e.x + edge + span * max(0, min(1, to)), y, 500) end
-function A.set_value(ui, v, value, o)
-  local e, why = target(ui, v, o, 'set_value') if not e then return nil, why end if type(value) == 'boolean' then return A.set_checked(ui, e, value, o) end
+function A.set_value(c, ui, v, value, o)
+  aim(c, v) if type(value) ~= 'string' and type(value) ~= 'number' and type(value) ~= 'boolean' then fail(c, 2, 'string, number or boolean value expected') end o = options(c, 3, o)
+  local e, why = target(c, ui, v, o) if not e then return nil, why end if type(value) == 'boolean' then return set_checked(e, value, o) end
   if e.absoluteValue then local to = type(value) == 'string' and value:match('^%s*([%d%.]+)%s*%%') and tonumber(value:match('[%d%.]+')) / 100 or num(value) if not to then return nil, 'value not supported' end
     local before = e.value local ok, info = slide(e, to) if not ok then return nil, info end sleep(300) local now = again(e, o) if now and now.value == before and math.abs(to - e.absoluteValue) > 0.01 then return nil, 'value unchanged' end info.value = now and now.value return true, info end
   if role_of(e, 'text_field') then return write(e, tostring(value), true, o) end return nil, 'value not supported'
 end
-local function step(fn, sign) return function(ui, v, o) local e, why = target(ui, v, o, fn) if not e then return nil, why end local n = max(1, num(opts(o).steps) or 1)
+local function step(sign) return function(c, ui, v, o) aim(c, v) o = options(c, 2, o) local e, why = target(c, ui, v, o) if not e then return nil, why end local n = max(1, num(o.steps) or 1)
   if e.absoluteValue then return slide(e, e.absoluteValue + sign * 0.1 * n) end if not e.isAdjustable or not e.height then return nil, 'target not adjustable' end
-  local c, row, ok, info = e.centerPoint, 34 * (screen.scale_factor() or 2) for _ = 1, floor(n) do ok, info = drag(c.x, c.y, c.x, c.y - sign * row, 250) if not ok then return nil, info end sleep(350) end return true, info end end      -- wheel: one row per step
-A.increase, A.decrease = step('increase', 1), step('decrease', -1)
-for name, act in pairs(A) do U[name] = function(...) return act(nil, ...) end Shot[name] = act end
+  local p, row, ok, info = e.centerPoint, 34 * (screen.scale_factor() or 2) for _ = 1, floor(n) do ok, info = drag(p.x, p.y, p.x, p.y - sign * row, 250) if not ok then return nil, info end sleep(350) end return true, info end end      -- wheel: one row per step
+A.increase, A.decrease = step(1), step(-1)
+
+-- What the original reads from SpringBoard. Here: the application in front as the engine knows it; an alert of the system above it is not seen (systemAlert stays false).
+local function springboard_state()
+  local ok, pid = pcall(app.front_pid) pid = ok and whole(num(pid) or -1) or nil
+  return { available = pid ~= nil and pid >= 0, focusedAppPID = pid and pid > 0 and pid or 0, systemAlert = false, systemAppFrontmost = pid == 0, topEventPidOverride = 0 }
+end
+-- One reading with the facts about it; elements without handles.
+local function once(o)
+  o.x, o.y = nil, nil local list, e, pid = fetch(o, { tree = true, hits = true }) if not list or #list == 0 then return no('cannot get app ui elements', e) end dressed(list, true)
+  local tried, plain_ones, most = 0, 0, floor(num(o.max_elements) or 0)
+  local function count(l, top) for _, v in ipairs(l) do if v.hitVerified then tried = tried + 1 end if top and v.isAccessibleElement ~= false then plain_ones = plain_ones + 1 end if v.children then count(v.children) end end end count(list, true)
+  return { format = 'ui_snapshot_once', version = 1, pid = whole(pid) or pid, elements = list, count = #list, complete = not (most > 0 and #list >= most), enhanced = true, primaryHadElements = true,
+    hitTest = o.hit_test == true, hitTestSpacing = (num(o.hit_test_spacing) or 40) + 0.0, hitTestTopLayerOnly = false, topLayerHitTestRan = o.hit_test == true, fallbackHitTest = o.fallback_hit_test ~= false, includeHitState = o.include_hit_state == true,
+    sourceCounts = { ['app.explorerElements'] = plain_ones, ['hitTest.center'] = tried } }
+end
+-- Notifications of other applications do not reach XtouchPR: the arguments are checked as the original checks them, then the reason is given. No observer object is ever handed out,
+-- so expand (which takes an element of an observer) has nothing it could accept.
+local function observe(c, ...)
+  local n, a, f = select('#', ...), ... if a ~= nil and type(a) ~= 'table' and type(a) ~= 'number' and type(a) ~= 'string' then fail(c, 1, 'table expected, got ' .. type(a)) end
+  if type(f) ~= 'function' then if type(a) == 'string' then fail(c, 1, 'unknown notification token') end fail(c, 2, 'function expected, got ' .. plain(n, 2, f)) end
+  return nil, 'ui_element.observe: notifications of other applications are not available to XtouchPR'
+end
+
+-- ---------- the two tables ----------
+local B, U = S.builtin, S.elements
+local Q, FN, LIST = { name = '?', place = true }, { name = 'fn', shift = 1, place = true }, { name = '__list_text_elements_for_service', place = true }
+local PLAIN = { name = '?' }
+local function own(fn) return { name = 'ui_element_builtin.' .. fn } end
+function B.list_text_elements(v) local c = own('list_text_elements') local list, e, why = listing(c, options(c, 1, v)) if not list then return no(e, why) end return list end
+function U.list_text_elements(...) local n, v = select('#', ...), ... local list, e, why = listing(LIST, loose(1, n, v)) if not list then return no(e, why) end return list end
+function B.text_element_at_position(...) local c = own('text_element_at_position') local n, x, y, v = select('#', ...), ... x, y = numbers(c, n, x, y, true) local e, why, reason = element_at(options(c, 3, v), x, y) if e then return e end return no(why, reason) end
+function U.text_element_at_position(...) local n, x, y, v = select('#', ...), ... x, y = numbers(PLAIN, n, x, y) local e, why, reason = element_at(loose(3, n, v), x, y) if e then return e end return no(why, reason) end
+local function no_hit(e) for _, k in ipairs(HIT) do e[k] = nil end return e end                -- hit_test: the element with its handle, without the hit state
+function B.hit_test(...) local c = own('hit_test') local n, x, y, v = select('#', ...), ... x, y = numbers(c, n, x, y, true) local e, why, reason = element_at(options(c, 3, v), x, y) if e then return retain(no_hit(e)) end return no(why, reason) end
+function U.hit_test(...) local n, x, y, v = select('#', ...), ... x, y = numbers(PLAIN, n, x, y) local e, why, reason = element_at(loose(3, n, v), x, y) if e then return retain(no_hit(e)) end return no(why, reason) end
+function B.snapshot(v) local c = own('snapshot') return snapshot(c, options(c, 1, v)) end
+function U.snapshot(...) local n, v = select('#', ...), ... return snapshot(Q, loose(1, n, v)) end
+function B.get_ui_snapshot_once(v) return once(options(own('get_ui_snapshot_once'), 1, v)) end
+function U.get_ui_snapshot_once(...) local n, v = select('#', ...), ... return once(loose(1, n, v)) end
+for name, c in pairs { [B] = false, [U] = Q } do
+  local function who(fn) return c or own(fn) end
+  name.find = function(s, o) local w = who('find') selector(w, 1, s) return find(w, nil, s, options(w, 2, o)) end
+  name.find_all = function(s, o) local w = who('find_all') selector(w, 1, s) return find_all(w, nil, s, options(w, 2, o)) end
+  for fn, act in pairs(A) do name[fn] = function(...) return act(who(fn), nil, ...) end end
+  name.springboard_state = function() return springboard_state() end
+  name.get_auto_restart_call_count = function() return 0 end                                 -- the original counts how often it had to restart its helper process; there is none here
+  name.stop_service = function() ask('input_elements_end', {}, true) return true end
+  name.observe = function(...) return observe(c and { name = 'observe', place = true } or own('observe'), ...) end
+  name.expand = function() fail(c and { name = 'expand', place = true } or own('expand'), 1, 'observer element table expected') end
+end
+function B.set_auto_restart_call_count_threshold(...) local n, v = select('#', ...), ... local c = own('set_auto_restart_call_count_threshold') if not tonumber(v) then fail(c, 1, 'number expected, got ' .. plain(n, 1, v)) end if not integer(v) then fail(c, 1, 'number has no integer representation') end end
+function U.set_auto_restart_call_count_threshold(...) local n, v = select('#', ...), ... if not integer(v) then error(fmt("bad argument #1 to '?' (integer expected, got %s)", named(n, 1, v)), 0) end end
+for _, fn in ipairs { 'release', 'release_handle' } do
+  B[fn] = function(t) if type(t) ~= 'table' then fail(own('release_handle'), 1, 'element handle table expected') end return release(t) end
+  U[fn] = function(...) local n, t = select('#', ...), ... if type(t) ~= 'table' then error(fmt("bad argument #1 to '?' (table expected, got %s)", named(n, 1, t)), 0) end return release(t) end
+end
+-- Methods of a snapshot: the same actions on what was read. Called without a snapshot they are the plain functions.
+local function mine(ui) if type(ui) ~= 'table' or not owner[ui] then fail(FN, 0, 'snapshot table expected') end return ui end
+function Shot.find(ui, s) if ui == nil then return U.find(s) end mine(ui) selector(FN, 1, s) return find(FN, ui, s) end
+function Shot.find_all(ui, s) if ui == nil then return U.find_all(s) end mine(ui) selector(FN, 1, s) return find_all(FN, ui, s) end
+for fn, act in pairs(A) do Shot[fn] = function(ui, ...) if ui == nil then return U[fn](...) end return act(FN, mine(ui), ...) end end

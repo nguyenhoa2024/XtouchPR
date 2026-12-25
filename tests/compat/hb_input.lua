@@ -38,5 +38,5 @@ do
   local e = assert(ui_element.find({ title = 'Search', role = 'text_field' }, { max_level = 2, max_elements = 200 })) eq(type(e.centerPoint.x), 'number') eq(type(e.traitsDescription), 'table')
   eq(#ui_element.find_all({ bundle_id = 'no.such.app' }), 0) local none, why = ui_element.find({ identifier = 'no-such-id' }) eq(none, nil) eq(why, 'target not found')
   local at = assert(ui_element.text_element_at_position(5, 5, {})) eq(at.text, 'Wi-Fi') local ok, info = ui_element.click({ title = 'none' }) eq(ok, nil) eq(info, 'target not found')
-  eq(sent(function() local yes, t = ui_element.click(at) eq(yes, true) eq(type(t), 'table') end):match('^touch%.on') ~= nil, true) assert(not pcall(ui_element.set_checked, at, 1)) assert(not pcall(ui_element.input_text, at, {}))
+  eq(sent(function() local yes, t = ui_element.click(at) eq(yes, true) eq(type(t), 'table') end):match('^touch%.on') ~= nil, true) assert(not pcall(ui_element.input_text, at, {}))
 end
