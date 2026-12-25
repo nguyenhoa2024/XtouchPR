@@ -942,6 +942,7 @@
 "Dịch vụ chưa chạy lại được." = "服务未能重新启动。";
 "Script khởi động" = "启动脚本";
 "Chạy script khi mở XtouchPR" = "打开 XtouchPR 时运行脚本";
+"Engine đang bận: script khởi động sẽ chạy khi engine rảnh." = "引擎繁忙：引擎空闲后将运行启动脚本。";
 "Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "后台服务每次启动时（设备开机或安装新版本后）且授权有效时运行一次。设备开机后，请打开一次 XtouchPR。";
 "Lưu %ld ảnh gốc vào thư mục này" = "将 %ld 张原图保存到此文件夹";
 "%ld ảnh không lưu được: %@" = "%ld 张照片无法保存：%@";

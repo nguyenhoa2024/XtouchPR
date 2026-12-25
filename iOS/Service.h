@@ -3,6 +3,7 @@
    Files in `dir`: service.lock "pid\nidentity" of the keeper, locked while it lives; service.sock, where the service listens. */
 #ifndef MOC_SERVICE_H
 #define MOC_SERVICE_H
+#include <stddef.h>
 #define MOC_SERVICE_ARGUMENT "--service"            /* the keeper: --service <dir> */
 #define MOC_SERVICE_RUN_ARGUMENT "--service-run"    /* the service: --service-run <dir> */
 enum { MOC_SERVICE_DONE = 0,                        /* exit codes of the service: not wanted any more, the keeper ends too */
@@ -16,6 +17,9 @@ int moc_service_main(const char *dir);              /* the whole life of the kee
 /* ---- inside the service ---- */
 void moc_service_follow(void);                      /* ends this process when its keeper is gone */
 long long moc_service_born(void);                   /* a number for this keeper, another one after every start of it */
+/* "<this start of the device>|<this installed program>": the same in every keeper and service until the device is switched off or another version is installed. 0, or 1 and "" when the system
+   does not tell. */
+int moc_service_era(char *out, size_t cap);
 int moc_service_replaced(void);                     /* the file this process was started from: 0 the same, 1 another one, 2 gone */
 void moc_service_stay(void);                        /* asks the system not to pick this process first when memory runs short */
 void moc_service_awake(int on);                     /* the device may turn its display off, but it goes on working */

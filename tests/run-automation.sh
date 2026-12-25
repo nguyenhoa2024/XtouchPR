@@ -590,7 +590,7 @@ if command -v swiftc >/dev/null 2>&1; then
   echo "PASS: web server of the app with real sockets (documented commands, uploads, ranges, slow and broken clients, restart; the device is played)"
   swiftc -O "${WEB[@]}" iOS/WebPathPolicy.swift iOS/WebApiCompat.swift iOS/NetCore.swift tests/netcore/main.swift -o "$dir/netcore"
   "$dir/netcore" | tail -1 | grep -q "NETCORE OK"
-  swiftc -O iOS/Localization.swift iOS/LogBuffer.swift iOS/ScheduledTask.swift tests/logbuffer/main.swift -o "$dir/logbuffer"
+  swiftc -O iOS/Localization.swift iOS/LogBuffer.swift iOS/ScheduledTask.swift iOS/StartupPlan.swift tests/logbuffer/main.swift -o "$dir/logbuffer"
   "$dir/logbuffer" | tail -1 | grep -q "LOGBUFFER OK"
   echo "PASS: nhật ký có trần dung lượng; lịch không chạy bù sau khi sửa, theo đồng hồ khi bị vặn lùi"
   swiftc -O iOS/StopWait.swift tests/stopwait/main.swift -o "$dir/stopwait"

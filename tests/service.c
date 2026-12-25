@@ -41,6 +41,13 @@ int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], MOC_SERVICE_RUN_ARGUMENT)) return service(argv[2]);
     snprintf(dir, sizeof dir, "/tmp/moc-service.XXXXXX"); assert(mkdtemp(dir)); snprintf(exe, sizeof exe, "%s/app", dir); copy(argv[0], exe); setenv("MOC_SERVICE_EXE", exe, 1);
     int a = 0, b = 0, boss = 0; char p[300];
+    {   /* the start-up script counts by this: one text for a start of the device and an installed program, whichever keeper asks */
+        char e1[2600], e2[2600], small[8] = "x";
+        assert(!moc_service_era(e1, sizeof e1) && strchr(e1, '|') && e1[0] != '|' && !moc_service_era(e2, sizeof e2) && !strcmp(e1, e2));
+        setenv("MOC_SERVICE_BOOT", "another-start", 1); assert(!moc_service_era(e2, sizeof e2) && !strncmp(e2, "another-start|", 14) && !strcmp(strchr(e1, '|'), strchr(e2, '|')));
+        setenv("MOC_SERVICE_BOOT", "", 1); assert(moc_service_era(e2, sizeof e2) == 1 && !*e2); unsetenv("MOC_SERVICE_BOOT");
+        assert(moc_service_era(small, sizeof small) == 1 && !*small && moc_service_era(small, 0) == 1); puts("PASS a text for this start of the device and this program");
+    }
     assert(!moc_service_running(dir) && !moc_service_stop(dir));
     /* started by a process that ends at once, as the application that is swiped away */
     pid_t app = fork(); if (!app) { setsid(); int rc = moc_service_start(dir); if (rc) _exit(rc); rc = moc_service_start(dir); _exit(rc); }

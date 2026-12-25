@@ -237,9 +237,24 @@ enum WebConsoleApi {
         guard UserDefaults.standard.bool(forKey: startupRun), let rel = UserDefaults.standard.string(forKey: startupScript), !rel.isEmpty else { return }
         guard let url = WebApiCompat.selectedScript(rel, root: Explorer.home) else { AppNotices.shared.fail(String(format: tr("Không tìm thấy tệp script %@"), rel)); return }
         let early = backgroundStarted
+        startupTurn += 1
+        let turn = startupTurn
         Task.detached(priority: .userInitiated) {
             if early, Daemons.startupRuns() { return }
-            AutomationHost.shared.runFile(url) { ok, message in if !ok { Task { @MainActor in AppNotices.shared.fail(message) } } }
+            await MainActor.run { startupTry(url, rel, turn, 0) }
+        }
+    }
+    /// The engine can be busy when the turn of the start-up script comes: a task of the schedule that was due, a script that goes on after the service broke. It was refused once and for all.
+    /// Now it is asked again (StartupPlan: 1, 2, 4, 8, 15 s, then every 30 s, ten minutes in all) until it runs, the setting changes or a newer start takes its place.
+    @MainActor private static var startupTurn = 0
+    @MainActor private static func startupTry(_ url: URL, _ rel: String, _ turn: Int, _ tries: Int) {
+        let d = UserDefaults.standard, host = AutomationHost.shared
+        switch StartupPlan.step(tries: tries, busy: host.occupied, wanted: turn == startupTurn && d.bool(forKey: startupRun) && d.string(forKey: startupScript) == rel) {
+        case .drop: break
+        case .wait(let seconds):
+            if tries == 0 { host.appendLog("… " + tr("Engine đang bận: script khởi động sẽ chạy khi engine rảnh.")) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { startupTry(url, rel, turn, tries + 1) } }
+        case .run: host.runFile(url) { ok, message in if !ok { Task { @MainActor in AppNotices.shared.fail(message) } } }
         }
     }
     /// iOS opened the application in the background (BackgroundScheduler): the scripts run in processes of their own.

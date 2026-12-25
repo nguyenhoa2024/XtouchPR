@@ -942,6 +942,7 @@
 "Dịch vụ chưa chạy lại được." = "Dịch vụ chưa chạy lại được.";
 "Script khởi động" = "Script khởi động";
 "Chạy script khi mở XtouchPR" = "Chạy script khi mở XtouchPR";
+"Engine đang bận: script khởi động sẽ chạy khi engine rảnh." = "Engine đang bận: script khởi động sẽ chạy khi engine rảnh.";
 "Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần.";
 "Lưu %ld ảnh gốc vào thư mục này" = "Lưu %ld ảnh gốc vào thư mục này";
 "%ld ảnh không lưu được: %@" = "%ld ảnh không lưu được: %@";

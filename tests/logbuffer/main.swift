@@ -63,6 +63,25 @@ check(ScheduledTask.due([q1, q2, q3], now: late, engineBusy: false, recording: f
 check(ScheduledTask.due([q1, q2, q3], now: t0.addingTimeInterval(20), engineBusy: false, recording: false) == nil, "nothing is due")
 check(ScheduledTask.due([q1, q2, q3], now: late, engineBusy: true, recording: false) == nil, "a script runs: it waits")
 check(ScheduledTask.due([q1, q2, q3], now: late, engineBusy: false, recording: true) == nil, "touches are being recorded: it waits, the recording would hold the touches of the task")
+// ---- the start-up script (iOS/StartupPlan.swift)
+let era1 = "0A1B2C3D-0000-4000-8000-000000000001|/app/XtouchPR:12:1700000000:900", era2 = "0A1B2C3D-0000-4000-8000-000000000002|/app/XtouchPR:12:1700000000:900"
+check(!StartupPlan.done(noted: nil, era: era1, keeper: "170000000012345") && !StartupPlan.done(noted: "", era: era1, keeper: "1"), "never ran")
+check(!StartupPlan.done(noted: "170000000012345", era: era1, keeper: "170000000012345"), "the note of the version before (a keeper): once more after the update")
+let noted = StartupPlan.mark(era: era1, keeper: "170000000012345")
+check(StartupPlan.done(noted: noted, era: era1, keeper: "170000000099999"), "another keeper of the same start of the device (the service ended because nobody needed it): not again")
+check(!StartupPlan.done(noted: noted, era: era2, keeper: "170000000099999"), "the device was switched off and on: again")
+check(!StartupPlan.done(noted: noted, era: era1.replacingOccurrences(of: ":12:", with: ":13:"), keeper: "1"), "another version installed: again")
+check(StartupPlan.mark(era: "", keeper: "7") == "7" && StartupPlan.done(noted: "7", era: "", keeper: "7") && !StartupPlan.done(noted: "7", era: "", keeper: "8"), "the system names no start: each keeper, as before")
+check(StartupPlan.done(noted: "t1700000000|/a:1:2:3", era: "t1700000120|/a:1:2:3", keeper: "1") && !StartupPlan.done(noted: "t1700000000|/a:1:2:3", era: "t1700009000|/a:1:2:3", keeper: "1")
+      && !StartupPlan.done(noted: "t1700000000|/a:1:2:3", era: "t1700000000|/a:1:2:4", keeper: "1") && !StartupPlan.done(noted: "tx|/a", era: "t5|/a", keeper: "1"), "start of the device known by its second only: a corrected clock is the same start")
+var waited = 0.0, tries = 0, steps: [StartupPlan.Step] = []
+while true { let s = StartupPlan.step(tries: tries, busy: waited < 20, wanted: true); steps.append(s); guard case .wait(let w) = s else { break }; waited += w; tries += 1 }
+check(steps == [.wait(1), .wait(2), .wait(4), .wait(8), .wait(15), .run], "busy for 20 s at the start: asked again after 1, 2, 4, 8, 15 s, then it runs: \(steps)")
+waited = 0; tries = 0; var last = StartupPlan.Step.drop
+while true { last = StartupPlan.step(tries: tries, busy: true, wanted: true); guard case .wait(let w) = last else { break }; check(w >= 1 && w <= 30, "a wait of \(w)"); waited += w; tries += 1 }
+check(last == .run && waited == 600 && tries == 24, "an engine that never gets free: asked a last time after ten minutes (\(waited) s, \(tries) waits), the refusal is shown")
+check(StartupPlan.step(tries: 3, busy: true, wanted: false) == .drop && StartupPlan.step(tries: 0, busy: false, wanted: false) == .drop, "switched off, another script chosen or a newer start: dropped")
+check(StartupPlan.step(tries: 0, busy: false, wanted: true) == .run && StartupPlan.wait(after: -1) == 1, "a free engine: at once")
 let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"cũ","script":"x","trigger":{"kind":0,"intervalSeconds":60,"hour":9,"minute":0},"enabled":true,"createdAt":0,"lastMessage":""}"#
 check((try? JSONDecoder().decode(ScheduledTask.self, from: Data(old.utf8)))?.anchor == nil && (try? JSONDecoder().decode(ScheduledTask.self, from: Data(old.utf8)))?.name == "cũ", "đọc được dữ liệu lịch của bản trước")
 print(fails == 0 ? "LOGBUFFER OK" : "LOGBUFFER FAIL \(fails)"); exit(fails == 0 ? 0 : 1)

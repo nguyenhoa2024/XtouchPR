@@ -180,6 +180,21 @@ long long moc_service_born(void) {
 }
 static char g_born[ROOM];
 __attribute__((constructor)) static void born(void) { if (identity(g_born, sizeof g_born)) *g_born = 0; }
+int moc_service_era(char *out, size_t cap) {
+    char boot[80] = "";
+#ifdef __APPLE__
+    size_t n = sizeof boot - 1;                                               /* a text of its own for every start of the device; the second of the start moves when the clock is set */
+    if (sysctlbyname("kern.bootsessionuuid", boot, &n, NULL, 0) || n >= sizeof boot) *boot = 0; else boot[n] = 0;
+    if (!*boot) { struct timeval t = {0, 0}; int q[2] = {CTL_KERN, KERN_BOOTTIME}; n = sizeof t; if (!sysctl(q, 2, &t, &n, NULL, 0) && t.tv_sec > 0) snprintf(boot, sizeof boot, "t%lld", (long long)t.tv_sec); }
+#else
+    const char *as = getenv("MOC_SERVICE_BOOT");
+    if (as) snprintf(boot, sizeof boot, "%s", as);
+    else { FILE *f = fopen("/proc/sys/kernel/random/boot_id", "r"); if (f) { if (!fgets(boot, sizeof boot, f)) *boot = 0; fclose(f); boot[strcspn(boot, "\n")] = 0; } }
+#endif
+    if (!cap) return 1;
+    if (!*boot || !*g_born || snprintf(out, cap, "%s|%s", boot, g_born) >= (int)cap) { *out = 0; return 1; }
+    return 0;
+}
 int moc_service_replaced(void) {
     char exe[2048], then[ROOM]; struct stat st;
     if (self_path(exe, sizeof exe)) return 0;

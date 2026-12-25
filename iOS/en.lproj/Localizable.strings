@@ -940,6 +940,7 @@
 "Dịch vụ chưa chạy lại được." = "The service has not started again.";
 "Script khởi động" = "Start-up script";
 "Chạy script khi mở XtouchPR" = "Run a script when XtouchPR starts";
+"Engine đang bận: script khởi động sẽ chạy khi engine rảnh." = "The engine is busy: the start-up script will run when it is free.";
 "Chạy một lần mỗi khi dịch vụ nền khởi động (sau khi bật nguồn máy hoặc cài bản mới) và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Runs once each time the background service starts (after switching the device on or installing a new version) with a valid license. After switching the device on, open XtouchPR once.";
 "Lưu %ld ảnh gốc vào thư mục này" = "Save %ld original photo(s) to this folder";
 "%ld ảnh không lưu được: %@" = "%ld photo(s) could not be saved: %@";

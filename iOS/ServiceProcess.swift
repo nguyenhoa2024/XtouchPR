@@ -87,11 +87,13 @@ enum AppState {
         }
         schedule()
     }
-    /// The script chosen for the start of the device, and the scripts of the folder "daemons": once for each keeper, not again when it brings a service back that broke.
+    /// The script chosen for the start of the device, and the scripts of the folder "daemons": once for each start of the device and each installed version (StartupPlan), so not again when the
+    /// keeper brings a service back that broke, and not again when a new keeper begins because the last one ended with a service nobody needed.
     private static func startupScript() {
-        let key = "startupDone", now = "\(moc_service_born())"
-        guard UserDefaults.standard.string(forKey: key) != now else { return }
-        UserDefaults.standard.set(now, forKey: key)
+        var text = [CChar](repeating: 0, count: 2600)
+        let key = "startupDone", keeper = "\(moc_service_born())", era = moc_service_era(&text, text.count) == 0 ? String(cString: text) : ""
+        guard !StartupPlan.done(noted: UserDefaults.standard.string(forKey: key), era: era, keeper: keeper) else { return }
+        UserDefaults.standard.set(StartupPlan.mark(era: era, keeper: keeper), forKey: key)
         WebConsoleApi.startupIfNeeded()
     }
     private static func schedule() {
