@@ -3,7 +3,7 @@
 How it was looked for, on the phone, both applications side by side:
 
 1. Every name the original's engine has (3162 with the constants) was asked for in ours, including names that are only loaded when used.
-2. 270 plausible module names were given to `require` in both; the content of each module was compared.
+2. 286 plausible module names were given to `require` in both; the content of each module was compared.
 3. The registry of the original names 46 kinds of objects; objects of each kind were made in ours and asked for the original's methods.
 4. The 62 documented HTTP commands were looked up in our routes; settings of both were read.
 5. The interface list of the original (docs/UI-FEATURE-MATRIX.md) was gone through again.
