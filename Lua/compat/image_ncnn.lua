@@ -1,0 +1,121 @@
+-- require('ncnn'), 'paddleocr_ncnn', 'yolo_ncnn', 'ssl.clientparams'. Names, argument errors and answers as the original 1.3.8-20261225 gave them on the phone (25/26 Dec 2026),
+-- docs/ORIGINAL-20261225.md. The matrices and the helpers compute with the engine's own tensors (those of onnxruntime). No ncnn runtime is built into this app:
+-- ncnn.net checks its arguments as observed and then answers nil and that reason; nothing is pretended.
+-- E = { object = function(metatable) -> userdata, is = image test }
+local E = ...
+local MODULES = {}
+local VERSION, NO_RUNTIME = '1.0.20260526', 'ncnn runtime is not built into this app: a .param/.bin model cannot run here (use onnxruntime or coreml with a converted model)'
+local ort_lib local function ort() ort_lib = ort_lib or require 'onnxruntime' return ort_lib end
+local function got(v, none) if v == nil and none then return 'no value' end local t = type(v) if t == 'userdata' then local mt = getmetatable(v) local n = type(mt) == 'table' and rawget(mt, '__name') if n == 'onnxruntime_tensor' then return 'onnxruntime.tensor' end if type(n) == 'string' then return n end end return t end
+local function bad(i, name, words, level) error(("bad argument #%d to '%s' (%s)"):format(i, name, words), (level or 1) + 1) end
+local function exists(path) local f = type(path) == 'string' and io.open(path, 'rb') if f then f:close() return true end return false end
+
+-- ---------- ncnn.mat: an object around one tensor ----------
+local inner = setmetatable({}, { __mode = 'k' })                 -- mat -> tensor, false once released
+local Mat, MAT = {}, { __name = 'ncnn.mat' } MAT.__index = Mat
+local TYPES = { float32 = 'float32', float = 'float32', double = 'double', float64 = 'double', uint8 = 'uint8', int32 = 'int32', int64 = 'int64' }
+local function is_mat(v) return inner[v] ~= nil end
+local function is_tensor(v) return type(v) == 'userdata' and got(v) == 'onnxruntime.tensor' end
+local function wrap(t) local m = E.object(MAT) inner[m] = t return m end
+MAT.__tostring = function(m) local t = inner[m] if not t then return 'ncnn.mat{destroyed}' end return ('ncnn.mat{%s,%dD}'):format(t:type(), #t:shape()) end
+-- What a call gave: tensors become matrices, also inside one table (topk, sort, lists of results).
+local function out(v) if is_tensor(v) then return wrap(v) end if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do o[k] = is_tensor(x) and wrap(x) or x end return o end return v end
+local function words(e) return (tostring(e):gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
+local function self_of(m) local t = inner[m] if t == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true), 3) end if not t then bad(1, '?', 'ncnn.mat has been destroyed', 3) end return t end
+-- (results of a pcall) -> the same for the script; an error keeps its words with the names of this module
+local function answer(ok, ...) if not ok then error(words((...)), 3) end local r = table.pack(...) for i = 1, r.n do r[i] = out(r[i]) end if r[1] == nil and type(r[2]) == 'string' then r[2] = words(r[2]) end return table.unpack(r, 1, r.n) end
+local function plain(v, i, name) if is_mat(v) then local t = inner[v] if not t then bad(i, name, 'ncnn.mat has been destroyed', 4) end return t end if is_tensor(v) then bad(i, name, 'ncnn.mat expected, got onnxruntime.tensor', 4) end
+  if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do if is_mat(x) then o[k] = inner[x] or bad(i, name, 'ncnn.mat has been destroyed', 4) else o[k] = x end end return o end return v end
+local function forward(name) return function(m, ...) local t = self_of(m) local a = table.pack(...) for i = 1, a.n do a[i] = plain(a[i], i + 1, '?') end return answer(pcall(t[name], t, table.unpack(a, 1, a.n))) end end
+for _, name in ipairs { 'add', 'argmax', 'bytes', 'clamp', 'clone', 'copy_from_bytes', 'div', 'dot', 'exp', 'fill', 'flatten', 'gather', 'matmul', 'mul', 'normalize', 'rank', 'reshape', 'select', 'set', 'shape', 'sigmoid', 'size', 'slice', 'softmax', 'sort', 'squeeze', 'sub', 'topk', 'transpose', 'type', 'unsqueeze', 'to_table' } do Mat[name] = forward(name) end
+function Mat.dims(m) return #self_of(m):shape() end
+function Mat.is_released(m) if inner[m] == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end return not inner[m] end
+function Mat.release(m) if inner[m] == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end inner[m] = false return true end
+function Mat.get(m, ...) local t = self_of(m) local n = select('#', ...) for i = 1, n do if math.type((select(i, ...))) ~= 'integer' then return nil, 'indices must be integers' end end if n ~= #t:shape() then return nil, 'indices must be integers' end return answer(pcall(t.get, t, ...)) end
+function Mat.to(m, ty) local t = self_of(m) if type(ty) ~= 'string' then bad(2, '?', 'string expected, got ' .. got(ty, true)) end if not TYPES[ty] then return nil, 'unsupported mat type' end return answer(pcall(t.to, t, TYPES[ty])) end
+-- The whole matrix: one value in a matrix of its own. Along an axis: as the tensors do.
+for _, name in ipairs { 'sum', 'mean', 'max', 'min' } do Mat[name] = function(m, axis) local t = self_of(m) local ok, v, e = pcall(t[name], t, axis) if not ok then error(words(v), 2) end if type(v) == 'number' then return wrap(ort().tensor('float32', { 1 }, { v })) end if v == nil then return nil, words(e) end return wrap(v) end end
+
+-- ---------- module ----------
+local M = {} MODULES.ncnn = M
+function M.version() return VERSION end
+function M.has_vulkan() return false end
+function M.gpu_count() return 0 end
+function M.mat(ty, shape, values)
+  if type(ty) ~= 'string' then bad(1, 'ncnn.mat', 'string expected, got ' .. got(ty, true)) end if type(shape) ~= 'table' then return nil, 'shape must be a table' end
+  if not TYPES[ty] or #shape < 1 or #shape > 4 then return nil end local n = 1 for _, d in ipairs(shape) do if math.type(d) ~= 'integer' or d < 0 then return nil end n = n * d end
+  if values ~= nil then if type(values) ~= 'table' then return nil, 'values must be a table' end if #values ~= n then return nil, ('values length mismatch, expected %d, got %d'):format(n, #values) end end
+  local t, e = ort().tensor(TYPES[ty], shape, values) if not t then return nil, words(e) end return wrap(t)
+end
+function M.mat_from_bytes(ty, shape, bytes)
+  if type(ty) ~= 'string' then bad(1, 'ncnn.mat_from_bytes', 'string expected, got ' .. got(ty, true)) end if not TYPES[ty] then return nil, 'unsupported mat type' end
+  local ok, t, e = pcall(ort().tensor_from_bytes, TYPES[ty], shape, bytes) if not ok then error(words(t), 2) end if not t then return nil, words(e) end return wrap(t)
+end
+-- One picture -> channels, height, width (no leading 1) and what was done to it.
+local META = { 'dst_height', 'dst_width', 'letterbox_mode', 'offset_x', 'offset_y', 'pad_bottom', 'pad_left', 'pad_right', 'pad_top', 'ratio', 'resize_mode', 'resized_height', 'resized_width', 'scale_x', 'scale_y', 'src_height', 'src_width' }
+local function tell(meta, layout) if type(meta) ~= 'table' then return meta end local o = { layout = layout } for _, k in ipairs(META) do o[k] = meta[k] end return o end
+function M.mat_from_image(im, o)
+  if not E.is(im) then bad(1, 'ncnn.mat_from_image', 'expected image_object') end if type(o) ~= 'table' then return nil, 'options must be a table' end
+  local given = {} for k, v in pairs(o) do given[k] = v end given.layout = 'nchw' local ok, t, meta = pcall(ort().tensor_from_image, im, given) if not ok then error(words(t), 2) end if not t then return nil, words(meta) end
+  return wrap(t:squeeze(1)), tell(meta, 'chw')
+end
+-- Helpers the tensors already have under the same name; matrices go in and come out. UNVERIFIED beyond the calls listed in docs/ORIGINAL-20261225.md.
+local function helper(name, from) return function(...) local a = table.pack(...) for i = 1, a.n do a[i] = plain(a[i], i, 'ncnn.' .. name) end return answer(pcall(ort()[from or name], table.unpack(a, 1, a.n))) end end
+for _, name in ipairs { 'box_points', 'clamp', 'clip_boxes', 'clip_keypoints', 'crop_masks_by_boxes', 'ctc_greedy_decode', 'db_postprocess', 'decode_dense_detection', 'decode_matrix_candidates', 'decode_yolo', 'decode_yolo_obb', 'exp', 'mask_iou', 'mask_to_polygon', 'matmul',
+  'obb_records_from_rows', 'points_to_records', 'project_masks', 'proto_masks', 'records_from_boxes', 'reshape_keypoints', 'resize_masks', 'rotated_nms', 'scale_boxes', 'scale_keypoints', 'scale_points', 'sigmoid', 'threshold_masks', 'xywh_to_xyxy', 'xyxy_to_xywh' } do M[name] = helper(name) end
+for name, from in pairs { mat_from_images = 'tensor_from_images', mat_from_quad = 'tensor_from_quad', mat_from_quads = 'tensor_from_quads' } do M[name] = helper(name, from) end
+local function listed(name, list, axis) if type(list) ~= 'table' then bad(1, name, 'table expected, got ' .. got(list, true), 2) end if type(axis) ~= 'number' then bad(2, name, 'number expected, got ' .. got(axis, true), 2) end if axis < 1 then return nil end
+  local l = {} for i, v in ipairs(list) do if not is_mat(v) then bad(1, name, 'ncnn.mat expected, got ' .. got(v), 2) end l[i] = inner[v] or bad(1, name, 'ncnn.mat has been destroyed', 2) end return l end
+function M.concat(list, axis) local l = listed('concat', list, axis) if not l then return nil end return answer(pcall(ort().concat, l, axis)) end
+function M.stack(list, axis) local l = listed('stack', list, axis) if not l then return nil end return answer(pcall(ort().stack, l, axis)) end
+function M.where(c, x, y) local a = { c, x, y } for i = 1, 3 do if not is_mat(a[i]) then bad(i, 'where', 'ncnn.mat expected, got ' .. got(a[i], true)) end a[i] = inner[a[i]] or bad(i, 'where', 'ncnn.mat has been destroyed') end return answer(pcall(ort().where, a[1], a[2], a[3])) end
+function M.nms(boxes, scores, o)                                 -- -> places that stay, counted from 1, int32
+  if not is_mat(boxes) then bad(1, 'ncnn.nms', 'ncnn.mat expected, got ' .. got(boxes, true)) end if not is_mat(scores) then bad(2, 'ncnn.nms', 'ncnn.mat expected, got ' .. got(scores, true)) end if type(o) ~= 'table' then bad(3, 'nms', 'table expected, got ' .. got(o, true)) end
+  local ok, r, e = pcall(ort().nms, inner[boxes] or bad(1, 'ncnn.nms', 'ncnn.mat has been destroyed'), inner[scores] or bad(2, 'ncnn.nms', 'ncnn.mat has been destroyed'), o) if not ok then error(words(r), 2) end if not r then return nil, words(e) end return wrap(r:to('int32'))
+end
+M.tensor, M.tensor_from_bytes, M.tensor_from_image, M.tensor_from_images, M.tensor_from_quad, M.tensor_from_quads = M.mat, M.mat_from_bytes, M.mat_from_image, M.mat_from_images, M.mat_from_quad, M.mat_from_quads
+
+-- ---------- decoder ----------
+local Decoder, DECODER, decoders = {}, { __name = 'ncnn.decoder' }, setmetatable({}, { __mode = 'k' }) DECODER.__index = Decoder
+DECODER.__tostring = function(d) local r = decoders[d] return r and ('ncnn.decoder{%s}'):format(r:task()) or 'ncnn.decoder{released}' end
+local function decoder_of(d) local r = decoders[d] if r == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true), 3) end if not r then bad(1, '?', 'ncnn.decoder has been released', 3) end return r end
+function Decoder.task(d) return decoder_of(d):task() end
+function Decoder.schema(d) return decoder_of(d):schema() end
+function Decoder.decode(d, m, o) local r = decoder_of(d) if not is_mat(m) then bad(2, '?', 'ncnn.mat expected, got ' .. got(m, true)) end return answer(pcall(r.decode, r, inner[m] or bad(2, '?', 'ncnn.mat has been destroyed'), o)) end
+function Decoder.is_released(d) if decoders[d] == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true)) end return not decoders[d] end
+function Decoder.release(d) if decoders[d] == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true)) end decoders[d] = false return true end
+function M.create_decoder(schema) local ok, r, e = pcall(ort().create_decoder, schema) if not ok then error(words(r), 2) end if not r then return nil, words(e) end local d = E.object(DECODER) decoders[d] = r return d end
+
+-- ---------- net: arguments as observed, then the reason ----------
+function M.net(o)
+  if type(o) ~= 'table' then bad(1, 'ncnn.net', 'table expected, got ' .. got(o, true)) end local param, model = o.param_path, o.model_path if param == nil or model == nil then return nil, 'param_path and model_path are required' end
+  if not exists(param) then return nil, 'failed to load ncnn param' end if not exists(model) then return nil, 'failed to load ncnn model' end return nil, NO_RUNTIME
+end
+M.session = M.net
+
+-- ---------- paddleocr_ncnn, yolo_ncnn: the parts that need no model, as observed; with a model the reason ----------
+local function has_model(o) if type(o) ~= 'table' then return false end for _, v in pairs(o) do if type(v) == 'string' and (v:find '%.param$' or v:find '%.bin$') and exists(v) then return true end end return false end
+local P = { AUTHOR = 'XXTouch', VERSION = '0.1.0' } P.__index = P MODULES.paddleocr_ncnn = P
+function P.version() return P.VERSION end
+function P.backend_version() return VERSION end
+function P.has_vulkan() return false end
+function P.new(o) if o ~= nil and type(o) ~= 'table' and type(o) ~= 'string' then error(("attempt to index a %s value (local 'opts')"):format(type(o)), 2) end if has_model(o) then error('paddleocr_ncnn: ' .. NO_RUNTIME, 2) end error('rec ncnn model not found', 2) end
+P.create, P.open = P.new, P.new
+local Y = { _VERSION = '0.1.0' } MODULES.yolo_ncnn = Y
+function Y.version() return Y._VERSION end
+function Y.backend_version() return VERSION end
+function Y.has_vulkan() return false end
+function Y.supported_tasks() return { 'detect', 'seg', 'pose', 'obb', 'track', 'classify' } end
+function Y.new(o)
+  if o ~= nil and type(o) ~= 'table' and type(o) ~= 'string' then error(("attempt to index a %s value (local 'opts')"):format(type(o)), 2) end
+  if type(o) == 'table' and type(o.param_path) == 'string' and o.model_path ~= nil then if not exists(o.param_path) then error('param file not found: ' .. o.param_path, 2) end if not exists(o.model_path) then error('model file not found: ' .. tostring(o.model_path), 2) end error('yolo_ncnn: ' .. NO_RUNTIME, 2) end
+  if has_model(o) then error('yolo_ncnn: ' .. NO_RUNTIME, 2) end error('ncnn model not found: specify model_dir or param_path/model_path', 2)
+end
+
+-- ---------- ssl.clientparams ----------
+-- (params, host) -> a copy of params, and the name to ask the server for: the host itself unless it is an IPv4 address or holds a colon (IPv6, or a port).
+MODULES['ssl.clientparams'] = function(params, host)
+  local name = not host:match('^%d+%.%d+%.%d+%.%d+$') and not host:find(':', 1, true) and host or nil
+  local copy = {} if params ~= nil then for k, v in pairs(params) do copy[k] = v end end return copy, name
+end
+return MODULES

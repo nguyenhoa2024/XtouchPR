@@ -335,6 +335,8 @@ static int l_load_cv(lua_State *L){
 }
 extern int moc_load_compat_image_paddle(lua_State *L);
 static int l_load_paddle(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushstring(L,paddle_spare()); lua_setfield(L,1,"spare"); if(moc_load_compat_image_paddle(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_paddle.lua */
+extern int moc_load_compat_image_ncnn(lua_State *L);
+static int l_load_ncnn(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_ncnn(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_ncnn.lua: { module name = module } */
 extern int moc_load_compat_image_models(lua_State *L);
 static int l_load_models(lua_State *L){                                     /* (E) -> { module name = module } */
     luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_models(L)) return lua_error(L);
@@ -344,7 +346,7 @@ static int l_object(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,
 static const luaL_Reg FNS[] = {
     {"object",l_object}, {"compile",l_compile}, {"matcher_open",l_matcher_open},
     {"mdict_methods",l_mdict_methods}, {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
-    {"vision",l_vision}, {"tess",l_tess}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"load_paddle",l_load_paddle}, {"entry",moc_lua_entry}, {"inside",moc_lua_inside}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
+    {"vision",l_vision}, {"tess",l_tess}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"load_ncnn",l_load_ncnn}, {"load_paddle",l_load_paddle}, {"entry",moc_lua_entry}, {"inside",moc_lua_inside}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
     {NULL, NULL}};
 void moc_compat_image(lua_State *L) {
     luaL_setfuncs(L, FNS, 0);
