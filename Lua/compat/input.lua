@@ -211,7 +211,7 @@ do
     if not page then return a end return page, usage
   end
   local function object(page, usage) return setmetatable({ _page = page, _usage = usage }, K) end
-  local function hardware(page) local kb = S.global return kb and page == 7 and kb._device and kb end
+  local function hardware(page) local kb = S.global return kb and page == 7 and kb:is_connected() and kb end
   local boxed = {}                                                                           -- keys an open box of this script has taken
   local letters, shifts, char = nil, {}, string.char                                         -- usage + 256 with Shift -> the character it types; Shift keys this script holds
   local function box_takes(usage)
@@ -223,7 +223,7 @@ do
   local function send_up(page, usage)
     if page == 7 then shifts[usage] = nil end
     if page == 7 and boxed[usage] then boxed[usage] = nil return true end
-    local kb = page == 7 and routed[usage] if kb then routed[usage] = nil if not kb._device then return true end return kb:up(page, usage) end      -- released with its keyboard
+    local kb = page == 7 and routed[usage] if kb then routed[usage] = nil if not kb:is_connected() then return true end return kb:up(page, usage) end      -- released with its keyboard
     kb = hardware(page) if kb then return kb:up(page, usage) end return up0(page, usage)
   end
   local function send_press(page, usage, ms)
@@ -277,7 +277,7 @@ do
   app.input_text = key.send_text
   -- Text of any language, sent like the choice of an input method; the pasteboard is not used. "\b" deletes.
   function key.input_text(...)
-    local n, s, enter = select('#', ...), ... s = text(n, 1, 'text', 'key.input_text', s)
+    local n, s, enter = select('#', ...), ... if type(s) == 'number' then s = tostring(s) elseif type(s) ~= 'string' then error(fmt("bad argument #1 to 'key_input_text' (string expected, got %s)", type(s)), 1) end      -- the original's wording, with a place in front
     if s:find('\0', 1, true) or not utf8.len(s) then return false, 'key.input_text: không phải UTF-8 hợp lệ' end
     for part, back in (s .. '\0'):gmatch('([^\b%z]*)([\b%z])') do
       if part ~= '' then local ok, e = N.unicode(part) if not ok then return false, e end end

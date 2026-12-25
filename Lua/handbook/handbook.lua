@@ -1297,8 +1297,9 @@ add(pasteboard, 'clear', function()
   local raw, err = P.pasteboard('clear', '') if not raw then return nil, err end
   local out = json.decode(raw) or {} for _, it in ipairs(out) do it.data = utils.base64_decode(it.data or '') end return out
 end)
-add(pasteboard, 'write_items', function(items, opts)
-  if type(items) ~= 'table' then error('pasteboard.write_items: cần bảng', 2) end
+add(pasteboard, 'write_items', function(...)
+  local items, opts = ...
+  if type(items) ~= 'table' then local i = debug.getinfo(1, 'n') error(("bad argument #1 to '%s' (table expected, got %s)"):format(i and i.name or 'pasteboard.write_items', select('#', ...) == 0 and 'no value' or type(items)), 2) end      -- 'write_items' in a script, the full name through pcall
   if #items == 0 then items = { items } end
   local out = {}
   for i, it in ipairs(items) do

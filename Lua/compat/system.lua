@@ -71,7 +71,6 @@ do
   end
   -- English on every phone, as in the original ("Calculator", "Settings"): its own program knows only English and Chinese, and iOS chooses the names of others by that.
   function app.localized_name(...)
-    if select('#', ...) == 0 then return old.localized_name() end
     local bid, lang = text('app.localized_name', 1, nil, ...), sys.language() or '' local n, e = info(bid, 'name_in', lang:find('^zh') and lang or 'en') if not n then n, e = old.localized_name(bid) end
     if n then return n end return nil, e or "Failed to get App's localized name"
   end

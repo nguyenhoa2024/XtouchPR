@@ -401,7 +401,8 @@ do
   local msleep = sys.msleep
   local sleep = sys.sleep
   local function alive() if thread.disabled() then error('`thread` is disabled.', 3) end end
-  function thread.msleep(...) if select('#', ...) == 0 then return thread.yield() end alive() return msleep(...) end function thread.sleep(...) if select('#', ...) == 0 then return thread.yield() end alive() return sleep(...) end      -- no error without an argument
+  -- Without a number (nothing, text, a boolean, a table): no error and no wait, as in the original; text that is a number counts.
+  function thread.msleep(...) local v = tonumber((...)) if not v then return thread.yield() end alive() return msleep(v) end function thread.sleep(...) local v = tonumber((...)) if not v then return thread.yield() end alive() return sleep(v) end
 end
 
 P.plist_load, P.plist_dump, P.text_lines = N.plist_load, N.plist_dump, N.text_lines      -- used by handbook.lua
