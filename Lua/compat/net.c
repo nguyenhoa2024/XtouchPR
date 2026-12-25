@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 extern const MocLuaModule MOC_COMPAT_NET_LUA[];
+extern const MocLuaModule MOC_COMPAT_OSS_LUA[];            /* oss_modules_embed.c */
+extern int luaopen_LuaPanda(lua_State *L) __attribute__((weak));   /* Lua/luapanda */
 extern int moc_load_compat_net_ftp(lua_State *L);
 extern int moc_load_compat_net_curl(lua_State *L);
 extern int moc_load_compat_net_http(lua_State *L);
@@ -37,7 +39,7 @@ static int module_open(lua_State *L) {
 /* preload(table): adds every embedded module the table does not have yet. */
 static int l_preload(lua_State *L) {
     luaL_checktype(L, 1, LUA_TTABLE);
-    for (const MocLuaModule *m = MOC_COMPAT_NET_LUA; m->name; m++) {
+    for (int pack = 0; pack < 2; pack++) for (const MocLuaModule *m = pack ? MOC_COMPAT_OSS_LUA : MOC_COMPAT_NET_LUA; m->name; m++) {
         if (lua_getfield(L, 1, m->name) == LUA_TNIL) {
             lua_pushlightuserdata(L, (void *)(uintptr_t)m); lua_pushcclosure(L, module_open, 1); lua_setfield(L, 1, m->name);
         }
@@ -48,7 +50,7 @@ static int l_preload(lua_State *L) {
 /* open(name): opens a C library. */
 static int l_open(lua_State *L) {
     const struct { const char *name; lua_CFunction open; } LIB[] = {{"yaml", luaopen_yaml}, {"zlib", luaopen_zlib}, {"socket.unix", luaopen_socket_unix}, {"socket.serial", luaopen_socket_serial},
-        {"zip", luaopen_brimworks_zip}, {"archive", luaopen_archive}, {"ssl.core", luaopen_ssl_core}, {"ssl.context", luaopen_ssl_context}, {"ssl.x509", luaopen_ssl_x509}, {"ssl.config", luaopen_ssl_config}};
+        {"zip", luaopen_brimworks_zip}, {"archive", luaopen_archive}, {"ssl.core", luaopen_ssl_core}, {"ssl.context", luaopen_ssl_context}, {"ssl.x509", luaopen_ssl_x509}, {"ssl.config", luaopen_ssl_config}, {"LuaPanda", luaopen_LuaPanda}};
     const char *name = luaL_checkstring(L, 1);
     if (lua_toboolean(L, 2)) { int has = 0; for (size_t i = 0; i < sizeof LIB / sizeof *LIB; i++) has |= !strcmp(LIB[i].name, name) && LIB[i].open; lua_pushboolean(L, has); return 1; }      /* only ask */
     for (size_t i = 0; i < sizeof LIB / sizeof *LIB; i++) if (!strcmp(LIB[i].name, name) && LIB[i].open) { lua_pushcfunction(L, LIB[i].open); lua_pushvalue(L, 1); lua_call(L, 1, 1); return 1; }

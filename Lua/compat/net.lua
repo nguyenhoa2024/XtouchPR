@@ -3,7 +3,28 @@ local P, N = ...
 local preload = package.preload
 N.preload(preload) P.net = N
 -- coxpcall only matters before Lua 5.2; there and later it hands out the built-in functions.
-preload.coxpcall = preload.coxpcall or function() return { pcall = pcall, xpcall = xpcall, running = coroutine.running } end
+preload.coxpcall = preload.coxpcall or function() copcall, coxpcall = pcall, xpcall return { pcall = pcall, xpcall = xpcall, running = coroutine.running } end      -- the two globals: as coxpcall itself sets them (seen in the original 2026-12-26)
+-- Names with ".init": the original finds its modules as files, so "x.init" runs the file again and gives a second table with the same members.
+for _, k in ipairs { 'lyaml', 'posix', 'spawn' } do preload[k .. '.init'] = preload[k .. '.init'] or function(...) local open = preload[k] if not open then error(("module '%s.init' not found"):format(k), 0) end return open(...) end end
+-- LuaPanda outside a debugging session: only the module; it opens no socket before start().
+if N.open('LuaPanda', true) then preload.LuaPanda = preload.LuaPanda or function() return N.open('LuaPanda') end end
+-- path.fs: the original's table has `symlinkattributes` next to `attributes`; lua-path 0.3.1 as published has not. The file in third_party stays as upstream wrote it.
+do local open = preload['path.lfs.fs'] preload['path.lfs.fs'] = function(...) local m = open(...) if type(m) == 'table' and m.symlinkattributes == nil then m.symlinkattributes = require('lfs').symlinkattributes end return m end end
+-- timerwheel: `clear` (drops every timer) is an addition of the original to its copy; the file in third_party stays as upstream wrote it. Seen in the original 2026-12-25: no results, count() 0 afterwards, ids of before are unknown to cancel.
+do
+  local open = preload.timerwheel
+  preload.timerwheel = function(...)
+    local M = open(...) local new = M.new
+    function M.new(opts)
+      local wheel = new(opts) local set, cancel, ids = wheel.set, wheel.cancel, {}
+      function wheel:set(expire_in, cb, arg) local id id = set(self, expire_in, function(a) ids[id] = nil return cb(a) end, arg) if id then ids[id] = true end return id end
+      function wheel:cancel(id) if id ~= nil then ids[id] = nil end return cancel(self, id) end
+      function wheel:clear() local old = ids ids = {} for id in pairs(old) do cancel(self, id) end end
+      return wheel
+    end
+    return M
+  end
+end
 for _, k in ipairs { 'yaml', 'zlib', 'zip', 'archive' } do preload[k] = preload[k] or function() return N.open(k) end end
 for _, k in ipairs { 'socket.unix', 'socket.serial' } do preload[k] = preload[k] or function() require 'socket.core' return N.open(k) end end      -- socket.core honours the switch in Settings
 if N.open('ssl.core', true) then                                                                    -- replaces the "no TLS" entries of Lua/extlibs

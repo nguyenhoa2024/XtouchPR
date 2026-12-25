@@ -1,17 +1,18 @@
 # copas
 
 - Upstream: https://github.com/lunarmodules/copas
-- Version: 4.7.1, commit 95f5875bcb0f89b812039ca94ec3aaa45d89085d
+- Version: 4.12.0, commit f4dd9fad5b6b65806c090fadc18488f6a7cc3145
 - Licence: MIT (LICENSE)
 - Files are unmodified and embedded in Lua/compat/net_modules_embed.c; loaded by require() only.
 
 | file | sha256 |
 | --- | --- |
-| copas.lua | 16a5fb1923e076b374e6f040082b65b5c359937e25d047cb4ff0116961d5660b |
+| copas.lua | c6fd3823a86b74e73f2b5258e1173ed82c6f8f0aac5908e8bdb8d356232c9696 |
 | copas/ftp.lua | b49b3ea2e122402e9023a76625f370f9829200ddff4a202425e25db0dcb79024 |
-| copas/http.lua | f6347f53d47755ddfbecf6dcadaeb783e8330e6efd81fa036c27e8a22a764f34 |
-| copas/lock.lua | f22cd692ff43a1ca821e75cbcd5917e56d6287afcfd122f88b7e495566329ac6 |
-| copas/queue.lua | ad6773aa85733e3f7bf505ded3a958b4b0a6ca16652677cf7b9d511dec3a42ca |
-| copas/semaphore.lua | 337e78bf15b5febd6a7b9d43c245c8875cbe7eda74d0cbf4310a403edaf04ce0 |
+| copas/future.lua | bb59e601fc75056a340d72b6f5c3e7f5a3e62f91e2680a61faed03a4f774dc79 |
+| copas/http.lua | 72679a708e1ae9e6b729f97e1e8e8251183e5c275e8506ccf582831add54fe11 |
+| copas/lock.lua | 1f51a056d0c38d5274cbd981c23ca60ee250ed918d24b3b6f6f9e34149d69ac2 |
+| copas/queue.lua | bbd585b981ff8a8f9f348b8e569b9089a13752080e4bfabeef39a9d4fcda07f8 |
+| copas/semaphore.lua | 329f06f72399e1eec9b7a0cbbbaa643c1fcd1b7dfed7bf24e33a2db323b21d2a |
 | copas/smtp.lua | ee18e90feb2630f77f2688d1f9ec3272894c333bc6113ddd79adecf649a4b2a1 |
-| copas/timer.lua | 3093841d52b36c69a4da1efc719bdbd7e37d08a7ad2ee48e4e28ed08781163f6 |
+| copas/timer.lua | e4dc862465fc3d02f0a7183bbf2916fa7f9a6c8d4b82d6ee16104aa9c2cafc76 |
