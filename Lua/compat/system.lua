@@ -208,7 +208,8 @@ do
   -- What the original answers: whether the screen was open already. The caller looks at device.is_screen_locked() for the rest.
   local unlock = device.unlock_screen
   function device.unlock_screen() local open = device.is_screen_locked() == false local ok, e = unlock() if not ok and e ~= nil then return false, e end return open end
-  function device.forget_wifi(...) return old.forget_wifi(text('device.forget_wifi', 1, nil, ...)) end
+  -- Any saved network through the system's Wi-Fi service: true when one was removed. Without the service only what this application added (iOS/NetworkHost.swift).
+  function device.forget_wifi(...) local ssid = text('device.forget_wifi', 1, nil, ...) local gone if N.wifi_forget then gone = N.wifi_forget(ssid) end if gone ~= nil then return gone end return old.forget_wifi(ssid) end
   -- The size the display service draws at. In use after the respring that follows; a restart of the device brings the display's own size back (iOS/RootSystem.c). The other application's coordinates change with it.
   local function canvas(fn, how, w, h)
     local t, e = P.root('canvas', { ['do'] = how, width = w, height = h }) if not t then return false, fn .. ': ' .. e end
@@ -274,9 +275,12 @@ do
   function sys.halt() return power('sys.halt', N.halt, 'halt') end
   function sys.reboot(...) local how = ... if how ~= nil and how ~= 'userspace' then bad('sys.reboot', 1, 'how', "'userspace'", ...) end if how then return power('sys.reboot', nil, how) end return power('sys.reboot', N.reboot, 'reboot') end
   function sys.set_location_services(on) if type(on) ~= 'boolean' then bad('sys.set_location_services', 1, nil, 'boolean', on) end local v if N.switch then v = N.switch('location', on) end return v == on or P.root('setting', { name = 'location', value = on and 1 or 0 }) ~= nil end
-  -- iOS keeps the first in its privacy database, which XtouchPR does not touch, and has no interface for the second. Documented: nil = cannot be read, false = not applied.
-  for _, n in ipairs { 'user_tracking', 'personalized_advertising' } do
-    sys[n] = function() return nil, 'sys.' .. n .. ': iOS không cho đọc' end sys['set_' .. n] = function() return false, 'sys.set_' .. n .. ': iOS không cho đổi; hãy đổi trong Cài đặt' end
+  -- Two switches of Settings > Privacy, kept by ManagedConfiguration under the names Apple's device management documents: "forceLimitAdTracking" is the opposite of "Allow Apps to Request to Track"
+  -- (assumed: the original has these since 20260529, later than the one observed). Documented: nil = cannot be read, false = not applied; the setter answers by what is read afterwards.
+  for n, w in pairs { user_tracking = { 'forceLimitAdTracking', true }, personalized_advertising = { 'allowApplePersonalizedAdvertising', false } } do
+    local function value(on) local v if N.restriction then if on == nil then v = N.restriction(w[1]) else v = N.restriction(w[1], on ~= w[2]) end end if v == nil then return nil end return v ~= w[2] end
+    sys[n] = function() local v = value() if v == nil then return nil, 'sys.' .. n .. ': iOS không cho đọc' end return v end
+    sys['set_' .. n] = function(...) local on = ... if type(on) ~= 'boolean' then bad('sys.set_' .. n, 1, nil, 'boolean', ...) end if value(on) == on then return true end return false, 'sys.set_' .. n .. ': iOS không cho đổi; hãy đổi trong Cài đặt' end
   end
   -- Used by the system after its next restart. Assumed: the original answers nothing here.
   local function global(fn, key_) return function(...) local v = text(fn, 1, nil, ...) if v ~= '' and N.global_setting and N.global_setting(key_, v) then return true end return false, missing(fn) end end

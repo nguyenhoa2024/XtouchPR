@@ -31,6 +31,10 @@ static int sn_gestalt(lua_State *L){
     if(sn_is(L,"ProductType")) lua_pushliteral(L,"iPhone8,1"); else if(sn_is(L,"UniqueChipID")) lua_pushinteger(L,(lua_Integer)1 << 50); else if(sn_is(L,"main-screen-scale")) lua_pushnumber(L,2); else if(sn_is(L,"SerialNumber")) lua_pushliteral(L,"F17"); else return 0;
     return 1;
 }
+static int sn_restriction(lua_State *L){                                          /* 0 = "forceLimitAdTracking", 1 = "allowApplePersonalizedAdvertising"; other names have no value */
+    static int now[2] = {0, 1}; int i = sn_is(L,"forceLimitAdTracking") ? 0 : sn_is(L,"allowApplePersonalizedAdvertising") ? 1 : -1; if(i < 0) return 0;
+    if(!lua_isnoneornil(L,2)) now[i] = lua_toboolean(L,2); lua_pushboolean(L,now[i]); return 1;
+}
 static int sn_setting_(lua_State *L){ snprintf(sn_setting,sizeof sn_setting,"%s=%s",luaL_checkstring(L,1),luaL_checkstring(L,2)); lua_pushboolean(L,1); return 1; }
 static int sn_wifi_start(lua_State *L){ if(sn_wifi_left > 0){ lua_pushboolean(L,0); return 1; } const char *s = luaL_optstring(L,2,NULL); sn_wifi_left = 3; snprintf(sn_wifi_error,sizeof sn_wifi_error,"%s", s && strcmp(s,"home") ? "Wi-Fi: network not found" : ""); lua_pushboolean(L,1); return 1; }
 static int sn_wifi_state(lua_State *L){ int busy = sn_wifi_left > 0 && --sn_wifi_left > 0; lua_pushboolean(L,busy); lua_pushboolean(L,0); lua_pushstring(L, busy ? "" : sn_wifi_error); return 3; }
@@ -56,7 +60,7 @@ static int rs_respring; static int sn_respring(lua_State *L){ if(lua_isboolean(L
 static int sn_respring_seen(lua_State *L){ lua_pushinteger(L,rs_respring); return 1; }
 static int sn_no(lua_State *L){ lua_pushboolean(L,0); return 1; }
 void moc_compat_system_host(lua_State *L){
-    static const luaL_Reg fns[] = {{"array_metatable",sn_mt},{"front",sn_front},{"pid",sn_pid},{"app",sn_app},{"apps",sn_apps},{"icon",sn_icon},{"shown",sn_shown},{"process",sn_process},{"state",sn_state},{"playing",sn_playing},{"badge",sn_badge_},{"switch",sn_switch_},{"gestalt",sn_gestalt},{"global_setting",sn_setting_},
+    static const luaL_Reg fns[] = {{"array_metatable",sn_mt},{"front",sn_front},{"pid",sn_pid},{"app",sn_app},{"apps",sn_apps},{"icon",sn_icon},{"shown",sn_shown},{"process",sn_process},{"state",sn_state},{"playing",sn_playing},{"badge",sn_badge_},{"switch",sn_switch_},{"gestalt",sn_gestalt},{"global_setting",sn_setting_},{"restriction",sn_restriction},
         {"wifi_start",sn_wifi_start},{"wifi_state",sn_wifi_state},{"wifi_list",sn_wifi_list},{"lsof",sn_lsof},{"profiles",sn_profiles},{"profile",sn_profile_},{"profile_add",sn_profile_add},{"profile_remove",sn_profile_remove},{"macs",sn_macs},{"respring",sn_respring},{"halt",sn_no},{"reboot",sn_no},{NULL,NULL}};
     if(!system_natives) return;
     luaL_setfuncs(L,fns,0); lua_pushcfunction(L,sn_badge_seen); lua_setglobal(L,"_test_badge"); lua_pushcfunction(L,sn_root); lua_setglobal(L,"_test_root"); lua_pushcfunction(L,sn_respring_seen); lua_setglobal(L,"_test_respring");
