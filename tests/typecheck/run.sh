@@ -23,7 +23,8 @@ done
 python3 -I tests/shadow_check.py . || exit 1
 python3 -I tests/typecheck/prepare.py "$out" iOS Shared MocWidget MocBroadcast
 echo "== ứng dụng"
-swiftc -typecheck -wmo -swift-version 5 -module-name XtouchPR -parse-as-library -I "$out/mod" -import-objc-header iOS/Bridge.h -I iOS -Xfrontend -debug-time-function-bodies "$out"/app/*.swift >"$out/app.log" 2>&1 || true
+# Not only -typecheck: a missing return is found one step later.
+swiftc -emit-sil -Onone -o /dev/null -wmo -swift-version 5 -module-name XtouchPR -parse-as-library -I "$out/mod" -import-objc-header iOS/Bridge.h -I iOS -Xfrontend -debug-time-function-bodies "$out"/app/*.swift >"$out/app.log" 2>&1 || true
 echo "== widget"
 swiftc -typecheck -wmo -swift-version 5 -module-name MocWidget -parse-as-library -I "$out/mod" "$out"/widget/*.swift 2>"$out/widget.log" || true
 echo "== phần mở rộng ghi màn hình"

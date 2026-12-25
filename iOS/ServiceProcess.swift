@@ -27,6 +27,8 @@ enum AppState {
     nonisolated static var socket: String { folder + "/service.sock" }
 
     private static var app: HostLink?                                   // the application, while it is open
+    /// Its process, 0 = closed.
+    nonisolated(unsafe) private(set) static var appPid: Int32 = 0
     /// It is on the screen.
     private(set) static var appActive = false
     private static var appShown = false                                 // not in the background: only then it is told what goes on, a sleeping application does not listen
@@ -61,7 +63,7 @@ enum AppState {
         plan.saved = { soon("saved", 0.1) { tell(["op": "schedule"]) } }
         if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) }
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { soon("settings", 0.2) { tellSettings() } } }
-        DispatchQueue.global(qos: .userInitiated).async { moc_root_begin(); moc_auto_warm(); _ = InputHost.marker }
+        DispatchQueue.global(qos: .userInitiated).async { moc_root_begin(); moc_auto_warm(); _ = InputHost.marker; free(moc_sys_front()) }
         licence()
         Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in MainActor.assumeIsolated { autoreleasepool { look() } } }.tolerance = 5
         watchSpringBoard()
@@ -132,7 +134,7 @@ enum AppState {
     private static func adopt(_ l: HostLink) {
         app?.close(); app = l; appActive = false; appShown = false; lastState = Data(); cursor = .init(era: -1, total: 0); idle = 0
         l.start(on: .main, heard: { m in MainActor.assumeIsolated { if app === l { heard(m) } } }, closed: { MainActor.assumeIsolated { guard app === l else { return }
-            app = nil; appActive = false; appShown = false; schedule(); VolumeKeys.shared.apply()
+            app = nil; appPid = 0; appActive = false; appShown = false; schedule(); VolumeKeys.shared.apply()
         } })
     }
     private static func tell(_ m: [String: Any]) { app?.send(m) }
@@ -160,7 +162,7 @@ enum AppState {
         func done(_ id: Int) -> (Bool, String) -> Void { { ok, why in tell(["op": "done", "id": id, "ok": ok, "text": why]) } }
         switch m["op"] as? String {
         case "hello":
-            appActive = m["active"] as? Bool ?? false; appShown = m["shown"] as? Bool ?? false
+            appActive = m["active"] as? Bool ?? false; appShown = m["shown"] as? Bool ?? false; appPid = Int32(truncatingIfNeeded: m["pid"] as? Int ?? 0)
             if let e = m["edges"] as? [String: Any] { UserDefaults.standard.set(e, forKey: "screenEdges") }
             tell(["op": "hello", "pid": Int(getpid())])
             tellState(); tellLog(); licence(); VolumeKeys.shared.apply()

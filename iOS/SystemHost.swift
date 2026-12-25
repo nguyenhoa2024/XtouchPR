@@ -113,7 +113,7 @@ enum SystemHost {
 /// while a script runs, remote access is on or the schedule goes on in the background. Mixes with other audio. Called on the main thread; opening an audio session can take 100 ms and more, so that happens on `queue`.
 final class BackgroundKeeper {
     static let shared = BackgroundKeeper()
-    enum Reason { case script, web, schedule }
+    enum Reason { case script, web, schedule, mute }
     private var reasons: Set<Reason> = [], watching = false                  // main
     private let queue = DispatchQueue(label: "vn.moc.keeper", qos: .userInitiated)
     private var player: AVAudioPlayer?, on = false                           // `queue`
@@ -131,18 +131,23 @@ final class BackgroundKeeper {
     /// The service is no application: the system does not suspend it, only the sleep of the whole device would stop it.
     private func hold() { moc_service_awake(reasons.isEmpty ? 0 : 1) }
     func begin(_ r: Reason) {
-        if ServiceProcess.on { reasons.insert(r); hold(); return }
         reasons.insert(r)
+        if ServiceProcess.on { hold(); if r != .mute { return } }
         watch()
         queue.async { [self] in on = true; play() }
     }
     func end(_ r: Reason) {
         reasons.remove(r)
-        if ServiceProcess.on { hold(); return }
-        guard reasons.isEmpty else { return }
+        if ServiceProcess.on { hold(); if r != .mute { return } }
+        guard ServiceProcess.on || reasons.isEmpty else { return }
         queue.async { [self] in on = false; player?.stop(); player = nil; AudioUse.end(.keeper) }
     }
 
+    /// device.mute_on: silence plays as long as the sound is off. true: it begins now.
+    static func silence(_ on: Bool) -> Bool {
+        func change() -> Bool { let k = shared, had = k.reasons.contains(.mute); if on, !had { k.begin(.mute) } else if !on, had { k.end(.mute) }; return on && !had }
+        return Thread.isMainThread ? change() : DispatchQueue.main.sync(execute: change)
+    }
     /// Already playing (remote access is on): starting a script costs nothing.
     private func play(again: Bool = false) {
         guard on, again || player?.isPlaying != true else { return }
@@ -168,6 +173,9 @@ final class BackgroundKeeper {
         }
     }
 }
+
+@_cdecl("moc_host_silence")
+func moc_host_silence(_ on: Int32) -> Int32 { BackgroundKeeper.silence(on != 0) ? 1 : 0 }
 
 /// Dialog of a script while another application is in front: a system alert instead of a window of this app.
 enum SystemAlert {

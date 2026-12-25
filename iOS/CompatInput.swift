@@ -19,7 +19,9 @@ enum InputHost {
             func flag(_ key: String) -> Int32 { (spec[key] as? NSNumber)?.boolValue == true ? 1 : 0 }
             var scale = 0.0
             guard moc_host_device_num("screen_scale", &scale) == 0, scale > 0 else { throw NetFailure("ui_element: không rõ màn hình") }
-            let pid = Int32(number("pid") ?? 0), x = number("x") ?? -1, y = number("y") ?? -1
+            var pid = Int32(number("pid") ?? 0)
+            if ServiceProcess.on, pid == getpid(), ServiceProcess.appPid > 0 { pid = ServiceProcess.appPid }             // sys.getpid(): what can be seen of us is the application
+            let x = number("x") ?? -1, y = number("y") ?? -1
             let helper = moc_ui_pid(), windows = !EngineProcess.alone                                                 // draws the windows of scripts: they are ours too
             if windows, pid == getpid() || pid == 0 && x >= 0 || helper != 0 && pid == helper { // ours, or a point where something of ours may be on top
                 let point = x >= 0 ? CGPoint(x: x / scale, y: y / scale) : nil, anywhere = pid == 0

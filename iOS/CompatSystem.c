@@ -32,6 +32,7 @@ extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
 extern int proc_pidpath(int pid, void *buffer, uint32_t size);
 extern int moc_host_should_stop(void);
+extern int moc_host_silence(int on);                                               /* SystemHost.swift. 1: silence begins to play now */
 
 #define sym moc_symbol
 /* Some properties of LSApplicationProxy (tags, version) are looked up when they are called: the class does not know the method, the object says that it answers. */
@@ -366,12 +367,16 @@ static int switch_(lua_State *L){
     } else if(!strcmp(name, "mute")){
         moc_library(PRIVATE("MediaExperience")); moc_library(PRIVATE("Celestial"));
         id c = shared("AVSystemController", "sharedAVSystemController"); signed char muted = 0; SEL get = sel_registerName("getActiveCategoryMuted:");
-        if(!answers(c, "getActiveCategoryMuted:") || !SEND(signed char, signed char *)(c, get, &muted)) return 0;
+        if(!answers(c, "getActiveCategoryMuted:")) return 0;
+        /* The state belongs to a session that plays: silence goes on as long as the sound is off (moc_host_silence). */
+        if(want == 1 && moc_host_silence(1)) usleep(400000);
+        if(!SEND(signed char, signed char *)(c, get, &muted)) return 0;
         if(want >= 0 && want != (muted != 0)){
             if(!answers(c, "toggleActiveCategoryMuted")) return 0;
             SEND(signed char)(c, sel_registerName("toggleActiveCategoryMuted")); usleep(100000); SEND(signed char, signed char *)(c, get, &muted);
         }
         now = muted != 0;
+        if(want >= 0 && !now) moc_host_silence(0);
     } else if(!strcmp(name, "auto_brightness")){
         void (*put)(signed char) = (void(*)(signed char))sym(PRIVATE("BackBoardServices"), "BKSDisplayBrightnessSetAutoBrightnessEnabled");
         signed char (*sync)(id) = (signed char(*)(id))sym(NULL, "CFPreferencesAppSynchronize"); id (*copy)(id, id) = (id(*)(id, id))sym(NULL, "CFPreferencesCopyAppValue");

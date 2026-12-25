@@ -126,16 +126,54 @@ int moc_sys_uninstall(const char *bundle){
     return ((signed char(*)(id,SEL,id,id))objc_msgSend)(space, sel_registerName("uninstallApplication:withOptions:"), text(bundle), NULL) ? 0 : 2;
 }
 
+/* SpringBoard names the application in front only to applications. The service, and scripts in processes of their own, read the layout of the display instead: one element for each application on
+   it, none on the home screen. The monitor follows the changes by itself; its first answer takes a moment. NULL: cannot tell. */
+extern void *objc_autoreleasePoolPush(void);
+extern void objc_autoreleasePoolPop(void *);
+static id g_layout;
+static void layout_begin(void){
+    moc_library("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices");
+    id monitor = (id)objc_getClass("FBSDisplayLayoutMonitor"), how = ask((id)objc_getClass("FBSDisplayLayoutMonitorConfiguration"), "configurationForDefaultMainDisplayMonitor");
+    if(how && answers(monitor,"monitorWithConfiguration:")) g_layout = ask(((id(*)(id,SEL,id))objc_msgSend)(monitor, sel_registerName("monitorWithConfiguration:"), how), "retain");
+}
+static char *front_of_layout(void){
+    static pthread_once_t once = PTHREAD_ONCE_INIT; void *pool = objc_autoreleasePoolPush(); char *out = NULL;
+    pthread_once(&once, layout_begin);
+    id list = NULL; if(answers(g_layout,"currentLayout")) for(int i = 0; i < 25 && !count_of(list = ask(ask(g_layout,"currentLayout"),"elements")); i++) usleep(20000);
+    long best = -1;
+    for(unsigned long i = 0; i < count_of(list); i++){
+        id e = at(list, i); const char *name = utf8(ask(e,"bundleIdentifier"));
+        long level = answers(e,"level") ? ((long(*)(id,SEL))objc_msgSend)(e, sel_registerName("level")) : 0;
+        if(!name || !*name || !answers(e,"isUIApplicationElement") || !((signed char(*)(id,SEL))objc_msgSend)(e, sel_registerName("isUIApplicationElement")) || level <= best) continue;
+        best = level; free(out); out = strdup(name);
+    }
+    objc_autoreleasePoolPop(pool);
+    return out;
+}
 char *moc_sys_front(void){
     id (*front)(void) = (id(*)(void))sym(SBS,"SBSCopyFrontmostApplicationDisplayIdentifier");
     unsigned (*port)(void) = (unsigned(*)(void))sym(SBS,"SBSSpringBoardServerPort");
     if(!front || !port || !port()) return NULL;
     id name = front(); const char *s = utf8(name);
-    char *out = strdup(s && *s ? s : "com.apple.springboard");
+    char *out = s && *s ? strdup(s) : front_of_layout();
+    if(!out) out = strdup("com.apple.springboard");
     drop(name);
     return out;
 }
 
+/* This program again as one of its helpers ("--service", "--script-ui", …), not the application. */
+static int helper(int pid, const char *exe){
+    char mine[4096]; int mib[] = {CTL_KERN, KERN_PROCARGS2, pid}, words = 0; size_t n = 1 << 20;      /* less room gives the end of the block instead of its beginning */
+    if(proc_pidpath(getpid(), mine, sizeof mine) <= 0 || strcmp(mine, exe)) return 0;
+    char *args = malloc(n); if(!args || sysctl(mib, 3, args, &n, NULL, 0) || n < 8){ free(args); return 1; }        /* one of root */
+    size_t i = sizeof(int);                                                       /* argc, path, zeros, argv[0], argv[1] */
+    while(i < n && args[i]) i++;
+    while(i < n && !args[i]) i++;
+    for(; i < n && !words; i++) words += !args[i];
+    int yes = i + 1 < n && args[i] == '-' && args[i + 1] == '-';
+    free(args);
+    return yes;
+}
 int moc_sys_pid(const char *bundle, const char *path){
     signed char (*find)(id, int *) = (signed char(*)(id,int*))sym(SBS,"SBSProcessIDForDisplayIdentifier");
     int pid = 0;
@@ -147,7 +185,7 @@ int moc_sys_pid(const char *bundle, const char *path){
     for(int i = 0; i < count && !found; i++){
         if(proc_pidpath(all[i], exe, sizeof exe) <= 0) continue;
         const char *p = strncmp(exe,"/private/",9) == 0 && strncmp(path,"/private/",9) ? exe + 8 : exe;
-        if(!strncmp(p,path,n) && p[n] == '/' && !strchr(p + n + 1,'/')) found = all[i];           /* the executable itself, not an extension inside */
+        if(!strncmp(p,path,n) && p[n] == '/' && !strchr(p + n + 1,'/') && !helper(all[i], exe)) found = all[i];           /* the executable itself, not an extension inside */
     }
     free(all);
     return found;

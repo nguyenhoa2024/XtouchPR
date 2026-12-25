@@ -49,7 +49,7 @@ import UIKit
         link = line
         settings = SettingsDiff(domain)
         line.start(on: .main, heard: { m in MainActor.assumeIsolated { if self.link === line { self.heard(m) } } }, closed: { MainActor.assumeIsolated { if self.link === line { self.lost() } } })
-        line.send(["op": "hello", "active": AppState.active, "shown": !AppState.behind, "edges": ScriptUI.edges()])
+        line.send(["op": "hello", "pid": Int(getpid()), "active": AppState.active, "shown": !AppState.behind, "edges": ScriptUI.edges()])
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { if self.link === line, Self.phase == .asking { self.link = nil; line.close(); self.alone("no answer") } }
     }
     private func decided(_ p: Phase) {

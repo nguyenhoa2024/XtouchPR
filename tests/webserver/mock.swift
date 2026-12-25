@@ -306,3 +306,18 @@ final class AutomationHost {
         return .accepted
     }
 }
+
+// MARK: the service (iOS/ServiceProcess.swift, iOS/ServiceClient.swift): here the server runs in the process that is asked
+enum AppState {
+    static var active: Bool { UIApplication.shared.applicationState == .active }
+    static var scenes: [UIWindowScene] { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene } }
+}
+enum ScreenFacts { static var native: CGSize { UIScreen.main.nativeBounds.size } }
+enum ServiceProcess { static let on = false }
+final class ServiceClient {
+    enum Phase { case alone, asking, linked }
+    nonisolated(unsafe) static let shared = ServiceClient()
+    static let phase = Phase.alone, linked = false
+    static func order(_ work: @escaping (Bool) -> Void) { work(false) }
+    func send(_ m: [String: Any]) {}
+}
