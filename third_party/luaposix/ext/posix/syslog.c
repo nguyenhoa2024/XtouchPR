@@ -115,7 +115,7 @@ static int
 PLOG_MASK(lua_State *L)
 {
 	checknargs(L, 1);
-	return pushintegerresult(LOG_MASK(checkint(L, 1)));
+	return pushintegerresult(LOG_MASK(checkint(L, 1) & 31));	/* XtouchPR: a shift by more than the width of int is undefined (upstream shifts by any number) */
 }
 #endif
 

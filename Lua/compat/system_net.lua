@@ -249,6 +249,7 @@ package.preload.localization = function()
   end
   return M
 end
-function sys.interface_language() return require('localization').current() end
+-- Not through require: a script's first require sets been_require, and this is asked while the engine starts.
+function sys.interface_language() local m = package.loaded.localization if m == nil then m = package.preload.localization() package.loaded.localization = m end return m.current() end
 
 package.preload.simulated_location = X.simulated_location
