@@ -28,12 +28,12 @@ bash tests/typecheck/run.sh         # kiểm kiểu mọi tệp Swift với SDK 
 bash tests/release-validate.sh      # cấu hình phát hành
 ```
 
-Đối chiếu với thư viện thật (không đặt thì bước đó SKIP): `MOC_OPENCV_PREFIX=<thư mục có include/opencv4 và lib>`, `MOC_ORT_PREFIX=<onnxruntime-linux-x64 đã bung>`.
+Đối chiếu với thư viện thật (không đặt thì bước đó SKIP): `MOC_OPENCV_PREFIX=<thư mục có include/opencv4 và lib>`, `MOC_ORT_PREFIX=<onnxruntime-linux-x64 đã bung>`, `MOC_OPENSSL_PREFIX=<thư mục do bash scripts/build-openssl.sh host <thư mục> tạo>` (module `openssl`).
 
 ## Build (macOS, Xcode, XcodeGen)
 
 ```bash
-xcodegen generate                              # bản mặc định, không tải gói nào qua mạng
+xcodegen generate                              # bản mặc định; lúc build chỉ tải mã nguồn OpenSSL 1.1.1w (SHA-256 cố định, scripts/build-openssl.sh)
 xcodegen --spec project.native.yml             # thêm OpenCV        (docs/OPENCV-INTEGRATION.md)
 xcodegen --spec project.broadcast.yml          # thêm ghi toàn màn hình, cần App Group
 ```

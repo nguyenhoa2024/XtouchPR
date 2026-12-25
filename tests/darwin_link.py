@@ -17,11 +17,14 @@ files = [f for p in ("iOS/*.c", "Lua/*.c", "Lua/*/*.c", "Shared/*.c", "third_par
          for f in sorted(glob.glob(p)) if not f.endswith(("mz_crypt_openssl.c",))]
 CURL = ["-DHAVE_CONFIG_H=1", "-DBUILDING_LIBCURL=1", "-Ithird_party/curl/port", "-Ithird_party/curl/include", "-Ithird_party/curl/lib", "-idirafter", "tests/curl/apple"]      # the static library MocCurl
 files += sorted(glob.glob("third_party/curl/**/*.c", recursive=True)) + sorted(glob.glob("third_party/lua-curl/src/*.c"))
+ssl = os.environ.get("MOC_OPENSSL_IOS", ""); ssl = os.path.isfile(ssl + "/lib/libcrypto.a") and ssl                      # the static library MocOpenSSL and OpenSSL itself: scripts/build-openssl.sh ios <folder>
+LSSL = [f"-I{ssl}/include", "-Ithird_party/lua-openssl/deps"]
+if ssl: files += [f for f in sorted(glob.glob("third_party/lua-openssl/src/*.c")) + sorted(glob.glob("third_party/lua-openssl/deps/*.c")) if os.path.basename(f) not in ("ec_util.c", "group.c", "point.c")]
 out = tempfile.mkdtemp()
 flags = ["-target", "arm64-apple-ios15.0", "-nostdinc", "-isystem", res + "/include", "-isystem", inc, "-std=gnu11", "-Os", "-w", "-DNDEBUG", "-DZLIB_COMPAT=1", "-DHAVE_ZLIB=1", "-DHAVE_WZAES=1",
          "-DHAVE_PKCRYPT=1", "-ILua", "-IiOS", "-IShared", "-Ithird_party/minizip-ng", "-Ithird_party/libffi/include", "-Ithird_party/mbedtls/include", "-Itests/sqlite"]
 def build(i):
-    o = f"{out}/{i}.o"; extra = ["-Itests/fakeios"] if files[i] == "iOS/HID.c" else ["-fobjc-arc", "-fobjc-exceptions"] if files[i].endswith(".m") else CURL if files[i].startswith(("third_party/curl/", "third_party/lua-curl/")) else []
+    o = f"{out}/{i}.o"; extra = ["-Itests/fakeios"] if files[i] == "iOS/HID.c" else ["-fobjc-arc", "-fobjc-exceptions"] if files[i].endswith(".m") else CURL if files[i].startswith(("third_party/curl/", "third_party/lua-curl/")) else LSSL if files[i].startswith("third_party/lua-openssl/") else []
     r = subprocess.run(["clang", *flags, *extra, "-c", files[i], "-o", o], capture_output=True, text=True)
     return files[i], o if r.returncode == 0 else None, r.stderr
 defined, needed, skipped, twice = {}, {}, [], []
@@ -41,6 +44,8 @@ with ThreadPoolExecutor() as pool:
         elif "/CoreFoundation.h' file not found" in err:                 # needs an Apple framework: take the function names from the source
             defined.update((n, f) for n in re.findall(r"^[A-Za-z_][\w \t*]*?\b(\w+)\([^;{]*\)\s*\{", open(f, encoding="utf-8").read(), flags=re.M)); print("names read from source only:", f)
         else: skipped.append(f); print("not compiled:", f, (re.findall(r"error: .*", err) or [""])[0][:120])
+if ssl: read(ssl + "/lib/libcrypto.a", "libcrypto.a", True); read(ssl + "/lib/libssl.a", "libssl.a", True)
+else: defined.update({"luaopen_openssl": "lua-openssl", "moc_lossl_set_host": "lua-openssl"}); print("not looked at: lua-openssl (MOC_OPENSSL_IOS)")
 # CvBridge.mm (built without OpenCV here): only the names it offers and needs, from a host object.
 o = out + "/cv.o"
 if subprocess.run([os.environ.get("CXX", "g++"), "-std=c++14", "-w", "-x", "c++", "-IiOS", "-c", "iOS/CvBridge.mm", "-o", o]).returncode == 0:

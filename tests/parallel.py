@@ -61,7 +61,7 @@ def run(item):
     i, (name, text) = item; tree = f"{work}/{i}"; shutil.copytree(src, tree, symlinks=True)
     script = f"{tree}/tests/piece.sh"; open(script, "w", encoding="utf-8").write(base.replace("set -euo pipefail", "set -Eeuo pipefail\ntrap 'echo \"stopped at: $BASH_COMMAND\" | cut -c1-240' ERR") + "\n" + defs + "\n" + text + "\n")
     t = time.time()
-    ro = [x for v in ("MOC_OPENCV_PREFIX", "MOC_ORT_PREFIX", "MOC_DARWIN_INCLUDE", "MOC_DARWIN_TBD") if os.environ.get(v, "").startswith("/tmp/") for x in ("--ro-bind", os.environ[v], os.environ[v])]
+    ro = [x for v in ("MOC_OPENCV_PREFIX", "MOC_ORT_PREFIX", "MOC_OPENSSL_PREFIX", "MOC_DARWIN_INCLUDE", "MOC_DARWIN_TBD") if os.environ.get(v, "").startswith("/tmp/") for x in ("--ro-bind", os.environ[v], os.environ[v])]
     x11 = ["--ro-bind", "/tmp/.X11-unix", "/tmp/.X11-unix"] if os.path.isdir("/tmp/.X11-unix") else []
     box = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", *ro, *x11, "--bind", tree, tree, "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session", "--tmpfs", os.path.expanduser("~/Documents"), "--tmpfs", os.path.expanduser("~/.cache"),
            "--setenv", "TMPDIR", "/tmp", "--dir", "/tmp/home", "--setenv", "HOME", "/tmp/home", "--setenv", "SWIFTLY_HOME_DIR", os.path.expanduser("~/.local/share/swiftly"),

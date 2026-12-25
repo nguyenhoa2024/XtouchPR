@@ -19,6 +19,7 @@ members={
     "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn",
         "third_party/mbedtls/library","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive"}),
     "MocCurl": ("library.static", {"third_party/curl","third_party/lua-curl"}),
+    "MocOpenSSL": ("library.static", {"third_party/lua-openssl"}),
     "MocTesseract": ("library.static", {"third_party/tesseract","third_party/leptonica"}),
     "MocWidget": ("app-extension", {"MocWidget","Shared"}),
     "XtouchPRTests": ("bundle.unit-test", {"tests/native/XtouchPRTests.swift","tests/device/CryptoHostTests.swift"}),
@@ -31,7 +32,7 @@ for name,(kind,expected) in members.items():
     check(t["type"]==kind and len(sources)==len(expected)
           and {x["path"] for x in sources}==expected
           and all(P(x["path"]).exists() and not x.get("includes") and
-                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica","third_party/curl","third_party/lua-curl") or not x.get("excludes")) for x in sources),name+" source membership")
+                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica","third_party/curl","third_party/lua-curl","third_party/lua-openssl") or not x.get("excludes")) for x in sources),name+" source membership")
     if name=="MocWidget":
         check([x.get("excludes") for x in sources if x["path"]=="MocWidget"]==[["*.lproj/**"]] and
               t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans"],"Widget localizations")
@@ -50,6 +51,15 @@ for name,(kind,expected) in members.items():
         c=[p for d in ("third_party/curl","third_party/lua-curl") for p in P(d).rglob("*.c")]; check(len({p.stem for p in c})==len(c),"curl library: file names")
         check(not [p for d in ("third_party/curl","third_party/lua-curl") for p in P(d).rglob("*") if p.is_file() and p.suffix not in (".c",".h",".md",".patch",".lua") and p.name not in ("LICENSE","COPYING")],"curl library: file kinds")
         code="".join(p.read_text(encoding="utf-8",errors="replace") for p in c); check("Curl_moc" not in code and all(w in code for w in ("moc_curl_poll(","moc_curl_wait(","MOC_CURL_STOPPING()","moc_curl_trust(","lcurl_moc_check(")) and "HAVE_SIGACTION 1" not in P("third_party/curl/port/curl_config.h").read_text(),"curl library: Stop, trust store of iOS, no signals")
+    if name=="MocOpenSSL":
+        s=t["settings"]; folders=[x.strip('"').replace("$(SRCROOT)/","") for x in s["HEADER_SEARCH_PATHS"].split()]; script=P("scripts/build-openssl.sh").read_text(); libs=app["settings"]["OTHER_LDFLAGS"]
+        check(folders[0]=="build/openssl/include" and all(P(x).is_dir() for x in folders[1:]) and s["USE_HEADERMAP"] is False and s["ENABLE_USER_SCRIPT_SANDBOXING"] is False and "NDEBUG=1" in s["GCC_PREPROCESSOR_DEFINITIONS"]
+              and [(x["script"],x["basedOnDependencyAnalysis"]) for x in t["preBuildScripts"]]==[('bash "$SRCROOT/scripts/build-openssl.sh" ios "$SRCROOT/build/openssl"',False)] and dict(target="MocOpenSSL",link=True,embed=False) in app["dependencies"]
+              and all('"$(SRCROOT)/build/openssl/lib/lib%s.a"'%x in libs for x in ("ssl","crypto")),"OpenSSL library")
+        c={p.name for p in P("third_party/lua-openssl").rglob("*.c")}; inside={p.name for p in P("third_party/lua-openssl/src").glob("*.c") if '#include "%s"'%p.name in P("third_party/lua-openssl/src/ec.c").read_text()}
+        check({x for x in sources[0]["excludes"] if x.endswith(".c")}=={"src/"+x for x in inside} and not {p.suffix or p.name for p in P("third_party/lua-openssl").rglob("*") if p.is_file()}-{".c",".h",".md",".patch","LICENSE"},"OpenSSL library: files")
+        sbom={x["name"]:x for x in json.loads(P("sbom/app-sbom.cdx.json").read_text())["components"]}; o=sbom["OpenSSL"]
+        check("version=%s sum=%s"%(o["version"],o["hashes"][0]["content"]) in script and "https://" in script and "http://" not in script and "no-engine" in script and "OPENSSL_INIT_NO_ATEXIT" in P("third_party/lua-openssl/src/openssl.c").read_text(),"OpenSSL library: pinned download, no clean-up at exit")
     if name.startswith("XtouchPR"):
         check({"target":"Moc"} in t["dependencies"],name+" app dependency")
     if name=="Moc":

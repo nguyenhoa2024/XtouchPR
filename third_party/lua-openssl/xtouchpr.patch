@@ -1,0 +1,1013 @@
+--- a/deps/auxiliar.h
++++ b/deps/auxiliar.h
+@@ -29,6 +29,7 @@
+ * reverse mapping are done using lauxlib.
+ \*=========================================================================*/
+ 
++#include "moc_names.h"
+ #include "lua.h"
+ #include "lauxlib.h"
+ 
+--- a/deps/subsidiar.h
++++ b/deps/subsidiar.h
+@@ -1,6 +1,7 @@
+ #ifndef SUBSIDIAR_H
+ #define SUBSIDIAR_H
+ 
++#include "moc_names.h"
+ #include "lua.h"
+ #include "lauxlib.h"
+ 
+--- a/src/asn1.c
++++ b/src/asn1.c
+@@ -486,6 +486,10 @@
+     ln = luaL_checkstring(L, -1);
+     lua_pop(L, 1);
+ 
++    if ((nid = lossl_known_object(oid, sn, ln)) != NID_undef) { /* XtouchPR: the script before made it, the process still knows it */
++      PUSH_OBJECT(OBJ_nid2obj(nid), "openssl.asn1_object");
++      return 1;
++    }
+     luaL_argcheck(L, OBJ_txt2nid(oid) == NID_undef, 1, "oid already exist");
+     luaL_argcheck(L, OBJ_sn2nid(sn) == NID_undef, 1, "sn already exist");
+     luaL_argcheck(L, OBJ_ln2nid(ln) == NID_undef, 1, "ln already exist");
+@@ -608,7 +612,7 @@
+ static int
+ openssl_asn1type_free(lua_State *L)
+ {
+-  ASN1_TYPE *at = CHECK_OBJECT(1, ASN1_TYPE, "openssl.asn1_type");
++  ASN1_TYPE *at = TAKE_OBJECT(1, ASN1_TYPE, "openssl.asn1_type");
+   ASN1_TYPE_free(at);
+   return 0;
+ }
+@@ -873,7 +877,7 @@
+ static int
+ openssl_asn1object_free(lua_State *L)
+ {
+-  ASN1_OBJECT *s = CHECK_OBJECT(1, ASN1_OBJECT, "openssl.asn1_object");
++  ASN1_OBJECT *s = TAKE_OBJECT(1, ASN1_OBJECT, "openssl.asn1_object");
+   ASN1_OBJECT_free(s);
+   return 0;
+ }
+@@ -973,6 +977,7 @@
+     PUSH_OBJECT(B, "openssl.bn");
+   } else {
+     BIGNUM *B = BN_get(L, 2);
++    luaL_argcheck(L, B, 2, "number expected");
+     BN_to_ASN1_INTEGER(B, ai);
+     BN_free(B);
+     lua_pushvalue(L, 1);
+@@ -1040,6 +1045,8 @@
+   const char *str = (const char *)time->data;
+   size_t      i = 0;
+ 
++  if (ASN1_TIME_check(time) != 1 || time->length < 13) return -1; /* XtouchPR */
++
+   memset(&t, 0, sizeof(t));
+ 
+   if (time->type == V_ASN1_UTCTIME) /* two digit year */ {
+@@ -1202,7 +1209,8 @@
+ #define P(T)                                                                                       \
+   case V_##T: {                                                                                    \
+     T *v = (T *)s;                                                                                 \
+-    v = d2i_##T(&v, &der, (long)len);                                                              \
++    if (d2i_##T(&v, &der, (long)len) == NULL) v = NULL; /* XtouchPR: the old one may be gone */    \
++    *(void **)lua_touserdata(L, 1) = v;                                                            \
+     if (v == NULL)                                                                                 \
+       return openssl_pushresult(L, -1);                                                            \
+     else                                                                                           \
+@@ -1371,7 +1379,7 @@
+ static int
+ openssl_asn1group_free(lua_State *L)
+ {
+-  ASN1_STRING *s = CHECK_GROUP(1, ASN1_STRING, "openssl.asn1group");
++  ASN1_STRING *s = TAKE_GROUP(1, ASN1_STRING, "openssl.asn1group");
+   ASN1_STRING_free(s);
+   return 0;
+ }
+@@ -1539,7 +1547,7 @@
+   ASN1_TIME *from = CHECK_OBJECT(1, ASN1_TIME, "openssl.asn1_time");
+   ASN1_TIME *to = lua_isnoneornil(L, 2) ? NULL : CHECK_OBJECT(2, ASN1_TIME, "openssl.asn1_time");
+ 
+-  luaL_argcheck(L, to->type == from->type, 2, "asn1_time with mismatched type");
++  luaL_argcheck(L, to == NULL || to->type == from->type, 2, "asn1_time with mismatched type");
+ 
+   ret = ASN1_TIME_diff(&day, &sec, from, to);
+   if (ret == 1) {
+@@ -1619,6 +1627,7 @@
+     ASN1_OBJECT *in = CHECK_OBJECT(idx, ASN1_OBJECT, "openssl.asn1_object");
+     obj = OBJ_dup(in);
+   }
++  if (obj == NULL && !nil) luaL_argerror(L, idx < 0 ? lua_absindex(L, idx) : idx, "name of an object expected"); /* XtouchPR */
+ 
+   return obj;
+ }
+@@ -1634,6 +1643,10 @@
+ int
+ openssl_push_asn1(lua_State *L, const ASN1_STRING *string, int type)
+ {
++  if (string == NULL) { /* XtouchPR */
++    lua_pushnil(L);
++    return 1;
++  }
+   if ((string->type & V_ASN1_GENERALIZEDTIME) == V_ASN1_GENERALIZEDTIME && type == V_ASN1_UTCTIME)
+     type = V_ASN1_GENERALIZEDTIME;
+   else if ((string->type & V_ASN1_UTCTIME) == V_ASN1_UTCTIME && type == V_ASN1_GENERALIZEDTIME)
+--- a/src/bio.c
++++ b/src/bio.c
+@@ -339,10 +339,11 @@
+   } break;
+   case 4: {
+     SSL *ssl = CHECK_OBJECT(2, SSL, "openssl.ssl");
+-    int  closeflag = luaL_optinteger(L, 3, 0);
++    (void)luaL_optinteger(L, 3, 0);
+ 
+     bio = BIO_new(BIO_f_ssl());
+-    ret = BIO_set_ssl(bio, ssl, closeflag);
++    SSL_up_ref(ssl); /* XtouchPR: both own it, whatever closeflag says */
++    ret = BIO_set_ssl(bio, ssl, BIO_CLOSE);
+   } break;
+   default:
+     ret = 0;
+@@ -445,6 +446,7 @@
+   int         ret = 1;
+   int         len = luaL_optint(L, 3, size);
+ 
++  luaL_argcheck(L, len <= (long long)size, 3, "more than there is"); /* XtouchPR */
+   luaL_argcheck(L, bio, 1, "Already closed");
+   len = BIO_write(bio, d, len);
+   if (len > 0) {
+@@ -513,18 +515,9 @@
+ */
+ static int openssl_bio_free(lua_State *L)
+ {
+-  int  flags;
+-  BIO *bio = CHECK_OBJECT(1, BIO, "openssl.bio");
+-  if (bio == NULL) return 0;
+-
+-  flags = lua_toboolean(L, 2);
+-  if (flags)
+-    BIO_free_all(bio);
+-  else
+-    BIO_free(bio);
+-
+-  *(void **)lua_touserdata(L, 1) = NULL;
+-
++  /* XtouchPR: BIO_free alone left the rest of a chain made by OpenSSL (a TLS connection) open for ever. Every link of a chain counts as an owner now, see push. */
++  BIO *bio = TAKE_OBJECT(1, BIO, "openssl.bio");
++  if (bio) BIO_free_all(bio);
+   return 0;
+ }
+ 
+@@ -612,6 +605,12 @@
+   BIO *append = CHECK_OBJECT(2, BIO, "openssl.bio");
+   luaL_argcheck(L, bio, 1, "Already closed");
+   luaL_argcheck(L, append, 2, "Already closed");
++  { /* XtouchPR */
++    BIO *b;
++    for (b = append; b; b = BIO_next(b)) luaL_argcheck(L, b != bio, 2, "a chain cannot be a ring");
++    for (b = bio; b; b = BIO_next(b)) luaL_argcheck(L, b != append, 2, "already in this chain");
++    BIO_up_ref(append);
++  }
+ 
+   bio = BIO_push(bio, append);
+   if (bio) {
+--- a/src/cipher.c
++++ b/src/cipher.c
+@@ -137,7 +137,7 @@
+ */
+ static int openssl_cipher_gc(lua_State *L)
+ {
+-  EVP_CIPHER *cipher = CHECK_OBJECT(1, EVP_CIPHER, "openssl.evp_cipher");
++  EVP_CIPHER *cipher = TAKE_OBJECT(1, EVP_CIPHER, "openssl.evp_cipher");
+   
+   /* Check if this is a fetched object that needs to be freed */
+   lua_rawgetp(L, LUA_REGISTRYINDEX, cipher);
+@@ -274,7 +274,7 @@
+   if (ret == 1) {
+     ret = EVP_CIPHER_CTX_set_padding(c, pad);
+     if (ret == 1) {
+-      buffer = OPENSSL_malloc(input_len);
++      buffer = OPENSSL_malloc(input_len + EVP_MAX_BLOCK_LENGTH); /* XtouchPR: there is nothing for "" otherwise */
+       if (buffer == NULL) {
+         EVP_CIPHER_CTX_free(c);
+         return luaL_error(L, "Memory allocation failed");
+@@ -691,8 +691,17 @@
+ 
+   char evp_key[EVP_MAX_KEY_LENGTH] = { 0 };
+   char evp_iv[EVP_MAX_IV_LENGTH] = { 0 };
++  char *long_iv = evp_iv;
+ 
+   set_key_iv(key, key_len, evp_key, iv, iv_len, evp_iv);
++  { /* XtouchPR: a longer one after EVP_CTRL_GCM_SET_IVLEN; OpenSSL read behind evp_iv */
++    int need = EVP_CIPHER_CTX_cipher(c) ? EVP_CIPHER_CTX_iv_length(c) : 0;
++    if (iv_len > 0 && need > (int)sizeof(evp_iv)) {
++      long_iv = lua_newuserdata(L, need);
++      memset(long_iv, 0, need);
++      memcpy(long_iv, iv, iv_len < (size_t)need ? iv_len : (size_t)need);
++    }
++  }
+ 
+   ret = 0;
+   if (mode == DO_CIPHER) {
+@@ -701,14 +710,14 @@
+                             NULL,
+                             NULL,
+                             key ? (const byte *)evp_key : NULL,
+-                            iv_len > 0 ? (const byte *)evp_iv : NULL,
++                            iv_len > 0 ? (const byte *)long_iv : NULL,
+                             enc);
+   } else if (mode == DO_ENCRYPT)
+     ret = EVP_EncryptInit_ex(
+-      c, NULL, NULL, key ? (const byte *)evp_key : NULL, iv_len > 0 ? (const byte *)evp_iv : NULL);
++      c, NULL, NULL, key ? (const byte *)evp_key : NULL, iv_len > 0 ? (const byte *)long_iv : NULL);
+   else if (mode == DO_DECRYPT)
+     ret = EVP_DecryptInit_ex(
+-      c, NULL, NULL, key ? (const byte *)evp_key : NULL, iv_len > 0 ? (const byte *)evp_iv : NULL);
++      c, NULL, NULL, key ? (const byte *)evp_key : NULL, iv_len > 0 ? (const byte *)long_iv : NULL);
+   else
+     luaL_error(L, "never go here");
+   OPENSSL_cleanse(evp_key, sizeof(evp_key));
+@@ -938,7 +947,7 @@
+ */
+ static int openssl_cipher_ctx_free(lua_State *L)
+ {
+-  EVP_CIPHER_CTX *ctx = CHECK_OBJECT(1, EVP_CIPHER_CTX, "openssl.evp_cipher_ctx");
++  EVP_CIPHER_CTX *ctx = TAKE_OBJECT(1, EVP_CIPHER_CTX, "openssl.evp_cipher_ctx");
+   if (!ctx) return 0;
+   lua_pushnil(L);
+   lua_rawsetp(L, LUA_REGISTRYINDEX, ctx);
+--- a/src/cms.c
++++ b/src/cms.c
+@@ -960,7 +960,7 @@
+ static int
+ openssl_cms_free(lua_State *L)
+ {
+-  CMS_ContentInfo *cms = CHECK_OBJECT(1, CMS_ContentInfo, "openssl.cms");
++  CMS_ContentInfo *cms = TAKE_OBJECT(1, CMS_ContentInfo, "openssl.cms");
+   CMS_ContentInfo_free(cms);
+ 
+   return 0;
+--- a/src/crl.c
++++ b/src/crl.c
+@@ -810,7 +810,7 @@
+ 
+ static int openssl_crl_free(lua_State *L)
+ {
+-  X509_CRL *crl = CHECK_OBJECT(1, X509_CRL, "openssl.x509_crl");
++  X509_CRL *crl = TAKE_OBJECT(1, X509_CRL, "openssl.x509_crl");
+   X509_CRL_free(crl);
+   return 0;
+ }
+@@ -1080,7 +1080,7 @@
+ static int
+ openssl_revoked_free(lua_State *L)
+ {
+-  X509_REVOKED *revoked = CHECK_OBJECT(1, X509_REVOKED, "openssl.x509_revoked");
++  X509_REVOKED *revoked = TAKE_OBJECT(1, X509_REVOKED, "openssl.x509_revoked");
+   X509_REVOKED_free(revoked);
+   return 1;
+ }
+--- a/src/csr.c
++++ b/src/csr.c
+@@ -513,7 +513,7 @@
+ 
+ static int openssl_csr_free(lua_State *L)
+ {
+-  X509_REQ *csr = CHECK_OBJECT(1, X509_REQ, "openssl.x509_req");
++  X509_REQ *csr = TAKE_OBJECT(1, X509_REQ, "openssl.x509_req");
+   X509_REQ_free(csr);
+   return 0;
+ }
+--- a/src/dh.c
++++ b/src/dh.c
+@@ -71,7 +71,7 @@
+ 
+ static int openssl_dh_free(lua_State *L)
+ {
+-  DH *dh = CHECK_OBJECT(1, DH, "openssl.dh");
++  DH *dh = TAKE_OBJECT(1, DH, "openssl.dh");
+   /* Note: DH_free is still used here as we manage DH objects directly.
+    * The deprecation warnings are in the generation/manipulation functions
+    * which have been migrated to EVP_PKEY APIs above. */
+--- a/src/digest.c
++++ b/src/digest.c
+@@ -139,7 +139,7 @@
+ */
+ static int openssl_digest_gc(lua_State *L)
+ {
+-  EVP_MD *md = CHECK_OBJECT(1, EVP_MD, "openssl.evp_digest");
++  EVP_MD *md = TAKE_OBJECT(1, EVP_MD, "openssl.evp_digest");
+   
+   /* Check if this is a fetched object that needs to be freed */
+   lua_rawgetp(L, LUA_REGISTRYINDEX, md);
+@@ -394,6 +394,7 @@
+   const EVP_MD *md = EVP_MD_CTX_get0_md(ctx);
+ #endif
+ 
++  luaL_argcheck(L, md, 1, "not initialized"); /* XtouchPR */
+   lua_newtable(L);
+   AUXILIAR_SET(L, -1, "block_size", EVP_MD_CTX_block_size(ctx), integer);
+   AUXILIAR_SET(L, -1, "size", EVP_MD_CTX_size(ctx), integer);
+@@ -471,7 +472,7 @@
+ 
+ static int openssl_digest_ctx_free(lua_State *L)
+ {
+-  EVP_MD_CTX *ctx = CHECK_OBJECT(1, EVP_MD_CTX, "openssl.evp_digest_ctx");
++  EVP_MD_CTX *ctx = TAKE_OBJECT(1, EVP_MD_CTX, "openssl.evp_digest_ctx");
+   lua_pushnil(L);
+   lua_rawsetp(L, LUA_REGISTRYINDEX, ctx);
+   EVP_MD_CTX_free(ctx);
+@@ -496,6 +497,7 @@
+   ENGINE *e = NULL;
+   int     ret;
+ 
++  luaL_argcheck(L, md, 1, "not initialized"); /* XtouchPR */
+   lua_rawgetp(L, LUA_REGISTRYINDEX, ctx);
+   e = (ENGINE *)lua_topointer(L, -1);
+   ret = EVP_MD_CTX_reset(ctx);
+@@ -540,7 +542,9 @@
+ #else
+ 
+   const EVP_MD *md = EVP_MD_CTX_md(ctx);
+-  size_t ctx_size = (size_t)EVP_MD_meth_get_app_datasize(md);
++  size_t ctx_size;
++  luaL_argcheck(L, md, 1, "not initialized"); /* XtouchPR */
++  ctx_size = (size_t)EVP_MD_meth_get_app_datasize(md);
+   if (ctx_size == 0) return 0;
+ 
+   if (lua_isnone(L, 2)) {
+--- a/src/dsa.c
++++ b/src/dsa.c
+@@ -65,7 +65,7 @@
+ 
+ static int openssl_dsa_free(lua_State *L)
+ {
+-  DSA *dsa = CHECK_OBJECT(1, DSA, "openssl.dsa");
++  DSA *dsa = TAKE_OBJECT(1, DSA, "openssl.dsa");
+ #if defined(__GNUC__) || defined(__clang__)
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+--- a/src/ec.c
++++ b/src/ec.c
+@@ -525,7 +525,7 @@
+ static int
+ openssl_key_free(lua_State *L)
+ {
+-  EC_KEY *p = CHECK_OBJECT(1, EC_KEY, "openssl.ec_key");
++  EC_KEY *p = TAKE_OBJECT(1, EC_KEY, "openssl.ec_key");
+ #if defined(__GNUC__) || defined(__clang__)
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+--- a/src/engine.c
++++ b/src/engine.c
+@@ -331,7 +331,7 @@
+ static int
+ openssl_engine_gc(lua_State *L)
+ {
+-  ENGINE *eng = CHECK_OBJECT(1, ENGINE, "openssl.engine");
++  ENGINE *eng = TAKE_OBJECT(1, ENGINE, "openssl.engine");
+   ENGINE_free(eng);
+   return 0;
+ }
+--- a/src/group.c
++++ b/src/group.c
+@@ -339,7 +339,7 @@
+ 
+ int openssl_group_free(lua_State *L)
+ {
+-  EC_GROUP *g = CHECK_OBJECT(1, EC_GROUP, MYTYPE_GROUP);
++  EC_GROUP *g = TAKE_OBJECT(1, EC_GROUP, MYTYPE_GROUP);
+   EC_GROUP_free(g);
+   return 0;
+ }
+--- a/src/hmac.c
++++ b/src/hmac.c
+@@ -87,11 +87,11 @@
+ openssl_mac_ctx_free(lua_State *L)
+ {
+ #ifdef USE_EVP_MAC_API
+-  EVP_MAC_CTX *c = CHECK_OBJECT(1, EVP_MAC_CTX, "openssl.hmac_ctx");
++  EVP_MAC_CTX *c = TAKE_OBJECT(1, EVP_MAC_CTX, "openssl.hmac_ctx");
+   if (!c) return 0;
+   EVP_MAC_CTX_free(c);
+ #else
+-  HMAC_CTX *c = CHECK_OBJECT(1, HMAC_CTX, "openssl.hmac_ctx");
++  HMAC_CTX *c = TAKE_OBJECT(1, HMAC_CTX, "openssl.hmac_ctx");
+   if (!c) return 0;
+   HMAC_CTX_free(c);
+ #endif
+--- a/src/kdf.c
++++ b/src/kdf.c
+@@ -105,7 +105,7 @@
+ static int
+ openssl_kdf_free(lua_State *L)
+ {
+-  EVP_KDF *kdf = CHECK_OBJECT(1, EVP_KDF, "openssl.kdf");
++  EVP_KDF *kdf = TAKE_OBJECT(1, EVP_KDF, "openssl.kdf");
+   EVP_KDF_free(kdf);
+ 
+   return 0;
+@@ -384,7 +384,7 @@
+ static int
+ openssl_kdf_ctx_free(lua_State *L)
+ {
+-  EVP_KDF_CTX *c = CHECK_OBJECT(1, EVP_KDF_CTX, "openssl.kdf_ctx");
++  EVP_KDF_CTX *c = TAKE_OBJECT(1, EVP_KDF_CTX, "openssl.kdf_ctx");
+   if (!c) return 0;
+   EVP_KDF_CTX_free(c);
+ 
+--- a/src/lbn.c
++++ b/src/lbn.c
+@@ -516,8 +516,11 @@
+ {
+   BIGNUM *a = Bget(L, 1);
+   BIGNUM *b = Bget(L, 2);
+-  BIGNUM *c = Bnew(L);
+-  BN_CTX *ctx = BN_CTX_new();
++  BIGNUM *c;
++  BN_CTX *ctx;
++  luaL_argcheck(L, BN_num_bits(b) < 32 && (double)BN_num_bits(a) * (double)BN_get_word(b) < 1 << 24, 2, "result too large"); /* XtouchPR: nothing stops BN_exp */
++  c = Bnew(L);
++  ctx = BN_CTX_new();
+   BN_exp(c, a, b, ctx);
+   BN_CTX_free(ctx);
+   return 1;
+--- a/src/lhash.c
++++ b/src/lhash.c
+@@ -90,7 +90,7 @@
+ 
+ int openssl_lhash_gc(lua_State *L)
+ {
+-  LHASH *lhash = CHECK_OBJECT(1, LHASH, "openssl.lhash");
++  LHASH *lhash = TAKE_OBJECT(1, LHASH, "openssl.lhash");
+   CONF_free(lhash);
+   return 0;
+ }
+--- a/src/mac.c
++++ b/src/mac.c
+@@ -35,7 +35,7 @@
+ static int
+ openssl_mac_gc(lua_State *L)
+ {
+-  EVP_MAC *mac = CHECK_OBJECT(1, EVP_MAC, "openssl.mac");
++  EVP_MAC *mac = TAKE_OBJECT(1, EVP_MAC, "openssl.mac");
+   EVP_MAC_free(mac);
+   return 0;
+ }
+@@ -260,7 +260,7 @@
+ static int
+ openssl_mac_ctx_free(lua_State *L)
+ {
+-  EVP_MAC_CTX *c = CHECK_OBJECT(1, EVP_MAC_CTX, "openssl.mac_ctx");
++  EVP_MAC_CTX *c = TAKE_OBJECT(1, EVP_MAC_CTX, "openssl.mac_ctx");
+   if (!c) return 0;
+   EVP_MAC_CTX_free(c);
+ 
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -132,7 +132,7 @@
+   BIGNUM *x = BN_new();
+   switch (lua_type(L, i)) {
+   case LUA_TNUMBER: {
+-    lua_Integer num = lua_tointeger(L, 3);
++    lua_Integer num = lua_tointeger(L, i); /* XtouchPR: was always argument 3 */
+     if (num < 0) {
+       BN_set_word(x, -num);
+       BN_set_negative(x, 1);
+--- a/src/ocsp.c
++++ b/src/ocsp.c
+@@ -62,7 +62,7 @@
+ static int
+ openssl_ocsp_certid_free(lua_State *L)
+ {
+-  OCSP_CERTID *certid = CHECK_OBJECT(1, OCSP_CERTID, "openssl.ocsp_certid");
++  OCSP_CERTID *certid = TAKE_OBJECT(1, OCSP_CERTID, "openssl.ocsp_certid");
+   OCSP_CERTID_free(certid);
+   return 1;
+ }
+@@ -82,7 +82,7 @@
+ 
+   OCSP_REQUEST *req = OCSP_REQUEST_new();
+   if (req) {
+-    OCSP_request_add1_nonce(req, (unsigned char *)nonce, sz ? sz : -1);
++    OCSP_request_add1_nonce(req, sz ? (unsigned char *)nonce : NULL, sz ? sz : -1); /* XtouchPR: read 16 bytes of "" */
+     PUSH_OBJECT(req, "openssl.ocsp_request");
+     ret = 1;
+   }
+@@ -346,7 +346,7 @@
+ static int
+ openssl_ocsp_request_free(lua_State *L)
+ {
+-  OCSP_REQUEST *req = CHECK_OBJECT(1, OCSP_REQUEST, "openssl.ocsp_request");
++  OCSP_REQUEST *req = TAKE_OBJECT(1, OCSP_REQUEST, "openssl.ocsp_request");
+   OCSP_REQUEST_free(req);
+   return 0;
+ }
+@@ -550,7 +550,7 @@
+ static int
+ openssl_ocsp_singleresp_free(lua_State *L)
+ {
+-  OCSP_SINGLERESP *single = CHECK_OBJECT(1, OCSP_SINGLERESP, "openssl.ocsp_singleresp");
++  OCSP_SINGLERESP *single = TAKE_OBJECT(1, OCSP_SINGLERESP, "openssl.ocsp_singleresp");
+   lua_pushnil(L);
+   lua_rawsetp(L, LUA_REGISTRYINDEX, single);
+   return 0;
+@@ -730,7 +730,7 @@
+   {
+     X509 *signer = NULL;
+ 
+-    if (OCSP_resp_get0_signer(br, &signer, NULL) == 1) {
++    if ((id || name) && OCSP_resp_get0_signer(br, &signer, NULL) == 1) {
+       X509_up_ref(signer);
+ 
+       lua_pushliteral(L, "signer");
+@@ -795,7 +795,7 @@
+ static int
+ openssl_ocsp_basicresp_free(lua_State *L)
+ {
+-  OCSP_BASICRESP *bs = CHECK_OBJECT(1, OCSP_BASICRESP, "openssl.ocsp_basicresp");
++  OCSP_BASICRESP *bs = TAKE_OBJECT(1, OCSP_BASICRESP, "openssl.ocsp_basicresp");
+   OCSP_BASICRESP_free(bs);
+   return 0;
+ }
+@@ -864,7 +864,7 @@
+ static int
+ openssl_ocsp_response_free(lua_State *L)
+ {
+-  OCSP_RESPONSE *res = CHECK_OBJECT(1, OCSP_RESPONSE, "openssl.ocsp_response");
++  OCSP_RESPONSE *res = TAKE_OBJECT(1, OCSP_RESPONSE, "openssl.ocsp_response");
+   OCSP_RESPONSE_free(res);
+   return 0;
+ }
+--- a/src/openssl.c
++++ b/src/openssl.c
+@@ -29,7 +29,7 @@
+   int num = lua_isnone(L, 1) ? 0 : auxiliar_checkboolean(L, 1);
+   if (num) {
+     lua_pushinteger(L, LOPENSSL_VERSION_NUM);
+-    lua_pushinteger(L, LUA_VERSION_NUM);
++    lua_pushinteger(L, 503); /* XtouchPR: as _VERSION tells scripts */
+ #ifdef LIBRESSL_VERSION_NUMBER
+     lua_pushinteger(L, LIBRESSL_VERSION_NUMBER);
+ #else
+@@ -37,7 +37,7 @@
+ #endif
+   } else {
+     lua_pushstring(L, LOPENSSL_VERSION);
+-    lua_pushstring(L, LUA_VERSION);
++    lua_pushstring(L, "Lua 5.3");
+     lua_pushstring(L, OPENSSL_VERSION_TEXT);
+   }
+   return 3;
+@@ -96,8 +96,13 @@
+   BIO_set_flags(b64, nonl);
+   if (encode) {
+     BIO_push(b64, out);
+-    BIO_get_mem_ptr(inp, &mem);
+-    BIO_write(b64, mem->data, mem->length);
++    if (BIO_method_type(inp) == BIO_TYPE_MEM && BIO_get_mem_ptr(inp, &mem) == 1) {
++      BIO_write(b64, mem->data, mem->length);
++    } else { /* XtouchPR: a file, a filter … */
++      char inbuf[512];
++      int  inlen;
++      while ((inlen = BIO_read(inp, inbuf, sizeof inbuf)) > 0) BIO_write(b64, inbuf, inlen);
++    }
+     (void)BIO_flush(b64);
+   } else {
+     char inbuf[512];
+@@ -323,6 +328,7 @@
+   luaL_argcheck(L, length > 0, 1, "must greater than 0");
+ 
+   buffer = malloc(length + 1);
++  if (buffer == NULL) return luaL_error(L, "not enough memory"); /* XtouchPR */
+   ret = RAND_bytes((byte *)buffer, length);
+   if (ret == 1) {
+     lua_pushlstring(L, buffer, length);
+@@ -413,136 +419,15 @@
+   { NULL,          NULL                  }
+ };
+ 
+-#if defined(OPENSSL_THREADS) && \
+-    (OPENSSL_VERSION_NUMBER < 0x10100000L || defined(LIBRESSL_VERSION_NUMBER))
+-void CRYPTO_thread_setup(void);
+-void CRYPTO_thread_cleanup(void);
+-#endif
+-
+-#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+-#include <stdatomic.h>
+-static atomic_int _guard = 0;
+-#else
+-static volatile int _guard = 0;
+-#endif
+-
+-static void
+-openssl_finalize(void)
+-{
+-#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+-  if (atomic_fetch_add_explicit(&_guard, -1, memory_order_relaxed) != 1) return;
+-#else
+-  if (--_guard == 1) return;
+-#endif
+-
+-#if (OPENSSL_VERSION_NUMBER < 0x30000000L || defined(LIBRESSL_VERSION_NUMBER))
+-#if !defined(LIBRESSL_VERSION_NUMBER)
+-  FIPS_mode_set(0);
+-#endif
+-
+-  CONF_modules_unload(1);
+-
+-#if (OPENSSL_VERSION_NUMBER < 0x10100000L || defined(LIBRESSL_VERSION_NUMBER))
+-  OBJ_cleanup();
+-  EVP_cleanup();
+-#ifndef OPENSSL_NO_ENGINE
+-  ENGINE_cleanup();
+-#endif
+-
+-  CRYPTO_cleanup_all_ex_data();
+-  ERR_remove_thread_state(NULL);
+-  RAND_cleanup();
+-  ERR_free_strings();
+-#if !defined(OPENSSL_NO_COMP) && !defined(LIBRESSL_VERSION_NUMBER)
+-  COMP_zlib_cleanup();
+-#endif
+-
+-  CRYPTO_THREADID_set_callback(NULL);
+-  CRYPTO_set_locking_callback(NULL);
+-
+-#if defined(OPENSSL_THREADS)
+-  CRYPTO_thread_cleanup();
+-#endif
+-
+-  CONF_modules_free();
+-
+-#endif /* (OPENSSL_VERSION_NUMBER < 0x10100000L || defined(LIBRESSL_VERSION_NUMBER) */
+-
+-#ifndef OPENSSL_NO_CRYPTO_MDEBUG
+-#if !(defined(OPENSSL_NO_STDIO) || defined(OPENSSL_NO_FP_API))
+-#if defined(LIBRESSL_VERSION_NUMBER) || OPENSSL_VERSION_NUMBER < 0x10101000L
+-  CRYPTO_mem_leaks_fp(stderr);
+-#else
+-  if (CRYPTO_mem_leaks_fp(stderr) != 1) {
+-    fprintf(stderr,
+-            "Please report a bug on https://github.com/zhaozg/lua-openssl."
+-            "And if can, please provide a reproduce method and minimal code.\n"
+-            "\n\tThank You.");
+-  }
+-#endif
+-#endif /* OPENSSL_NO_STDIO or OPENSSL_NO_FP_API */
+-#endif /* OPENSSL_NO_CRYPTO_MDEBUG */
+-#else
+-
+-
+-#endif
+-}
+-
+ static void
+ openssl_initialize()
+ {
+-#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+-  if (atomic_fetch_add_explicit(&_guard, 1, memory_order_relaxed) > 0) return;
+-#else
+-  if (++_guard > 0) return;
+-#endif
+-
+-
+-#if (OPENSSL_VERSION_NUMBER < 0x30000000L || defined(LIBRESSL_VERSION_NUMBER))
+-  atexit(openssl_finalize);
+-
+-#if (OPENSSL_VERSION_NUMBER < 0x10100000L || defined(LIBRESSL_VERSION_NUMBER))
+-  CRYPTO_thread_setup();
+-
+-  OpenSSL_add_all_ciphers();
+-  OpenSSL_add_all_digests();
+-  SSL_library_init();
+-
+-  ERR_load_crypto_strings();
+-#endif
+-
+-  ERR_load_ERR_strings();
+-  ERR_load_EVP_strings();
+-
+-  ERR_load_SSL_strings();
+-  ERR_load_BN_strings();
+-#ifndef OPENSSL_NO_CMS
+-  ERR_load_CMS_strings();
+-#endif
+-
+-#if (OPENSSL_VERSION_NUMBER < 0x10100000L || defined(LIBRESSL_VERSION_NUMBER))
+-#ifndef OPENSSL_NO_ENGINE
+-  ENGINE_load_openssl();
+-#endif
+-#endif
+-
+-  ENGINE_load_builtin_engines();
+-
+-  RAND_seed(LOPENSSL_VERSION LUA_VERSION OPENSSL_VERSION_TEXT,
+-            sizeof(LOPENSSL_VERSION LUA_VERSION OPENSSL_VERSION_TEXT));
+-#else
+-  OPENSSL_init_ssl(OPENSSL_INIT_ENGINE_ALL_BUILTIN |
+-                   OPENSSL_INIT_ENGINE_OPENSSL |
+-                   OPENSSL_INIT_LOAD_CRYPTO_STRINGS |
+-                   OPENSSL_INIT_LOAD_SSL_STRINGS |
+-                   OPENSSL_INIT_ADD_ALL_CIPHERS |
+-                   OPENSSL_INIT_ADD_ALL_DIGESTS,
++  /* XtouchPR: no cleanup by atexit() while other threads of the app still run, no openssl.cnf, no engines; OpenSSL repeats nothing on the next call. */
++  OPENSSL_init_ssl(OPENSSL_INIT_NO_ATEXIT | OPENSSL_INIT_NO_LOAD_CONFIG | OPENSSL_INIT_LOAD_CRYPTO_STRINGS | OPENSSL_INIT_LOAD_SSL_STRINGS
++                     | OPENSSL_INIT_ADD_ALL_CIPHERS | OPENSSL_INIT_ADD_ALL_DIGESTS,
+                    NULL);
+-#endif
+-
+-#ifdef LOAD_ENGINE_CUSTOM
+-  LOAD_ENGINE_CUSTOM
+-#endif
++  lossl_init();
++  ERR_clear_error(); /* of the script before */
+ }
+ 
+ #ifndef LUA_RIDX_MAINTHREAD
+--- a/src/openssl.h
++++ b/src/openssl.h
+@@ -9,6 +9,7 @@
+ \*=========================================================================*/
+ #ifndef LUA_EAY_H
+ #define LUA_EAY_H
++#include "moc_names.h"
+ #include <lua.h>
+ #include <lualib.h>
+ #include <lauxlib.h>
+--- a/src/ots.c
++++ b/src/ots.c
+@@ -161,7 +161,7 @@
+ static int
+ openssl_ts_msg_imprint_gc(lua_State *L)
+ {
+-  TS_MSG_IMPRINT *msg = CHECK_OBJECT(1, TS_MSG_IMPRINT, "openssl.ts_msg_imprint");
++  TS_MSG_IMPRINT *msg = TAKE_OBJECT(1, TS_MSG_IMPRINT, "openssl.ts_msg_imprint");
+   TS_MSG_IMPRINT_free(msg);
+   return 0;
+ }
+@@ -332,7 +332,7 @@
+ static int
+ openssl_ts_accuracy_gc(lua_State *L)
+ {
+-  TS_ACCURACY *accuracy = CHECK_OBJECT(1, TS_ACCURACY, "openssl.ts_accuracy");
++  TS_ACCURACY *accuracy = TAKE_OBJECT(1, TS_ACCURACY, "openssl.ts_accuracy");
+   TS_ACCURACY_free(accuracy);
+   return 0;
+ }
+@@ -570,7 +570,7 @@
+ static int
+ openssl_ts_info_gc(lua_State *L)
+ {
+-  TS_TST_INFO *info = CHECK_OBJECT(1, TS_TST_INFO, "openssl.ts_tst_info");
++  TS_TST_INFO *info = TAKE_OBJECT(1, TS_TST_INFO, "openssl.ts_tst_info");
+   TS_TST_INFO_free(info);
+   return 0;
+ }
+@@ -1003,7 +1003,7 @@
+ 
+ static int openssl_ts_req_gc(lua_State *L)
+ {
+-  TS_REQ *req = CHECK_OBJECT(1, TS_REQ, "openssl.ts_req");
++  TS_REQ *req = TAKE_OBJECT(1, TS_REQ, "openssl.ts_req");
+   TS_REQ_free(req);
+   return 0;
+ }
+@@ -1033,7 +1033,7 @@
+ */
+ static int openssl_ts_resp_gc(lua_State *L)
+ {
+-  TS_RESP *res = CHECK_OBJECT(1, TS_RESP, "openssl.ts_resp");
++  TS_RESP *res = TAKE_OBJECT(1, TS_RESP, "openssl.ts_resp");
+   TS_RESP_free(res);
+   return 0;
+ }
+@@ -1579,7 +1579,7 @@
+ 
+ static int openssl_ts_resp_ctx_gc(lua_State *L)
+ {
+-  TS_RESP_CTX *ctx = CHECK_OBJECT(1, TS_RESP_CTX, "openssl.ts_resp_ctx");
++  TS_RESP_CTX *ctx = TAKE_OBJECT(1, TS_RESP_CTX, "openssl.ts_resp_ctx");
+   openssl_valueget(L, ctx, time_cb_key);
+   if (lua_isuserdata(L, -1)) {
+     TS_CB_ARG *arg = lua_touserdata(L, -1);
+@@ -1730,7 +1730,7 @@
+ 
+ static int openssl_ts_verify_ctx_gc(lua_State *L)
+ {
+-  TS_VERIFY_CTX *ctx = CHECK_OBJECT(1, TS_VERIFY_CTX, "openssl.ts_verify_ctx");
++  TS_VERIFY_CTX *ctx = TAKE_OBJECT(1, TS_VERIFY_CTX, "openssl.ts_verify_ctx");
+ #if OPENSSL_VERSION_NUMBER < 0x10100000L                                                           \
+   || (defined(LIBRESSL_VERSION_NUMBER) && LIBRESSL_VERSION_NUMBER < 0x3050000fL)
+   if (ctx->store != NULL && ctx->store->references > 1)
+--- a/src/pkcs7.c
++++ b/src/pkcs7.c
+@@ -333,7 +333,7 @@
+ */
+ static int openssl_pkcs7_gc(lua_State *L)
+ {
+-  PKCS7 *p7 = CHECK_OBJECT(1, PKCS7, "openssl.pkcs7");
++  PKCS7 *p7 = TAKE_OBJECT(1, PKCS7, "openssl.pkcs7");
+   PKCS7_free(p7);
+   return 0;
+ }
+--- a/src/pkey.c
++++ b/src/pkey.c
+@@ -1025,7 +1025,7 @@
+ 
+ static int openssl_pkey_free(lua_State *L)
+ {
+-  EVP_PKEY *pkey = CHECK_OBJECT(1, EVP_PKEY, "openssl.evp_pkey");
++  EVP_PKEY *pkey = TAKE_OBJECT(1, EVP_PKEY, "openssl.evp_pkey");
+   EVP_PKEY_free(pkey);
+   return 0;
+ }
+@@ -1379,7 +1379,7 @@
+ 
+ static int openssl_pkey_ctx_free(lua_State *L)
+ {
+-  EVP_PKEY_CTX *ctx = CHECK_OBJECT(1, EVP_PKEY_CTX, "openssl.evp_pkey_ctx");
++  EVP_PKEY_CTX *ctx = TAKE_OBJECT(1, EVP_PKEY_CTX, "openssl.evp_pkey_ctx");
+   EVP_PKEY_CTX_free(ctx);
+   return 0;
+ }
+--- a/src/point.c
++++ b/src/point.c
+@@ -50,7 +50,7 @@
+ 
+ int openssl_point_free(lua_State *L)
+ {
+-  EC_POINT *point = CHECK_OBJECT(1, EC_POINT, MYTYPE_POINT);
++  EC_POINT *point = TAKE_OBJECT(1, EC_POINT, MYTYPE_POINT);
+   EC_POINT_free(point);
+   return 0;
+ }
+--- a/src/private.h
++++ b/src/private.h
+@@ -305,6 +305,7 @@
+   FORMAT_NUM
+ };
+ 
++#define format lossl_format
+ extern const char* format[];
+ 
+ BIO* load_bio_object(lua_State* L, int idx);
+@@ -469,4 +470,6 @@
+ }
+ #endif
+ 
++#include "moc.h"
++
+ #endif /* OPENSSL_PRIVATE_H */
+--- a/src/provider.c
++++ b/src/provider.c
+@@ -276,7 +276,7 @@
+ */
+ static int openssl_provider_gc(lua_State *L)
+ {
+-  OSSL_PROVIDER *prov = CHECK_OBJECT(1, OSSL_PROVIDER, "openssl.provider");
++  OSSL_PROVIDER *prov = TAKE_OBJECT(1, OSSL_PROVIDER, "openssl.provider");
+   /* Note: We don't automatically unload here as the provider might be in use
+      Users should explicitly call unload() if needed */
+   (void)prov;
+--- a/src/rsa.c
++++ b/src/rsa.c
+@@ -87,7 +87,7 @@
+ #if !defined(OPENSSL_NO_RSA)
+ static int openssl_rsa_free(lua_State *L)
+ {
+-  RSA *rsa = CHECK_OBJECT(1, RSA, "openssl.rsa");
++  RSA *rsa = TAKE_OBJECT(1, RSA, "openssl.rsa");
+   RSA_free(rsa);
+   return 0;
+ };
+--- a/src/ssl.c
++++ b/src/ssl.c
+@@ -349,7 +349,7 @@
+ static int
+ openssl_ssl_ctx_gc(lua_State *L)
+ {
+-  SSL_CTX *ctx = CHECK_OBJECT(1, SSL_CTX, "openssl.ssl_ctx");
++  SSL_CTX *ctx = TAKE_OBJECT(1, SSL_CTX, "openssl.ssl_ctx");
+   SSL_CTX_free(ctx);
+   openssl_freevalue(L, ctx);
+ 
+@@ -1833,7 +1833,7 @@
+ static int
+ openssl_ssl_session_gc(lua_State *L)
+ {
+-  SSL_SESSION *session = CHECK_OBJECT(1, SSL_SESSION, "openssl.ssl_session");
++  SSL_SESSION *session = TAKE_OBJECT(1, SSL_SESSION, "openssl.ssl_session");
+   SSL_SESSION_free(session);
+   return 0;
+ }
+@@ -1848,7 +1848,7 @@
+ {
+   SSL_SESSION *session = CHECK_OBJECT(1, SSL_SESSION, "openssl.ssl_session");
+   X509        *x = SSL_SESSION_get0_peer(session);
+-  X509_up_ref(x);
++  if (x) X509_up_ref(x);
+   PUSH_OBJECT(x, "openssl.x509");
+   return 1;
+ }
+@@ -2044,7 +2044,7 @@
+ static int
+ openssl_ssl_gc(lua_State *L)
+ {
+-  SSL *s = CHECK_OBJECT(1, SSL, "openssl.ssl");
++  SSL *s = TAKE_OBJECT(1, SSL, "openssl.ssl");
+   SSL_free(s);
+   openssl_freevalue(L, s);
+ 
+--- a/src/x509.c
++++ b/src/x509.c
+@@ -630,7 +630,7 @@
+ 
+ static int openssl_x509_free(lua_State *L)
+ {
+-  X509 *cert = CHECK_OBJECT(1, X509, "openssl.x509");
++  X509 *cert = TAKE_OBJECT(1, X509, "openssl.x509");
+   X509_free(cert);
+   return 0;
+ }
+@@ -1156,7 +1156,7 @@
+     int ret;
+     if (auxiliar_getclassudata(L, "openssl.asn1_string", 2))
+     {
+-      serial = CHECK_OBJECT(2, ASN1_STRING, "openssl.asn1_string");
++      serial = ASN1_STRING_dup(CHECK_OBJECT(2, ASN1_STRING, "openssl.asn1_string")); /* XtouchPR: is freed below */
+     }
+     else
+     {
+--- a/src/xalgor.c
++++ b/src/xalgor.c
+@@ -38,7 +38,7 @@
+ static int
+ openssl_xalgor_gc(lua_State *L)
+ {
+-  X509_ALGOR *alg = CHECK_OBJECT(1, X509_ALGOR, "openssl.x509_algor");
++  X509_ALGOR *alg = TAKE_OBJECT(1, X509_ALGOR, "openssl.x509_algor");
+   X509_ALGOR_free(alg);
+   return 0;
+ }
+--- a/src/xattrs.c
++++ b/src/xattrs.c
+@@ -135,7 +135,7 @@
+ static int
+ openssl_xattr_free(lua_State *L)
+ {
+-  X509_ATTRIBUTE *attr = CHECK_OBJECT(1, X509_ATTRIBUTE, "openssl.x509_attribute");
++  X509_ATTRIBUTE *attr = TAKE_OBJECT(1, X509_ATTRIBUTE, "openssl.x509_attribute");
+ 
+ #if OPENSSL_VERSION_NUMBER < 0x10100000L
+   sk_ASN1_TYPE_pop_free(attr->value.set, ASN1_TYPE_free);
+--- a/src/xexts.c
++++ b/src/xexts.c
+@@ -355,7 +355,7 @@
+ static int
+ openssl_xext_free(lua_State *L)
+ {
+-  X509_EXTENSION *x = CHECK_OBJECT(1, X509_EXTENSION, "openssl.x509_extension");
++  X509_EXTENSION *x = TAKE_OBJECT(1, X509_EXTENSION, "openssl.x509_extension");
+   X509_EXTENSION_free(x);
+   return 0;
+ };
+--- a/src/xname.c
++++ b/src/xname.c
+@@ -25,6 +25,7 @@
+ 
+   for (i = 0, n = lua_rawlen(L, idx), ret = 1; i < n && ret == 1; i++) {
+     lua_rawgeti(L, idx, i + 1);
++    luaL_argcheck(L, lua_istable(L, -1), idx, "table of tables expected"); /* XtouchPR */
+     lua_pushnil(L);
+ 
+     while (lua_next(L, -2) != 0) {
+@@ -144,7 +145,7 @@
+ static int
+ openssl_xname_gc(lua_State *L)
+ {
+-  X509_NAME *xn = CHECK_OBJECT(1, X509_NAME, "openssl.x509_name");
++  X509_NAME *xn = TAKE_OBJECT(1, X509_NAME, "openssl.x509_name");
+   X509_NAME_free(xn);
+   return 0;
+ }
+@@ -365,6 +366,7 @@
+   ASN1_STRING     *s;
+   int              ret = 0;
+ 
++  if (lastpos < -1 || lastpos > X509_NAME_entry_count(xn)) lastpos = X509_NAME_entry_count(xn); /* XtouchPR */
+   lastpos = X509_NAME_get_index_by_OBJ(xn, obj, lastpos);
+   ASN1_OBJECT_free(obj);
+   if (lastpos != -1) {
+--- a/src/xstore.c
++++ b/src/xstore.c
+@@ -81,7 +81,7 @@
+ static int
+ openssl_xstore_gc(lua_State *L)
+ {
+-  X509_STORE *ctx = CHECK_OBJECT(1, X509_STORE, "openssl.x509_store");
++  X509_STORE *ctx = TAKE_OBJECT(1, X509_STORE, "openssl.x509_store");
+   openssl_xstore_free(ctx);
+   return 0;
+ }

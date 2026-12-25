@@ -224,6 +224,8 @@ enum WebControlPage {
     <li>Leptonica 1.85.0 — BSD-2-Clause</li>
     <li>curl 8.24.0 — curl</li>
     <li>Lua-cURLv3 0.3.13 — MIT</li>
+    <li>lua-openssl 0.11.0 — MIT</li>
+    <li>OpenSSL 1.1.1w — OpenSSL</li>
     <li>OpenCV 4.10.0 — Apache-2.0</li>
     <li>onnxruntime 1.24.4 — MIT</li>
     <li>PaddleLite 2.14-rc — Apache-2.0</li>

@@ -28,5 +28,13 @@ for f in $(find third_party/curl third_party/lua-curl -name '*.c' | sort); do
       -DHAVE_CONFIG_H=1 -DBUILDING_LIBCURL=1 -DNDEBUG=1 -I third_party/curl/port -I third_party/curl/include -I third_party/curl/lib -I third_party/mbedtls/include -I Lua "$f" 2>&1); then ok=$((ok+2))
   else bad=$((bad+1)); echo "$out" | grep -E "error" | head -5; fi
 done
-echo "skipped (need Apple frameworks):$skipped"
+# The static library MocOpenSSL: the headers of OpenSSL are not in this repository (MOC_OPENSSL_IOS=<folder> bash scripts/build-openssl.sh ios <folder>, also on Linux).
+if [ -f "${MOC_OPENSSL_IOS:-}/include/openssl/opensslconf.h" ]; then
+  for f in $(ls third_party/lua-openssl/src/*.c third_party/lua-openssl/deps/*.c | grep -vE '/(ec_util|group|point)\.c$'); do
+    if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -w -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Werror=int-conversion \
+        -DNDEBUG=1 -I "$MOC_OPENSSL_IOS/include" -I third_party/lua-openssl/deps -I Lua "$f" 2>&1); then ok=$((ok+2))
+    else bad=$((bad+1)); echo "$out" | grep -E "error" | head -5; fi
+  done
+else skipped="$skipped third_party/lua-openssl(MOC_OPENSSL_IOS)"; fi
+echo "skipped (need Apple frameworks or OpenSSL):$skipped"
 [ $bad = 0 ] && echo "DARWIN HEADERS OK ($((ok/2)) files, Release and Debug)" || { echo "DARWIN HEADERS FAILED ($bad of $((ok+bad)) compilations)"; exit 1; }

@@ -1,4 +1,4 @@
-/* Keys, big numbers and certificates for openssl.lua, over the vendored mbedTLS (third_party/mbedtls). Own code. The natives are plain: DER and big-endian strings in and out; names, defaults and PEM are Lua.
+/* Only for builds without OpenSSL, see openssl.lua. Keys, big numbers and certificates for openssl.lua, over the vendored mbedTLS (third_party/mbedtls). Own code. The natives are plain: DER and big-endian strings in and out; names, defaults and PEM are Lua.
    Failure: nil, text, code. Without mbedTLS in the build moc_openssl_pk pushes nil and openssl.lua says so. */
 #define _DEFAULT_SOURCE 1
 #include "lua.h"

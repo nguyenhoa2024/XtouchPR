@@ -2,7 +2,7 @@ name: Moc
 options:
   developmentLanguage: vi
   knownRegions: [vi, en, zh-Hans, base]
-# Không dùng gói Swift Package nào: mọi thư viện nằm sẵn trong repo (Lua, third_party), build không cần tải mạng.
+# Không dùng gói Swift Package nào: mọi thư viện nằm sẵn trong repo (Lua, third_party). Chỉ mã nguồn OpenSSL được tải lúc build (scripts/build-openssl.sh, target MocOpenSSL; OPENSSL_TARBALL=<tệp> thì không cần mạng).
 # project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
 # Version of the app and its extensions. scripts/release/release-tipa.sh raises both; the MARKETING_VERSION the workflows pass on the command line is not used.
 settings:
@@ -84,6 +84,9 @@ targets:
         buildPhase: resources
     dependencies:
       - target: MocCurl                        # libcurl and Lua-cURLv3, a static library
+        link: true
+        embed: false
+      - target: MocOpenSSL                     # lua-openssl, a static library; OTHER_LDFLAGS below adds OpenSSL itself
         link: true
         embed: false
       - target: MocTesseract                   # Tesseract 3.02.02 and the part of Leptonica it needs, a static library
@@ -195,7 +198,7 @@ targets:
       CURRENT_PROJECT_VERSION: "1"
       CLANG_CXX_LANGUAGE_STANDARD: c++14
       CLANG_CXX_LIBRARY: libc++
-      OTHER_LDFLAGS: "$(inherited) -lc++ -lz"
+      OTHER_LDFLAGS: '$(inherited) -lc++ -lz "$(SRCROOT)/build/openssl/lib/libssl.a" "$(SRCROOT)/build/openssl/lib/libcrypto.a"'      # made by the target MocOpenSSL
       # minizip-ng: dùng zlib hệ thống (ZLIB_COMPAT), bật deflate + AES WinZip + ZipCrypto.
       GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) ZLIB_COMPAT=1 HAVE_ZLIB=1 HAVE_WZAES=1 HAVE_PKCRYPT=1"
       HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng" "$(SRCROOT)/third_party/libffi/include" "$(SRCROOT)/third_party/mbedtls/include"'
@@ -251,6 +254,32 @@ targets:
       GCC_WARN_INHIBIT_ALL_WARNINGS: YES
       GCC_PREPROCESSOR_DEFINITIONS: "HAVE_CONFIG_H=1 BUILDING_LIBCURL=1 NDEBUG=1"      # port/curl_config.h; NDEBUG also in Debug: an assert would end the app
       HEADER_SEARCH_PATHS: '"$(SRCROOT)/third_party/curl/port" "$(SRCROOT)/third_party/curl/include" "$(SRCROOT)/third_party/curl/lib" "$(SRCROOT)/third_party/mbedtls/include" "$(SRCROOT)/Lua"'
+
+  # lua-openssl 0.11.0 (MIT) for require('openssl') on OpenSSL 1.1.1w (OpenSSL licence), both as in the original. scripts/build-openssl.sh makes build/openssl (libcrypto.a, libssl.a, headers) before the first file is
+  # compiled: download with a pinned SHA-256, about a minute, nothing when it is there. ec_util.c, group.c and point.c are parts of ec.c.
+  MocOpenSSL:
+    type: library.static
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: third_party/lua-openssl
+        excludes: ["**/*.h", "src/ec_util.c", "src/group.c", "src/point.c", "LICENSE", "*.md", "*.patch"]
+    preBuildScripts:
+      - name: OpenSSL 1.1.1w
+        script: bash "$SRCROOT/scripts/build-openssl.sh" ios "$SRCROOT/build/openssl"
+        basedOnDependencyAnalysis: false
+    settings:
+      PRODUCT_NAME: MocOpenSSL
+      SKIP_INSTALL: YES
+      ENABLE_USER_SCRIPT_SANDBOXING: NO       # the script downloads and writes to build/
+      CLANG_ENABLE_MODULES: NO
+      USE_HEADERMAP: NO
+      GCC_C_LANGUAGE_STANDARD: gnu11
+      GCC_OPTIMIZATION_LEVEL: s
+      GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+      GCC_SYMBOLS_PRIVATE_EXTERN: YES
+      GCC_PREPROCESSOR_DEFINITIONS: "NDEBUG=1"      # also in Debug: an assert would end the app
+      HEADER_SEARCH_PATHS: '"$(SRCROOT)/build/openssl/include" "$(SRCROOT)/third_party/lua-openssl/deps" "$(SRCROOT)/Lua"'
 
   # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
   # LƯU Ý: quyền App Group (com.apple.security.application-groups) phải do CHỦ DỰ ÁN thêm vào

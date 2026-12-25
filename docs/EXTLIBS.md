@@ -11,7 +11,7 @@ Tất cả nạp bằng `require` từ `package.preload`, chỉ chạy khi scrip
 | `sqlite3`, `lsqlite3` | XONG (LuaSQLite3 0.9.6 đủ API) | `db:load_extension(tên)` trả `false, lý do` (iOS không cho) |
 | `iconv` | XONG (lua-iconv 7.1.0 nguyên bản) | `iconv.list` (bản gốc cũng chỉ có khi dịch với `HAS_ICONVLIST`) |
 | `socket`, `socket.core/url/headers/tp/http/smtp/ftp`, `mime`, `ltn12` | XONG, có công tắc | `https` qua LuaSocket (cần LuaSec), `socket.unix`, `socket.serial`, `mbox` |
-| `openssl` | MỘT PHẦN: cipher, digest, hmac, bn, pkey, rsa, x509 (đọc, kiểm) | mục 3.4 |
+| `openssl` | XONG (lua-openssl 0.11.0 trên OpenSSL 1.1.1w, đủ 191 hàm của bản gốc) | `engine` (bản gốc cũng không có) |
 | `lcurl`, `curl`, `cURL` và bản `.safe` | XONG (Lua-cURLv3 0.3.13 trên libcurl) | SFTP/SCP, SMB, NTLM: mục 3.5 |
 | `unix` | MỘT PHẦN (tệp, quyền, tiến trình của mình, thời gian) | mục 3.6 |
 
@@ -19,6 +19,7 @@ Tất cả nạp bằng `require` từ `package.preload`, chỉ chạy khi scrip
 
 - `Lua/extlibs/extlibs.c` (tự viết): đăng ký module, cổng socket, băm theo luồng, chế độ AES, hàm `unix`. Engine cho mượn phần của nó qua `MocExtHost`
   (`extlibs.h`), nên `iOS/AutoBridge.c` chỉ thêm một khối ~10 dòng, một lời gọi đăng ký và một lời gọi dọn.
+- `require 'openssl'`: `ext_openssl` gọi `luaopen_openssl` của `third_party/lua-openssl` (thư viện tĩnh `MocOpenSSL`). Bản dựng không có OpenSSL (đa số chương trình test) dùng `Lua/extlibs/openssl.lua` + `openssl_pk.c`, một phần của module.
 - `Lua/extlibs/{openssl,unix}.lua` (tự viết) và 9 tệp Lua nguyên bản của LuaSocket được nhúng bằng `tests/gen_lua_pack.py` (hai lệnh sinh lại nằm trong
   `tests/run-automation.sh`, mục 3y1b; regression sinh lại rồi `cmp`).
 - Ký hiệu weak: bản dựng/test không liên kết SQLite, iconv hay LuaSocket vẫn liên kết được; `require` khi đó báo "bản dựng này không có …".
@@ -55,40 +56,16 @@ API như https://lunarmodules.github.io/luasocket/. Mọi lời gọi chờ (k�
 Lời gọi socket chặn cả máy ảo Lua (như bản gốc): `thread.dispatch` không chạy xen kẽ. Hằng `_VERSION` là "LuaSocket 3.0.0" do upstream 3.1.0 quên đổi.
 
 ### 3.4 openssl
-| Hàm | Trả về | Ghi chú |
-|---|---|---|
-| `openssl.random(n)` | chuỗi n byte | 0..64 MiB, bộ sinh số của iOS |
-| `openssl.hex(s[, mã_hoá=true])` | chuỗi | hex sai -> `nil, lỗi` |
-| `openssl.base64(s[, mã_hoá=true[, không_xuống_dòng=true]])` | chuỗi | `false` ở đối số 3 -> dòng 64 ký tự |
-| `openssl.version([số])` | `"XtouchPR-subset", "Lua 5.4", mô tả, bảng` hoặc `0, 504, 0` | số phiên bản OpenSSL là 0 vì không có OpenSSL; `version_ge` luôn sai |
-| `openssl.list('digests'|'ciphers')`, `error()`, `errors()`, `clear_error()`, `rand_status()`, `features()` | | `rand_add` gọi được nhưng không đổi gì |
-| `cipher.list([kèm_bí_danh=true])`, `cipher.get(tên|NID)` | mảng; đối tượng | không có: `nil, lỗi, "unknown"` |
-| `cipher.encrypt/decrypt(alg, dữ_liệu, khoá[, iv[, đệm]])`, `cipher.cipher(alg, mã_hoá, …)` | chuỗi | lỗi: `nil, lý do, mã`; GCM một lần không trả thẻ nên không giải lại được bằng `decrypt` |
-| `cipher.new(alg, mã_hoá[, khoá[, iv[, đệm]]])`, `encrypt_new/decrypt_new(alg[, khoá[, iv[, engine[, đệm]]]])` | ngữ cảnh | cùng tên ở dạng phương thức của `cipher.get(…)` |
-| `ctx:init(khoá[, iv[, mã_hoá]])`, `:update(s[, là_AAD])`, `:final()`, `:padding(b)`, `:info()`, `:close()` | | |
-| `ctx:ctrl(EVP_CTRL_GCM_SET_IVLEN, n)`, `(EVP_CTRL_GCM_SET_TAG, thẻ)`, `(EVP_CTRL_GCM_GET_TAG, n)` | `true`; `true`; thẻ | thẻ sai -> `final()` trả `nil, lỗi` |
-| `evp:BytesToKey(dữ_liệu[, muối[, md]])` | khoá, iv | md mặc định `sha256` — **UNVERIFIED** (trang tài liệu ghi sha1, mã hiện tại dùng sha256) |
-| `digest.list/get/new/digest(alg, s[, thô])`, `md:digest(s)`, `ctx:update/final/reset/info/close` | hex; `md:digest` trả byte | |
-| `hmac.hmac(alg, s, khoá[, thô])`, `hmac.new(alg, khoá)` -> `update/final/size/close` | hex | |
+lua-openssl 0.11.0 (đúng phiên bản của bản gốc) trên OpenSSL 1.1.1w: `third_party/lua-openssl` (README.provenance.md: nguồn, bản vá), thư viện tĩnh `MocOpenSSL` trong `project.yml`. Mã nguồn OpenSSL không nằm trong kho: `scripts/build-openssl.sh`
+tải lúc build, kiểm SHA-256, dựng `build/openssl`. Tài liệu: https://zhaozg.github.io/lua-openssl/ và thư mục `test` của https://github.com/zhaozg/lua-openssl/tree/0.11.0-3.
 
-Thuật toán: `aes-128|192|256` × `ecb cbc ctr cfb ofb gcm`; `md5 sha1 sha224 sha256 sha384 sha512`.
-Khoá/IV ngắn được đệm byte 0, dài bị cắt (như lua-openssl). Bỏ trống `đệm` = có đệm; `nil` tường minh = không đệm (như bản gốc).
-**bn, pkey, rsa, x509** (`Lua/extlibs/openssl_pk.c` trên mbedTLS 3.6.8 có sẵn trong bản dựng; tên, đối số, mặc định theo lua-openssl 0.10; kiểm bằng tệp do chương trình `openssl` tạo: `tests/compat_net/keys.lua`):
-
-| Hàm | Ghi chú |
-|---|---|
-| `pkey.read(văn_bản[, riêng=false[, "auto"|"pem"|"der"[, mật_khẩu]]])` | PKCS#1, PKCS#8, SEC1, SubjectPublicKeyInfo; khoá có mật khẩu: AES (không có DES). Lỗi: `nil, lý do, mã` |
-| `pkey.new("rsa"[, 2048[, 65537]])`, `pkey.new("ec", đường_cong)`, `pkey.new{alg="rsa", n=, e=, d=, p=, q=}` | số là `bn` hoặc chuỗi byte; bấm Dừng ngắt được lúc sinh khoá |
-| `k:export(["pem"|"der"[, thô]])`, `:get_public()`, `:is_private()`, `:bits()`, `:parse()` | ra đúng từng byte như OpenSSL; xuất kèm mật khẩu chưa có |
-| `k:encrypt(s[, đệm])`, `k:decrypt(s[, đệm])` | đệm `pkcs1` (mặc định), `oaep` (SHA-1), `no` |
-| `k:sign(s[, băm])`, `k:verify(s, chữ_ký[, băm])` | RSA PKCS#1 v1.5, ECDSA; băm mặc định `sha256` (bản cũ của lua-openssl dùng `sha1`: phiên bản đi kèm XXTouch **UNVERIFIED**) |
-| `rsa.read(DER[, riêng=true])`, `rsa.generate_key`, `r:parse/export/encrypt/decrypt/sign/verify/size/isprivate` | `sign` nhận chính giá trị băm; `encrypt` bằng khoá riêng là mặc định khi có khoá riêng |
-| `bn.number/text/random/aprime`, phép tính, `powmod invmod gcd divmod rmod cmp isprime tohex totext tostring` | số thập phân, hoặc hex sau chữ `X` |
-| `x509.read`, `c:subject/issuer/serial/notbefore/notafter/validat/pubkey/digest/export/parse/check/check_host/check_ip_asc/check_email`, `x509.store.new{…}` | chỉ đọc và kiểm; không cấp chứng chỉ |
-
-Chưa có, ném `openssl.<x>: chưa hỗ trợ trong XtouchPR`: `asn1 bio cms dh dsa ec engine kdf mac ocsp param pkcs7 pkcs12 provider srp ssl ts`, `pkey` với đệm `pss`, `sslv23`, `x931`, `pkey.seal/open/derive/ctx`,
-`cipher.fetch`, `digest.fetch/signInit/verifyInit`, `ctx:data/sign*/verify*`, `rand_load/rand_write`, `lhash_*`. Thuật toán khác (des, rc4, sm4, chacha20, ccm, xts, cfb8…) không có.
-Đối tượng là bảng Lua (`type()` = `"table"`), `info().flags` chỉ là số chế độ. Phiên bản lua-openssl đi kèm XXTouch không rõ: **UNVERIFIED**.
+- Có đủ: `asn1 bio bn cipher cms dh digest dsa ec hmac kdf ocsp pkcs12 pkcs7 pkey rsa srp ssl ts x509` và `random hex base64 version list error errors clear_error rand_* FIPS_mode lhash_*`. Danh sách tên của bản gốc: `tests/ossl/names.txt`.
+- Thuật toán: mọi thứ một bản OpenSSL 1.1.1 thường có (142 tên mã hoá, 22 tên băm trên arm64), kể cả md4, ripemd160, mdc2, whirlpool, sm2/sm3/sm4, camellia, aria, chacha20-poly1305, idea, seed, bf, cast, rc2, rc4, des.
+- `bio.connect`, `bio.accept`, đọc, ghi, bắt tay TLS và sinh khoá: chặn script như bản gốc, bấm Dừng thì kết thúc trong khoảng 0,1 giây. `kdf.derive` với hàng tỉ vòng chạy tới hết.
+- Tệp (`bio.file`, `lhash_load`, `verify_locations`…) đi qua ánh xạ đường dẫn `1ferver`; `bio.file` và `lhash_load` qua cả root helper.
+- Lỗi của OpenSSL: `nil, lý do, mã`. Đối số sai, đối tượng đã đóng: ném lỗi (ở bản gốc nhiều trường hợp làm sập tiến trình).
+- Kho chứng chỉ của iOS không dùng được ở đây: tự nạp bằng `ssl_ctx:verify_locations` hay `x509.store.new`, như bản gốc.
+- Khác module tự viết trước đây và khác bản gốc: `docs/ORIGINAL-COMPARISON.md`, mục openssl.
 
 ### 3.5 lcurl, curl, cURL
 Lua-cURLv3 0.3.13 (đúng phiên bản của bản gốc) trên libcurl 8.24.0 với mbedTLS 3.6.8 và zlib của iOS: `third_party/lua-curl`, `third_party/curl`, thư viện tĩnh `MocCurl` trong `project.yml`.
@@ -127,14 +104,18 @@ Lỗi: hàm trả giá trị -> `nil, thông báo, errno`; hàm chỉ báo xong 
 | lua-iconv 7.1.0, commit a94fdb1 (MIT) | https://github.com/lunarmodules/lua-iconv | `4923d38a4e3ba54138df59649f80a91aa9d9740c5b861b1451b4652332441879` |
 | LuaSocket 3.1.0 (MIT) | https://github.com/lunarmodules/luasocket/archive/refs/tags/v3.1.0.tar.gz | `bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e` |
 | curl 8.24.0 (curl) | https://curl.se/download/curl-8.24.0.tar.xz | `fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174` |
+| lua-openssl 0.11.0-3 (MIT) | https://github.com/zhaozg/lua-openssl/releases/download/0.11.0-3/openssl-0.11.0-3.tar.gz | `fc8e8ee5cd55f05f789be5649b6c2bcf40eed6fd24195e4436c4ea6a08f7e3ec` |
+| OpenSSL 1.1.1w (OpenSSL), tải lúc build | https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz | `cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8` |
 | Lua-cURLv3 0.3.13 (MIT) | https://github.com/Lua-cURL/Lua-cURLv3 | `aba40511a7cac4422c0238d1db42b2124ea5a727b0745f7f434f3dc119cbb2db` |
 
 Bản vá: `third_party/lsqlite3/moc.patch` (gỡ ra đúng bản gốc, regression kiểm), `usocket.c`/`timeout.c`/`inet.c` của LuaSocket (+ `moc_resolve.c` tự viết). `luaiconv.c`, `mime.c` và các tệp Lua: nguyên bản.
-Bản vá của curl và Lua-cURLv3: `xtouchpr.patch` trong thư mục của chúng.
-Giao diện của `openssl`, `unix` tra ở: tài liệu + README + thư mục test của zhaozg/lua-openssl, README + `doc/lunix.tex` của wahern/lunix; khi tài liệu mâu thuẫn thì xem thêm
+Bản vá của curl, Lua-cURLv3 và lua-openssl: `xtouchpr.patch` trong thư mục của chúng.
+Giao diện của `unix` và của `Lua/extlibs/openssl.lua` tra ở: tài liệu + README + thư mục test của zhaozg/lua-openssl, README + `doc/lunix.tex` của wahern/lunix; khi tài liệu mâu thuẫn thì xem thêm
 chữ ký hàm trong mã nguồn (cả hai dự án đều giấy phép MIT). Không chép mã. Số hằng lấy từ `evp.h`/`obj_mac.h` công khai.
 
 ## 5. Kiểm thử
+
+Module `openssl` thật: đặt `MOC_OPENSSL_PREFIX` (`bash scripts/build-openssl.sh host <thư mục>`), nếu không bước đó SKIP. Tệp C với header Apple và liên kết arm64: `MOC_OPENSSL_IOS` (`bash scripts/build-openssl.sh ios <thư mục>` kèm `MOC_DARWIN_INCLUDE`, chạy được trên Linux).
 
 Bước 3y1b của `tests/run-automation.sh`: `tests/extlibs.c` + `tests/extlibs/*.lua` (ví dụ nguyên văn của tài liệu, vectơ NIST SP 800-38A, GCM, FIPS 180-4, RFC 4231/2202, 21 ca bấm Dừng) và 300 ca ngẫu nhiên đối chiếu Python (`tests/extlibs_diff.py`). ASan/UBSan và TSan sạch. AES khối và HTTP trên Linux do libcrypto và một máy khách TCP nhỏ làm thay: phần CommonCrypto và URLSession **chưa** chạy thật.
 
