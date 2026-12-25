@@ -49,6 +49,9 @@ M['dd/common_old'] = fixed([info('input1', T(FLOAT, [1, 1, 64, 'w']))], [info('3
 M['dd/common_det'] = fixed([info('images', T(FLOAT, [1, 3, 416, 416]))], [info('output', T(FLOAT, [1, 3549, 6]))], [node('Pad', ['k', 'p'], ['output'])], [init('k', FLOAT, [1, 2, 6], f(5.05, 4.05, 1.5, 1.25, .9, .9, 4.1, 4.05, 1.5, 1.25, .8, .9)), init('p', I64, [6], q(0, 0, 0, 0, 3547, 0))])
 rows = [[40, 320, 40, 60, .96, 1], [500, 322, 42, 60, .9, 1], [300, 500, 50, 50, .95, 1], [501, 322, 42, 60, .85, 1], [100, 100, 9, 9, .3, 1]] + [[9, 9, 9, 9, .01, 1]] * 3
 M['dd/slider'] = fixed([info('images', T(FLOAT, [1, 3, 640, 640]))], [info('output0', T(FLOAT, [1, 6, 8])), info('output1', T(FLOAT, [1, 1, 16, 16]))], [node('Identity', ['a'], ['output0']), node('Identity', ['b'], ['output1'])], [init('a', FLOAT, [1, 6, 8], f(*[r[k] for k in range(6) for r in rows])), init('b', FLOAT, [1, 1, 16, 16], f(*[1.0] * 256))])
+# a detector with a fixed answer for yolo_onnx: 8 rows of x, y, w, h and two classes; the same file was given to the original
+yrows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .8, .05], [44, 40, 10, 20, .1, .7], [5, 5, 2, 2, .01, .01]] + [[9, 9, 2, 2, .01, .01]] * 4
+M['det'] = fixed([info('images', T(FLOAT, [1, 3, 64, 64]))], [info('output0', T(FLOAT, [1, 6, 8]))], [node('Identity', ['a'], ['output0'])], [init('a', FLOAT, [1, 6, 8], f(*[r[k] for k in range(6) for r in yrows]))])
 os.makedirs(sys.argv[1] + '/dd', exist_ok=True); open(sys.argv[1] + '/dd/common_old.json', 'w').write('{"charset":["","a","b","c","1"],"word":false,"image":[-1,64],"channel":1}')
 os.makedirs(sys.argv[1], exist_ok=True)
 for k, v in M.items(): open(os.path.join(sys.argv[1], k + '.onnx'), 'wb').write(v)

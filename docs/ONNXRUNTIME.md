@@ -2,7 +2,7 @@
 
 Bản dựng nào cũng có ONNX Runtime **1.24.4**, đúng phiên bản của bản gốc (`Frameworks/onnxruntime.xcframework`, thư viện tĩnh chính thức của Microsoft; nguồn gốc và SHA-256: `Frameworks/README.provenance.md`). Ứng dụng nặng thêm khoảng 20 MB.
 
-`load_custom_op_library`, `custom_op_libraries` trả `nil` + lý do: iOS không cho nạp thư viện động.
+`load_custom_op_library(đường_dẫn)` trả một đối tượng `onnxruntime.custom_op_library` khi tệp có thật (như bản gốc: lúc này chưa nạp gì); đưa nó cho `session:register_custom_op_library` hoặc tuỳ chọn `custom_op_libraries` thì nhận `nil` + `Failed to load library … with error: …`, vì iOS chỉ nạp mã được ký cùng ứng dụng. Vòng đời đối tượng (`release`, `is_released`, `is_closed`): `docs/ORIGINAL-20261225.md`.
 
 Mã: `iOS/OrtBridge.h` (API C công khai), `Lua/handbook/coreml.lua`. Kiểm trên Linux với chính phiên bản này: `MOC_ORT_PREFIX=<thư mục có include/ và lib/> bash tests/ort-real.sh`.
 
