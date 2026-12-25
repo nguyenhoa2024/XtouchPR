@@ -9,6 +9,7 @@ extern char *moc_netconfig_copy(size_t *size, char **why) __attribute__((weak));
 extern char *moc_netconfig_local_network(const char *bundle, char **why) __attribute__((weak));
 /* iOS/SystemHost.swift: set NULL = only read. The language of the application's interface ("system", "vi"…); NULL and *why = refused. Caller frees both. */
 extern char *moc_host_interface_language(const char *set, char **why) __attribute__((weak));
+#include "HostPool.h"
 
 static int refused(lua_State *L, char *why, const char *other){ lua_pushnil(L); if(why){ lua_pushstring(L, why); free(why); return 2; } if(other){ lua_pushstring(L, other); return 2; } return 1; }
 static int n_netconfig(lua_State *L){

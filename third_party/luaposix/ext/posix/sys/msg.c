@@ -205,8 +205,10 @@ Pmsgsnd(lua_State *L)
 
 	msgsz = sizeof(long) + len;
 
-	if ((msg = lalloc(ud, NULL, 0, msgsz)) == NULL)
+	/* XtouchPR: msgsnd reads msgsz bytes after mtype, upstream gave the buffer msgsz bytes in all (read past its end). */
+	if ((msg = lalloc(ud, NULL, 0, msgsz + sizeof(long))) == NULL)
 		return pusherror(L, "lalloc");
+	memset(msg, 0, msgsz + sizeof(long));
 
 	msg->mtype = msgtype;
 	memcpy(msg->mtext, msgp, len);
@@ -214,7 +216,7 @@ Pmsgsnd(lua_State *L)
 	r = msgsnd(msgid, msg, msgsz, msgflg);
 	lua_pushinteger(L, r);
 
-	lalloc(ud, msg, msgsz, 0);
+	lalloc(ud, msg, msgsz + sizeof(long), 0);
 
 	return (r == -1 ? pusherror(L, NULL) : 1);
 }

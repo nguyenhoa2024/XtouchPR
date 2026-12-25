@@ -251,7 +251,7 @@ int main(void){
         "do local bp,dir=app.bundle_path,file.currentdir()..'/moc-icon-test' assert(file.mkdir_p(dir)) app.bundle_path=function() return dir end\n"
         "assert(select(2,app.png_data_for_bid(app.bid())):find('biểu tượng')) plist.write(dir..'/Info.plist',{CFBundleIcons={CFBundlePrimaryIcon={CFBundleIconFiles={'A20','A60'}}}})\n"
         "file.writes(dir..'/A60@2x.png','I2x2') file.writes(dir..'/A20@3x.png','hong') local png=app.png_data_for_bid(app.bid()) assert(type(png)=='string' and png:sub(1,3)=='PNG',tostring(png)) app.bundle_path=bp assert(file.remove(dir)) end\n"
-        "assert(app.bid()=='com.xtouchpr.XXTExplorer' and app.localized_name()=='XtouchPR')\n"
+        "assert(app.bid()=='com.xtouchpr.XXTExplorer' and app.localized_name(app.bid())=='XtouchPR')\n"
         "assert(sys.language()=='vi' and sys.version()=='17.0' and XTOUCHPR_VERSION=='1.0' and sys.xtversion():find('^1%.3%.8') and sys.osversion()=='17.0')\n"
         "assert(app.can_open('https://x.com')==true)\n"
         "assert(app.can_open('weird://x')==false)\n"

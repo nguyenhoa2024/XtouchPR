@@ -8,6 +8,7 @@ extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *pool);
 #define MOC_POOLED(call) __extension__({ void *pool_ = objc_autoreleasePoolPush(); __typeof__(call) answer_ = call; objc_autoreleasePoolPop(pool_); answer_; })
 #define MOC_POOLED_VOID(call) __extension__({ void *pool_ = objc_autoreleasePoolPush(); call; objc_autoreleasePoolPop(pool_); })
+#define moc_host_interface_language(...) MOC_POOLED(moc_host_interface_language(__VA_ARGS__))
 #define moc_host_app_can_open(...) MOC_POOLED(moc_host_app_can_open(__VA_ARGS__))
 #define moc_host_app_num(...) MOC_POOLED(moc_host_app_num(__VA_ARGS__))
 #define moc_host_app_open(...) MOC_POOLED(moc_host_app_open(__VA_ARGS__))
