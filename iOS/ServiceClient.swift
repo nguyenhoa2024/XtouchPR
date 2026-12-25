@@ -138,6 +138,7 @@ import UserNotifications
             let set = m["set"] as? [String: Any] ?? [:], drop = m["drop"] as? [String] ?? []
             settings.learn(set, drop)
             set.forEach { UserDefaults.standard.set($1, forKey: $0) }; drop.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            if set[VolumeKeys.enabledKey] != nil || drop.contains(VolumeKeys.enabledKey) { VolumeKeys.shared.apply() }      // switched on the web page: while it is shown, this application is the one that listens
         case "schedule": Scheduler.shared.reload()
         case "call": call(m)
         case "call_end": if let id = m["id"] as? Int { calls.remove(id) }
