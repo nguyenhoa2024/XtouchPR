@@ -8,7 +8,7 @@ local function count(...) return select('#', ...) end
 do
   local qq, none = 'com.tencent.mqq', 'com.none.none'
   local a = app(qq) local mt = getmetatable(a)
-  eq(a.__bid__meta, qq) eq(a.__pid__meta, 0, 'the number is not looked up for an identifier') do local n = 0 for _ in pairs(a) do n = n + 1 end eq(n, 2) end
+  eq(a.__bid__meta, qq) eq(a.__pid__meta, app.pid_for_bid(qq), 'the process at that moment (seen on the original 2026-12-26 with a running application)') eq(app(none).__pid__meta, 0, 'nothing runs under that identifier') do local n = 0 for _ in pairs(a) do n = n + 1 end eq(n, 2) end
   eq(rawequal(mt.__index, mt), true) do local n = 0 for _ in pairs(mt) do n = n + 1 end eq(n, 12, 'eleven methods and __index') end eq(mt.__name, nil) eq(tostring(a):match('^table: ') ~= nil, true)
   -- the methods are the functions of app
   eq(rawequal(mt.bid, app.bid_for_pid), true) eq(rawequal(mt.pid, app.pid_for_bid), true) eq(rawequal(mt.is_running, app.is_running), true) eq(rawequal(mt.running, app.is_running), true)
