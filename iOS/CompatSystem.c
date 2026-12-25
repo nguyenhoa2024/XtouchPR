@@ -378,7 +378,11 @@ static int switch_(lua_State *L){
         if(!SEND(signed char, signed char *)(c, get, &muted)) return 0;
         if(want >= 0 && want != (muted != 0)){
             if(!answers(c, "toggleActiveCategoryMuted")) return 0;
-            SEND(signed char)(c, sel_registerName("toggleActiveCategoryMuted")); usleep(100000); SEND(signed char, signed char *)(c, get, &muted);
+            /* The first silence after the process began takes its time to play (seen: more than 0.4 s): asked again until the state is as wanted, 2 s at most. */
+            for(int turn = 0; turn < 20 && want != (muted != 0); turn++){
+                if(turn % 10 == 0) SEND(signed char)(c, sel_registerName("toggleActiveCategoryMuted"));
+                usleep(100000); SEND(signed char, signed char *)(c, get, &muted);
+            }
         }
         now = muted != 0;
         if(want >= 0 && !now) moc_host_silence(0);
