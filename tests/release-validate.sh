@@ -93,7 +93,7 @@ check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except i
       and not list(ls_src.glob("*.lua")) and P("third_party/luasocket/LICENSE").is_file()
       and "moc_luasocket_stopping" in (ls_src/"usocket.c").read_text() and "signal(SIGPIPE, SIG_IGN);" not in (ls_src/"usocket.c").read_text()
       and "moc_luasocket_stopping" in (ls_src/"timeout.c").read_text() and "#define getaddrinfo moc_getaddrinfo" in (ls_src/"inet.c").read_text(),"vendored LuaSocket core (stop-aware, no global SIGPIPE)")
-check({p.name for p in P("third_party/luasocket/lua").iterdir()}==set("socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua".split())
+check({p.name for p in P("third_party/luasocket/lua").iterdir()}==set("socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua mbox.lua".split())
       and {p.name for p in P("Lua/extlibs").iterdir()}==set("ciphers.c ciphers.h extlibs.c extlibs.h extlibs_embed.c lunix.c luasocket_embed.c openssl.lua openssl_pk.c sqlite_root.c unix.lua".split())
       and {p.name for p in P("third_party/lsqlite3").iterdir()}==set("lsqlite3.c moc.patch LICENSE README.provenance.md".split())
       and {p.name for p in P("third_party/lunix").rglob("*") if p.is_file()}==set("unix.c unix-getopt.c moc.patch LICENSE README.provenance.md".split())

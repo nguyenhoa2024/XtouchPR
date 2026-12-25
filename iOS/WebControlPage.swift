@@ -206,9 +206,15 @@ enum WebControlPage {
     <li>lua-cjson 2.1.0.11 — MIT</li>
     <li>bit32 5.3.6 — MIT</li>
     <li>LuaPanda 3.3.1 — BSD-3-Clause</li>
-    <li>copas 4.7.1 — MIT</li>
+    <li>copas 4.12.0 — MIT</li>
     <li>binaryheap 0.4 — MIT</li>
     <li>timerwheel 1.0.2 — MIT</li>
+    <li>serpent 0.303 — MIT</li>
+    <li>inspect.lua 3.1.3 — MIT</li>
+    <li>SLAXML 0.8 — MIT</li>
+    <li>lua-path 0.3.1 — MIT</li>
+    <li>luamqtt 3.4.3 — MIT</li>
+    <li>MobDebug 0.805 — MIT</li>
     <li>date 2.2.1 — MIT</li>
     <li>lua-websockets 2.2 — MIT</li>
     <li>lyaml 6.2.9 — MIT</li>
