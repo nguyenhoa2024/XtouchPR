@@ -458,7 +458,7 @@ Stays different, on purpose:
 - Speed: one path costs 25 to 40 microseconds here, 7 to 25 there. It is the system's check of the application for every path; nothing of ours is left in it.
 
 # Life of a script
-- Raw descriptors (posix.open, pipe, socket, dup) end with the script, as with the process of the original.
+- Raw descriptors (posix.open, pipe, socket, dup, and those of `unix`) end with the script, as with the process of the original.
 - Volume buttons open the menu above every application, also with XtouchPR closed (0.38). The original offers Launch, Record, Cancel, and Pause, Stop, Cancel while a script runs; ours has no Record there. With both installed both menus appear.
 - The engine, the web server and the schedule are processes beside the application, as the daemon of the original: closing the application ends nothing (0.38, docs/SERVICE.md).
 - A client that sends "Connection: close" and reads to the end of the connection gets that end after 0.1 s (2 s before 0.38, at once in the original).
@@ -480,6 +480,7 @@ Stays different, on purpose:
 - tostring(touch object) after :off(): the original raises an error, ours says "touchevent: released".
 - touch.on(1.5, 2, 3) and degrees with a fraction: internal errors in the original, ours cuts. `snapshotScreen` always fails in the original, ours writes the picture. findImageInRegionFuzzy kind 3 (several names) finds nothing in the original. setScreenScale(false) without the size is accepted.
 - `inputText` takes 9.4 s in the original and typed nothing in the one text field it was tried on; ours pastes at once.
+- require 'unix' is the same library (lunix) in both. Different on purpose: symbolic modes start from the rights the file has (the original from none: chmod(f, "u+x") leaves mode 0100), chroot is refused, exit and signals end the script and not a process (docs/EXTLIBS.md, 3.6). Seen with the unchanged library on a computer, not yet compared on the phone.
 - app.input_text: "removed for policy reasons" in the original, types in ours. More key names (ENTER, LEFT, UP, NEXT, VOLUME_UP ...).
 - hid_start_record goes on after the end of a script in the original (the next script reads it); ours ends with the script.
 - Several fingers on a page of webview.show: the page of the original sees one finger at a time, ours all of them.

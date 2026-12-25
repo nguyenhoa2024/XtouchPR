@@ -1,0 +1,66 @@
+--- a/src/unix.c
++++ b/src/unix.c
+@@ -2016,10 +2016,10 @@
+ 	while ((ch = *mode++)) {
+ 		switch (ch) {
+ 		case 'a':
+-			accmode = O_APPEND|O_WRONLY;
++			accmode = O_APPEND|O_CREAT|O_WRONLY; /* moc.patch: as fopen; upstream creates only for "a+", and that write-only */
+ 
+ 			if (*mode == '+') {
+-				accmode |= O_CREAT;
++				accmode = O_APPEND|O_CREAT|O_RDWR;
+ 				mode++;
+ 			}
+ 
+@@ -4471,6 +4471,16 @@
+ 	return -1;
+ } /* ts_nthreads() */
+ 
++#ifdef U_GETUMASK
++/* moc.patch: no fork, and symbolic modes as chmod(1) and the manual describe them (Lua/extlibs/lunix.c) */
++static mode_t unixL_getumask(lua_State *L NOTUSED) {
++	return U_GETUMASK();
++}
++
++static mode_t unixL_optmode(lua_State *L, int index, mode_t def, mode_t omode) {
++	return U_OPTMODE(L, index, def, omode);
++}
++#else
+ static int ts_reset(unixL_State *U) {
+ 	if (!U->ts.pid || U->ts.pid != getpid()) {
+ 		int error;
+@@ -4695,6 +4705,7 @@
+ 
+ 	return mode;
+ } /* unixL_optmode() */
++#endif
+ 
+ 
+ static mode_t unixL_checkmode(lua_State *L, int index, mode_t omode) {
+@@ -4707,7 +4718,7 @@
+ static FILE *unixL_checkfile(lua_State *L, int index) {
+ 	luaL_Stream *fh = luaL_checkudata(L, index, LUA_FILEHANDLE);
+ 
+-	luaL_argcheck(L, fh->f != NULL, index, "attempt to use a closed file");
++	luaL_argcheck(L, fh->f != NULL && fh->closef != NULL, index, "attempt to use a closed file"); /* moc.patch */
+ 
+ 	return fh->f;
+ } /* unixL_checkfile() */
+@@ -4719,7 +4730,7 @@
+ 	int fd;
+ 
+ 	if ((fh = luaL_testudata(L, index, LUA_FILEHANDLE))) {
+-		luaL_argcheck(L, fh->f != NULL, index, "attempt to use a closed file");
++		luaL_argcheck(L, fh->f != NULL && fh->closef != NULL, index, "attempt to use a closed file"); /* moc.patch: Lua 5.2 and later keep f of a closed file */
+ 
+ 		fd = fileno(fh->f);
+ 
+@@ -9597,6 +9608,7 @@
+ 	for (i = 0; i < n; i++) {
+ 		lua_rawgeti(L, 1, i + 1);
+ 		group[i] = unixL_checkgid(L, -1);
++		lua_pop(L, 1); /* moc.patch: a long list ran over the stack */
+ 	}
+ 
+ 	if (0 != setgroups(n, group))

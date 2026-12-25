@@ -11,11 +11,12 @@ h:close() assert(not pcall(unix.stat, h)) triple(false, unix.ENOENT, unix.stat(f
 local function m(...) assert(unix.chmod(f 'a', ...)) return unix.stat(f 'a', 'mode') & 4095 end
 assert(m(420) == 420 and m(6 * 8 ^ 2) == 384 and m('0755') == 493 and m('u-x,go=r') == tonumber('644', 8) and m('a+x') == 493 and m('go-rwx') == 448 and m('g=u') == tonumber('770', 8) and m('u=rw,g=,o=') == 384 and m('+X') == 384)
 unix.umask(18) assert(m('+x') == tonumber('711', 8) and m('=r') == tonumber('444', 8)) unix.chmod(f 'a', 420)
-for _, bad in ipairs {'z', 'u', 'u+q', 4096, -1, 1.5} do assert(not pcall(unix.chmod, f 'a', bad), bad) end assert(not pcall(unix.chmod, f 'a')) triple(false, unix.ENOENT, unix.chmod(f 'khong', 420))
+assert(m(unix.stat(d, 'mode')) == unix.stat(d, 'mode') & 4095 and m(' u=rw, go=r') == 420)            -- the file type in the number does not matter
+for _, bad in ipairs {'z', 'u', 'u+q', -1, 1.5} do assert(not pcall(unix.chmod, f 'a', bad), bad) end assert(not pcall(unix.chmod, f 'a')) triple(false, unix.ENOENT, unix.chmod(f 'khong', 420))
 assert(unix.getmode('u+w,g-w', 365) == 493 and unix.getmode('0640') == 416)
 -- chown/lchown về chính mình; bỏ trống = giữ nguyên; tên lạ -> ném lỗi
 assert(unix.chown(f 'a', unix.getuid(), unix.getgid()) and unix.chown(f 'a') and unix.lchown(f 'a', nil, unix.getgid()) and not pcall(unix.chown, f 'a', 'khong-co-nguoi-nay'))
-if unix.getuid() ~= 0 then triple(false, unix.EPERM, unix.chown(f 'a', 0, 0)) end
+if unix.getuid() ~= 0 then local ok, _, c = unix.chown(f 'a', 0, 0) assert(ok == false and (c == unix.EPERM or c == unix.EINVAL)) end                    -- EINVAL: inside tests/box.sh there is no user 0
 -- liên kết
 assert(unix.symlink('a', f 's') and unix.readlink(f 's') == 'a' and unix.S_ISLNK(unix.lstat(f 's').mode) and unix.S_ISREG(unix.stat(f 's').mode)) triple(true, unix.EINVAL, unix.readlink(f 'a'))
 assert(unix.link(f 'a', f 'b') and unix.stat(f 'a', 'nlink') == 2 and unix.stat(f 'a', 'ino') == unix.stat(f 'b', 'ino')) assert(unix.realpath(f 's') == unix.realpath(f 'a'))
@@ -35,14 +36,14 @@ assert(unix.sleep(0) == 0 and not pcall(unix.sleep, -1)) assert(unix.strerror(un
 local un = unix.uname() assert(un.sysname == unix.uname('sysname') and select('#', unix.uname('machine', 'release')) == 2 and #unix.gethostname() > 0)
 assert(unix.getenv('EXT_VAR') == 'gia tri' and unix.getenv('KHONG_CO') == nil)
 local lo for i in unix.getifaddrs() do if i.addr == '127.0.0.1' then lo = i end end assert(lo and lo.family == unix.AF_INET and lo.prefixlen == 8 and lo.netmask == '255.0.0.0' and lo.flags & unix.IFF_LOOPBACK ~= 0)
-for name, fam in unix.getifaddrs('name', 'family') do assert(type(name) == 'string') end assert(not pcall(unix.getifaddrs, 'xyz'))
+for name, fam in unix.getifaddrs('name', 'family') do assert(type(name) == 'string') end assert(not pcall(unix.getifaddrs('xyz')))
 assert(#unix.arc4random_buf(20) == 20 and unix.arc4random() < 1 << 32 and unix.arc4random_uniform(10) < 10 and unix.bitand(6, 3) == 2 and unix.bitor(6, 3) == 7 and unix.xor(6, 3) == 5 and unix.compl(0) == -1)
--- không có: nêu tên; số mô tả tệp và byte 0 bị từ chối
+-- processes, descriptors, limits, accounts
 do
   local fd = assert(unix.open(f 'moi', 'w+')) assert(unix.write(fd, 'abc') == 3 and unix.lseek(fd, 0, unix.SEEK_SET) == 0 and unix.read(fd, 9) == 'abc' and unix.fsync(fd) == true and unix.close(fd) == true) triple(false, unix.EBADF, unix.close(fd)) triple(true, unix.ENOENT, unix.open(f 'k/k'))
   local r, w = unix.pipe() local kid = unix.fork() if kid == 0 then unix.write(w, 'con') unix._exit(4) end assert(unix.read(r, 9) == 'con') local p, why, st = unix.waitpid(kid) assert(p == kid and why == 'exited' and st == 4) unix.close(r) unix.close(w)
   kid = unix.fork() if kid == 0 then unix.execlp('sh', 'sh', '-c', 'exit 6') end assert(select(3, unix.waitpid(kid)) == 6) assert(unix.setenv('EXT_NEW', 'v') and unix.getenv('EXT_NEW') == 'v' and unix.unsetenv('EXT_NEW') and unix.getenv('EXT_NEW') == nil)
   local cur, max = unix.getrlimit('nofile') assert(cur and max and unix.getrlimit(unix.RLIMIT_NOFILE) == cur) assert(unix.getpwuid(0, 'name') == 'root' and unix.getpwnam('root').uid == 0) assert(select(2, unix.getpwnam('khong_co_ai')) == 'no such user' and unix.WNOHANG and unix.SIGTERM and unix.getpgid(0) == unix.getpgrp())
 end
-for _, n in ipairs {'chroot', 'setsid', 'socket', 'regcomp', 'sigaction', 'opendir'} do local ok, e = pcall(unix[n], 1) assert(not ok and e:find('unix.' .. n .. ': chưa hỗ trợ trong XtouchPR', 1, true)) end
-assert(not pcall(unix.stat, 3) and not pcall(unix.truncate, 5, 0) and not pcall(unix.unlink, 'a\0b') and unix.khong_co_ham_nay == nil)
+triple(false, unix.EPERM, unix.chroot(d))                                -- the app could not come back
+assert(not pcall(unix.stat, -1) and not pcall(unix.unlink, 'a\0b') and not pcall(unix.stat, f 'a', 'khong') and unix.khong_co_ham_nay == nil)

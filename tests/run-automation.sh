@@ -463,6 +463,7 @@ python3 -I tests/gen_lua_pack.py MOC_EXTLIBS_LUA "tự viết, Lua/extlibs" open
 sha() { python3 -I -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'; }
 [ "$(patch -R -s -o - third_party/lsqlite3/lsqlite3.c third_party/lsqlite3/moc.patch | sha)" = a3de0d56dcdd7df85e334174cd46e70451f996bc843e735ab1d8a8e8804f9486 ] \
   || { echo "FAIL: lsqlite3.c gỡ moc.patch không ra bản gốc 0.9.6 — sinh lại moc.patch"; exit 1; }
+[ "$(patch -R -s -o - third_party/lunix/src/unix.c third_party/lunix/moc.patch | sha)" = 00b16d50aebb2ae9174256019326c3ee9dd3f2e1021298b2976c69be537d7327 ] || { echo "FAIL: third_party/lunix without moc.patch is not the upstream file"; exit 1; }
 [ "$(sha < third_party/lua-iconv/luaiconv.c)" = ae7d3e4c739893dfac847439413da6a4cac391ddd4f326e44d1f826ade7b8c73 ] || { echo "FAIL: luaiconv.c khác bản gốc"; exit 1; }
 if [ ${#SQLITE_CC[@]} -gt 0 ]; then
   EXTW=(-std=c11 -O1 -Wall -Wextra -Werror)
@@ -470,6 +471,7 @@ if [ ${#SQLITE_CC[@]} -gt 0 ]; then
   cc "${EXTW[@]}" -D_DEFAULT_SOURCE -I tests/sqlite -I Lua -c third_party/lsqlite3/lsqlite3.c -o "$dir/lsqlite3.o"
   cc "${EXTW[@]}" -I Lua -c third_party/lua-iconv/luaiconv.c -o "$dir/luaiconv.o"
   cc "${EXTW[@]}" -I Lua -c Lua/extlibs/extlibs.c -o "$dir/extlibs.o"
+  cc "${EXTW[@]}" -I Lua -I iOS -c Lua/extlibs/lunix.c -o "$dir/lunix.o"
   EXTICONV=(); [ "$(uname)" = Darwin ] && EXTICONV=(-liconv)
   bash tests/curl/build.sh "$dir/curl"                                 # libcurl, Lua-cURLv3, mbedTLS
   cc -std=c11 -O1 -I Lua -I iOS tests/extlibs.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" "$dir"/luasocket/*.o "$dir/lsqlite3.o" "$dir/luaiconv.o" "$dir"/curl/*.o \
@@ -490,9 +492,10 @@ if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/
   mkdir -p "$dir/fz"; box=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$dir/fz" "$dir/fz" --unshare-all --die-with-parent --new-session --setenv HOME "$dir/fz" --setenv TMPDIR "$dir/fz" --chdir "$dir/fz")
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz.lua" 1 8 1500 | tail -1 | grep -q "FUZZ OK"
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
+  "${box[@]}" env ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1 "$dir/fuzz" "$PWD/tests/fuzz_unix.lua" 1 6 4000 | tail -1 | grep -q "FUZZ OK"
   "${box[@]}" env ASAN_OPTIONS=detect_leaks=0 "$dir/fuzz" "$PWD/tests/fuzz_modules.lua" 1 6 2500 | tail -1 | grep -q "FUZZ OK"      # a Lua function given to JavaScript stays allocated: 8 bytes, by design
 else echo "SKIP: random calls need bwrap"; fi
-echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
+echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 24 000 lời gọi unix + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
 # Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
 if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null; then
   bash tests/luac53.sh "$dir/luac53" 10 200 | tail -1 | grep "LUAC53 OK"

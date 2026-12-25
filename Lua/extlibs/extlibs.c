@@ -1,4 +1,4 @@
-/* Thư viện nguồn mở của handbook (xem extlibs.h): nạp module, khối băm, AES theo chế độ, hàm hệ thống cho unix.
+/* Thư viện nguồn mở của handbook (xem extlibs.h): nạp module, khối băm, AES theo chế độ, lunix (lunix.c).
    Tự viết. API tương thích nằm ở openssl.lua / unix.lua; ở đây chỉ có phần cần C. lcurl: third_party/lua-curl. */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE 1
@@ -7,25 +7,8 @@
 #include "extlibs/ciphers.h"
 #include "lualib.h"
 #include <string.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <time.h>
-#include <limits.h>
 #include <stdlib.h>
-#include <sys/stat.h>
-#include <sys/time.h>
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <sys/utsname.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <net/if.h>
-#include <ifaddrs.h>
-#include <pwd.h>
-#include <grp.h>
 #include "mocpath.h"      /* after every system header */
-#undef chdir                 /* only H->chdir is called here; AutoBridge.c maps the path */
 
 /* WEAK: bản dựng (hoặc test) không liên kết thư viện đó -> require báo lỗi rõ. */
 extern int luaopen_lsqlite3(lua_State *L) __attribute__((weak));
@@ -356,224 +339,10 @@ static int l_aes_set_tag(lua_State *L){
     memcpy(a->tag, t, n); a->taglen = n; lua_pushboolean(L,1); return 1;
 }
 
-/* ---------------- unix: quy ước lỗi của lunix — nil|false, thông báo, errno ---------------- */
-static int uerr(lua_State *L, int e, int is_nil){ if(is_nil) lua_pushnil(L); else lua_pushboolean(L,0); lua_pushstring(L, strerror(e)); lua_pushinteger(L, e); return 3; }
-static int ures(lua_State *L, int rc){ if(rc) return uerr(L, errno, 0); lua_pushboolean(L,1); return 1; }
-static const char *upath(lua_State *L, int i){
-    size_t n; const char *p = luaL_checklstring(L,i,&n);
-    if(strlen(p) != n) luaL_argerror(L, i, "đường dẫn chứa byte 0");
-    char b[MOC_PATH_MAX]; const char *m = moc_path_map(p,b);                 /* also for access() and truncate(), which have no wrapper */
-    if(m != p){ lua_pushstring(L,m); lua_replace(L,i); p = lua_tostring(L,i); }
-    return p;
-}
-/* Đường dẫn hoặc tệp của io.open. Số mô tả tệp: không nhận (đó có thể là tệp/ổ cắm của chính ứng dụng). */
-static int ufd(lua_State *L, int i, const char **path){
-    luaL_Stream *f = (luaL_Stream*)luaL_testudata(L, i, LUA_FILEHANDLE);
-    if(f){ if(!f->closef) luaL_argerror(L, i, "tệp đã đóng"); return fileno(f->f); }
-    if(lua_type(L,i) == LUA_TNUMBER) luaL_argerror(L, i, "số mô tả tệp chưa hỗ trợ trong XtouchPR (dùng đường dẫn hoặc tệp io.open)");
-    *path = upath(L,i); return -1;
-}
-static mode_t uumask(void){ mode_t m = umask(077); umask(m); return m; }     /* đọc phải đặt: khe hở chỉ tạo tệp với quyền HẸP hơn */
-/* Quyền: số nguyên (kể cả 420.0), chuỗi số ("0644") hoặc ký hiệu chmod(1) ("u+rw,go-w", "a=rX"). cur = quyền hiện tại. */
-static mode_t umode(lua_State *L, int i, mode_t def, mode_t cur){
-    if(lua_isnoneornil(L,i)) return def;
-    if(lua_type(L,i) == LUA_TNUMBER){
-        int ok; lua_Integer v = lua_tointegerx(L,i,&ok);
-        luaL_argcheck(L, ok && v >= 0 && v <= 07777, i, "quyền phải là số nguyên 0..4095 (0o7777)");
-        return (mode_t)v;
-    }
-    const char *s = upath(L,i); char *end;
-    long v = strtol(s, &end, 0);
-    if(end != s && !*end){ luaL_argcheck(L, v >= 0 && v <= 07777, i, "quyền ngoài 0..07777"); return (mode_t)v; }
-    mode_t m = cur & 07777, mask = uumask();
-    for(;;){
-        mode_t who = 0; int any = 0;
-        for(;; s++){ if(*s == 'u') who |= 04700; else if(*s == 'g') who |= 02070; else if(*s == 'o') who |= 01007; else if(*s == 'a') who |= 07777; else break; any = 1; }
-        if(!any) who = 07777 & ~mask;                                    /* như chmod(1): không ghi ai -> trừ umask */
-        if(!*s || !strchr("+-=", *s)) luaL_argerror(L, i, "chuỗi quyền không hợp lệ (vd. \"0644\", \"u+rw,go-w\")");
-        while(*s && strchr("+-=", *s)){
-            char op = *s++; mode_t p = 0;
-            for(;; s++){
-                if(*s == 'r') p |= 0444; else if(*s == 'w') p |= 0222; else if(*s == 'x') p |= 0111;
-                else if(*s == 'X'){ if(S_ISDIR(cur) || (cur & 0111)) p |= 0111; }
-                else if(*s == 's') p |= 06000; else if(*s == 't') p |= 01000;
-                else if(*s == 'u') p |= (m >> 6 & 7) * 0111; else if(*s == 'g') p |= (m >> 3 & 7) * 0111; else if(*s == 'o') p |= (m & 7) * 0111;
-                else break;
-            }
-            p &= who;
-            if(op == '+') m |= p; else if(op == '-') m &= ~p; else m = (m & ~(any ? who : (mode_t)0777)) | p;
-        }
-        if(*s == ',') { s++; continue; }
-        if(*s) luaL_argerror(L, i, "chuỗi quyền không hợp lệ (vd. \"0644\", \"u+rw,go-w\")");
-        return m;
-    }
-}
-static int u_chmod(lua_State *L){
-    const char *p = NULL; int fd = ufd(L,1,&p); struct stat st; memset(&st, 0, sizeof st);
-    luaL_checkany(L,2);
-    if(lua_type(L,2) != LUA_TNUMBER && (fd >= 0 ? fstat(fd,&st) : stat(p,&st))) return uerr(L, errno, 0);
-    mode_t m = umode(L, 2, 0, st.st_mode);
-    return ures(L, fd >= 0 ? fchmod(fd,m) : chmod(p,m));
-}
-/* uid/gid: số, tên, hoặc bỏ trống = giữ nguyên. */
-static long long uid_arg(lua_State *L, int i, int group){
-    if(lua_isnoneornil(L,i)) return -1;
-    if(lua_type(L,i) == LUA_TNUMBER){ lua_Integer v = luaL_checkinteger(L,i); luaL_argcheck(L, v >= -1 && v <= (lua_Integer)UINT32_MAX, i, "uid/gid ngoài khoảng"); return v; }
-    const char *n = luaL_checkstring(L,i);
-    if(group){ struct group *g = getgrnam(n); if(g) return (long long)g->gr_gid; }
-    else { struct passwd *w = getpwnam(n); if(w) return (long long)w->pw_uid; }
-    return luaL_argerror(L, i, group ? "không có nhóm này" : "không có người dùng này");
-}
-static int u_chown(lua_State *L){
-    const char *p = NULL; int fd = ufd(L,1,&p); uid_t u = (uid_t)uid_arg(L,2,0); gid_t g = (gid_t)uid_arg(L,3,1);
-    return ures(L, fd >= 0 ? fchown(fd,u,g) : chown(p,u,g));
-}
-static int u_lchown(lua_State *L){ const char *p = upath(L,1); uid_t u = (uid_t)uid_arg(L,2,0); gid_t g = (gid_t)uid_arg(L,3,1); return ures(L, lchown(p,u,g)); }
-static int u_link(lua_State *L){ return ures(L, link(upath(L,1), upath(L,2))); }
-static int u_symlink(lua_State *L){ return ures(L, symlink(upath(L,1), upath(L,2))); }
-static int u_rename(lua_State *L){ return ures(L, rename(upath(L,1), upath(L,2))); }
-static int u_rmdir(lua_State *L){ return ures(L, rmdir(upath(L,1))); }
-static int u_unlink(lua_State *L){ return ures(L, unlink(upath(L,1))); }
-static int u_readlink(lua_State *L){ char b[PATH_MAX]; ssize_t n = readlink(upath(L,1), b, sizeof b); if(n < 0) return uerr(L, errno, 1); lua_pushlstring(L, b, (size_t)n); return 1; }
-static int u_realpath(lua_State *L){ char b[PATH_MAX]; if(!realpath(upath(L,1), b)) return uerr(L, errno, 1); lua_pushstring(L,b); return 1; }
-static int u_access(lua_State *L){ const char *p = upath(L,1); if(access(p, (int)luaL_checkinteger(L,2))) return uerr(L, errno, 1); lua_pushboolean(L,1); return 1; }
-static int u_getcwd(lua_State *L){ char b[PATH_MAX]; if(!getcwd(b, sizeof b)) return uerr(L, errno, 1); lua_pushstring(L,b); return 1; }
-static int u_mkdir(lua_State *L){                                         /* như lunix: quyền đúng yêu cầu trừ umask, kể cả setgid/sticky */
-    const char *p = upath(L,1); mode_t mask = uumask(), m = umode(L, 2, 0777, 0777 | S_IFDIR) & ~mask;
-    return ures(L, mkdir(p, 0700 & m) || chmod(p, m));
-}
-static int u_mkpath(lua_State *L){
-    size_t n; const char *p = upath(L,1); mode_t mask = uumask(), m = umode(L, 2, 0777, 0777 | S_IFDIR) & ~mask, im = umode(L, 3, 0777, 0777 | S_IFDIR) & ~mask;
-    char b[PATH_MAX]; struct stat st;
-    if(lua_isnoneornil(L,3)) im |= 0300;
-    if((n = strlen(p)) >= sizeof b) return uerr(L, ENAMETOOLONG, 0);
-    memcpy(b, p, n + 1); while(n > 1 && b[n-1] == '/') b[--n] = 0;
-    for(char *q = b; *q;){
-        q += strspn(q, "/"); q += strcspn(q, "/");
-        char c = *q; *q = 0;
-        if(!mkdir(b, 0700 & (c ? im : m))){ if(chmod(b, c ? im : m)) return uerr(L, errno, 0); }
-        else { int e = errno; if(stat(b,&st)) return uerr(L, e, 0); if(!S_ISDIR(st.st_mode)) return uerr(L, ENOTDIR, 0); }
-        *q = c;
-    }
-    lua_pushboolean(L,1); return 1;
-}
-static int u_truncate(lua_State *L){
-    const char *p = NULL; int fd = ufd(L,1,&p); lua_Integer n = luaL_optinteger(L,2,0);
-    luaL_argcheck(L, n >= 0, 2, "độ dài phải >= 0");
-    if(fd >= 0) fflush(((luaL_Stream*)lua_touserdata(L,1))->f);
-    return ures(L, fd >= 0 ? ftruncate(fd,(off_t)n) : truncate(p,(off_t)n));
-}
-static mode_t g_umask; static int g_umask_set;
-static int u_umask(lua_State *L){
-    mode_t old = uumask();
-    if(!lua_isnoneornil(L,1)){ mode_t m = umode(L,1,old,old) & 0777; if(!g_umask_set){ g_umask = old; g_umask_set = 1; } umask(m); }
-    lua_pushinteger(L, (lua_Integer)old); return 1;
-}
-static int u_getmode(lua_State *L){ mode_t cur = umode(L,2,0777,0); lua_pushinteger(L, (lua_Integer)umode(L,1,0777,cur)); return 1; }
-#ifdef __APPLE__
-#define ST_T(st,x) ((double)(st)->st_##x##timespec.tv_sec + (double)(st)->st_##x##timespec.tv_nsec / 1e9)
-#else
-#define ST_T(st,x) ((double)(st)->st_##x##tim.tv_sec + (double)(st)->st_##x##tim.tv_nsec / 1e9)
-#endif
-static const char *const st_names[] = {"dev","ino","mode","nlink","uid","gid","rdev","size","atime","mtime","ctime","blksize","blocks",NULL};
-static void st_push(lua_State *L, const struct stat *s, int f){
-    switch(f){
-    case 0: lua_pushinteger(L,(lua_Integer)s->st_dev); break;    case 1: lua_pushinteger(L,(lua_Integer)s->st_ino); break;
-    case 2: lua_pushinteger(L,(lua_Integer)s->st_mode); break;   case 3: lua_pushinteger(L,(lua_Integer)s->st_nlink); break;
-    case 4: lua_pushinteger(L,(lua_Integer)s->st_uid); break;    case 5: lua_pushinteger(L,(lua_Integer)s->st_gid); break;
-    case 6: lua_pushinteger(L,(lua_Integer)s->st_rdev); break;   case 7: lua_pushinteger(L,(lua_Integer)s->st_size); break;
-    case 8: lua_pushnumber(L,ST_T(s,a)); break;                  case 9: lua_pushnumber(L,ST_T(s,m)); break;
-    case 10: lua_pushnumber(L,ST_T(s,c)); break;                 case 11: lua_pushinteger(L,(lua_Integer)s->st_blksize); break;
-    default: lua_pushinteger(L,(lua_Integer)s->st_blocks); break;
-    }
-}
-static int st_result(lua_State *L, const struct stat *s){
-    int top = lua_gettop(L);
-    if(lua_isnoneornil(L,2)){ lua_createtable(L,0,13); for(int f = 0; st_names[f]; f++){ st_push(L,s,f); lua_setfield(L,-2,st_names[f]); } return 1; }
-    luaL_checkstack(L, top, "quá nhiều trường");
-    for(int i = 2; i <= top; i++) st_push(L, s, luaL_checkoption(L,i,NULL,st_names));
-    return top - 1;
-}
-static int u_stat(lua_State *L){ const char *p = NULL; struct stat s; int fd = ufd(L,1,&p); if(fd >= 0 ? fstat(fd,&s) : stat(p,&s)) return uerr(L, errno, 0); return st_result(L,&s); }
-static int u_lstat(lua_State *L){ struct stat s; if(lstat(upath(L,1),&s)) return uerr(L, errno, 0); return st_result(L,&s); }
-static int u_chdir(lua_State *L){ int e = H->chdir(upath(L,1)); if(e) return uerr(L, e, 0); lua_pushboolean(L,1); return 1; }
-static int u_getpid(lua_State *L){ lua_pushinteger(L, getpid()); return 1; }
-static int u_getppid(lua_State *L){ lua_pushinteger(L, getppid()); return 1; }
-static int u_getuid(lua_State *L){ lua_pushinteger(L, (lua_Integer)getuid()); return 1; }
-static int u_geteuid(lua_State *L){ lua_pushinteger(L, (lua_Integer)geteuid()); return 1; }
-static int u_getgid(lua_State *L){ lua_pushinteger(L, (lua_Integer)getgid()); return 1; }
-static int u_getegid(lua_State *L){ lua_pushinteger(L, (lua_Integer)getegid()); return 1; }
-static int u_gettimeofday(lua_State *L){
-    struct timeval t; if(gettimeofday(&t, NULL)) return uerr(L, errno, 1);
-    if(lua_toboolean(L,1)){ lua_pushinteger(L,(lua_Integer)t.tv_sec); lua_pushinteger(L,(lua_Integer)t.tv_usec); return 2; }
-    lua_pushnumber(L, (double)t.tv_sec + (double)t.tv_usec / 1e6); return 1;
-}
-static int u_clock_gettime(lua_State *L){
-    static const char *const ids[] = {"realtime","monotonic",NULL}; struct timespec t; clockid_t id;
-    if(lua_type(L,1) == LUA_TNUMBER) id = (clockid_t)luaL_checkinteger(L,1);
-    else id = luaL_checkoption(L,1,"realtime",ids) ? CLOCK_MONOTONIC : CLOCK_REALTIME;
-    if(clock_gettime(id, &t)) return uerr(L, errno, 1);
-    lua_pushnumber(L, (double)t.tv_sec + (double)t.tv_nsec / 1e9); return 1;
-}
-static int u_strerror(lua_State *L){ lua_pushstring(L, strerror((int)luaL_checkinteger(L,1))); return 1; }
-static int u_gethostname(lua_State *L){ char b[256]; if(gethostname(b, sizeof b)) return uerr(L, errno, 1); b[255] = 0; lua_pushstring(L,b); return 1; }
-static int u_uname(lua_State *L){
-    static const char *const f[] = {"sysname","nodename","release","version","machine",NULL};
-    struct utsname u; int top = lua_gettop(L);
-    if(uname(&u) < 0) return uerr(L, errno, 1);
-    const char *v[] = {u.sysname, u.nodename, u.release, u.version, u.machine};
-    if(lua_isnoneornil(L,1)){ lua_createtable(L,0,5); for(int i = 0; i < 5; i++){ lua_pushstring(L,v[i]); lua_setfield(L,-2,f[i]); } return 1; }
-    luaL_checkstack(L, top, "quá nhiều trường");
-    for(int i = 1; i <= top; i++) lua_pushstring(L, v[luaL_checkoption(L,i,NULL,f)]);
-    return top;
-}
-/* -> mảng {name, flags, family, addr, netmask, prefixlen, broadaddr|dstaddr} (unix.getifaddrs duyệt trên mảng này). */
-static int ifa_addr(lua_State *L, const struct sockaddr *a, const char *field){
-    char b[INET6_ADDRSTRLEN] = ""; int bits = -1;
-    if(!a) return -1;
-    const unsigned char *p; int n;
-    if(a->sa_family == AF_INET){ p = (const unsigned char*)&((const struct sockaddr_in*)(const void*)a)->sin_addr; n = 4; }
-    else if(a->sa_family == AF_INET6){ p = (const unsigned char*)&((const struct sockaddr_in6*)(const void*)a)->sin6_addr; n = 16; }
-    else return -1;
-    if(!inet_ntop(a->sa_family, p, b, sizeof b)) return -1;
-    for(bits = 0; bits < n * 8 && (p[bits/8] >> (7 - bits%8) & 1); bits++){}
-    lua_pushstring(L,b); lua_setfield(L,-2,field);
-    return bits;
-}
-static int ifa_gc(lua_State *L){ struct ifaddrs **p = lua_touserdata(L,1); if(*p){ freeifaddrs(*p); *p = NULL; } return 0; }
-static int u_ifaddrs(lua_State *L){
-    struct ifaddrs **box = (struct ifaddrs**)lua_newuserdatauv(L, sizeof *box, 0); *box = NULL;
-    lua_createtable(L,0,1); lua_pushcfunction(L, ifa_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
-    if(getifaddrs(box)) return uerr(L, errno, 1);
-    lua_newtable(L); lua_Integer n = 0;
-    for(struct ifaddrs *i = *box; i; i = i->ifa_next){
-        lua_createtable(L,0,7);
-        lua_pushstring(L, i->ifa_name); lua_setfield(L,-2,"name");
-        lua_pushinteger(L, (lua_Integer)i->ifa_flags); lua_setfield(L,-2,"flags");
-        if(i->ifa_addr){ lua_pushinteger(L, i->ifa_addr->sa_family); lua_setfield(L,-2,"family"); }
-        ifa_addr(L, i->ifa_addr, "addr");
-        int bits = ifa_addr(L, i->ifa_netmask, "netmask"); if(bits >= 0){ lua_pushinteger(L,bits); lua_setfield(L,-2,"prefixlen"); }
-        ifa_addr(L, i->ifa_dstaddr, i->ifa_flags & IFF_BROADCAST ? "broadaddr" : "dstaddr");
-        lua_rawseti(L,-2,++n);
-    }
-    freeifaddrs(*box); *box = NULL;
-    return 1;
-}
-static const struct { const char *n; lua_Integer v; } u_consts[] = {
-#define C(x) {#x, x},
-    C(R_OK) C(W_OK) C(X_OK) C(F_OK) C(CLOCK_REALTIME) C(CLOCK_MONOTONIC) C(AF_UNSPEC) C(AF_UNIX) C(AF_INET) C(AF_INET6)
-    C(S_IFMT) C(S_IFREG) C(S_IFDIR) C(S_IFLNK) C(S_IFIFO) C(S_IFSOCK) C(S_IFCHR) C(S_IFBLK) C(S_ISUID) C(S_ISGID) C(S_ISVTX)
-    C(S_IRWXU) C(S_IRUSR) C(S_IWUSR) C(S_IXUSR) C(S_IRWXG) C(S_IRGRP) C(S_IWGRP) C(S_IXGRP) C(S_IRWXO) C(S_IROTH) C(S_IWOTH) C(S_IXOTH)
-    C(IFF_UP) C(IFF_BROADCAST) C(IFF_LOOPBACK) C(IFF_POINTOPOINT) C(IFF_RUNNING) C(IFF_MULTICAST)
-    C(EPERM) C(ENOENT) C(EINTR) C(EIO) C(EBADF) C(EAGAIN) C(ENOMEM) C(EACCES) C(EBUSY) C(EEXIST) C(EXDEV) C(ENOTDIR) C(EISDIR) C(EINVAL) C(EMFILE)
-    C(EFBIG) C(ENOSPC) C(EROFS) C(EMLINK) C(EPIPE) C(ERANGE) C(ENAMETOOLONG) C(ENOTEMPTY) C(ELOOP) C(ENOTSUP) C(ETIMEDOUT) C(ECONNREFUSED)
-#undef C
-    {NULL, 0}};
-static const luaL_Reg unix_fns[] = {{"access",u_access},{"chdir",u_chdir},{"chmod",u_chmod},{"chown",u_chown},{"clock_gettime",u_clock_gettime},{"fchmod",u_chmod},
-    {"fchown",u_chown},{"fstat",u_stat},{"getcwd",u_getcwd},{"getegid",u_getegid},{"geteuid",u_geteuid},{"getgid",u_getgid},{"gethostname",u_gethostname},
-    {"getmode",u_getmode},{"getpid",u_getpid},{"getppid",u_getppid},{"gettimeofday",u_gettimeofday},{"getuid",u_getuid},{"lchown",u_lchown},{"link",u_link},
-    {"lstat",u_lstat},{"mkdir",u_mkdir},{"mkpath",u_mkpath},{"readlink",u_readlink},{"realpath",u_realpath},{"rename",u_rename},{"rmdir",u_rmdir},
-    {"stat",u_stat},{"strerror",u_strerror},{"symlink",u_symlink},{"truncate",u_truncate},{"umask",u_umask},{"uname",u_uname},{"unlink",u_unlink},{NULL,NULL}};
+/* unix: lunix.c */
+extern int moc_unix_open(lua_State *L, const MocExtHost *host);
+extern void moc_unix_end(void);
+static int ext_unix(lua_State *L){ return moc_unix_open(L, H); }
 
 /* ---------------- nạp module ---------------- */
 static void ext_class(lua_State *L, const char *mt, const luaL_Reg *fns){
@@ -584,7 +353,7 @@ static void ext_class(lua_State *L, const char *mt, const luaL_Reg *fns){
 extern void moc_openssl_pk(lua_State *L);                                  /* openssl_pk.c: keys, big numbers, certificates; pushes nil without mbedTLS */
 static void ext_natives(lua_State *L){
     static const char key = 0;
-    static const luaL_Reg fns[] = {{"hash",l_hash_new},{"aes",l_aes_new},{"ifaddrs",u_ifaddrs},{NULL,NULL}};
+    static const luaL_Reg fns[] = {{"hash",l_hash_new},{"aes",l_aes_new},{"unix",ext_unix},{NULL,NULL}};
     static const luaL_Reg hash_m[] = {{"update",l_hash_update},{"final",l_hash_final},{"reset",l_hash_reset},{"clone",l_hash_clone},{NULL,NULL}};
     static const luaL_Reg aes_m[] = {{"init",l_aes_init},{"update",l_aes_update},{"final",l_aes_final},{"padding",l_aes_padding},{"ivlen",l_aes_ivlen},{"get_tag",l_aes_get_tag},
         {"set_tag",l_aes_set_tag},{"__gc",l_aes_gc},{NULL,NULL}};
@@ -593,9 +362,6 @@ static void ext_natives(lua_State *L){
     ext_class(L, HASH_MT, hash_m); ext_class(L, AES_MT, aes_m);
     lua_newtable(L); luaL_setfuncs(L, H->natives, 0); luaL_setfuncs(L, fns, 0);
     moc_openssl_pk(L); lua_setfield(L,-2,"pk");
-    luaL_newlib(L, unix_fns);
-    for(int i = 0; u_consts[i].n; i++){ lua_pushinteger(L, u_consts[i].v); lua_setfield(L,-2,u_consts[i].n); }
-    lua_setfield(L,-2,"unix");
     lua_createtable(L, 6, 0);
     for(int i = 0; i < (int)(sizeof hash_algs / sizeof *hash_algs); i++){ lua_createtable(L,0,3); lua_pushstring(L,hash_algs[i].name); lua_setfield(L,-2,"name"); lua_pushinteger(L,hash_algs[i].size); lua_setfield(L,-2,"size");
         lua_pushinteger(L,hash_algs[i].block); lua_setfield(L,-2,"block"); lua_rawseti(L,-2,i+1); }
@@ -680,5 +446,5 @@ void moc_extlibs_end(void){
     if(moc_luasocket_set_stop) moc_luasocket_set_stop(NULL);
     if(moc_lsqlite_set_host) moc_lsqlite_set_host(NULL, NULL);
     if(moc_lcurl_set_host) moc_lcurl_set_host(NULL, NULL);
-    if(g_umask_set){ umask(g_umask); g_umask_set = 0; }
+    moc_unix_end();
 }

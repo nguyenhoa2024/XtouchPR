@@ -56,7 +56,6 @@ tar = subprocess.Popen(["tar", "--null", "-T", "-", "-cf", "-"], stdin=subproces
 tar.stdin.write(b"\0".join(f for f in files if f and os.path.lexists(f))); tar.stdin.close(); out.wait()
 for f in files:
     if f and not os.path.lexists(f) and os.path.lexists(os.path.join(src.encode(), f)): os.remove(os.path.join(src.encode(), f))
-p = src + "/tests/extlibs/unix.lua"; os.path.exists(p) and os.remove(p)      # changes owners, impossible inside the box: run tests/run-automation.sh for it
 def run(item):
     i, (name, text) = item; tree = f"{work}/{i}"; shutil.copytree(src, tree, symlinks=True)
     script = f"{tree}/tests/piece.sh"; open(script, "w", encoding="utf-8").write(base.replace("set -euo pipefail", "set -Eeuo pipefail\ntrap 'echo \"stopped at: $BASH_COMMAND\" | cut -c1-240' ERR") + "\n" + defs + "\n" + text + "\n")

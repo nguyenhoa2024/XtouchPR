@@ -34,7 +34,7 @@
 #include "mocroot.h"
 #include "lua.h"
 #include "lauxlib.h"
-#include "compat/std.h"
+#include "compat/std_calls.h"
 #include "../../iOS/RootHelper.h"
 extern void moc_root_state(MocRootState *) __attribute__((weak));
 extern char **environ;
@@ -181,7 +181,7 @@ static int l_read(lua_State *L) {
         if (wait >= 0 && end - now() <= 0) { lua_pushnil(L); return 1; }
     }
 }
-static ssize_t put(int fd, const char *s, size_t n) {         /* a closed reader must not raise SIGPIPE in the app */
+ssize_t moc_std_put(int fd, const char *s, size_t n) {         /* a closed reader must not raise SIGPIPE in the app */
     sigset_t pipe_, old, pend; sigemptyset(&pipe_); sigaddset(&pipe_, SIGPIPE); pthread_sigmask(SIG_BLOCK, &pipe_, &old);
     ssize_t r = write(fd, s, n); int e = errno;
     if (r < 0 && e == EPIPE) { sigpending(&pend); if (sigismember(&pend, SIGPIPE)) { int g; sigwait(&pipe_, &g); } }
@@ -191,7 +191,7 @@ static int l_write(lua_State *L) {
     int fd = (int)luaL_checkinteger(L, 1); size_t n, i = 0; const char *s = luaL_checklstring(L, 2, &n); int fl = fcntl(fd, F_GETFL); if (fl < 0) return fail(L, errno);
     if (!(fl & O_NONBLOCK)) fcntl(fd, F_SETFL, fl | O_NONBLOCK);
     int e = 0;
-    while (i < n) { ssize_t k = put(fd, s + i, n - i); if (k > 0) { i += (size_t)k; continue; } if (k < 0 && errno != EAGAIN && errno != EINTR) { e = errno; break; } struct pollfd p = {fd, POLLOUT, 0}; poll(&p, 1, 100); moc_lua_poll(L); }
+    while (i < n) { ssize_t k = moc_std_put(fd, s + i, n - i); if (k > 0) { i += (size_t)k; continue; } if (k < 0 && errno != EAGAIN && errno != EINTR) { e = errno; break; } struct pollfd p = {fd, POLLOUT, 0}; poll(&p, 1, 100); moc_lua_poll(L); }
     fcntl(fd, F_SETFL, fl);
     if (e) return fail(L, e);
     lua_pushinteger(L, (lua_Integer)n); return 1;
@@ -214,7 +214,7 @@ static int l_capture(lua_State *L) {
         int r = poll(p, 3, limit >= 0 && limit < 0.1 ? 10 : 100);
         moc_lua_poll(L);
         if (r <= 0) continue;
-        if (p[2].revents) { ssize_t k = put(c->in, data + at, n - at); if (k > 0) at += (size_t)k; if (at >= n || (k < 0 && errno != EAGAIN && errno != EINTR)) { close(c->in); c->in = -1; } }
+        if (p[2].revents) { ssize_t k = moc_std_put(c->in, data + at, n - at); if (k > 0) at += (size_t)k; if (at >= n || (k < 0 && errno != EAGAIN && errno != EINTR)) { close(c->in); c->in = -1; } }
         for (int i = 0; i < 2; i++) if (p[i].revents) {
             Cap *q = &c->c[i];
             if (q->cap - q->n < 65536) { size_t cap = q->cap ? q->cap * 2 : 65536 * 2; if (cap > (size_t)256 << 20) return luaL_error(L, "output is larger than 256 MiB"); char *m = realloc(q->b, cap); if (!m) return luaL_error(L, "not enough memory"); q->b = m; q->cap = cap; }
@@ -237,7 +237,7 @@ static io_r pp_read(void *c, char *b, io_n n) {
 }
 static io_r pp_write(void *c, const char *b, io_n n) {
     int fd = (int)(intptr_t)c;
-    for (;;) { struct pollfd p = {fd, POLLOUT, 0}; int r = poll(&p, 1, 100); if (r > 0) { ssize_t k = put(fd, b, (size_t)n); if (k >= 0 || errno != EINTR) return (io_r)k; } else if (r < 0 && errno != EINTR) return -1; if (stopping()) { errno = EINTR; return -1; } }
+    for (;;) { struct pollfd p = {fd, POLLOUT, 0}; int r = poll(&p, 1, 100); if (r > 0) { ssize_t k = moc_std_put(fd, b, (size_t)n); if (k >= 0 || errno != EINTR) return (io_r)k; } else if (r < 0 && errno != EINTR) return -1; if (stopping()) { errno = EINTR; return -1; } }
 }
 static int pp_close(void *c) { return close((int)(intptr_t)c); }
 static int leaving = 0;
@@ -323,6 +323,8 @@ static int l_socketpair(lua_State *L) { int p[2]; if (socketpair(AF_UNIX, SOCK_S
 #endif
 static volatile sig_atomic_t sig_seen[NSIG];
 static struct sigaction sig_saved[NSIG]; static unsigned char sig_changed[NSIG];
+static struct sigaction sig_told[NSIG];             /* what the script asked for, and reads back: handlers of the app stay out of its sight */
+static unsigned char sig_held[NSIG];                /* blocked with moc_std_sigmask: waits in sig_seen. The masks of the app's threads stay as they are. */
 static const char k_sig = 0, k_exit = 0;
 static void sig_note(int s) { int e = errno; if (s > 0 && s < NSIG) sig_seen[s] = 1; moc_std_sigflag = 1; errno = e; }
 static int sig_crash(int s) { return s == SIGSEGV || s == SIGBUS || s == SIGFPE || s == SIGILL || s == SIGTRAP || s == SIGABRT || s == SIGSYS; }       /* a returning handler would repeat the fault for ever: only remembered for raise() */
@@ -337,6 +339,8 @@ static int sig_set(int s, void (*h)(int), int flags) {
     if (!sig_changed[s] && !moc_std_forked) { sig_changed[s] = 1; sig_saved[s] = old; }
     return 0;
 }
+/* The default of these two would end the app: the script ends instead (alarm), or its write fails (pipe). */
+static void (*sig_default(int s))(int) { return moc_std_forked ? SIG_DFL : s == SIGALRM ? sig_note : s == SIGPIPE ? SIG_IGN : SIG_DFL; }
 static void sig_table(lua_State *L) { if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_sig) != LUA_TTABLE) { lua_pop(L, 1); lua_newtable(L); lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_sig); } }
 static void end_script(lua_State *L) { if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_exit) == LUA_TFUNCTION) lua_call(L, 0, 0); luaL_error(L, "terminated"); }
 static int l_set_exit(lua_State *L) { luaL_checktype(L, 1, LUA_TFUNCTION); lua_settop(L, 1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_exit); return 0; }
@@ -345,10 +349,50 @@ static int l_signal(lua_State *L) {
     int s = (int)luaL_checkinteger(L, 1), flags = (int)luaL_optinteger(L, 3, 0); lua_settop(L, 2);
     static const char *const names[] = {"SIG_DFL", "SIG_IGN", NULL}; int fn = lua_isfunction(L, 2), k = fn ? 0 : luaL_checkoption(L, 2, "SIG_DFL", names);
     if (s < 1 || s >= NSIG || s == SIGKILL || s == SIGSTOP) return 0;
-    if (!sig_crash(s) && sig_set(s, fn ? sig_note : k ? SIG_IGN : s == SIGALRM && !moc_std_forked ? sig_note : SIG_DFL, flags)) return 0;
+    if (!sig_crash(s) && sig_set(s, fn ? sig_note : k ? SIG_IGN : sig_default(s), flags)) return 0;
+    memset(&sig_told[s], 0, sizeof sig_told[s]); sig_told[s].sa_handler = fn ? sig_note : k ? SIG_IGN : SIG_DFL; sig_told[s].sa_flags = flags;
     sig_table(L); lua_rawgeti(L, -1, s); if (lua_isnil(L, -1)) { lua_pop(L, 1); lua_pushliteral(L, "SIG_DFL"); }
     if (fn) lua_pushvalue(L, 2); else if (k) lua_pushliteral(L, "SIG_IGN"); else lua_pushnil(L);
     lua_rawseti(L, -3, s); return 1;
+}
+int moc_std_sigaction(lua_State *L, int s, const struct sigaction *a, struct sigaction *old) {
+    void (*h)(int) = a ? a->sa_handler : SIG_DFL;             /* sig_note: a Lua function of posix.signal, handed out before as the old handler */
+    if (s < 1 || s >= NSIG || (a && (s == SIGKILL || s == SIGSTOP)) || (h != SIG_DFL && h != SIG_IGN && h != sig_note)) { errno = EINVAL; return -1; }
+    struct sigaction was = sig_told[s];
+    if (a) {
+        if (!sig_crash(s) && sig_set(s, h == SIG_DFL ? sig_default(s) : h, a->sa_flags & ~SA_SIGINFO)) return -1;
+        sig_told[s] = *a; sig_table(L);                      /* [s]: the handler as deliver() wants it, [-s]: a function that may come back */
+        if (was.sa_handler == sig_note && h != sig_note) { lua_rawgeti(L, -1, s); lua_rawseti(L, -2, -s); }
+        if (h != sig_note) { if (h == SIG_IGN) lua_pushliteral(L, "SIG_IGN"); else lua_pushnil(L); lua_rawseti(L, -2, s); }
+        else if (was.sa_handler != sig_note) { lua_rawgeti(L, -1, -s); lua_rawseti(L, -2, s); }
+        lua_pop(L, 1);
+    }
+    if (old) *old = was;
+    return 0;
+}
+int moc_std_sigmask(int how, const sigset_t *set, sigset_t *old) {
+    if (old) { sigemptyset(old); for (int s = 1; s < NSIG; s++) if (sig_held[s]) sigaddset(old, s); }
+    if (!set) return 0;
+    if (how != SIG_BLOCK && how != SIG_UNBLOCK && how != SIG_SETMASK) { errno = EINVAL; return -1; }
+    for (int s = 1; s < NSIG; s++) {
+        int in = sigismember(set, s) == 1; if (s == SIGKILL || s == SIGSTOP || (!in && how != SIG_SETMASK)) continue;
+        int hold = in && how != SIG_UNBLOCK; struct sigaction now_;
+        if (hold && !sig_held[s] && !sig_crash(s) && !sigaction(s, NULL, &now_) && now_.sa_handler == SIG_DFL) sig_set(s, sig_note, 0);      /* seen only this way; a handler of the app's own stays */
+        sig_held[s] = (unsigned char)hold; if (!hold && sig_seen[s]) moc_std_sigflag = 1;
+    }
+    return 0;
+}
+int moc_std_sigwait(lua_State *L, const sigset_t *set, double seconds) {
+    double end = now() + seconds; sigset_t was; int got = 0;
+    moc_std_sigmask(SIG_BLOCK, set, &was);
+    for (;;) {
+        for (int s = 1; s < NSIG && !got; s++) if (sig_seen[s] && sigismember(set, s) == 1) { sig_seen[s] = 0; got = s; }
+        if (got || (seconds >= 0 && now() >= end)) break;
+        moc_lua_poll(L); struct timespec t = {0, 5000000}; nanosleep(&t, NULL);
+    }
+    moc_std_sigmask(SIG_SETMASK, &was, NULL);
+    if (!got) { errno = EAGAIN; return -1; }
+    return got;
 }
 static int sig_busy = 0;
 static void deliver(lua_State *L, int s) {                    /* the Lua handler, or the default action of the signal for the script */
@@ -365,13 +409,13 @@ void moc_std_sigrun(lua_State *L);
 void moc_std_sigrun(lua_State *L) {                           /* called by the engine at its checkpoints while moc_std_sigflag is set */
     if (sig_busy || leaving) return;
     moc_std_sigflag = 0; sig_busy = 1;
-    for (int s = 1; s < NSIG; s++) if (sig_seen[s]) { sig_seen[s] = 0; deliver(L, s); }
+    for (int s = 1; s < NSIG; s++) if (sig_seen[s] && !sig_held[s]) { sig_seen[s] = 0; deliver(L, s); }
     sig_busy = 0;
 }
 static int l_raise(lua_State *L) {
     int s = (int)luaL_checkinteger(L, 1); if (s < 0 || s >= NSIG) return fail(L, EINVAL);
     if (s == SIGSTOP || s == SIGTSTP || s == SIGTTIN || s == SIGTTOU) return fail(L, ENOTSUP);       /* would freeze the whole app */
-    if (s) { if (s == SIGKILL) end_script(L); deliver(L, s); }
+    if (s && sig_held[s]) sig_seen[s] = 1; else if (s) { if (s == SIGKILL) end_script(L); deliver(L, s); }
     lua_pushinteger(L, 0); return 1;
 }
 static int l_kill(lua_State *L) {                             /* kill(pid, signal): the script's own process is the app, so its own pid, 0 and its group mean the script; -1 is every process, as anywhere */
@@ -409,24 +453,26 @@ static int l_setegid(lua_State *L) { return result(L, setegid((gid_t)luaL_checki
 static int l_setpgid(lua_State *L) { pid_t p = (pid_t)luaL_checkinteger(L, 1); return result(L, setpgid(p, (pid_t)luaL_checkinteger(L, 2))); }
 typedef struct Var { struct Var *next; char *old; char name[]; } Var;
 static Var *vars;
-static int l_setenv(lua_State *L) {                           /* setenv(name, value | nil [, overwrite]) */
-    const char *n = luaL_checkstring(L, 1), *v = luaL_optstring(L, 2, NULL); int over = lua_isnoneornil(L, 3) || lua_toboolean(L, 3);
+int moc_std_setenv(const char *n, const char *v, int over) {
     Var *x = vars; while (x && strcmp(x->name, n)) x = x->next;
     if (!x && (x = malloc(sizeof *x + strlen(n) + 1))) { const char *o = getenv(n); strcpy(x->name, n); x->old = o ? strdup(o) : NULL; x->next = vars; vars = x; }
-    return result(L, v ? setenv(n, v, over) : unsetenv(n));
+    return v ? setenv(n, v, over) : unsetenv(n);
 }
+static int l_setenv(lua_State *L) { const char *n = luaL_checkstring(L, 1); return result(L, moc_std_setenv(n, luaL_optstring(L, 2, NULL), lua_isnoneornil(L, 3) || lua_toboolean(L, 3))); }      /* setenv(name, value | nil [, overwrite]) */
 static int l_environ(lua_State *L) { lua_newtable(L); for (int i = 0; environ && environ[i]; i++) { lua_pushstring(L, environ[i]); lua_rawseti(L, -2, i + 1); } return 1; }
 static char *loc_saved;
+char *moc_std_setlocale(int c, const char *l) { if (l && !loc_saved) { const char *o = setlocale(LC_ALL, NULL); loc_saved = strdup(o ? o : "C"); } return setlocale(c, l); }
 static int l_setlocale(lua_State *L) {
     static const int cat[] = {LC_ALL, LC_COLLATE, LC_CTYPE, LC_MONETARY, LC_NUMERIC, LC_TIME}; static const char *const names[] = {"all", "collate", "ctype", "monetary", "numeric", "time", NULL};
     const char *l = luaL_optstring(L, 1, NULL); int op = luaL_checkoption(L, 2, "all", names);
-    if (l && !loc_saved) { const char *o = setlocale(LC_ALL, NULL); loc_saved = strdup(o ? o : "C"); }
-    lua_pushstring(L, setlocale(cat[op], l)); return 1;
+    lua_pushstring(L, moc_std_setlocale(cat[op], l)); return 1;
 }
 static struct { int used, res; struct rlimit r; } lims[16];
-static int l_keep_limit(lua_State *L) { int r = (int)luaL_checkinteger(L, 1); for (int i = 0; i < 16; i++) { if (lims[i].used && lims[i].res == r) return 0; if (!lims[i].used) { if (!getrlimit(r, &lims[i].r)) { lims[i].used = 1; lims[i].res = r; } return 0; } } return 0; }
+void moc_std_keep_limit(int r) { for (int i = 0; i < 16; i++) { if (lims[i].used && lims[i].res == r) return; if (!lims[i].used) { if (!getrlimit(r, &lims[i].r)) { lims[i].used = 1; lims[i].res = r; } return; } } }
+static int l_keep_limit(lua_State *L) { moc_std_keep_limit((int)luaL_checkinteger(L, 1)); return 0; }
 static int mask_saved = -1;
-static int l_keep_umask(lua_State *L) { (void)L; if (mask_saved < 0) { mode_t m = umask(022); umask(m); mask_saved = (int)m; } return 0; }
+void moc_std_keep_umask(void) { if (mask_saved < 0) { mode_t m = umask(022); umask(m); mask_saved = (int)m; } }
+static int l_keep_umask(lua_State *L) { (void)L; moc_std_keep_umask(); return 0; }
 
 /* ---------- files ---------- */
 static int l_access(lua_State *L) { const char *p = luaL_checkstring(L, 1); lua_pushboolean(L, access(p, (int)luaL_checkinteger(L, 2)) == 0); return 1; }
@@ -524,7 +570,8 @@ void moc_std_leave(lua_State *L) {
     for (int i = 0; i < nkids; i++) if (kids[i].kind == OWNED || (stop && kids[i].kind == FORKED)) moc_root_kill(kids[i].group ? -kids[i].pid : kids[i].pid, SIGKILL);
     for (int i = 0; i < 40 && nkids; i++) { reap(); int left = 0; for (int k = 0; k < nkids; k++) left += kids[k].kind == OWNED || (stop && kids[k].kind == FORKED); if (!left) break; struct timespec t = {0, 2000000}; nanosleep(&t, NULL); }
     if (sig_changed[SIGALRM]) alarm(0);
-    for (int s = 1; s < NSIG; s++) { if (sig_changed[s]) sigaction(s, &sig_saved[s], NULL); sig_changed[s] = 0; sig_seen[s] = 0; }
+    for (int s = 1; s < NSIG; s++) { if (sig_changed[s]) sigaction(s, &sig_saved[s], NULL); sig_changed[s] = 0; sig_seen[s] = 0; sig_held[s] = 0; }
+    memset(sig_told, 0, sizeof sig_told);
     moc_std_sigflag = 0;
     while (vars) { Var *v = vars; vars = v->next; if (v->old) setenv(v->name, v->old, 1); else unsetenv(v->name); free(v->old); free(v); }
     if (loc_saved) { setlocale(LC_ALL, loc_saved); free(loc_saved); loc_saved = NULL; }
