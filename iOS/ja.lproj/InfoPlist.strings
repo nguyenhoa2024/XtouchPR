@@ -1,0 +1,6 @@
+"NSPhotoLibraryAddUsageDescription" = "XtouchPRは、保存を選択したときに写真またはビデオのコピーをライブラリに追加します。";
+"NSPhotoLibraryUsageDescription" = "XtouchPRは、選択した写真をテキスト認識（OCR）と画像照合のために読み取ります。スクリプトがclear.all_photosを呼び出してあなたが確認した場合、XtouchPRはライブラリから写真とビデオを削除します。";
+"NSCameraUsageDescription" = "XtouchPRは、QRコードやバーコードのスキャンと、スクリプトが要求したときのフラッシュライト点灯のためにカメラを使用します。";
+"NSContactsUsageDescription" = "XtouchPRは、スクリプトが要求したときに連絡先を追加または削除します。";
+"NSLocalNetworkUsageDescription" = "XtouchPRは、スクリプトをリモートで操作するためにローカルネットワーク上のXXTouchに接続し、デバッグ開始時にはスクリプトをデバッグするコンピュータ（VS Code/LuaPanda）に接続します。また、該当するサービスをオンにすると、ほかのデバイスがこのデバイスを検出したり、ファイルを開いたり（WebDAV）、ログを読んだりできるようになります。";
+"NSLocationWhenInUseUsageDescription" = "XtouchPRは、スクリプトが要求したときに接続中のWi-Fiネットワーク名を読み取ります。iOSではこれに位置情報へのアクセスが必要です。";
