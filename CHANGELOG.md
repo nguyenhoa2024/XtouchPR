@@ -20,6 +20,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ### Sửa
 - Đã thử trên iPhone không jailbreak (iOS 15.8.5, TrollStore): vuốt đóng ứng dụng thì web, script, khoá màn hình, tự dựng lại đều chạy như máy jailbreak.
 - `device.mute_on` ở lần gọi đầu sau khi cài không còn báo “hệ thống không đổi trạng thái”.
+- Rời XtouchPR sang ứng dụng khác và quay lại nhanh hơn nhiều: trước đây mỗi lần như vậy cả giao diện được dựng lại (0,64 giây và 0,73 giây CPU trên iPhone 6s, nay 0,24 và 0,25). Script gọi `app.run` khi XtouchPR đang mở: ứng dụng kia lên trước sau 0,3 giây thay vì 1,5 giây.
 - Script gọi `hid_stop_record` không còn làm mất bản ghi thao tác đang chạy của ứng dụng; phím còn giữ lúc dừng ghi không bị “kẹt” khi phát lại.
 - Đổi quyền trên một liên kết không còn đổi nhầm thư mục đích.
 - Cửa sổ của script không còn bị chuyển sang cách cũ khi lúc đó có cửa sổ của ứng dụng khác phủ mờ màn hình.

@@ -8,13 +8,13 @@ Tệp này trả lời “làm tới đâu rồi”. Cập nhật mỗi lần s�
 
 ## 1. Đang làm và còn lại
 
-Cập nhật: 2026-12-25 13:35
+Cập nhật: 2026-12-25 15:00
 
 | Mã | Việc | Bản | Trạng thái | Ghi chú |
 |---|---|---|---|---|
 | 39-03 | Mở `.ipa/.tipa/.deb/.mobileconfig` từ danh sách tệp | 0.39 | 🟡 | chưa bấm thử nút “Cài ứng dụng” trên máy |
-| 39-15 | Tự cho phép thông báo, `app.pop_banner` không còn hộp hỏi | 0.39 | 🟡 | cách làm đã thử trên máy không jailbreak; chờ bản dựng để thử trong ứng dụng |
-| 39-16 | Ô nhập chữ của script khi ứng dụng vừa bị đóng: lần hỏi đầu có lúc chậm quá 4 giây | — | 🔧 | lệnh chạy đúng, chỉ chậm; bài kiểm nay chờ 7 giây |
+| 39-16 | Ô nhập chữ trong trang web của script: mục kiểm “a field of the page asks for text” trượt ở lần chạy đầu ngay sau khi cài, chạy lại thì đạt | — | 🔧 | hộp nhập hiện sau 0,7 giây (đo 2 lần), chữ vào đúng; chưa rõ vì sao lần đầu hụt |
+| 39-19 | Máy đã cài bản trước ngày đổi logo vẫn hiện logo cũ trong 0,6 giây đầu khi mở ứng dụng | — | ⏳ | gói ứng dụng chỉ có logo mới; ảnh khởi động do tiến trình `splashboardd` của iOS vẽ, nó chạy từ lúc bật máy và giữ bộ ảnh cũ trong bộ nhớ (xoá ảnh đệm ở `Library/SplashBoard/Snapshots/<bundle id>` thì nó vẽ lại vẫn ra logo cũ). Hết sau khi khởi động lại máy, respring, hoặc khởi động lại riêng tiến trình đó |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
 | X-01 | Mã hoá `.xxt`, `app.inject`, `app.mem_*`, `app.set_tcc`, `alerthelper`, chặn hộp thoại iOS 12 | — | ⛔ | lý do ở `docs/GAP-AUDIT.md` |
 
@@ -33,6 +33,9 @@ Cập nhật: 2026-12-25 13:35
 | 39-12 | Soát lỗi mã 0.38 và 0.39: 7 lỗi | 0.39 | 🟡 | sửa theo đọc mã, có bài kiểm PC |
 | 39-13 | Rà lệnh theo tài liệu gốc: `forget_wifi`, `user_tracking`, bảng phương thức `sys.task` | 0.39 | 🟡 | `:step_len()` thiếu tham số giữ là lỗi, đúng như bản gốc trả lời |
 | 39-14 | `device.mute_on` hỏng ở lần gọi đầu sau khi cài | 0.39 | ✅ | bài `system` 57/57 trên cả hai máy |
+| 39-15 | Tự cho phép thông báo, `app.pop_banner` không còn hộp hỏi | 0.39 | ✅ | máy không jailbreak: đặt quyền về “từ chối”, đóng ứng dụng, gọi lệnh → banner hiện, iOS không hỏi, quyền về “cho phép” |
+| 39-17 | Rời XtouchPR và quay lại dựng lại cả giao diện: 0,64 giây CPU lúc rời, 0,73 giây lúc quay lại; ứng dụng do script mở lên trước chậm 1,5 giây | 0.39 | ✅ | iPhone 6s sau khi sửa: 0,24 và 0,25 giây; mở Cài đặt từ XtouchPR 0,28 giây (bản gốc 0,22) |
+| 39-18 | Bài đo “máy chủ web nghỉ khi không ai hỏi” trượt 2/4 lần chạy đủ | 0.39 | ✅ | không phải lỗi ứng dụng: libdispatch bản Linux tự thức mỗi giây (`_dispatch_workq_monitor_pools`), iOS không có; bài đo nay trừ nhịp đó và đo 10 giây |
 | NJ-01 | Máy **không jailbreak** (iPhone 6s, iOS 15.8.5, TrollStore): chạy nền khi đóng ứng dụng | 0.39 | ✅ | web sống, script chạy quyền root, tắt ngang dựng lại 1,2 giây, khoá màn hình 2 phút 1.980 lần hỏi không mất; root 91/91 |
 | 38-01 | Script, web, lịch, phím âm lượng chạy trong tiến trình nền; vuốt đóng ứng dụng không dừng gì | 0.38 | ✅ | 14 bài kiểm trên máy khi ứng dụng đóng; `docs/SERVICE.md` |
 | 38-02 | Tiến trình nền hỏng thì tự dựng lại | 0.38 | ✅ | 1,5 giây sau khi bị tắt ngang |
@@ -52,7 +55,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
-| 0.39 | 2026-12-25 | 17 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
+| 0.39 | 2026-12-25 | 18 | Thêm những gì bản gốc có mà XtouchPR còn thiếu; Sửa | f536d37 |
 | 0.38 | 2026-12-25 | 12 | Chạy nền thật như bản gốc |  |
 | 0.37 | 2026-12-25 | 14 | Web điều khiển: gọn và dễ dùng hơn; Sửa lỗi của web điều khiển | aa757d2 |
 | 0.36 | 2026-12-25 | 2 | Thêm | 678d87a |
