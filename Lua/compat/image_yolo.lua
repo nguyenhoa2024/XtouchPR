@@ -1,6 +1,6 @@
 -- yolo_onnx and yolo_tracker: modules that the original (1.3.8-20261225) carries as Lua files of its own. Written from what that original answered on the phone on 26 Dec 2026
 -- (names, options, defaults, fields, result tables, messages), on top of our own onnxruntime module. Nothing was read from its files. What could not be observed is not here: see docs/ORIGINAL-20261225.md.
--- E = { image = image, is = image.is }
+-- E = { image = image, is = image.is, more = function(parts) -> modules of image_yolo_backends.lua }
 local E = ...
 local image, is_image = E.image, E.is
 local MODULES = {}
@@ -23,6 +23,7 @@ local SCHEMA = {
   obb = function() return { angle_index = -1, box_format = 'cxcywh', class_end = -1, class_start = 4, prediction_layout = 'auto', score_mode = 'class_only', task = 'obb' } end,
   classify = function() return { class_start = 0, prediction_layout = 'auto', task = 'classify' } end }
 local hidden = setmetatable({}, { __mode = 'k' })                                               -- the task asked for (track shows "detect")
+local runner = setmetatable({}, { __mode = 'k' })                                               -- object of another backend -> function(self, picture) -> first output as a tensor, how the picture lies in the input | nil, reason (image_yolo_backends.lua)
 local function there(p) return type(p) == 'string' and file.exists(p) == 'file' end
 local function copy(v) if type(v) ~= 'table' then return v end local c = {} for k, x in pairs(v) do c[k] = copy(x) end return c end
 local function lines(path) local o = {} for l in ((file.reads(path) or ''):gsub('\r\n?', '\n') .. '\n'):gmatch('(.-)\n') do l = l:match('^%s*(.-)%s*$') if l ~= '' then o[#o + 1] = l end end return o end
@@ -54,6 +55,7 @@ end
 -- The first output of the model for the picture, and how the picture lies in the input (letterbox in the middle).
 local function infer(self, v)
   if self.closed then error('object is closed', 3) end local im = picture(v) local lib = ort()
+  local other = runner[self] if other then local out, meta = other(self, im) if not out then error(meta, 3) end return out, meta end
   local t, meta = lib.tensor_from_image(im, { width = self.input_width, height = self.input_height, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, resize_mode = 'letterbox', pad_color = 0x727272 }) if not t then error(meta, 3) end
   local out, e = self.session:run({ t }) if not out then error(e, 3) end return out[1], meta
 end
@@ -139,7 +141,7 @@ function P.new(o)
 end
 P.create, P.open = P.new, P.new
 local function alive(self) if self.closed then error('object is closed', 3) end end
-local function run(model, t) local out, e = model.session:run({ t }) if not out then error('onnx run failed: ' .. tostring(e), 4) end return out[1] end
+local function run(model, t) if model.forward then local out, e = model.forward(t) if not out then error(tostring(e), 4) end return out end local out, e = model.session:run({ t }) if not out then error('onnx run failed: ' .. tostring(e), 4) end return out[1] end      -- forward: a model of another backend
 -- One line of text: the best column of every step, repeats and blanks left out; the confidence is the mean of the values taken.
 local function read_line(self, t)
   local out = run(self.rec, t) local s = out:shape() if #s == 3 then out = out:select(1, 1) end
@@ -179,4 +181,7 @@ end
 O.recognize = O.ocr O.det = O.detect
 function O:get_model_info() local det = rawget(self, 'det') return { det = det and copy(det.model_info) or nil, rec = copy(self.rec.model_info), det_config = copy(self.det_config), rec_config = copy(self.rec_config), dict_path = self.rec.dict_path } end
 function O:close() if not self.closed then self.closed = true self.rec.session:close() local det = rawget(self, 'det') if det then det.session:close() end end return nil end
+-- yolo_ncnn, paddleocr_ncnn, yolo_coreml, yolo_profile_runtime: image_yolo_backends.lua, on the parts above
+if E.more then for name, module in pairs(E.more { image = image, is = is_image, tracker = tracker, tasks = TASKS, profile = PROFILE, schema = SCHEMA, hidden = hidden, runner = runner, there = there, copy = copy, lines = lines, picture = picture,
+  yolo = M, ocr = O, limits = limits, decode = decode }) do MODULES[name] = module end end
 return MODULES

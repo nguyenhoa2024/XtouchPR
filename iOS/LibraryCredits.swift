@@ -20,11 +20,11 @@ struct LibraryCredits: View {
             Section("LPegLabel 1.6.1") { Text(verbatim: Self.lpeglabel).textSelection(.enabled) }
             Section("minizip-ng 4.0.7") { Text(verbatim: Self.minizip).textSelection(.enabled) }
             Section("quirc 1.2") { Text(verbatim: Self.quirc).textSelection(.enabled) }
-            Section("ncnn 20260526") { Text(verbatim: Self.ncnn).textSelection(.enabled) }
             Section("LuaSocket 3.1.0") { Text(verbatim: Self.luasocket).textSelection(.enabled) }
             Section("lsqlite3 0.9.6") { Text(verbatim: Self.lsqlite3).textSelection(.enabled) }
             Section("lua-iconv 7.1.0") { Text(verbatim: Self.luaiconv).textSelection(.enabled) }
             Group {
+                Section("ncnn 20260526") { Text(verbatim: Self.ncnn).textSelection(.enabled) }
                 Section("libffi 3.5.2") { Text(verbatim: Self.libffi).textSelection(.enabled) }
                 Section("cffi-lua 0.2.4") { Text(verbatim: Self.cffilua).textSelection(.enabled) }
                 Section("alien 0.7.1") { Text(verbatim: Self.alien).textSelection(.enabled) }

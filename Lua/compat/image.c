@@ -342,14 +342,17 @@ static int l_load_cv(lua_State *L){
 extern int moc_load_compat_image_paddle(lua_State *L);
 static int l_load_paddle(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushstring(L,paddle_spare()); lua_setfield(L,1,"spare"); if(moc_load_compat_image_paddle(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_paddle.lua */
 extern int moc_load_compat_image_ncnn(lua_State *L);
-static int l_load_ncnn(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_ncnn(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_ncnn.lua: { module name = module } */
+extern int moc_image_ncnn_natives(lua_State *L);                             /* image_ncnn.c */
+static int l_load_ncnn(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); moc_image_ncnn_natives(L); lua_setfield(L,1,"N"); if(moc_load_compat_image_ncnn(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_ncnn.lua: { module name = module } */
 extern int moc_load_compat_image_models(lua_State *L);
 static int l_load_models(lua_State *L){                                     /* (E) -> { module name = module } */
     luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_models(L)) return lua_error(L);
     lua_pushvalue(L,1); lua_call(L,1,1); return 1;
 }
 extern int moc_load_compat_image_yolo(lua_State *L);
-static int l_load_yolo(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_yolo(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_yolo.lua: { module name = module } */
+extern int moc_load_compat_image_yolo_backends(lua_State *L);
+static int l_yolo_more(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_yolo_backends(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (parts of image_yolo.lua) -> image_yolo_backends.lua: { module name = module } */
+static int l_load_yolo(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushcfunction(L,l_yolo_more); lua_setfield(L,1,"more"); if(moc_load_compat_image_yolo(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_yolo.lua: { module name = module } */
 static int l_object(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_newuserdatauv(L,0,0); lua_pushvalue(L,1); lua_setmetatable(L,-2); return 1; }      /* (metatable) -> an object without data */
 static const luaL_Reg FNS[] = {
     {"object",l_object}, {"compile",l_compile}, {"matcher_open",l_matcher_open},

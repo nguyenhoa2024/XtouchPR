@@ -1,5 +1,5 @@
 -- ncnn, paddleocr_ncnn, yolo_ncnn, ssl.clientparams: answers of the original 1.3.8-20261225 on the phone, 25 and 26 Dec 2026 (docs/ORIGINAL-20261225.md).
--- The original runs models with the ncnn library; this app has none, so ncnn.net with files that exist answers nil and the reason (checked at the end, not an answer of the original).
+-- Models run with the ncnn library (third_party/ncnn): tests/ncnn. The test program of this file is built without it, so a net of real files answers nil and that reason here.
 local function eq(a, b, w) if a ~= b then error((w or '') .. ': got ' .. tostring(a) .. ', want ' .. tostring(b), 2) end end
 local function raised(want, f, ...) local ok, e = pcall(f, ...) if ok then error('no error, want ' .. want, 2) end e = tostring(e):gsub('^.-:%d+: ', '') eq(e, want) end
 local function row(m) local o = {} for i, v in ipairs(m:to_table()) do o[i] = ('%.6g'):format(v) end return tostring(m) .. ' ' .. table.concat(o, ' ') end
@@ -56,8 +56,8 @@ two('param_path and model_path are required', {}) two('param_path and model_path
 two('failed to load ncnn param', { param_path = dir .. 'cb_none.param', model_path = dir .. 'cb_none.bin' }) two('failed to load ncnn param', { param_path = 1, model_path = 2 })
 do os.execute = nil local f = assert(io.open(dir .. 'cb_t.param', 'w')) f:write('7767517\n2 2\nInput            in0                      0 1 in0\nReLU             relu0                    1 1 in0 out0\n') f:close()
   two('failed to load ncnn model', { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_none.bin' }) f = assert(io.open(dir .. 'cb_t.bin', 'w')) f:close()
-  local a, e = ncnn.net { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_t.bin' } eq(a, nil) assert(e:find('ncnn runtime is not built into this app', 1, true), e)      -- ours: the original opens the net here ("ncnn.net{open}")
-  local y = require('yolo_ncnn') local ok, why = pcall(y.new, { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_t.bin' }) eq(ok, false) assert(why:find('ncnn runtime is not built into this app', 1, true), why)
+  local a, e = ncnn.net { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_t.bin' } eq(a, nil) assert(e == 'failed to load ncnn param' or e == 'ncnn runtime is not built into this program', e)      -- not a model: the library refuses it; a test program without the library says so (real models: tests/ncnn)
+  local y = require('yolo_ncnn') local ok, why = pcall(y.new, { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_t.bin' }) eq(ok, false) assert(why:find('failed to load ncnn param', 1, true) or why:find('ncnn runtime is not built into this program', 1, true), why)
   os.remove(dir .. 'cb_t.param') os.remove(dir .. 'cb_t.bin') end
 -- paddleocr_ncnn
 local p = require('paddleocr_ncnn')
