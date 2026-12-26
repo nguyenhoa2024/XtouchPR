@@ -21,6 +21,7 @@ members={
     "MocCurl": ("library.static", {"third_party/curl","third_party/lua-curl"}),
     "MocOpenSSL": ("library.static", {"third_party/lua-openssl"}),
     "MocTesseract": ("library.static", {"third_party/tesseract","third_party/leptonica"}),
+    "MocNcnn": ("library.static", {"third_party/ncnn"}),
     "MocWidget": ("app-extension", {"MocWidget","Shared"}),
     "XtouchPRTests": ("bundle.unit-test", {"tests/native/XtouchPRTests.swift","tests/device/CryptoHostTests.swift"}),
     "XtouchPRUITests": ("bundle.ui-testing", {"tests/native/XtouchPRUITests.swift"}),
@@ -32,7 +33,7 @@ for name,(kind,expected) in members.items():
     check(t["type"]==kind and len(sources)==len(expected)
           and {x["path"] for x in sources}==expected
           and all(P(x["path"]).exists() and not x.get("includes") and
-                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica","third_party/curl","third_party/lua-curl","third_party/lua-openssl") or not x.get("excludes")) for x in sources),name+" source membership")
+                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica","third_party/curl","third_party/lua-curl","third_party/lua-openssl","third_party/ncnn") or not x.get("excludes")) for x in sources),name+" source membership")
     if name=="MocWidget":
         check([x.get("excludes") for x in sources if x["path"]=="MocWidget"]==[["*.lproj/**"]] and
               t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr","de"],"Widget localizations")
@@ -44,6 +45,12 @@ for name,(kind,expected) in members.items():
         names=[p.stem for d in ("third_party/tesseract","third_party/leptonica") for p in P(d).rglob("*.c*")]; check(len(names)==len(set(names)),"Tesseract library: file names")
         check(not [p for d in ("third_party/tesseract","third_party/leptonica") for p in P(d).rglob("*") if p.is_file() and p.suffix not in (".c",".cpp",".h",".md",".patch",".py",".txt") and p.name not in ("LICENSE","AUTHORS")],"Tesseract library: file kinds")
         data=P("Resources/tessdata/eng.traineddata").read_bytes(); check([p.name for p in P("Resources/tessdata").iterdir()]==["eng.traineddata"] and 1000000<len(data)<3000000 and struct.unpack("<i",data[:4])[0]==10,"English data")
+    if name=="MocNcnn":
+        s=t["settings"]; folders=[x.strip('"').replace("$(SRCROOT)/","") for x in s["HEADER_SEARCH_PATHS"].split()]; port=P("third_party/ncnn/port/platform.h").read_text()
+        check(all(P(x).is_dir() for x in folders) and s["USE_HEADERMAP"] is False and s["GCC_ENABLE_CPP_EXCEPTIONS"] is False and "NCNN_STATIC_DEFINE=1" in s["GCC_PREPROCESSOR_DEFINITIONS"].split()
+              and all("**/*.h" in x["excludes"] for x in sources) and dict(target="MocNcnn",link=True,embed=False) in app["dependencies"]
+              and all("#define %s 0"%m in port for m in ("NCNN_VULKAN","NCNN_SIMPLEOMP","NCNN_ARM82","NCNN_RUNTIME_CPU")) and '"1.0.20260526"' in port and P("third_party/ncnn/LICENSE.txt").is_file(),"ncnn library")
+        c=list(P("third_party/ncnn").rglob("*.cpp")); check(len({p.stem for p in c})==len(c),"ncnn library: file names")
     if name=="MocCurl":
         s=t["settings"]; folders=[x.strip('"').replace("$(SRCROOT)/","") for x in s["HEADER_SEARCH_PATHS"].split()]
         check(all(P(x).is_dir() for x in folders) and s["USE_HEADERMAP"] is False and all(m+"=1" in s["GCC_PREPROCESSOR_DEFINITIONS"].split() for m in ("HAVE_CONFIG_H","BUILDING_LIBCURL","NDEBUG"))

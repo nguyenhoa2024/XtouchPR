@@ -92,6 +92,9 @@ targets:
       - target: MocTesseract                   # Tesseract 3.02.02 and the part of Leptonica it needs, a static library
         link: true
         embed: false
+      - target: MocNcnn                        # ncnn 20260526 and its bridge, a static library: require('ncnn'), yolo_ncnn, paddleocr_ncnn
+        link: true
+        embed: false
       # ONNX Runtime 1.24.4 (MIT), the version of the original: require('onnxruntime') (iOS/OrtBridge.h). Static, about 20 MB in the application; Frameworks/README.provenance.md.
       - framework: Frameworks/onnxruntime.xcframework
         link: true
@@ -255,6 +258,32 @@ targets:
       GCC_WARN_INHIBIT_ALL_WARNINGS: YES
       GCC_PREPROCESSOR_DEFINITIONS: "HAVE_CONFIG_H=1 BUILDING_LIBCURL=1 NDEBUG=1"      # port/curl_config.h; NDEBUG also in Debug: an assert would end the app
       HEADER_SEARCH_PATHS: '"$(SRCROOT)/third_party/curl/port" "$(SRCROOT)/third_party/curl/include" "$(SRCROOT)/third_party/curl/lib" "$(SRCROOT)/third_party/mbedtls/include" "$(SRCROOT)/Lua"'
+
+  # ncnn 20260526 (BSD 3-Clause), the release of the original, for require('ncnn'), yolo_ncnn and paddleocr_ncnn: processor only, one thread, plain ARMv8.0 NEON, all default layers; about 1.7 MB of code.
+  # A target of its own: C++ without RTTI and exceptions, upstream's -ffast-math, and headers with names such as mat.h, layer.h, option.h, cpu.h that no other target may find by name.
+  # moc/NcnnBridge.cpp is ours (interface: iOS/NcnnBridge.h). third_party/ncnn/README.provenance.md.
+  MocNcnn:
+    type: library.static
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: third_party/ncnn
+        excludes: ["**/*.h", "LICENSE.txt", "*.md", "*.py"]
+    settings:
+      PRODUCT_NAME: MocNcnn
+      SKIP_INSTALL: YES
+      CLANG_ENABLE_MODULES: NO
+      USE_HEADERMAP: NO
+      CLANG_CXX_LANGUAGE_STANDARD: c++14
+      CLANG_CXX_LIBRARY: libc++
+      GCC_ENABLE_CPP_EXCEPTIONS: NO
+      GCC_ENABLE_CPP_RTTI: NO
+      GCC_OPTIMIZATION_LEVEL: "2"
+      GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+      GCC_SYMBOLS_PRIVATE_EXTERN: YES
+      GCC_PREPROCESSOR_DEFINITIONS: "NCNN_STATIC_DEFINE=1 NDEBUG=1"
+      OTHER_CPLUSPLUSFLAGS: "$(inherited) -ffast-math -fvisibility-inlines-hidden"
+      HEADER_SEARCH_PATHS: '"$(SRCROOT)/third_party/ncnn/port" "$(SRCROOT)/third_party/ncnn/src" "$(SRCROOT)/third_party/ncnn/src/layer" "$(SRCROOT)/third_party/ncnn/src/layer/arm" "$(SRCROOT)/iOS"'
 
   # lua-openssl 0.11.0 (MIT) for require('openssl') on OpenSSL 1.1.1w (OpenSSL licence), both as in the original. scripts/build-openssl.sh makes build/openssl (libcrypto.a, libssl.a, headers) before the first file is
   # compiled: download with a pinned SHA-256, about a minute, nothing when it is there. ec_util.c, group.c and point.c are parts of ec.c.
