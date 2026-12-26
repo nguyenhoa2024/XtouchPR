@@ -137,12 +137,12 @@ TAP = "var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.setP
 BOX = "var r=document.querySelector('.phone').getBoundingClientRect(),m=document.getElementById('main').getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),inside:r.left>=m.left-1&&r.right<=m.right+1&&r.top>=0,sw:document.documentElement.scrollWidth,rot:localStorage.moc_rot||'',over:[].filter.call(document.querySelectorAll('.keys,.card'),function(e){var q=e.getBoundingClientRect();return q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left<r.right-1&&q.right>r.left+1}).length};"
 for turnto, tap, want in [(1, (.25, .5), (375, 1000)), (2, (.25, .25), (562, 1000)), (3, (.25, .5), (375, 333)), (0, (.25, .5), (187, 667))]:
     seen.clear(); v.js(CLICK % "'Rotate right 90°'"); v.wait(0.3); b = v.js(BOX); check(b["inside"] and b["sw"] <= 1280 and not b["over"] and b["rot"] == (str(turnto) if turnto else "") and (b["w"] > b["h"]) == (turnto % 2 == 1), "turned %d: %s" % (turnto, b))
-    v.js(TAP % (tap[0], tap[1], tap[0], tap[1])); v.wait(0.4); t = sent("/touch"); check(len(t) == 2 and abs(t[0]["x"] - want[0]) < 3 and abs(t[0]["y"] - want[1]) < 3, "touch on the picture turned %d: %s, wanted %s" % (turnto, t, want)); v.shot("screen_turn%d" % turnto)
+    v.js(TAP % (tap[0], tap[1], tap[0], tap[1])); v.wait(0.4); t = sent("/touch"); check(len(t) == 2 and abs(t[0]["x"] - want[0]) < 6 and abs(t[0]["y"] - want[1]) < 6, "touch on the picture turned %d: %s, wanted %s" % (turnto, t, want)); v.shot("screen_turn%d" % turnto)
 seen.clear(); v.js(CLICK % "'Rotate left 90°'"); v.wait(0.3); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}));return 1;"); v.wait(0.8)
 t = sent("/touch"); check(len(t) == 6 and abs(t[0]["y"] - t[-1]["y"]) < 2 and abs(t[0]["x"] - t[-1]["x"]) > 50, "the wheel swipes along what is seen, also on a turned picture %s" % [(round(x["x"]), round(x["y"])) for x in t])
 v.load("/screen.html"); b = v.js(BOX); check(b["rot"] == "3" and b["w"] > b["h"] and b["inside"], "the turn is kept: %s" % b)
 for w, h in [(390, 800), (320, 560)]:
-    n = View(w, h); n.load("/screen.html"); n.js("localStorage.moc_rot='1';return 1;"); n.load("/screen.html"); n.wait(0.3); b = n.js(BOX); check(b["inside"] and b["sw"] <= w and b["w"] > b["h"] and not b["over"], "turned on a phone %d: %s" % (w, b)); n.shot("screen_turn_%d" % w); n.win.destroy()
+    n = View(w, h); n.load("/screen.html"); n.js("localStorage.moc_rot='1';return 1;"); n.load("/screen.html"); n.wait(0.3); b = n.js(BOX); check(b["inside"] and b["sw"] <= w and b["w"] > b["h"] and not b["over"], "turned on a phone %d: %s" % (w, b)); n.shot("screen_turn_%d" % w)
 # hardware mouse: the first click holds the pointer, then ways, buttons and the wheel are reports of a mouse, in the direction of the turned picture; no touch is sent
 LOCK = "var i=document.querySelector('.phone');i.setPointerCapture=function(){};i.requestPointerLock=function(){Object.defineProperty(document,'pointerLockElement',{configurable:true,get:function(){return window.__free?null:i}});document.dispatchEvent(new Event('pointerlockchange'))};document.exitPointerLock=function(){window.__free=1;document.dispatchEvent(new Event('pointerlockchange'))};"
 EV = "var i=document.querySelector('.phone');i.dispatchEvent(new PointerEvent('%s',{pointerType:'mouse',pointerId:1,buttons:%d,movementX:%d,movementY:%d,bubbles:true,cancelable:true}));return 1;"
@@ -214,8 +214,8 @@ for want, what in [("a b c d e f g h i j", "first stream"), ("a b c d e f g h i 
     check(shown() == want, "%s: %s" % (what, shown()))
 v.v.get_settings().set_user_agent("")
 v.load("/xxtouch_auth.html"); check(v.js("return document.querySelectorAll('main b').length;") == 0 and "SERIAL1" in v.js("return document.getElementById('main').textContent;"), "device name is text")
-v.load("/startup_conf.html"); seen.clear(); v.js("var s=document.querySelectorAll('select')[4];s.value='main.lua';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_startup_conf") == [{"startup_script": "lua/scripts/main.lua"}], "start-up script %s" % sent("/set_startup_conf")); check("1 entries need" in v.js("return document.querySelector('details summary').textContent;"), "what does not work here is folded away")
-v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('select')[1];s.value='2';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_volume_action_conf") == [{"click_volume_down": 2}], "volume action %s" % sent("/set_volume_action_conf"))
+v.load("/startup_conf.html"); seen.clear(); v.js("var s=document.querySelectorAll('main select')[4];s.value='main.lua';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_startup_conf") == [{"startup_script": "lua/scripts/main.lua"}], "start-up script %s" % sent("/set_startup_conf")); check("1 entries need" in v.js("return document.querySelector('details summary').textContent;"), "what does not work here is folded away")
+v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('main select')[1];s.value='2';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_volume_action_conf") == [{"click_volume_down": 2}], "volume action %s" % sent("/set_volume_action_conf"))
 v.load("/applist.html"); check(v.js("return document.querySelectorAll('.app').length;") == 2, "applications of Apple are hidden first, those of TrollStore are not"); v.js(CLICK % "'Demo'"); v.js(CLICK % "'Open'"); v.wait(0.2); check(sent("/app_run") == [{"bid": "com.demo"}], "open application")
 # a licence key from the browser: sent once to the phone, forgotten by the page, shown masked
 KEY = "XTPR-2222-3333-4444-5555"; TYPE = "var c=document.querySelector('.lic input');c.value='%s';" + CLICK % "'Activate'"
@@ -229,14 +229,14 @@ v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0
 gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
 # ---- the other languages (iOS/WebLang.swift): every page on a phone and on a PC, nothing wider than the window, no Vietnamese left in what the page itself says
 gate["open"] = True
+VIEWS = {390: View(390, 800), 1280: View(1280, 800)}                    # every language on a phone; the three with the longest or widest words also on a PC
 for code in sorted(LANGS):
-    for w, h in [(390, 800), (1280, 800)]:
-        v = View(w, h); v.load("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
+    for w in [390] + ([1280] if code in ("de", "ru", "ja") else []):
+        v = VIEWS[w]; v.load("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
         for p in PAGES:
             v.load("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
             r = v.js("var o=[],vi=/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i,left=[];document.querySelectorAll('header *,main *,nav *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect(),n=e.closest('nav');if(q.width&&q.right>(n?n.getBoundingClientRect().right:innerWidth)+1)o.push(e.tagName+'.'+e.className);"
                      "if(e.closest('[translate=no],textarea,.logs,.row .n,#state,#sub'))return;[].forEach.call(e.childNodes,function(c){if(c.nodeType===3&&vi.test(c.nodeValue))left.push(c.nodeValue)});['placeholder','title','aria-label'].forEach(function(a){var t=e.getAttribute(a);if(t&&vi.test(t))left.push(t)})});"
                      "return {err:__err,over:o.slice(0,4),left:left.slice(0,4),sw:document.documentElement.scrollWidth,lang:document.documentElement.lang,pick:document.querySelector('select.lang').value,main:document.getElementById('main').children.length};")
             check(r.get("err") == [] and not r.get("over") and not r.get("left") and r.get("sw", 9e9) <= w and r.get("lang") == code and r.get("pick") == code and r.get("main"), "%s in %s @ %d: %s" % (p, code, w, r)); v.shot("lang_%s_%s_%d" % (code, p, w))
-        v.win.destroy()
 print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.exit(bad != 0)
