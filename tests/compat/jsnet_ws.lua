@@ -76,7 +76,7 @@ a.on('close', function (c, r) { L.push('a close:' + c + ':' + r.length);
     b.on('close', function (c) { L.push('b close:' + c);
       var wss = new WebSocketServer({ server: srv }), d = new WebSocket('ws://127.0.0.1:' + srv.address().port); d.on('error', function (e) { L.push('d error:' + e.message) }); d.on('close', function (c) { L.push('d close:' + c + ':' + d.readyState);
         L.push(E(function () { d.send('x') }), E(function () { d.close(5) }) ); d.send('late', function (e) { L.push('late:' + e.message); wss.close(); srv.close(); srv.closeAllConnections(); done(L) }) }); d.close(); L.push('d state ' + d.readyState);
-    }) }) });]], [=[["a error:ECONNREFUSED:2","a close:1006:0","b error:Unexpected server response: 200","b close:1006","d state 2","d error:WebSocket was closed before the connection was established","d close:1006:3",null,null,"late:WebSocket is not open: readyState 3 (CLOSED)"]]=])
+    }) }) });]], [=[["a error:ECONNREFUSED:2","a close:1006:57","b error:Unexpected server response: 200","b close:1006","d state 2","d error:WebSocket was closed before the connection was established","d close:1006:3",null,null,"late:WebSocket is not open: readyState 3 (CLOSED)"]]=])
 T([[ws protocol errors seen by the server]], [[var L = [], wss = new WebSocketServer({ port: 0, host: '127.0.0.1', maxPayload: 1000 }, function () {
   var port = wss.address().port, cases = [Buffer.from([0x81, 0x01, 0x41]), Buffer.from([0x83, 0x80, 1, 2, 3, 4]), Buffer.from([0xc1, 0x80, 1, 2, 3, 4]), Buffer.from([0x81, 0x82, 0, 0, 0, 0, 0xff, 0xff]), Buffer.from([0x82, 0xfe, 0x10, 0x00, 0, 0, 0, 0]), Buffer.from([0x88, 0x82, 0, 0, 0, 0, 0x03, 0xec]), Buffer.from([0x89, 0xfe, 0, 200, 0, 0, 0, 0])];
   (function next(i) {

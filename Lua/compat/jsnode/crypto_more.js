@@ -115,8 +115,9 @@ function X509Certificate(buffer) {
   C.need();
   if (typeof buffer === 'string') buffer = Buffer.from(buffer);
   if (!ArrayBuffer.isView(buffer)) throw invalidType('buffer', 'of type string or an instance of Buffer, TypedArray, or DataView', buffer);
-  var der = take(host.x5_parse(u8(buffer))), info = host.x5_info(der);
-  if (!Array.isArray(info)) throw Object.assign(C.osslError(info), { message: 'Invalid X.509 certificate' });
+  var der, info;
+  try { der = take(host.x5_parse(u8(buffer))); info = host.x5_info(der); } catch (e) { info = null; }
+  if (!Array.isArray(info)) throw new Error('Invalid X.509 certificate');          // the original's words, without a code
   Object.defineProperty(this, kCert, { value: { der: der, info: info } });
 }
 var X = X509Certificate.prototype;

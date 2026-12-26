@@ -6,7 +6,7 @@ local c = js.context()
 local later = {}
 for w in ([[dns._native dns._resolve4WithServers dns._resolve6WithServers dns._resolveWithServers dns._reverseWithServers Headers.proto._toObject FormData.proto._toMultipartBody FormData.proto._getContentType FormData.proto._encode
   FormData.proto._contentType ReadableStream.proto._error ReadableStream.proto._close ReadableStream.proto._callPullIfNeeded ReadableStream.proto._cancelSteps WritableStream.proto._enqueue WritableStream.proto._error
-  WritableStream.proto._advanceQueue _lookupUtils _httpLookupUtils _netUtils require('form-data') require('internal/lookup') require('internal/net_utils') require('internal/http_lookup')]]):gmatch('%S+') do later[w] = true end
+  WritableStream.proto._advanceQueue]]):gmatch('%S+') do later[w] = true end
 local bad = {}
 local function check(expr, kind, names, proto)
   if later[expr] then return end

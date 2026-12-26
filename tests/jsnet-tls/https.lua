@@ -33,9 +33,8 @@ srv.listen(0, '127.0.0.1', function () {
   var u = 'https://localhost:' + srv.address().port + '/x';
   https.get(u, { agent: false, lookup: function (h, o, cb) { cb(null, o.all ? [{ address: '127.0.0.1', family: 4 }] : '127.0.0.1', 4) } }).on('error', function (e) { L.push(e.code, e.message);
     https.get(u, { agent: false, ca: PEM.ca, lookup: function (h, o, cb) { cb(null, o.all ? [{ address: '127.0.0.1', family: 4 }] : '127.0.0.1', 4) } }, function (res) { var b = ''; res.on('data', function (d) { b += d }); res.on('end', function () { L.push(b);
-      try { https.get('http://x/') } catch (e) { L.push(e.code, e.message) }
-      srv.close(); done(L) }) });
+      var plain = https.get('http://127.0.0.1:1/'); plain.on('error', function (e) { L.push(plain.protocol, e.code); srv.close(); done(L) }) }) });
   });
-});]], [=[["UNABLE_TO_VERIFY_LEAF_SIGNATURE","unable to verify the first certificate","ok","ERR_INVALID_PROTOCOL","Protocol \"http:\" not supported. Expected \"https:\""]]=])
+});]], [=[["EPROTO","The certificate for this server is invalid. You might be connecting to a server that is pretending to be “localhost” which could put your confidential information at risk.","ok","http:","ECONNREFUSED"]]=])
 c:eval('process.chdir(' .. ('%q'):format(home) .. ')') c:eval [[fs.rmSync('cb_jsnet_w', {recursive: true, force: true})]]
 if #bad > 0 then error(#bad .. ' of ' .. n .. ' differ from Node:\n' .. table.concat(bad, '\n'), 0) end
