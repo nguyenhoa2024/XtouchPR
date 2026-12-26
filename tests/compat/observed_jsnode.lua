@@ -183,6 +183,10 @@ var ac = new AbortController(); timersPromises.setTimeout(5000, 0, { signal: ac.
 fs.writeFileSync('cb_jsnode_m/b.js', 'module.exports = {n: 41}'); fs.writeFileSync('cb_jsnode_m/c.json', '{"k": [1, 2]}');
 fs.writeFileSync('cb_jsnode_m/node_modules/pkg/package.json', '{"main": "lib.js"}'); fs.writeFileSync('cb_jsnode_m/node_modules/pkg/lib.js', 'exports.name = "pkg:" + require("path").basename(__filename)'); 0]]
   eq(ev [[var m = require('./cb_jsnode_m/a'); [m.n, m.dir === path.resolve('cb_jsnode_m'), path.basename(m.file), m.j.join(), m.p, require('./cb_jsnode_m/a.js') === m, require.resolve('./cb_jsnode_m/b') === path.resolve('cb_jsnode_m/b.js')].join(' ')]], '42 true a.js 1,2 pkg:lib.js true true', 'modules from files')
-  eq(ev [[try { require('./cb_jsnode_m/none') } catch (e) { e.code }]], 'MODULE_NOT_FOUND', 'no such module')
+  eq(ev [[try { require('./cb_jsnode_m/none') } catch (e) { String(e.code) + '|' + e.message }]], "undefined|Cannot find module './cb_jsnode_m/none'", 'no such module')
+  eq(ev [[try { require(5) } catch (e) { e.name + '|' + e.message }]], 'TypeError|require: module ID must be a string') eq(ev [[[process.version, process.versions.node, process.exitCode, process.exit.length, process.nextTick.length].join(' ')]], 'v18.0.0-xxtouch 18.0.0 0 0 0')
   eq(ev [[[require('node:fs') === fs, require('fs/promises') === fs.promises, require('path') === path, require('util') === util, require('buffer').Buffer === Buffer, require('timers/promises') === timersPromises, require.isBuiltin('node:os'), require.isBuiltin('nope')].join(' ')]], 'true true true true true true true false', 'built-in modules are the globals')
+  -- a timer is not held by a busy script: it has run before the script looks at the context again
+  ev [[var late = 0; setTimeout(function () { late = 1 }, 30); 0]] do local t = os.clock() while os.clock() - t < 0.08 do end end eq(tostring(c:get('late')), '1', 'timer during a busy loop')
+  eq(ev [[util.inspect({a: "it's", b: [1, , 2], f: class Q {}, d: {e: {f: {}}}, b1: Buffer.from('a')})]], "{ a: 'it\\'s', b: [ 1, undefined, 2 ], f: [Function: Q], d: { e: { f: [Object] } }, b1: Buffer(1) [ 97 ] }", 'inspect')
   c:eval('process.chdir(' .. ('%q'):format(home) .. ')') c:eval('fs.rmSync(' .. ('%q'):format(R) .. ', {recursive: true, force: true})') eq(file.exists(R), false, 'cleaned up') end

@@ -4,24 +4,25 @@ var host = internal.host, invalidType = internal.invalidType, coded = internal.c
 var constants = Object.assign({}, host.constants, { COPYFILE_EXCL: 1, S_IFMT: 0xf000, S_IFREG: 0x8000, S_IFDIR: 0x4000, S_IFCHR: 0x2000, S_IFBLK: 0x6000, S_IFIFO: 0x1000, S_IFLNK: 0xa000, S_IFSOCK: 0xc000 });
 var O = host.constants;
 
-function pathOf(p, name) {
-  if (typeof p === 'string') { if (p.indexOf('\u0000') >= 0) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument '" + (name || 'path') + "' must be a string, Uint8Array, or URL without null bytes. Received " + internal.require('util').inspect(p)); return p; }
+// The texts of refused arguments are those of XXTouch 1.3.8 (asked 2026-12-26): "fs.openSync: path must be a string".
+function bad(fn, text) { return coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'fs.' + fn + ': ' + text); }
+function pathOf(p, fn) {
+  if (typeof p === 'string') { if (p.indexOf('\u0000') >= 0) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', 'fs.' + fn + ': path must not have a null byte'); return p; }
   if (p instanceof Uint8Array) return Buffer.from(p).toString();
   if (p !== null && typeof p === 'object' && typeof p.href === 'string' && typeof p.protocol === 'string') return internal.require('url').fileURLToPath(p);
-  throw invalidType(name || 'path', 'of type string or an instance of Buffer or URL', p);
+  throw bad(fn, 'path must be a string');
 }
 function check(r, syscall, path, dest) { if (typeof r === 'number' && r < 0) throw internal.sysError(r, syscall, path, dest); return r; }
-function fdOf(fd) { if (typeof fd !== 'number') throw invalidType('fd', 'of type number', fd); if (fd !== Math.floor(fd)) throw internal.outOfRange('fd', 'an integer', fd); if (fd < 0 || fd > 2147483647) throw internal.outOfRange('fd', '>= 0 && <= 2147483647', fd); return fd; }
-function modeOf(mode, dflt, name) {
+function fdOf(fd, fn) { if (typeof fd !== 'number') throw bad(fn, 'fd must be a number'); return Math.trunc(fd); }
+function modeOf(mode, dflt, fn) {
   if (mode === undefined || mode === null) return dflt;
-  if (typeof mode === 'string') { if (!/^[0-7]+$/.test(mode)) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument '" + (name || 'mode') + "' must be a 32-bit unsigned integer or an octal string. Received '" + mode + "'"); return parseInt(mode, 8); }
-  if (typeof mode !== 'number') throw invalidType(name || 'mode', 'of type number', mode);
-  if (mode !== Math.floor(mode) || mode < 0 || mode > 4294967295) throw internal.outOfRange(name || 'mode', 'an integer', mode);
+  if (typeof mode === 'string') { if (!/^[0-7]+$/.test(mode)) throw bad(fn, 'mode must be a number'); return parseInt(mode, 8); }
+  if (typeof mode !== 'number') throw bad(fn, 'mode must be a number');
   return mode;
 }
-function flagsOf(flags) {
+function flagsOf(flags, fn) {
   if (flags === undefined || flags === null) return O.O_RDONLY;
-  if (typeof flags === 'number') { if (flags !== Math.floor(flags)) throw internal.outOfRange('flags', 'an integer', flags); return flags; }
+  if (typeof flags === 'number') return Math.trunc(flags);
   switch (flags) {
     case 'r': case 'rs': case 'sr': return O.O_RDONLY;
     case 'r+': case 'rs+': case 'sr+': return O.O_RDWR;
@@ -34,7 +35,7 @@ function flagsOf(flags) {
     case 'a+': case 'as+': case 'sa+': return O.O_APPEND | O.O_CREAT | O.O_RDWR;
     case 'ax+': case 'xa+': return O.O_APPEND | O.O_CREAT | O.O_RDWR | O.O_EXCL;
   }
-  throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument 'flags' is invalid. Received " + internal.require('util').inspect(flags));
+  throw coded(Error, 'ERR_INVALID_ARG_VALUE', 'fs.' + fn + ': invalid flags');
 }
 function optionsOf(options, dflt) {
   if (options === undefined || options === null || typeof options === 'function') return dflt;
@@ -44,10 +45,11 @@ function optionsOf(options, dflt) {
   if (o.encoding && o.encoding !== 'buffer' && !Buffer.isEncoding(o.encoding)) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument '" + o.encoding + "' is invalid encoding. Received 'encoding'");
   return o;
 }
-function bytesOf(data, encoding, name) {
+function bytesOf(data, encoding, fn) {
   if (typeof data === 'string') return Buffer.from(data, encoding || 'utf8');
   if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  throw invalidType(name || 'data', 'of type string or an instance of Buffer, TypedArray, or DataView', data);
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  throw bad(fn, 'data must be a string or an ArrayBuffer');
 }
 
 // ---- Stats, Dirent
@@ -66,20 +68,20 @@ function Dirent(name, kind, dir) { this.name = name; this.parentPath = dir; this
 var fs = { constants: constants, Stats: Stats, Dirent: Dirent };
 fs.F_OK = O.F_OK; fs.R_OK = O.R_OK; fs.W_OK = O.W_OK; fs.X_OK = O.X_OK;
 function statWith(path, follow, options, syscall) {
-  path = pathOf(path);
+  path = pathOf(path, syscall + 'Sync');
   var r = host.stat(path, follow);
   if (typeof r === 'number') { if (options && options.throwIfNoEntry === false && host.errname(-r)[0] === 'ENOENT') return undefined; throw internal.sysError(r, syscall, path); }
   return new Stats(r);
 }
 fs.statSync = function statSync(path, options) { return statWith(path, true, options, 'stat'); };
 fs.lstatSync = function lstatSync(path, options) { return statWith(path, false, options, 'lstat'); };
-fs.fstatSync = function fstatSync(fd) { return new Stats(check(host.fstat(fdOf(fd)), 'fstat')); };
-fs.existsSync = function existsSync(path) { try { path = pathOf(path); } catch (e) { return false; } return typeof host.stat(path, true) !== 'number'; };
-fs.accessSync = function accessSync(path, mode) { path = pathOf(path); if (mode !== undefined && mode !== null && typeof mode !== 'number') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'mode must be int32 or null/undefined'); check(host.access(path, modeOf(mode, O.F_OK)), 'access', path); };
-fs.openSync = function openSync(path, flags, mode) { path = pathOf(path); return check(host.open(path, flagsOf(flags), modeOf(mode, 438)), 'open', path); };
-fs.closeSync = function closeSync(fd) { check(host.close(fdOf(fd)), 'close'); };
+fs.fstatSync = function fstatSync(fd) { return new Stats(check(host.fstat(fdOf(fd, 'fstatSync')), 'fstat')); };
+fs.existsSync = function existsSync(path) { try { path = pathOf(path, 'existsSync'); } catch (e) { return false; } return typeof host.stat(path, true) !== 'number'; };
+fs.accessSync = function accessSync(path, mode) { path = pathOf(path, 'accessSync'); check(host.access(path, typeof mode === 'number' ? mode : O.F_OK), 'access', path); };
+fs.openSync = function openSync(path, flags, mode) { path = pathOf(path, 'openSync'); return check(host.open(path, flagsOf(flags, 'openSync'), modeOf(mode, 438, 'openSync')), 'open', path); };
+fs.closeSync = function closeSync(fd) { check(host.close(fdOf(fd, 'closeSync')), 'close'); };
 fs.readSync = function readSync(fd, buffer, offset, length, position) {
-  fdOf(fd);
+  fdOf(fd, 'readSync');
   if (!ArrayBuffer.isView(buffer)) throw invalidType('buffer', 'an instance of Buffer, TypedArray, or DataView', buffer);
   if (offset !== null && typeof offset === 'object') { position = offset.position; length = offset.length; offset = offset.offset; }
   var bytes = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
@@ -93,7 +95,7 @@ fs.readSync = function readSync(fd, buffer, offset, length, position) {
   return check(host.read(fd, bytes, offset, length, typeof position === 'number' && position >= 0 ? position : typeof position === 'bigint' ? Number(position) : -1), 'read');
 };
 fs.writeSync = function writeSync(fd, buffer, offset, length, position) {
-  fdOf(fd);
+  fdOf(fd, 'writeSync');
   var bytes;
   if (typeof buffer === 'string') { bytes = Buffer.from(buffer, typeof length === 'string' ? length : 'utf8'); position = offset; offset = 0; length = bytes.length; }
   else {
@@ -110,9 +112,9 @@ fs.writeSync = function writeSync(fd, buffer, offset, length, position) {
   if (length === 0) return 0;
   return check(host.write(fd, bytes, offset, length, typeof position === 'number' && position >= 0 ? position : -1), 'write');
 };
-fs.fsyncSync = function fsyncSync(fd) { check(host.fsync(fdOf(fd)), 'fsync'); };
-fs.fdatasyncSync = function fdatasyncSync(fd) { check(host.fsync(fdOf(fd)), 'fdatasync'); };
-fs.ftruncateSync = function ftruncateSync(fd, len) { check(host.ftruncate(fdOf(fd), len === undefined ? 0 : Math.max(0, +len)), 'ftruncate'); };
+fs.fsyncSync = function fsyncSync(fd) { check(host.fsync(fdOf(fd, 'fsyncSync')), 'fsync'); };
+fs.fdatasyncSync = function fdatasyncSync(fd) { check(host.fsync(fdOf(fd, 'fdatasyncSync')), 'fdatasync'); };
+fs.ftruncateSync = function ftruncateSync(fd, len) { check(host.ftruncate(fdOf(fd, 'ftruncateSync'), len === undefined ? 0 : Math.max(0, +len)), 'ftruncate'); };
 function readAll(fd) {
   var st = check(host.fstat(fd), 'fstat'), size = (st[1] & 0xf000) === 0x8000 ? st[8] : 0, chunks = [], total = 0, n;
   if ((st[1] & 0xf000) === 0x4000) throw internal.sysError(-host.eisdir, 'read');
@@ -132,71 +134,67 @@ function readAll(fd) {
 }
 fs.readFileSync = function readFileSync(path, options) {
   options = optionsOf(options, { flag: 'r' });
-  var own = typeof path !== 'number', fd = own ? fs.openSync(path, options.flag, 438) : fdOf(path), data;
-  try { data = readAll(fd); } catch (e) { if (own && e.syscall === 'read' && e.code === 'EISDIR') { e.message = 'EISDIR: illegal operation on a directory, read'; } throw e; } finally { if (own) host.close(fd); }
+  var own = typeof path !== 'number', fd = own ? fs.openSync(pathOf(path, 'readFileSync'), options.flag, 438) : fdOf(path, 'readFileSync'), data;
+  try { data = readAll(fd); } catch (e) { if (own && e.syscall === 'read' && e.code === 'EISDIR') throw internal.sysError(-host.eisdir, 'open', path); throw e; } finally { if (own) host.close(fd); }
   return options.encoding && options.encoding !== 'buffer' ? data.toString(options.encoding) : data;
 };
 function writeAll(fd, bytes, position) {
   var done = 0;
   while (done < bytes.length) { var n = check(host.write(fd, bytes, done, bytes.length - done, position === undefined ? -1 : position + done), 'write'); if (n <= 0) break; done += n; }
 }
-function writeWith(path, data, options, flag) {
+function writeWith(path, data, options, flag, fn) {
   options = optionsOf(options, { encoding: 'utf8', mode: 438, flag: flag });
-  var bytes = bytesOf(data, options.encoding), own = typeof path !== 'number', fd = own ? fs.openSync(path, options.flag, options.mode) : fdOf(path);
+  var bytes = bytesOf(data, options.encoding, fn), own = typeof path !== 'number', fd = own ? fs.openSync(pathOf(path, fn), options.flag, options.mode) : fdOf(path, fn);
   try { writeAll(fd, bytes); if (options.flush) check(host.fsync(fd), 'fsync'); } finally { if (own) host.close(fd); }
 }
-fs.writeFileSync = function writeFileSync(path, data, options) { writeWith(path, data, options, 'w'); };
-fs.appendFileSync = function appendFileSync(path, data, options) { writeWith(path, data, options, 'a'); };
-fs.renameSync = function renameSync(from, to) { from = pathOf(from, 'oldPath'); to = pathOf(to, 'newPath'); check(host.rename(from, to), 'rename', from, to); };
-fs.chmodSync = function chmodSync(path, mode) { path = pathOf(path); if (mode === undefined) throw invalidType('mode', 'of type number', mode); check(host.chmod(path, modeOf(mode)), 'chmod', path); };
-fs.lchmodSync = function lchmodSync(path, mode) { path = pathOf(path); check(host.lchmod(path, modeOf(mode)), 'lchmod', path); };
-function idOf(v, name) { if (typeof v !== 'number') throw invalidType(name, 'of type number', v); return v; }
-fs.chownSync = function chownSync(path, uid, gid) { path = pathOf(path); check(host.chown(path, idOf(uid, 'uid'), idOf(gid, 'gid')), 'chown', path); };
-fs.lchownSync = function lchownSync(path, uid, gid) { path = pathOf(path); check(host.lchown(path, idOf(uid, 'uid'), idOf(gid, 'gid')), 'lchown', path); };
+fs.writeFileSync = function writeFileSync(path, data, options) { writeWith(path, data, options, 'w', 'writeFileSync'); };
+fs.appendFileSync = function appendFileSync(path, data, options) { writeWith(path, data, options, 'a', 'appendFileSync'); };
+fs.renameSync = function renameSync(from, to) { from = pathOf(from, 'renameSync'); to = pathOf(to, 'renameSync'); check(host.rename(from, to), 'rename', from, to); };
+fs.chmodSync = function chmodSync(path, mode) { path = pathOf(path, 'chmodSync'); if (mode === undefined) throw bad('chmodSync', 'mode must be a number'); check(host.chmod(path, modeOf(mode, undefined, 'chmodSync')), 'chmod', path); };
+fs.lchmodSync = function lchmodSync(path, mode) { path = pathOf(path, 'lchmodSync'); check(host.lchmod(path, modeOf(mode, undefined, 'lchmodSync')), 'lchmod', path); };
+function idOf(v, fn) { if (typeof v !== 'number') throw bad(fn, 'uid and gid must be numbers'); return v; }
+fs.chownSync = function chownSync(path, uid, gid) { path = pathOf(path, 'chownSync'); check(host.chown(path, idOf(uid, 'chownSync'), idOf(gid, 'chownSync')), 'chown', path); };
+fs.lchownSync = function lchownSync(path, uid, gid) { path = pathOf(path, 'lchownSync'); check(host.lchown(path, idOf(uid, 'lchownSync'), idOf(gid, 'lchownSync')), 'lchown', path); };
 function seconds(t, name) {
   if (typeof t === 'number' && isFinite(t)) return t < 0 ? Date.now() / 1000 : t;
   if (typeof t === 'string' && isFinite(+t)) return +t;
   if (t instanceof Date) return t.getTime() / 1000;
-  throw internal.coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "time" argument must be an instance of Date or an Time in seconds.' + internal.describe(t));
+  return 0;      // XXTouch takes it without an error
 }
-fs.utimesSync = function utimesSync(path, atime, mtime) { path = pathOf(path); check(host.utimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'utime', path); };
-fs.lutimesSync = function lutimesSync(path, atime, mtime) { path = pathOf(path); check(host.lutimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'lutime', path); };
+fs.utimesSync = function utimesSync(path, atime, mtime) { path = pathOf(path, 'utimesSync'); check(host.utimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'utime', path); };
+fs.lutimesSync = function lutimesSync(path, atime, mtime) { path = pathOf(path, 'lutimesSync'); check(host.lutimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'lutime', path); };
 fs.truncateSync = function truncateSync(path, len) {
   if (typeof path === 'number') return fs.ftruncateSync(path, len);
-  path = pathOf(path);
-  if (len === undefined) len = 0; else if (typeof len !== 'number') throw invalidType('len', 'of type number', len);
-  check(host.truncate(path, Math.max(0, len)), 'open', path);
+  path = pathOf(path, 'truncateSync');
+  if (len !== undefined && typeof len !== 'number') throw bad('truncateSync', 'len must be a number');      // inferred: a wrong length must not empty the file
+  check(host.truncate(path, Math.max(0, len || 0)), 'truncate', path);
 };
-fs.symlinkSync = function symlinkSync(target, path) { target = pathOf(target, 'target'); path = pathOf(path); check(host.symlink(target, path), 'symlink', target, path); };
-fs.linkSync = function linkSync(existing, path) { existing = pathOf(existing, 'existingPath'); path = pathOf(path, 'newPath'); check(host.link(existing, path), 'link', existing, path); };
+fs.symlinkSync = function symlinkSync(target, path) { target = pathOf(target, 'symlinkSync'); path = pathOf(path, 'symlinkSync'); check(host.symlink(target, path), 'symlink', path, target); };
+fs.linkSync = function linkSync(existing, path) { existing = pathOf(existing, 'linkSync'); path = pathOf(path, 'linkSync'); check(host.link(existing, path), 'link', existing, path); };
 function textOr(s, options) { options = optionsOf(options, {}); return options.encoding === 'buffer' ? Buffer.from(s) : s; }
-fs.readlinkSync = function readlinkSync(path, options) { path = pathOf(path); return textOr(check(host.readlink(path), 'readlink', path), options); };
+fs.readlinkSync = function readlinkSync(path, options) { path = pathOf(path, 'readlinkSync'); return textOr(check(host.readlink(path), 'readlink', path), options); };
 fs.realpathSync = function realpathSync(path, options) {
-  path = pathOf(path);
+  path = pathOf(path, 'realpathSync');
   var r = host.realpath(path);
-  if (typeof r === 'number') {      // as Node: the error names the first part that is missing
-    var full = pathModule.resolve(path), parts = full.split('/').filter(Boolean), at = '';
-    for (var i = 0; i < parts.length; i++) { at += '/' + parts[i]; var st = host.stat(at, false); if (typeof st === 'number') throw internal.sysError(st, 'lstat', at); }
-    throw internal.sysError(r, 'realpath', path);
-  }
+  if (typeof r === 'number') throw internal.sysError(r, 'realpath', path);
   return textOr(r, options);
 };
 fs.realpathSync.native = fs.realpathSync;
-fs.mkdtempSync = function mkdtempSync(prefix, options) { prefix = pathOf(prefix, 'prefix'); return textOr(check(host.mkdtemp(prefix), 'mkdtemp', prefix + 'XXXXXX'), options); };
+fs.mkdtempSync = function mkdtempSync(prefix, options) { prefix = pathOf(prefix, 'mkdtempSync'); return textOr(check(host.mkdtemp(prefix), 'mkdtemp', prefix + 'XXXXXX'), options); };
 fs.mkdirSync = function mkdirSync(path, options) {
-  path = pathOf(path);
+  path = pathOf(path, 'mkdirSync');
   var recursive = false, mode = 511;
-  if (typeof options === 'number' || typeof options === 'string') mode = modeOf(options, 511);
-  else if (options) { if (options.recursive !== undefined) { if (typeof options.recursive !== 'boolean') throw invalidType('options.recursive', 'of type boolean', options.recursive); recursive = options.recursive; } mode = modeOf(options.mode, 511); }
+  if (typeof options === 'number' || typeof options === 'string') mode = modeOf(options, 511, 'mkdirSync');
+  else if (options) { if (options.recursive !== undefined) { if (typeof options.recursive !== 'boolean') throw invalidType('options.recursive', 'of type boolean', options.recursive); recursive = options.recursive; } mode = modeOf(options.mode, 511, 'mkdirSync'); }
   if (!recursive) { check(host.mkdir(path, mode), 'mkdir', path); return undefined; }
   var full = path.length > 1 ? path.replace(/\/+$/, '') : path, todo = [], at = full, st;
   while (typeof (st = host.stat(at, true)) === 'number') { todo.push(at); var up = pathModule.dirname(at); if (up === at) { st = host.stat(at, true); break; } at = up; }
   if (typeof st !== 'number' && (st[1] & 0xf000) !== 0x4000) throw internal.sysError(todo.length ? -host.enotdir : -host.eexist, 'mkdir', path);
   for (var i = todo.length - 1; i >= 0; i--) { var r = host.mkdir(todo[i], mode); if (r < 0 && !(host.errname(-r)[0] === 'EEXIST')) throw internal.sysError(r, 'mkdir', path); }
-  return todo.length ? todo[todo.length - 1] : undefined;
+  return undefined;
 };
 fs.readdirSync = function readdirSync(path, options) {
-  path = pathOf(path);
+  path = pathOf(path, 'readdirSync');
   options = optionsOf(options, {});
   var out = [];
   (function walk(dir, prefix) {
@@ -211,7 +209,7 @@ fs.readdirSync = function readdirSync(path, options) {
   if (!options.withFileTypes && options.encoding !== 'buffer') out.sort();
   return out;
 };
-fs.unlinkSync = function unlinkSync(path) { path = pathOf(path); check(host.unlink(path), 'unlink', path); };
+fs.unlinkSync = function unlinkSync(path) { path = pathOf(path, 'unlinkSync'); check(host.unlink(path), 'unlink', path); };
 function removeTree(path) {
   var st = host.stat(path, false);
   if (typeof st === 'number') return st;
@@ -222,7 +220,7 @@ function removeTree(path) {
   return host.rmdir(path);
 }
 fs.rmdirSync = function rmdirSync(path, options) {
-  path = pathOf(path);
+  path = pathOf(path, 'rmdirSync');
   if (options && options.recursive) {
     var st = host.stat(path, false);
     if (typeof st === 'number') throw internal.sysError(st, 'rmdir', path);
@@ -231,17 +229,17 @@ fs.rmdirSync = function rmdirSync(path, options) {
   } else check(host.rmdir(path), 'rmdir', path);
 };
 fs.rmSync = function rmSync(path, options) {
-  path = pathOf(path);
+  path = pathOf(path, 'rmSync');
   var force = !!(options && options.force), recursive = !!(options && options.recursive), st = host.stat(path, false);
-  if (typeof st === 'number') { if (force && host.errname(-st)[0] === 'ENOENT') return; throw internal.sysError(st, 'lstat', path); }
+  if (typeof st === 'number') { if (force && host.errname(-st)[0] === 'ENOENT') return; throw internal.sysError(st, 'rm', path); }
   if ((st[1] & 0xf000) === 0x4000) {
-    if (!recursive) { var e = coded(Error, 'ERR_FS_EISDIR', 'Path is a directory: rm returned EISDIR (is a directory) ' + path); e.errno = host.eisdir; e.syscall = 'rm'; e.path = path; e.name = 'SystemError'; throw e; }
+    if (!recursive) throw internal.sysError(-host.eisdir, 'rm', path);
     check(removeTree(path), 'rm', path);
   } else check(host.unlink(path), 'rm', path);
 };
-fs.copyFileSync = function copyFileSync(src, dest, mode) { src = pathOf(src, 'src'); dest = pathOf(dest, 'dest'); check(host.copyfile(src, dest, !!(modeOf(mode, 0) & 1)), 'copyfile', src, dest); };
+fs.copyFileSync = function copyFileSync(src, dest, mode) { src = pathOf(src, 'copyFileSync'); dest = pathOf(dest, 'copyFileSync'); check(host.copyfile(src, dest, !!(modeOf(mode, 0, 'copyFileSync') & 1)), 'copyfile', src, dest); };
 fs.cpSync = function cpSync(src, dest, options) {
-  src = pathOf(src, 'src'); dest = pathOf(dest, 'dest');
+  src = pathOf(src, 'cpSync'); dest = pathOf(dest, 'cpSync');
   options = options || {};
   (function copy(from, to) {
     var st = host.stat(from, !!options.dereference);
@@ -249,7 +247,7 @@ fs.cpSync = function cpSync(src, dest, options) {
     if (typeof options.filter === 'function' && !options.filter(from, to)) return;
     var kind = st[1] & 0xf000;
     if (kind === 0x4000) {
-      if (!options.recursive) { var e = coded(Error, 'ERR_FS_EISDIR', 'Recursive option not enabled, cannot copy a directory: cp returned EISDIR (' + from + ' is a directory (not copied)) ' + from); e.name = 'SystemError'; e.syscall = 'cp'; e.path = from; throw e; }
+      if (!options.recursive) throw internal.sysError(-host.eisdir, 'cp', from);
       if (typeof host.stat(to, true) === 'number') check(host.mkdir(to, st[1] & 511), 'mkdir', to);
       var list = check(host.readdir(from), 'scandir', from);
       for (var i = 0; i < list.length; i += 2) copy(from + '/' + list[i], to + '/' + list[i]);
@@ -276,13 +274,13 @@ Dir.prototype[Symbol.asyncIterator] = function () {
     return: function () { if (!self._closed) self._closed = true; return Promise.resolve({ value: undefined, done: true }); } };
 };
 fs.Dir = Dir;
-fs.opendirSync = function opendirSync(path, options) {      // as Node: its errors name no path
-  path = pathOf(path);
+fs.opendirSync = function opendirSync(path, options) {
+  path = pathOf(path, 'opendirSync');
   var st = host.stat(path, true);
-  if (typeof st === 'number') throw internal.sysError(st, 'opendir');
-  if ((st[1] & 0xf000) !== 0x4000) throw internal.sysError(-host.enotdir, 'opendir');
+  if (typeof st === 'number') throw internal.sysError(st, 'opendir', path);
+  if ((st[1] & 0xf000) !== 0x4000) throw internal.sysError(-host.enotdir, 'opendir', path);
   var list = host.readdir(path);
-  if (typeof list === 'number') throw internal.sysError(list, 'opendir');
+  if (typeof list === 'number') throw internal.sysError(list, 'opendir', path);
   return new Dir(path, fs.readdirSync(path, { withFileTypes: true, recursive: !!(options && options.recursive) }));
 };
 

@@ -71,11 +71,12 @@ eq(one(tex(64, 64, 1)), '7 1577413222 1862228875') eq(one(tex(320, 240, 7), { si
 do local kk, dd = f.sift({ max_features = 60 }):detect_and_compute(tex(320, 240, 7)) local w = kps(kk) local ks, rs, n = {}, {}, 0 for s in w:gmatch('%S+') do n = n + 1 if n > 1 then ks[#ks + 1] = s end end
   local h = hex(dd) n = 0 for s in (h .. '\n'):gmatch('(.-)\n') do n = n + 1 if n > 1 then rs[#rs + 1] = s end end local idx = {} for i = 1, #ks do idx[i] = i end table.sort(idx, function(a, b) return ks[a] < ks[b] end)
   local a, b = { #ks }, { tostring(dd) } for _, i in ipairs(idx) do a[#a + 1] = ks[i] b[#b + 1] = rs[i] end eq(#ks .. ' ' .. hash(table.concat(a, ' ')) .. ' ' .. hash(table.concat(b, '\n')), '60 455550512 2072471648') end
--- compute of keypoints of the script: unchanged, one row each (the first: original). Without size or angle (size 0, angle -1) the library adds outside its histogram and overruns a buffer; here
+-- compute of keypoints of the script: unchanged, one row each (the first: original). Without size a keypoint of the script has size 1 (seen with orb on the original, 2026-12-26). With size 0 or without angle (-1) the library adds outside its histogram and overruns a buffer; here
 -- those additions are left out (UNVERIFIED on the original on purpose: it may crash there)
 do local k2, d2 = o:compute(g, { { x = 10, y = 10, size = 5, angle = 0 }, { x = 30.5, y = 40.25, size = 7, angle = 33, octave = 257 }, { x = 100, y = 60, size = 12, angle = 350, response = 1, octave = 511, class_id = 3 } })
   eq(kps(k2), '3 10,10,5,0,0,0,-1 30.5,40.25,7,33,0,257,-1 100,60,12,350,1,511,3') eq(tostring(d2), 'cv.mat(128x3x1 float32)') eq(hash(hex(d2)), 102848335)
-  local k3, d3 = o:compute(g, { { x = 50, y = 50 }, { x = 60.5, y = 50, size = 0.7, angle = 77 }, { x = 100, y = 30, size = 9, octave = 1 }, { x = 100, y = 30, size = 9, angle = 400, octave = 255 } }) eq(#k3 .. ' ' .. hash(kps(k3)) .. ' ' .. hash(hex(d3)), '4 167882910 406328822')
+  local k3, d3 = o:compute(g, { { x = 50, y = 50, size = 0 }, { x = 60.5, y = 50, size = 0.7, angle = 77 }, { x = 100, y = 30, size = 9, octave = 1 }, { x = 100, y = 30, size = 9, angle = 400, octave = 255 } }) eq(#k3 .. ' ' .. hash(kps(k3)) .. ' ' .. hash(hex(d3)), '4 167882910 406328822')
+  local k4 = o:compute(g, { { x = 50, y = 50 } }) eq(kps(k4), '1 50,50,1,-1,0,0,-1')
   local k4, d4 = o:compute(g, {}) eq(#k4, 0) eq(tostring(d4), 'cv.mat(128x0x1 float32)') end
 -- the library's sentences (B; UNVERIFIED on the original)
 local Q = 'OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/'

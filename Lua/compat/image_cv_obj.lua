@@ -36,40 +36,53 @@ local function class(name, methods) local mt = { __name = name, __gc = E.F.gc } 
   return function(state) local o = E.F.object(mt) STATE[o] = state return o end
 end
 
+local CV = 'OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/'
 -- ---------- imgproc: line segments ----------
--- line_segment_detector(picture[, options]) -> { { x1 =, y1 =, x2 =, y2 = }, ... }: cv::LineSegmentDetector with its defaults. The names of the options the original reads are not known: a table is
--- taken and nothing is read from it.
+-- line_segment_detector(picture[, { refine = 1, scale = 0.8 }]) -> { { x1 =, y1 =, x2 =, y2 = }, ... }: cv::LineSegmentDetector. refine: 0 none, 1 standard, 2 advanced (whole numbers; others are taken).
+-- These two names are all the original reads (2026-12-26).
+local function option(o, k, whole, default) local v = o[k] if v == nil then return default end return (whole and integer or number)(v, -1, true) end
 P.imgproc.line_segment_detector = entry(function(...)
   local n = select('#', ...) local v, o = ... local g, fits = gray8(M_(v, 1)) if o ~= nil and type(o) ~= 'table' then bad(2, 'table expected, got ' .. got(o, true)) end
   if not fits then bad(1, 'unsupported image depth for this operation') end
-  local list, out = O.lsd(g), {} for i = 1, #list // 4 do out[i] = { x1 = list[4 * i - 3], y1 = list[4 * i - 2], x2 = list[4 * i - 1], y2 = list[4 * i] } end return out
+  local refine, scale = 1, 0.8 if o then refine = option(o, 'refine', true, 1) scale = option(o, 'scale', false, 0.8) end
+  if not (scale > 0) then error(CV .. 'imgproc/src/lsd.cpp:417: error: (-215:Assertion failed) _scale > 0 && _sigma_scale > 0 && _quant >= 0 && _ang_th > 0 && _ang_th < 180 && _density_th >= 0 && _density_th < 1 && _n_bins > 0 in function \'LineSegmentDetectorImpl\'\n', 0) end
+  local list, out = O.lsd(g, scale, refine), {} for i = 1, #list // 4 do out[i] = { x1 = list[4 * i - 3], y1 = list[4 * i - 2], x2 = list[4 * i - 1], y2 = list[4 * i] } end return out
 end)
 
 -- ---------- imgproc: grab_cut ----------
--- grab_cut(picture, rectangle | mask[, rounds = 1]) -> mask (uint8: 0 background, 1 foreground, 2 probably background, 3 probably foreground), background model, foreground model (1 x 65 float64).
--- rectangle: { x =, y =, width =, height = } or { x, y, width, height }; a mask (uint8, the picture's size, values 0 to 3) starts the search instead. The models start from k-means with the library's
--- random numbers, which a script draws from one sequence: a second call with the same picture gives other models, as on the original.
+-- grab_cut(picture, rectangle | mask[, rounds = 5 | { iterations = 5, mode =, background_model =, foreground_model = }]) -> mask (uint8: 0 background, 1 foreground, 2 probably background,
+-- 3 probably foreground), background model, foreground model (1 x 65 float64; new ones, those that were given stay as they are).
+-- rectangle: { x =, y =, width =, height = } or { x, y, width, height }; a mask (uint8, the picture's size, values 0 to 3) starts the search instead. mode: 0 rectangle, 1 mask, 2 go on with the two
+-- models, 3 go on without changing them; without it 0, 1, or 2 when the models are given. The models start from k-means with the library's random numbers, which a script draws from one sequence
+-- (the original's sequence goes on from script to script: only the very first call of its process has the numbers of ours).
 P.imgproc.grab_cut = entry(function(...)
-  local n = select('#', ...) local v, r, rounds = ... local m = M_(v, 1) local h, w, c, d = K.info(m)
+  local n = select('#', ...) local v, r, o = ... local m = M_(v, 1) local h, w, c, d = K.info(m)
   if d == 'uint8' and c == 4 then m = raw.cvt_color(m, 'bgra2bgr') c = 3 end
-  if rounds == nil then rounds = 1 else rounds = integer(rounds, 3, true) end if rounds > 2147483647 then rounds = 2147483647 elseif rounds < 0 then rounds = 0 end
-  if is_mat(r) then
-    local mh, mw, mc, md = K.info(r) if mc ~= 1 or md ~= 'uint8' then bad(2, 'mask must have CV_8UC1 type') end
-    if d ~= 'uint8' or c ~= 3 then bad(1, 'image must have CV_8UC3 type') end
-    return O.grabcut(m, r, 0, 0, 0, 0, rounds)
-  end
-  if type(r) ~= 'table' then bad(2, 'table expected, got ' .. got(r, n >= 2)) end
-  local x, y, rw, rh = r.x, r.y, r.width, r.height if x == nil and y == nil and rw == nil and rh == nil then x, y, rw, rh = r[1], r[2], r[3], r[4] end
-  x, y, rw, rh = tonumber(x), tonumber(y), tonumber(rw), tonumber(rh) if not (x and y and rw and rh) then bad(2, 'expected rect {x,y,width,height}') end
+  local rounds, mode, back, front, mask, x, y, rw, rh = 5
+  if type(r) == 'table' then local function side(k, i) local q = r[k] if q == nil then q = r[i] end q = number(q, -1, true) local f = floor(q) local d = q - f return tointeger(d > 0.5 and f + 1 or d == 0.5 and f + f % 2 or f) or -1 end      -- cvRound
+     x = side('x', 1) y = side('y', 2) rw = side('width', 3) rh = side('height', 4)
+    if not (x >= 0 and y >= 0 and rw > 0 and rh > 0 and x + rw <= w and y + rh <= h) then bad(2, 'invalid rectangle') end else mask = M_(r, 2) end
+  if type(o) == 'table' then
+    rounds = option(o, 'iterations', true, 5) back, front = o.background_model, o.foreground_model mode = option(o, 'mode', true)
+    if (back == nil) ~= (front == nil) then bad(3, 'pass background_model and foreground_model together') end
+  elseif o ~= nil then rounds = integer(o, 3, true) end
+  if mode == nil then mode = back ~= nil and 2 or mask and 1 or 0 end
+  if mode < 0 or mode > 3 then bad(3, 'invalid GrabCut mode') end
+  if (mode >= 2) ~= (back ~= nil) then bad(3, 'evaluation requires both models and initialization takes neither') end
+  if (mode == 0) == (mask ~= nil) then bad(2, 'pass a rectangle for init_with_rect and a mask for other modes') end
+  if rounds < (mode >= 2 and 1 or 0) then bad(3, 'iterations must be positive for evaluation or non-negative for initialization') end
+  if rounds > 2147483647 then rounds = 2147483647 end
+  if back ~= nil then back, front = M_(back, 3), M_(front, 3) end
+  if mask then local _, _, mc, md = K.info(mask) if mc ~= 1 or md ~= 'uint8' then bad(2, 'mask must have CV_8UC1 type') end end
   if d ~= 'uint8' or c ~= 3 then bad(1, 'image must have CV_8UC3 type') end
-  local function whole(q) q = floor(q + 0.5) return q > 2147483647 and 2147483647 or q < -2147483648 and -2147483648 or tointeger(q) end
-  return O.grabcut(m, false, whole(x), whole(y), whole(rw), whole(rh), rounds)
+  if mask then return O.grabcut(m, mask, 0, 0, 0, 0, rounds, mode, back, front) end
+  return O.grabcut(m, false, x, y, rw, rh, rounds)
 end)
 
 -- ---------- aruco ----------
--- detect_markers(picture[, dictionary = '4x4_50']) -> { { id =, corners = { 4 x { x =, y = } } }, ... }, { rejected squares: 4 x { x =, y = } each }: cv::aruco::detectMarkers with the default
+-- detect_markers(picture[, dictionary = '4x4_50' | its number in OpenCV's list, 0 to 20]) -> { { id =, corners = { 4 x { x =, y = } } }, ... }, { rejected squares: 4 x { x =, y = } each }: cv::aruco::detectMarkers with the default
 -- DetectorParameters (windows 3, 13, 23 of the adaptive threshold with constant 7, no corner refinement). The corners start at the marker's own top left and go clockwise.
-local DICT = {} for name in ([[4x4_50 4x4_100 4x4_250 4x4_1000 5x5_50 5x5_100 5x5_250 5x5_1000 6x6_50 6x6_100 6x6_250 6x6_1000 7x7_50 7x7_100 7x7_250 7x7_1000 aruco_original apriltag_16h5 apriltag_36h11]]):gmatch('%S+') do DICT[name] = true end
+local DICT, NUMBERED = {}, {} for name in ([[4x4_50 4x4_100 4x4_250 4x4_1000 5x5_50 5x5_100 5x5_250 5x5_1000 6x6_50 6x6_100 6x6_250 6x6_1000 7x7_50 7x7_100 7x7_250 7x7_1000 aruco_original apriltag_16h5 apriltag_25h9 apriltag_36h10 apriltag_36h11]]):gmatch('%S+') do DICT[name] = true NUMBERED[#NUMBERED + 1] = name end
 -- cv::isContourConvex of whole points: every turn to the same side and none straight
 local function convex(p, n) local px, py, cx, cy = p[2 * n - 3], p[2 * n - 2], p[2 * n - 1], p[2 * n] local dx0, dy0, way = cx - px, cy - py, 0
   for i = 1, n do px, py, cx, cy = cx, cy, p[2 * i - 1], p[2 * i] local dx, dy = cx - px, cy - py local a, b = dx * dy0, dy * dx0 way = way | (b > a and 1 or b < a and 2 or 3) if way == 3 then return false end dx0, dy0 = dx, dy end
@@ -116,7 +129,7 @@ end
 local function quad(q) local o = {} for i = 1, 4 do o[i] = { x = single(q[2 * i - 1]), y = single(q[2 * i]) } end return o end
 P.aruco = { detect_markers = entry(function(...)
   local n = select('#', ...) local v, name = ... local m = M_(v, 1)
-  if name == nil then name = '4x4_50' else if type(name) ~= 'string' and type(name) ~= 'number' then bad(2, 'string expected, got ' .. got(name, true)) end name = tostring(name) if not DICT[name] then bad(2, ("invalid option '%s'"):format(name)) end end
+  if name == nil then name = '4x4_50' elseif math.type(name) == 'integer' then name = NUMBERED[name + 1] or bad(2, 'unknown dictionary') else if type(name) ~= 'string' and type(name) ~= 'number' then bad(2, 'string expected, got ' .. got(name, true)) end name = tostring(name) if not DICT[name] then bad(2, ("invalid option '%s'"):format(name)) end end
   local g, fits = gray8(m) if not fits then bad(1, 'unsupported image depth for this operation') end
   local h, w = K.info(g) local found, sizes = {}, {} squares(g, w, h, found, sizes)
   local markers, rejected = {}, {}
@@ -128,9 +141,9 @@ P.aruco = { detect_markers = entry(function(...)
 end) }
 
 -- ---------- objdetect: cascades ----------
--- cascade_classifier(path) -> object | nil, "could not load cascade: <path>". The file is a cascade as OpenCV's traincascade writes it (XML, <stageType>BOOST</stageType>, <featureType>HAAR or LBP);
+-- cascade_classifier(path) -> object | nil, "could not load cascade: <path>" (no such file) or the library's sentence (a file without a cascade). The file is a cascade as OpenCV's traincascade writes it (XML, <stageType>BOOST</stageType>, <featureType>HAAR or LBP);
 -- a file in the old layout of haartraining is read too and runs as the library runs it (the window is scaled, not the picture). detect_multi_scale(picture[, options]) -> { { x =, y =, width =, height = }, ... }: scale factor 1.1, at least 3 neighbours, any size
--- (cv::CascadeClassifier::detectMultiScale's defaults; the names of the options the original reads are not known, a table is taken and nothing is read from it). release().
+-- (cv::CascadeClassifier::detectMultiScale's defaults); options scale_factor (number), min_neighbors, min_width, min_height, max_width, max_height (integers). The four numbers of a box are floats. release().
 local spack = string.pack
 -- the elements of an XML text as { name =, attr = what follows the name in the tag, text =, [1..n] = children }; no entities: the files hold numbers and a few words
 local function xml_tree(s)
@@ -243,18 +256,25 @@ local function cascade_of(s)
   end
   return { W = W, H = H, lbp = lbp, ncat = ncat, stages = table.concat(stages), trees = table.concat(trees), nodes = table.concat(nodes), subsets = table.concat(subsets), leaves = table.concat(leaves), feats = table.concat(feats) }
 end
-local function boxes(list) local o = {} for i = 1, #list // 4 do o[i] = { x = list[4 * i - 3] + 0.0, y = list[4 * i - 2] + 0.0, width = list[4 * i - 1] + 0.0, height = list[4 * i] + 0.0 } end return o end      -- floats, as the original gives them
+local function boxes(list) local o = {} for i = 1, #list // 4 do o[i] = { x = list[4 * i - 3] + 0.0, y = list[4 * i - 2] + 0.0, width = list[4 * i - 1] + 0.0, height = list[4 * i] + 0.0 } end return o end
 local cascade = class('cv.vision.cascade', {
   detect_multi_scale = function(s, n, v, o)
     local g, fits = gray8(M_(v, 2)) if o ~= nil and type(o) ~= 'table' then bad(3, 'table expected, got ' .. got(o, true)) end if not fits then bad(2, 'unsupported image depth for this operation') end
-    if s.old then return boxes(O.cascade_old(g, s.W, s.H, s.stages, s.trees, s.nodes, s.leaves, 1.1, 3, 0, 0, 0, 0)) end
-    return boxes(O.cascade(g, s.W, s.H, s.lbp, s.ncat, s.stages, s.trees, s.nodes, s.subsets, s.leaves, s.feats, 1.1, 3, 0, 0, 0, 0))
+    o = o or {} local factor, least, w0, h0, w1, h1 = option(o, 'scale_factor', false, 1.1), option(o, 'min_neighbors', true, 3), option(o, 'min_width', true, 0), option(o, 'min_height', true, 0), option(o, 'max_width', true, 0), option(o, 'max_height', true, 0)
+    if not (factor > 1) then error("OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/objdetect/src/cascadedetect.cpp:1405: error: (-215:Assertion failed) scaleFactor > 1 && _image.depth() == CV_8U in function 'detectMultiScale'\n", 0) end
+    if s.old then return boxes(O.cascade_old(g, s.W, s.H, s.stages, s.trees, s.nodes, s.leaves, factor, least, w0, h0, w1, h1)) end
+    return boxes(O.cascade(g, s.W, s.H, s.lbp, s.ncat, s.stages, s.trees, s.nodes, s.subsets, s.leaves, s.feats, factor, least, w0, h0, w1, h1))
   end,
 })
 P.objdetect.cascade_classifier = entry(function(...)
   local n = select('#', ...) local path = ... path = text(path, 1, n >= 1)
   local f = io.open(path, 'rb') local s = f and f:read('a') if f then f:close() end
-  local ok, c, why = pcall(cascade_of, type(s) == 'string' and s or '') if ok and not c and why then return nil, why end if not ok or not c then return nil, 'could not load cascade: ' .. path end
+  if type(s) ~= 'string' then return nil, 'could not load cascade: ' .. path end
+  local ok, c, why = pcall(cascade_of, s) if ok and not c and why then return nil, why end
+  if not ok or not c then                                                                        -- the library then tries the layout of haartraining, and says why that fails
+    return nil, 'OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/core/src/' .. (s:find('<', 1, true) and "persistence_c.cpp:1392: error: (-2:Unspecified error) The node does not represent a user object (unknown type?) in function 'cvRead'\n"
+      or "persistence_c.cpp:386: error: (-49:Unknown error code -49) Input file is empty in function 'cvOpenFileStorage_'\n")
+  end
   return cascade(c)
 end)
 

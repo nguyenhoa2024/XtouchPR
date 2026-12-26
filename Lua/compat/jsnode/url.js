@@ -2,7 +2,7 @@
 internal.require('util');      // the UTF-8 helpers
 var punycode = internal.require('punycode'), querystring = internal.require('querystring');
 var special = { 'http:': 80, 'https:': 443, 'ws:': 80, 'wss:': 443, 'ftp:': 21, 'file:': null };
-function invalid(input, base) { var e = internal.coded(TypeError, 'ERR_INVALID_URL', 'Invalid URL'); e.input = input; if (base !== undefined) e.base = base; return e; }
+function invalid(input, base) { var e = internal.coded(TypeError, 'ERR_INVALID_URL', 'Invalid URL: ' + input); e.input = input; if (base !== undefined) e.base = base; return e; }
 function encodeSet(s, keep) {      // percent-encodes what is not in `keep` (a regular expression of one ASCII character); "%" stays
   var out = '';
   for (var i = 0; i < s.length; i++) {
@@ -190,7 +190,7 @@ var records = new WeakMap();
 function rec(url) { var r = records.get(url); if (!r) throw new TypeError('Value of "this" must be of type URL'); return r; }
 function URL(input, base) {
   if (!(this instanceof URL)) throw new TypeError("Class constructor URL cannot be invoked without 'new'");
-  if (arguments.length === 0) throw internal.coded(TypeError, 'ERR_MISSING_ARGS', 'The "url" argument must be specified');
+  if (arguments.length === 0) throw internal.coded(TypeError, 'ERR_MISSING_ARGS', "Failed to construct 'URL': 1 argument required, but only 0 present.");
   var b;
   if (base !== undefined) { b = parse(String(base)); if (!b) throw invalid(String(input), String(base)); }
   var u = parse(String(input), b);

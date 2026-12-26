@@ -26,7 +26,7 @@ eq(pcall(U.expand, full), false, 'only what an observer gave') eq(pcall(U.expand
 
 -- ---------- add, remove: the host is asked once ----------
 eq(all(ob:add('layout_changed')), '2:true|0') assert(asked():find('"op":"add"', 1, true)) eq(all(ob:add('layout_changed')), '2:true|0') eq(asked(), '', 'watched already')
-eq(all(ob:add('layout_changed', 321)), '2:true|0') assert(asked():find('"pid":321', 1, true), 'the number after the token: a process') eq(all(ob:remove('page_scrolled')), '2:true|0') eq(asked(), '', 'never watched')
+eq(select(2, pcall(ob.add, ob, 'announcement', 1.5)), "bad argument #3 to '?' (number has no integer representation)") eq(all(ob:add('announcement', 0)), '2:true|0') eq(all(ob:add('layout_changed', 321)), '2:true|0') assert(asked():find('"pid":321', 1, true), 'the number after the token: a process') eq(all(ob:remove('page_scrolled')), '2:true|0') eq(asked(), '', 'never watched')
 eq(all(ob:remove('layout_changed')), '2:true|0') assert(asked():find('"op":"remove"', 1, true))
 
 -- ---------- an error in the function: the script goes on, last_error tells; close stops everything ----------

@@ -1,5 +1,8 @@
 // require('buffer'): Buffer as Node's, a Uint8Array with the methods the original lists (and the usual rest of them).
-var util = internal.require('util'), invalidType = internal.invalidType, outOfRange = internal.outOfRange, coded = internal.coded;
+// Where XXTouch 1.3.8 answers differently from Node (asked 2026-12-26) it answers as XXTouch: slice() copies, a text is cut in the middle of a character, and most wrong arguments are taken without an error.
+internal.require('util');      // gives internal.utf8Encode and utf8Decode
+var outOfRange = internal.outOfRange, coded = internal.coded;
+function invalidType(name, expected) { var e = internal.invalidType(name, expected, null); e.message = e.message.replace(/ Received null$/, ''); return e; }      // XXTouch does not tell what it received here
 var kMaxLength = 0x7fffffff;
 class FastBuffer extends Uint8Array {}
 function Buffer(arg, encodingOrOffset, length) {
@@ -78,7 +81,7 @@ function decode(b, enc, start, end) {
 function wrap(u8) { return new FastBuffer(u8.buffer, u8.byteOffset, u8.byteLength); }
 function checkSize(size) {
   if (typeof size !== 'number') throw invalidType('size', 'of type number', size);
-  if (!(size >= 0 && size <= kMaxLength)) throw outOfRange('size', '>= 0 && <= 4294967296', size);
+  if (!(size >= 0 && size <= kMaxLength)) throw outOfRange('size', '>= 0 && <= 2147483647', size);
 }
 Buffer.alloc = function alloc(size, fill, encoding) {
   checkSize(size);
@@ -101,7 +104,7 @@ Buffer.from = function from(value, encodingOrOffset, length) {
     }
     var prim = value.valueOf && value.valueOf();
     if (prim != null && prim !== value && (typeof prim === 'string' || typeof prim === 'object')) return Buffer.from(prim, encodingOrOffset, length);
-    if (ArrayBuffer.isView(value) && !(value instanceof DataView)) { if (value instanceof Uint8Array) { var copy = new FastBuffer(value.length); copy.set(value); return copy; } return fromArrayLike(value); }
+    if (ArrayBuffer.isView(value) && !(value instanceof DataView)) { var copy = new FastBuffer(value.byteLength); copy.set(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)); return copy; }
     if (value.length !== undefined) return typeof value.length === 'number' ? fromArrayLike(value) : new FastBuffer(0);
     if (value.type === 'Buffer' && Array.isArray(value.data)) return fromArrayLike(value.data);
     if (typeof value[Symbol.toPrimitive] === 'function') { var p = value[Symbol.toPrimitive]('string'); if (typeof p === 'string') return wrap(encode(p, encodingOf(encodingOrOffset))); }
@@ -162,12 +165,11 @@ def('toString', function toString(encoding, start, end) {
   return decode(this, encodingOf(encoding), start, end);
 });
 def('toLocaleString', proto.toString);
-def('slice', function slice(start, end) { var s = clampIndex(start, this.length, 0), e = clampIndex(end, this.length, this.length); return new FastBuffer(this.buffer, this.byteOffset + s, e > s ? e - s : 0); });
-def('subarray', proto.slice);
+def('subarray', function subarray(start, end) { var s = clampIndex(start, this.length, 0), e = clampIndex(end, this.length, this.length); return new FastBuffer(this.buffer, this.byteOffset + s, e > s ? e - s : 0); });
+def('slice', function slice(start, end) { return Buffer.from(this.subarray(typeof start === 'number' ? start : 0, typeof end === 'number' ? end : undefined)); });
 def('toJSON', function toJSON() { var data = new Array(this.length); for (var i = 0; i < this.length; i++) data[i] = this[i]; return { type: 'Buffer', data: data }; });
 def('equals', function equals(other) {
-  if (!(other instanceof Uint8Array)) throw invalidType('otherBuffer', 'an instance of Buffer or Uint8Array', other);
-  return this === other || (this.byteLength === other.byteLength && compareBytes(this, other) === 0);
+  return this === other || (other instanceof Uint8Array && this.byteLength === other.byteLength && compareBytes(this, other) === 0);
 });
 function checkRange(v, name, min, max) {
   if (typeof v !== 'number') throw invalidType(name, 'of type number', v);
@@ -200,47 +202,45 @@ def('copy', function copy(target, targetStart, sourceStart, sourceEnd) {
   return n;
 });
 def('write', function write(string, offset, length, encoding) {
-  if (typeof string !== 'string') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'argument must be a string');
+  string = String(string);
   if (offset === undefined) { offset = 0; length = this.length; }
   else if (typeof offset === 'string') { encoding = offset; offset = 0; length = this.length; }
   else {
-    checkRange(offset, 'offset', 0, this.length);
+    if (!(offset >= 0 && offset <= this.length)) throw new RangeError('The value of "offset" is out of range.');
+    offset = Math.trunc(offset);
     var remaining = this.length - offset;
     if (length === undefined) length = remaining;
     else if (typeof length === 'string') { encoding = length; length = remaining; }
-    else { checkRange(length, 'length', 0, this.length); if (length > remaining) length = remaining; }
+    else length = Math.min(Math.max(Math.trunc(length) || 0, 0), remaining);
   }
   var enc = encodingOf(encoding), bytes = encode(string, enc);
   if (bytes.length > length) {
     bytes = bytes.subarray(0, length);
-    if (enc === 'utf8') { var n = bytes.length; while (n > 0 && (bytes[n - 1] & 0xc0) === 0x80) n--; if (n > 0) { var lead = bytes[n - 1], need = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1; if (n - 1 + need > bytes.length) bytes = bytes.subarray(0, n - 1); } }
-    else if (enc === 'utf16le') bytes = bytes.subarray(0, bytes.length & ~1);
   }
   this.set(bytes, offset);
   return bytes.length;
 });
 def('fill', function fill(value, offset, end, encoding) {
-  var given = value;
   if (typeof value === 'string') {
     if (offset === undefined || typeof offset === 'string') { encoding = offset; offset = 0; end = this.length; }
     else if (typeof end === 'string') { encoding = end; end = this.length; }
     var enc = encodingOf(encoding, false);
-    if (enc === undefined) throw coded(TypeError, 'ERR_UNKNOWN_ENCODING', 'Unknown encoding: ' + encoding);
+    if (enc === undefined) enc = 'utf8';
     if (value.length === 0) value = 0;
     else if (value.length === 1 && (enc === 'utf8' || enc === 'latin1')) { var code = value.charCodeAt(0); if (enc === 'latin1' || code < 128) value = code; }
     if (typeof value === 'string') value = encode(value, enc);
-  } else if (typeof value === 'boolean') value = +value;
+  }
   if (offset === undefined) offset = 0; else checkRange(offset, 'offset', 0, kMaxLength);
-  if (end === undefined) end = this.length; else checkRange(end, 'end', 0, this.length);
+  if (end === undefined || end > this.length) end = this.length; else checkRange(end, 'end', 0, this.length);
   if (offset >= end) return this;
   if (typeof value === 'number') { Uint8Array.prototype.fill.call(this, value & 255, offset, end); return this; }
   if (!(value instanceof Uint8Array)) { Uint8Array.prototype.fill.call(this, +value & 255, offset, end); return this; }
-  if (value.length === 0) { if (typeof given === 'string') throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument 'value' is invalid. Received '" + given + "'"); Uint8Array.prototype.fill.call(this, 0, offset, end); return this; }
+  if (value.length === 0) { Uint8Array.prototype.fill.call(this, 0, offset, end); return this; }
   for (var i = offset, j = 0; i < end; i++, j = j + 1 === value.length ? 0 : j + 1) this[i] = value[j];
   return this;
 });
 function search(buf, value, byteOffset, encoding, forward) {
-  if (typeof byteOffset === 'string') { encoding = byteOffset; byteOffset = undefined; }
+  if (typeof byteOffset === 'string' && encodingOf(byteOffset, false)) { encoding = byteOffset; byteOffset = undefined; }
   var len = buf.length, i, j;
   byteOffset = +byteOffset;
   if (byteOffset !== byteOffset) byteOffset = forward ? 0 : len;
@@ -255,9 +255,9 @@ function search(buf, value, byteOffset, encoding, forward) {
   var needle;
   if (typeof value === 'string') needle = encode(value, encodingOf(encoding));
   else if (value instanceof Uint8Array) needle = value;
-  else throw invalidType('value', 'one of type number or string or an instance of Buffer or Uint8Array', value);
+  else return -1;
   if (byteOffset < 0) { if (forward) byteOffset = 0; else return -1; }
-  if (needle.length === 0) return forward ? Math.min(byteOffset, len) : Math.min(byteOffset, len);
+  if (needle.length === 0) return -1;
   if (forward) {
     for (i = byteOffset; i + needle.length <= len; i++) { for (j = 0; j < needle.length && buf[i + j] === needle[j]; j++); if (j === needle.length) return i; }
   } else {
@@ -271,7 +271,7 @@ def('includes', function includes(value, byteOffset, encoding) { return search(t
 function swapper(size) {
   return function () {
     var len = this.length;
-    if (len % size !== 0) throw coded(RangeError, 'ERR_INVALID_BUFFER_SIZE', 'Buffer size must be a multiple of ' + size * 8 + '-bits');
+    if (len % size !== 0) throw new RangeError('Buffer size must be a multiple of ' + size * 8 + '-bits');
     for (var i = 0; i < len; i += size) for (var a = i, b = i + size - 1; a < b; a++, b--) { var t = this[a]; this[a] = this[b]; this[b] = t; }
     return this;
   };
@@ -279,27 +279,12 @@ function swapper(size) {
 def('swap16', swapper(2)); def('swap32', swapper(4)); def('swap64', swapper(8));
 
 // ---- numbers
-function bounds(buf, offset, size) {
-  if (typeof offset !== 'number') throw invalidType('offset', 'of type number', offset);
-  if (offset !== Math.floor(offset)) throw outOfRange('offset', 'an integer', offset);
-  if (buf.length - size < 0) throw coded(RangeError, 'ERR_BUFFER_OUT_OF_BOUNDS', 'Attempt to access memory outside buffer bounds');
-  if (offset < 0 || offset > buf.length - size) throw outOfRange('offset', '>= 0 and <= ' + (buf.length - size), offset);
-}
+function range(name) { return new RangeError('The value of "' + name + '" is out of range.'); }      // XXTouch's text: no limits, no code
+function bounds(buf, offset, size) { if (!(offset >= 0 && offset <= buf.length - size)) throw range('offset'); }
 function view(buf) { return new DataView(buf.buffer, buf.byteOffset, buf.byteLength); }
-function group3(s) { var out = '', i = s.length, start = s[0] === '-' ? 1 : 0; for (; i >= start + 4; i -= 3) out = '_' + s.slice(i - 3, i) + out; return s.slice(0, i) + out; }
-function rangeText(min, max, big) {
-  var n = big ? 'n' : '';
-  if (typeof min === 'bigint' || Math.abs(max) > 4294967296) {
-    return String(min) === '0' ? '>= 0n and < 2n ** 64n' : '>= -(2n ** 63n) and < 2n ** 63n';
-  }
-  return '>= ' + min + n + ' and <= ' + max + n;
-}
 function valueRange(value, min, max, big) {
   if (big && typeof value !== 'bigint') return;      // the DataView refuses it
-  if (value < min || value > max) {
-    var text = typeof value === 'bigint' ? (value > 4294967296 || value < -4294967296 ? group3(String(value)) : String(value)) + 'n' : Math.abs(value) > 4294967296 && value === Math.floor(value) ? group3(String(value)) : String(value);
-    throw coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "value" is out of range. It must be ' + rangeText(min, max, big) + '. Received ' + text);
-  }
+  if (!(value >= min && value <= max)) throw range('value');
 }
 function big(s) { return typeof BigInt === 'function' ? BigInt(s) : undefined; }
 var kinds = [['UInt8', 1, 'Uint8', 0, 255], ['Int8', 1, 'Int8', -128, 127], ['UInt16', 2, 'Uint16', 0, 65535], ['Int16', 2, 'Int16', -32768, 32767], ['UInt32', 4, 'Uint32', 0, 4294967295], ['Int32', 4, 'Int32', -2147483648, 2147483647],
@@ -338,7 +323,7 @@ function byteLengthOf(n) { if (typeof n !== 'number') throw invalidType('byteLen
       byteLengthOf(byteLength);
       var max = signed ? Math.pow(2, 8 * byteLength - 1) - 1 : Math.pow(2, 8 * byteLength) - 1, min = signed ? -Math.pow(2, 8 * byteLength - 1) : 0;
       value = +value;
-      if (value < min || value > max || value !== value) throw coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "value" is out of range. It must be ' + (byteLength < 5 ? '>= ' + min + ' and <= ' + max : signed ? '>= -(2 ** ' + (8 * byteLength - 1) + ') and < 2 ** ' + (8 * byteLength - 1) : '>= 0 and < 2 ** ' + 8 * byteLength) + '. Received ' + (Math.abs(value) > 4294967296 ? group3(String(value)) : String(value)));
+      if (value < min || value > max || value !== value) throw range('value');
       bounds(this, offset, byteLength);
       var v = value < 0 ? value + Math.pow(2, 8 * byteLength) : value;
       for (var i = 0; i < byteLength; i++) { var at = little ? offset + i : offset + byteLength - 1 - i; this[at] = v % 256; v = Math.floor(v / 256); }

@@ -64,7 +64,7 @@ static void orb_run(Pool *P, const uchar *img, int w, int h, const uchar *mask, 
     OrbLevel *lv=(OrbLevel*)pool_get(P,sizeof(OrbLevel)*(size_t)nlevels); const uchar *prev=img, *prev_mask=mask; int pw=w, ph=h, pstep=w;
     for(int l=0;l<nlevels;l++){
         check_stop(P); OrbLevel *L=lv+l; L->scale=(float)pow(o->scale,(double)l); float inv=1.0f/L->scale; L->w=cv_roundf((float)w*inv); L->h=cv_roundf((float)h*inv);
-        if(L->w<1 || L->h<1) OPENCV_SAYS(P,"imgproc/src/resize.cpp",4058,"!dsize.empty()","resize");
+        if(L->w<1 || L->h<1) OPENCV_SAYS(P,"imgproc/src/resize.cpp",4055,"inv_scale_x > 0","resize");
         L->step=L->w+2*border; L->all=(uchar*)pool_get(P,(size_t)L->step*(size_t)(L->h+2*border)); L->img=L->all+(size_t)border*(size_t)L->step+border; L->mask=NULL;
         if(l==0){ add_border(img,w,w,h,L->all,L->step,border,0); if(mask){ L->mask=(uchar*)pool_get(P,(size_t)w*(size_t)h); memcpy(L->mask,mask,(size_t)w*(size_t)h); } continue; }
         uchar *plain=(uchar*)pool_get(P,(size_t)L->w*(size_t)L->h); resize_exact(P,prev,pstep,pw,ph,plain,L->w,L->w,L->h); add_border(plain,L->w,L->w,L->h,L->all,L->step,border,0); pool_drop(P,plain);

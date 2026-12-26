@@ -26,7 +26,8 @@ int moc_host_video_read(int64_t id, unsigned char *bgr, int width, int height){
 }
 int moc_host_video_seek(int64_t id, int64_t frame){ StubVideo *v = stub_video(id, 0); if(!v || frame < 0) return 1; v->at = frame; return 0; }
 void moc_host_video_close(int64_t id){ if(stub_video(id, 0)) stub_video_drop(id); }
-int64_t moc_host_video_create(const char *path, double fps, int width, int height, char **err){
+int64_t moc_host_video_create(const char *path, double fps, int width, int height, int jpeg, char **err){
+    (void)jpeg;
     if(strstr(path, "refused")){ if(err) *err = strdup("the encoder refused"); return 0; }
     remove(path); FILE *f = fopen(path, "wb"); if(!f){ if(err) *err = strdup("cannot create the file"); return 0; }
     StubVideo *v = calloc(1, sizeof *v); if(!v){ fclose(f); return 0; }
