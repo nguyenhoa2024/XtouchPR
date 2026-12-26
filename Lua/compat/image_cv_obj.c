@@ -175,7 +175,274 @@ static int o_lsd(lua_State *L){
     lua_settop(L,2); return 1;
 }
 
-static const luaL_Reg O[]={ {"lsd",o_lsd}, {NULL,NULL} };
+/* ---------- cv::RNG, one for a script as the library keeps one for a thread ---------- */
+static char RNG_KEY;
+static uint64_t *rng_of(lua_State *L){
+    lua_rawgetp(L,LUA_REGISTRYINDEX,&RNG_KEY); uint64_t *s=(uint64_t*)lua_touserdata(L,-1); lua_pop(L,1);
+    if(!s){ s=(uint64_t*)lua_newuserdatauv(L,sizeof *s,0); *s=0xffffffffu; lua_rawsetp(L,LUA_REGISTRYINDEX,&RNG_KEY); }
+    return s;
+}
+static unsigned rng_next(uint64_t *s){ *s=(uint64_t)(unsigned)*s*4164903690u+(unsigned)(*s>>32); return (unsigned)*s; }
+static double rng_double(uint64_t *s){ unsigned t=rng_next(s); return (double)(((uint64_t)t<<32)|rng_next(s))*5.4210108624275221700372640043497e-20; }
+#define SAYS(L, file, line, what, fn) luaL_error(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n")
+
+/* ---------- cv::kmeans with KMEANS_PP_CENTERS, one attempt, at most `rounds` rounds (grabcut.cpp calls it so) ---------- */
+static float l2sqr(const float *a, const float *b, int n){ float d=0.f; for(int j=0;j<n;j++){ float t=a[j]-b[j]; d+=t*t; } return d; }
+/* data: N rows of 3; labels: N; work: 3 * N floats and N doubles */
+static void kmeans3(lua_State *L, const float *data, int N, int K, int *labels, uint64_t *rng, int rounds, float *work){
+    enum { DIMS=3, TRIALS=3 }; float centers[5][DIMS], old[5][DIMS], temp[DIMS]; int counters[5], picked[5];
+    double eps=(double)FLT_EPSILON*(double)FLT_EPSILON; int max_count=rounds<2?2:rounds>100?100:rounds; if(K==1) max_count=2;
+    for(int iter=0;;){
+        double max_center_shift=iter==0?DBL_MAX:0.0;
+        memcpy(old,centers,sizeof old);
+        if(iter==0){                                                           /* k-means++ */
+            float *dist=work, *tdist=dist+N, *tdist2=tdist+N; double sum0=0;
+            picked[0]=(int)(rng_next(rng)%(unsigned)N);
+            for(int i=0;i<N;i++){ dist[i]=l2sqr(data+(size_t)i*DIMS,data+(size_t)picked[0]*DIMS,DIMS); sum0+=dist[i]; }
+            for(int k=1;k<K;k++){
+                double best=DBL_MAX; int best_center=-1;
+                for(int j=0;j<TRIALS;j++){
+                    double p=rng_double(rng)*sum0; int ci=0;
+                    for(;ci<N-1;ci++){ p-=dist[ci]; if(p<=0) break; }
+                    for(int i=0;i<N;i++){ float d=l2sqr(data+(size_t)i*DIMS,data+(size_t)ci*DIMS,DIMS); tdist2[i]=d<dist[i]?d:dist[i]; }
+                    double s=0; for(int i=0;i<N;i++) s+=tdist2[i];
+                    if(s<best){ best=s; best_center=ci; float *t=tdist; tdist=tdist2; tdist2=t; }
+                }
+                if(best_center<0){ luaL_error(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/core/src/kmeans.cpp:116: error: (-7:Iterations do not converge) kmeans: can't update cluster center (check input for huge or NaN values) in function 'generateCentersPP'\n"); return; }
+                picked[k]=best_center; sum0=best; { float *t=dist; dist=tdist; tdist=t; }
+            }
+            for(int k=0;k<K;k++) memcpy(centers[k],data+(size_t)picked[k]*DIMS,sizeof centers[k]);
+        } else {
+            memset(centers,0,sizeof centers); for(int k=0;k<K;k++) counters[k]=0;
+            for(int i=0;i<N;i++){ const float *sample=data+(size_t)i*DIMS; int k=labels[i]; float *center=centers[k]; for(int j=0;j<DIMS;j++) center[j]+=sample[j]; counters[k]++; }
+            for(int k=0;k<K;k++){                                              /* an empty cluster takes the farthest point of the largest */
+                if(counters[k]!=0) continue;
+                int max_k=0; for(int k1=1;k1<K;k1++) if(counters[max_k]<counters[k1]) max_k=k1;
+                double max_dist=0; int farthest_i=-1; float *base_center=centers[max_k]; float scale=1.f/counters[max_k];
+                for(int j=0;j<DIMS;j++) temp[j]=base_center[j]*scale;
+                for(int i=0;i<N;i++){ if(labels[i]!=max_k) continue; double dist=l2sqr(data+(size_t)i*DIMS,temp,DIMS); if(max_dist<=dist){ max_dist=dist; farthest_i=i; } }
+                counters[max_k]--; counters[k]++; labels[farthest_i]=k;
+                const float *sample=data+(size_t)farthest_i*DIMS; float *cur_center=centers[k];
+                for(int j=0;j<DIMS;j++){ base_center[j]-=sample[j]; cur_center[j]+=sample[j]; }
+            }
+            for(int k=0;k<K;k++){
+                float *center=centers[k]; float scale=1.f/counters[k];
+                for(int j=0;j<DIMS;j++) center[j]*=scale;
+                if(iter>0){ double dist=0; const float *old_center=old[k]; for(int j=0;j<DIMS;j++){ double t=center[j]-old_center[j]; dist+=t*t; } if(max_center_shift<dist) max_center_shift=dist; }
+            }
+        }
+        if(++iter==max_count || max_center_shift<=eps) break;                  /* the last round: the labels stay */
+        for(int i=0;i<N;i++){ const float *sample=data+(size_t)i*DIMS; int k_best=0; double min_dist=DBL_MAX;
+            for(int k=0;k<K;k++){ const double dist=l2sqr(sample,centers[k],DIMS); if(min_dist>dist){ min_dist=dist; k_best=k; } } labels[i]=k_best; }
+    }
+}
+
+/* ---------- cv::grabCut ---------- */
+enum { GC_K=5 };
+typedef struct { double *coefs, *mean, *cov; double inv[GC_K][3][3], det[GC_K], sums[GC_K][3], prods[GC_K][3][3]; int counts[GC_K], total; } Gmm;
+static void gmm_inverse(lua_State *L, Gmm *g, int ci, double singularFix){
+    if(g->coefs[ci]>0){
+        double *c=g->cov+9*ci;
+        double dtrm=c[0]*(c[4]*c[8]-c[5]*c[7])-c[1]*(c[3]*c[8]-c[5]*c[6])+c[2]*(c[3]*c[7]-c[4]*c[6]);
+        if(dtrm<=1e-6 && singularFix>0){
+            c[0]+=singularFix; c[4]+=singularFix; c[8]+=singularFix;
+            dtrm=c[0]*(c[4]*c[8]-c[5]*c[7])-c[1]*(c[3]*c[8]-c[5]*c[6])+c[2]*(c[3]*c[7]-c[4]*c[6]);
+        }
+        g->det[ci]=dtrm;
+        if(!(dtrm>DBL_EPSILON)){ SAYS(L,"imgproc/src/grabcut.cpp",219,"dtrm > std::numeric_limits<double>::epsilon()","calcInverseCovAndDeterm"); return; }
+        double inv_dtrm=1.0/dtrm;
+        g->inv[ci][0][0]= (c[4]*c[8]-c[5]*c[7])*inv_dtrm;
+        g->inv[ci][1][0]=-(c[3]*c[8]-c[5]*c[6])*inv_dtrm;
+        g->inv[ci][2][0]= (c[3]*c[7]-c[4]*c[6])*inv_dtrm;
+        g->inv[ci][0][1]=-(c[1]*c[8]-c[2]*c[7])*inv_dtrm;
+        g->inv[ci][1][1]= (c[0]*c[8]-c[2]*c[6])*inv_dtrm;
+        g->inv[ci][2][1]=-(c[0]*c[7]-c[1]*c[6])*inv_dtrm;
+        g->inv[ci][0][2]= (c[1]*c[5]-c[2]*c[4])*inv_dtrm;
+        g->inv[ci][1][2]=-(c[0]*c[5]-c[2]*c[3])*inv_dtrm;
+        g->inv[ci][2][2]= (c[0]*c[4]-c[1]*c[3])*inv_dtrm;
+    }
+}
+static void gmm_open(lua_State *L, Gmm *g, double *model){ g->coefs=model; g->mean=model+GC_K; g->cov=g->mean+3*GC_K; for(int ci=0;ci<GC_K;ci++) if(g->coefs[ci]>0) gmm_inverse(L,g,ci,0.0); g->total=0; }
+static double gmm_at(const Gmm *g, int ci, const double *color){
+    double res=0;
+    if(g->coefs[ci]>0){
+        double diff[3]={color[0],color[1],color[2]}; const double *m=g->mean+3*ci;
+        diff[0]-=m[0]; diff[1]-=m[1]; diff[2]-=m[2];
+        double mult=diff[0]*(diff[0]*g->inv[ci][0][0]+diff[1]*g->inv[ci][1][0]+diff[2]*g->inv[ci][2][0])
+                   +diff[1]*(diff[0]*g->inv[ci][0][1]+diff[1]*g->inv[ci][1][1]+diff[2]*g->inv[ci][2][1])
+                   +diff[2]*(diff[0]*g->inv[ci][0][2]+diff[1]*g->inv[ci][1][2]+diff[2]*g->inv[ci][2][2]);
+        res=1.0f/sqrt(g->det[ci])*exp(-0.5f*mult);
+    }
+    return res;
+}
+static double gmm_all(const Gmm *g, const double *color){ double res=0; for(int ci=0;ci<GC_K;ci++) res+=g->coefs[ci]*gmm_at(g,ci,color); return res; }
+static int gmm_which(const Gmm *g, const double *color){ int k=0; double max=0; for(int ci=0;ci<GC_K;ci++){ double p=gmm_at(g,ci,color); if(p>max){ k=ci; max=p; } } return k; }
+static void gmm_begin(Gmm *g){ memset(g->sums,0,sizeof g->sums); memset(g->prods,0,sizeof g->prods); memset(g->counts,0,sizeof g->counts); g->total=0; }
+static void gmm_add(Gmm *g, int ci, const double *color){
+    g->sums[ci][0]+=color[0]; g->sums[ci][1]+=color[1]; g->sums[ci][2]+=color[2];
+    g->prods[ci][0][0]+=color[0]*color[0]; g->prods[ci][0][1]+=color[0]*color[1]; g->prods[ci][0][2]+=color[0]*color[2];
+    g->prods[ci][1][0]+=color[1]*color[0]; g->prods[ci][1][1]+=color[1]*color[1]; g->prods[ci][1][2]+=color[1]*color[2];
+    g->prods[ci][2][0]+=color[2]*color[0]; g->prods[ci][2][1]+=color[2]*color[1]; g->prods[ci][2][2]+=color[2]*color[2];
+    g->counts[ci]++; g->total++;
+}
+static void gmm_end(lua_State *L, Gmm *g){
+    for(int ci=0;ci<GC_K;ci++){
+        int n=g->counts[ci];
+        if(n==0) g->coefs[ci]=0;
+        else {
+            double inv_n=1.0/n; g->coefs[ci]=(double)n/g->total;
+            double *m=g->mean+3*ci; m[0]=g->sums[ci][0]*inv_n; m[1]=g->sums[ci][1]*inv_n; m[2]=g->sums[ci][2]*inv_n;
+            double *c=g->cov+9*ci;
+            c[0]=g->prods[ci][0][0]*inv_n-m[0]*m[0]; c[1]=g->prods[ci][0][1]*inv_n-m[0]*m[1]; c[2]=g->prods[ci][0][2]*inv_n-m[0]*m[2];
+            c[3]=g->prods[ci][1][0]*inv_n-m[1]*m[0]; c[4]=g->prods[ci][1][1]*inv_n-m[1]*m[1]; c[5]=g->prods[ci][1][2]*inv_n-m[1]*m[2];
+            c[6]=g->prods[ci][2][0]*inv_n-m[2]*m[0]; c[7]=g->prods[ci][2][1]*inv_n-m[2]*m[1]; c[8]=g->prods[ci][2][2]*inv_n-m[2]*m[2];
+            gmm_inverse(L,g,ci,0.01);
+        }
+    }
+}
+static double gc_diff2(const unsigned char *a, const unsigned char *b){ double diff[3]={(double)a[0]-(double)b[0],(double)a[1]-(double)b[1],(double)a[2]-(double)b[2]}, s=0; for(int i=0;i<3;i++) s+=diff[i]*diff[i]; return s; }
+/* the graph of gcgraph.hpp (Boykov and Kolmogorov's search trees) */
+typedef struct GcVtx { struct GcVtx *next; int parent, first, ts, dist; double weight; unsigned char t; } GcVtx;
+typedef struct { int dst, next; double weight; } GcEdge;
+typedef struct { GcVtx *v; GcEdge *e; int nv, ne; GcVtx **orphans; int no; } GcGraph;
+static void gc_edges(GcGraph *g, int i, int j, double w, double revw){
+    if(!g->ne) g->ne=2;
+    GcEdge *a=g->e+g->ne, *b=a+1; a->dst=j; a->next=g->v[i].first; a->weight=w; g->v[i].first=g->ne++; b->dst=i; b->next=g->v[j].first; b->weight=revw; g->v[j].first=g->ne++;
+}
+static void gc_term(GcGraph *g, int i, double sourceW, double sinkW){ double dw=g->v[i].weight; if(dw>0) sourceW+=dw; else sinkW-=dw; g->v[i].weight=sourceW-sinkW; }
+static void gc_orphan(GcGraph *g, GcVtx *v){ g->orphans[g->no++]=v; v->parent=-2; }
+static int gc_flow(lua_State *L, GcGraph *g){
+    enum { TERMINAL=-1, ORPHAN=-2 }; GcVtx stub, *nilNode=&stub, *first=nilNode, *last=nilNode; int curr_ts=0; stub.next=nilNode; GcVtx *vtxPtr=g->v; GcEdge *edgePtr=g->e; long turns=0;
+    for(int i=0;i<g->nv;i++){ GcVtx *v=vtxPtr+i; v->ts=0; if(v->weight!=0){ last=last->next=v; v->dist=1; v->parent=TERMINAL; v->t=v->weight<0; } else v->parent=0; }
+    first=first->next; last->next=nilNode; nilNode->next=0;
+    for(;;){
+        GcVtx *v, *u; int e0=-1, ei=0, ej=0; double minWeight, weight; unsigned char vt;
+        if(!(++turns&255) && moc_img_stop()) return moc_img_stop_error(L);
+        while(first!=nilNode){
+            v=first;
+            if(v->parent){
+                vt=v->t;
+                for(ei=v->first;ei!=0;ei=edgePtr[ei].next){
+                    if(edgePtr[ei^vt].weight==0) continue;
+                    u=vtxPtr+edgePtr[ei].dst;
+                    if(!u->parent){ u->t=vt; u->parent=ei^1; u->ts=v->ts; u->dist=v->dist+1; if(!u->next){ u->next=nilNode; last=last->next=u; } continue; }
+                    if(u->t!=vt){ e0=ei^vt; break; }
+                    if(u->dist>v->dist+1 && u->ts<=v->ts){ u->parent=ei^1; u->ts=v->ts; u->dist=v->dist+1; }
+                }
+                if(e0>0) break;
+            }
+            first=first->next; v->next=0;
+        }
+        if(e0<=0) break;
+        minWeight=edgePtr[e0].weight;
+        for(int k=1;k>=0;k--){
+            for(v=vtxPtr+edgePtr[e0^k].dst;;v=vtxPtr+edgePtr[ei].dst){ if((ei=v->parent)<0) break; weight=edgePtr[ei^k].weight; minWeight=minWeight<weight?minWeight:weight; }
+            weight=fabs(v->weight); minWeight=minWeight<weight?minWeight:weight;
+        }
+        if(!(minWeight>0)) return SAYS(L,"imgproc/src/gcgraph.hpp",260,"minWeight > 0","maxFlow");
+        edgePtr[e0].weight-=minWeight; edgePtr[e0^1].weight+=minWeight;
+        for(int k=1;k>=0;k--){
+            for(v=vtxPtr+edgePtr[e0^k].dst;;v=vtxPtr+edgePtr[ei].dst){ if((ei=v->parent)<0) break; edgePtr[ei^(k^1)].weight+=minWeight; if((edgePtr[ei^k].weight-=minWeight)==0) gc_orphan(g,v); }
+            v->weight=v->weight+minWeight*(1-k*2);
+            if(v->weight==0) gc_orphan(g,v);
+        }
+        curr_ts++;
+        while(g->no){
+            GcVtx *v2=g->orphans[--g->no]; int d, minDist=INT_MAX; e0=0; vt=v2->t;
+            for(ei=v2->first;ei!=0;ei=edgePtr[ei].next){
+                if(edgePtr[ei^(vt^1)].weight==0) continue;
+                u=vtxPtr+edgePtr[ei].dst;
+                if(u->t!=vt || u->parent==0) continue;
+                for(d=0;;){
+                    if(u->ts==curr_ts){ d+=u->dist; break; }
+                    ej=u->parent; d++;
+                    if(ej<0){ if(ej==ORPHAN) d=INT_MAX-1; else { u->ts=curr_ts; u->dist=1; } break; }
+                    u=vtxPtr+edgePtr[ej].dst;
+                }
+                if(++d<INT_MAX){
+                    if(d<minDist){ minDist=d; e0=ei; }
+                    for(u=vtxPtr+edgePtr[ei].dst;u->ts!=curr_ts;u=vtxPtr+edgePtr[u->parent].dst){ u->ts=curr_ts; u->dist=--d; }
+                }
+            }
+            if((v2->parent=e0)>0){ v2->ts=curr_ts; v2->dist=minDist; continue; }
+            v2->ts=0;
+            for(ei=v2->first;ei!=0;ei=edgePtr[ei].next){
+                u=vtxPtr+edgePtr[ei].dst; ej=u->parent;
+                if(u->t!=vt || !ej) continue;
+                if(edgePtr[ei^(vt^1)].weight && !u->next){ u->next=nilNode; last=last->next=u; }
+                if(ej>0 && vtxPtr+edgePtr[ej].dst==v2) gc_orphan(g,u);
+            }
+        }
+    }
+    return 0;
+}
+/* (bytes of three channels, mask of bytes | false, x, y, width, height, rounds) -> mask, background model, foreground model (1 x 65 float64 each).
+   With a mask its values (0 background, 1 foreground, 2 and 3 probably so) start the search; without one everything outside the rectangle is background. */
+static int o_grabcut(lua_State *L){
+    Mat *img=mat(L,1); if(img->type!=U8 || img->ch!=3) return luaL_argerror(L,1,"three channels of bytes expected");
+    int w=img->cols, h=img->rows, rounds=(int)luaL_checkinteger(L,7); size_t n=(size_t)w*(size_t)h; const unsigned char *px=img->data;
+    Mat *given=lua_toboolean(L,2)?bytes1(L,2):NULL; lua_settop(L,7);
+    Mat *mask=mat_new(L,h,w,1,U8), *bm=mat_new(L,1,65,1,F64), *fm=mat_new(L,1,65,1,F64);       /* 8, 9, 10 */
+    memset(bm->data,0,65*sizeof(double)); memset(fm->data,0,65*sizeof(double));
+    Gmm bgd, fgd; gmm_open(L,&bgd,(double*)(void*)bm->data); gmm_open(L,&fgd,(double*)(void*)fm->data);
+    if(given){
+        if(given->cols!=w || given->rows!=h) return luaL_argerror(L,2,"mask must have as many rows and cols as img");
+        for(size_t i=0;i<n;i++) if(given->data[i]>3) return luaL_argerror(L,2,"mask element value must be equal GC_BGD or GC_FGD or GC_PR_BGD or GC_PR_FGD");
+        memcpy(mask->data,given->data,n);
+    } else {
+        lua_Integer rx=luaL_checkinteger(L,3), ry=luaL_checkinteger(L,4), rw=luaL_checkinteger(L,5), rh=luaL_checkinteger(L,6);
+        memset(mask->data,0,n); if(rx<0) rx=0; if(ry<0) ry=0; if(rw>w-rx) rw=w-rx; if(rh>h-ry) rh=h-ry;
+        for(lua_Integer y=ry;y<ry+rh;y++) for(lua_Integer x=rx;x<rx+rw;x++) mask->data[(size_t)y*(size_t)w+(size_t)x]=3;
+    }
+    int *comp=(int*)room(L,n*sizeof(int));
+    {   /* the two models start from k-means of the colours on each side */
+        float *bs=(float*)room(L,n*3*sizeof(float)), *fs=(float*)room(L,n*3*sizeof(float)), *work=(float*)room(L,n*3*sizeof(float)); int *bl=(int*)room(L,n*sizeof(int)), *fl=(int*)room(L,n*sizeof(int)); int nb=0, nf=0;
+        for(size_t i=0;i<n;i++){ float *d; if(mask->data[i]==0 || mask->data[i]==2) d=bs+3*(size_t)nb++; else d=fs+3*(size_t)nf++; d[0]=px[3*i]; d[1]=px[3*i+1]; d[2]=px[3*i+2]; }
+        if(!nb || !nf) return SAYS(L,"imgproc/src/grabcut.cpp",385,"!bgdSamples.empty() && !fgdSamples.empty()","initGMMs");
+        uint64_t *rng=rng_of(L);
+        kmeans3(L,bs,nb,nb<GC_K?nb:GC_K,bl,rng,10,work); kmeans3(L,fs,nf,nf<GC_K?nf:GC_K,fl,rng,10,work);
+        gmm_begin(&bgd); for(int i=0;i<nb;i++){ double c[3]={bs[3*i],bs[3*i+1],bs[3*i+2]}; gmm_add(&bgd,bl[i],c); } gmm_end(L,&bgd);
+        gmm_begin(&fgd); for(int i=0;i<nf;i++){ double c[3]={fs[3*i],fs[3*i+1],fs[3*i+2]}; gmm_add(&fgd,fl[i],c); } gmm_end(L,&fgd);
+        lua_pop(L,5);
+    }
+    if(rounds>0){
+        const double gamma=50, lambda=9*gamma, gammaDivSqrt2=gamma/sqrtf(2.0f); double beta=0;
+        for(int y=0;y<h;y++) for(int x=0;x<w;x++){ const unsigned char *c=px+3*((size_t)y*(size_t)w+(size_t)x);
+            if(x>0) beta+=gc_diff2(c,c-3);
+            if(y>0 && x>0) beta+=gc_diff2(c,c-3*(size_t)w-3);
+            if(y>0) beta+=gc_diff2(c,c-3*(size_t)w);
+            if(y>0 && x<w-1) beta+=gc_diff2(c,c-3*(size_t)w+3); }
+        if(beta<=DBL_EPSILON) beta=0; else beta=1.f/(2*beta/(4*w*h-3*w-3*h+2));
+        double *W=(double*)room(L,n*4*sizeof(double));                           /* left, up-left, up, up-right */
+        for(int y=0;y<h;y++) for(int x=0;x<w;x++){ size_t at=(size_t)y*(size_t)w+(size_t)x; const unsigned char *c=px+3*at; double *o=W+4*at;
+            o[0]=x-1>=0?gamma*exp(-beta*gc_diff2(c,c-3)):0;
+            o[1]=x-1>=0 && y-1>=0?gammaDivSqrt2*exp(-beta*gc_diff2(c,c-3*(size_t)w-3)):0;
+            o[2]=y-1>=0?gamma*exp(-beta*gc_diff2(c,c-3*(size_t)w)):0;
+            o[3]=x+1<w && y-1>=0?gammaDivSqrt2*exp(-beta*gc_diff2(c,c-3*(size_t)w+3)):0; }
+        GcGraph g; int edges=2*(4*w*h-3*(w+h)+2)+2; g.v=(GcVtx*)room(L,n*sizeof(GcVtx)); g.e=(GcEdge*)room(L,(size_t)(edges>4?edges:4)*sizeof(GcEdge)); g.orphans=(GcVtx**)room(L,(n+1)*4*sizeof(GcVtx*));
+        for(int it=0;it<rounds;it++){
+            if(moc_img_stop()) return moc_img_stop_error(L);
+            for(size_t i=0;i<n;i++){ double c[3]={px[3*i],px[3*i+1],px[3*i+2]}; comp[i]=mask->data[i]==0 || mask->data[i]==2?gmm_which(&bgd,c):gmm_which(&fgd,c); }
+            gmm_begin(&bgd); gmm_begin(&fgd);
+            for(int ci=0;ci<GC_K;ci++) for(size_t i=0;i<n;i++) if(comp[i]==ci){ double c[3]={px[3*i],px[3*i+1],px[3*i+2]}; if(mask->data[i]==0 || mask->data[i]==2) gmm_add(&bgd,ci,c); else gmm_add(&fgd,ci,c); }
+            gmm_end(L,&bgd); gmm_end(L,&fgd);
+            memset(g.v,0,n*sizeof(GcVtx)); g.nv=(int)n; g.ne=0; g.no=0; memset(g.e,0,2*sizeof(GcEdge));
+            for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int vtx=y*w+x; double c[3]={px[3*(size_t)vtx],px[3*(size_t)vtx+1],px[3*(size_t)vtx+2]}, fromSource, toSink; unsigned char mv=mask->data[vtx];
+                if(mv==2 || mv==3){ fromSource=-log(gmm_all(&bgd,c)); toSink=-log(gmm_all(&fgd,c)); } else if(mv==0){ fromSource=0; toSink=lambda; } else { fromSource=lambda; toSink=0; }
+                gc_term(&g,vtx,fromSource,toSink); const double *o=W+4*(size_t)vtx;
+                if(x>0) gc_edges(&g,vtx,vtx-1,o[0],o[0]);
+                if(x>0 && y>0) gc_edges(&g,vtx,vtx-w-1,o[1],o[1]);
+                if(y>0) gc_edges(&g,vtx,vtx-w,o[2],o[2]);
+                if(x<w-1 && y>0) gc_edges(&g,vtx,vtx-w+1,o[3],o[3]); }
+            if(g.ne==0) return SAYS(L,"imgproc/src/gcgraph.hpp",156,"!edges.empty()","maxFlow");
+            gc_flow(L,&g);
+            for(size_t i=0;i<n;i++) if(mask->data[i]==2 || mask->data[i]==3) mask->data[i]=g.v[i].t==0?3:2;
+        }
+    }
+    lua_settop(L,10); return 3;
+}
+
+static const luaL_Reg O[]={ {"lsd",o_lsd}, {"grabcut",o_grabcut}, {NULL,NULL} };
 extern int moc_load_compat_image_cv_obj(lua_State *L);
 /* (E, P): called by image_cv.lua with its table (E.K: the kernels of image_cv.c) and what a script gets; the natives go to E.O, then image_cv_obj.lua adds the functions to P. */
 int moc_image_cv_obj(lua_State *L){

@@ -44,3 +44,24 @@ P.imgproc.line_segment_detector = entry(function(...)
   if not fits then bad(1, 'unsupported image depth for this operation') end
   local list, out = O.lsd(g), {} for i = 1, #list // 4 do out[i] = { x1 = list[4 * i - 3], y1 = list[4 * i - 2], x2 = list[4 * i - 1], y2 = list[4 * i] } end return out
 end)
+
+-- ---------- imgproc: grab_cut ----------
+-- grab_cut(picture, rectangle | mask[, rounds = 1]) -> mask (uint8: 0 background, 1 foreground, 2 probably background, 3 probably foreground), background model, foreground model (1 x 65 float64).
+-- rectangle: { x =, y =, width =, height = } or { x, y, width, height }; a mask (uint8, the picture's size, values 0 to 3) starts the search instead. The models start from k-means with the library's
+-- random numbers, which a script draws from one sequence: a second call with the same picture gives other models, as on the original.
+P.imgproc.grab_cut = entry(function(...)
+  local n = select('#', ...) local v, r, rounds = ... local m = M_(v, 1) local h, w, c, d = K.info(m)
+  if d == 'uint8' and c == 4 then m = raw.cvt_color(m, 'bgra2bgr') c = 3 end
+  if rounds == nil then rounds = 1 else rounds = integer(rounds, 3, true) end if rounds > 2147483647 then rounds = 2147483647 elseif rounds < 0 then rounds = 0 end
+  if is_mat(r) then
+    local mh, mw, mc, md = K.info(r) if mc ~= 1 or md ~= 'uint8' then bad(2, 'mask must have CV_8UC1 type') end
+    if d ~= 'uint8' or c ~= 3 then bad(1, 'image must have CV_8UC3 type') end
+    return O.grabcut(m, r, 0, 0, 0, 0, rounds)
+  end
+  if type(r) ~= 'table' then bad(2, 'table expected, got ' .. got(r, n >= 2)) end
+  local x, y, rw, rh = r.x, r.y, r.width, r.height if x == nil and y == nil and rw == nil and rh == nil then x, y, rw, rh = r[1], r[2], r[3], r[4] end
+  x, y, rw, rh = tonumber(x), tonumber(y), tonumber(rw), tonumber(rh) if not (x and y and rw and rh) then bad(2, 'expected rect {x,y,width,height}') end
+  if d ~= 'uint8' or c ~= 3 then bad(1, 'image must have CV_8UC3 type') end
+  local function whole(q) q = floor(q + 0.5) return q > 2147483647 and 2147483647 or q < -2147483648 and -2147483648 or tointeger(q) end
+  return O.grabcut(m, false, whole(x), whole(y), whole(rw), whole(rh), rounds)
+end)
