@@ -343,8 +343,9 @@ static void ak_mldb_full(Pool *P, const KP *kp, const AkEvo *ev, uchar *desc, in
     static const int STEP[3]={ 10, 7, 5 };                                                   /* pattern 10: 10, divUp(20, 3), divUp(10, 2) */
     if(chan>3) AK_SAYS(P,1956,"options_->descriptor_channels <= max_channels","Get_MLDB_Full_Descriptor");
     const AkEvo *e=ev+kp->class_id; float values[16*3], ratio=ak_ratio(kp->octave), scale=(float)ak_scale(0.5f*kp->size/ratio), xf=kp->x/ratio, yf=kp->y/ratio, angle=kp->angle*(float)(3.1415926535897932384626433832795/180.f), co=cosf(angle), si=sinf(angle);
-    int dpos=0; memset(desc,0,(size_t)size);
+    int dpos=0;
     if(chan<1) AK_SAYS(P,1986,"dpos == 486","Get_MLDB_Full_Descriptor");
+    memset(desc,0,(size_t)size);
     for(int lvl=0;lvl<3;lvl++){
         int count=(lvl+2)*(lvl+2), step=STEP[lvl], pos=0;
         for(int i=-10;i<10;i+=step) for(int j=-10;j<10;j+=step){
@@ -466,11 +467,12 @@ static void akaze_run(Pool *P, const uchar *img, int w, int h, const uchar *mask
     for(int i=0;i<k->n;i++) if(!(0<=k->v[i].class_id && k->v[i].class_id<n)) AK_SAYS(P,1192,"0 <= kpts[i].class_id && kpts[i].class_id < static_cast<int>(evolution_.size())","Compute_Descriptors");
     int cols=64; *real=!mldb;
     if(mldb) cols=ak_divup(o->dsize==0?162*o->dchan:o->dsize,8);
-    if(cols<0) OPENCV_SAYS(P,"core/src/matrix.cpp",250,"s >= 0","setSize");
     *width=cols; *desc=NULL;
     if(k->n==0) return;
     if(!valid) OPENCV_SAYS(P,"features2d/src/akaze.cpp",202,"(descriptors.empty() || descriptors.cols() == descriptorSize())","detectAndCompute");
-    if(mldb){ uchar *d=(uchar*)pool_get(P,(size_t)k->n*(size_t)cols); *desc=d;
+    if(mldb){
+        if(o->dsize!=0 && cols!=ak_divup(sub.nbits,8)){ if(o->dtype==AK_MLDB_UPRIGHT) AK_SAYS(P,2190,"divUp(descriptorBits_.rows, 8) == desc_size","Get_Upright_MLDB_Descriptor_Subset"); else AK_SAYS(P,2087,"divUp(descriptorBits_.rows, 8) == desc_size","Get_MLDB_Descriptor_Subset"); }
+        uchar *d=(uchar*)pool_get(P,(size_t)k->n*(size_t)(cols>0?cols:0)); *desc=d;
         for(int i=0;i<k->n;i++,d+=cols){ if(!(i&63)) check_stop(P);
             if(o->dsize!=0) ak_mldb_subset(P,k->v+i,ev,d,cols,o->dchan,&sub,o->dtype==AK_MLDB_UPRIGHT);
             else if(o->dtype==AK_MLDB) ak_mldb_full(P,k->v+i,ev,d,cols,o->dchan); else ak_mldb_upright(P,k->v+i,ev,d,cols,o->dchan); } }
@@ -501,7 +503,7 @@ static int f_akaze(lua_State *L){
     if(code) return ended(L,&P,code);
     if(given) kp_read(L,3,&P,&k);
     if(!(given && !want)) akaze_run(&P,img,w,h,mask,&k,given,want?&desc:NULL,&width,&real,&o);
-    kp_write(L,&k); if(desc && k.n>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*(size_t)width*(real?sizeof(float):1)); else lua_pushnil(L);
+    kp_write(L,&k); if(desc && k.n>0 && width>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*(size_t)width*(real?sizeof(float):1)); else lua_pushnil(L);
     lua_pushinteger(L,width); lua_pushboolean(L,real);
     pool_free(&P); return 4;
 }

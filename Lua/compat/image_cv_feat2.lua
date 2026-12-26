@@ -88,7 +88,7 @@ f2.akaze = entry(function(...)
   local p = options((...), AKAZE)
   local s s = { width = 61, kind = 'uint8', run = function(g, mask, list, want)
     local f, d, width, real = F.akaze(g, mask, list, want, p.threshold, p.octaves, p.octave_layers, p.descriptor_size, p.descriptor_channels, p.descriptor_type, p.diffusivity)
-    s.width, s.kind = width, real and 'float32' or 'uint8' if width == 0 then d = nil end return f, d
+    s.width, s.kind = width, real and 'float32' or 'uint8' return f, d
   end }
   return feature(s)
 end)
