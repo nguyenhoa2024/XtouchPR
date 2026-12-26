@@ -93,12 +93,12 @@ exports.image = {};
 var screen = make('screen', 'init/1 init_home_on_bottom init_home_on_right init_home_on_left init_home_on_top', {});
 screen.ORIENTATION_HOME_ON_BOTTOM = 0; screen.ORIENTATION_HOME_ON_RIGHT = 1; screen.ORIENTATION_HOME_ON_LEFT = 2; screen.ORIENTATION_HOME_ON_TOP = 3;
 make('screen', 'orientation keep unkeep image ocr_text/6 find_image/6 find_color is_colors is_color', screen);
+screen.captureCanvas = later(fn('captureCanvas', 0, function () { return screen.captureCanvasSync.apply(screen, arguments); }));
 screen.captureCanvasSync = fn('captureCanvasSync', 0, function () {        // observed without arguments: the whole screen as a canvas
   var r = call('screen', 'image', Array.prototype.slice.call(arguments)); if (Array.isArray(r) && !r[0]) throw new Error(String(r[1]));
   if (!r || !r.canvas) throw new Error('Failed to capture the screen');
   return r.canvas;
 });
-screen.captureCanvas = later(fn('captureCanvas', 0, function () { return screen.captureCanvasSync.apply(screen, arguments); }));
 make('screen', 'size', screen);
 Object.defineProperty(screen, 'orient', { get: function () { var v; try { v = call('screen', 'current_init_orien', []); } catch (e) { v = 0; } return typeof v === 'number' ? v : 0; }, enumerable: true, configurable: true });
 allLater(screen, ['keep', 'unkeep', 'image', 'ocr_text', 'find_image', 'find_color', 'is_colors', 'is_color']);

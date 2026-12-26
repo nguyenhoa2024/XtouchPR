@@ -415,7 +415,7 @@ Q([=[~ sys.msleep(1).then(v => [v])]=], [=[[null]]=])
 Q([=[(() => { try { sys.ctlbyname() } catch (e) { return e.name + ': ' + e.message } })()]=], [=["Error: name must be a string"]=])
 Q([=[[key.press() instanceof Promise, screen.keep() instanceof Promise, typeof screen.orientation(), Array.isArray(screen.size()), touch.up() instanceof Promise]]=], [=[[true,true,"number",true,true]]=])
 Q([=[(() => { try { device.vpnStatus() } catch (e) { return e.name + ': ' + e.message } })()]=], [=["Error: device.vpn_status is not available here"]=])
-Q([=[(() => { try { screen.captureCanvasSync() } catch (e) { return e.name + ': ' + e.message + ' ' + e.code } })()]=], [=["Error: The captureCanvasSync method is not implemented ERR_METHOD_NOT_IMPLEMENTED"]=])
+Q([=[(() => { try { screen.captureCanvasSync() } catch (e) { return e.name + ': ' + e.message.slice(0, 13) } })()]=], [=["Error: screen.image:"]=])          -- no screen here; a Canvas on the phone
 Q([=[(() => { try { sys.log(function () {}) } catch (e) { return e.name + ': ' + e.message + ' ' + e.code } })()]=], [=["TypeError: A function cannot be given to a function of the script ERR_INVALID_ARG_TYPE"]=])
 Q([=[(() => { try { return app.bundle_path(5, {}) } catch (e) { return e.name + ': ' + e.message } })()]=], [=[null]=])
 Q([=[[Object.keys(screen).join(' ')]]=], [=[["init init_home_on_bottom init_home_on_right init_home_on_left init_home_on_top ORIENTATION_HOME_ON_BOTTOM ORIENTATION_HOME_ON_RIGHT ORIENTATION_HOME_ON_LEFT ORIENTATION_HOME_ON_TOP orientation keep unkeep image ocr_text find_image find_color is_colors is_color captureCanvas captureCanvasSync size orient"]]=])
