@@ -70,7 +70,7 @@ function TLSSocket(socket, opts) {
   } else if (socket && typeof socket === 'object' && options._fd === undefined && opts === undefined) options = Object.assign({}, socket);
   this._tlsOptions = options; this._tls = 0; this._secure = false; this.authorized = false; this.authorizationError = null; this.encrypted = true; this.alpnProtocol = null; this.servername = null; this._isServer = !!options.isServer;
   this.secureConnecting = true; this._newSessionPending = false;
-  net.Socket.call(this, { allowHalfOpen: options.allowHalfOpen, _fd: options._fd !== undefined ? options._fd : fd, _pause: true, highWaterMark: options.highWaterMark });
+  net.Socket.call(this, { allowHalfOpen: options.allowHalfOpen, _fd: options._fd !== undefined ? options._fd : fd, _pause: !!options.pauseOnConnect, highWaterMark: options.highWaterMark });
   if (this._handle) { var self = this; nextTick(function () { if (!self.destroyed) startTLS(self); }); }
 }
 Object.setPrototypeOf(TLSSocket.prototype, net.Socket.prototype); Object.setPrototypeOf(TLSSocket, net.Socket);
@@ -105,8 +105,8 @@ function startTLS(self) {
     h.onread = onread; h.onwrite = onwrite; h.want(false, false);
     if (r !== 0) {
       var err = r === 'ECONNRESET' ? (self._isServer ? sock.errnoError(-N.ECONNRESET, 'read') : Object.assign(new Error('Client network socket disconnected before secure TLS connection was established'), { code: 'ECONNRESET' })) : tlsError(r);
-      if (self._isServer && self.server) self.server.emit('tlsClientError', err, self);
-      self.destroy(err);
+      if (self._isServer) { if (self.server) self.server.emit('tlsClientError', err, self); self.destroy(); }          // the server hears of it, the socket only closes
+      else self.destroy(err);
       return;
     }
     established(self);
@@ -123,13 +123,18 @@ function established(self) {
     if (o.requestCert && o.rejectUnauthorized !== false && !self.authorized) {
       var er = tlsError(verifyText[self.authorizationError] || self.authorizationError, self.authorizationError);
       if (self.server) self.server.emit('tlsClientError', er, self);
-      self.destroy(er);
+      self.destroy();
       return;
     }
     self.emit('secure');
     if (self.server) self.server.emit('secureConnection', self);
   } else {
     var host = self._verifyName, verify = N.tlsVerify(self._tls, '', !self._hasCa), err = null;
+    if (verify === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' || verify === 'CERT_UNTRUSTED') {          // OpenSSL's names for "no trusted issuer", by the shape of the chain the peer sent
+      var chain = peerList(self) || [], last = chain[chain.length - 1];
+      var selfSigned = last && JSON.stringify(last.subject) === JSON.stringify(last.issuer);
+      verify = selfSigned ? (chain.length === 1 ? 'DEPTH_ZERO_SELF_SIGNED_CERT' : 'SELF_SIGNED_CERT_IN_CHAIN') : chain.length === 1 ? 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' : 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY';
+    }
     if (verify) err = tlsError(verifyText[verify] || verify, verify);
     else if (host) {
       var check = typeof o.checkServerIdentity === 'function' ? o.checkServerIdentity : checkServerIdentity;
@@ -140,8 +145,6 @@ function established(self) {
     self.emit('secureConnect');
   }
   if (self.destroyed) return;
-  if (self._deferredPause === false || self.listenerCount('data') > 0 || self.readableFlowing) self.resume();
-  if (self.readable && !self.isPaused()) self.read(0);
   self.emit('_secure');
 }
 TLSSocket.prototype._connected = function () { this.emit('connect'); this.emit('ready'); startTLS(this); };
