@@ -121,12 +121,11 @@ static void sift_blur(Pool *P, const SiftImg *src, SiftImg *dst, double sigma){
 /* resize(src, dst, twice the size, INTER_LINEAR): the weights are quarters and the pixels whole numbers up to 255, so every product and sum is exact */
 static void sift_twice(Pool *P, const float *src, int w, int h, SiftImg *dst){
     int W=2*w, H=2*h; dst->w=W; dst->h=H; dst->d=sift_new(P,W,H);
-    int *ofs=(int*)pool_get(P,sizeof(int)*(size_t)W); float *wt=(float*)pool_get(P,sizeof(float)*(size_t)W), *rows=(float*)pool_get(P,sizeof(float)*(size_t)W*(size_t)h);
-    for(int x=0;x<W;x++){ float f=(float)(((double)x+0.5)*0.5-0.5); int sx=(int)floorf(f); f-=(float)sx; if(sx<0){ f=0; sx=0; } if(sx>=w-1){ f=0; sx=w-1; } ofs[x]=sx; wt[x]=f; }
-    for(int y=0;y<h;y++){ const float *s=src+(size_t)y*(size_t)w; float *d=rows+(size_t)y*(size_t)W; for(int x=0;x<W;x++){ int sx=ofs[x], s1=sx+1<w?sx+1:sx; d[x]=s[sx]*(1.f-wt[x])+s[s1]*wt[x]; } }
-    for(int y=0;y<H;y++){ float f=(float)(((double)y+0.5)*0.5-0.5); int sy=(int)floorf(f); f-=(float)sy; int y0=sy<0?0:sy>h-1?h-1:sy, y1=sy+1<0?0:sy+1>h-1?h-1:sy+1;
-        const float *a=rows+(size_t)y0*(size_t)W, *b=rows+(size_t)y1*(size_t)W; float *d=dst->d+(size_t)y*(size_t)W, f0=1.f-f; for(int x=0;x<W;x++) d[x]=a[x]*f0+b[x]*f; }
-    pool_drop(P,rows); pool_drop(P,wt); pool_drop(P,ofs);
+    float *two=(float*)pool_raw(P,sizeof(float)*2*(size_t)W); int have[2]={-1,-1};                                 /* the two widened rows in use: row y in place y % 2 */
+    for(int y=0;y<H;y++){ int sy=(y+1)/2-1, y0=sy<0?0:sy, y1=sy+1>h-1?h-1:sy+1; const float f=y&1?0.25f:0.75f, f0=1.f-f;
+        for(int q=y0;q<=y1;q++) if(have[q&1]!=q){ have[q&1]=q; const float *s=src+(size_t)q*(size_t)w; float *restrict d=two+(size_t)(q&1)*(size_t)W; d[0]=s[0]; d[W-1]=s[w-1]; for(int x=0;x<w-1;x++){ float a=s[x], b=s[x+1]; d[2*x+1]=a*0.75f+b*0.25f; d[2*x+2]=a*0.25f+b*0.75f; } }
+        const float *a=two+(size_t)(y0&1)*(size_t)W, *b=two+(size_t)(y1&1)*(size_t)W; float *restrict d=dst->d+(size_t)y*(size_t)W; for(int x=0;x<W;x++) d[x]=a[x]*f0+b[x]*f; }
+    pool_drop(P,two);
 }
 /* resize(src, dst, half the size, INTER_NEAREST) */
 static void sift_half(Pool *P, const SiftImg *src, SiftImg *dst){
