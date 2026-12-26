@@ -29,11 +29,12 @@ do
     local self, o = ... if not is(self) then error(("bad self to ':binaryzation' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end if N.is_destroyed(self) then error("bad argument #1 to 'binaryzation' (self has been destroyed)", 0) end
     local t = type(o) if o ~= nil and t ~= 'table' and t ~= 'number' and t ~= 'string' then error(("bad argument #1(opt) to ':binaryzation' (number.string.table expected, got %s)"):format(named(o)), 2) end return tab(self, o)
   end
-  IM.binaryzation, IM.binarization = some, some
+  local function plain_bin(...) local self, o = ... if o == nil and select('#', ...) > 1 and is(self) and not N.is_destroyed(self) then error("bad argument #1(opt) to method 'binaryzation' (number.string.table expected, got nil)", 2) end return some(...) end      -- a nil that is written out is an error, nothing at all is not
+  IM.binaryzation, IM.binarization = plain_bin, plain_bin
   IM.binarize = method(function(...) local self, o = ... local n = select('#', ...) living(self, n) if type(o) ~= 'table' and type(o) ~= 'string' then argue(2, 'table expected, got ' .. named(o, n < 2)) end return tab(self, o) end)
   local FULL, COPY = 'image.cv.binarize', 'image.cv.binarization_copy'
-  IM.cv_binaryzation = method(function(...) local self, v = ... living(self, select('#', ...), FULL) if v ~= nil then v = number(2, v, false, FULL) end return cv_bin(self, v) end)
-  IM.cv_binaryzation_copy = method(function(...) local self, v = ... living(self, select('#', ...), COPY) if v ~= nil then v = number(2, v, false, COPY) end local c, e = self:copy() if not c then return nil, e end return cv_bin(c, v) end)
+  IM.cv_binaryzation = method(function(...) local self, v = ... living(self, select('#', ...), FULL) if v ~= nil then number(2, v, false, FULL) if type(v) ~= 'number' then v = nil end end return cv_bin(self, v) end)      -- a text passes the check but is no threshold
+  IM.cv_binaryzation_copy = method(function(...) local self, v = ... living(self, select('#', ...), COPY) if v ~= nil then number(2, v, false, COPY) if type(v) ~= 'number' then v = nil end end local c, e = self:copy() if not c then return nil, e end return cv_bin(c, v) end)
 end
 alias(IM, 'cv_binaryzation', 'cv_binarization', 'cv_binarize')
 alias(IM, 'cv_binaryzation_copy', 'cv_binarization_copy', 'cv_binarize_copy')
@@ -119,7 +120,7 @@ end
 
 -- Vision requests (iOS/CompatImage.swift): (kind, image, options, second image) -> result table | nil, reason
 local function ask(what, self, options, other) local r, e = vision(what, self, options and json.encode(options) or '{}', other) if not r then return nil, e end return json.decode(r) end
-IM.qr_scan = method(function(...) local self = living((...), select('#', ...)) local r, e = ask('codes', self) if not r then return {}, e end return r.list end)
+IM.qr_scan = method(function(...) local self = living((...), select('#', ...)) local r, e = ask('codes', self) if not r then return {}, e end return setmetatable(r.list, nil) end)
 -- -> list of { left top, right top, left bottom, right bottom: x, y each }, list of { payload = the same numbers, confidence =, center = { x, y }, bounding_box = { left, top, right, bottom } }
 -- options: left, top, right, bottom (the last column and row are left out, as in the original), maxCount 1, minSize 0.2, minRatio 0.1, maxRatio 1, quadTolerance 30, confidence 0
 local function rectangles(self, o)
@@ -178,7 +179,7 @@ local function searched(fn, small, o, ...)
     if o.find_all ~= nil and type(o.find_all) ~= 'boolean' then wrong(2, 'options.find_all', 'opt.boolean', o.find_all) end
   elseif o ~= nil and not tonumber(o) then wrong(2, 'options', 'opt.number.table', o) end
   for i = 1, select('#', ...) do local v = (select(i, ...)) if i < 5 and v ~= nil then local n = tonumber(v) if not n or n ~= math.floor(n) then wrong(i + 2, ({ 'start_x', 'start_y', 'end_x', 'end_y' })[i], 'opt.integer.nil', v) end end end
-  if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got invalid image data)"):format(fn), 3) end small = pic end
+  if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got %s)"):format(fn, small == '' and 'invalid length base64 string' or 'invalid image data'), 3) end small = pic end
   if not is(small) then error(("bad argument #1(image) to '%s' (string.image expected, got %s)"):format(fn, small == nil and (fn == 'screen.find_image' and 'nil' or 'no value') or type(small)), 3) end
   if N.is_destroyed(small) then error("bad argument #1 to 'size' (the image has been destroyed)", 3) end
   if type(o) == 'table' then

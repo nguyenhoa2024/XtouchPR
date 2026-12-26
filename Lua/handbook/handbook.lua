@@ -1557,6 +1557,7 @@ do
   local read, write, TEXT = pasteboard.read, pasteboard.write, { ['public.text'] = true, ['public.plain-text'] = true, ['public.utf8-plain-text'] = true }
   function pasteboard.write(data, kind_) if type(data) == 'table' then return pasteboard.write_items(data, kind_) end if type(data) ~= 'string' and type(data) ~= 'number' then error(("bad argument #1(data) to 'pasteboard.write' (string expected, got %s)"):format(data == nil and 'no value' or type(data)), 2) end return write(tostring(data), kind_) end
   function pasteboard.read(uti)
+    if uti ~= nil and type(uti) ~= 'string' and type(uti) ~= 'number' then error(("bad argument #1(uti) to 'pasteboard.read' (opt.string expected, got %s)"):format(type(uti)), 2) end
     if uti ~= nil then local s = read(str(uti, 1, 'pasteboard.read')) if s == '' and TEXT[uti] then s = read('public.utf8-plain-text') if s == '' then s = clipboard.get() or '' end end return s end
     for _, t in ipairs { 'public.utf8-plain-text', 'public.url', 'public.png', 'public.jpeg', 'public.rtf', 'public.html' } do local s = read(t) if s ~= '' then return s end end
     return clipboard.get() or ''

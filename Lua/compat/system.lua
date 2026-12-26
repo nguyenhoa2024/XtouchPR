@@ -13,6 +13,7 @@ local function list(t) return setmetatable(t, json.array_mt) end
 local function bad(fn, i, label, want, ...)
   error(("bad argument #%d%s to '%s' (%s expected, got %s)"):format(i, label and '(' .. label .. ')' or '', fn, want, select('#', ...) < i and 'no value' or type((select(i, ...)))), 3)
 end
+local function called(fn) local i = debug.getinfo(2, 'n') return i and i.name and i.namewhat ~= '' and i.name or fn end      -- a C function of the original: the name in the calling line, `fn` through pcall
 local function text(fn, i, label, ...)
   local v = select(i, ...) if type(v) == 'string' then return v end
   if type(v) == 'number' and not label then return tostring(v) end return bad(fn, i, label, 'string', ...)
@@ -178,7 +179,8 @@ do
   for fn, name in pairs { reduce_motion_slide = 'slide', auto_brightness = 'auto_brightness', mute = 'mute' } do device[fn .. '_on'], device[fn .. '_off'] = put('device.' .. fn .. '_on', name, true), put('device.' .. fn .. '_off', name, false) end
   device.lock_orien, device.unlock_orien = put('device.lock_orien', 'rotation', true), put('device.unlock_orien', 'rotation', false)
   function device.front_orien() if N.front_orien then local v = N.front_orien() if v then return v end end return old.front_orien() end
-  function device.ifaddrs()
+  function device.ifaddrs(...)
+    local only = ... if only ~= nil and type(only) ~= 'string' and type(only) ~= 'number' then bad('device.ifaddrs', 1, nil, 'string', ...) end
     local t = old.ifaddrs() local mac = N.macs and N.macs() or {}
     for _, i in ipairs(t or {}) do i.name, i.ip, i.mac = i[1], i[2], mac[i[1]] end return t
   end
@@ -194,8 +196,8 @@ do
     local full, short, first = 'turn_' .. how .. '_' .. n, (n == 'airplane' and 'airplane_mode' or n) .. '_' .. how, old['turn_' .. how .. '_' .. n]
     device[full] = function() local ok, e = first() return done(or_root(ok, e, n, v)) end device[short] = device[full]
   end end
-  function device.set_brightness(...) local v = number('setBacklightLevel', 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return done(or_root(ok, e, 'brightness', math.max(0, math.min(1, v)))) end
-  function device.set_volume(...) return done(old.set_volume(number('setVolumeLevel', 1, nil, ...))) end
+  function device.set_brightness(...) local v = number(called('setBacklightLevel'), 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return done(or_root(ok, e, 'brightness', math.max(0, math.min(1, v)))) end
+  function device.set_volume(...) return done(old.set_volume(number(called('setVolumeLevel'), 1, nil, ...))) end
   function device.volume(...) if (...) == nil then return old.volume() end return N.volume and N.volume(text('device.volume', 1, nil, ...)) or old.volume() end      -- ([category]): "Ringtone"
   function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return done(or_root(ok, e, 'name', nil, s)) end
   function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return done(or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0)) end

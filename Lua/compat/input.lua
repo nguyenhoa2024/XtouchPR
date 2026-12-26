@@ -237,8 +237,10 @@ do
   function K:press() return result(self, send_press(self._page, self._usage)) end
   function key.down(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.down') return result(object(a, b), send_down(a, b)) end
   function key.up(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.up') return result(object(a, b), send_up(a, b)) end
-  function key.press(...)                                                                    -- down and up at once; further values are ignored, as in the original
-    local n, a, b = select('#', ...), ... local shifted a, b, shifted = code(1, n, a, b, 'key.press') if not shifted then return result(object(a, b), send_press(a, b)) end
+  function key.press(...)                                                                    -- down and up at once; the pause (after the name or the two numbers) is checked and used by the global virtual keyboard only
+    local n, a, b = select('#', ...), ... local shifted, at = nil, type(a) == 'number' and 3 or 2 a, b, shifted = code(1, n, a, b, 'key.press')
+    local ms = (select(at, ...)) if ms ~= nil and type(ms) ~= 'number' then bad(1, at .. '(press_delay)', 'key.press', 'opt.number', type(ms)) end
+    if not shifted then return result(object(a, b), send_press(a, b, ms)) end
     local ok, e = send_down(7, 0xE1) if not ok then return nil, e end ok, e = send_press(a, b) send_up(7, 0xE1) return result(object(a, b), ok, e)
   end
   setmetatable(key, { __call = function(_, ...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key') return object(a, b) end })
@@ -332,7 +334,7 @@ do
   function webview.show(...)
     local n, o = select('#', ...), ...
     if type(o) ~= 'table' then
-      if type(o) == 'string' then                                                            -- older form of XtouchPR: (html or address, is html, x, y, width, height) in points
+      if type(o) == 'string' and n > 1 then                                                            -- older form of XtouchPR: (html or address, is html, x, y, width, height) in points
         local id, e = show(...) if not id then return nil, e end local _, _, x, y, w, h = ... if not w or not h or w == 0 or h == 0 then w, h = screen.size() local k = screen.scale_factor() or 1 w, h = w / k, h / k end frame(id, x or 0, y or 0, w, h) local k = id while views[k] do k = k + 1 end views[k] = { id = id, ignores_hit = false, level = 1100 } return k
       end
       bad(1, '1(config)', 'webview.show', 'table', got(n, 1, o))
@@ -353,7 +355,9 @@ do
     local s, e = frame(v.id) if not s then return nil, e end s = json.decode(s, false)
     return { x = s.x, y = s.y, width = s.width, height = s.height, level = math.tointeger(v.level) or v.level }
   end
-  function webview.rect() return { x = 0.0, y = 0.0, width = 0.0, height = 0.0, level = 0.0 } end      -- the original answers zeros with and without a visible view
+  function webview.rect(...)
+    local v = ... if v ~= nil then local i = getinfo(1, 'n') local fn = i.namewhat ~= '' and i.name or 'webview.rect' if not tonumber(v) then error(("bad argument #1 to '%s' (number expected, got %s)"):format(fn, type(v)), 2) elseif tonumber(v) % 1 ~= 0 then error(("bad argument #1 to '%s' (number has no integer representation)"):format(fn), 2) end end
+    return { x = 0.0, y = 0.0, width = 0.0, height = 0.0, level = 0.0 } end      -- the original answers zeros with and without a visible view
   function webview.hide(...) local n, id = select('#', ...), ... local v = views[id_of(n, 1, id, 'webview.hide', 'wv_id')] if v then local ok, e = hide(v.id) if not ok then return nil, e end end end
   function webview.destroy(...) local n, id = select('#', ...), ... id = id_of(n, 1, id, 'webview.destroy', 'wv_id') local v = views[id] if v then views[id] = nil local ok, e = destroy(v.id) if not ok then return nil, e end end end
   -- For checks on the phone, not in the original: the process that draws the windows of scripts { pid, reason, off, failures, helper = { pages, touches, keyboard, … } }.
