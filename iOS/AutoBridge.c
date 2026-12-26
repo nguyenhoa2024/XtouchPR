@@ -4197,9 +4197,10 @@ static int l_img_replace_color(lua_State *L){
     if(!ok[1]) return luaL_argerror(L,-1,"number has no integer representation");
     if(!lua_isnoneornil(L,4) && lua_type(L,4)!=LUA_TNUMBER) return luaL_argerror(L,4,"field `color_sim` type error, integer expected");
     if(lua_type(L,4)==LUA_TNUMBER){ int whole; lua_tointegerx(L,4,&whole); if(!whole) return luaL_argerror(L,-1,"number has no integer representation"); }
+    int alg=0; if(!lua_isnoneornil(L,5)){ int whole; luaL_checknumber(L,5); lua_Integer v=lua_tointegerx(L,5,&whole); if(!whole) return luaL_argerror(L,5,"number has no integer representation"); alg=v==1||v==2?(int)v:0; }      /* the colour similarity algorithm, as csim_algorithm */
     d=scaled(luaL_optnumber(L,4,100),1); if(stop_now()) return stop_error(L);
     unsigned char v[4]; img_store(v,(uint32_t)to,(int)((uint32_t)to>>24)); if(v[3]!=255) im->opaque=0;
-    CfRule r; memset(&r,0,sizeof r); int same=d<0 || d>99; if(same) cf_offset(&r,(uint32_t)from,0); else cf_degree(&r,(uint32_t)from,(int)d,0,0);
+    CfRule r; memset(&r,0,sizeof r); int same=d<0 || d>99; if(same) cf_offset(&r,(uint32_t)from,0); else cf_degree(&r,(uint32_t)from,(int)d,alg,0);
     int alpha=(int)((uint32_t)from>>24); size_t n = (size_t)im->w*(size_t)im->h;
     uint32_t before=0, now; int known=0, hit=0; memcpy(&now,v,4);              /* neighbours are mostly equal: one test for a run of them */
     for(uint32_t *p=(uint32_t*)(void*)im->rgba;n--;p++){ if(!known || *p!=before){ unsigned char c[4], q[3]; memcpy(c,p,4); before=*p; known=1; hit=0; if(!same || c[3]==alpha){ img_shown(c,q); hit=cf_hit(&r,q); } } if(hit) *p=now; }
@@ -7591,8 +7592,8 @@ static int l_hb_img_find(lua_State *L){                                  /* (ima
     if(t>b){ lua_Integer z=t; t=b; b=z; }
     if(l<0) l=0;
     if(t<0) t=0;
-    if(r>=im->w-1) r=im->w-1; else r++;                  /* in the original a match may reach one pixel over the right and the lower side of the region */
-    if(b>=im->h-1) b=im->h-1; else b++;
+    if(r>im->w-1) r=im->w-1;                              /* a match lies inside the region (1.3.8-20260402 let it reach one pixel further, 20261225 does not) */
+    if(b>im->h-1) b=im->h-1;
     FimHit *hits=NULL; int n=0, rc=0; OwnBox *ob=ownbox_new(L), *copy=ownbox_new(L), *copy2=ownbox_new(L);
     if(l<=r && t<=b && threshold<=100 && !nothing){
         size_t in=(size_t)im->w*(size_t)im->h, tn=(size_t)sm->w*(size_t)sm->h; unsigned char *tmp, *small;

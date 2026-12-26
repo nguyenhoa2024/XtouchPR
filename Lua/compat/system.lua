@@ -354,13 +354,14 @@ do
   function pasteboard.dump() local t, e = items('dump') if not t then return nil, e end for _, i in ipairs(t) do i.data = utils.base64_decode(i.data or '') end return list(t) end
 
   local add_contacts, args, to_album = utils.add_contacts, utils.launch_args, utils.video_to_album
-  function utils.add_contacts(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'string' then bad('utils.add_contacts', 1, 'contacts', 'table', ...) end return add_contacts(...) end
+  function utils.add_contacts(...) local v = ... if type(v) == 'number' then error(("bad argument #1(contacts) to 'utils.add_contacts' (table expected, got %s)"):format(math.type(v)), 2) elseif type(v) ~= 'table' then bad('utils.add_contacts', 1, 'contacts', 'table', ...) end return add_contacts(v) end
   -- Assumed: the "_start" names do the same work in the background; the text is the list as JSON.
   function utils.add_contacts_start(...)
-    local t = json.decode(text('utils.add_contacts_start', 1, nil, ...)) if type(t) ~= 'table' then return false, 'utils.add_contacts_start: cần JSON danh sách liên hệ' end
+    local t = json.decode(text('utils.add_contacts_start', 1, nil, ...)) if type(t) ~= 'table' then return true end      -- a text that is no list adds nothing; the original answers true all the same
     thread.dispatch(function() add_contacts(t) end) return true
   end
   utils.clear_contacts = utils.remove_all_contacts
+  local scan = utils.open_code_scanner function utils.open_code_scanner(...) local v = ... if v ~= nil and type(v) ~= 'table' and type(v) ~= 'function' then return false end return scan(...) end      -- observed for 5, 'x' and true
   function utils.clear_contacts_start() thread.dispatch(utils.remove_all_contacts) return true end
   function utils.video_to_album(...) local path = text('utils.video_to_album', 1, 'path', ...) local ok, e = to_album(path) if ok then return true end return false, e end
   function utils.launch_args() local t = args() if next(t) == nil then return { envp = {}, path = '', spawn_args = '', type = 'spawn' } end return t end

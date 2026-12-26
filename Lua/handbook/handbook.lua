@@ -1188,12 +1188,12 @@ local function plist_write(v, f)
   local ok, s
   if f ~= 'openstep' and P.plist_dump then ok, s = pcall(P.plist_dump, v, f == 'binary', plist.array_mt, json.array_mt) if ok and s then return s end end
   ok, v = pcall(forwrite, v, { xml = f == 'xml' }) if not ok then return nil end
-  if f == 'xml' then ok, s = pcall(plist.encode, v) if ok and type(s) == 'string' then s = s:gsub('\u{F0000}', '\0') end elseif f == 'binary' then ok, s = pcall(plist.encode_binary, v) else ok, s = pcall(openstep_write, v) end
+  if f == 'xml' then ok, s = pcall(plist.encode, v) if ok and type(s) == 'string' then s = s:gsub('\u{F0000}', '\0') end elseif f == 'binary' then ok, s = pcall(plist.encode_binary, v) else ok, s = pcall(openstep_write, v) if ok and type(s) == 'string' then s = s:gsub('\n$', '') end end
   if ok and type(s) == 'string' then return s end return nil
 end
 do local strict = plist.write                                              -- the same rules as plist.dump; what cannot be written: nil, reason
   function plist.write(p, t, f)
-    p = str(p, 1, 'plist.write') if type(t) ~= 'table' then bad(2, 'plist.write', 'table expected, got ' .. type(t), 2) end
+    p = str(p, 1, 'plist.write') if type(t) ~= 'table' then bad(2, 'plist.write', 'table expected, got ' .. (math.type(t) or type(t)), 2) end
     local s = plist_write(t, plist_format(f, 'plist.write')) if not s then return strict(p, t, f) end
     return file.write(p, s) == true                                                       -- true or false alone
   end
