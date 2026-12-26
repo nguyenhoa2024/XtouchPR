@@ -327,7 +327,7 @@ Obj moc_jsnode_host(Ctx ctx) {
   put(ctx, host, "constants", c);
   for (size_t i = 0; i < sizeof constants / sizeof *constants; i++) put(ctx, c, constants[i].name, number(ctx, constants[i].value));
 #if defined(__APPLE__)
-  put(ctx, host, "platform", string(ctx, TARGET_OS_IPHONE ? "ios" : "darwin"));
+  put(ctx, host, "platform", string(ctx, "darwin"));
 #else
   put(ctx, host, "platform", string(ctx, "linux"));
 #endif

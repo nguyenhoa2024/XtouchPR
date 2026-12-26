@@ -187,7 +187,7 @@
     return module;
   }
   function isPath(name) { return /^(\.\.?(\/|$)|\/)/.test(name); }
-  function missing(name) { var e = new Error("Cannot find module '" + name + "'"); e.code = 'MODULE_NOT_FOUND'; return e; }
+  function missing(name) { return new Error("Cannot find module '" + name + "'"); }      // the original's has no `code`
   // Called by require (ffi_jscore.c) for a name that was not preloaded: an object with exports, or nothing.
   function lookup(name) {
     var b = builtinName(name);
@@ -225,7 +225,7 @@
   var process = {
     get env() { if (!env) { env = {}; var list = host.env(); for (var i = 0; i < list.length; i += 2) env[list[i]] = list[i + 1]; } return env; },
     set env(v) { env = v; },
-    platform: host.platform, arch: host.arch, version: 'v20.0.0', versions: { node: '20.0.0' }, pid: host.pid(),
+    platform: host.platform, arch: host.arch, version: 'v18.0.0-xxtouch', versions: { node: '18.0.0' }, pid: host.pid(),
     cwd: function cwd() { var r = host.cwd(); if (typeof r === 'number') throw sysError(r, 'uv_cwd'); return r; },
     chdir: function chdir(dir) {
       if (typeof dir !== 'string') throw invalidType('directory', 'of type string', dir);
@@ -241,10 +241,10 @@
       if (n < 0) { s--; n += 1e9; }
       return [s, n];
     },
-    nextTick: nextTick,
+    nextTick: function () { return Reflect.apply(nextTick, undefined, arguments); },                  // of length 0, as the original's
     // XtouchPR: the script is Lua's, a context cannot end it. Not seen on the original (the call was never tried there).
-    exit: function exit(code) { if (code !== undefined) process.exitCode = code; throw coded(Error, 'ERR_UNSUPPORTED', 'process.exit() is not supported in a jscore context'); },
-    exitCode: undefined
+    exit: function exit() { if (arguments[0] !== undefined) process.exitCode = arguments[0]; throw coded(Error, 'ERR_UNSUPPORTED', 'process.exit() is not supported in a jscore context'); },
+    exitCode: 0
   };
   process.hrtime.bigint = function () { return BigInt(Math.floor(host.now() * 1e6)); };
   define('process', process);

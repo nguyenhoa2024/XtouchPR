@@ -346,7 +346,7 @@ static int l_check_syntax(lua_State *L) { Context *c = context_arg(L); const cha
 /* Modules: preload(name, code) keeps the code as a function for require(name); dofile(path) runs a file the same way, once, and gives undefined. */
 static const char modules[] =
   "(function (g) { var sources = Object.create(null), cache = Object.create(null), lookup = null;\n"      /* lookup: the runtime's built-in and file modules (jsnode/boot.js) */
-  "function require(name) { name = String(name); if (name in cache) return cache[name].exports;\n"
+  "function require(name) { if (typeof name !== 'string') throw new TypeError('require: module ID must be a string'); if (name in cache) return cache[name].exports;\n"
   "  if (!(name in sources)) { var found = lookup && lookup(name); if (found) return found.exports; throw new Error(\"Cannot find module '\" + name + \"'\") }\n"
   "  var module = { exports: {}, id: name, filename: name, loaded: false }; cache[name] = module;\n"
   "  try { sources[name].call(module.exports, module.exports, require, module, name, '') } catch (e) { delete cache[name]; throw e }\n"
