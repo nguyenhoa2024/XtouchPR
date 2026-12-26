@@ -1,6 +1,7 @@
 -- alien.lua of alien 0.7.1 (Fabio Mascarenhas, MIT, third_party/alien/LICENSE). Changes: third_party/alien/README.provenance.md.
 local _M = require "alien_c"
 local alien = _M
+if type(alien.version) == 'string' then alien.version = alien.version:gsub('for Lua 5%.%d', 'for ' .. _VERSION, 1) end      -- XtouchPR: the Lua that scripts see
 local io = require "io"
 
 local pairs, ipairs = pairs, ipairs

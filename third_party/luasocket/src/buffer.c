@@ -9,8 +9,8 @@
 * Internal function prototypes
 \*=========================================================================*/
 static int recvraw(p_buffer buf, size_t wanted, luaL_Buffer *b);
-static int recvline(p_buffer buf, luaL_Buffer *b);
-static int recvall(p_buffer buf, luaL_Buffer *b);
+static int recvline(p_buffer buf, luaL_Buffer *b, size_t left, int *over);
+static int recvall(p_buffer buf, luaL_Buffer *b, size_t left, int *over);
 static int buffer_get(p_buffer buf, const char **data, size_t *count);
 static void buffer_skip(p_buffer buf, size_t count);
 static int sendraw(p_buffer buf, const char *data, size_t count, size_t *sent);
@@ -107,9 +107,21 @@ int buffer_meth_receive(lua_State *L, p_buffer buf) {
     luaL_Buffer b;
     size_t size;
     const char *part = luaL_optlstring(L, 3, "", &size);
+    /* XtouchPR: receive(pattern, prefix, maxsize) as in the original: more than maxsize bytes, the prefix counted, are "oversized" */
+    double limit = lua_isnoneornil(L, 4) ? 0 : luaL_checknumber(L, 4);
+    int limited = !lua_isnoneornil(L, 4), over = 0;
+    size_t left = (size_t) -1;
     timeout_markstart(buf->tm);
     /* make sure we don't confuse buffer stuff with arguments */
-    lua_settop(L, 3);
+    lua_settop(L, 4);
+    if (limited) {
+        if (lua_isnumber(L, 2)) luaL_argcheck(L, lua_tonumber(L, 2) >= 0, 2, "invalid receive pattern");
+        else { const char *p = luaL_optstring(L, 2, "*l"); luaL_argcheck(L, p[0] == '*' && (p[1] == 'l' || p[1] == 'a'), 2, "invalid receive pattern"); }
+        luaL_argcheck(L, limit >= 1 && limit < 9.2e18, 4, "maxsize must be a positive number");
+        luaL_argcheck(L, size < (size_t) limit, 4, "prefix length >= maxsize (drain with prefix=\"\" or raise maxsize)");
+        luaL_argcheck(L, !lua_isnumber(L, 2) || lua_tonumber(L, 2) <= limit, 4, "maxsize smaller than requested byte count");
+        left = (size_t) limit - size;
+    }
     top = lua_gettop(L);
     /* initialize buffer with optional extra prefix
      * (useful for concatenating previous partial results) */
@@ -118,8 +130,8 @@ int buffer_meth_receive(lua_State *L, p_buffer buf) {
     /* receive new patterns */
     if (!lua_isnumber(L, 2)) {
         const char *p= luaL_optstring(L, 2, "*l");
-        if (p[0] == '*' && p[1] == 'l') err = recvline(buf, &b);
-        else if (p[0] == '*' && p[1] == 'a') err = recvall(buf, &b);
+        if (p[0] == '*' && p[1] == 'l') err = recvline(buf, &b, left, &over);
+        else if (p[0] == '*' && p[1] == 'a') err = recvall(buf, &b, left, &over);
         else luaL_argcheck(L, 0, 2, "invalid receive pattern");
     /* get a fixed number of bytes (minus what was already partially
      * received) */
@@ -131,11 +143,11 @@ int buffer_meth_receive(lua_State *L, p_buffer buf) {
             err = recvraw(buf, wanted-size, &b);
     }
     /* check if there was an error */
-    if (err != IO_DONE) {
+    if (err != IO_DONE || over) {
         /* we can't push anyting in the stack before pushing the
          * contents of the buffer. this is the reason for the complication */
         luaL_pushresult(&b);
-        lua_pushstring(L, buf->io->error(buf->io->ctx, err));
+        lua_pushstring(L, over ? "oversized" : buf->io->error(buf->io->ctx, err));
         lua_pushvalue(L, -2);
         lua_pushnil(L);
         lua_replace(L, -4);
@@ -202,15 +214,19 @@ static int recvraw(p_buffer buf, size_t wanted, luaL_Buffer *b) {
 /*-------------------------------------------------------------------------*\
 * Reads everything until the connection is closed (buffered)
 \*-------------------------------------------------------------------------*/
-static int recvall(p_buffer buf, luaL_Buffer *b) {
+static int recvall(p_buffer buf, luaL_Buffer *b, size_t left, int *over) {
     int err = IO_DONE;
     size_t total = 0;
     while (err == IO_DONE) {
         const char *data; size_t count;
         err = buffer_get(buf, &data, &count);
+        /* the byte after the last allowed one decides; the end of the stream there is fine, a timeout is not */
+        if (count > left - total) { count = left - total; *over = 1; }
+        else if (err != IO_DONE && err != IO_CLOSED && total + count >= left) *over = 1;
         total += count;
         luaL_addlstring(b, data, count);
         buffer_skip(buf, count);
+        if (*over) return IO_DONE;
     }
     if (err == IO_CLOSED) {
         if (total > 0) return IO_DONE;
@@ -222,7 +238,7 @@ static int recvall(p_buffer buf, luaL_Buffer *b) {
 * Reads a line terminated by a CR LF pair or just by a LF. The CR and LF
 * are not returned by the function and are discarded from the buffer
 \*-------------------------------------------------------------------------*/
-static int recvline(p_buffer buf, luaL_Buffer *b) {
+static int recvline(p_buffer buf, luaL_Buffer *b, size_t left, int *over) {
     int err = IO_DONE;
     while (err == IO_DONE) {
         size_t count, pos; const char *data;
@@ -230,7 +246,10 @@ static int recvline(p_buffer buf, luaL_Buffer *b) {
         pos = 0;
         while (pos < count && data[pos] != '\n') {
             /* we ignore all \r's */
-            if (data[pos] != '\r') luaL_addchar(b, data[pos]);
+            if (data[pos] != '\r') {
+                if (left == 0) { buffer_skip(buf, pos); *over = 1; return IO_DONE; }
+                luaL_addchar(b, data[pos]); left--;
+            }
             pos++;
         }
         if (pos < count) { /* found '\n' */
@@ -238,6 +257,7 @@ static int recvline(p_buffer buf, luaL_Buffer *b) {
             break; /* we are done */
         } else /* reached the end of the buffer */
             buffer_skip(buf, pos);
+        if (err != IO_DONE && left == 0) *over = 1; /* the limit is reached and no end of line came */
     }
     return err;
 }

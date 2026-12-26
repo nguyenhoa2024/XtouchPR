@@ -1565,10 +1565,11 @@ end
 
 -- ---------- require ----------
 -- Như tài liệu "bảo vệ script": trước khi nạp module, trả các hàm chuẩn về trạng thái ban đầu và đặt been_require = true.
+-- been_require is false again when the outermost require is over, also after an error (seen on the original 2026-12-26); at the first line it is false here, as the handbook's guard needs it.
 do
   local saved = {}
   P.sealed(function() for _, n in ipairs { 'os', 'io', 'string', 'device', 'http', 'file', 'table' } do local t = {} for k, v in pairs(_G[n]) do if type(v) == 'function' then t[k] = v end end saved[n] = { _G[n], t } end end)      -- snapshot right before the script runs, when every function exists
-  package._before(function() for n, e in next, saved do for k, v in next, e[2] do rawset(e[1], k, v) end rawset(_G, n, e[1]) end been_require = true end)
+  package._before(function() for n, e in next, saved do for k, v in next, e[2] do rawset(e[1], k, v) end rawset(_G, n, e[1]) end been_require = true end, function() been_require = false end)
   package._before = nil
   package.loaded.json, package.loaded.plist = json, plist
 end

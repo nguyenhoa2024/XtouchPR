@@ -241,7 +241,7 @@ do
     local n, a, b = select('#', ...), ... local shifted a, b, shifted = code(1, n, a, b, 'key.press') if not shifted then return result(object(a, b), send_press(a, b)) end
     local ok, e = send_down(7, 0xE1) if not ok then return nil, e end ok, e = send_press(a, b) send_up(7, 0xE1) return result(object(a, b), ok, e)
   end
-  setmetatable(key, { __call = function(_, ...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key') return object(a, b) end })
+  local class = { __call = function(_, ...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key') return object(a, b) end } class.__index = class setmetatable(key, class)      -- __index is the metatable itself, as in the original
 
   -- Shift down, wait, key down, half the pause, key up, the pause, Shift up, wait. Characters without a key are skipped (the original says nothing about them, here they are counted in the second value).
   local function type_text(s, delay, shift, press, release)

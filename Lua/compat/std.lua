@@ -358,7 +358,7 @@ local extra
 local function more() extra = extra or N.part('extra')(P, N, { check = check_named, where = where, cbad = cbad, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
 for _, n in ipairs { 'argchecker', 'table_deep', 'functor', 'minirsa', 'json2' } do package.preload[n] = function() return more()[n] end end
 do local printer = make_print_ make_print_ = nil package.preload.make_print = function() return function() return printer() end end end
-package.preload.no_os_execute = function() return more().no_os_execute end                                                -- the original's module of that name: work on files and programs without a shell
+package.preload.no_os_execute = function() local ok, unix = pcall(require, 'unix') if ok and type(unix) == 'table' and unix.lchmod == nil then unix.lchmod = sys.lchmod end return more().no_os_execute end                                                -- the original's module of that name: work on files and programs without a shell
 package.preload.zlib = N.zlib
 do
   local posix
@@ -437,7 +437,25 @@ get_environ, get_exe_environ = N.environ, N.environ
 mach_absolute_time, mach_absolute_ms, mach_absolute_nano = N.mach_time, N.mach_ms, N.mach_nano
 spin_lock, spin_trylock, spin_unlock = N.spin_lock, N.spin_trylock, N.spin_unlock
 function resetIDLETimer() return device.reset_idle() end
-been_require, is_being_required, _ = false, false, true                  -- documented: been_require becomes true with the first require
+been_require, is_being_required, _ = false, false, true                  -- been_require: true only while a module is being loaded (handbook.lua, "require")
+-- Global names of the original's own start-up code, with the answers it gave on 2026-12-26 (docs/ORIGINAL-20261225.md). A bundle is a folder with Info.lua; the file sees tonumber and tostring only.
+do
+  local load, open, pcall, tostring, tonumber, type = load, io.open, pcall, tostring, tonumber, type
+  local function source(p) local f = open(p .. '/Info.lua', 'rb') local s = f and f:read('a') if f then f:close() end return s end
+  function f___check_script_bundle(path)
+    if type(path) ~= 'string' and type(path) ~= 'number' then return nil, nil end
+    if source(path) then return path, 'Info.lua' end
+  end
+  function f___get_script_bundle_info(path)
+    local s = (type(path) == 'string' or type(path) == 'number') and source(path) if not s then return 'Cannot read the file' end
+    local env = { tonumber = tonumber, tostring = tostring } s = s:gsub('^\239\187\191', '') if s:byte() == 35 then s = s:gsub('^[^\n]*', '', 1) end
+    local f, err = load(s, '@' .. path .. '/Info.lua', 't', env) if not f then return err end
+    local ok, t = pcall(f) if ok and type(t) == 'table' then t.BundlePath = path end return t
+  end
+  function f___is_can_run(path) return true end
+  -- Asks the original's part inside SpringBoard; without that part (a phone without jailbreak) the answer there is nil, whatever the arguments. XtouchPR has no such part.
+  function sb_ping_json() return nil end
+end
 function XXTHomeDirectory() return XXT_HOME_PATH .. '/' end
 userPath = userPath or XXTHomeDirectory
 local app_path = app.bundle_path() XXT_ADD1S_PATH, XXT_IPA_INSTALLER_PATH = app_path and app_path .. '/bin/add1s' or '', app_path and app_path .. '/bin/1nstaller' or ''

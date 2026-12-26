@@ -12,11 +12,11 @@
 
 ## Tệp lấy từ upstream (`src/`)
 `luasocket.c/.h timeout.c/.h buffer.c/.h io.c/.h auxiliar.c/.h compat.c/.h options.c/.h inet.c/.h except.c/.h select.c/.h
-tcp.c/.h udp.c/.h usocket.c/.h mime.c/.h socket.h pierror.h` — byte-nguyên upstream, TRỪ `usocket.c`, `timeout.c` và `inet.c` (vá bên dưới).
+tcp.c/.h udp.c/.h usocket.c/.h mime.c/.h socket.h pierror.h` — byte-nguyên upstream, TRỪ `buffer.c`, `usocket.c`, `timeout.c` và `inet.c` (vá bên dưới).
 `moc_luasocket.h` và `moc_resolve.c` do XtouchPR viết.
 
 ## Tệp lấy từ upstream (`lua/`)
-`socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua` — byte-nguyên trừ `http.lua` (qua https vẫn đi theo chuyển hướng không ghi giao thức, như bản gốc), nhúng vào binary bằng
+`socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua` — byte-nguyên trừ `tp.lua` (giới hạn `MAXLINE`, `MAXREPLY` như bản gốc) và `http.lua` (qua https vẫn đi theo chuyển hướng không ghi giao thức, như bản gốc), nhúng vào binary bằng
 `tests/gen_lua_pack.py` -> `Lua/extlibs/luasocket_embed.c` (regression sinh lại rồi so khớp).
 
 ## Sửa cục bộ (chỉ hai mục đích)
@@ -34,6 +34,7 @@ tcp.c/.h udp.c/.h usocket.c/.h mime.c/.h socket.h pierror.h` — byte-nguyên up
    Engine còn bọc mọi hàm/phương thức `socket.core` (`dbg_sock_call`, `iOS/AutoBridge.c`) để lời gọi bị Dừng ném
    "Đã dừng" NGAY (như `sys.msleep`).
    - `inet.c`: `getsockname` trả cổng là số nguyên như bản gốc.
+   - `buffer.c`: tham số thứ ba của `receive(mẫu, phần_đầu, tối_đa)` như bản gốc: quá `tối_đa` byte (tính cả phần đầu) → `nil, "oversized", phần đã nhận`; phần còn lại vẫn nằm trong bộ đệm.
    - `inet.c` + `usocket.c`: `getaddrinfo`/`getnameinfo`/`gethostby*` đi qua `moc_resolve.c` — tên miền phân giải ở một luồng riêng, nơi gọi chờ theo lát
      <= 100 ms; Dừng -> bỏ mặc luồng đó (nó tự giải phóng khi hệ điều hành trả lời) và báo `EAI_AGAIN`. Địa chỉ dạng số hoặc không có móc Dừng: gọi thẳng. Hết fd/bộ nhớ/luồng:
      báo `EAI_AGAIN` ngay, không quay về lời gọi chặn. `socket.dns.getnameinfo` trả `nil, lỗi` khi tra ngược hỏng (bản gốc đọc bộ đệm chưa ghi).

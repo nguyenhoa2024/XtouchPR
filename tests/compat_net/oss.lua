@@ -10,9 +10,8 @@ do local a, b, c, d = type(copas.gettime()), copas.exiting(), copas.finished(), 
 local future = require 'copas.future' same('copas.future', keys(future), 'ERROR:s PENDING:b SUCCESS:b addnamedthread:f addthread:f') same('copas.future mt', keys(getmetatable(future)), '__index:f')
 local ok, e = pcall(function() return future.nothing end) assert(not ok and e:find("unknown field 'future.nothing'", 1, true), e)
 same('copas.semaphore', keys(require 'copas.semaphore'), '__index:t destroy:f get_count:f get_wait:f give:f new:f release_all:f take:f')
--- NOT THE SAME: the original's copas.http also has MAXHEADERLINE (8192) and MAXHEADERSIZE (65536), limits it added to its own copy (as in its socket.http); copas 4.12.0 as published has none, and ours carries the published file.
-same('copas.http', keys(require 'copas.http'), 'PORT:n SSLOPTIONS:s SSLPORT:n SSLPROTOCOL:s SSLVERIFY:s TIMEOUT:n USERAGENT:s getcreatefunc:f open:f parseRequest:f request:f')
-do local h = require 'copas.http' assert(h.MAXHEADERLINE == nil and h.MAXHEADERSIZE == nil and h.TIMEOUT == 60 and h.USERAGENT == 'LuaSocket 3.1.0' and h.SSLPROTOCOL == 'tlsv1_2' and h.SSLOPTIONS == 'all' and h.SSLVERIFY == 'none') end
+same('copas.http', keys(require 'copas.http'), 'MAXHEADERLINE:n MAXHEADERSIZE:n PORT:n SSLOPTIONS:s SSLPORT:n SSLPROTOCOL:s SSLVERIFY:s TIMEOUT:n USERAGENT:s getcreatefunc:f open:f parseRequest:f request:f')
+do local h = require 'copas.http' assert(h.MAXHEADERLINE == 8192 and h.MAXHEADERSIZE == 65536 and h.TIMEOUT == 60 and h.USERAGENT == 'LuaSocket 3.1.0' and h.SSLPROTOCOL == 'tlsv1_2' and h.SSLOPTIONS == 'all' and h.SSLVERIFY == 'none') end
 same('copas.lock', keys(require 'copas.lock'), '__index:t destroy:f get:f new:f release:f') same('copas.queue', keys(require 'copas.queue'), '__index:t add_worker:f destroy:f finish:f get_size:f get_workers:f new:f pop:f push:f stop:f')
 same('copas.timer', keys(require 'copas.timer'), '__index:t arm:f cancel:f new:f') same('copas.ftp', keys(require 'copas.ftp'), 'command:f get:f parseRequest:f put:f') same('copas.smtp', keys(require 'copas.smtp'), 'send:f')
 same('wheel', keys(require('timerwheel').new {}), 'cancel:f clear:f count:f peek:f set:f step:f')

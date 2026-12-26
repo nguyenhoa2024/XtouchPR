@@ -437,7 +437,10 @@ static int ext_lcurl(lua_State *L){                                        /* lc
 }
 static int ext_openssl(lua_State *L){
     moc_lossl_set_host(H->stopping, H->check); if(moc_luasocket_set_stop) moc_luasocket_set_stop(H->stopping);      /* bio.connect finds names through moc_getaddrinfo of LuaSocket */
-    lua_settop(L,0); return luaopen_openssl(L);
+    lua_settop(L,0); luaopen_openssl(L); lua_settop(L,1);
+    if(lua_istable(L,1) && lua_getfield(L,1,"bn") == LUA_TTABLE && lua_getfield(L,-1,"version") == LUA_TSTRING && lua_getglobal(L,"_VERSION") == LUA_TSTRING){      /* the text names the Lua that scripts see, as in the original */
+        luaL_gsub(L, lua_tostring(L,-2), LUA_VERSION, lua_tostring(L,-1)); lua_setfield(L,2,"version"); }
+    lua_settop(L,1); return 1;
 }
 void moc_extlibs_register(lua_State *L, const MocExtHost *host){
     static const luaL_Reg c[] = {{"socket.core",ext_socket_core},{"mime.core",ext_mime_core},{"sqlite3",ext_sqlite},{"lsqlite3",ext_sqlite},{"iconv",ext_iconv},{"lcurl",ext_lcurl},{"lcurl.safe",ext_lcurl},{"curl",ext_lcurl},{"curl.safe",ext_lcurl},{NULL,NULL}};

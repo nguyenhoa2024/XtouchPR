@@ -34,4 +34,4 @@ local function new(_, v)
   if by and by.currentline > 0 and at.name and at.namewhat ~= '' then name = at.namewhat .. " '" .. at.name .. "'" end
   error(("bad argument #1(bundle_id) to %s (string expected, got %s)"):format(name, type(v)), 2)
 end
-local mt = getmetatable(app) or {} mt.__call = new if mt.__index == nil then mt.__index = {} end setmetatable(app, mt)
+local mt = getmetatable(app) or {} mt.__call = new if mt.__index == nil then local class = { __call = new } class.__index = class mt.__index = class end setmetatable(app, mt)      -- app.__call and app.__index can be read, as in the original

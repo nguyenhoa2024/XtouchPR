@@ -617,7 +617,7 @@ end
 -- the accumulated size either. Do not use the default line-read directly on
 -- untrusted/remote input without an application-enforced size limit; use a
 -- numeric (sized) pattern or receivepartial with your own cumulative cap instead.
-function copas.receive(client, pattern, part)
+function copas.receive(client, pattern, part, maxsize)      -- XtouchPR: maxsize goes to the socket, as in the original
   if is_zero_byte_tcp_read(client, pattern) then
     copas.pause() -- yield so a tight receive(0) loop can't starve other coroutines
     return part or "", nil, nil
@@ -629,7 +629,7 @@ function copas.receive(client, pattern, part)
   sto_timeout(client, "read")
 
   repeat
-    s, err, part = client:receive(pattern, part)
+    s, err, part = client:receive(pattern, part, maxsize)
 
     -- guarantees that high throughput doesn't take other threads to starvation
     if (math.random(100) > 90) then
@@ -1035,11 +1035,11 @@ local _skt_mt_tcp = {
           return copas.send (self.socket, data, from, to)
         end,
 
-        receive = function (self, pattern, prefix)
+        receive = function (self, pattern, prefix, maxsize)
           if user_timeouts_receive[self.socket] == 0 then
             return copas.receivepartial(self.socket, pattern, prefix)
           end
-          return copas.receive(self.socket, pattern, prefix)
+          return copas.receive(self.socket, pattern, prefix, maxsize)
         end,
 
         receivepartial = function (self, pattern, prefix)
