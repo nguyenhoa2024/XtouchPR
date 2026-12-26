@@ -60,6 +60,32 @@ enum InputHost {
             guard let text = json else { throw NetFailure("ui_element: " + String(cString: why)) }
             return ["json": text]                                                   // passed on as it is: the script reads it
         case "input_elements_end": moc_input_elements_end(); return [:]
+        case "input_observe":                                                       // ui_element.observe: iOS/CompatElements.c, "observers"
+            func whole(_ key: String) -> Int { (spec[key] as? NSNumber)?.intValue ?? 0 }
+            let id = Int32(truncatingIfNeeded: whole("id"))
+            switch spec["op"] as? String ?? "" {
+            case "open":
+                _ = marker
+                let made = moc_input_observe_open()
+                guard made > 0 else { throw NetFailure("ui_element.observe: this iOS gives no accessibility observer") }
+                return ["id": Int(made)]
+            case "add", "remove":
+                var pid = Int32(truncatingIfNeeded: whole("pid"))
+                if ServiceProcess.on, pid == getpid(), ServiceProcess.appPid > 0 { pid = ServiceProcess.appPid }
+                return ["code": Int(moc_input_observe_change(id, spec["op"] as? String == "add" ? 1 : 0, whole("token"), pid))]
+            case "take":
+                var scale = 0.0
+                if moc_host_device_num("screen_scale", &scale) != 0 || scale <= 0 { scale = 1 }
+                let json: String? = autoreleasepool {
+                    guard let answer = moc_input_observe_take(id, scale) else { return nil }
+                    defer { free(answer) }
+                    return String(cString: answer)
+                }
+                guard let text = json else { return ["running": false, "json": "[]"] }
+                return ["running": true, "json": text]
+            case "close": moc_input_observe_close(id == 0 ? -1 : id); return [:]
+            default: throw NetFailure("input_observe?")
+            }
         case "input_ui": return EngineProcess.alone ? [:] : ScriptUI.state()
         default: throw NetFailure("\(kind)?")
         }

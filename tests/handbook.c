@@ -84,6 +84,27 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
         else if(!strcmp(kind,"sys_answer")) r = strstr(spec,"SerialNumber") ? "{\"ok\":true,\"value\":\"F17\"}" : "{\"ok\":true}";
         *out = strdup(r); return 0;
     }
+    if(!strcmp(kind,"input_observe")){                                       /* ui_element.observe: watchers by number; what "arrives" is the list in ax_events.json, taken once; every change is noted in ax_asked.txt */
+        static int made, open_[64]; const char *at = strstr(spec,"\"id\":"); int id = at ? atoi(at + 5) : 0, live = id > 0 && id < 64 && open_[id];
+        if(strstr(spec,"\"op\":\"open\"")){
+            FILE *no = fopen("ax_noobserver", "rb"); if(no){ fclose(no); *out = strdup("{\"ok\":false,\"error\":\"ui_element.observe: this iOS gives no accessibility observer\"}"); return 0; }
+            if(made >= 63){ *out = strdup("{\"ok\":false,\"error\":\"too many\"}"); return 0; }
+            char b[64]; open_[++made] = 1; snprintf(b, sizeof b, "{\"ok\":true,\"id\":%d}", made); *out = strdup(b); return 0;
+        }
+        if(strstr(spec,"\"op\":\"add\"") || strstr(spec,"\"op\":\"remove\"")){
+            FILE *log = fopen("ax_asked.txt", "ab"); if(log){ fprintf(log, "%s\n", spec); fclose(log); }
+            *out = strdup(live ? "{\"ok\":true,\"code\":0}" : "{\"ok\":true,\"code\":-25203}"); return 0;
+        }
+        if(strstr(spec,"\"op\":\"take\"")){
+            FILE *f = live ? fopen("ax_events.json", "rb") : NULL;
+            if(!f){ *out = strdup(live ? "{\"ok\":true,\"running\":true,\"json\":\"[]\"}" : "{\"ok\":true,\"running\":false,\"json\":\"[]\"}"); return 0; }
+            char *s = malloc(1 << 18), *o = s; int c; o += sprintf(o, "{\"ok\":true,\"running\":true,\"json\":\"");
+            while((c = fgetc(f)) != EOF && o - s < (1 << 18) - 16){ if(c == '"' || c == '\\') *o++ = '\\'; if(c >= 32) *o++ = (char)c; }
+            fclose(f); remove("ax_events.json"); strcpy(o, "\"}"); *out = s; return 0;
+        }
+        if(live && strstr(spec,"\"op\":\"close\"")) open_[id] = 0;
+        *out = strdup("{\"ok\":true}"); return 0;
+    }
     if(!strcmp(kind,"input_elements")){                                      /* a page with a title, a text field, a switch that is on, a slider at half, two equal buttons and one below the screen */
 #define WIFI "{\"text\":\"Wi-Fi\",\"value\":\"1\",\"x\":0,\"y\":240,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":280},\"traits\":9007199254740993,\"traitsDescription\":[\"Button\",\"Toggle\"],\"isVisible\":true}"
         static const char LIST[] = "{\"text\":\"Title\",\"x\":10,\"y\":40,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":70},\"traits\":65600,\"traitsDescription\":[\"StaticText\",\"Header\"],\"isVisible\":true,\"bundleId\":\"com.a\"},"

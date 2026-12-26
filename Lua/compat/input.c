@@ -14,6 +14,7 @@
 #pragma weak moc_input_device_report
 #pragma weak moc_input_device_close
 #pragma weak moc_input_elements_end
+#pragma weak moc_input_observe_close
 #pragma weak moc_hid_hand
 #pragma weak moc_hid_touch_accuracy
 #pragma weak moc_hid_touch_mode
@@ -202,6 +203,7 @@ void moc_compat_input_leave(void){
     if(on && moc_input_watch) moc_input_watch(MOC_WATCH_SCRIPT, NULL);
     while(g_devices) device_close(g_devices);
     if(moc_hid_release_touches) moc_hid_release_touches();
+    if(moc_input_observe_close) moc_input_observe_close(0);                                    /* observers of ui_element.observe, before the accessibility switch is given back */
     if(moc_input_elements_end) moc_input_elements_end();
     if(moc_input_ui_end) moc_input_ui_end();
 }

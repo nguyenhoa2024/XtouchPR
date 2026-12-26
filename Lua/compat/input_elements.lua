@@ -241,29 +241,91 @@ local function once(o)
     hitTest = o.hit_test == true, hitTestSpacing = (num(o.hit_test_spacing) or 40) + 0.0, hitTestTopLayerOnly = false, topLayerHitTestRan = o.hit_test == true, fallbackHitTest = o.fallback_hit_test ~= false, includeHitState = o.include_hit_state == true,
     sourceCounts = { ['app.explorerElements'] = plain_ones, ['hitTest.center'] = tried } }
 end
--- observe: the arguments are checked as the original checks them and an observer is handed out. Notifications of other applications do not reach XtouchPR, so the function is never
--- called: the observer says so itself (is_running() false, last_error() the reason). expand takes an element that an observer gave to its function: there is none.
-local TOKENS = { screen_changed = true, layout_changed = true, announcement = true, page_scrolled = true, [1000] = true, [1001] = true, [1008] = true, [1009] = true }      -- names seen accepted; of the numbers 1000 was seen accepted and 0 refused, the other three are the numbers iOS gives those names
-local OBSERVER = 'app.xxtouch.ui_element.observer'
-local WHY = 'ui_element.observe: notifications of other applications are not available to XtouchPR'
-local Watch, watching = {}, setmetatable({}, { __mode = 'k' })
-local WATCH = { __index = Watch, __name = OBSERVER, __gc = function() end, __tostring = function(w) return 'ui_element.observer: ' .. (watching[w] and watching[w].id or '0x0') end }
-local function watch(n, w) if not watching[w] then error(fmt("bad argument #1 to '?' (%s expected, got %s)", OBSERVER, n < 1 and 'no value' or type(w)), 0) end return watching[w] end
-local function token(n, v, x) if not TOKENS[v] then error("bad argument #2 to '?' (unknown notification token)", 0) end if n >= 3 and x ~= nil and type(x) ~= 'number' then error(fmt("bad argument #3 to '?' (number expected, got %s)", type(x)), 0) end return v end
-function Watch.is_running(...) watch(select('#', ...), (...)) return false end
-function Watch.last_error(...) local w = watch(select('#', ...), (...)) return not w.closed and WHY or nil end
--- add, remove: true and 0 in the original while the observer is open; after close it gives nil and the reason of the system.
-function Watch.add(...) local n, w, v, x = select('#', ...), ... w = watch(n, w) token(n, v, x) if w.closed then return nil, 'ui_element.observer: closed' end w.tokens[v] = true return true, 0 end
-function Watch.remove(...) local n, w, v, x = select('#', ...), ... w = watch(n, w) token(n, v, x) if w.closed then return nil, 'ui_element.observer: closed' end w.tokens[v] = nil return true, 0 end
-function Watch.close(...) local w = watch(select('#', ...), (...)) w.closed = true return true end
+-- ---------- observe ----------
+-- observe(token | list of tokens | number | nil, function) -> observer. The host watches the notifications that applications post for accessibility (AXObserver; iOS/CompatElements.c) and keeps what
+-- arrives; one task of the script takes it every STEP ms and calls the function, so the function runs between the lines of the script like any other task (while the script sleeps or waits).
+-- Seen in the original (2026-12-25): the argument checks, the observer (a userdata), is_running() true, last_error() nil, add/remove -> true, 0, close() -> true (again: true), after close
+-- is_running() false and add -> nil, 'AXObserverAddNotification failed: AXError -25203'. NOT seen (the function was only ever an empty one, then the original went away): what the function gets,
+-- what the number after a token means, what expand gives. Ours: function(token, element, data, pid): the name of the notification (its number when it has no name), the element it is about
+-- (a table as hit_test gives, without a handle; nil when the application named none), the text that came along (an announcement) and the process. The number after a token is taken as a pid
+-- (none, 0: every application). expand(element) reads that element once more and gives it with a handle.
+local TOKENS = { screen_changed = 1000, layout_changed = 1001, announcement = 1008, page_scrolled = 1009 }
+local NAMES = {} for name, n in pairs(TOKENS) do NAMES[n] = name end for n in pairs(NAMES) do TOKENS[n] = n end                -- of the numbers 1000 was seen accepted and 0 refused; the other three are the numbers iOS gives those names
+local OBSERVER, STEP = 'app.xxtouch.ui_element.observer', 50
+local Watch, given, open_ones, pumping = {}, setmetatable({}, { __mode = 'k' }), {}, false         -- given: element an observer handed out -> its pid
+local function watch(n, u) local w = type(u) == 'userdata' and getmetatable(u) and getmetatable(u).__name == OBSERVER and N.inside(u) if not w then error(fmt("bad argument #1 to '?' (%s expected, got %s)", OBSERVER, n < 1 and 'no value' or type(u)), 0) end return w end
+local function token(n, v, x) if not TOKENS[v] then error("bad argument #2 to '?' (unknown notification token)", 0) end if n >= 3 and x ~= nil and type(x) ~= 'number' then error(fmt("bad argument #3 to '?' (number expected, got %s)", type(x)), 0) end return TOKENS[v] end
+local function shut(w) if w.id and not w.closed then ask('input_observe', { op = 'close', id = w.id }, true) end w.closed = true open_ones[w] = nil end
+local WATCH = { __index = Watch, __name = OBSERVER, __gc = function(u) local w = N.inside(u) if w then w.dropped = true end end, __tostring = function(u) return fmt('ui_element.observer: %p', u) end }
+-- A dropped observer is closed by the task on its next round: no host call inside a finaliser.
+local function taken(w)
+  local t = ask('input_observe', { op = 'take', id = w.id }, true) if not t or w.closed then return end
+  if t.running == false then w.closed, w.error = true, 'ui_element.observer: the observer is gone' open_ones[w] = nil return end
+  local list = json.decode(t.json or '[]', false) if type(list) ~= 'table' then return end
+  for _, ev in ipairs(list) do
+    if w.closed then break end
+    local e = type(ev.element) == 'table' and ev.element or nil
+    if e then
+      for _, k in ipairs { 'x', 'y', 'width', 'height' } do local n = e[k] if type(n) == 'number' then e[k] = n + 0.0 end end
+      local c = e.centerPoint if type(c) == 'table' and c.x and c.y then c.x, c.y = c.x + 0.0, c.y + 0.0 end
+      for _, k in ipairs(HIT) do e[k] = nil end e.children = nil dress(e, true) given[e] = whole(ev.pid) or 0
+    end
+    local n = whole(ev.notification) or 0
+    local ok, why = pcall(w.call, NAMES[n] or n ~= 0 and n or ev.data, e, n ~= 0 and ev.data or nil, whole(ev.pid) or 0)
+    if not ok then w.error = tostring(why) end                                                 -- the script goes on; last_error() tells
+  end
+end
+local function pump()
+  if pumping then return true end
+  local ok, id = pcall(thread.dispatch, function()
+    while next(open_ones) do
+      local now = {} for w in pairs(open_ones) do now[#now + 1] = w end
+      for _, w in ipairs(now) do if open_ones[w] then if w.dropped then shut(w) else taken(w) end end end
+      sleep(STEP)
+    end
+    pumping = false
+  end)
+  if not ok then return nil, tostring(id) end
+  pumping = true pcall(thread.set_daemon, id, true) return true                                 -- the script ends without waiting for its observers
+end
+function Watch.is_running(...) local w = watch(select('#', ...), (...)) return w.id ~= nil and not w.closed end
+function Watch.last_error(...) local w = watch(select('#', ...), (...)) return w.error end
+local function change(op, fn) return function(...)
+  local n, u, v, x = select('#', ...), ... local w = watch(n, u) local number = token(n, v, x)
+  if w.closed or not w.id then return nil, fmt('%s failed: AXError -25203', fn) end
+  local pid = x and whole(x) or 0 local key = number .. ':' .. pid
+  if (op == 'add') == (w.added[key] == true) then return true, 0 end                           -- watched already, or never watched: true and 0 in the original too
+  local t, why = ask('input_observe', { op = op, id = w.id, token = number, pid = pid }, true) if not t then return nil, why end
+  local code = whole(t.code) or 0 if code ~= 0 then return nil, fmt('%s failed: AXError %d', fn, code) end
+  w.added[key] = op == 'add' or nil return true, 0
+end end
+Watch.add, Watch.remove = change('add', 'AXObserverAddNotification'), change('remove', 'AXObserverRemoveNotification')
+function Watch.close(...) local w = watch(select('#', ...), (...)) shut(w) return true end
 local function observe(c, ...)
   local n, a, f = select('#', ...), ... local tokens = {}
   if a ~= nil and type(a) ~= 'table' and type(a) ~= 'number' and type(a) ~= 'string' then fail(c, 1, 'table expected, got ' .. type(a)) end
-  if type(a) == 'string' then if not TOKENS[a] then fail(c, 1, 'unknown notification token') end tokens[a] = true end
-  if type(a) == 'table' then for _, v in ipairs(a) do if type(v) ~= 'string' or not TOKENS[v] then fail(c, 1, 'notification token array expected') end tokens[v] = true end end
+  if type(a) == 'string' then if not TOKENS[a] then fail(c, 1, 'unknown notification token') end tokens[#tokens + 1] = TOKENS[a] end
+  if type(a) == 'table' then for _, v in ipairs(a) do if type(v) ~= 'string' or not TOKENS[v] then fail(c, 1, 'notification token array expected') end tokens[#tokens + 1] = TOKENS[v] end end
   if type(f) ~= 'function' then fail(c, 2, 'function expected, got ' .. plain(n, 2, f)) end
-  if type(a) == 'number' then if not TOKENS[a] then fail(c, 1, 'unknown notification token') end tokens[a] = true end
-  local w = {} watching[w] = { tokens = tokens, call = f, id = tostring(w):match('0x%x+') } return setmetatable(w, WATCH)
+  if type(a) == 'number' then if not TOKENS[a] then fail(c, 1, 'unknown notification token') end tokens[#tokens + 1] = TOKENS[a] end
+  local w = { call = f, added = {} } local u = N.object(WATCH, w)
+  local t, why = ask('input_observe', { op = 'open' }, true)
+  if not t or not whole(t.id) then w.error = why or 'ui_element.observe: the host gave no observer' return u end      -- an observer that is not running and says why; nothing is ever called
+  w.id = whole(t.id)
+  for _, number in ipairs(tokens) do
+    local r, e = ask('input_observe', { op = 'add', id = w.id, token = number, pid = 0 }, true)
+    if not r then w.error = e elseif (whole(r.code) or 0) ~= 0 then w.error = fmt('AXObserverAddNotification failed: AXError %d', whole(r.code)) else w.added[number .. ':0'] = true end
+  end
+  open_ones[w] = true local ok, e = pump() if not ok then w.error = e shut(w) end
+  return u
+end
+-- expand(element an observer gave) -> the element as it is now, with a handle; nil, 'target not found' when nothing is there any more.
+local function expand(c, ...)
+  local e = ... if type(e) ~= 'table' or given[e] == nil then fail(c, 1, 'observer element table expected') end
+  local p = e.centerPoint if type(p) ~= 'table' or not num(p.x) or not num(p.y) then return nil, 'target not found' end
+  local now = element_at({ pid = given[e] > 0 and given[e] or nil, include_hit_state = true }, floor(p.x), floor(p.y))
+  if not now or now.text ~= e.text or now.traits ~= e.traits then return nil, 'target not found' end
+  return retain(now)
 end
 
 -- ---------- the two tables ----------
@@ -291,7 +353,7 @@ for name, c in pairs { [B] = false, [U] = Q } do
   name.get_auto_restart_call_count = function() return 0 end                                 -- the original counts how often it had to restart its helper process; there is none here
   name.stop_service = function() ask('input_elements_end', {}, true) return true end
   name.observe = function(...) return observe(c and { name = 'observe', place = true } or own('observe'), ...) end
-  name.expand = function() fail(c and { name = 'expand', place = true } or own('expand'), 1, 'observer element table expected') end
+  name.expand = function(...) return expand(c and { name = 'expand', place = true } or own('expand'), ...) end
 end
 function B.set_auto_restart_call_count_threshold(...) local n, v = select('#', ...), ... local c = own('set_auto_restart_call_count_threshold') if not tonumber(v) then fail(c, 1, 'number expected, got ' .. plain(n, 1, v)) end if not integer(v) then fail(c, 1, 'number has no integer representation') end end
 function U.set_auto_restart_call_count_threshold(...) local n, v = select('#', ...), ... if not integer(v) then error(fmt("bad argument #1 to '?' (integer expected, got %s)", named(n, 1, v)), 0) end end

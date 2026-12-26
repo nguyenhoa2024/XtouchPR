@@ -165,8 +165,7 @@ do
   eq(U.observe(nil, function() end):close(), true) eq(U.observe(1000, function() end):close(), true) eq(U.observe('announcement', function() end, { pid = 0 }):close(), true) eq(U.observe({ pid = 0, 'announcement' }, function() end):close(), true)
   eq(all(ob:close()), '1:true') eq(all(ob:is_running()), '1:false') eq(all(ob:last_error()), '1:nil') eq(all(ob:close()), '1:true') eq(select('#', ob:add('layout_changed')), 2) eq((ob:add('layout_changed')), nil, 'after close: nil and a reason (the original: AXObserverAddNotification failed: AXError -25203)')
   for _, t in ipairs { 'screen_changed', 'layout_changed', 'announcement', 'page_scrolled' } do local o = U.observe(t, function() end) eq(type(o.close), 'function') o:close() eq(B.observe({ t }, function() end):close(), true) end
-  -- Not the original's answer (there: is_running() true, last_error() nil while open): XtouchPR gets no notifications of other applications and its observer says so.
-  ob = U.observe('screen_changed', function() error('never called') end) eq(ob:is_running(), false) eq(type(ob:last_error()), 'string') ob:close()
+  ob = U.observe('screen_changed', function() end) eq(all(ob:is_running()), '1:true') eq(all(ob:last_error()), '1:nil') eq(type(ob), 'userdata') ob:close()      -- what arrives and what the function gets: tests/compat/uielem_observe.lua
 end
 
 os.remove('ax_tree.json') os.remove('ax_at.json') asked()

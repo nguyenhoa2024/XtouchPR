@@ -39,6 +39,13 @@ char *moc_input_elements(const MocElementQuery *query, char *why, size_t cap);
 const char *moc_input_trait(int i, unsigned long long *bit);    /* names of the trait bits, NULL after the last one */
 void moc_input_elements_end(void);              /* gives back the accessibility switch when it was off before */
 void moc_input_elements_recover(const char *marker);            /* once at the start: file that remembers the switch; what a crash left on is given back */
+/* ui_element.observe (iOS/CompatElements.c). open: a watcher's number, 0 when this iOS has no AXObserver. change: watch (add != 0) or stop watching one notification number of a process (0: the
+   whole system); the AXError of iOS, 0 = done, -25203 = no such watcher. take: what arrived since the last call as a JSON list, NULL when there is no such watcher (the caller frees it; not on
+   the main thread). close: 0 = every watcher. */
+int moc_input_observe_open(void);
+int moc_input_observe_change(int id, int add, long notification, int pid);
+char *moc_input_observe_take(int id, double scale);
+void moc_input_observe_close(int id);
 int moc_input_contexts_shown(void);             /* contexts of this process above other applications */
 
 /* `layer` (CALayer, in points) above every application; never takes touches. NULL = not available. */

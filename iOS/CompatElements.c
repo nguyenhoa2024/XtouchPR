@@ -354,6 +354,122 @@ char *moc_input_elements(const MocElementQuery *q, char *reason, size_t cap){
     if(q->stop && q->stop(q->ctx)) moc_input_elements_end();                                    /* the script may have ended before this query turned the switch on */
     return text;
 }
+
+/* ---------- observers: what applications announce (ui_element.observe) ---------- */
+/* AXObserver of AXRuntime, as on macOS: one observer for each process that is watched, its run loop source on the main run loop; notifications are numbers on iOS (1000 screen changed, 1001
+   layout changed, 1008 announcement, 1009 page scrolled). The callback only notes what arrived; the script's thread reads the elements when it takes the events, so the main thread never waits
+   for another application here. Without a pid the system-wide element is watched. A watcher is known by a number: nothing of the callback can point at freed memory.
+   NOT YET RUN ON A PHONE: the declarations below are the public ones of macOS with the notification as a number; every refusal of iOS reaches the script as its AXError. */
+enum { WATCHED = 8, WAITING = 256, E_NO_OBSERVER = -25203, E_UNSUPPORTED = -25205, E_FAILED = -25200 };
+typedef struct Event { struct Event *next; long notification; void *element; char *data; } Event;
+typedef struct Watcher { struct Watcher *next; int id, count; struct { int pid; void *observer; } on[WATCHED]; Event *first, *last; int waiting; } Watcher;
+static struct {
+    int (*create)(int, void *, void **), (*create_info)(int, void *, void **), (*add)(void *, void *, void *, void *), (*remove)(void *, void *, void *);
+    void *(*source)(void *), *(*main_loop)(void); void (*join)(void *, void *, void *), (*leave)(void *, void *, void *); void **modes;
+} wx;
+static pthread_mutex_t g_watch = PTHREAD_MUTEX_INITIALIZER;
+static Watcher *g_watchers; static int g_watch_id;
+static void watch_load(void){
+    wx.create = (int(*)(int,void*,void**))dlsym(RTLD_DEFAULT, "AXObserverCreate"); wx.create_info = (int(*)(int,void*,void**))dlsym(RTLD_DEFAULT, "AXObserverCreateWithInfoCallback");
+    wx.add = (int(*)(void*,void*,void*,void*))dlsym(RTLD_DEFAULT, "AXObserverAddNotification"); wx.remove = (int(*)(void*,void*,void*))dlsym(RTLD_DEFAULT, "AXObserverRemoveNotification");
+    wx.source = (void*(*)(void*))dlsym(RTLD_DEFAULT, "AXObserverGetRunLoopSource"); wx.main_loop = (void*(*)(void))dlsym(RTLD_DEFAULT, "CFRunLoopGetMain");
+    wx.join = (void(*)(void*,void*,void*))dlsym(RTLD_DEFAULT, "CFRunLoopAddSource"); wx.leave = (void(*)(void*,void*,void*))dlsym(RTLD_DEFAULT, "CFRunLoopRemoveSource"); wx.modes = (void**)dlsym(RTLD_DEFAULT, "kCFRunLoopCommonModes");
+}
+static int watch_ready(void){ static pthread_once_t once = PTHREAD_ONCE_INIT; if(!ready()) return 0; pthread_once(&once, watch_load); return (wx.create || wx.create_info) && wx.add && wx.remove && wx.source && wx.main_loop && wx.join && wx.leave && wx.modes && *wx.modes; }
+static Watcher *watcher(int which){ for(Watcher *w = g_watchers; w; w = w->next) if(w->id == which) return w; return NULL; }      /* with g_watch held */
+static void event_free(Event *e){ if(e->element) CFRelease(e->element); free(e->data); free(e); }
+/* Main thread, from the run loop. `info`: what came along (the text of an announcement, the element a page wants looked at), or NULL. */
+static void arrived(void *observer, void *element, void *notification, void *info, void *refcon){
+    (void)observer;
+    Event *e = calloc(1, sizeof *e); if(!e) return;
+    void *pool = objc_autoreleasePoolPush();
+    e->notification = (long)notification;
+    if((unsigned long)notification >= 0x10000){ const char *name = utf8((id)notification); e->notification = 0; if(name) e->data = strdup(name); }      /* a name instead of a number: passed on as it came */
+    if(info && ax.system && CFGetTypeID(info) == CFGetTypeID(ax.system)){ if(!element) element = info; }
+    else if(info && !e->data){ const char *said = utf8((id)info); if(said) e->data = strdup(said); }
+    if(element && ax.system && CFGetTypeID(element) == CFGetTypeID(ax.system)) e->element = (void *)CFRetain(element);
+    objc_autoreleasePoolPop(pool);
+    pthread_mutex_lock(&g_watch);
+    Watcher *w = watcher((int)(long)refcon);
+    if(w){
+        if(w->waiting >= WAITING){ Event *old = w->first; w->first = old->next; if(!w->first) w->last = NULL; w->waiting--; event_free(old); }      /* a script that never looks: the oldest go */
+        if(w->last) w->last->next = e; else w->first = e;
+        w->last = e; w->waiting++; e = NULL;
+    }
+    pthread_mutex_unlock(&g_watch);
+    if(e) event_free(e);
+}
+static void arrived_plain(void *observer, void *element, void *notification, void *refcon){ arrived(observer, element, notification, NULL, refcon); }
+int moc_input_observe_open(void){
+    if(!watch_ready()) return 0;
+    Watcher *w = calloc(1, sizeof *w); if(!w) return 0;
+    MocElementQuery q; memset(&q, 0, sizeof q); (void)switch_on(&q);                             /* applications announce nothing while the accessibility switch is off */
+    pthread_mutex_lock(&g_watch); w->id = ++g_watch_id; w->next = g_watchers; g_watchers = w; int which = w->id; pthread_mutex_unlock(&g_watch);
+    return which;
+}
+/* add != 0: watch `notification` of the process (0: of the whole system); otherwise stop watching it. The AXError of iOS; 0 = done. */
+int moc_input_observe_change(int which, int add, long notification, int pid){
+    if(!watch_ready()) return E_UNSUPPORTED;
+    if(pid == getpid()) return E_UNSUPPORTED;                                                   /* AXRuntime is never asked about this process */
+    int code = 0; void *element = pid ? ax.app(pid) : (void *)CFRetain(ax.system), *observer = NULL, *made = NULL;
+    if(!element) return E_FAILED;
+    int target = pid ? pid : pid_of(ax.system);
+    pthread_mutex_lock(&g_watch);
+    Watcher *w = watcher(which);
+    if(!w) code = E_NO_OBSERVER;
+    else{
+        for(int i = 0; i < w->count; i++) if(w->on[i].pid == pid) observer = w->on[i].observer;
+        if(!observer && !add) code = 0;                                                         /* nothing of that process is watched: nothing to stop */
+        else if(!observer && w->count == WATCHED) code = E_FAILED;
+        else if(!observer){
+            code = wx.create_info ? wx.create_info(target, (void *)arrived, &made) : wx.create(target, (void *)arrived_plain, &made);
+            if(!code && !made) code = E_FAILED;
+            if(!code){ observer = made; w->on[w->count].pid = pid; w->on[w->count++].observer = made; void *source = wx.source(made); if(source) wx.join(wx.main_loop(), source, *wx.modes); }
+        }
+        if(!code && observer) code = add ? wx.add(observer, element, (void *)notification, (void *)(long)which) : wx.remove(observer, element, (void *)notification);
+    }
+    pthread_mutex_unlock(&g_watch);
+    CFRelease(element);
+    return code;
+}
+/* What arrived since the last call, as a JSON list of { "notification": n, "pid": p, "data": "text", "element": { … } } ("[]": nothing). NULL: no such watcher. The caller frees it.
+   Not on the main thread: the elements are read here. */
+char *moc_input_observe_take(int which, double scale){
+    pthread_mutex_lock(&g_watch);
+    Watcher *w = watcher(which); Event *list = w ? w->first : NULL; if(w){ w->first = w->last = NULL; w->waiting = 0; }
+    pthread_mutex_unlock(&g_watch);
+    if(!w) return NULL;
+    MocElementQuery q; memset(&q, 0, sizeof q); q.scale = scale > 0 ? scale : 1; q.x = q.y = -1; q.max = 1;
+    Walk walk_; memset(&walk_, 0, sizeof walk_); walk_.q = &q; walk_.left = MOST;
+    double pw = 0, ph = 0; if(!moc_host_screen_size(&pw, &ph)){ walk_.w = pw / q.scale; walk_.h = ph / q.scale; }
+    Text *t = &walk_.out; add(t, "[", 1);
+    for(Event *e = list, *next; e; e = next){
+        next = e->next;
+        void *pool = objc_autoreleasePoolPush(); int pid = e->element ? pid_of(e->element) : 0;
+        if(t->n > 1) add(t, ",", 1);
+        add(t, "{", 1); number(t, "notification", (double)e->notification); number(t, "pid", pid);
+        if(e->data){ name(t, "data"); quoted(t, e->data); }
+        if(e->element && pid && pid != getpid() && !pthread_main_np()){ ax.timeout(e->element, TIMEOUT); name(t, "element"); element(&walk_, element_of(e->element), 0); }
+        add(t, "}", 1);
+        objc_autoreleasePoolPop(pool); event_free(e);
+    }
+    add(t, "]", 1);
+    if(walk_.container) SEND(void)(walk_.container, sel_registerName("release"));
+    if(t->failed){ free(t->s); return strdup("[]"); }
+    return t->s;
+}
+/* 0: every watcher (the end of the script). */
+void moc_input_observe_close(int which){
+    pthread_mutex_lock(&g_watch);
+    for(Watcher **p = &g_watchers; *p; ){
+        Watcher *w = *p; if(which && w->id != which){ p = &w->next; continue; }
+        *p = w->next;
+        for(int i = 0; i < w->count; i++){ void *source = wx.source(w->on[i].observer); if(source) wx.leave(wx.main_loop(), source, *wx.modes); CFRelease(w->on[i].observer); }
+        for(Event *e = w->first, *next; e; e = next){ next = e->next; event_free(e); }
+        free(w);
+    }
+    pthread_mutex_unlock(&g_watch);
+}
 #else
 typedef int moc_compat_elements_translation_unit_placeholder;
 #endif
