@@ -1,7 +1,17 @@
--- What the original adds to LuaSocket's Lua modules (observed 2026-12-25 on 1.3.8-20261225): size limits of response headers in socket.http, the limit
--- names of socket.tp, socket.url.classify_host. third_party/luasocket stays as upstream: this is laid over the loaded module.
+-- What the original adds to LuaSocket's Lua modules (observed 2026-12-25/26 on 1.3.8-20261225): size limits of response headers in socket.http and
+-- copas.http, of server replies in socket.tp, socket.url.classify_host. third_party/luasocket stays as upstream: this is laid over the loaded module.
 local name, M = ...
-local find, sub, type, setmetatable = string.find, string.sub, type, setmetatable
+local find, concat, type, tonumber, setmetatable = string.find, table.concat, type, tonumber, setmetatable
+-- One line, byte by byte (LuaSocket and copas keep a buffer): the answer comes as soon as the byte too many is there, not at the end of the line.
+local function read_line(sock, limit, prefix)
+  local t, n = { prefix }, prefix and #prefix or 0
+  while true do
+    local c, err = sock:receive(1) if not c then return nil, err end
+    if c == '\n' then return concat(t) end
+    if c ~= '\r' then n = n + 1 if n > limit then return nil, 'oversized' end t[#t + 1] = c end
+  end
+end
+local function least(a, b) if a < b then return a end return b end
 if name == 'socket.url' then
   -- 'ipv6' for brackets or a colon, 'ipv4' for four groups of digits (their values are not looked at), 'name' for everything else; the host comes back without brackets.
   function M.classify_host(host)
@@ -11,30 +21,74 @@ if name == 'socket.url' then
     return 'name', host
   end
 elseif name == 'socket.tp' then
-  M.MAXLINE, M.MAXREPLY = 8192, 65536                                                                 -- the names and values; what happens beyond them was not observed and nothing is enforced here
-elseif name == 'socket.http' then
+  -- A reply line longer than MAXLINE, or a reply longer than MAXREPLY (line ends not counted): nil, "oversized".
+  M.MAXLINE, M.MAXREPLY = 8192, 65536
+  local connect = M.connect
+  local function get_reply(c)
+    local left = M.MAXREPLY
+    local function next_line() local line, err = read_line(c, least(M.MAXLINE, left)) if line then left = left - #line end return line, err end
+    local line, err = next_line() if not line then return nil, err end
+    local _, _, code, sep = find(line, '^(%d%d%d)(.?)') if not code then return nil, 'invalid server reply' end
+    if sep ~= '-' then return code, line end
+    local reply, current = { line } repeat
+      line, err = next_line() if not line then return nil, err end
+      _, _, current, sep = find(line, '^(%d%d%d)(.?)') reply[#reply + 1] = line
+    until code == current and sep == ' '
+    return code, table.concat(reply, '\n')
+  end
+  local function check(self, ok)
+    local code, reply = get_reply(self.c) if not code then return nil, reply end
+    if type(ok) == 'function' then return ok(tonumber(code), reply) end
+    if type(ok) == 'table' then for _, v in ipairs(ok) do if find(code, v) then return tonumber(code), reply end end return nil, reply end
+    if find(code, ok) then return tonumber(code), reply end return nil, reply
+  end
+  function M.connect(...) local t, e = connect(...) if type(t) == 'table' then t.check = check end return t, e end
+elseif name == 'socket.http' or name == 'copas.http' then
+  -- A status, header, trailer or chunk-size line longer than MAXHEADERLINE, or header lines of one response longer than MAXHEADERSIZE together (line ends not
+  -- counted): request() answers nil, "oversized", as soon as the byte too many has arrived. Trailers of a chunked body are added to the headers.
   M.MAXHEADERLINE, M.MAXHEADERSIZE = 8192, 65536
-  -- A status or header line longer than MAXHEADERLINE, or headers of one response longer than MAXHEADERSIZE: request() answers nil, "oversized".
-  -- The lines are counted where the connection hands them out: a status line is the read that continues a prefix, an empty line ends the headers.
-  local open = M.open
-  local function guard(c)
-    local head, total = false, 0
-    local function receive(_, pattern, prefix)
-      local line_read = pattern == nil or pattern == '*l' or pattern == 'l'
-      if line_read and prefix ~= nil then head, total = true, 0 end
-      local a, b, d = c:receive(pattern, prefix)
-      if head and line_read and type(a) == 'string' then
-        if a == '' then head = false return a, b, d end
-        total = total + #a
-        if #a > (tonumber(M.MAXHEADERLINE) or 8192) or total > (tonumber(M.MAXHEADERSIZE) or 65536) then return nil, 'oversized' end
-      end
-      return a, b, d
+  local socket, ltn12 = require('socket'), require('ltn12') local gsub, lower = string.gsub, string.lower
+  local function read_headers(sock, headers)
+    headers = headers or {} local left = M.MAXHEADERSIZE
+    local function next_line()
+      local line, err = read_line(sock, least(M.MAXHEADERLINE, left)) if line then left = left - #line end return line, err
     end
-    return setmetatable({ receive = receive }, { __index = function(t, k)
-      local f = c[k] if type(f) ~= 'function' then return f end
-      local g = function(self, ...) if self == t then return f(c, ...) end return f(self, ...) end rawset(t, k, g) return g
+    local line, err = next_line() if not line then return nil, err end
+    while line ~= '' do
+      local _, _, key, value = find(line, '^(.-):%s*(.*)') if not key then return nil, 'malformed response headers' end
+      key = lower(key) line, err = next_line() if not line then return nil, err end
+      while find(line, '^%s') do value = value .. line line, err = next_line() if not line then return nil, err end end
+      headers[key] = headers[key] and headers[key] .. ', ' .. value or value
+    end
+    return headers
+  end
+  socket.sourcet['http-chunked'] = function(sock, headers)
+    return setmetatable({ getfd = function() return sock:getfd() end, dirty = function() return sock:dirty() end }, { __call = function()
+      local line, err = read_line(sock, M.MAXHEADERLINE) if not line then return nil, err end
+      local size = tonumber((gsub(line, ';.*', '')), 16) if not size then return nil, 'invalid chunk size' end
+      if size > 0 then local chunk, e = sock:receive(size) if chunk then sock:receive() end return chunk, e end
+      headers, err = read_headers(sock, headers) if not headers then return nil, err end
     end })
   end
-  function M.open(...) local h = open(...) if type(h) == 'table' and h.c ~= nil then h.c = guard(h.c) end return h end
+  local open = M.open
+  local function status_line(h)
+    local status = h.try(h.c:receive(5)) if status ~= 'HTTP/' then return nil, status end
+    status = h.try(read_line(h.c, least(M.MAXHEADERLINE, M.MAXHEADERSIZE), status))
+    local _, _, code = find(status, 'HTTP/%d*%.%d* (%d%d%d)') return h.try(tonumber(code), status)
+  end
+  local function headers_of(h) return h.try(read_headers(h.c)) end
+  local function body(h, headers, sink, step)
+    local coding = headers['transfer-encoding']
+    if not coding or coding == 'identity' then
+      -- DELIBERATE difference: LuaSocket (the original too) never ends on "Content-Length: 5.5"; a length that is no whole number counts as none here, the body goes on until the connection closes.
+      local n = tonumber(headers['content-length']) if n and n % 1 ~= 0 then headers = {} end
+      return h.plain_body(h, headers, sink, step)
+    end
+    return h.try(ltn12.pump.all(socket.source('http-chunked', h.c, headers), sink or ltn12.sink.null(), step or ltn12.pump.step))
+  end
+  function M.open(...)
+    local h = open(...) if type(h) ~= 'table' or h.c == nil then return h end
+    h.plain_body, h.receivestatusline, h.receiveheaders, h.receivebody = h.receivebody, status_line, headers_of, body return h
+  end
 end
 return M

@@ -46,7 +46,7 @@ for _, k in ipairs { 'websocket.frame', 'websocket.tools' } do local open = prel
 for _, k in ipairs { 'websocket.client_gcd', 'websocket.server_gcd' } do preload[k] = preload[k] or function() return N.load('wsgcd')(k) end end
 -- LuaSocket's entries are put into package.preload after this part has run: they are wrapped as they arrive, then the watch is taken away again.
 do
-  local left = { ['socket.http'] = true, ['socket.tp'] = true, ['socket.url'] = true } local n = 3
+  local left = { ['socket.http'] = true, ['socket.tp'] = true, ['socket.url'] = true, ['copas.http'] = true } local n = 4
   local function wrap(k, open) return function(...) return N.load('sockext')(k, open(...)) end end
   for k in pairs(left) do if preload[k] then preload[k] = wrap(k, preload[k]) left[k] = nil n = n - 1 end end
   if n > 0 and getmetatable(preload) == nil then
