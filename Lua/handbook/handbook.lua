@@ -168,7 +168,7 @@ local function parts(p)
 end
 local function build(t) if #t == 0 then return '' end if t[1] == '/' then return '/' .. table.concat(t, '/', 2) end return table.concat(t, '/') end
 local function split_ext(name) local stem, ext = name:match('^(.+)%.([^%.]*)$') if not stem or stem:match('^%.*$') then return name, '' end return stem, ext end     -- ".bashrc" không có đuôi
-add(path, 'components', function(p) local t = parts(p) if not t then return nil, BAD end return t end)
+add(path, 'components', function(p) local t = parts(p) if not t then return nil, BAD end return setmetatable(t, json.array_mt) end)
 add(path, 'last_component', function(p) local t = parts(p) if not t then return nil, BAD end return t[#t] end)
 add(path, 'remove_last_component', function(p) local t = parts(p) if not t then return nil, BAD end if #t > 1 or t[1] ~= '/' then t[#t] = nil end return build(t) end)
 add(path, 'add_component', function(p, c)
@@ -781,8 +781,21 @@ do
     if o.multipart then
       local boundary, parts = 'Moc-' .. utils.gen_uuid(), {}
       for k, v in pairs(o.multipart) do
-        v = tostring(v)                                                                             -- the name goes out as it is; a value that is no text is marked
+        if type(v) == 'table' then                                                                  -- a file: { path =, filename =, data =, type = }; a table with no content is left out
+          local at, body, named, kind = v.path, nil, v.filename, v.type
+          if type(at) == 'string' and at ~= '' then body = file.read(at) end
+          if body then
+            if type(named) ~= 'string' then named = at:match('[^/]+$') end
+            if type(kind) ~= 'string' then local ext = at:match('%.([%w_%-]+)$') kind = ext and P.net and P.net.net_mime and P.net.net_mime(ext) end      -- the type is that of the file, not of the name that is sent
+          elseif type(v.data) == 'string' then body = v.data end
+          if body then
+            parts[#parts+1] = '--' .. boundary .. '\r\nContent-Disposition: form-data; name="' .. tostring(k) .. '"' .. (type(named) == 'string' and '; filename="' .. named .. '"' or '') .. '\r\nContent-Type: ' .. (type(kind) == 'string' and kind or 'application/octet-stream') .. '\r\n\r\n' .. body .. '\r\n'
+          end
+          goto next
+        end
+        v = v == true and '1' or tostring(v)                                                                             -- the name goes out as it is; a value that is no text is marked
         parts[#parts+1] = '--' .. boundary .. '\r\nContent-Disposition: form-data; name="' .. tostring(k) .. '"\r\n' .. (utf8.len(v) and '' or 'Content-Type: application/octet-stream\r\n') .. '\r\n' .. v .. '\r\n'
+        ::next::
       end
       parts[#parts+1] = '--' .. boundary .. '--\r\n'
       return table.concat(parts), 'multipart/form-data; boundary=' .. boundary, true               -- true: a Content-Type of the script does not count

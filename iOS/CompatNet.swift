@@ -2,6 +2,9 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(UniformTypeIdentifiers)
+import UniformTypeIdentifiers
+#endif
 
 /// Bytes waiting for the script. `Data` keeps everything that ever went through it as long as it never runs empty (removing from the front only moves its start), so the pieces stay apart.
 struct NetPieces {
@@ -135,6 +138,18 @@ func moc_host_net_session(_ specC: UnsafePointer<CChar>?) -> UnsafeMutableRawPoi
 }
 @_cdecl("moc_host_net_session_free")
 func moc_host_net_session_free(_ h: UnsafeMutableRawPointer) { Unmanaged<NetSession>.fromOpaque(h).release() }
+
+/// The MIME type of a file extension, as the system knows it; "" for none.
+@_cdecl("moc_host_net_mime")
+func moc_host_net_mime(_ ext: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>? {
+    guard let ext else { return strdup("") }
+#if canImport(UniformTypeIdentifiers)
+    return strdup(UTType(filenameExtension: String(cString: ext).lowercased())?.preferredMIMEType ?? "")
+#else
+    let known = ["txt": "text/plain", "png": "image/png", "jpg": "image/jpeg", "json": "application/json"]
+    return strdup(known[String(cString: ext).lowercased()] ?? "")
+#endif
+}
 
 /// "a=1; b=2" for the shared cookies of the URL; remove != 0 deletes exactly those.
 @_cdecl("moc_host_net_cookies")

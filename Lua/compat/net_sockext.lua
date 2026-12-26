@@ -32,7 +32,7 @@ if name == 'socket.url' then
     local host = t.host
     if not host then
       local one, n = nil, 0 for _, k in ipairs { 'hostname', 'ipv4', 'ipv6' } do if t[k] then one, n = t[k], n + 1 end end
-      if n > 1 then error('url.build: ambiguous host, more than one of hostname/ipv4/ipv6 is set', 2) end host = one
+      if n > 1 then error('url.build: ambiguous host, more than one of hostname/ipv4/ipv6 is set') end host = one
     end
     if not host then return build(t) end
     return build(setmetatable({ host = match(host, '^%[(.*)%]$') or host }, { __index = t }))

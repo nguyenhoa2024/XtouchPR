@@ -43,7 +43,7 @@ local function guard(fn, spec, f)
   return function(...)
     local x, y = ... if type(x) == one and (k == 1 or two and type(y) == two) then return f(...) end      -- the usual call: nothing to check
     local n, a = select('#', ...), { ... }
-    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') and not named_file(a[i]) then error(where(i, s[1], fn, 1) .. ' (string expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
+    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') and not (type(a[i]) == 'table' and s[2] == 'string.table') and not named_file(a[i]) then error(where(i, s[1], fn, 1) .. ' (' .. (s[2]:find('table') and s[2] or 'string') .. ' expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
     return f(unpack(a, 1, n > k and n or k))
   end
 end
@@ -189,10 +189,10 @@ do
   def('attrs', { PATH }, attributes) def('lattrs', { PATH }, links)
   def('link', { { 'src_path', 'string' }, { 'dst_path', 'string' } }, function(a, b, symbolic) return link(a, b, symbolic and true or false) end)
   local copy, move, remove = file.copy, file.move, file.remove
-  for name, f in next, { copy = copy, move = move } do def(name, { { 'src_path', 'string' }, { 'dst_path', 'string' }, { 'mode', 'opt.string', true } }, f) end
+  for name, f in next, { copy = copy, move = move } do def(name, { { 'src_path', 'string', true }, { 'dst_path', 'string', true }, { 'mode', 'opt.string', true } }, f) end
   local make = file.mkdir_p
   def('remove', { PATH }, remove) def('mkdir_p', { PATH }, function(p, uid, gid, mode) if uid == nil and gid == nil and mode == nil then return sys.mkdir_p(p) end return make(p, uid, gid, mode) end) def('chdir', { PATH }, new.chdir)
-  def('zip', { { 'zip_path', 'string' }, { 'files_path', 'string.table' }, { 'password', 'opt.string', true } }, file.zip) def('unzip', { { 'zip_path', 'string' }, { 'dst_path', 'string' }, { 'password', 'opt.string', true } }, file.unzip)
+  def('zip', { { 'zip_path', 'string', true }, { 'files_path', 'string.table', true }, { 'password', 'opt.string', true } }, file.zip) def('unzip', { { 'zip_path', 'string', true }, { 'dst_path', 'string', true }, { 'password', 'opt.string', true } }, file.unzip)
   local path = file.path
   local function pfn(name, cname, k, f)                                  -- string functions with the C wording and the original's edge cases
     path[name] = function(...) local a = { ... } for i = 1, k do local v = a[i] if type(v) == 'number' then a[i] = tostring(v) elseif type(v) ~= 'string' then cbad(i, cname, 'string', select('#', ...), v) end end return f(a[1], a[2]) end
@@ -201,7 +201,7 @@ do
   local comps, last, up, ext, normal = path.components, path.last_component, path.remove_last_component, path.extension, path.normalize
   local function squeeze(p) p = p:gsub('/+', '/') if #p > 1 then p = p:gsub('/$', '') end return p end
   local function home(p) if p == '~' or p:sub(1, 2) == '~/' then return '/var/root' .. p:sub(2) end return p end                      -- the home of root, whom the original runs as; HOME is /var/mobile
-  path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return {} end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return t end)
+  path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return setmetatable({}, json.array_mt) end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return t end)
   path_last_component = pfn('last_component', 'path_last_component', 1, function(p) return p == '' and '' or last(p) end)
   path_remove_last_component = pfn('remove_last_component', 'path_by_deleting_last_path_component', 1, function(p) return p == '' and '' or up(p) end)
   path_by_deleting_last_path_component = path_remove_last_component

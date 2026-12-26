@@ -135,6 +135,9 @@ local connect = function(self,ws_url,ws_protocol,ssl_params)
       return nil,why
     end
     self.sock = wrapped
+    if self.sock.sni and not host:find(':',1,true) and not host:match('^%d+%.%d+%.%d+%.%d+$') then
+      self.sock:sni(host)                                                -- XtouchPR: many servers refuse a client that does not name them
+    end
     local shaken
     if self.sock_handshake then
       shaken,why = self:sock_handshake()

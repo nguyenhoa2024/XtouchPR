@@ -198,7 +198,7 @@ function MdCtx:info() local d = self._d return {block_size = d.block, size = d.s
 function MdCtx:close() self._h = nil return 0 end
 for _, n in ipairs {'data', 'signUpdate', 'signFinal', 'verifyUpdate', 'verifyFinal', 'sign', 'verify'} do MdCtx[n] = unsupported('openssl.evp_digest_ctx:' .. n) end
 MdCtx.__tostring = function(x) return ('openssl.evp_digest_ctx: %s'):format(x._d.name) end
--- EVP_BytesToKey với 1 vòng. Băm mặc định sha256 theo mã hiện tại của lua-openssl; trang tài liệu ghi sha1 — bản đi kèm XXTouch: UNVERIFIED.
+-- EVP_BytesToKey with one round; sha256 when no digest is given, checked against the original (1.3.8-20261225): the same key and IV.
 function Cipher:BytesToKey(data, salt, md)
   data, salt = str(data, 2, 'BytesToKey'), str(salt, 3, 'BytesToKey', true)
   if salt and #salt < 8 then bad(3, 'BytesToKey', 'salt must not shorter than 8') end

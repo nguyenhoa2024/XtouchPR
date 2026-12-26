@@ -3,7 +3,7 @@
 - Upstream: https://github.com/lipp/lua-websockets
 - Version: master, commit 1c6e94b27fe7cb157877987fba86299fb326be0c
 - Licence: MIT (LICENSE)
-- Embedded in Lua/compat/net_modules_embed.c; loaded by require() only. Unmodified except websocket/client_ev.lua: socket.tcp4() instead of socket.tcp(), which has no descriptor before connect since LuaSocket 3, and websocket/sync.lua: reads two bytes first, an empty frame (a ping) has no more; connect returns true alone, a wss handshake that fails ends connect with nil and the reason; websocket/client_copas.lua: sock_handshake (TLS without stopping the other threads); websocket/tools.lua: parse_url gives an IPv6 address without brackets and the Host header as fifth result, which websocket/handshake.lua uses. Each place is marked `XtouchPR`.
+- Embedded in Lua/compat/net_modules_embed.c; loaded by require() only. Unmodified except websocket/client_ev.lua: socket.tcp4() instead of socket.tcp(), which has no descriptor before connect since LuaSocket 3, and websocket/sync.lua: reads two bytes first, an empty frame (a ping) has no more; connect returns true alone, a wss handshake that fails ends connect with nil and the reason, and the host name is sent in it (SNI); websocket/client_copas.lua: sock_handshake (TLS without stopping the other threads); websocket/tools.lua: parse_url gives an IPv6 address without brackets and the Host header as fifth result, which websocket/handshake.lua uses. Each place is marked `XtouchPR`.
 
 | file | sha256 |
 | --- | --- |
@@ -19,5 +19,5 @@
 | websocket/server_copas.lua | 9db34032b844821ead1a0619138331422c8f91c245f0943b6f507c285bc354ef |
 | websocket/server_ev.lua | 5720e5e2f703caf60eee7f9929dede702b9aca90a8fde2ff9e222432fe021091 |
 | websocket/server.lua | 0c53e9f177b61d6d0ed347b0973a2341670e91ff9e9f757680e57dabada741db |
-| websocket/sync.lua | faea5eba2a345d86a70759d9b8e237fc855d1b2578a14b59364416ce750f7ebd |
+| websocket/sync.lua | 47d4b11ce31763eb4b838a7fd7e5f8280a558156c2d71b89cf98d5b95d33b6b1 |
 | websocket/tools.lua | 250bebc061eb1177787f9b938a7edb1c36e8351102455d5d3f46a2ce17c09164 |
