@@ -92,3 +92,14 @@ f2.akaze = entry(function(...)
   local p = options((...), AKAZE)
   return feature { width = 61, kind = 'uint8', run = function(g, mask, list, want) local f, d = F.akaze(g, mask, list, want, p.threshold, p.octaves, p.octave_layers, 0, 3, 5, 1) return f, d end }
 end)
+-- SURF (image_cv_surf.h; patent note there). Options the original reads, in this order (2026-12-26): octaves (4), octave_layers (3), hessian_threshold (100), extended (false: 64 numbers, true: 128),
+-- upright (false; true: no direction is looked for, angle 270): the arguments of SURF::create with its defaults.
+local SURF = { octaves = { 4, 'integer' }, octave_layers = { 3, 'integer' }, hessian_threshold = { 100, 'number' }, extended = { false, 'boolean' }, upright = { false, 'boolean' } }
+local SURF_ORDER = { 'octaves', 'octave_layers', 'hessian_threshold', 'extended', 'upright' }
+P.xfeatures2d = P.xfeatures2d or {}
+P.xfeatures2d.surf = entry(function(...)
+  local p = options((...), SURF, SURF_ORDER)
+  return feature { width = p.extended and 128 or 64, kind = 'float32', run = function(g, mask, list, want)
+    local f, d, found = F.surf(g, mask, list, want, p.hessian_threshold, p.octaves, p.octave_layers, p.extended, p.upright)
+    return f, d or want and F.empty(found > 0 and 'float32' or 'uint8') end }
+end)
