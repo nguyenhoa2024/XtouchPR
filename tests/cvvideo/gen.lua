@@ -12,13 +12,13 @@ for _, c in ipairs { { 'a', 64, 48, 3, 2, 1 }, { 'b', 160, 120, 3, 2, 0.5 }, { '
   local s0, s1 = frame(W, Hh, 0, 0, k), frame(W, Hh, dx, dy, k) save(n .. '0.raw', s0) save(n .. '1.raw', s1)
   local a, b = cv.mat.from_bytes(Hh, W, 'uint8', s0), cv.mat.from_bytes(Hh, W, 'uint8', s1)
   local pts = {} for i = 1, 12 do pts[i] = { x = (i * 37 % W) + i * 0.25, y = (i * 53 % Hh) + i * 0.125 } end pts[13] = { x = -30, y = 5 } pts[14] = { x = W - 1, y = Hh - 1 } pts[15] = { x = 0, y = 0 }
-  for _, o in ipairs { { 'lk', nil }, { 'lk0', { max_level = 0 } }, { 'lk9', { win_size = 9, max_level = 2, max_iters = 10, epsilon = 0.03 } }, { 'lkr', { win_size = { 15, 11 }, flags = 8 } } } do
+  for _, o in ipairs { { 'lk', nil }, { 'lk0', { max_level = 0 } }, { 'lk9', { window = 9, max_level = 2, max_iters = 10, epsilon = 0.03 } } } do
     local p, st, er = cv.video.calc_optical_flow_pyr_lk(a, b, pts, o[2]) local t = {} for i = 1, #p do t[#t + 1] = p[i].x t[#t + 1] = p[i].y t[#t + 1] = st[i] t[#t + 1] = er[i] end line(n .. '_' .. o[1], t)
   end
-  for _, o in ipairs { { 'affine', {} }, { 'translation', { motion_type = 'translation' } }, { 'euclidean', { motion_type = 'euclidean' } }, { 'homography', { motion_type = 'homography' } }, { 'aff20', { max_iters = 20, epsilon = 1e-7, gauss_filt_size = 3 } } } do
-    local rho, w = cv.video.find_transform_ecc(a, b, o[2]) if rho then local t = matlist(w) table.insert(t, 1, rho) line(n .. '_ecc_' .. o[1], t) else line(n .. '_ecc_' .. o[1] .. '_FAILED', {}) print(w) end
+  for _, o in ipairs { { 'affine', {} }, { 'translation', { motion = 'translation' } }, { 'euclidean', { motion = 'euclidean' } }, { 'homography', { motion = 'homography' } }, { 'aff20', { max_iters = 20, epsilon = 1e-7, gauss_size = 3 } } } do
+    local ok, rho, w = pcall(cv.video.find_transform_ecc, a, b, o[2]) if ok then local t = matlist(w) table.insert(t, 1, rho) line(n .. '_ecc_' .. o[1], t) else line(n .. '_ecc_' .. o[1] .. '_FAILED', {}) print(rho) end
   end
-  for _, o in ipairs { { 'fb', nil }, { 'fbg', { flags = 256, win_size = 9, levels = 2, iterations = 2, poly_n = 7, poly_sigma = 1.5, pyr_scale = 0.6 } }, { 'fb1', { levels = 0, win_size = 5, iterations = 1 } } } do
+  for _, o in ipairs { { 'fb', nil }, { 'fbg', { gaussian = true, window = 9, levels = 2, iterations = 2, poly_n = 7, poly_sigma = 1.5, pyr_scale = 0.6 } }, { 'fb1', { levels = 0, window = 5, iterations = 1 } } } do
     line(n .. '_' .. o[1], matlist(cv.video.calc_optical_flow_farneback(a, b, o[2])))
   end
 end

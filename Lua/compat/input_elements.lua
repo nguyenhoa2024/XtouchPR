@@ -254,7 +254,7 @@ local NAMES = {} for name, n in pairs(TOKENS) do NAMES[n] = name end for n in pa
 local OBSERVER, STEP = 'app.xxtouch.ui_element.observer', 50
 local Watch, given, open_ones, pumping = {}, setmetatable({}, { __mode = 'k' }), {}, false         -- given: element an observer handed out -> its pid
 local function watch(n, u) local w = type(u) == 'userdata' and getmetatable(u) and getmetatable(u).__name == OBSERVER and N.inside(u) if not w then error(fmt("bad argument #1 to '?' (%s expected, got %s)", OBSERVER, n < 1 and 'no value' or type(u)), 0) end return w end
-local function token(n, v, x) if not TOKENS[v] then error("bad argument #2 to '?' (unknown notification token)", 0) end if n >= 3 and x ~= nil and type(x) ~= 'number' then error(fmt("bad argument #3 to '?' (number expected, got %s)", type(x)), 0) end return TOKENS[v] end
+local function token(n, v, x) if not TOKENS[v] then error("bad argument #2 to '?' (unknown notification token)", 0) end if n >= 3 and x ~= nil and type(x) ~= 'number' then error(fmt("bad argument #3 to '?' (number expected, got %s)", type(x)), 0) end if n >= 3 and math.type(x) == 'float' and x ~= x // 1 then error("bad argument #3 to '?' (number has no integer representation)", 0) end return TOKENS[v] end
 local function shut(w) if w.id and not w.closed then ask('input_observe', { op = 'close', id = w.id }, true) end w.closed = true open_ones[w] = nil end
 local WATCH = { __index = Watch, __name = OBSERVER, __gc = function(u) local w = N.inside(u) if w then w.dropped = true end end, __tostring = function(u) return fmt('ui_element.observer: %p', u) end }
 -- A dropped observer is closed by the task on its next round: no host call inside a finaliser.

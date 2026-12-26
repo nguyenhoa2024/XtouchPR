@@ -26,15 +26,14 @@ check('elements still read after the observer', function() local l, why = U.list
 
 -- ---------- the handle of a dispatch source ----------
 check('dispatch source handle', function()
-  local q, sum = dispatch_queue_create('sysmisc.check', DISPATCH_QUEUE_SERIAL), 0
-  local h = dispatch_source_register_callback('sysmisc_check', DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q, function(data) sum = sum + data end)
+  local sum, h = 0 h = dispatch_source_register_callback('data_add', 0, 0, function(source) sum = sum + (type(source) == 'userdata' and h:get_data() or 1000) end)
   h:merge_data(5) sys.msleep(100) if sum ~= 5 then return false, 'merged 5, got ' .. sum end
   h:suspend() h:merge_data(2) sys.msleep(100) if sum ~= 5 then return false, 'arrived while suspended' end h:resume() h:resume() sys.msleep(100) if sum ~= 7 then return false, 'after resume ' .. sum end
-  local a, b, c = h:get_data(), h:get_handle(), h:get_mask() h:suspend() h:release() h:merge_data(1) sys.msleep(50)
-  return sum == 7 and h:get_data() == nil and dispatch_source_register_callback('sysmisc_check') == false, ('%s %s %s'):format(tostring(a), tostring(b), tostring(c))
+  local a, b, c = h:get_data(), h:get_handle(), h:get_mask() h:suspend() h:release() sys.msleep(50)
+  return sum == 7 and a == 2 and b == 0 and c == 0 and h:merge_data(1) == false and h:get_data() == nil, ('%s %s %s'):format(tostring(a), tostring(b), tostring(c))
 end)
 check('timer source handle', function()
-  local n = 0 local h = dispatch_source_register_callback('sysmisc_tick', DISPATCH_SOURCE_TYPE_TIMER, 20, 20, nil, function() n = n + 1 end) sys.msleep(200) local ran = n h:suspend() sys.msleep(150) local held = n h:resume() sys.msleep(100) local again = n h:release() sys.msleep(100)
+  local n = 0 local h = dispatch_source_register_callback('timer', 20, 20, function() n = n + 1 end) sys.msleep(200) local ran = n h:suspend() sys.msleep(150) local held = n h:resume() sys.msleep(100) local again = n h:release() sys.msleep(100)
   return ran >= 3 and held - ran <= 1 and again > held and n - again <= 1, ('%d %d %d %d'):format(ran, held, again, n)
 end)
 
@@ -48,7 +47,7 @@ check('CPDMsgCenter', function()
 end)
 
 -- ---------- set_config: only configs that fail the checks; nothing is written ----------
-check('wificonf.set_config refuses a bad config', function() local a, b = wificonf.set_config({ IPv4 = { ConfigMethod = 'Manual' } }) local c, d = wificonf.set_config('sysmisc_check_no_such_network', { DNS = {} }) return a == nil and b == 'IPv4.Addresses must be a list of IPv4 addresses' and c == nil and d == 'Wi-Fi network not found in saved networks', tostring(b) .. ' / ' .. tostring(d) end)
-check('ethconf.set_config refuses a bad config', function() local a, b = ethconf.set_config('en0', { DNS = 5 }) local c, d = ethconf.set_config('zz9', { DNS = {} }) return a == nil and b == 'DNS must be a table' and c == nil and d == "no network service found for interface 'zz9'", tostring(b) .. ' / ' .. tostring(d) end)
+check('wificonf.set_config refuses a bad config', function() local a, b = wificonf.set_config({ IPv4 = { ConfigMethod = 'Manual' } }) local c, d = wificonf.set_config('sysmisc_check_no_such_network', { DNS = {} }) return a == false and b == 'IPv4.Addresses must be a list of IPv4 addresses' and c == false and d == 'Wi-Fi network not found in saved networks', tostring(b) .. ' / ' .. tostring(d) end)
+check('ethconf.set_config refuses a bad config', function() local a, b = ethconf.set_config('en0', { DNS = 5 }) local c, d = ethconf.set_config('zz9', { DNS = {} }) return a == false and b == 'DNS must be a table' and c == false and d == "no network service found for interface 'zz9'", tostring(b) .. ' / ' .. tostring(d) end)
 say('INFO the write of set_config is NOT tested here: it changes the network of the phone. The owner tries it on a network of his own: local c = wificonf.get_config() c.DNS = { ServerAddresses = { "1.1.1.1" } } print(wificonf.set_config(c)), then looks in Settings and sets it back.')
 say('DONE')

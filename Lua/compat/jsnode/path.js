@@ -1,4 +1,4 @@
-// require('path'): POSIX paths, as Node's path.posix answers.
+// require('path'): POSIX paths, as Node's path.posix answers; where XXTouch 1.3.8 answers differently (asked 2026-12-26), as XXTouch.
 function check(v, name) { if (typeof v !== 'string') throw internal.invalidType(name, 'of type string', v); }
 // Resolves "." and ".." segments.
 function squeeze(path, absolute) {
@@ -17,7 +17,7 @@ var path = {
     check(p, 'path');
     if (!p.length) return '.';
     var absolute = p[0] === '/', trailing = p[p.length - 1] === '/', s = squeeze(p, absolute);
-    if (!s.length) return absolute ? '/' : trailing ? './' : '.';
+    if (!s.length) return absolute ? '/' : '.';
     if (trailing) s += '/';
     return absolute ? '/' + s : s;
   },
@@ -44,7 +44,7 @@ var path = {
     var rooted = p[0] === '/', end = -1, trailing = true;
     for (var i = p.length - 1; i >= 1; i--) { if (p[i] === '/') { if (!trailing) { end = i; break; } } else trailing = false; }
     if (end === -1) return rooted ? '/' : '.';
-    return rooted && end === 1 ? '//' : p.slice(0, end);
+    return p.slice(0, end);
   },
   basename: function basename(p, suffix) {
     if (suffix !== undefined) check(suffix, 'suffix');
@@ -52,8 +52,7 @@ var path = {
     var end = p.length;
     while (end > 0 && p[end - 1] === '/') end--;
     var base = p.slice(p.lastIndexOf('/', end - 1) + 1, end);
-    if (suffix !== undefined && suffix.length && suffix.length < base.length && base.slice(-suffix.length) === suffix) base = base.slice(0, -suffix.length);
-    else if (suffix !== undefined && suffix === p) base = '';
+    if (suffix !== undefined && suffix.length && base.slice(-suffix.length) === suffix) base = base.slice(0, -suffix.length);
     return base;
   },
   extname: function extname(p) {
@@ -92,9 +91,9 @@ var path = {
   },
   format: function format(o) {
     if (o === null || typeof o !== 'object') throw internal.invalidType('pathObject', 'of type object', o);
-    var dir = o.dir || o.root, base = o.base || (o.name || '') + (o.ext ? (o.ext[0] === '.' ? '' : '.') + o.ext : '');
+    var dir = o.dir || o.root, base = o.base || (o.name || '') + (o.ext || '');
     if (!dir) return base;
-    return dir === o.root ? dir + base : dir + '/' + base;
+    return dir[dir.length - 1] === '/' ? dir + base : dir + '/' + base;
   },
   toNamespacedPath: function toNamespacedPath(p) { return p; }
 };

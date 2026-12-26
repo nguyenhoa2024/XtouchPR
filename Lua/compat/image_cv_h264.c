@@ -29,11 +29,11 @@ static int h_read(lua_State *L){ int64_t id=(int64_t)luaL_checkinteger(L,1); Mat
 /* (handle, frame from 0) -> boolean */
 static int h_seek(lua_State *L){ int64_t id=(int64_t)luaL_checkinteger(L,1); lua_Integer at=luaL_checkinteger(L,2); lua_pushboolean(L,usable() && id>0 && at>=0 && moc_host_video_seek(id,(int64_t)at)==0); return 1; }
 static int h_close(lua_State *L){ int64_t id=(int64_t)luaL_checkinteger(L,1); if(id>0 && moc_host_video_close) moc_host_video_close(id); return 0; }
-/* (path, frames per second, width, height) -> handle | nil, reason */
+/* (path, frames per second, width, height, Motion JPEG?) -> handle | nil, reason */
 static int h_create(lua_State *L){
     const char *path=luaL_checkstring(L,1); double fps=luaL_checknumber(L,2); int w=(int)luaL_checkinteger(L,3), h=(int)luaL_checkinteger(L,4); char *err=NULL;
     if(!usable()) return failed(L,NULL,"the system's video encoder is not available");
-    int64_t id=moc_host_video_create(path,fps,w,h,&err); if(id<=0) return failed(L,err,"could not open video writer");
+    int64_t id=moc_host_video_create(path,fps,w,h,lua_toboolean(L,5),&err); if(id<=0) return failed(L,err,"could not open video writer");
     free(err); lua_pushinteger(L,(lua_Integer)id); return 1;
 }
 /* (handle, matrix uint8 x 3) -> true | false, reason */
