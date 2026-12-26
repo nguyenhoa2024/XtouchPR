@@ -7,6 +7,7 @@
        pk_parse  pk_info  pk_export  pk_sign  pk_verify  pk_crypt  pk_generate  pk_derive  pk_raw  pk_getraw  pk_params: keys travel as DER (PKCS#8 private, SubjectPublicKeyInfo public)
      zlib (the system's): z_run(mode, bytes, level, windowBits, memLevel, strategy, dictionary, max output, finish) -> length | [code, text]
      processes: cp_spawn(file, argv, env, cwd, stdio) -> [pid, in, out, err] | -errno  cp_read(fd, max)  cp_write(fd, bytes, offset)  cp_close(fd)  cp_wait(pid) -> [status, signal] | undefined  cp_kill(pid, signal)
+     Brotli, numbers for Diffie-Hellman and primes, certificates: ffi_jsrest.h
      lua(module, name, json) -> json: a function of a Lua module of the engine, see xxt.js */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
@@ -150,15 +151,16 @@ static Val oerr(Ctx ctx, const char *fallback) {
   return string(ctx, text);
 }
 
-enum { H_MD = 1, H_HMAC, H_CIPHER, H_ZLIB };
+enum { H_MD = 1, H_HMAC, H_CIPHER, H_ZLIB, H_BROTLI };
 static void z_free(void *p);
+static void br_free(void *p);
 typedef struct { uint32_t magic; int kind; void *p; int mdsize; } Handle;
 #define MAGIC 0x6d6a7368u
 static void *handle_class;
 static void handle_free(Obj o) {
   Handle *h = JSObjectGetPrivate(o);
   if (!h) return;
-  if (h->p) { if (h->kind == H_MD) o_EVP_MD_CTX_free(h->p); else if (h->kind == H_HMAC) o_HMAC_CTX_free(h->p); else if (h->kind == H_CIPHER) o_EVP_CIPHER_CTX_free(h->p); else if (h->kind == H_ZLIB) z_free(h->p); }
+  if (h->p) { if (h->kind == H_MD) o_EVP_MD_CTX_free(h->p); else if (h->kind == H_HMAC) o_HMAC_CTX_free(h->p); else if (h->kind == H_CIPHER) o_EVP_CIPHER_CTX_free(h->p); else if (h->kind == H_ZLIB) z_free(h->p); else if (h->kind == H_BROTLI) br_free(h->p); }
   free(h);
 }
 static Val handle_new(Ctx ctx, int kind, void *p, int mdsize) {
@@ -907,13 +909,16 @@ NATIVE(n_lua) {
   return v;
 }
 
+#include "ffi_jsrest.h"
+
 void moc_jsmore_host(Ctx ctx, Obj host) {
   static const struct { const char *name; CallFn fn; } fns[] = {
     {"take", n_take}, {"random", c_random}, {"md_size", c_md_size}, {"hash_new", c_hash_new}, {"update", c_update}, {"hash_final", c_hash_final}, {"hash_copy", c_hash_copy}, {"hmac_new", c_hmac_new},
     {"hmac_final", c_hmac_final}, {"pbkdf2", c_pbkdf2}, {"scrypt", c_scrypt}, {"cipher_info", c_cipher_info}, {"cipher_new", c_cipher_new}, {"cipher_update", c_cipher_update}, {"cipher_final", c_cipher_final},
     {"cipher_ctl", c_cipher_ctl}, {"pk_parse", c_pk_parse}, {"pk_info", c_pk_info}, {"pk_params", c_pk_params}, {"pk_export", c_pk_export}, {"pk_sign", c_pk_sign}, {"pk_verify", c_pk_verify}, {"pk_crypt", c_pk_crypt},
     {"pk_generate", c_pk_generate}, {"pk_derive", c_pk_derive}, {"pk_raw", c_pk_raw}, {"pk_getraw", c_pk_getraw}, {"z_run", z_run}, {"z_new", z_new}, {"z_step", z_step}, {"z_params", z_params}, {"z_crc", z_crc}, {"cp_spawn", cp_spawn}, {"cp_read", cp_read}, {"cp_write", cp_write},
-    {"cp_close", cp_close}, {"cp_wait", cp_wait}, {"cp_kill", cp_kill}, {"lua", n_lua}};
+    {"cp_close", cp_close}, {"cp_wait", cp_wait}, {"cp_kill", cp_kill}, {"lua", n_lua},
+    {"br_new", br_new}, {"br_step", br_step}, {"bn_group", bn_group}, {"bn_modexp", bn_modexp}, {"bn_prime", bn_prime}, {"bn_is_prime", bn_is_prime}, {"x5_parse", x5_parse}, {"x5_info", x5_info}, {"x5_check", x5_check}};
   Obj more = JSObjectMake(ctx, NULL, NULL);
   Str s = JSStringCreateWithUTF8CString("more");
   JSObjectSetProperty(ctx, host, s, more, 0, NULL);
