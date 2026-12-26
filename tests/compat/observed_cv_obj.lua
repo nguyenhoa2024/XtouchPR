@@ -87,7 +87,7 @@ local c = assert(cascade(path)) eq(getmetatable(c).__name, 'cv.vision.cascade') 
 local function rects(r) local t = {} for i, q in ipairs(r) do t[i] = ('%d,%d,%d,%d'):format(q.x, q.y, q.width, q.height) end return #r .. ': ' .. table.concat(t, ' ') end
 eq(rects(c:detect_multi_scale(PIC.edges)), '3: 6,21,21,21 37,20,23,23 70,21,21,21') eq(rects(c:detect_multi_scale(PIC.edges, {})), '3: 6,21,21,21 37,20,23,23 70,21,21,21')
 eq(rects(c:detect_multi_scale(cv.cvt_color(PIC.edges, 'gray2bgr'))), '3: 6,21,21,21 37,20,23,23 70,21,21,21') eq(rects(c:detect_multi_scale(bytes(8, 8, function() return 0 end))), '0: ') eq(rects(c:detect_multi_scale(PIC.corner)), '1: 16,19,28,28')
-eq(math.type(c:detect_multi_scale(PIC.edges)[1].x), 'integer')
+eq(math.type(c:detect_multi_scale(PIC.edges)[1].x), 'float')                                          -- 5.0, 20.0, ...: as the original answered on 2026-12-26
 err("bad argument #3 to '?' (table expected, got number)", c.detect_multi_scale, c, PIC.edges, 5)
 eq(select('#', c:release()), 0) eq(select('#', c:release()), 0) err("bad argument #1 to '?' (object has been released)", c.detect_multi_scale, c, PIC.edges) err("bad argument #1 to '?' (cv.vision.cascade expected, got number)", c.detect_multi_scale, 5)
 local function two(...) return select('#', ...), ... end

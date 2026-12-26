@@ -11,3 +11,8 @@ for line in io.lines(DIR .. 'hog.txt') do local im, mo = line:match('(%S+) (%S+)
       out(('%s detect %d:'):format(name, #r) .. table.concat(t)) end end
 end
 for path in io.lines(DIR .. 'hogerr.txt') do local h, e = cv.objdetect.hog_descriptor(path) out(path:match('[^/]+$') .. (h and ' ok' or ' error ' .. tostring(e):gsub('^.-/modules/', '/modules/'):gsub('\n$', ''))) end
+for line in io.lines(DIR .. 'hogo.txt') do local im, mo, hit, sx, sy, sc, gr = line:match('(%S+) (%S+) (%S+) (%S+) (%S+) (%S+) (%S+)') hit, sx, sy, sc, gr = tonumber(hit), tonumber(sx), tonumber(sy), tonumber(sc), tonumber(gr)
+  local img = im:match('%.ppm$') and readppm(im) or readpgm(im) local h if mo == '-' then h = cv.objdetect.hog_descriptor() else h = cv.objdetect.hog_descriptor(mo) end
+  local r, w = h:detect_multi_scale(img, { hit_threshold = hit, stride_x = sx, stride_y = sy, scale = sc, group_threshold = gr }) local t = {} for i, q in ipairs(r) do t[i] = (' %d,%d,%d,%d,%.17g'):format(q.x, q.y, q.width, q.height, w[i]) end
+  out(('%s %s %.17g %d %d %.17g %.17g detect %d:'):format(im:match('[^/]+$'), mo:match('[^/]+$'), hit, sx, sy, sc, gr, #r) .. table.concat(t)) h:release()
+end

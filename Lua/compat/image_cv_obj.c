@@ -930,7 +930,113 @@ static int o_hog_detect(lua_State *L){
     box_free(found); free(fw->v); fw->v=NULL; lua_pushvalue(L,13); lua_pushvalue(L,14); return 2;
 }
 
-static const luaL_Reg O[]={ {"cascade",o_cascade}, {"hog_compute",o_hog_compute}, {"hog_detect",o_hog_detect}, {"lsd",o_lsd}, {"grabcut",o_grabcut}, {"aruco_id",o_aruco_id}, {NULL,NULL} };
+/* ---------- cascades in the old layout of haartraining (objdetect/src/haar.cpp: cvHaarDetectObjects without flags, as cv::CascadeClassifier runs a file with type_id "opencv-haar-classifier") ----------
+   The picture is not made smaller: the window grows by the scale factor and every feature's rectangles are scaled and rounded, their weights corrected. Sums are doubles; the products the library
+   computes in single precision are written so, and the one place where clang fuses a product on arm64 (the variance) is an fma. */
+typedef struct { CcRect r[3]; int tilted; float threshold; int left, right; } OcNode;
+typedef struct { float threshold; int count, parent, next, child; } OcStage;
+typedef struct { ptrdiff_t at[3][4]; float w[3]; int nr; } OcHid;
+/* (gray, window width, window height, stages, tree sizes, nodes, leaf values, scale factor, least neighbours, min w, min h, max w, max h) -> { x, y, w, h, ... }; image_cv_obj.lua has checked the
+   tables as icvReadHaarClassifier and icvCreateHidHaarClassifierCascade do. */
+static int o_cascade_old(lua_State *L){
+#pragma STDC FP_CONTRACT OFF
+    Mat *g=bytes1(L,1); int W=(int)luaL_checkinteger(L,2), H=(int)luaL_checkinteger(L,3); size_t ls, lt, ln, la; luaL_checkstack(L,64,NULL);
+    const OcStage *stages=(const OcStage*)packed(L,4,&ls); const int *trees=(const int*)packed(L,5,&lt); const OcNode *nodes=(const OcNode*)packed(L,6,&ln); const float *alphas=(const float*)packed(L,7,&la);
+    double factor0=luaL_checknumber(L,8); int least=(int)luaL_checkinteger(L,9), minw=(int)luaL_checkinteger(L,10), minh=(int)luaL_checkinteger(L,11), maxw=(int)luaL_checkinteger(L,12), maxh=(int)luaL_checkinteger(L,13);
+    int nstages=(int)(ls/sizeof *stages), ntrees=(int)(lt/sizeof *trees), nnodes=(int)(ln/sizeof *nodes), iw=g->cols, ih=g->rows, tilted=0, is_tree=0; (void)la;
+    if(!(factor0>1) || W<1 || H<1 || nstages<1) return luaL_error(L,"image.cv: invalid cascade arguments");
+    for(int i=0;i<nnodes;i++) if(nodes[i].tilted) tilted=1;
+    for(int i=0;i<nstages;i++) if(stages[i].next!=-1) is_tree=1;
+    lua_settop(L,13); lua_newtable(L); Boxes *found=box_list(L);                  /* 14: the result, 15: the candidates */
+    if(maxh==0 || maxw==0){ maxw=iw; maxh=ih; }
+    /* cvIntegral: sums (32 bits), sums of squares (doubles) and sums over tilted rectangles, (h + 1) x (w + 1) each, with PAD empty rows before and after: a scaled rectangle may reach past the table */
+    enum { PAD=8 }; size_t step=(size_t)iw+1, rows=(size_t)ih+1, total=step*(rows+2*PAD);
+    int32_t *sum0=(int32_t*)room(L,total*sizeof(int32_t)), *sum=sum0+step*PAD, *tsum=NULL; double *sq0=(double*)room(L,total*sizeof(double)), *sq=sq0+step*PAD;
+    memset(sum0,0,total*sizeof(int32_t)); memset(sq0,0,total*sizeof(double));
+    for(int y=0;y<ih;y++){ uint32_t a=0; double q=0; const unsigned char *s=g->data+(size_t)y*(size_t)iw; int32_t *o=sum+(size_t)(y+1)*step, *p=o-step; double *oq=sq+(size_t)(y+1)*step, *pq=oq-step;
+        for(int x=0;x<iw;x++){ uint32_t v=s[x]; a+=v; q+=(double)(v*v); o[x+1]=(int32_t)((uint32_t)p[x+1]+a); oq[x+1]=pq[x+1]+q; } }
+    if(tilted){                                                                /* as in o_cascade: with the columns outside the picture the recurrence needs, then the columns of the picture are kept */
+        int32_t *t0=(int32_t*)room(L,total*sizeof(int32_t)); memset(t0,0,total*sizeof(int32_t)); tsum=t0+step*PAD;
+        int ext=ih+2; size_t tw=step+2*(size_t)ext; int32_t *T=(int32_t*)room(L,tw*3*sizeof(int32_t)); memset(T,0,tw*3*sizeof(int32_t)); const unsigned char *s=g->data;
+#define PX(yy, xx) ((yy)>=0 && (xx)>=0 && (xx)<iw ? (int32_t)s[(size_t)(yy)*(size_t)iw+(size_t)(xx)] : 0)
+        for(int Y=1;Y<=ih;Y++){ int32_t *cur=T+tw*(size_t)(Y%3), *p1=T+tw*(size_t)((Y+2)%3), *p2=T+tw*(size_t)((Y+1)%3);
+            cur[0]=cur[tw-1]=0;
+            for(size_t c=1;c<tw-1;c++){ int X=(int)c-ext; int32_t v=(int32_t)((uint32_t)p1[c-1]+(uint32_t)p1[c+1]+(uint32_t)PX(Y-1,X-1)+(uint32_t)PX(Y-2,X-1)); if(Y>=2) v=(int32_t)((uint32_t)v-(uint32_t)p2[c]); cur[c]=v; }
+            memcpy(tsum+(size_t)Y*step,cur+ext,step*sizeof(int32_t)); }
+#undef PX
+    }
+    OcHid *hid=(OcHid*)room(L,sizeof(OcHid)*(size_t)(nnodes?nnodes:1)); float *sthr=(float*)room(L,sizeof(float)*(size_t)nstages);
+    for(int i=0;i<nstages;i++) sthr[i]=stages[i].threshold-0.0001f;
+    int *first=(int*)room(L,sizeof(int)*(size_t)(nstages+1)), *tnode=(int*)room(L,sizeof(int)*(size_t)(ntrees+1)), *talpha=(int*)room(L,sizeof(int)*(size_t)(ntrees+1));   /* where a stage's trees, a tree's nodes and leaves begin */
+    { int t=0, n=0, a=0; for(int i=0;i<nstages;i++){ first[i]=t; for(int j=0;j<stages[i].count;j++,t++){ tnode[t]=n; talpha[t]=a; n+=trees[t]; a+=trees[t]+1; } } first[nstages]=t; }
+    int n_factors=0; double factor=1;
+    for(;factor*W<iw-10 && factor*H<ih-10 && n_factors<4096;n_factors++,factor*=factor0);
+    factor=1;
+    for(;n_factors-->0;factor*=factor0){
+        const double ystep=factor>2.?factor:2.; int ww=cv_round(W*factor), wh=cv_round(H*factor), endX=cv_round((iw-ww)/ystep), endY=cv_round((ih-wh)/ystep);
+        if(ww<minw || wh<minh) continue;
+        if(ww>maxw || wh>maxh) break;
+        if(moc_img_stop()){ box_free(found); return moc_img_stop_error(L); }
+        /* cvSetImagesForHaarClassifierCascade */
+        int ex=cv_round(factor), ew=cv_round((W-2)*factor), eh=cv_round((H-2)*factor); double inv=1./(ew*eh);
+        ptrdiff_t e0=(ptrdiff_t)ex*(ptrdiff_t)step+ex, e1=e0+ew, e2=e0+(ptrdiff_t)eh*(ptrdiff_t)step, e3=e2+ew, lo=0, hi=e3;
+        for(int i=0;i<nnodes;i++){
+            const OcNode *nd=nodes+i; OcHid *hd=hid+i; double sum0w=0, area0=0;
+            hd->nr=(fabs(nd->r[2].weight)<DBL_EPSILON || nd->r[2].w==0 || nd->r[2].h==0)?2:3;
+            for(int k=0;k<hd->nr;k++){
+                int tx=cv_round(nd->r[k].x*factor), tw=cv_round(nd->r[k].w*factor), ty=cv_round(nd->r[k].y*factor), th=cv_round(nd->r[k].h*factor); double corr=inv*(!nd->tilted?1:0.5); ptrdiff_t st=(ptrdiff_t)step;
+                if(!nd->tilted){ hd->at[k][0]=ty*st+tx; hd->at[k][1]=ty*st+tx+tw; hd->at[k][2]=(ty+th)*st+tx; hd->at[k][3]=(ty+th)*st+tx+tw; }
+                else { hd->at[k][2]=(ty+tw)*st+tx+tw; hd->at[k][3]=(ty+tw+th)*st+tx+tw-th; hd->at[k][0]=ty*st+tx; hd->at[k][1]=(ty+th)*st+tx-th; }
+                for(int q=0;q<4;q++){ if(hd->at[k][q]<lo) lo=hd->at[k][q]; if(hd->at[k][q]>hi) hi=hd->at[k][q]; }
+                hd->w[k]=(float)(nd->r[k].weight*corr);
+                if(k==0) area0=tw*th; else { float f=hd->w[k]*tw; f=f*th; sum0w+=f; }
+            }
+            if(!(area0>0)){ box_free(found); return luaL_error(L,"image.cv: the cascade has an empty feature"); }
+            hd->w[0]=(float)(-sum0w/area0);
+        }
+        /* the last window starts below (ih - wh, iw - ww): every table index stays inside the padded tables */
+        if(lo<-(ptrdiff_t)(step*PAD) || hi+(ptrdiff_t)(ih-wh)*(ptrdiff_t)step+(iw-ww)>=(ptrdiff_t)(step*(rows+PAD))){ box_free(found); return luaL_error(L,"image.cv: the cascade has a feature outside its window"); }
+        for(int iy=0;iy<endY;iy++){
+            int y=cv_round(iy*ystep), ixstep=1;
+            if(!(iy&15) && moc_img_stop()){ box_free(found); return moc_img_stop_error(L); }
+            for(int ix=0;ix<endX;ix+=ixstep){
+                int x=cv_round(ix*ystep), result;
+                if(x<0 || y<0 || x+ww>=iw+1 || y+wh>=ih+1) result=-1;
+                else {
+                    ptrdiff_t po=(ptrdiff_t)y*(ptrdiff_t)step+x; const int32_t *ps=sum+po;
+                    double mean=(ps[e0]-ps[e1]-ps[e2]+ps[e3])*inv, vnf=sq[po+e0]-sq[po+e1]-sq[po+e2]+sq[po+e3];
+                    vnf=fma(vnf,inv,-(mean*mean)); if(vnf>=0.) vnf=sqrt(vnf); else vnf=1.;
+                    int st=0, steps=0; result=1;
+                    while(st>=0 && st<nstages){
+                        double stage_sum=0.0;
+                        for(int t=first[st];t<first[st+1];t++){
+                            int idx=0, base=tnode[t];
+                            do { const OcNode *nd=nodes+base+idx; const OcHid *hd=hid+base+idx; const int32_t *pt=nd->tilted?tsum+po:ps;
+                                double thr=nd->threshold*vnf; float f=(pt[hd->at[0][0]]-pt[hd->at[0][1]]-pt[hd->at[0][2]]+pt[hd->at[0][3]])*hd->w[0]; double s=f;
+                                f=(pt[hd->at[1][0]]-pt[hd->at[1][1]]-pt[hd->at[1][2]]+pt[hd->at[1][3]])*hd->w[1]; s+=f;
+                                if(hd->nr==3){ f=(pt[hd->at[2][0]]-pt[hd->at[2][1]]-pt[hd->at[2][2]]+pt[hd->at[2][3]])*hd->w[2]; s+=f; }
+                                idx=s<thr?nd->left:nd->right;
+                            } while(idx>0);
+                            stage_sum+=alphas[talpha[t]-idx];
+                        }
+                        if(!is_tree){ if(stage_sum<sthr[st]){ result=-st; break; } st++; }
+                        else if(stage_sum>=sthr[st]) st=stages[st].child;
+                        else { while(st>=0 && stages[st].next==-1) st=stages[st].parent; if(st<0){ result=0; break; } st=stages[st].next; }
+                        if(++steps>4*nstages+16){ box_free(found); return luaL_error(L,"image.cv: the cascade's stages go in a circle"); }
+                    }
+                }
+                if(result>0) box_add(L,found,x,y,ww,wh);
+                ixstep=result!=0?1:2;
+            }
+        }
+    }
+    int kept=least!=0?box_group(L,found,least>1?least:1,0.2,NULL):(int)found->n; lua_Integer out=0;
+    for(int i=0;i<kept;i++){ Box r=found->v[i]; int x0=r.x>0?r.x:0, y0=r.y>0?r.y:0, x1=r.x+r.w<iw?r.x+r.w:iw, y1=r.y+r.h<ih?r.y+r.h:ih; if(x1<=x0 || y1<=y0) continue;
+        lua_pushinteger(L,x0); lua_rawseti(L,14,++out); lua_pushinteger(L,y0); lua_rawseti(L,14,++out); lua_pushinteger(L,x1-x0); lua_rawseti(L,14,++out); lua_pushinteger(L,y1-y0); lua_rawseti(L,14,++out); }
+    box_free(found); lua_pushvalue(L,14); return 1;
+}
+
+static const luaL_Reg O[]={ {"cascade",o_cascade}, {"cascade_old",o_cascade_old}, {"hog_compute",o_hog_compute}, {"hog_detect",o_hog_detect}, {"lsd",o_lsd}, {"grabcut",o_grabcut}, {"aruco_id",o_aruco_id}, {NULL,NULL} };
 extern int moc_load_compat_image_cv_obj(lua_State *L);
 /* (E, P): called by image_cv.lua with its table (E.K: the kernels of image_cv.c) and what a script gets; the natives go to E.O, then image_cv_obj.lua adds the functions to P. */
 int moc_image_cv_obj(lua_State *L){

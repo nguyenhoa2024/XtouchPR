@@ -30,3 +30,10 @@ with open(out + '/hog.txt', 'w') as o:          # not hc8 with hog_odd: 60 milli
     for i, n in enumerate(names):
         for j, m in enumerate(models):
             if (j == 0 or j >= 4 or (i + j) % 5 == 0) and not (m == 'hog_odd.yml' and n.startswith('hc8')): o.write('%s/%s %s\n' % (out, n, m if m == '-' else out + '/' + m))
+opts = ['0 8 8 1.05 0', '-0.5 8 8 1.05 2', '0.3 16 8 1.1 1', '0 8 16 1.3 0', '-1 16 16 1.02 3', '0 8 8 1 0', '0 8 8 0.9 0', '0.1 24 8 1.05 2.9']
+with open(out + '/hogo.txt', 'w') as o:
+    for i, n in enumerate(['hg0.pgm', 'hc1.ppm', 'hg3.pgm', 'hca.ppm', 'hgd.pgm']):
+        for j, q in enumerate(opts):
+            if i < 2 or (i + j) % 3 == 0: o.write('%s/%s - %s\n' % (out, n, q))
+    for n in ['hc6.ppm', 'hg7.pgm']:
+        for q in ['0 5 5 1.05 0', '0.5 10 5 1.2 1', '0 15 15 1.05 2']: o.write('%s/%s %s/hog_odd.yml %s\n' % (out, n, out, q))

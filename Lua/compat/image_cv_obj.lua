@@ -27,12 +27,12 @@ local function single(v) return (string.unpack('f', string.pack('f', v))) end
 local function gray8(m) local _, _, c = K.info(m) if c == 3 or c == 4 then m = raw.cvt_color(m, c == 4 and 'bgra2gray' or 'bgr2gray') end local _, _, n, d = K.info(m) return m, d == 'uint8' and n == 1 end
 
 -- ---------- objects ----------
--- A userdata whose metatable is its own __index and carries __name, as getmetatable shows on the original; release() takes its state away (plain: the class has no release).
+-- A userdata whose metatable is its own __index and carries __name, as getmetatable shows on the original; release() takes its state away.
 local STATE = setmetatable({}, { __mode = 'k' })
-local function class(name, methods, plain) local mt = { __name = name, __gc = E.F.gc } mt.__index = mt
+local function class(name, methods) local mt = { __name = name, __gc = E.F.gc } mt.__index = mt
   local function self(o) local s = STATE[o] if s == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, true)) end if s == false then bad(1, 'object has been released') end return s end
   for k, f in pairs(methods) do mt[k] = entry(function(o, ...) return f(self(o), select('#', ...) + 1, ...) end) end
-  if not plain then mt.release = entry(function(o) if STATE[o] == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, true)) end STATE[o] = false end) end
+  mt.release = entry(function(o) if STATE[o] == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, true)) end STATE[o] = false end)
   return function(state) local o = E.F.object(mt) STATE[o] = state return o end
 end
 
@@ -129,18 +129,18 @@ end) }
 
 -- ---------- objdetect: cascades ----------
 -- cascade_classifier(path) -> object | nil, "could not load cascade: <path>". The file is a cascade as OpenCV's traincascade writes it (XML, <stageType>BOOST</stageType>, <featureType>HAAR or LBP);
--- the old layout of haartraining is not read. detect_multi_scale(picture[, options]) -> { { x =, y =, width =, height = }, ... }: scale factor 1.1, at least 3 neighbours, any size
+-- a file in the old layout of haartraining is read too and runs as the library runs it (the window is scaled, not the picture). detect_multi_scale(picture[, options]) -> { { x =, y =, width =, height = }, ... }: scale factor 1.1, at least 3 neighbours, any size
 -- (cv::CascadeClassifier::detectMultiScale's defaults; the names of the options the original reads are not known, a table is taken and nothing is read from it). release().
 local spack = string.pack
--- the elements of an XML text as { name =, text =, [1..n] = children }; no attributes, no entities: the files hold numbers and a few words
+-- the elements of an XML text as { name =, attr = what follows the name in the tag, text =, [1..n] = children }; no entities: the files hold numbers and a few words
 local function xml_tree(s)
   local root, stack, at = { name = '' }, {}, 1 local top = root
   while true do
     local a, b, close, name, rest = s:find('<(/?)([%w_:.%-]+)([^>]*)>', at) if not a then break end
     local between = s:sub(at, a - 1) if between:find('%S') then top.text = (top.text or '') .. between end at = b + 1
     if close == '/' then if top.name ~= name or #stack == 0 then return nil end top = stack[#stack] stack[#stack] = nil
-    elseif rest:sub(-1) == '/' then top[#top + 1] = { name = name }
-    else local node = { name = name } top[#top + 1] = node stack[#stack + 1] = top top = node end
+    elseif rest:sub(-1) == '/' then top[#top + 1] = { name = name, attr = rest }
+    else local node = { name = name, attr = rest } top[#top + 1] = node stack[#stack + 1] = top top = node end
   end
   if #stack ~= 0 then return nil end return root
 end
@@ -148,8 +148,60 @@ local function child(node, name) if node then for _, c in ipairs(node) do if c.n
 local function numbers_of(node) local o = {} if node and node.text then for w in node.text:gmatch('%S+') do local v = tonumber(w) if not v then return nil end o[#o + 1] = v end end return o end
 local function whole(v) if not v then return nil end local r = floor(v + 0.5) if r - v == 0.5 and r % 2 == 1 then r = r - 1 end return tointeger(r) end       -- a number read as an int: to the nearest, the half to the even one
 local function int32(v) return v and v >= -2147483648 and v <= 2147483647 and v or nil end
+-- A cascade in the old layout of haartraining (<... type_id="opencv-haar-classifier">: size, stages of trees of nodes with a feature, a threshold and left/right values or nodes), with the checks
+-- of the library's reader (icvReadHaarClassifier: whole numbers and real numbers are told apart by how they are written) and of its first use (every rectangle inside the window).
+local mtype = math.type
+local function old_cascade_of(root)
+  local function fail(line, text, ...) return nil, ("OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/objdetect/src/haar.cpp:%d: error: (-2:Unspecified error) %s in function 'icvReadHaarClassifier'\n"):format(line, text:format(...)) end
+  local function one(node, name, kind) local c = child(node, name) local t = c and #c == 0 and numbers_of(c) if not t or #t ~= 1 or mtype(t[1]) ~= kind then return nil end return t[1] end
+  local list = child(root, 'stages') if not list or #list == 0 then return fail(1624, 'Invalid stages node') end
+  local size = numbers_of(child(root, 'size')) if not size or #size ~= 2 then return fail(1632, 'size node is not a valid sequence.') end
+  if mtype(size[1]) ~= 'integer' or size[1] <= 0 or size[1] > 1000000 then return fail(1635, 'Invalid size node: width must be positive integer') end
+  if mtype(size[2]) ~= 'integer' or size[2] <= 0 or size[2] > 1000000 then return fail(1639, 'Invalid size node: height must be positive integer') end
+  local W, H, stages, trees, nodes, alphas, n = size[1], size[2], {}, {}, {}, {}, #list
+  for i, st in ipairs(list) do
+    local si = i - 1 if #st == 0 then return fail(1653, 'Invalid stage %d', si) end
+    local tl = child(st, 'trees') if not tl or #tl == 0 then return fail(1661, 'Trees node is not a valid sequence. (stage %d)', si) end
+    for j, tree in ipairs(tl) do
+      local ti, count, last = j - 1, #tree, 0 if count == 0 then return fail(1687, 'Tree node is not a valid sequence. (stage %d, tree %d)', si, ti) end trees[#trees + 1] = spack('<i4', count)
+      for k0, node in ipairs(tree) do
+        local k = k0 - 1 if #node == 0 then return fail(1715, 'Tree node %d is not a valid map. (stage %d, tree %d)', k, si, ti) end
+        local feature = child(node, 'feature') if not feature or #feature == 0 then return fail(1722, 'Feature node is not a valid map. (stage %d, tree %d, node %d)', si, ti, k) end
+        local rects, parts, rs = child(feature, 'rects'), {}, {} if not rects or #rects < 1 or #rects > 3 then return fail(1731, 'Rects node is not a valid sequence. (stage %d, tree %d, node %d)', si, ti, k) end
+        for l = 1, 3 do local x, y, w, h, weight = 0, 0, 0, 0, 0.0
+          if rects[l] then local r = numbers_of(rects[l]) if not r or #r ~= 5 then return fail(1744, 'Rect %d is not a valid sequence. (stage %d, tree %d, node %d)', l - 1, si, ti, k) end x, y, w, h, weight = r[1], r[2], r[3], r[4], r[5]
+            if mtype(x) ~= 'integer' or x < 0 then return fail(1752, 'x coordinate must be non-negative integer. (stage %d, tree %d, node %d, rect %d)', si, ti, k, l - 1) end
+            if mtype(y) ~= 'integer' or y < 0 then return fail(1760, 'y coordinate must be non-negative integer. (stage %d, tree %d, node %d, rect %d)', si, ti, k, l - 1) end
+            if mtype(w) ~= 'integer' or w <= 0 or x + w > W then return fail(1770, 'width must be positive integer and (x + width) must not exceed window width. (stage %d, tree %d, node %d, rect %d)', si, ti, k, l - 1) end
+            if mtype(h) ~= 'integer' or h <= 0 or y + h > H then return fail(1780, 'height must be positive integer and (y + height) must not exceed window height. (stage %d, tree %d, node %d, rect %d)', si, ti, k, l - 1) end
+            if mtype(weight) ~= 'float' then return fail(1788, 'weight must be real number. (stage %d, tree %d, node %d, rect %d)', si, ti, k, l - 1) end rs[l] = { x, y, w, h } end
+          parts[l] = spack('<i4i4i4i4f', x, y, w, h, weight) end
+        local tilted = one(feature, 'tilted', 'integer') if not tilted then return fail(1807, 'tilted must be 0 or 1. (stage %d, tree %d, node %d)', si, ti, k) end tilted = tilted ~= 0
+        -- the library finds a tilted rectangle that leaves the window only when the cascade is first used, and stops the detection with this sentence; here the file is refused
+        if tilted then for l, r in ipairs(rs) do if r[1] - r[4] < 0 or r[2] + r[3] + r[4] > H then return nil, ("OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/objdetect/src/haar.cpp:208: error: (-27:Null pointer) rectangle #%d of the classifier #%d of the stage classifier #%d is not inside the reference (original) cascade window in function 'icvCreateHidHaarClassifierCascade'\n"):format(l - 1, ti, si) end end end
+        local threshold = one(node, 'threshold', 'float') if not threshold then return fail(1815, 'threshold must be real number. (stage %d, tree %d, node %d)', si, ti, k) end
+        local function side(name, lines) local to = child(node, name .. '_node')
+          if to then to = one(node, name .. '_node', 'integer') if not to or to <= k or to >= count then return fail(lines[1], name .. ' node must be valid node number. (stage %d, tree %d, node %d)', si, ti, k) end return to end
+          if not child(node, name .. '_val') then return fail(lines[2], name .. ' node or ' .. name .. ' value must be specified. (stage %d, tree %d, node %d)', si, ti, k) end
+          local v = one(node, name .. '_val', 'float') if not v then return fail(lines[3], name .. ' value must be real number. (stage %d, tree %d, node %d)', si, ti, k) end
+          if last >= count + 1 then return fail(lines[4], 'Tree structure is broken: too many values. (stage %d, tree %d, node %d)', si, ti, k) end alphas[#alphas + 1] = spack('<f', v) last = last + 1 return 1 - last end
+        local left, why = side('left', { 1826, 1838, 1844, 1851 }) if not left then return nil, why end
+        local right right, why = side('right', { 1864, 1876, 1882, 1889 }) if not right then return nil, why end
+        nodes[#nodes + 1] = table.concat(parts) .. spack('<i4fi4i4', tilted and 1 or 0, threshold, left, right)
+      end
+      if last ~= count + 1 then return fail(1901, 'Tree structure is broken: too few values. (stage %d, tree %d)', si, ti) end
+    end
+    local threshold = one(st, 'stage_threshold', 'float') if not threshold then return fail(1911, 'stage threshold must be real number. (stage %d)', si) end
+    local parent = one(st, 'parent', 'integer') if not parent or parent < -1 or parent >= n then return fail(1923, 'parent must be integer number. (stage %d)', si) end
+    local next_ = one(st, 'next', 'integer') if not next_ or next_ < -1 or next_ >= n then return fail(1931, 'next must be integer number. (stage %d)', si) end
+    stages[i] = { threshold, #tl, parent, next_, -1 } if parent ~= -1 and parent + 1 <= i and stages[parent + 1][5] == -1 then stages[parent + 1][5] = i - 1 end       -- the first stage that names an earlier one (or itself) as parent is its child
+  end
+  for i, q in ipairs(stages) do stages[i] = spack('<fi4i4i4i4', q[1], q[2], q[3], q[4], q[5]) end
+  return { old = true, W = W, H = H, stages = table.concat(stages), trees = table.concat(trees), nodes = table.concat(nodes), leaves = table.concat(alphas) }
+end
 local function cascade_of(s)
   local doc = xml_tree(s:gsub('<!%-%-.-%-%->', ''):gsub('<%?.-%?>', '')) local store = doc and child(doc, 'opencv_storage') local root = store and store[1] if not root then return nil end
+  if not child(root, 'stageType') and root.attr and root.attr:find('type_id%s*=%s*"opencv%-haar%-classifier"') then return old_cascade_of(root) end
   local function word(name) local c = child(root, name) return c and c.text and c.text:match('^%s*(.-)%s*$') end
   local function int(node, name) local t = numbers_of(child(node, name)) return t and int32(whole(t[1])) end
   if word('stageType') ~= 'BOOST' then return nil end local kind = word('featureType') if kind ~= 'HAAR' and kind ~= 'LBP' then return nil end
@@ -191,17 +243,18 @@ local function cascade_of(s)
   end
   return { W = W, H = H, lbp = lbp, ncat = ncat, stages = table.concat(stages), trees = table.concat(trees), nodes = table.concat(nodes), subsets = table.concat(subsets), leaves = table.concat(leaves), feats = table.concat(feats) }
 end
-local function boxes(list) local o = {} for i = 1, #list // 4 do o[i] = { x = list[4 * i - 3], y = list[4 * i - 2], width = list[4 * i - 1], height = list[4 * i] } end return o end
+local function boxes(list) local o = {} for i = 1, #list // 4 do o[i] = { x = list[4 * i - 3] + 0.0, y = list[4 * i - 2] + 0.0, width = list[4 * i - 1] + 0.0, height = list[4 * i] + 0.0 } end return o end      -- floats, as the original gives them
 local cascade = class('cv.vision.cascade', {
   detect_multi_scale = function(s, n, v, o)
     local g, fits = gray8(M_(v, 2)) if o ~= nil and type(o) ~= 'table' then bad(3, 'table expected, got ' .. got(o, true)) end if not fits then bad(2, 'unsupported image depth for this operation') end
+    if s.old then return boxes(O.cascade_old(g, s.W, s.H, s.stages, s.trees, s.nodes, s.leaves, 1.1, 3, 0, 0, 0, 0)) end
     return boxes(O.cascade(g, s.W, s.H, s.lbp, s.ncat, s.stages, s.trees, s.nodes, s.subsets, s.leaves, s.feats, 1.1, 3, 0, 0, 0, 0))
   end,
 })
 P.objdetect.cascade_classifier = entry(function(...)
   local n = select('#', ...) local path = ... path = text(path, 1, n >= 1)
   local f = io.open(path, 'rb') local s = f and f:read('a') if f then f:close() end
-  local ok, c = pcall(cascade_of, type(s) == 'string' and s or '') if not ok or not c then return nil, 'could not load cascade: ' .. path end
+  local ok, c, why = pcall(cascade_of, type(s) == 'string' and s or '') if ok and not c and why then return nil, why end if not ok or not c then return nil, 'could not load cascade: ' .. path end
   return cascade(c)
 end)
 
@@ -210,8 +263,9 @@ end)
 -- gamma correction, 64 sizes) with OpenCV's default people detector set. With a path: HOGDescriptor::load of a file written by HOGDescriptor::save (XML, YAML or JSON as OpenCV writes them, not
 -- gzipped); its SVMDetector, if it has one, is the classifier. A file that cannot be read gives the library's own sentence, as the original showed for a wrong file.
 -- compute(picture) -> cv.mat of one column, float32: a window at every 8 pixels (the cell size), each 3780 values with the defaults. detect_multi_scale(picture[, options]) -> { { x =, y =, width =,
--- height = }, ... }, { weight, ... }: HOGDescriptor::detectMultiScale with its defaults (hit threshold 0, window step = block step, no margin, scale 1.05, group threshold 2). The names of the
--- options the original reads are not known: a table is taken and nothing is read from it. A picture of bytes with one or three channels is taken as it is, one with four loses its alpha.
+-- height = }, ... } (floats), { weight, ... }: HOGDescriptor::detectMultiScale; options (the five names the original asks for): stride_x, stride_y (the step of the windows, multiples of the block
+-- step, which is the default), hit_threshold (0), scale (1.05), group_threshold (2). No margin. A picture smaller than the window: nothing found. release(). A picture of bytes with one or three
+-- channels is taken as it is, one with four loses its alpha (as on the original). The original runs the sizes on several threads: with group_threshold 0 its list comes in another order.
 local function hog_says(line, what, fn) return ("OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/objdetect/src/hog.cpp:%d: error: (-215:Assertion failed) %s in function '%s'\n"):format(line, what, fn) end
 -- the first object of a cv::FileStorage text as name -> { numbers, seq = written as a sequence }
 local function storage_values(s)
@@ -255,19 +309,26 @@ local function hog_of(s)
   end
   return o
 end
-local function hog_picture(v, s)
+local function hog_picture(v)
   local m = M_(v, 2) local h, w, c, d = K.info(m) if d ~= 'uint8' or (c ~= 1 and c ~= 3 and c ~= 4) then bad(2, 'unsupported image depth for this operation') end
   if c == 4 then m = raw.cvt_color(m, 'bgra2bgr') end
-  if w < s.p[1] or h < s.p[2] then bad(2, 'image is smaller than the HOG window') end
-  return m
+  return m, w, h
 end
 local hog = class('cv.vision.hog', {
-  compute = function(s, n, v) return O.hog_compute(hog_picture(v, s), s.p, s.sigma, s.thresh) end,
+  compute = function(s, n, v) local m, w, h = hog_picture(v) if w < s.p[1] or h < s.p[2] then bad(2, 'image is smaller than the HOG window') end return O.hog_compute(m, s.p, s.sigma, s.thresh) end,
   detect_multi_scale = function(s, n, v, o)
-    local m = hog_picture(v, s) if o ~= nil and type(o) ~= 'table' then bad(3, 'table expected, got ' .. got(o, true)) end
-    local list, weights = O.hog_detect(m, s.p, s.sigma, s.thresh, s.svm, 0.0, 0, 0, 0, 0, 1.05, 2.0) return boxes(list), weights
+    local m, w, h = hog_picture(v) if o ~= nil and type(o) ~= 'table' then bad(3, 'table expected, got ' .. got(o, true)) end
+    local sx, sy, hit, scale, group = s.p[5], s.p[6], 0.0, 1.05, 2.0
+    if o then                                                                                    -- the keys in the order the original asks for them
+      local a, b = o.stride_x, o.stride_y if a ~= nil then sx = tointeger(number(a, -1, true)) or 0 end if b ~= nil then sy = tointeger(number(b, -1, true)) or 0 end
+      if sx <= 0 or sy <= 0 or sx % s.p[5] ~= 0 or sy % s.p[6] ~= 0 then bad(3, 'HOG window strides must be positive multiples of the block stride') end
+      local c = o.hit_threshold if c ~= nil then hit = number(c, -1, true) + 0.0 end c = o.scale if c ~= nil then scale = number(c, -1, true) + 0.0 end c = o.group_threshold if c ~= nil then group = number(c, -1, true) + 0.0 end
+      if group ~= group or group > 2147483647 then group = 2147483647.0 elseif group < 0 then group = 0.0 end
+    end
+    if w < s.p[1] or h < s.p[2] then return {}, {} end
+    local list, weights = O.hog_detect(m, s.p, s.sigma, s.thresh, s.svm, hit, sx, sy, 0, 0, scale, group) return boxes(list), weights
   end,
-}, true)
+})
 P.objdetect.hog_descriptor = entry(function(...)
   local path = ...
   if path == nil then return hog({ p = { 64, 128, 16, 16, 8, 8, 8, 8, 9, 64, 1, 0 }, sigma = -1.0, thresh = 0.2, svm = true }) end
