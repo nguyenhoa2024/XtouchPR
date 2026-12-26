@@ -1,6 +1,6 @@
 // require('zlib'): Node's zlib on the system's zlib (host.more.z_run of ffi_jsmore.c): the one-call functions, as *Sync and with a callback. XtouchPR's own code. Names as the original
 // lists them; answers checked against Node 20 on the PC, not verified against the original.
-// Not here: Brotli (no library in the build): its names are functions that throw ERR_FEATURE_UNAVAILABLE_ON_PLATFORM. The stream classes (createGzip, ...) give their output when the input ends.
+// Not here: Brotli (no library in the build): its names are functions that throw ERR_FEATURE_UNAVAILABLE_ON_PLATFORM.
 var host = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded, invalidType = internal.invalidType, nextTick = internal.process.nextTick;
 var zlib = exports;
 var constants = { BROTLI_MODE_FONT: 2, BROTLI_DEFAULT_WINDOW: 22, Z_PARTIAL_FLUSH: 1, Z_RLE: 3, BROTLI_MIN_QUALITY: 0, BROTLI_PARAM_LGBLOCK: 3, BROTLI_PARAM_SIZE_HINT: 5, Z_BEST_COMPRESSION: 9, BROTLI_MAX_INPUT_BLOCK_BITS: 24,
@@ -27,19 +27,22 @@ function input(buffer) {
   if (buffer instanceof ArrayBuffer) return new Uint8Array(buffer);
   throw invalidType('buffer', 'of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer', buffer);
 }
-function run(mode, buffer, options) {
-  var pack = mode === 1 || mode === 3 || mode === 5, o = options === undefined || options === null ? {} : options, data = input(buffer);
+// The options of a call or a stream, checked.
+function settings(options) {
+  var o = options === undefined || options === null ? {} : options;
   if (typeof o !== 'object') throw invalidType('options', 'of type object', o);
-  range(o, 'chunkSize', 64, Infinity, 16384); range(o, 'flush', 0, 5, 0);
-  var finish = range(o, 'finishFlush', 0, 5, 4), most = range(o, 'maxOutputLength', 1, 0x7fffffff, 0x7fffffff), bits = range(o, 'windowBits', 8, 15, 15), level = range(o, 'level', -1, 9, -1);
-  var mem = range(o, 'memLevel', 1, 9, 8), strategy = range(o, 'strategy', 0, 4, 0), dictionary = null;
+  range(o, 'chunkSize', 64, Infinity, 16384);
+  var c = { flush: range(o, 'flush', 0, 5, 0), finish: range(o, 'finishFlush', 0, 5, 4), most: range(o, 'maxOutputLength', 1, 0x7fffffff, 0x7fffffff), bits: range(o, 'windowBits', 8, 15, 15), level: range(o, 'level', -1, 9, -1),
+    mem: range(o, 'memLevel', 1, 9, 8), strategy: range(o, 'strategy', 0, 4, 0), dictionary: null };
   if (o.dictionary !== undefined) {
-    if (ArrayBuffer.isView(o.dictionary)) dictionary = new Uint8Array(o.dictionary.buffer, o.dictionary.byteOffset, o.dictionary.byteLength);
-    else if (o.dictionary instanceof ArrayBuffer) dictionary = new Uint8Array(o.dictionary);
+    if (ArrayBuffer.isView(o.dictionary)) c.dictionary = new Uint8Array(o.dictionary.buffer, o.dictionary.byteOffset, o.dictionary.byteLength);
+    else if (o.dictionary instanceof ArrayBuffer) c.dictionary = new Uint8Array(o.dictionary);
     else throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "options.dictionary" property must be an instance of Buffer, TypedArray, DataView, or ArrayBuffer.' + internal.describe(o.dictionary));
   }
-  if (!host.zlib) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
-  var r = host.z_run(mode, data, level, bits, mem, strategy, dictionary, most, pack ? 4 : finish);
+  return c;
+}
+// An answer of the native side: the bytes that came out, or the error.
+function taken(r, most) {
   if (typeof r !== 'number') {
     if (r[1] === 'TOOBIG') throw coded(RangeError, 'ERR_BUFFER_TOO_LARGE', 'Cannot create a Buffer larger than ' + most + ' bytes');
     var e = new Error(r[1] || codeTexts[r[0]] || 'zlib error');
@@ -48,7 +51,13 @@ function run(mode, buffer, options) {
   }
   var out = Buffer.allocUnsafe(r);
   host.take(out);
-  return o.info ? { buffer: out, engine: {} } : out;
+  return out;
+}
+function run(mode, buffer, options) {
+  var pack = mode === 1 || mode === 3 || mode === 5, data = input(buffer), c = settings(options);
+  if (!host.zlib) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
+  var out = taken(host.z_run(mode, data, c.level, c.bits, c.mem, c.strategy, c.dictionary, c.most, pack ? 4 : c.finish), c.most);
+  return options && options.info ? { buffer: out, engine: {} } : out;
 }
 [['deflate', 1], ['inflate', 2], ['gzip', 3], ['gunzip', 4], ['deflateRaw', 5], ['inflateRaw', 6], ['unzip', 7]].forEach(function (d) {
   var name = d[0], mode = d[1];
@@ -72,30 +81,50 @@ zlib.crc32 = function crc32(data, value) {
   return r >>> 0;
 };
 function missing(name, what) { var f = function () { throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', name + ' is unavailable: ' + what); }; Object.defineProperty(f, 'name', { value: name }); return f; }
-// The stream classes: Transforms that keep what is written and do the whole (de)compression when the input ends. The result is the same as Node's; it does not come out piece by piece,
-// so flush() in the middle gives nothing early and an endless input is not for them.
-var stream = internal.require('stream');
+// The stream classes: every write gives what zlib has ready, flush() the rest of what was written so far, as Node and the original do.
+var stream = internal.require('stream'), EMPTY = Buffer.alloc(0);
 [['Deflate', 1], ['Inflate', 2], ['Gzip', 3], ['Gunzip', 4], ['DeflateRaw', 5], ['InflateRaw', 6], ['Unzip', 7]].forEach(function (d) {
   var name = d[0], mode = d[1];
   var C = function (options) {
     if (!(this instanceof C)) return new C(options);
-    if (options !== undefined && options !== null && typeof options !== 'object') throw invalidType('options', 'of type object', options);
     if (!host.zlib) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
+    var c = settings(options);
     stream.Transform.call(this, options);
-    this._zOptions = options; this._zParts = []; this.bytesWritten = 0;
+    Object.defineProperty(this, '_z', { value: { c: c, h: null }, writable: true });
+    this.bytesWritten = 0;
+    open(this);
   };
-  Object.setPrototypeOf(C.prototype, stream.Transform.prototype); Object.setPrototypeOf(C, stream.Transform);
-  C.prototype._transform = function (chunk, encoding, callback) { this._zParts.push(chunk); this.bytesWritten += chunk.length; callback(); };
-  C.prototype._flush = function (callback) {
-    var out, parts = this._zParts; this._zParts = [];
-    if (mode !== 1 && mode !== 3 && mode !== 5 && this.bytesWritten === 0) { callback(); return; }          // nothing came in: nothing comes out, as Node
-    try { out = run(mode, Buffer.concat(parts), this._zOptions); } catch (e) { callback(e); return; }
-    if (out.length) this.push(out);
+  var pack = mode === 1 || mode === 3 || mode === 5;
+  function open(self) { var c = self._z.c, h = host.z_new(mode, c.level, c.bits, c.mem, c.strategy, c.dictionary); if (Array.isArray(h) || typeof h === 'string') taken(Array.isArray(h) ? h : [-4, h]); self._z.h = h; }
+  function step(self, bytes, flush, callback) {
+    try { var out = taken(host.z_step(self._z.h, bytes, flush)); if (out.length) self.push(out); } catch (e) { callback(e); return; }
     callback();
+  }
+  Object.setPrototypeOf(C.prototype, stream.Transform.prototype); Object.setPrototypeOf(C, stream.Transform);
+  C.prototype._transform = function (chunk, encoding, callback) {
+    if (chunk._zlib) { chunk._zlib(callback); return; }
+    this.bytesWritten += chunk.length; step(this, chunk, this._z.c.flush, callback);
   };
-  C.prototype.flush = function (kind, callback) { if (typeof kind === 'function') callback = kind; if (typeof callback === 'function') nextTick(callback); };
-  C.prototype.params = function (level, strategy, callback) { this._zOptions = Object.assign({}, this._zOptions, { level: level, strategy: strategy }); if (typeof callback === 'function') nextTick(callback); };
-  C.prototype.reset = function () { this._zParts = []; };
+  C.prototype._flush = function (callback) { step(this, EMPTY, pack ? 4 : this._z.c.finish, callback); };
+  C.prototype._destroy = function (err, callback) { this._z.h = null; callback(err); };
+  // What is to happen after the bytes written so far stands in the same queue as they do.
+  function queue(self, work, callback) {
+    if (self.destroyed || self.writableEnded) { if (typeof callback === 'function') nextTick(callback); return; }
+    var mark = Buffer.alloc(0); Object.defineProperty(mark, '_zlib', { value: work }); self.write(mark, typeof callback === 'function' ? function (e) { callback(e || undefined); } : undefined);
+  }
+  C.prototype.flush = function (kind, callback) { var self = this; if (typeof kind === 'function' || (kind === undefined && !callback)) { callback = kind; kind = 3; } queue(this, function (next) { step(self, EMPTY, pack ? kind : 2, next); }, callback); };
+  C.prototype.params = function (level, strategy, callback) {
+    var self = this, c = settings({ level: level, strategy: strategy });
+    queue(this, function (next) {
+      if (!pack) { next(); return; }
+      step(self, EMPTY, 2, function (e) {
+        if (e) { next(e); return; }
+        try { var out = taken(host.z_params(self._z.h, c.level, c.strategy)); if (out.length) self.push(out); } catch (x) { next(x); return; }
+        self._z.c.level = c.level; self._z.c.strategy = c.strategy; next();
+      });
+    }, callback);
+  };
+  C.prototype.reset = function () { open(this); };
   C.prototype.close = function (callback) { if (typeof callback === 'function') stream.finished(this, callback); this.destroy(); };
   Object.defineProperty(C, 'name', { value: name });
   var create = function (options) { return new C(options); };

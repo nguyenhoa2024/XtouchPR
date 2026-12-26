@@ -26,6 +26,16 @@ gz.on('data', function (d) { chunks.push(d) }); gz.on('end', function () {
 gz.write(big.subarray(0, 1000)); gz.end(big.subarray(1000));]], [=[[true,true,"function","function",true,true,true,"hello world","undefined","Z_DATA_ERROR"]]=])
 T([[zlib raw and unzip streams]], [[var L = [], n = 0; function run(a, b, text) { var out = []; var s = a.pipe(b); s.on('data', function (d) { out.push(d) }); s.on('end', function () { L.push(Buffer.concat(out).toString()); if (++n === 3) done(L.sort()) }); a.end(text) }
 run(zlib.createDeflateRaw(), zlib.createInflateRaw(), 'raw'); run(zlib.createGzip(), zlib.createUnzip(), 'unzip gz'); run(zlib.createDeflate(), zlib.createUnzip(), 'unzip deflate');]], [=[["raw","unzip deflate","unzip gz"]]=])
+-- What comes out when: the bytes of the original on iOS 15 (the operating system in the gzip header left out).
+T([[zlib streams give what is ready]], [[var L = [], left = 7; function hex(d) { return Buffer.from(d).toString('hex') } function end() { if (!--left) done(L.sort()) }
+function run(name, s, parts, flush) { var l = []; s.on('data', function (d) { l.push(hex(d)) }); s.on('end', function () { L.push(name + ' ' + l.join('|')); end() }); s.on('error', function (e) { L.push(name + ' ' + e.message + ' ' + e.code); end() });
+  parts.forEach(function (x) { s.write(x) }); if (flush) s.flush(function () { L.push(name + ' flushed ' + l.length); s.end('end') }); else s.end() }
+run('deflate', zlib.createDeflate(), ['aaaa', 'bbbb'], true); run('raw', zlib.createDeflateRaw(), ['aaaa'], true);
+var whole = zlib.deflateSync('hello hello hello hello'); run('inflate', zlib.createInflate(), [whole.slice(0, 5), whole.slice(5)]); run('cut', zlib.createInflate(), [whole.slice(0, 5)]);
+run('members', zlib.createGunzip(), [zlib.gzipSync('one'), zlib.gzipSync('two')]);
+run('dictionary', zlib.createInflate({ dictionary: Buffer.from('hello') }), [zlib.deflateSync('hello hello', { dictionary: Buffer.from('hello') })]);
+var p = zlib.createDeflate({ level: 0 }), o = []; p.on('data', function (d) { o.push(d) }); p.on('end', function () { var t = zlib.inflateSync(Buffer.concat(o)); L.push('params ' + (t.toString() === 'x'.repeat(3000) + 'y'.repeat(3000)) + ' ' + (Buffer.concat(o).length < 3100 && Buffer.concat(o).length > 3000)); end() });
+p.write('x'.repeat(3000)); p.params(9, 0, function (e) { L.push('params cb ' + e); p.end('y'.repeat(3000)) });]], [=[["cut unexpected end of file Z_BUF_ERROR","deflate 789c|4a4c4c4c4c020200000000ffff|4bcd4b0100194c0444","deflate flushed 2","dictionary 68656c6c6f2068656c6c6f","inflate 6865|6c6c6f2068656c6c6f2068656c6c6f2068656c6c6f","members 6f6e65|74776f","params cb undefined","params true true","raw 4a4c4c4c04000000ffff|4bcd4b0100","raw flushed 1"]]=])
 T([[crypto objects as streams]], [[var crypto = require('crypto'), L = [], h = crypto.createHash('sha256'); L.push(h instanceof stream.Transform, typeof h.pipe, typeof h.write);
 h.on('readable', function () { var d = h.read(); if (d) L.push(d.toString('hex')) }); h.write('ab'); h.end('c');
 h.on('end', function () {

@@ -150,14 +150,15 @@ static Val oerr(Ctx ctx, const char *fallback) {
   return string(ctx, text);
 }
 
-enum { H_MD = 1, H_HMAC, H_CIPHER };
+enum { H_MD = 1, H_HMAC, H_CIPHER, H_ZLIB };
+static void z_free(void *p);
 typedef struct { uint32_t magic; int kind; void *p; int mdsize; } Handle;
 #define MAGIC 0x6d6a7368u
 static void *handle_class;
 static void handle_free(Obj o) {
   Handle *h = JSObjectGetPrivate(o);
   if (!h) return;
-  if (h->p) { if (h->kind == H_MD) o_EVP_MD_CTX_free(h->p); else if (h->kind == H_HMAC) o_HMAC_CTX_free(h->p); else if (h->kind == H_CIPHER) o_EVP_CIPHER_CTX_free(h->p); }
+  if (h->p) { if (h->kind == H_MD) o_EVP_MD_CTX_free(h->p); else if (h->kind == H_HMAC) o_HMAC_CTX_free(h->p); else if (h->kind == H_CIPHER) o_EVP_CIPHER_CTX_free(h->p); else if (h->kind == H_ZLIB) z_free(h->p); }
   free(h);
 }
 static Val handle_new(Ctx ctx, int kind, void *p, int mdsize) {
@@ -607,6 +608,7 @@ static int zm_deflateEnd(z_streamp s) { return ZF(int (*)(z_streamp), "deflateEn
 static int zm_inflateEnd(z_streamp s) { return ZF(int (*)(z_streamp), "inflateEnd")(s); }
 static int zm_deflateSetDictionary(z_streamp s, const Bytef *d, uInt n) { return ZF(int (*)(z_streamp, const Bytef *, uInt), "deflateSetDictionary")(s, d, n); }
 static int zm_inflateSetDictionary(z_streamp s, const Bytef *d, uInt n) { return ZF(int (*)(z_streamp, const Bytef *, uInt), "inflateSetDictionary")(s, d, n); }
+static int zm_deflateParams(z_streamp s, int l, int t) { return ZF(int (*)(z_streamp, int, int), "deflateParams")(s, l, t); }
 static int zm_inflateReset(z_streamp s) { return ZF(int (*)(z_streamp), "inflateReset")(s); }
 static uLong zm_crc32(uLong c, const Bytef *p, uInt n) { return ZF(uLong (*)(uLong, const Bytef *, uInt), "crc32")(c, p, n); }
 #else
@@ -620,6 +622,7 @@ static int z_there(void) { return 1; }
 #define zm_deflateSetDictionary deflateSetDictionary
 #define zm_inflateSetDictionary inflateSetDictionary
 #define zm_inflateReset inflateReset
+#define zm_deflateParams deflateParams
 #define zm_crc32 crc32
 #endif
 static Val z_error(Ctx ctx, int code, const char *text) { Val v[2] = {number(ctx, code), string(ctx, text)}; return JSObjectMakeArray(ctx, 2, v, NULL); }
@@ -672,6 +675,78 @@ NATIVE(z_run) {
   if (pack) zm_deflateEnd(&s); else zm_inflateEnd(&s);
   free(out);
   return v;
+}
+/* A stream that lives between calls: z_new(mode, level, windowBits, memLevel, strategy, dictionary) -> handle | [code, text]; z_step(handle, bytes, flush) -> length of what came out (take()) | [code, text];
+   z_params(handle, level, strategy) likewise. The handle frees it. */
+typedef struct { z_stream s; int mode, pack, ended, fed; unsigned char *dict; size_t dn; } ZStream;
+static void z_free(void *p) { ZStream *z = p; if (z->pack) zm_deflateEnd(&z->s); else zm_inflateEnd(&z->s); free(z->dict); free(z); }
+NATIVE(z_new) {
+  UNUSED;
+  int mode = (int)num(ctx, count, args, 0, 0), bits = (int)num(ctx, count, args, 2, 15), r;
+  size_t dn = 0;
+  const unsigned char *dict = bytes(ctx, count, args, 5, &dn);
+  if (!z_there()) return z_error(ctx, Z_VERSION_ERROR, "zlib is not available");
+  ZStream *z = calloc(1, sizeof *z);
+  if (!z) return z_error(ctx, Z_MEM_ERROR, "not enough memory");
+  z->mode = mode; z->pack = mode == 1 || mode == 3 || mode == 5;
+  int w = mode == 3 || mode == 4 ? bits + 16 : mode == 5 || mode == 6 ? -bits : mode == 7 ? bits + 32 : bits;
+  r = z->pack ? zm_deflateInit2(&z->s, (int)num(ctx, count, args, 1, -1), Z_DEFLATED, w, (int)num(ctx, count, args, 3, 8), (int)num(ctx, count, args, 4, 0)) : zm_inflateInit2(&z->s, w);
+  if (r != Z_OK) { free(z); return z_error(ctx, r, "Init error"); }
+  if (dict && dn) {
+    if (z->pack) r = zm_deflateSetDictionary(&z->s, dict, (uInt)dn);
+    else if (mode == 6) r = zm_inflateSetDictionary(&z->s, dict, (uInt)dn);
+    else if ((z->dict = malloc(dn))) { memcpy(z->dict, dict, dn); z->dn = dn; } else r = Z_MEM_ERROR;
+    if (r != Z_OK) { z_free(z); return z_error(ctx, r, "Failed to set dictionary"); }
+  }
+  return handle_new(ctx, H_ZLIB, z, 0);
+}
+NATIVE(z_step) {
+  UNUSED;
+  Handle *h = handle(ctx, count, args, 0, H_ZLIB);
+  size_t n = 0, len = 0, cap;
+  const unsigned char *p = bytes(ctx, count, args, 1, &n);
+  int flush = (int)num(ctx, count, args, 2, 0), r = Z_OK;
+  if (!h) return z_error(ctx, Z_STREAM_ERROR, "the stream is closed");
+  ZStream *z = h->p;
+  z_stream *s = &z->s;
+  const char *why = NULL;
+  if (n) z->fed = 1;
+  cap = z->pack ? n + n / 1000 + 128 : n * 4 + 256;
+  unsigned char *out = malloc(cap);
+  s->next_in = (Bytef *)(uintptr_t)p; s->avail_in = p ? (uInt)n : 0;
+  while (out) {
+    if (z->ended) {                                                        /* after its end: another gzip member, or bytes that do not belong to it */
+      if (z->pack || !(z->mode == 4 || z->mode == 7) || !s->avail_in || s->next_in[0] != 0x1f) break;
+      zm_inflateReset(s); z->ended = 0;
+    }
+    if (len == cap) { unsigned char *more = cap < 0x40000000 ? realloc(out, cap * 2) : NULL; if (!more) { free(out); out = NULL; break; } out = more; cap *= 2; }
+    uInt before = s->avail_out = (uInt)(cap - len);
+    s->next_out = out + len;
+    r = z->pack ? zm_deflate(s, flush) : zm_inflate(s, Z_SYNC_FLUSH);
+    len += before - s->avail_out;
+    if (r == Z_NEED_DICT && z->dn) { r = zm_inflateSetDictionary(s, z->dict, (uInt)z->dn); if (r == Z_OK) continue; r = Z_NEED_DICT; why = "Bad dictionary"; break; }
+    if (r == Z_NEED_DICT) { why = "Missing dictionary"; break; }
+    if (r == Z_STREAM_END) { z->ended = 1; r = Z_OK; if (z->pack) break; continue; }
+    if (r != Z_OK && r != Z_BUF_ERROR) break;
+    r = Z_OK;                                                              /* Z_BUF_ERROR: nothing left to do, or no room */
+    if (s->avail_out == 0) continue;
+    if (!s->avail_in) break;
+  }
+  if (out && r == Z_OK && flush == Z_FINISH && !z->pack && !z->ended && z->fed) { r = Z_BUF_ERROR; why = "unexpected end of file"; }
+  Val v = !out ? z_error(ctx, Z_MEM_ERROR, "not enough memory") : r == Z_OK ? give(ctx, out, len) : z_error(ctx, r, why ? why : s->msg ? s->msg : "");
+  s->next_in = NULL; s->avail_in = 0;
+  free(out);
+  return v;
+}
+NATIVE(z_params) {
+  UNUSED;
+  Handle *h = handle(ctx, count, args, 0, H_ZLIB);
+  unsigned char out[1024];
+  if (!h || !((ZStream *)h->p)->pack) return z_error(ctx, Z_STREAM_ERROR, "the stream is closed");
+  z_stream *s = &((ZStream *)h->p)->s;
+  s->next_in = NULL; s->avail_in = 0; s->next_out = out; s->avail_out = sizeof out;
+  int r = zm_deflateParams(s, (int)num(ctx, count, args, 1, -1), (int)num(ctx, count, args, 2, 0));
+  return r == Z_OK || r == Z_BUF_ERROR ? give(ctx, out, sizeof out - s->avail_out) : z_error(ctx, r, s->msg ? s->msg : "Failed to set parameters");
 }
 NATIVE(z_crc) {
   UNUSED;
@@ -837,7 +912,7 @@ void moc_jsmore_host(Ctx ctx, Obj host) {
     {"take", n_take}, {"random", c_random}, {"md_size", c_md_size}, {"hash_new", c_hash_new}, {"update", c_update}, {"hash_final", c_hash_final}, {"hash_copy", c_hash_copy}, {"hmac_new", c_hmac_new},
     {"hmac_final", c_hmac_final}, {"pbkdf2", c_pbkdf2}, {"scrypt", c_scrypt}, {"cipher_info", c_cipher_info}, {"cipher_new", c_cipher_new}, {"cipher_update", c_cipher_update}, {"cipher_final", c_cipher_final},
     {"cipher_ctl", c_cipher_ctl}, {"pk_parse", c_pk_parse}, {"pk_info", c_pk_info}, {"pk_params", c_pk_params}, {"pk_export", c_pk_export}, {"pk_sign", c_pk_sign}, {"pk_verify", c_pk_verify}, {"pk_crypt", c_pk_crypt},
-    {"pk_generate", c_pk_generate}, {"pk_derive", c_pk_derive}, {"pk_raw", c_pk_raw}, {"pk_getraw", c_pk_getraw}, {"z_run", z_run}, {"z_crc", z_crc}, {"cp_spawn", cp_spawn}, {"cp_read", cp_read}, {"cp_write", cp_write},
+    {"pk_generate", c_pk_generate}, {"pk_derive", c_pk_derive}, {"pk_raw", c_pk_raw}, {"pk_getraw", c_pk_getraw}, {"z_run", z_run}, {"z_new", z_new}, {"z_step", z_step}, {"z_params", z_params}, {"z_crc", z_crc}, {"cp_spawn", cp_spawn}, {"cp_read", cp_read}, {"cp_write", cp_write},
     {"cp_close", cp_close}, {"cp_wait", cp_wait}, {"cp_kill", cp_kill}, {"lua", n_lua}};
   Obj more = JSObjectMake(ctx, NULL, NULL);
   Str s = JSStringCreateWithUTF8CString("more");

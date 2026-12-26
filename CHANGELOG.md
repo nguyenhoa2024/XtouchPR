@@ -8,6 +8,11 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `sys.input_text` không còn rớt chữ: bản trước bấm Cmd+V quá sớm sau khi đặt bộ nhớ tạm, có lúc ứng dụng phía trước dán ra rỗng. Nay chờ như bản gốc (một lần gọi khoảng 0,65 giây, có Enter khoảng 1,1 giây).
 - Web Control, “Bàn phím máy tính”: gõ liên tục không còn mất chữ, Enter và các phím khác tới sau chữ đã gõ trước nó.
 
+### Đổi theo bản gốc (JavaScript trong `jscore`, hỏi trên 1.3.8-20261225)
+- `WebSocket`: tin dạng chữ tới dưới dạng chuỗi (trước là Buffer). `onmessage` nhận thẳng chuỗi hoặc Buffer, `onclose` nhận thẳng mã số và lý do. Script viết kiểu trình duyệt (`ev.data`, `ev.code`) vẫn chạy trong lúc hàm nhận đang chạy.
+- `dns.lookup('localhost')` trả 127.0.0.1 trước ::1.
+- Luồng `zlib` (`createGzip`, `createInflate`…) trả từng đoạn khi ghi và khi `flush()`; `params()` đổi mức nén giữa chừng.
+
 ## 0.43 (build 44) — 2026-12-26
 
 ### Thêm (image.cv, theo bản gốc 1.3.8-20261225)

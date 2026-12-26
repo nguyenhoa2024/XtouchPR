@@ -138,14 +138,21 @@ states.forEach(function (n, i) { Object.defineProperty(WebSocket, n, { value: i,
     get: function () { return this._ws.handlers[type] || null; },
     set: function (fn) { var old = this._ws.handlers[type]; if (old) { this.removeEventListener(type, old); delete this._ws.handlers[type]; } if (typeof fn === 'function') { this._ws.handlers[type] = fn; this.addEventListener(type, fn); } } });
 });
-// Listeners of the browser kind get one event object; they sit on the same emitter as on() listeners.
+// Listeners of the browser kind sit on the same emitter as on() listeners. The original gives them no event but the bare values: the text or the bytes of a message, the code and the reason of a close.
+// Scripts from the browser world read ev.data and ev.code: while the listener runs, the bare value answers to these names too.
+function lend(value, ev, work) {
+  if (typeof value === 'object' && value !== null) { Object.keys(ev).forEach(function (k) { if (!(k in value)) Object.defineProperty(value, k, { value: ev[k], configurable: true, writable: true }); }); return work(); }
+  var proto = Object.getPrototypeOf(Object(value)), names = Object.keys(ev).filter(function (k) { return !(k in proto); });
+  names.forEach(function (k) { Object.defineProperty(proto, k, { configurable: true, get: function () { return this.valueOf() === value ? ev[k] : undefined; } }); });
+  try { return work(); } finally { names.forEach(function (k) { delete proto[k]; }); }
+}
 WebSocket.prototype.addEventListener = function (type, listener, options) {
   var self = this, wrapper;
   if (typeof listener !== 'function' && !(listener && typeof listener.handleEvent === 'function')) return;
   if (this.listeners(type).some(function (l) { return l._wsListener === listener; })) return;
-  function call(ev) { if (options && options.once) self.removeListener(type, wrapper); if (typeof listener === 'function') listener.call(self, ev); else listener.handleEvent(ev); }
-  if (type === 'message') wrapper = function (data, isBinary) { call({ type: 'message', target: self, data: isBinary ? convert(self, data) : data.toString() }); };
-  else if (type === 'close') wrapper = function (code, reason) { call({ type: 'close', target: self, code: code, reason: reason.toString(), wasClean: self._ws.closeFrameReceived && self._ws.closeFrameSent }); };
+  function call() { if (options && options.once) self.removeListener(type, wrapper); if (typeof listener === 'function') listener.apply(self, arguments); else listener.handleEvent.apply(listener, arguments); }
+  if (type === 'message') wrapper = function (data, isBinary) { var v = isBinary ? convert(self, data) : data; lend(v, { type: 'message', target: self, data: v }, function () { call(v, isBinary); }); };
+  else if (type === 'close') wrapper = function (code, reason) { lend(code, { type: 'close', target: self, code: code, reason: reason.toString(), wasClean: self._ws.closeFrameReceived && self._ws.closeFrameSent }, function () { call(code, reason); }); };
   else if (type === 'error') wrapper = function (error) { call({ type: 'error', target: self, error: error, message: error.message }); };
   else if (type === 'open') wrapper = function () { call({ type: 'open', target: self }); };
   else return;
@@ -214,7 +221,7 @@ WebSocket.prototype.resume = function () { if (this.readyState === 0 || this.rea
 function attach(ws, socket, head, maxPayload) {
   var h = ws._ws, receiver = new Receiver(h.isServer, maxPayload);
   h.socket = socket; h.receiver = receiver;
-  receiver.onMessage = function (data, isBinary) { ws.emit('message', data, isBinary); };
+  receiver.onMessage = function (data, isBinary) { ws.emit('message', isBinary ? data : data.toString(), isBinary); };          // text is a string, as in the original (the ws package gives a Buffer)
   receiver.onPing = function (data) { if (ws.readyState === 1) ws.pong(data, !h.isServer, function () {}); ws.emit('ping', data); };
   receiver.onPong = function (data) { ws.emit('pong', data); };
   receiver.onClose = function (code, reason) {

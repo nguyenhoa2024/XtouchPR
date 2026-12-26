@@ -1,7 +1,7 @@
 // require('dns'): lookup through the system's resolver (on a thread of ffi_jsnet.c), resolve* by asking the name servers ourselves over UDP (TCP when the answer is cut). Node 20's results and errors (XtouchPR's own code).
 var sock = internal.require('jsnet_sock'), N = sock.N, invalidType = internal.invalidType, coded = internal.coded, nextTick = internal.process.nextTick, timers = internal.timers;
 var Buffer = internal.require('buffer').Buffer;
-var order = 'verbatim', servers = null;
+var order = 'ipv4first', servers = null;
 function fn(cb, name) { if (typeof cb !== 'function') throw invalidType(name || 'callback', 'of type function', cb); }
 function dnsError(code, syscall, hostname) {
   var e = new Error(syscall + ' ' + code + (hostname ? ' ' + hostname : ''));
@@ -10,7 +10,7 @@ function dnsError(code, syscall, hostname) {
   return e;
 }
 function lookup(hostname, options, callback) {
-  var family = 0, all = false, hints = 0, verbatim = order === 'verbatim';
+  var family = 0, all = false, hints = 0, verbatim = order;                            // without a wish of the caller 127.0.0.1 comes before ::1, as in the original
   if (hostname && typeof hostname !== 'string') throw invalidType('hostname', 'of type string', hostname);
   if (typeof options === 'function') { callback = options; options = undefined; }
   else if (typeof options === 'number') { fn(callback); if (options !== 0 && options !== 4 && options !== 6) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument 'family' must be one of: 0, 4, 6. Received " + options); family = options; }

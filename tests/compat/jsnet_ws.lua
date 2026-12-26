@@ -32,15 +32,17 @@ var srvClose = null;
 wss.on('listening', function () { L.push('listening') });
 wss.on('connection', function (ws, req) { L.push('connection:' + req.url + ':' + req.method + ':' + (ws instanceof WebSocket) + ':' + wss.clients.size + ':' + ws.readyState + ':' + req.headers.upgrade + ':' + req.headers['sec-websocket-version']);
   ws.on('message', function (data, isBinary) { L.push('srv got ' + isBinary + ':' + data.length); ws.send(data, { binary: isBinary }) });
-  ws.on('close', function (code, reason) { srvClose = 'srv close:' + code + ':' + reason + ':' + wss.clients.size }) });]], [=[["listening cb","number","127.0.0.1",0,"ws://127.0.0.1:P/path?q=1","","","nodebuffer",0,false,"Error: WebSocket is not open: readyState 0 (CONNECTING)","listening","connection:/path?q=1:GET:true:1:1:websocket:13","open:1","send cb:null","srv got false:5","srv got true:3","srv got true:2","srv got false:2","srv got true:9","srv got false:7","cli got true:false:68656c6c6f","cli got true:true:010203","cli got true:true:0405","cli got true:false:3432","cli got true:true:61732062696e617279","cli got true:false:61732074657874","cli close:1000:true:bye:3","srv close:1000:bye:0","wss closed"]]=])
+  ws.on('close', function (code, reason) { srvClose = 'srv close:' + code + ':' + reason + ':' + wss.clients.size }) });]], [=[["listening cb","number","127.0.0.1",0,"ws://127.0.0.1:P/path?q=1","","","nodebuffer",0,false,"Error: WebSocket is not open: readyState 0 (CONNECTING)","listening","connection:/path?q=1:GET:true:1:1:websocket:13","open:1","send cb:null","srv got false:5","srv got true:3","srv got true:2","srv got false:2","srv got true:9","srv got false:7","cli got false:false:hello","cli got true:true:010203","cli got true:true:0405","cli got false:false:42","cli got true:true:61732062696e617279","cli got false:false:as text","cli close:1000:true:bye:3","srv close:1000:bye:0","wss closed"]]=])
+-- The original hands the bare values to on* handlers and browser listeners; ev.data, ev.code answer too while the handler runs.
 T([[ws event listeners of the browser kind and on* handlers]], [[var L = [], wss = new WebSocketServer({ port: 0, host: '127.0.0.1' }, function () {
-  var ws = new WebSocket('ws://127.0.0.1:' + wss.address().port);
+  var ws = new WebSocket('ws://127.0.0.1:' + wss.address().port), n = 0;
   ws.addEventListener('open', function (ev) { L.push('open:' + ev.type + ':' + (ev.target === ws)) });
-  ws.onmessage = function (ev) { L.push('onmessage:' + ev.type + ':' + typeof ev.data + ':' + (Buffer.isBuffer(ev.data) ? 'buf' + ev.data.length : ev.data instanceof ArrayBuffer ? 'ab' + ev.data.byteLength : ev.data)); if (L.length === 3) { ws.binaryType = 'arraybuffer' } if (L.length === 4) ws.close() };
-  ws.addEventListener('close', function (ev) { L.push('close:' + ev.type + ':' + ev.code + ':' + typeof ev.reason + ':' + ev.reason + ':' + ev.wasClean); wss.close(); done(L) });
-  L.push(typeof ws.onopen, typeof ws.onmessage, ws.onclose);
+  ws.onmessage = function (m, isBinary) { L.push(typeof m + ':' + (typeof m === 'string' ? m + ':' + (m === 'text') : Buffer.isBuffer(m) ? 'buf' + m.length : m instanceof ArrayBuffer ? 'ab' + m.byteLength : '?') + ':' + isBinary + ':' + m.type + ':' + (m.data === m) + ':' + (m.target === ws));
+    if (++n === 2) ws.binaryType = 'arraybuffer'; if (n === 3) ws.close(1000, 'bye') };
+  ws.onclose = function (code, reason) { L.push(typeof code + ':' + (code === 1000) + ':' + code.code + ':' + code.reason + ':' + code.wasClean + ':' + Buffer.isBuffer(reason) + ':' + reason); L.push(String('x'.data) + String((5).code)); wss.close(); setTimeout(function () { L.push(String('x'.data) + String((1000).code)); done(L) }, 5) };
+  L.push(typeof ws.onopen, typeof ws.onmessage, typeof ws.onclose);
 });
-wss.on('connection', function (ws) { ws.send('text'); ws.send(Buffer.from([1, 2])); setTimeout(function () { ws.send(Buffer.from([3, 4, 5])) }, 20) });]], [["TIMEOUT"]])
+wss.on('connection', function (ws) { ws.send('text'); ws.send(Buffer.from([1, 2])); setTimeout(function () { ws.send(Buffer.from([3, 4, 5])) }, 20) });]], [=[["object","function","function","open:open:true","string:text:true:false:message:true:true","object:buf2:true:message:true:true","object:ab3:true:message:true:true","number:true:1000:bye:true:true:bye","undefinedundefined","undefinedundefined"]]=])
 T([[ws ping pong, big and fragmented messages]], [[var L = [], wss = new WebSocketServer({ port: 0, host: '127.0.0.1' }, function () {
   var ws = new WebSocket('ws://127.0.0.1:' + wss.address().port);
   ws.on('open', function () { ws.ping('p1'); });
@@ -49,7 +51,7 @@ T([[ws ping pong, big and fragmented messages]], [[var L = [], wss = new WebSock
   var n = 0; ws.on('message', function (d, b) { L.push('echo:' + d.length + ':' + b + ':' + (d.length < 20 ? d : d[0])); if (++n === 3) ws.terminate() });
   ws.on('close', function (code, reason) { L.push('close:' + code + ':' + reason.length); setTimeout(function () { wss.close(); done(L) }, 20) });
 });
-wss.on('connection', function (ws) { ws.on('ping', function (d) { L.push('srv ping:' + d); ws.ping('from srv') }); ws.on('message', function (d, b) { ws.send(d, { binary: b }) }); ws.on('close', function (c) { L.push('srv close:' + c) }) });]], [=[["srv ping:p1","pong:p1","cli ping:from srv","echo:70000:true:7","echo:200:false:120","echo:8:false:fragment","close:1006:0","srv close:1006"]]=])
+wss.on('connection', function (ws) { ws.on('ping', function (d) { L.push('srv ping:' + d); ws.ping('from srv') }); ws.on('message', function (d, b) { ws.send(d, { binary: b }) }); ws.on('close', function (c) { L.push('srv close:' + c) }) });]], [=[["srv ping:p1","pong:p1","cli ping:from srv","echo:70000:true:7","echo:200:false:x","echo:8:false:fragment","close:1006:0","srv close:1006"]]=])
 T([[ws subprotocols, headers, path and verifyClient]], [[var L = [], wss = new WebSocketServer({ port: 0, host: '127.0.0.1', path: '/only', verifyClient: function (info) { L.push('verify:' + info.req.headers['x-token'] + ':' + info.secure + ':' + info.origin); return info.req.headers['x-token'] !== 'no' } }, function () {
   var base = 'ws://127.0.0.1:' + wss.address().port;
   var a = new WebSocket(base + '/only', ['p1', 'p2'], { headers: { 'X-Token': 'yes' }, origin: 'http://o.test' });
