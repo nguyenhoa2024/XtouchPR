@@ -39,8 +39,8 @@ local function matrix(rows, cols, list, kind) local m = K.new(rows, cols, 1, kin
 -- A userdata whose metatable is its own __index and carries __name, as getmetatable shows on the original; release() takes its state away.
 local STATE = setmetatable({}, { __mode = 'k' })
 local function class(name, methods) local mt = { __name = name, __gc = F.gc } mt.__index = mt
-  local function self(o) local s = STATE[o] if s == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, true)) end if s == false then bad(1, 'object has been released') end return s end
-  for k, f in pairs(methods) do mt[k] = entry(function(o, ...) return f(self(o), select('#', ...) + 1, ...) end) end
+  local function self(o, given) local s if o ~= nil then s = STATE[o] end if s == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, given)) end if s == false then bad(1, 'object has been released') end return s end
+  for k, f in pairs(methods) do mt[k] = entry(function(...) local n = select('#', ...) return f(self((...), n > 0), n, select(2, ...)) end) end
   mt.release = entry(function(o) if STATE[o] == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, true)) end STATE[o] = false end)
   return function(state) local o = F.object(mt) STATE[o] = state return o end
 end
