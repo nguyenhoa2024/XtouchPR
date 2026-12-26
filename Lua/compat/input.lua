@@ -229,7 +229,7 @@ do
   local function send_press(page, usage, ms)
     if page == 7 and box_takes(usage) then return true end
     local kb = hardware(page) if kb then return kb:press(page, usage, ms) end
-    if usage then return press0(page, usage, ms or 0) end return press0(page, ms or 0)
+    if usage then return press0(page, usage, 0) end return press0(page, 0)      -- a real key is never held, as observed
   end
   local function result(self, ok, e) if not ok then return nil, e end return self end
   function K:down() return result(self, send_down(self._page, self._usage)) end

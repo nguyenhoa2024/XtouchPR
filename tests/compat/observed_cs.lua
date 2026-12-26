@@ -1,6 +1,6 @@
 -- The same calls as on the original engine (iPhone 6s, iOS 15.8.8, version 1.3.8, 2026-12-23) and the lines it printed; each has to appear again. Long lines: length and hash. Left out: lines with the
 -- names of files or line numbers, and those that hang on the last digits of its 32 bit arithmetic. Pictures: how find_image scores, merges and orders its hits, areas, masks; matrices of image.cv; dictionaries
--- of characters; tensors from pictures and matrices; sliders.
+-- of characters; tensors from pictures and matrices; sliders. "area tight-1" is the answer of the newest original (1.3.8-20261225): a match has to lie inside the area, the old one let it stick out by one pixel.
 local lines = {} local function print(...) local t = table.pack(...) for i = 1, t.n do t[i] = tostring(t[i]) end lines[#lines + 1] = table.concat(t, '\t') end
 local function short(x) if #x <= 110 then return x end local v = 5381 for i = 1, #x do v = (v * 33 + x:byte(i)) & 0xffffffffffff end return ('%s #%d %x'):format(x:match('^[^\t]*'), #x, v) end
 local function told(name, want) local have = {} for _, x in ipairs(lines) do x = short(x) have[x] = (have[x] or 0) + 1 end lines = {} local n = 0 for x in want:gmatch('[^\n]+') do n = n + 1 if (have[x] or 0) < 1 then local key, near = x:match('^[^\t#]*'), '' for y in pairs(have) do if y:sub(1, #key) == key then near = near .. '\n  have ' .. y end end error(name .. ': want ' .. x .. near, 0) end have[x] = have[x] - 1 end end
@@ -233,7 +233,7 @@ default E	true | integer -1 | integer -1
 bool	false | "bad argument #2(options) to ':find_image' (opt.number.table expected, got boolean)"
 area	true | integer 20 | integer 3
 area tight	true | integer 20 | integer 3
-area tight-1	true | integer 20 | integer 3
+area tight-1	true | integer -1 | integer -1
 area small	true | integer -1 | integer -1
 area out	true | integer -1 | integer -1
 area 0	true | integer 3 | integer 3
@@ -278,7 +278,7 @@ area 2 +4	true | integer -1 | integer -1
 area 3 -4	true | integer -1 | integer -1
 area 3 -3	true | integer -1 | integer -1
 area 3 -2	true | integer -1 | integer -1
-area 3 -1	true | integer 20 | integer 13
+area 3 -1	true | integer -1 | integer -1
 area 3 +0	true | integer 20 | integer 13
 area 3 +1	true | integer 20 | integer 13
 area 3 +2	true | integer 20 | integer 13
@@ -287,7 +287,7 @@ area 3 +4	true | integer 20 | integer 13
 area 4 -4	true | integer -1 | integer -1
 area 4 -3	true | integer -1 | integer -1
 area 4 -2	true | integer -1 | integer -1
-area 4 -1	true | integer 20 | integer 13
+area 4 -1	true | integer -1 | integer -1
 area 4 +0	true | integer 20 | integer 13
 area 4 +1	true | integer 20 | integer 13
 area 4 +2	true | integer 20 | integer 13
