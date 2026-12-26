@@ -1,7 +1,7 @@
 -- image.cv features2d.orb and flann_matcher. Two sources, kept apart:
 --  (A) what the original 1.3.8-20261225 answered on 2026-12-26 (iPhone 6s) before its service went down: the objects, their methods, the messages for wrong arguments, the option names of orb;
 --  (B) numbers of OpenCV 3.4.20 itself (the library the original links), built on the PC with clang, fused multiply-add as on arm64: the same pictures give these keypoints and descriptors.
---      The original printed 14 keypoints and 32 columns for the first picture (2026-12-25); its numbers could not be read any more, so (B) is NOT yet compared with the phone digit by digit.
+--      The original printed 14 keypoints and 32 columns for the first picture (2026-12-25); on 2026-12-26 its keypoints, descriptors and all the hashes below were asked and are the same digit by digit.
 local cv = require('image.cv')
 local f = cv.features2d
 local function eq(a, b, what) if a ~= b then error(('%s: got %s, want %s'):format(what or '?', tostring(a), tostring(b)), 2) end end
@@ -45,6 +45,15 @@ err("bad argument #-1 to '?' (table expected, got number)", o.compute, o, g, { 5
 err("bad argument #2 to '?' (expected image_object or cv.mat)", o.detect_and_compute, o) err("bad argument #2 to '?' (expected image_object or cv.mat)", o.detect_and_compute, o, 5) err("bad argument #3 to '?' (expected image_object or cv.mat)", o.detect_and_compute, o, g, 5)
 eq(select('#', o:detect(g)), 1) eq(select('#', o:compute(g, {})), 2) eq(select('#', o:detect_and_compute(g)), 2) eq(type(o:compute(g, {})), 'table')
 eq(select('#', o:release()), 0) err("bad argument #1 to '?' (object has been released)", o.detect, o, g) eq(select('#', o:release()), 0)
+do -- original, 2026-12-26: options in the order they are read, which are refused, and what a keypoint of the script may leave out
+  local o = f.orb() local seen = {} f.orb(setmetatable({}, { __index = function(_, k) seen[#seen + 1] = k end })) eq(table.concat(seen, ' '), 'max_features levels scale_factor fast_threshold')
+  for _, op in ipairs { { max_features = 0 }, { max_features = -1 }, { levels = 0 }, { scale_factor = 1 }, { fast_threshold = -1 } } do err("bad argument #1 to '?' (invalid ORB options)", f.orb, op) end
+  err("bad argument #-1 to '?' (number has no integer representation)", f.orb, { levels = 1.5 })
+  eq(#f.orb({ fast_threshold = 300 }):detect(g), 13) eq(#f.orb({ fast_threshold = 44 }):detect(g), 13) eq(#f.orb({ fast_threshold = 255 }):detect(g), 0)
+  for _, p in ipairs { { x = 80, y = 60 }, { 80, 60 } } do local k, d = o:compute(g, { p }) eq(#k, 1) eq(k[1].size, 1) eq(k[1].angle, -1) eq(k[1].octave, 0) eq(k[1].class_id, -1) eq(d:get(0, 0), 0x39) end
+  err("bad argument #-1 to '?' (number has no integer representation)", o.compute, o, g, { { x = 80, y = 60, octave = 1.5 } }) err("bad argument #-1 to '?' (number has no integer representation)", o.compute, o, g, { { x = 80, y = 60, class_id = 1.5 } })
+  err("bad argument #-1 to '?' (number expected, got boolean)", o.compute, o, g, { { x = 80, y = 60, angle = true } })
+end
 -- no keypoints: {} and a matrix without rows (seen on the original for a 64 x 64 picture)
 do local k, d = f.orb():detect_and_compute(cv.mat.zeros(64, 64, 'uint8')) eq(#k, 0) eq(tostring(d), 'cv.mat(0x0x1 uint8)') end
 
@@ -91,13 +100,14 @@ do local function f32(v) return (string.unpack('f', string.pack('f', v))) end lo
   local r = m:knn_match(cv.mat.from_table(6, 11, 'float32', a), cv.mat.from_table(9, 11, 'float32', b), 9) local function ds(x) local o = {} for _, e in ipairs(x) do o[#o + 1] = ('%.9g'):format(e.distance) end return table.concat(o, ' ') end
   eq(ds(r[1]), '287.25824 292.898651 296.150513 312.285278 343.095764 382.580017 428.3461 478.595276 532.058838') eq(ds(r[2]), '288.430145 289.672668 305.104462 332.757172 369.900116 413.986694 463.037842 515.638672 570.808716') end
 local P = 'OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/flann/'
-err(P .. "src/miniflann.cpp:494: error: (-215:Assertion failed) (size_t)knn <= index_->size() in function 'runKnnSearch_'\n", m.knn_match, m, q, t, 4)
-err(P .. "src/miniflann.cpp:495: error: (-215:Assertion failed) query.type() == type && indices.type() == CV_32S && dists.type() == dtype in function 'runKnnSearch_'\n", m.knn_match, m, q:astype('uint8'), t, 1)
-err(P .. "src/miniflann.cpp:315: error: (-210:Unsupported format or combination of formats) in function 'buildIndex_'\n> type=0\n> \n", m.knn_match, m, q, t:astype('uint8'), 1)
-err(P .. "include/opencv2/flann/nn_index.h:71: error: (-215:Assertion failed) queries.cols == veclen() in function 'knnSearch'\n", m.knn_match, m, cv.mat.from_table(1, 4, 'float32', { 1, 2, 3, 4 }), t, 1)
+eq(#m:knn_match(q, t, 4)[1], 3)                                                                   -- original, 2026-12-26: more neighbours than rows gives the rows there are
+err("bad argument #3 to '?' (descriptor types and widths must match)", m.knn_match, m, q:astype('uint8'), t, 1)
+err("bad argument #3 to '?' (descriptor types and widths must match)", m.knn_match, m, q, t:astype('uint8'), 1)
+for kind, code in pairs { uint8 = 0, float64 = 6 } do err(P .. ("src/miniflann.cpp:315: error: (-210:Unsupported format or combination of formats) in function 'buildIndex_'\n> type=%d\n> "):format(code), m.knn_match, m, q:astype(kind), t:astype(kind), 1) end
+err("bad argument #3 to '?' (descriptor types and widths must match)", m.knn_match, m, cv.mat.from_table(1, 4, 'float32', { 1, 2, 3, 4 }), t, 1)
 err("bad argument #4 to '?' (k must be positive)", m.knn_match, m, q, t, 0)
 local l = f.flann_matcher('lsh')
-err(P .. "src/miniflann.cpp:315: error: (-210:Unsupported format or combination of formats) in function 'buildIndex_'\n> type=5\n> \n", l.knn_match, l, q, t, 1)
+err(P .. "src/miniflann.cpp:315: error: (-210:Unsupported format or combination of formats) in function 'buildIndex_'\n> type=5\n> ", l.knn_match, l, q, t, 1)
 do local r = l:knn_match(q:astype('uint8'), t:astype('uint8'), 2) eq(row(r[1]), '1:1:1:2 1:2:1:6') eq(row(r[2]), '2:2:1:1 2:1:1:7') end
 -- descriptors of two pictures: the nearest rows are those bf_matcher finds
 do local a, b = tex(200, 160, 3), tex(200, 160, 4) local _, da = f.orb():detect_and_compute(a) local _, db = f.orb():detect_and_compute(b)

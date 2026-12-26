@@ -24,21 +24,23 @@ local function integer(v, i, given) local n = number(v, i, given) return tointeg
 local function int32(v) if v > 2147483647 then return 2147483647 elseif v < -2147483648 then return -2147483648 end return v end
 local function gray8(v, i) local m = M_(v, i) local _, _, c = K.info(m) if c == 3 or c == 4 then m = raw.cvt_color(m, c == 4 and 'bgra2gray' or 'bgr2gray') end local _, _, n, d = K.info(m) if d ~= 'uint8' or n ~= 1 then bad(i, 'unsupported image depth for this operation') end return m end
 local function mask_of(v, i, g) if v == nil then return nil end local m = M_(v, i) local h, w = K.info(g) local mh, mw, mc, md = K.info(m) if not is_mat(v) or mh ~= h or mw ~= w or mc ~= 1 or md ~= 'uint8' then bad(i, 'expected matching uint8 mask') end return m end
--- options: { name = { default, 'integer' | 'number' | 'boolean' } }
-local function options(o, spec)
+-- options: { name = { default, 'integer' | 'number' | 'boolean' } }; order: the names in the order in which they are read (it decides which of two wrong values is named)
+local function options(o, spec, order)
   if o ~= nil and type(o) ~= 'table' then bad(1, 'table expected, got ' .. got(o, true)) end
   local p = {} for k, s in pairs(spec) do p[k] = s[1] end
-  if o then for k, s in pairs(spec) do local v = o[k] if v ~= nil then
+  if not order then order = {} for k in pairs(spec) do order[#order + 1] = k end end
+  if o then for i = 1, #order do local k = order[i] local s, v = spec[k], o[k] if v ~= nil then
     if s[2] == 'boolean' then if type(v) ~= 'boolean' then bad(-1, 'boolean expected, got ' .. got(v, true)) end p[k] = v elseif s[2] == 'integer' then p[k] = int32(integer(v, -1, true)) else p[k] = number(v, -1, true) end
   end end end
   return p
 end
--- keypoints of a script -> flat; from the natives -> tables
+-- keypoints of a script ({ x =, y = } or { x, y }; the rest is cv::KeyPoint's defaults) -> flat; from the natives -> tables
+local function optional(read, v, default) if v == nil then return default end return read(v, -1, true) end
 local function flat(list, i, given)
   if type(list) ~= 'table' then bad(i, 'table expected, got ' .. got(list, given)) end local o, n = {}, 0
   for j = 1, #list do local p = list[j] if type(p) ~= 'table' then bad(-1, 'table expected, got ' .. got(p, true)) end
-    local x, y = tonumber(p.x), tonumber(p.y) if not x or not y then bad(-1, 'keypoint') end
-    o[n + 1], o[n + 2], o[n + 3], o[n + 4], o[n + 5], o[n + 6], o[n + 7] = x, y, tonumber(p.size) or 0, tonumber(p.angle) or -1, tonumber(p.response) or 0, int32(tointeger(tonumber(p.octave) or 0) or 0), int32(tointeger(tonumber(p.class_id) or -1) or -1) n = n + 7
+    local x, y = tonumber(p.x), tonumber(p.y) if not x or not y then x, y = tonumber(p[1]), tonumber(p[2]) end if not x or not y then bad(-1, 'keypoint') end
+    o[n + 1], o[n + 2], o[n + 3], o[n + 4], o[n + 5], o[n + 6], o[n + 7] = x, y, optional(number, p.size, 1), optional(number, p.angle, -1), optional(number, p.response, 0), int32(optional(integer, p.octave, 0)), int32(optional(integer, p.class_id, -1)) n = n + 7
   end
   return o
 end
@@ -57,13 +59,16 @@ local f2 = P.features2d
 local FLANN = { kdtree = true, lsh = true }
 f2.flann_matcher = entry(function(...)
   local kind = ... if kind == nil then kind = 'kdtree' else if type(kind) ~= 'string' and type(kind) ~= 'number' then bad(1, 'string expected, got ' .. got(kind, true)) end kind = tostring(kind) if not FLANN[kind] then bad(1, ("invalid option '%s'"):format(kind)) end end
-  local lsh = kind == 'lsh' return share.matcher { norm = 'l2', cross = false, via = function(q, t, _, k) return F.nearest(q, t, k, lsh) end }
+  local lsh = kind == 'lsh' return share.matcher { norm = 'l2', cross = false, via = function(q, t, _, k)
+    local _, qw, qc, qd = K.info(q) local _, tw, tc, td = K.info(t) if qw ~= tw or qc ~= tc or qd ~= td then bad(3, 'descriptor types and widths must match') end
+    return F.nearest(q, t, k, lsh) end }
 end)
 -- ORB. Options the original reads: max_features (500), scale_factor (1.2), levels (8), fast_threshold (20); the rest is the library's default.
 local ORB = { max_features = { 500, 'integer' }, scale_factor = { 1.2, 'number' }, levels = { 8, 'integer' }, fast_threshold = { 20, 'integer' } }
+local ORB_ORDER = { 'max_features', 'levels', 'scale_factor', 'fast_threshold' }
 f2.orb = entry(function(...)
-  local p = options((...), ORB)
-  return feature { width = 32, kind = 'uint8', run = function(g, mask, list, want) return F.orb(g, mask, list, want, p.max_features, p.scale_factor, p.levels, p.fast_threshold) end }
+  local p = options((...), ORB, ORB_ORDER) if p.max_features < 1 or p.levels < 1 or not (p.scale_factor > 1) or p.fast_threshold < 0 then bad(1, 'invalid ORB options') end
+  return feature { width = 32, kind = 'uint8', run = function(g, mask, list, want) return F.orb(g, mask, list, want, p.max_features, p.scale_factor, p.levels, p.fast_threshold & 255) end }                  -- the threshold is a byte in the original: 300 answers as 44
 end)
 -- BRISK. Options: thresh (30), octaves (3), pattern_scale (1.0): the parameters of the library's BRISK::create, named in the style of orb's options. NOT verified against the original (its option
 -- names for brisk were never observed).

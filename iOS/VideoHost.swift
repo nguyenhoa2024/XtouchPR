@@ -4,7 +4,7 @@ import CoreMedia
 import CoreVideo
 
 // The system's video files for image.cv.videoio (iOS/VideoHost.h; called by Lua/compat/image_cv_h264.c on the script's thread).
-// Reading: AVAssetReader + AVAssetReaderTrackOutput asked for 32BGRA; writing: AVAssetWriter + AVAssetWriterInputPixelBufferAdaptor with H.264.
+// Reading: AVAssetReader + AVAssetReaderTrackOutput asked for 32BGRA; writing: AVAssetWriter + AVAssetWriterInputPixelBufferAdaptor with H.264 or Motion JPEG.
 // Only files are touched: no camera, no microphone, no photo library, no UIApplication.
 //
 // The track's preferred transform is NOT applied, as in OpenCV 3.4's AVFoundation backend (cap_avfoundation.mm reads the decoded buffers as stored and reports the natural size):
@@ -102,21 +102,21 @@ private final class VideoSink {
     private var count: Int64 = 0
     private var ended = false
 
-    init(_ url: URL, fps: Double, width: Int, height: Int) throws {
+    init(_ url: URL, fps: Double, width: Int, height: Int, jpeg: Bool) throws {
         guard fps.isFinite, fps > 0, fps <= 100000 else { throw VideoFailure("unsupported frame rate") }
         self.url = url; self.width = width; self.height = height
         scale = Int32(max((fps * 1000).rounded(), 1))                       // one picture lasts 1000 / scale seconds
         try? FileManager.default.removeItem(at: url)                         // AVAssetWriter refuses a name that exists
         let ext = url.pathExtension.lowercased()
         writer = try AVAssetWriter(outputURL: url, fileType: ext == "mov" || ext == "qt" ? .mov : ext == "m4v" ? .m4v : .mp4)
-        let settings: [String: Any] = [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height]
+        let settings: [String: Any] = [AVVideoCodecKey: jpeg ? AVVideoCodecType.jpeg : AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height]
         // AVAssetWriterInput raises an Objective-C exception for settings it does not take: ask first.
-        guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw VideoFailure("the H.264 encoder does not take this picture size") }
+        guard writer.canApply(outputSettings: settings, forMediaType: .video) else { throw VideoFailure("the video encoder does not take this picture size") }
         input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA), kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height])
-        guard writer.canAdd(input) else { throw VideoFailure("the H.264 encoder does not take this picture size") }
+        guard writer.canAdd(input) else { throw VideoFailure("the video encoder does not take this picture size") }
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? VideoFailure("could not start writing") }
         writer.startSession(atSourceTime: .zero)
@@ -126,7 +126,7 @@ private final class VideoSink {
         guard !ended, w == width, h == height else { throw VideoFailure("frame size differs from writer") }
         var waited = 0
         while !input.isReadyForMoreMediaData {                               // the encoder works behind the input
-            guard writer.status == .writing, waited < 10_000 else { throw writer.error ?? VideoFailure("the H.264 encoder does not take more frames") }
+            guard writer.status == .writing, waited < 10_000 else { throw writer.error ?? VideoFailure("the video encoder does not take more frames") }
             usleep(2000); waited += 2
         }
         guard writer.status == .writing else { throw writer.error ?? VideoFailure("the video file is not being written") }
@@ -155,7 +155,7 @@ private final class VideoSink {
         writer.endSession(atSourceTime: CMTime(value: count * 1000, timescale: scale))      // the last picture lasts as long as the others, so the length is count / fps
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }
-        guard done.wait(timeout: .now() + 60) == .success else { writer.cancelWriting(); throw VideoFailure("the H.264 encoder did not finish") }
+        guard done.wait(timeout: .now() + 60) == .success else { writer.cancelWriting(); throw VideoFailure("the video encoder did not finish") }
         guard writer.status == .completed else { throw writer.error ?? VideoFailure("could not finish video file") }
     }
 }
@@ -208,10 +208,10 @@ func moc_host_video_seek(_ id: Int64, _ frame: Int64) -> Int32 {
 func moc_host_video_close(_ id: Int64) { autoreleasepool { if let s = VideoStore.dropSource(id) { s.close() } } }
 
 @_cdecl("moc_host_video_create")
-func moc_host_video_create(_ path: UnsafePointer<CChar>?, _ fps: Double, _ width: Int32, _ height: Int32, _ err: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int64 {
+func moc_host_video_create(_ path: UnsafePointer<CChar>?, _ fps: Double, _ width: Int32, _ height: Int32, _ jpeg: Int32, _ err: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int64 {
     guard let path, width > 0, height > 0 else { return 0 }
     return autoreleasepool {
-        do { return VideoStore.add(try VideoSink(URL(fileURLWithPath: String(cString: path)), fps: fps, width: Int(width), height: Int(height))) } catch { tell(error, err); return 0 }
+        do { return VideoStore.add(try VideoSink(URL(fileURLWithPath: String(cString: path)), fps: fps, width: Int(width), height: Int(height), jpeg: jpeg != 0)) } catch { tell(error, err); return 0 }
     }
 }
 

@@ -61,7 +61,7 @@ do
   local C = require('CPDMsgCenter') eq(type(C), 'function') eq(debug.getinfo(C, 'u').nparams + (debug.getinfo(C, 'u').isvararg and 1 or 0), 1) for k in pairs(_G) do eq(before[k], true, 'new global ' .. tostring(k)) end
   local c = C('com.example.centre') local names = {} for k in pairs(c) do names[#names + 1] = k end table.sort(names) eq(table.concat(names, ' '), 'center registerMessage sendMessage sendMessageAndReceiveReply start') eq(c.center, 'com.example.centre') eq(getmetatable(c), nil)
   assert(C('com.example.centre') ~= c, 'a table of its own each time')
-  err("bad argument #1 to 'CPDMsgCenter' (string expected, got no value)", C) err("bad argument #1 to 'CPDMsgCenter' (string expected, got number)", C, 5)
+  err("bad argument #1 to 'CPDMsgCenter' (string expected, got nil)", C) err("bad argument #1 to 'CPDMsgCenter' (string expected, got number)", C, 5)
   err("bad argument #1 to 'registerMessage' (string expected, got no value)", c.registerMessage) err("bad argument #2 to 'registerMessage' (function expected, got no value)", c.registerMessage, 'ask') err("bad argument #2 to 'registerMessage' (function expected, got string)", c.registerMessage, c, 'ask', 'x')
   err("bad argument #1 to 'sendMessage' (string expected, got table)", c.sendMessage, {}) err("bad argument #2 to 'sendMessageAndReceiveReply' (table expected, got number)", c.sendMessageAndReceiveReply, c, 'ask', 5)
   if cpdistributed_messaging_center_send_message == nil then                                -- this build has no CPDistributedMessagingCenter: every call says so

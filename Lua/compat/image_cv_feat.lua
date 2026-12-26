@@ -86,8 +86,10 @@ end) }
 -- neighbouring thresholds that lie together make one blob when at least two agree.
 local BLOB = { threshold_step = 10, min_threshold = 50, max_threshold = 220, min_repeatability = 2, min_dist_between_blobs = 10, filter_by_color = true, blob_color = 0, filter_by_area = true, min_area = 25, max_area = 5000,
   filter_by_circularity = false, min_circularity = 0.8, max_circularity = math.huge, filter_by_inertia = true, min_inertia_ratio = 0.1, max_inertia_ratio = math.huge, filter_by_convexity = true, min_convexity = 0.95, max_convexity = math.huge }
--- The options the original reads (found by their effect, 2026-12-25): OpenCV's names in small letters, but min_distance; none was found for the repeatability and for the upper ends of inertia and convexity.
-local OPTION = { min_dist_between_blobs = 'min_distance', min_repeatability = false, max_inertia_ratio = false, max_convexity = false }
+-- The options the original reads (2026-12-25 by their effect, 2026-12-26 all names asked for): OpenCV's in small letters, but min_distance; there is none for the repeatability and for the upper ends of inertia and convexity.
+local OPTION = { min_dist_between_blobs = 'min_distance' }
+local BLOB_ORDER = { 'min_threshold', 'max_threshold', 'threshold_step', 'filter_by_area', 'min_area', 'max_area', 'filter_by_color', 'blob_color', 'min_dist_between_blobs', 'filter_by_circularity', 'min_circularity',
+  'max_circularity', 'filter_by_inertia', 'min_inertia_ratio', 'filter_by_convexity', 'min_convexity' }             -- as the original reads them (2026-12-26)
 local function area_of(c, n) local a, px, py = 0.0, c[n - 1], c[n] for i = 1, n, 2 do local x, y = c[i], c[i + 1] a = a + px * y - py * x px, py = x, y end return abs(a * 0.5) end
 local function even(v) local f = floor(v) local d = v - f if d > 0.5 or d == 0.5 and f % 2 == 1 then return f + 1 end return f end        -- cvRound
 local function centers_at(bin, p, w, h)
@@ -142,9 +144,9 @@ local detector = class('cv.vision.detector', {
 P.features2d.simple_blob_detector = entry(function(...)
   local o = ... if o ~= nil and type(o) ~= 'table' then bad(1, 'table expected, got ' .. got(o, true)) end
   local p = {} for k, v in pairs(BLOB) do p[k] = v end
-  if o then for k, default in pairs(BLOB) do if OPTION[k] ~= false then local v = o[OPTION[k] or k] if v ~= nil then
+  if o then for i = 1, #BLOB_ORDER do local k = BLOB_ORDER[i] local default, v = BLOB[k], o[OPTION[k] or k] if v ~= nil then
     if type(default) == 'boolean' then if type(v) ~= 'boolean' then bad(-1, 'boolean expected, got ' .. got(v, true)) end p[k] = v elseif k == 'blob_color' then p[k] = integer(v, -1, true) else p[k] = number(v, -1, true) end
-  end end end end
+  end end end
   if not (p.threshold_step > 0 and p.min_threshold < p.max_threshold) then bad(1, 'invalid blob thresholds') end
   return detector(p)
 end)

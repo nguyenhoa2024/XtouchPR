@@ -256,11 +256,11 @@ static int f_nearest(lua_State *L){
     Mat *q=mat(L,1), *t=mat(L,2); int K=(int)luaL_checkinteger(L,3), lsh=lua_toboolean(L,4), want=lsh?U8:F32;
 #define FLANN_SAYS(file, line, what, fn) do { lua_pushliteral(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/flann/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"); return lua_error(L); } while(0)
     if(q->rows==0) return lua_createtable(L,0,0), 1;
-    if(t->rows==0 || t->type!=want || t->ch!=1){ lua_pushfstring(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/flann/src/miniflann.cpp:315: error: (-210:Unsupported format or combination of formats) in function 'buildIndex_'\n> type=%d\n> \n",t->rows==0?0:t->type+(t->ch-1)*8); return lua_error(L); }
-    if(K>t->rows) FLANN_SAYS("src/miniflann.cpp",494,"(size_t)knn <= index_->size()","runKnnSearch_");
+    if(t->rows==0 || t->type!=want || t->ch!=1){ lua_pushfstring(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/flann/src/miniflann.cpp:315: error: (-210:Unsupported format or combination of formats) in function 'buildIndex_'\n> type=%d\n> ",t->rows==0?0:t->type+(t->ch-1)*8); return lua_error(L); }
     if(q->type!=want || q->ch!=1) FLANN_SAYS("src/miniflann.cpp",495,"query.type() == type && indices.type() == CV_32S && dists.type() == dtype","runKnnSearch_");
     if(q->cols!=t->cols) FLANN_SAYS("include/opencv2/flann/nn_index.h",71,"queries.cols == veclen()","knnSearch");
 #undef FLANN_SAYS
+    if(K>t->rows) K=t->rows;                                                       /* the original answers with the rows there are */
     static unsigned char bits[256]; if(!bits[1]) for(int i=1;i<256;i++) bits[i]=(unsigned char)(bits[i>>1]+(i&1));
     lua_createtable(L,q->rows,0); float *near=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)K,0); int *at=(int*)(void*)(near+K); size_t w=(size_t)q->cols;
     for(int i=0;i<q->rows;i++){

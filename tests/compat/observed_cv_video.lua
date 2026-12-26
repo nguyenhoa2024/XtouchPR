@@ -172,8 +172,13 @@ local dir = os.getenv('HOME') .. '/' local path = dir .. 'cb_cvvideo_test.avi'
 err("bad argument #1 to '?' (string expected, got no value)", vio.open_writer) err("bad argument #2 to '?' (fourcc must be four bytes)", vio.open_writer, path, 'MJ', 10, 32, 24) err("bad argument #3 to '?' (number expected, got string)", vio.open_writer, path, 'MJPG', 'a', 32, 24)
 err("bad argument #4 to '?' (number expected, got no value)", vio.open_writer, path, 'MJPG', 10) err("bad argument #5 to '?' (number expected, got table)", vio.open_writer, path, 'MJPG', 10, 32, {}) err("bad argument #4 to '?' (invalid video dimensions)", vio.open_writer, path, 'MJPG', 10, 0, 24)
 do local w, why = vio.open_writer(path, 'XVID', 10, 32, 24) eq(w, nil) eq(why, 'unsupported video codec; use avc1/H264 or MJPG/JPEG') w, why = vio.open_writer(dir .. 'cb_cvvideo_nodir/x.avi', 'MJPG', 10, 32, 24) eq(w, nil) eq(why, 'No such file or directory')
+  -- original, 2026-12-26: the container follows the extension
+  w, why = vio.open_writer(path, 'avc1', 10, 32, 24) eq(w, nil) eq(why, 'AVI output requires the MJPG codec on this build') w, why = vio.open_writer(path, 'X264', 10, 32, 24) eq(w, nil) eq(why, 'unsupported video codec; use avc1/H264 or MJPG/JPEG')
+  for _, four in ipairs { 'MJPG', 'avc1' } do w, why = vio.open_writer(dir .. 'cb_cvvideo_test.xyz', four, 10, 32, 24) eq(w, nil) eq(why, 'unsupported video container') end
+  err("bad argument #3 to '?' (fps must be positive)", vio.open_writer, path, 'MJPG', 0, 32, 24)
+  w = vio.open_writer(path, 'MJPG', 10, 32, 24) local ok, said = w:release() eq(ok, false) eq(said, 'could not save video file: No message available on STREAM') eq(io.open(path), nil) eq(select('#', w:release()), 0)
   proc_put('stub.video', 'absent')                                                                  -- a build without the system's video host; with it: observed_cv_h264.lua
-  w, why = vio.open_writer(dir .. 'cb_cvvideo_test.mp4', 'avc1', 10, 32, 24) eq(w, nil) eq(why, 'image.cv.videoio.open_writer: H.264 is not available in XtouchPR yet; use MJPG') eq(io.open(dir .. 'cb_cvvideo_test.mp4'), nil) proc_put('stub.video', '') end
+  w, why = vio.open_writer(dir .. 'cb_cvvideo_test.mp4', 'avc1', 10, 32, 24) eq(w, nil) eq(why, 'image.cv.videoio.open_writer: MP4 and MOV are not available in XtouchPR here; use MJPG in an .avi file') eq(io.open(dir .. 'cb_cvvideo_test.mp4'), nil) proc_put('stub.video', '') end
 local w = vio.open_writer(path, 'MJPG', 12.5, 32, 24) do local mt = getmetatable(w) eq(mt.__name, 'cv.vision.writer') eq(mt.__index, mt) local ks = {} for k in pairs(mt) do ks[#ks + 1] = k end table.sort(ks) eq(table.concat(ks, ' '), '__gc __index __name release write') end
 local m = cv.mat.zeros(24, 32, 'uint8C3') for i = 1, 5 do m:set(0, 0, { i * 9, 0, 0 }) eq(w:write(m), true) end
 do local pic = image.new(32, 24) eq(w:write(pic), true) pic:destroy() end
@@ -183,10 +188,15 @@ do local f = io.open(path, 'rb') local s = f:read('a') f:close() eq(s:sub(1, 4),
 err("bad argument #1 to '?' (string expected, got no value)", vio.open_file) err("bad argument #1 to '?' (string expected, got table)", vio.open_file, {})
 do local c, why = vio.open_file(dir .. 'cb_cvvideo_none.avi') eq(c, nil) eq(why, 'could not open video file') local f = io.open(dir .. 'cb_cvvideo_junk.avi', 'wb') f:write(('x'):rep(100)) f:close() c, why = vio.open_file(dir .. 'cb_cvvideo_junk.avi') eq(c, nil) eq(why, 'could not open video file') os.remove(dir .. 'cb_cvvideo_junk.avi') end
 local c = vio.open_file(path) do local mt = getmetatable(c) eq(mt.__name, 'cv.vision.capture') local ks = {} for k in pairs(mt) do ks[#ks + 1] = k end table.sort(ks) eq(table.concat(ks, ' '), '__gc __index __name get read release set') end
-eq(c:get('frame_count'), 6) eq(c:get('fps'), 12.5) eq(c:get('width'), 32) eq(c:get('height'), 24) eq(c:get('pos_frames'), 0) eq(c:get('pos_msec'), 0) eq(c:get('fourcc'), 0x47504a4d)
+eq(c:get('frame_count'), 6) eq(c:get('fps'), 12.5) eq(c:get('width'), 32) eq(c:get('height'), 24) eq(c:get('pos_frames'), 0) eq(c:get('pos_msec'), 0) eq(c:get('fourcc'), 861030210)                  -- original, 2026-12-26: BGR3, whatever the codec
+for id, want in pairs { [0] = 0, 0, 0, 32, 24, 12.5, 861030210, 6, 16, 0 } do eq(c:get(id), want, 'property ' .. id) end eq(c:get(-1), 0) err("bad argument #2 to '?' (invalid option '1.5')", c.get, c, 1.5) err("bad argument #2 to '?' (invalid option '7')", c.get, c, '7')
+
 err("bad argument #2 to '?' (invalid option 'zzz')", c.get, c, 'zzz') eq(c:set('pos_frames', 4), true) eq(c:get('pos_frames'), 4) eq(c:get('pos_msec'), 320)
+-- original, 2026-12-26: what set refuses changes nothing; a time between two pictures goes to the earlier one and is kept; the end itself is a position
+for _, bad in ipairs { { 'pos_frames', 50 }, { 'pos_frames', -1 }, { 'fps', 5 }, { 5, 1 } } do eq(c:set(bad[1], bad[2]), false) eq(c:get('pos_frames'), 4) end
+eq(c:set('pos_msec', 200), true) eq(c:get('pos_frames'), 2) eq(c:get('pos_msec'), 200) eq(c:set(1, 6), true) eq(c:get('pos_frames'), 6) eq(c:read(), nil) eq(c:set('pos_msec', 5000), true) eq(c:get('pos_frames'), 6) eq(c:get('pos_msec'), 5000) eq(c:set('pos_frames', 4.6), true) eq(c:get('pos_frames'), 4)
 -- The PC test build has no JPEG decoder (tests/handbook.c answers jpeg_data with a marker text), so a picture is checked on the phone only; the position moves all the same.
-local got = c:read() if got ~= nil then eq(tostring(got), 'cv.mat(32x24x3 uint8)') end eq(c:get('pos_frames'), 5) c:read() eq(c:read(), nil) eq(c:get('pos_frames'), 6) eq(select('#', c:read()), 1)
+local got = c:read() if got ~= nil then eq(tostring(got), 'cv.mat(32x24x3 uint8)') end eq(c:get('pos_frames'), 5) eq(c:get('pos_msec'), 320) c:read() eq(c:read(), nil) eq(c:get('pos_frames'), 6) eq(select('#', c:read()), 1) do local ms = c:get('pos_msec') eq(ms ~= ms, true, 'the time after the end is not a number') end
 c:release() c:release() err("bad argument #1 to '?' (object has been released)", c.read, c)
 os.remove(path)
 print('observed_cv_video videoio ok')
