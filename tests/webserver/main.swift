@@ -60,6 +60,9 @@ func command(_ c: [String]) -> String {
     case "drafts": return DraftStore.shared.names(in: Explorer.home.appendingPathComponent(c.count > 1 ? c[1] : "")).sorted().joined(separator: "|")
     /// mouseidle <ms>: the virtual mouse leaves after that long without a report. mouserefuse <1|0>: iOS does not give the device.
     case "mouseidle": WebMouse.idleLimit = Double(c[1])! / 1000; return "ok"
+    /// boardidle <ms> <ms>: the same for the virtual keyboard, without a sign and with keys down. showlife <ms>: a stream of pictures ends after that long.
+    case "boardidle": WebKeyboard.idleLimit = Double(c[1])! / 1000; WebKeyboard.heldLimit = Double(c[2])! / 1000; return "ok"
+    case "showlife": WebControlServer.showLife = Double(c[1])! / 1000; return "ok"
     case "mouserefuse": mock_mouse_refuse(on ? 1 : 0); return "ok"
     /// activation app|none|slow: the licence page of the application is played here; no licence server is asked. Only XTPR-2222-3333-4444-5555 is a good key.
     case "activation":

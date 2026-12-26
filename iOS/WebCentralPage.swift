@@ -52,8 +52,11 @@ enum WebCentralPage {
     <button id="scan">Quét mạng</button>
     <button class="secondary" id="all">Chọn tất cả</button>
     <button class="secondary" id="stateBtn">Lấy trạng thái</button>
+    <button class="secondary" id="udids">Chép UDID</button>
+    <button class="secondary" id="serials">Chép số sê-ri</button>
     <span id="scanMsg" class="muted" role="status"></span>
   </div>
+  <textarea id="facts" class="hidden" rows="4" readonly spellcheck="false" translate="no" aria-label="Danh sách đã chép"></textarea>
   <div class="row">
     <input type="text" id="addr" class="grow" placeholder="Thêm bằng tay: 192.168.1.20 hoặc 192.168.1.20:46980" aria-label="Địa chỉ thiết bị" autocapitalize="off" spellcheck="false">
     <label><input type="checkbox" id="native" checked> XtouchPR</label>
@@ -96,7 +99,7 @@ enum WebCentralPage {
   var token = ss("moc_token"), admin = ss("moc_role") === "admin" && !!token;
   var devices = [], chosen = {}, file = null, busy = false, seq = 0, UI = window.MocUI || null;
   function msg(id, t, c) { $(id).textContent = t; $(id).className = c || "muted"; }
-  function lock(on) { busy = on; ["scan", "stateBtn", "run", "stop", "pause", "resume", "log", "add"].forEach(function (i) { $(i).disabled = on || !admin; }); $("send").disabled = on || !admin || !file; ["all", "choose"].forEach(function (i) { $(i).disabled = !admin; }); }
+  function lock(on) { busy = on; ["scan", "stateBtn", "udids", "serials", "run", "stop", "pause", "resume", "log", "add"].forEach(function (i) { $(i).disabled = on || !admin; }); $("send").disabled = on || !admin || !file; ["all", "choose"].forEach(function (i) { $(i).disabled = !admin; }); }
   // Kiểm ĐỦ khuôn của từng máy trước khi thay danh sách.
   function valid(list) {
     return Array.isArray(list) && list.every(function (d) {
@@ -163,7 +166,7 @@ enum WebCentralPage {
             { label: "Bỏ khỏi danh sách", danger: true, run: function () { list(api("DELETE", "/api/cc/devices?id=" + encodeURIComponent(d.id)), "scanMsg", function () { msg("scanMsg", "Đã bỏ " + (d.name || d.ip)); }); } }];
   }
 
-  function act(action, targets, extra, where, password) {
+  function act(action, targets, extra, where, password, use) {
     var id = where || "runMsg", body = { devices: targets, action: action, password: password === undefined ? $("pw").value : password }, k, me;
     if (busy || !admin) { return Promise.resolve(false); }
     if (!targets.length) { msg(id, "Chưa chọn máy nào", "err"); return Promise.resolve(false); }
@@ -174,12 +177,26 @@ enum WebCentralPage {
       var res = r.results, bad = targets.filter(function (t) { return !res[t] || !res[t].ok; }).length;
       if (me === seq) { take(r.devices); }
       msg(id, bad ? (targets.length - bad) + "/" + targets.length + " máy thành công — xem cột Kết quả" : "Xong trên " + targets.length + " máy", bad ? "err" : "ok");
+      if (use) { use(res); }
       if (action === "log") {
         $("logs").classList.remove("hidden");
         $("logs").textContent = devices.filter(function (d) { return res[d.id]; }).map(function (d) { return "── " + (d.name || d.ip) + " ──\n" + res[d.id].text; }).join("\n\n");
       }
       return !bad;
     }).catch(function (e) { msg(id, e.message, "err"); return false; }).then(function (ok) { lock(false); return ok; });
+  }
+  // UDIDs or serial numbers, one device a line, of the chosen devices or of all: asked anew, shown below the buttons and copied. The clipboard may be closed to a page that waited for an answer: then the text stands there, marked.
+  function facts(key) {
+    var t = ids().length ? ids() : devices.map(function (d) { return d.id; }), box = $("facts");
+    box.classList.add("hidden"); box.value = "";
+    act("facts", t, null, "scanMsg", undefined, function (r) {
+      var l = devices.map(function (d) { return t.indexOf(d.id) >= 0 && r[d.id] && r[d.id].ok === true && typeof r[d.id][key] === "string" ? r[d.id][key] : ""; }).filter(Boolean), bad = t.length - l.length;
+      if (!l.length) { msg("scanMsg", "Không máy nào trả lời — xem cột Kết quả", "err"); return; }
+      box.value = l.join("\n"); box.classList.remove("hidden");
+      function say(ok) { msg("scanMsg", (ok ? "Đã chép: " : "Chép bằng tay danh sách bên dưới: ") + l.length + "/" + t.length, bad || !ok ? "err" : "ok"); }
+      function old() { var ok = false; box.focus(); box.select(); try { ok = document.execCommand("copy"); } catch (e) { /* not allowed */ } say(ok); }
+      if (window.navigator.clipboard && window.isSecureContext) { window.navigator.clipboard.writeText(box.value).then(function () { say(true); }, old); } else { old(); }
+    });
   }
   function runScript(targets) {
     var a = $("args").value.trim(), extra = { script: $("script").value };
@@ -219,6 +236,7 @@ enum WebCentralPage {
   $("addr").addEventListener("keydown", function (e) { if (e.key === "Enter") { $("add").click(); } });
   $("all").addEventListener("click", function () { var on = ids().length !== devices.length; chosen = {}; if (on) { devices.forEach(function (d) { chosen[d.id] = true; }); } render(); });
   $("stateBtn").addEventListener("click", function () { act("state", ids().length ? ids() : devices.map(function (d) { return d.id; }), null, "scanMsg"); });
+  $("udids").addEventListener("click", function () { facts("udid"); }); $("serials").addEventListener("click", function () { facts("serial"); });
   $("run").addEventListener("click", function () { runScript(ids()); });
   ["stop", "pause", "resume", "log"].forEach(function (a) { $(a).addEventListener("click", function () { act(a, ids(), a === "log" ? { lines: 100 } : null); }); });
   $("choose").addEventListener("click", function () { $("file").click(); });

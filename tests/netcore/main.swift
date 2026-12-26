@@ -115,6 +115,8 @@ final class Fake {
         case "/api/status": return j(200, #"{"engineRunning":true,"enginePaused":false}"#)
         case "/is_running": return j(200, #"{"code":3,"message":"đang chạy script"}"#)
         case "/api/system/log?last=5": return j(200, "a\nb")
+        case "/deviceinfo": return d.needsLogin ? j(200, #"{"code":0,"message":"ok","data":{"deviceid":"U1","devsn":"S1","devname":"x"}}"#) : j(200, #"{"code":0,"data":{"devname":"x"}}"#)
+        case "/snapshot?ext=png": return d.needsLogin ? .init(status: 200, body: Data([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 1])) : j(200, "<html>")
         default: return c.method == "PUT" || c.path == "/api/script/pause" ? .init(status: 204, body: Data()) : j(500, "")
         }
     }
@@ -130,11 +132,16 @@ func run(_ a: CentralControl.Action, _ ids: [String], _ pw: String = "pw") -> [S
 let r1 = run(.spawn(script: Data("return 1".utf8), args: "{\"a\":1}"), ["n", "o", "m", "zz"])
 check(r1["n"] == .init(ok: true, text: "Đã chạy") && r1["o"]?.ok == true && r1["m"]?.ok == false && r1["zz"]?.ok == false && fake.logins == 1, "chạy script: \(r1)")
 check(run(.state, ["n", "o"]) == ["n": .init(ok: true, text: "Đang chạy"), "o": .init(ok: true, text: "đang chạy script")] && fake.logins == 1, "dùng lại phiên")
+do {       // UDID and serial number; the picture of another device, and only a picture
+    let f = run(.facts, ["n", "o"]); check(f["n"] == .init(ok: true, text: "U1 · S1", facts: ["udid": "U1", "serial": "S1"]) && f["o"]?.ok == false && cc.snapshot().first { $0["id"] as? String == "n" }?["state"] as? String == "U1 · S1", "facts: \(f)")
+    let p = run(.picture, ["n", "o", "m"]); check(p["n"]?.data?.count == 9 && p["o"]?.ok == false && p["o"]?.data == nil && p["m"]?.ok == false && cc.snapshot().first { $0["id"] as? String == "n" }?["state"] as? String == "U1 · S1", "picture: \(p)")
+    check(CentralControl.call(.picture, native: true, token: "t").limit == 32 << 20 && CentralControl.call(.facts, native: true, token: "t").headers["Authorization"] == "Bearer t", "how they are asked")
+}
 fake.expireOnce = true; check(run(.pause, ["n"])["n"]?.ok == true && fake.logins == 2, "phiên hết hạn -> đăng nhập lại một lần")
 check(run(.spawn(script: Data(), args: nil), ["o"])["o"] == .init(ok: false, text: "Lỗi cú pháp: dòng 1"), "lỗi thiết bị báo đúng")
 check(run(.log(lines: 5), ["n"])["n"]?.text == "a\nb" && run(.file(name: "lua/scripts/á b.lua", data: Data("x".utf8)), ["n"])["n"]?.ok == true && fake.calls.last == "native PUT /write_file?filename=lua%2Fscripts%2F%C3%A1%20b.lua", "nhật ký/gửi tệp: \(fake.calls.last ?? "")")
 cc.add(.init(id: "n2", ip: "10.0.0.17", port: 46980, name: "n2", needsLogin: true))
-check(run(.stop, ["n2"], "")["n2"]?.ok == false && run(.stop, ["n2"], "sai")["n2"] == .init(ok: false, text: "Sai mật khẩu"), "thiếu/sai mật khẩu")
+check(run(.stop, ["n2"], "")["n2"]?.ok == false && run(.stop, ["n2"], "sai")["n2"] == .init(ok: false, text: "Sai mật khẩu", denied: true), "thiếu/sai mật khẩu")
 do {       // a device that lets the local network in: no password there, so signing in fails with any, and the command goes without a token
     cc.add(.init(id: "n4", ip: "10.0.0.19", port: 46980, name: "n4", needsLogin: true))
     for pw in ["", "any"] {
