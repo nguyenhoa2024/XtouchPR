@@ -29,6 +29,7 @@
 #endif
 
 extern void moc_host_log(const char *m);
+#include "HostPool.h"
 extern int moc_host_should_stop(void);
 extern char **environ;
 

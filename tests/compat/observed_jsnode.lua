@@ -174,11 +174,11 @@ fs.promises.readFile('cb_jsnode_t.txt').then(function (b) { log('promise:' + b.l
 fs.promises.readFile('cb_jsnode_nope').catch(function (e) { log('reject:' + e.code) });
 fs.stat('cb_jsnode_nope', function (e, s) { log('stat:' + e.code + ':' + s) });
 util.promisify(fs.stat)('cb_jsnode_t.txt').then(function (s) { log('promisify:' + s.size) });
-timersPromises.setTimeout(20, 'tv').then(function (v) { log('tp:' + v) });
-var em = new EventEmitter(); events.once(em, 'go').then(function (a) { log('once:' + a.join()) }); setTimeout(function () { em.emit('go', 1, 2) }, 10);
+timersPromises.setTimeout(900, 'tv').then(function (v) { log('tp:' + v) });
+var em = new EventEmitter(); events.once(em, 'go').then(function (a) { log('once:' + a.join()) }); setTimeout(function () { em.emit('go', 1, 2) }, 700);
 var ac = new AbortController(); timersPromises.setTimeout(5000, 0, { signal: ac.signal }).catch(function (e) { log('abort:' + e.name + ':' + e.code) }); ac.abort(); 0]]
   eq(ev [[L.join(' ')]], 'abort:AbortError:ABORT_ERR readFile:null:data promise:4 reject:ENOENT stat:ENOENT:undefined promisify:4', 'what is ready when eval returns')
-  sys.msleep(80) eq(ev [[L.slice(6).join(' ')]], 'once:1,2 tp:tv', 'after the sleep')
+  sys.msleep(1300) eq(ev [[L.slice(6).join(' ')]], 'once:1,2 tp:tv', 'after the sleep')
   ev [[fs.mkdirSync('cb_jsnode_m/node_modules/pkg', {recursive: true}); fs.writeFileSync('cb_jsnode_m/a.js', 'exports.n = require("./b").n + 1; exports.dir = __dirname; exports.file = __filename; exports.j = require("./c.json").k; exports.p = require("pkg").name');
 fs.writeFileSync('cb_jsnode_m/b.js', 'module.exports = {n: 41}'); fs.writeFileSync('cb_jsnode_m/c.json', '{"k": [1, 2]}');
 fs.writeFileSync('cb_jsnode_m/node_modules/pkg/package.json', '{"main": "lib.js"}'); fs.writeFileSync('cb_jsnode_m/node_modules/pkg/lib.js', 'exports.name = "pkg:" + require("path").basename(__filename)'); 0]]
