@@ -1,4 +1,5 @@
 // require('querystring'), as Node's.
+internal.require('util');      // the UTF-8 helpers
 var hex = []; for (var hi = 0; hi < 256; hi++) hex.push('%' + (hi < 16 ? '0' : '') + hi.toString(16).toUpperCase());
 function escape(s) {
   if (typeof s !== 'string') s = typeof s === 'object' ? String(s) : s + '';

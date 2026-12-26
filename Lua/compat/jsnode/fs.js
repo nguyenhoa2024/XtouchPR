@@ -11,7 +11,7 @@ function pathOf(p, name) {
   throw invalidType(name || 'path', 'of type string or an instance of Buffer or URL', p);
 }
 function check(r, syscall, path, dest) { if (typeof r === 'number' && r < 0) throw internal.sysError(r, syscall, path, dest); return r; }
-function fdOf(fd) { if (typeof fd !== 'number') throw invalidType('fd', 'of type number', fd); if (fd !== Math.floor(fd) || fd < 0 || fd > 2147483647) throw internal.outOfRange('fd', '>= 0 && <= 2147483647', fd); return fd; }
+function fdOf(fd) { if (typeof fd !== 'number') throw invalidType('fd', 'of type number', fd); if (fd !== Math.floor(fd)) throw internal.outOfRange('fd', 'an integer', fd); if (fd < 0 || fd > 2147483647) throw internal.outOfRange('fd', '>= 0 && <= 2147483647', fd); return fd; }
 function modeOf(mode, dflt, name) {
   if (mode === undefined || mode === null) return dflt;
   if (typeof mode === 'string') { if (!/^[0-7]+$/.test(mode)) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument '" + (name || 'mode') + "' must be a 32-bit unsigned integer or an octal string. Received '" + mode + "'"); return parseInt(mode, 8); }
@@ -21,7 +21,7 @@ function modeOf(mode, dflt, name) {
 }
 function flagsOf(flags) {
   if (flags === undefined || flags === null) return O.O_RDONLY;
-  if (typeof flags === 'number') return flags;
+  if (typeof flags === 'number') { if (flags !== Math.floor(flags)) throw internal.outOfRange('flags', 'an integer', flags); return flags; }
   switch (flags) {
     case 'r': case 'rs': case 'sr': return O.O_RDONLY;
     case 'r+': case 'rs+': case 'sr+': return O.O_RDWR;
@@ -38,10 +38,10 @@ function flagsOf(flags) {
 }
 function optionsOf(options, dflt) {
   if (options === undefined || options === null || typeof options === 'function') return dflt;
-  if (typeof options === 'string') { if (!Buffer.isEncoding(options) && options !== 'buffer') throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument '" + options + "' is invalid encoding"); return Object.assign({}, dflt, { encoding: options }); }
+  if (typeof options === 'string') { if (!Buffer.isEncoding(options) && options !== 'buffer') throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument '" + options + "' is invalid encoding. Received 'encoding'"); return Object.assign({}, dflt, { encoding: options }); }
   if (typeof options !== 'object') throw invalidType('options', 'one of type string or an instance of Object', options);
   var o = Object.assign({}, dflt, options);
-  if (o.encoding && o.encoding !== 'buffer' && !Buffer.isEncoding(o.encoding)) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument '" + o.encoding + "' is invalid encoding");
+  if (o.encoding && o.encoding !== 'buffer' && !Buffer.isEncoding(o.encoding)) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument '" + o.encoding + "' is invalid encoding. Received 'encoding'");
   return o;
 }
 function bytesOf(data, encoding, name) {
@@ -75,7 +75,7 @@ fs.statSync = function statSync(path, options) { return statWith(path, true, opt
 fs.lstatSync = function lstatSync(path, options) { return statWith(path, false, options, 'lstat'); };
 fs.fstatSync = function fstatSync(fd) { return new Stats(check(host.fstat(fdOf(fd)), 'fstat')); };
 fs.existsSync = function existsSync(path) { try { path = pathOf(path); } catch (e) { return false; } return typeof host.stat(path, true) !== 'number'; };
-fs.accessSync = function accessSync(path, mode) { path = pathOf(path); check(host.access(path, modeOf(mode, O.F_OK)), 'access', path); };
+fs.accessSync = function accessSync(path, mode) { path = pathOf(path); if (mode !== undefined && mode !== null && typeof mode !== 'number') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'mode must be int32 or null/undefined'); check(host.access(path, modeOf(mode, O.F_OK)), 'access', path); };
 fs.openSync = function openSync(path, flags, mode) { path = pathOf(path); return check(host.open(path, flagsOf(flags), modeOf(mode, 438)), 'open', path); };
 fs.closeSync = function closeSync(fd) { check(host.close(fdOf(fd)), 'close'); };
 fs.readSync = function readSync(fd, buffer, offset, length, position) {
@@ -157,7 +157,7 @@ function seconds(t, name) {
   if (typeof t === 'number' && isFinite(t)) return t < 0 ? Date.now() / 1000 : t;
   if (typeof t === 'string' && isFinite(+t)) return +t;
   if (t instanceof Date) return t.getTime() / 1000;
-  throw invalidType(name, 'of type number or an instance of Date', t);
+  throw internal.coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "time" argument must be an instance of Date or an Time in seconds.' + internal.describe(t));
 }
 fs.utimesSync = function utimesSync(path, atime, mtime) { path = pathOf(path); check(host.utimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'utime', path); };
 fs.lutimesSync = function lutimesSync(path, atime, mtime) { path = pathOf(path); check(host.lutimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'lutime', path); };
@@ -189,8 +189,8 @@ fs.mkdirSync = function mkdirSync(path, options) {
   if (typeof options === 'number' || typeof options === 'string') mode = modeOf(options, 511);
   else if (options) { if (options.recursive !== undefined) { if (typeof options.recursive !== 'boolean') throw invalidType('options.recursive', 'of type boolean', options.recursive); recursive = options.recursive; } mode = modeOf(options.mode, 511); }
   if (!recursive) { check(host.mkdir(path, mode), 'mkdir', path); return undefined; }
-  var full = pathModule.resolve(path), todo = [], at = full, st;
-  while (typeof (st = host.stat(at, true)) === 'number') { todo.push(at); var up = pathModule.dirname(at); if (up === at) break; at = up; }
+  var full = path.length > 1 ? path.replace(/\/+$/, '') : path, todo = [], at = full, st;
+  while (typeof (st = host.stat(at, true)) === 'number') { todo.push(at); var up = pathModule.dirname(at); if (up === at) { st = host.stat(at, true); break; } at = up; }
   if (typeof st !== 'number' && (st[1] & 0xf000) !== 0x4000) throw internal.sysError(todo.length ? -host.enotdir : -host.eexist, 'mkdir', path);
   for (var i = todo.length - 1; i >= 0; i--) { var r = host.mkdir(todo[i], mode); if (r < 0 && !(host.errname(-r)[0] === 'EEXIST')) throw internal.sysError(r, 'mkdir', path); }
   return todo.length ? todo[todo.length - 1] : undefined;
@@ -233,7 +233,7 @@ fs.rmdirSync = function rmdirSync(path, options) {
 fs.rmSync = function rmSync(path, options) {
   path = pathOf(path);
   var force = !!(options && options.force), recursive = !!(options && options.recursive), st = host.stat(path, false);
-  if (typeof st === 'number') { if (force && host.errname(-st)[0] === 'ENOENT') return; throw internal.sysError(st, 'rm', path); }
+  if (typeof st === 'number') { if (force && host.errname(-st)[0] === 'ENOENT') return; throw internal.sysError(st, 'lstat', path); }
   if ((st[1] & 0xf000) === 0x4000) {
     if (!recursive) { var e = coded(Error, 'ERR_FS_EISDIR', 'Path is a directory: rm returned EISDIR (is a directory) ' + path); e.errno = host.eisdir; e.syscall = 'rm'; e.path = path; e.name = 'SystemError'; throw e; }
     check(removeTree(path), 'rm', path);
@@ -276,7 +276,15 @@ Dir.prototype[Symbol.asyncIterator] = function () {
     return: function () { if (!self._closed) self._closed = true; return Promise.resolve({ value: undefined, done: true }); } };
 };
 fs.Dir = Dir;
-fs.opendirSync = function opendirSync(path, options) { path = pathOf(path); var st = host.stat(path, true); if (typeof st !== 'number' && (st[1] & 0xf000) !== 0x4000) throw internal.sysError(-host.enotdir, 'opendir', path); try { return new Dir(path, fs.readdirSync(path, { withFileTypes: true, recursive: !!(options && options.recursive) })); } catch (e) { if (e.syscall === 'scandir') { e.syscall = 'opendir'; e.message = e.message.replace(', scandir ', ', opendir '); } throw e; } };
+fs.opendirSync = function opendirSync(path, options) {      // as Node: its errors name no path
+  path = pathOf(path);
+  var st = host.stat(path, true);
+  if (typeof st === 'number') throw internal.sysError(st, 'opendir');
+  if ((st[1] & 0xf000) !== 0x4000) throw internal.sysError(-host.enotdir, 'opendir');
+  var list = host.readdir(path);
+  if (typeof list === 'number') throw internal.sysError(list, 'opendir');
+  return new Dir(path, fs.readdirSync(path, { withFileTypes: true, recursive: !!(options && options.recursive) }));
+};
 
 // ---- callbacks and promises: the synchronous call, one turn of the event loop later
 function later(run, cb) { internal.timers.setImmediate(function () { var r; try { r = run(); } catch (e) { cb(e); return; } cb(null, r); }); }

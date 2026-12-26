@@ -1,4 +1,5 @@
 // require('url'): URL and URLSearchParams after the WHATWG URL standard, and Node's older parse/format/resolve.
+internal.require('util');      // the UTF-8 helpers
 var punycode = internal.require('punycode'), querystring = internal.require('querystring');
 var special = { 'http:': 80, 'https:': 443, 'ws:': 80, 'wss:': 443, 'ftp:': 21, 'file:': null };
 function invalid(input, base) { var e = internal.coded(TypeError, 'ERR_INVALID_URL', 'Invalid URL'); e.input = input; if (base !== undefined) e.base = base; return e; }
@@ -6,7 +7,7 @@ function encodeSet(s, keep) {      // percent-encodes what is not in `keep` (a r
   var out = '';
   for (var i = 0; i < s.length; i++) {
     var c = s.charCodeAt(i);
-    if (c > 0x20 && c < 0x7f && keep.test(s[i])) { out += s[i]; continue; }
+    if (c >= 0x20 && c < 0x7f && (c > 0x20 || keep === keepOpaque) && keep.test(s[i])) { out += s[i]; continue; }
     var bytes = internal.utf8Encode(c >= 0xd800 && c <= 0xdbff && i + 1 < s.length ? s.slice(i, ++i + 1) : s[i]);
     for (var k = 0; k < bytes.length; k++) out += '%' + (bytes[k] < 16 ? '0' : '') + bytes[k].toString(16).toUpperCase();
   }
@@ -176,11 +177,11 @@ function parse(input, base) {
     return u;
   }
 }
-function pathText(u) { return u.opaque ? u.path : (u.host === null && u.path.length > 1 && u.path[0] === '' ? '/.' : '') + (u.path.length ? '/' + u.path.join('/') : ''); }
+function pathText(u) { return u.opaque ? u.path : u.path.length ? '/' + u.path.join('/') : ''; }
 function serialize(u, noFragment) {
   var out = u.scheme;
   if (u.host !== null) { out += '//'; if (u.username !== '' || u.password !== '') out += u.username + (u.password !== '' ? ':' + u.password : '') + '@'; out += u.host + (u.port !== '' ? ':' + u.port : ''); }
-  out += pathText(u);
+  out += (!u.opaque && u.host === null && u.path.length > 1 && u.path[0] === '' ? '/.' : '') + pathText(u);
   if (u.query !== null) out += '?' + u.query;
   if (!noFragment && u.fragment !== null) out += '#' + u.fragment;
   return out;
@@ -281,7 +282,7 @@ URL.createObjectURL = function createObjectURL() { throw internal.coded(Error, '
 URL.revokeObjectURL = function revokeObjectURL() {};
 
 // ---- URLSearchParams
-function formEncode(s) { return encodeSet(String(s), /[A-Za-z0-9*\-._ ]/).replace(/ /g, '+'); }
+function formEncode(s) { return encodeSet(String(s), /[A-Za-z0-9*\-._]/).replace(/%20/g, '+'); }
 function formDecode(s) { s = s.replace(/\+/g, ' '); return /%[0-9a-fA-F]{2}/.test(s) ? internal.require('buffer').Buffer.from(querystring.unescapeBuffer(s)).toString() : s; }
 function URLSearchParams(init) {
   if (!(this instanceof URLSearchParams)) throw new TypeError("Class constructor URLSearchParams cannot be invoked without 'new'");
@@ -359,8 +360,8 @@ function legacyParse(input, parseQuery, slashesDenoteHost) {
   if ((m = /^([a-zA-Z0-9.+-]+:)/.exec(rest))) { u.protocol = m[1].toLowerCase(); rest = rest.slice(m[1].length); }
   var slashes = rest.slice(0, 2) === '//';
   if ((slashesDenoteHost || u.protocol || /^\/\/[^@\/]+@[^@\/]+/.test(rest)) && slashes && !(u.protocol && u.protocol === 'javascript:')) { rest = rest.slice(2); u.slashes = true; }
-  if (u.protocol !== 'javascript:' && (u.slashes || (u.protocol && !slashed[u.protocol] && false))) {
-    var end = rest.search(/[\/]/), auth = end < 0 ? rest : rest.slice(0, end), at = auth.lastIndexOf('@');
+  if (u.protocol !== 'javascript:' && (u.slashes || (u.protocol && !slashed[u.protocol]))) {
+    var end = rest.search(/[\/]/), auth = end < 0 ? rest : rest.slice(0, end), at = auth.lastIndexOf('@');      // "?" and "#" are cut off above
     rest = end < 0 ? '' : rest.slice(end);
     if (at >= 0) { u.auth = decodeURIComponent(auth.slice(0, at)); auth = auth.slice(at + 1); }
     var pm = /:([0-9]*)$/.exec(auth);
@@ -383,8 +384,7 @@ function legacyFormat(o) {
   if (o.query !== null && typeof o.query === 'object') query = querystring.stringify(o.query);
   var search = o.search || (query && '?' + query) || '';
   if (protocol && protocol[protocol.length - 1] !== ':') protocol += ':';
-  if (o.slashes || ((!protocol || slashed[protocol]) && host !== '')) { host = '//' + host; if (pathname && pathname[0] !== '/') pathname = '/' + pathname; }
-  else if (protocol === 'file:' && !host && o.slashes !== false && pathname[0] === '/' && o.slashes) host = '//';
+  if (o.slashes || slashed[protocol]) { if (o.slashes || host) { if (pathname && pathname[0] !== '/') pathname = '/' + pathname; host = '//' + host; } else if (protocol === 'file:') host = '//'; }
   if (hash && hash[0] !== '#') hash = '#' + hash;
   if (search && search[0] !== '?') search = '?' + search;
   pathname = pathname.replace(/[?#]/g, encodeURIComponent);
@@ -406,7 +406,7 @@ function format(urlObject, options) {
 function resolve(from, to) {
   var base = new URL(String(from), 'resolve://');
   var r = new URL(String(to), base);
-  if (r.protocol === 'resolve:') return r.pathname + r.search + r.hash;
+  if (r.protocol === 'resolve:') { var out = r.pathname + r.search + r.hash; return String(from)[0] !== '/' && String(to)[0] !== '/' && out[0] === '/' ? out.slice(1) : out; }
   return r.toString();
 }
 function fileURLToPath(url) {
