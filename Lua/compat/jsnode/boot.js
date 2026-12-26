@@ -109,6 +109,7 @@
     if (immediates.length) return 0;
     return timers.length ? Math.max(timers[0]._turn === turnId ? 0.05 : 0, timers[0].due - host.now()) : -1;      // one that ran in this turn waits for the next
   }
+  [setInterval, setImmediate, clearTimeout, clearImmediate, queueMicrotask, nextTick].forEach(function (f) { Object.defineProperty(f, 'length', { value: 0 }); Object.defineProperty(f, 'name', { value: '' }); });      // as the original's
   define('setTimeout', setTimeout); define('clearTimeout', clearTimeout); define('setInterval', setInterval); define('clearInterval', clearTimeout);
   define('setImmediate', setImmediate); define('clearImmediate', clearImmediate); define('queueMicrotask', queueMicrotask); define('nextTick', nextTick);
   internal.timers = { setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: setInterval, clearInterval: clearTimeout, setImmediate: setImmediate, clearImmediate: clearImmediate };
@@ -231,7 +232,7 @@
       if (n < 0) { s--; n += 1e9; }
       return [s, n];
     },
-    nextTick: function () { return Reflect.apply(nextTick, undefined, arguments); },                  // of length 0, as the original's
+    nextTick: nextTick,
     // XtouchPR: the script is Lua's, a context cannot end it. Not seen on the original (the call was never tried there).
     exit: function exit() { if (arguments[0] !== undefined) process.exitCode = arguments[0]; throw coded(Error, 'ERR_UNSUPPORTED', 'process.exit() is not supported in a jscore context'); },
     exitCode: 0

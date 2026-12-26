@@ -280,7 +280,10 @@ static _Bool ends(Ctx ctx, void *arg) {                                  /* aske
   return 0;
 }
 static void settle(lua_State *L, Shared *s);
+/* Seen: on the original the timers run beside the script (a busy loop does not hold them), so what is due has run before the script looks at the context again. */
+static void overdue(lua_State *L, Shared *s) { if (s && s->step && !s->dead && s->due <= clock_ms()) settle(L, s); }
 static int run(lua_State *L, Outgoing *o) {
+  overdue(L, shared_of(o->ctx));
   moc_unlocked(L, outgoing, o);
   if (o->result) JSValueProtect(o->ctx, o->result);
   if (o->error) JSValueProtect(o->ctx, o->error);
@@ -465,7 +468,7 @@ static int set(lua_State *L, Ctx ctx, Val of, int json) {
   lua_pushboolean(L, 1);
   return 1;
 }
-static int ctx_get(lua_State *L) { return get(L, context_arg(L)->ctx, NULL); }
+static int ctx_get(lua_State *L) { Context *c = context_arg(L); overdue(L, c->s); return get(L, context_arg(L)->ctx, NULL); }
 static int ctx_set(lua_State *L) { return set(L, context_arg(L)->ctx, NULL, 0); }
 static int ctx_set_json(lua_State *L) { return set(L, context_arg(L)->ctx, NULL, 1); }
 static int ctx_value(lua_State *L) { Context *c = context_arg(L); push_value(L, c->ctx, argument(L, c->ctx, 2)); return 1; }

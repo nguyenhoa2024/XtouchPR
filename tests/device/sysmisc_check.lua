@@ -47,7 +47,7 @@ check('CPDMsgCenter', function()
 end)
 
 -- ---------- set_config: only configs that fail the checks; nothing is written ----------
-check('wificonf.set_config refuses a bad config', function() local a, b = wificonf.set_config({ IPv4 = { ConfigMethod = 'Manual' } }) local c, d = wificonf.set_config('sysmisc_check_no_such_network', { DNS = {} }) return a == nil and b == 'IPv4.Addresses must be a list of IPv4 addresses' and c == nil and d == 'Wi-Fi network not found in saved networks', tostring(b) .. ' / ' .. tostring(d) end)
-check('ethconf.set_config refuses a bad config', function() local a, b = ethconf.set_config('en0', { DNS = 5 }) local c, d = ethconf.set_config('zz9', { DNS = {} }) return a == nil and b == 'DNS must be a table' and c == nil and d == "no network service found for interface 'zz9'", tostring(b) .. ' / ' .. tostring(d) end)
+check('wificonf.set_config refuses a bad config', function() local a, b = wificonf.set_config({ IPv4 = { ConfigMethod = 'Manual' } }) local c, d = wificonf.set_config('sysmisc_check_no_such_network', { DNS = {} }) return a == false and b == 'IPv4.Addresses must be a list of IPv4 addresses' and c == false and d == 'Wi-Fi network not found in saved networks', tostring(b) .. ' / ' .. tostring(d) end)
+check('ethconf.set_config refuses a bad config', function() local a, b = ethconf.set_config('en0', { DNS = 5 }) local c, d = ethconf.set_config('zz9', { DNS = {} }) return a == false and b == 'DNS must be a table' and c == false and d == "no network service found for interface 'zz9'", tostring(b) .. ' / ' .. tostring(d) end)
 say('INFO the write of set_config is NOT tested here: it changes the network of the phone. The owner tries it on a network of his own: local c = wificonf.get_config() c.DNS = { ServerAddresses = { "1.1.1.1" } } print(wificonf.set_config(c)), then looks in Settings and sets it back.')
 say('DONE')
