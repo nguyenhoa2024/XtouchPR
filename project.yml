@@ -30,7 +30,7 @@ targets:
         excludes: ["lpeg/*.lua", "lpeg/HISTORY", "lpeg/LICENSE", "lpeg/*.md",
                    "lpeglabel/*.lua", "lpeglabel/HISTORY", "lpeglabel/LICENSE", "lpeglabel/*.md",
                    "luapanda/*.lua", "luapanda/LICENSE.txt", "luapanda/*.md",
-                   "xui/*.lua", "handbook/*.lua", "compat/*.lua", "extlibs/*.lua"]   # extlibs: openssl/unix + LuaSocket (Lua) nhúng ở *_embed.c
+                   "xui/*.lua", "handbook/*.lua", "compat/*.lua", "compat/jsnode/*.js", "extlibs/*.lua"]   # extlibs: openssl/unix + LuaSocket (Lua) nhúng ở *_embed.c
       - path: third_party/luasocket/src
         # LuaSocket 3.1.0 socket.core + mime.core (MIT) — phiên gỡ lỗi từ xa (LuaPanda) và script khi người dùng bật công tắc socket (mặc định tắt);
         # vá Dừng-được + SIGPIPE theo socket (third_party/luasocket/README.provenance.md). Toàn bộ là .c/.h; tệp Lua ở third_party/luasocket/lua đã nhúng.

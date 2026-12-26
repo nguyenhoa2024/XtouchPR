@@ -9,6 +9,9 @@
    jscore.preload(name, code): the module for every context made later.
    Ours only: a Lua function given to JavaScript becomes a function there (the original refuses it: "unsupported Lua value type").
    Not here: the original's contexts are a whole runtime (console, timers, fetch, require of fs/net/http/..., sys, touch, screen, app, ...); ours have the language and require of preloaded modules. */
+#if !defined(__APPLE__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
 #include "ffi_lock.h"
 #include <dlfcn.h>
 #include <stdint.h>
@@ -16,27 +19,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct OpaqueContext *Ctx;
-typedef const struct OpaqueValue *Val;
-typedef struct OpaqueValue *Obj;
-typedef struct OpaqueString *Str;
-typedef Val (*CallFn)(Ctx ctx, Obj function, Obj self, size_t count, const Val args[], Val *exception);
-typedef struct { int version; unsigned attributes; const char *name; void *parent; const void *values, *functions; void (*initialize)(Ctx, Obj); void (*finalize)(Obj); void *has, *get, *set, *del, *names; CallFn call; void *construct, *instance, *convert; } ClassDef;      /* JSClassDefinition */
-#define FUNCTIONS(X) \
-  X(Ctx, JSGlobalContextCreateInGroup, (void *group, void *cls)) X(Ctx, JSGlobalContextRetain, (Ctx)) X(void, JSGlobalContextRelease, (Ctx)) X(void *, JSContextGetGroup, (Ctx)) X(Obj, JSContextGetGlobalObject, (Ctx)) \
-  X(Str, JSStringCreateWithUTF8CString, (const char *)) X(Str, JSStringCreateWithCharacters, (const uint16_t *, size_t)) X(void, JSStringRelease, (Str)) X(size_t, JSStringGetMaximumUTF8CStringSize, (Str)) X(size_t, JSStringGetUTF8CString, (Str, char *, size_t)) \
-  X(Val, JSEvaluateScript, (Ctx, Str, Obj, Str, int, Val *)) X(int, JSValueGetType, (Ctx, Val)) X(Val, JSValueMakeNumber, (Ctx, double)) X(Val, JSValueMakeBoolean, (Ctx, _Bool)) X(Val, JSValueMakeString, (Ctx, Str)) \
-  X(Val, JSValueMakeNull, (Ctx)) X(Val, JSValueMakeUndefined, (Ctx)) X(double, JSValueToNumber, (Ctx, Val, Val *)) X(_Bool, JSValueToBoolean, (Ctx, Val)) X(Str, JSValueToStringCopy, (Ctx, Val, Val *)) \
-  X(void, JSValueProtect, (Ctx, Val)) X(void, JSValueUnprotect, (Ctx, Val)) X(_Bool, JSValueIsArray, (Ctx, Val)) X(_Bool, JSValueIsStrictEqual, (Ctx, Val, Val)) \
-  X(Val, JSObjectGetProperty, (Ctx, Obj, Str, Val *)) X(void, JSObjectSetProperty, (Ctx, Obj, Str, Val, unsigned, Val *)) X(Val, JSObjectGetPropertyAtIndex, (Ctx, Obj, unsigned, Val *)) X(void, JSObjectSetPropertyAtIndex, (Ctx, Obj, unsigned, Val, Val *)) \
-  X(Val, JSObjectCallAsFunction, (Ctx, Obj, Obj, size_t, const Val *, Val *)) X(_Bool, JSObjectIsFunction, (Ctx, Obj)) X(Obj, JSObjectMakeArray, (Ctx, size_t, const Val *, Val *)) X(Obj, JSObjectMake, (Ctx, void *, void *)) \
-  X(_Bool, JSValueIsDate, (Ctx, Val)) X(Str, JSValueCreateJSONString, (Ctx, Val, unsigned, Val *)) X(Val, JSValueMakeFromJSONString, (Ctx, Str)) X(Obj, JSValueToObject, (Ctx, Val, Val *)) \
-  X(Obj, JSObjectCallAsConstructor, (Ctx, Obj, size_t, const Val *, Val *)) X(_Bool, JSObjectIsConstructor, (Ctx, Obj)) X(_Bool, JSCheckScriptSyntax, (Ctx, Str, Str, int, Val *)) \
-  X(void *, JSClassCreate, (const ClassDef *)) X(void *, JSObjectGetPrivate, (Obj)) X(void *, JSObjectCopyPropertyNames, (Ctx, Obj)) X(size_t, JSPropertyNameArrayGetCount, (void *)) X(Str, JSPropertyNameArrayGetNameAtIndex, (void *, size_t)) X(void, JSPropertyNameArrayRelease, (void *))
-#define DECLARE(ret, name, args) static ret (*name) args;
-FUNCTIONS(DECLARE)
+#include "ffi_jscore.h"
+#include <math.h>
+#include <time.h>
+#define DEFINE(ret, name, args) ret (*name) args;
+MOC_JSC_FUNCTIONS(DEFINE)
+void *(*JSObjectGetTypedArrayBytesPtr)(Ctx, Obj, Val *);
+size_t (*JSObjectGetTypedArrayByteLength)(Ctx, Obj, Val *);
 static void (*limit)(void *group, double seconds, _Bool (*ends)(Ctx, void *), void *arg);      /* JSContextGroupSetExecutionTimeLimit: exported, not in the public header */
-static void *lua_class, *box_class;
+static void *lua_class, *box_class, *wake_class;
 extern int moc_host_should_stop(void);
 extern void moc_lua_poll(lua_State *L);
 int moc_jscore_open(lua_State *L);
@@ -44,11 +35,18 @@ int moc_jscore_open(lua_State *L);
 #define CTX "XXTJSCContextPtrMeta"                                        /* the original's names: they are in its argument errors */
 #define VALUE "XXTJSValuePtrMeta"
 /* One per JavaScript context. release() of the context only marks it: its values still hold protected references, the context goes with the last of them. */
-typedef struct { Ctx ctx; int refs, dead; } Shared;
+typedef struct Shared { Ctx ctx; int refs, dead, busy; Obj step; double due; struct Shared *next; } Shared;      /* step, due: the runtime's event loop (settle) */
+static Shared *all;
+int moc_jscore_contexts;                                                /* how many are alive: sys.msleep asks before it calls moc_jscore_idle */
 typedef struct { Shared *s; Ctx ctx; } Context;                          /* ctx: NULL once this object is released */
 typedef struct { Shared *s; Ctx ctx; Val v; } Value;
 static const char k_shared = 0, k_preload = 0;
-static void drop(Shared *s) { if (s && !--s->refs) { JSGlobalContextRelease(s->ctx); free(s); } }
+static void drop(Shared *s) {
+  if (!s || --s->refs) return;
+  for (Shared **p = &all; *p; p = &(*p)->next) if (*p == s) { *p = s->next; moc_jscore_contexts--; break; }
+  JSGlobalContextRelease(s->ctx);
+  free(s);
+}
 /* The Shared of a context: kept in the private slot of an object that the global object holds, so a value that comes back from JavaScript finds it. */
 static Shared *shared_of(Ctx ctx);
 
@@ -230,14 +228,62 @@ static void outgoing(void *p) {
   o->result = o->code ? JSEvaluateScript(o->ctx, o->code, NULL, o->name, 1, &o->error)
             : o->construct ? (Val)JSObjectCallAsConstructor(o->ctx, o->function, o->count, o->args, &o->error) : JSObjectCallAsFunction(o->ctx, o->function, o->self, o->count, o->args, &o->error);
 }
+/* The event loop of the runtime. Its JavaScript keeps the queues; step(first) runs one task (a tick, an immediate, a timer that is due) of the turn that the call with first = true began and
+   answers -2, or answers the milliseconds until the next timer (-1: none). One call per task: JavaScriptCore runs the promise reactions when a call from here returns. wake(ms) tells that
+   something was queued. Seen on the original: tasks run when eval returns and while the script sleeps in sys.msleep, for every context, without pump. */
+static double clock_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec * 1000 + (double)t.tv_nsec / 1e6; }
+static Val wake(Ctx ctx, Obj function, Obj self, size_t count, const Val args[], Val *exception) {
+  (void)self; (void)exception;
+  Shared *s = JSObjectGetPrivate(function);
+  double at = clock_ms() + (count ? JSValueToNumber(ctx, args[0], NULL) : 0);
+  if (s && !(at >= s->due)) s->due = at;
+  return JSValueMakeUndefined(ctx);
+}
+static void settle(lua_State *L, Shared *s) {
+  if (!s || !s->step || s->dead || s->busy) return;
+  s->busy = 1; s->refs++;
+  for (int turn = 0; turn < 2 && !s->dead; turn++) {
+    double r = -2;
+    for (int first = 1; r == -2 && !moc_host_should_stop() && !moc_lock_ending(); first = 0) {
+      Val arg = JSValueMakeBoolean(s->ctx, first);
+      Outgoing o = {.ctx = s->ctx, .function = s->step, .count = 1, .args = &arg};
+      s->due = HUGE_VAL;
+      moc_unlocked(L, outgoing, &o);
+      r = o.error || !o.result ? -1 : JSValueToNumber(s->ctx, o.result, NULL);
+    }
+    if (r >= 0 && clock_ms() + r < s->due) s->due = clock_ms() + r;
+    if (s->due > clock_ms()) break;
+  }
+  s->busy = 0;
+  drop(s);
+}
+/* Called by sys.msleep between its naps: runs what is due in every context, answers the milliseconds until the next task (-1: none). */
+double moc_jscore_idle(lua_State *L);
+double moc_jscore_idle(lua_State *L) {
+  double now = clock_ms(), next = HUGE_VAL;
+  for (Shared *s = all, *n; s; s = n) {
+    s->refs++;
+    if (s->step && !s->dead && s->due <= now) { settle(L, s); now = clock_ms(); }
+    n = s->next;
+    if (s->step && !s->dead && s->due < next) next = s->due;
+    drop(s);
+  }
+  return next == HUGE_VAL ? -1 : next > now ? next - now : 0;
+}
 static _Bool ends(Ctx ctx, void *arg) {                                  /* asked once per limit: "go on" needs a new one */
   (void)arg;
   if (moc_host_should_stop() || moc_lock_ending()) return 1;
   limit(JSContextGetGroup(ctx), 0.1, ends, NULL);
   return 0;
 }
+static void settle(lua_State *L, Shared *s);
 static int run(lua_State *L, Outgoing *o) {
   moc_unlocked(L, outgoing, o);
+  if (o->result) JSValueProtect(o->ctx, o->result);
+  if (o->error) JSValueProtect(o->ctx, o->error);
+  settle(L, shared_of(o->ctx));                                          /* seen: a timer of 0 ms and setImmediate have run when eval returns */
+  if (o->result) JSValueUnprotect(o->ctx, o->result);
+  if (o->error) JSValueUnprotect(o->ctx, o->error);
   if (o->code) { JSStringRelease(o->code); if (o->name) JSStringRelease(o->name); }
   for (size_t i = 0; i < o->count; i++) JSValueUnprotect(o->ctx, o->args[i]);
   moc_lua_poll(L);
@@ -296,14 +342,15 @@ static int syntax(lua_State *L, Ctx ctx, const char *code, const char *name) {  
 static int l_check_syntax(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); return syntax(L, c->ctx, code, luaL_optstring(L, 3, NULL)); }
 /* Modules: preload(name, code) keeps the code as a function for require(name); dofile(path) runs a file the same way, once, and gives undefined. */
 static const char modules[] =
-  "(function (g) { var sources = Object.create(null), cache = Object.create(null);\n"
+  "(function (g) { var sources = Object.create(null), cache = Object.create(null), lookup = null;\n"      /* lookup: the runtime's built-in and file modules (jsnode/boot.js) */
   "function require(name) { name = String(name); if (name in cache) return cache[name].exports;\n"
-  "  if (!(name in sources)) throw new Error(\"Cannot find module '\" + name + \"'\");\n"
+  "  if (!(name in sources)) { var found = lookup && lookup(name); if (found) return found.exports; throw new Error(\"Cannot find module '\" + name + \"'\") }\n"
   "  var module = { exports: {}, id: name, filename: name, loaded: false }; cache[name] = module;\n"
   "  try { sources[name].call(module.exports, module.exports, require, module, name, '') } catch (e) { delete cache[name]; throw e }\n"
   "  module.loaded = true; return module.exports }\n"
   "Object.defineProperty(g, 'require', { value: require, writable: true, configurable: true });\n"
-  "Object.defineProperty(g, '__moc_define', { value: function (name, body, run) { if (!run) { sources[name] = body; return }\n"
+  "Object.defineProperty(g, '__moc_define', { value: function (name, body, run) { if (name === null) { lookup = body; return require }\n"
+  "  if (!run) { sources[name] = body; return }\n"
   "  var module = { exports: {}, id: name, filename: name, loaded: false }, at = name.lastIndexOf('/');\n"
   "  return [module.exports, require, module, name, at > 0 ? name.slice(0, at) : ''] } }) })(this)";      /* the caller runs it: no frame of ours in the stack of an error */
 #define WRAP_OPEN "(function (exports, require, module, __filename, __dirname) {"
@@ -355,7 +402,9 @@ static int l_ctx_preload(lua_State *L) {
   lua_pushboolean(L, 1);
   return 1;
 }
-static int l_dofile(lua_State *L) {
+static int dofile_run(lua_State *L);
+static int l_dofile(lua_State *L) { int n = dofile_run(L); Context *c = lua_touserdata(L, 1); settle(L, c->s); return n; }
+static int dofile_run(lua_State *L) {
   Context *c = context_arg(L);
   const char *path = luaL_checkstring(L, 2);
   FILE *f = fopen(path, "rb");
@@ -372,8 +421,8 @@ static int l_dofile(lua_State *L) {
   return define(L, c, path, 1);
 }
 static int l_dofile_async(lua_State *L) { l_dofile(L); return 0; }      /* not seen apart from "returns nothing": taken to be as eval_async */
-/* Timers and promises of the original's runtime are served by pump; these contexts have no timers and JavaScriptCore runs promise reactions when a call returns. Seen: no result, any argument. */
-static int l_pump(lua_State *L) { context_arg(L); return 0; }
+/* Seen: no result, any argument; a timer that is not due stays (pump does not wait). */
+static int l_pump(lua_State *L) { Context *c = context_arg(L); settle(L, c->s); return 0; }
 static int l_inspection(lua_State *L) { context_arg(L); lua_pushboolean(L, 0); return 1; }      /* seen: false, also with (false); never turned on here */
 
 /* Properties: of a value (numbers and texts have them too), or of the global object. */
@@ -605,6 +654,24 @@ static void create(lua_State *L) {
   JSObjectSetProperty(s->ctx, JSContextGetGlobalObject(s->ctx), name, JSObjectMake(s->ctx, box_class, s), 2 | 4 | 8, NULL);      /* read only, not listed, not deletable */
   JSEvaluateScript(s->ctx, code, NULL, NULL, 1, NULL);
   JSStringRelease(name); JSStringRelease(code);
+  s->due = HUGE_VAL; s->next = all; all = s; moc_jscore_contexts++;
+  size_t size = 0;
+  const char *boot = moc_jsnode_source("boot", &size);                   /* the runtime: (function (host, wake) { ... return step }) */
+  if (boot) {
+    Val error = NULL, f, args[2];
+    code = text(boot); name = text("node:internal/boot");
+    f = JSEvaluateScript(s->ctx, code, NULL, name, 1, &error);
+    JSStringRelease(name); JSStringRelease(code);
+    if (f && !error && JSValueGetType(s->ctx, f) == 5) {
+      JSValueProtect(s->ctx, f);
+      args[0] = moc_jsnode_host(s->ctx); JSValueProtect(s->ctx, args[0]);
+      args[1] = JSObjectMake(s->ctx, wake_class, s);
+      Val step = JSObjectCallAsFunction(s->ctx, (Obj)(uintptr_t)f, NULL, 2, args, &error);
+      JSValueUnprotect(s->ctx, args[0]); JSValueUnprotect(s->ctx, f);
+      if (step && !error && JSValueGetType(s->ctx, step) == 5) { s->step = (Obj)(uintptr_t)step; JSValueProtect(s->ctx, step); }      /* released with the context */
+    }
+    if (error) { push_error(L, s->ctx, error); luaL_error(L, "jscore: the runtime did not start: %s", lua_tostring(L, -1)); }
+  }
   int top = lua_gettop(L);
   if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_preload) == LUA_TTABLE) {
     for (lua_Integer i = 1; lua_rawgeti(L, top + 1, i) == LUA_TSTRING; i += 2) {
@@ -673,12 +740,16 @@ int moc_jscore_open(lua_State *L) {
 #endif
     if (!h) return luaL_error(L, "jscore: JavaScriptCore is not available");
 #define LOAD(ret, name, args) if (!(name = (ret (*) args)(uintptr_t)dlsym(h, #name))) return luaL_error(L, "jscore: %s is missing", #name);
-    FUNCTIONS(LOAD)
+    MOC_JSC_FUNCTIONS(LOAD)
+    *(void **)&JSObjectGetTypedArrayBytesPtr = dlsym(h, "JSObjectGetTypedArrayBytesPtr");
+    *(void **)&JSObjectGetTypedArrayByteLength = dlsym(h, "JSObjectGetTypedArrayByteLength");
     *(void **)&limit = dlsym(h, "JSContextGroupSetExecutionTimeLimit");
     ClassDef def = {.name = "LuaFunction", .call = incoming};
     lua_class = JSClassCreate(&def);
     ClassDef box = {.name = "Box"};
     box_class = JSClassCreate(&box);
+    ClassDef wk = {.name = "Wake", .call = wake};
+    wake_class = JSClassCreate(&wk);
   }
   class_new(L, CTX, ctx_meta, ctx_methods); class_new(L, VALUE, val_meta, val_methods);
   luaL_newlib(L, fns);
