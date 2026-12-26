@@ -371,6 +371,14 @@ int moc_cs_front_orien(void){
     static const int map[] = {-1, 0, 3, 1, 2};                                    /* UIInterfaceOrientation: portrait, upside down, landscape right (home at the right), landscape left */
     return v < 1 || v > 4 ? -1 : map[v];
 }
+int moc_cs_springboard(int *alert, int *frontmost, int *focused, int *top){
+    double t = seconds(); id s = ax_server(); *alert = *frontmost = *focused = *top = -1; if(!s) return 1;
+    void *pool = objc_autoreleasePoolPush();
+    *alert = flag(s, "isSystemAppShowingAnAlert"); if(seconds() - t < 1) *frontmost = flag(s, "isSystemAppFrontmost");
+    if(seconds() - t < 1 && answers(s, "focusedAppPID")){ id n = ask(s, "focusedAppPID"); *focused = answers(n, "intValue") ? SEND(int)(n, sel_registerName("intValue")) : 0; }
+    if(seconds() - t < 1 && answers(s, "topEventPidOverride")) *top = SEND(int)(s, sel_registerName("topEventPidOverride"));
+    objc_autoreleasePoolPop(pool); ax_done(t); return *alert < 0 && *frontmost < 0 && *focused < 0;
+}
 /* The time until the display goes dark starts anew, whatever application is in front (tried with 30 seconds on iOS 15.8). 0 = done */
 int moc_cs_stay_lit(void){
     double t = seconds(); id s = ax_server(); if(!answers(s, "resetDimTimer")) return 1;

@@ -2,7 +2,7 @@
 -- Objects, messages and result counts: what the original 1.3.8-20261225 answered on 2026-12-25 (tests/compat/observed_behav1225.lua).
 local P, N, S = ...
 local error, getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type = error, getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type
-local fmt, floor, ceil, max, min = string.format, math.floor, math.ceil, math.max, math.min
+local getinfo, fmt, floor, ceil, max, min = debug.getinfo, string.format, math.floor, math.ceil, math.max, math.min
 local bad, cbad, got, plain, finite, num, text, ask, sleep = S.bad, S.cbad, S.got, S.plain, S.finite, S.num, S.text, S.ask, S.sleep
 local code, pauses, type_text = S.code, S.pauses, S.type_text
 
@@ -16,7 +16,7 @@ local function state(C, u) if type(u) ~= 'userdata' or getmetatable(u) ~= C.mt t
 -- native: the name the original gives in its message.
 local function connect(C, native, properties, defaults, descriptor)
   if properties ~= nil and type(properties) ~= 'table' then error(fmt("bad argument #1 to '%s' (table expected, got %s)", native, type(properties)), 2) end
-  local p = {} for k, v in pairs(defaults) do p[k] = v end for k, v in pairs(properties or {}) do if type(k) == 'string' then p[k] = math.tointeger(v) or v end end
+  local p = {} for k, v in pairs(defaults) do p[k] = v end for k, v in pairs(properties or {}) do if type(k) == 'string' then p[k] = math.tointeger(v) or v end end for k, v in pairs(C.fixed or {}) do p[k] = v end
   local device, e = N.device_open(p, descriptor) if not device then return nil, e end
   sleep(300)                                                                               -- iOS takes in a new device
   local s = { _device = device, _properties = p, _label = C.label } return N.object(C.mt, s), s
@@ -35,10 +35,11 @@ local function copy(self) local o = {} for k, v in pairs(self._properties) do o[
 -- "bad argument #1(button) to 'mouse:down' (string.integer expected, got nil)": no place in front.
 local function wrong(i, name, fn, what) error(fmt("bad argument #%d(%s) to '%s' (%s)", i, name, fn, what), 0) end
 local function shown(v) return math.type(v) == 'float' and fmt('%.14g', v) or tostring(v) end
--- Time a button stays down. The original names the caller in this one message and gives its place.
+-- Time a button stays down. The original names the function the call stands in, and the place where that one was called; a function without a name (or called from C) gives neither.
+local function late(i, fn, what) local at = getinfo(4, 'n') error(fmt('bad argument #%d(press_delay_ms) to %s (%s)', i, at and at.name and at.namewhat ~= '' and fmt("%s '%s'", at.namewhat, at.name) or fmt("'%s'", fn), what), at and at.name and at.namewhat ~= '' and 5 or 0) end
 local function milliseconds(n, i, v, default, fn)
   if v == nil then return default end
-  if type(v) ~= 'number' then bad(2, i .. '(press_delay_ms)', fn, 'number', plain(n, i, v)) end if not finite(v) or v < 0 then bad(2, i .. '(press_delay_ms)', fn, 'non-negative number', shown(v)) end return v
+  if type(v) ~= 'number' or not finite(v) then late(i, fn, 'number expected, got ' .. type(v)) end if v < 0 then late(i, fn, 'non-negative number expected, got ' .. shown(v)) end return v
 end
 
 local BOARD, KB = class('hardware keyboard', 'xxtouch.hardware_keyboard')
@@ -84,7 +85,7 @@ local function board_off(u, self) local ok, e = disconnect(self, ('\0'):rep(8)) 
 function KB.disconnect(u) return board_off(u, state(BOARD, u)) end
 BOARD.mt.__gc = function(u) local self = N.inside(u) self._busy = nil board_off(u, self) end
 function key.connect_keyboard(p)
-  local kb, s = connect(BOARD, 'native_connect_keyboard', p, { VendorID = 0x5858, ProductID = 1, Product = 'XXTouch Keyboard', Manufacturer = 'XXTouch', Transport = 'USB' }, BOARD_REPORT)
+  local kb, s = connect(BOARD, 'native_connect_keyboard', p, { VendorID = 0x5858, ProductID = 1, Product = 'XXTouch Keyboard', Manufacturer = 'XXTouch', Transport = 'USB', HIDVirtualDevice = false, Authenticated = true }, BOARD_REPORT)
   if not kb then return nil, s end s._keys = {} return kb
 end
 local connecting
@@ -126,11 +127,11 @@ local function mouse_off(self) local ok, e = disconnect(self, ('\0'):rep(10)) if
 function M.disconnect(u) return mouse_off(state(MOUSE, u)) end
 MOUSE.mt.__gc = function(u) local self = N.inside(u) self._busy = nil mouse_off(self) end
 function mouse.connect(p)
-  local m, s = connect(MOUSE, 'native_connect_mouse', p, { VendorID = 0x5858, ProductID = 6, VersionNumber = 1, Product = 'XXTouch Mouse', Manufacturer = 'XXTouch', Transport = 'USB' }, MOUSE_REPORT)
+  local m, s = connect(MOUSE, 'native_connect_mouse', p, { VendorID = 0x5858, ProductID = 6, VersionNumber = 1, Product = 'XXTouch Mouse', Manufacturer = 'XXTouch', Transport = 'USB', HIDVirtualDevice = false, Authenticated = true, HIDPointerResolution = 400 << 16, HIDScrollResolution = 9 << 16 }, MOUSE_REPORT)
   if not m then return nil, s end s._buttons = 0 return m
 end
 
-local PAD, G = class('hardware gamepad', 'xxtouch.hardware_gamepad')
+local PAD, G = class('hardware gamepad', 'xxtouch.hardware_gamepad') PAD.fixed = { Authenticated = true }      -- whatever the script says, as in the original
 -- 32 buttons, the menu input, the four directions, two sticks of 16 bits (Y grows downwards in the report).
 local PAD_REPORT = '\x05\x01\x09\x05\xA1\x01' .. '\x05\x09\x19\x01\x29\x20\x15\x00\x25\x01\x75\x01\x95\x20\x81\x02' .. '\x05\x01\x09\x3D\x95\x01\x81\x02\x75\x03\x81\x01' .. '\x75\x01\x05\x01\x09\x90\x09\x91\x09\x92\x09\x93\x95\x04\x81\x02' ..
   '\x09\x01\xA1\x00\x09\x30\x09\x31\x09\x32\x09\x35\x16\x01\x80\x26\xFF\x7F\x75\x10\x95\x04\x81\x02\xC0\xC0'
@@ -165,6 +166,6 @@ local function pad_off(self) local ok, e = disconnect(self, ('\0'):rep(13)) if n
 function G.disconnect(u) return pad_off(state(PAD, u)) end
 PAD.mt.__gc = function(u) local self = N.inside(u) self._busy = nil pad_off(self) end
 function gamepad.connect(p)
-  local g, s = connect(PAD, 'native_connect_gamepad', p, { VendorID = 0x5858, ProductID = 7, VersionNumber = 1, Product = 'XXTouch Gamepad', Manufacturer = 'XXTouch', Transport = 'USB' }, PAD_REPORT)
+  local g, s = connect(PAD, 'native_connect_gamepad', p, { VendorID = 0x5858, ProductID = 7, VersionNumber = 1, Product = 'XXTouch Gamepad', Manufacturer = 'XXTouch', Transport = 'USB', HIDVirtualDevice = false }, PAD_REPORT)
   if not g then return nil, s end pad_clear(s) return g
 end

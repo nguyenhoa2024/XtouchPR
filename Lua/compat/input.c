@@ -161,9 +161,9 @@ static int n_device_open(lua_State *L){                                         
     for(lua_pushnil(L); lua_next(L,1); lua_pop(L,1)){
         if(n == 64) break;
         if(lua_type(L,-2) != LUA_TSTRING) continue;
-        p[n].key = lua_tostring(L,-2); p[n].text = NULL; p[n].number = 0;
+        p[n].key = lua_tostring(L,-2); p[n].text = NULL; p[n].number = p[n].truth = 0;
         if(lua_type(L,-1) == LUA_TSTRING){ p[n].text = lua_tostring(L,-1); lua_pushvalue(L,-1); lua_rawseti(L,3,n+1); }
-        else if(lua_isinteger(L,-1)) p[n].number = lua_tointeger(L,-1); else if(lua_isboolean(L,-1)) p[n].number = lua_toboolean(L,-1); else continue;
+        else if(lua_isinteger(L,-1)) p[n].number = lua_tointeger(L,-1); else if(lua_isboolean(L,-1)) { p[n].number = lua_toboolean(L,-1); p[n].truth = 1; } else continue;
         n++;
     }
     Device *d = lua_newuserdatauv(L, sizeof *d, 0); d->handle = NULL; d->next = NULL; luaL_setmetatable(L, DEVICE);

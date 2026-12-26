@@ -437,6 +437,7 @@ end
 S.builtin, S.elements = { _VERSION = '0.6.6' }, { _VERSION = '0.6.6' }
 for _, t in ipairs { S.builtin, S.elements } do later('elements', t, { 'clear_text', 'click', 'decrease', 'expand', 'find', 'find_all', 'get_auto_restart_call_count', 'get_ui_snapshot_once', 'hit_test', 'increase', 'input_text', 'list_text_elements', 'observe', 'release', 'release_handle',
   'scroll', 'set_auto_restart_call_count_threshold', 'set_checked', 'set_text', 'set_value', 'snapshot', 'springboard_state', 'stop_service', 'text_element_at_position', 'toggle' }) end
+later('elements', S.builtin, { '__list_text_elements_for_service', '__retain' })
 -- ui_elerthelper (input_elert.lua): rules for alerts of the system; 'ui_elerthelper.service' is what its background engine runs.
 package.preload.ui_elerthelper = function() more('elert') return S.elert end package.preload['ui_elerthelper.service'] = function() more('elert') return S.elert_service end
 ui_element_builtin, ui_element = S.builtin, S.elements package.loaded.ui_element_builtin, package.loaded.ui_element = ui_element_builtin, ui_element

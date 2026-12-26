@@ -131,7 +131,7 @@ void *moc_input_device_open(const MocInputProperty *properties, int count, const
     if(!create){ snprintf(err, cap, "this iOS has no virtual HID devices"); return NULL; }
     void *pool = objc_autoreleasePoolPush();
     id d = ask(kind("NSMutableDictionary"), "dictionary");
-    for(int i = 0; i < count; i++) put_object(d, string(properties[i].key), properties[i].text ? string(properties[i].text) : integer(properties[i].number));
+    for(int i = 0; i < count; i++) put_object(d, string(properties[i].key), properties[i].text ? string(properties[i].text) : properties[i].truth ? ((id(*)(id,SEL,signed char))objc_msgSend)(kind("NSNumber"), sel_registerName("numberWithBool:"), properties[i].number != 0) : integer(properties[i].number));
     put_object(d, string("ReportDescriptor"), ((id(*)(id,SEL,const void*,unsigned long))objc_msgSend)(kind("NSData"), sel_registerName("dataWithBytes:length:"), descriptor, length));
     void *device = create(NULL, (const void *)d, 0);
     objc_autoreleasePoolPop(pool);
