@@ -17,12 +17,12 @@ function fail(actual, expected, message, operator, text) {
   if (message === undefined && text) { e.message = text; e.generatedMessage = true; }
   throw e;
 }
-function assert(value, message) { if (!value) { if (arguments.length === 0) fail(value, true, 'No value argument passed to `assert.ok()`', '=='); fail(value, true, message, '==', show(value) + ' == true'); } }
-assert.ok = function ok(value, message) { if (!value) { if (arguments.length === 0) fail(value, true, 'No value argument passed to `assert.ok()`', '=='); fail(value, true, message, '==', show(value) + ' == true'); } };
-assert.fail = function (message) { if (message instanceof Error) throw message; var e = new AssertionError({ message: message === undefined ? 'Failed' : message, operator: 'fail' }); e.generatedMessage = message === undefined; throw e; };
+function assert(value, message) { if (!value) { if (arguments.length === 0) fail(value, true, 'No value argument passed to `assert.ok()`', 'ok'); fail(value, true, message, 'ok', 'The expression evaluated to a falsy value:\n\n' + show(value)); } }
+assert.ok = function ok(value, message) { if (!value) { if (arguments.length === 0) fail(value, true, 'No value argument passed to `assert.ok()`', 'ok'); fail(value, true, message, 'ok', 'The expression evaluated to a falsy value:\n\n' + show(value)); } };
+assert.fail = function (message) { if (message instanceof Error) throw message; var e = new AssertionError({ message: message === undefined ? 'Failed' : message, operator: 'fail' }); e.generatedMessage = false; throw e; };
 assert.equal = function equal(a, b, message) { if (!(a == b || (a !== a && b !== b))) fail(a, b, message, '==', show(a) + ' == ' + show(b)); };      // eslint-disable-line eqeqeq
 assert.notEqual = function notEqual(a, b, message) { if (a == b || (a !== a && b !== b)) fail(a, b, message, '!=', show(a) + ' != ' + show(b)); };      // eslint-disable-line eqeqeq
-assert.strictEqual = function strictEqual(a, b, message) { if (!Object.is(a, b)) fail(a, b, message, 'strictEqual', 'Expected values to be strictly equal:\n\n' + show(a) + ' !== ' + show(b) + '\n'); };
+assert.strictEqual = function strictEqual(a, b, message) { if (!Object.is(a, b)) fail(a, b, message, '===', 'Expected values to be strictly equal:\n\n' + show(a) + ' !== ' + show(b) + '\n'); };
 assert.notStrictEqual = function notStrictEqual(a, b, message) { if (Object.is(a, b)) fail(a, b, message, 'notStrictEqual', 'Expected "actual" to be strictly unequal to: ' + show(b)); };
 assert.deepEqual = function deepEqual_(a, b, message) { if (!deepEqual(a, b, false)) fail(a, b, message, 'deepEqual', 'Expected values to be loosely deep-equal:\n\n' + show(a) + '\n\nshould loosely deep-equal\n\n' + show(b)); };
 assert.notDeepEqual = function notDeepEqual(a, b, message) { if (deepEqual(a, b, false)) fail(a, b, message, 'notDeepEqual', 'Expected "actual" not to be loosely deep-equal to: ' + show(b)); };
@@ -59,7 +59,7 @@ function expects(name, fn, actualError, threw, expected, message) {
   if (typeof expected === 'string') { message = expected; expected = undefined; }
   if (!threw) {
     var details = expected && expected.name ? ' (' + expected.name + ')' : '';
-    fail(undefined, expected, message === undefined ? 'Missing expected ' + (name === 'rejects' ? 'rejection' : 'exception') + details + '.' : message, name);
+    fail(undefined, expected, message === undefined ? 'Missing expected ' + (name === 'rejects' ? 'rejection' : 'exception') + details : message, name);
   }
   if (!matches(actualError, expected, message, name)) throw actualError;
 }

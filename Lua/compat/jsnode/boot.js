@@ -14,7 +14,7 @@
     if (v == null) return ' Received ' + v;
     if (typeof v === 'function') return ' Received function ' + v.name;
     if (typeof v === 'object') return v.constructor && v.constructor.name ? ' Received an instance of ' + v.constructor.name : ' Received ' + String(v);
-    var s = typeof v === 'string' ? "'" + (v.length > 25 ? v.slice(0, 25) + '...' : v) + "'" : typeof v === 'bigint' ? v + 'n' : String(v);
+    var s = typeof v === 'string' ? "'" + (v.length > 25 ? v.slice(0, 25) + '...' : v) + "'" : typeof v === 'symbol' ? '' : String(v);      // a symbol's text and the n of a bigint are not shown by XXTouch either
     return ' Received type ' + typeof v + ' (' + s + ')';
   }
   function coded(Base, code, message) { var e = new Base(message); e.code = code; return e; }
@@ -22,7 +22,7 @@
     var kind = / /.test(name) ? 'The ' + name : 'The "' + name + '" ' + (name.indexOf('.') >= 0 ? 'property' : 'argument');
     return coded(TypeError, 'ERR_INVALID_ARG_TYPE', kind + ' must be ' + expected + '.' + describe(actual));
   }
-  function outOfRange(name, range, actual) { return coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "' + name + '" is out of range. It must be ' + range + '. Received ' + String(actual)); }
+  function outOfRange(name, range, actual) { return coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "' + name + '" is out of range. It must be ' + range + '. Received ' + (typeof actual === 'string' ? "'" + actual + "'" : String(actual))); }
   // A failed system call: -errno from the host. The texts are those of libuv, which Node shows (the system's own differ: "File exists").
   var uvText = { EEXIST: 'file already exists', EISDIR: 'illegal operation on a directory', EACCES: 'permission denied', ENOTEMPTY: 'directory not empty', EPERM: 'operation not permitted', ENOENT: 'no such file or directory',
     ENOTDIR: 'not a directory', EBADF: 'bad file descriptor', EINVAL: 'invalid argument', EMFILE: 'too many open files', ENOSPC: 'no space left on device', EROFS: 'read-only file system', EXDEV: 'cross-device link not permitted',
@@ -228,15 +228,12 @@
     platform: host.platform, arch: host.arch, version: 'v18.0.0-xxtouch', versions: { node: '18.0.0' }, pid: host.pid(),
     cwd: function cwd() { var r = host.cwd(); if (typeof r === 'number') throw sysError(r, 'uv_cwd'); return r; },
     chdir: function chdir(dir) {
-      if (typeof dir !== 'string') throw invalidType('directory', 'of type string', dir);
-      var r = host.chdir(dir);
-      if (r < 0) throw sysError(r, 'chdir', host.cwd(), dir);
+      if (typeof dir !== 'string' || host.chdir(dir) < 0) throw new Error('process.chdir failed');
     },
     uptime: function uptime() { return (host.now() - started) / 1000; },
     hrtime: function hrtime(prev) {
       var ns = host.now() * 1e6, s = Math.floor(ns / 1e9), n = Math.floor(ns - s * 1e9);
-      if (prev === undefined) return [s, n];
-      if (!Array.isArray(prev)) throw invalidType('time', 'an instance of Array', prev);
+      if (!Array.isArray(prev)) return [s, n];
       s -= prev[0]; n -= prev[1];
       if (n < 0) { s--; n += 1e9; }
       return [s, n];
@@ -302,11 +299,10 @@
   var sleep = function (ms) { ms = +ms; if (ms > 0) host.sleep(ms); };
   define('msleep', function msleep(ms) { sleep(ms); }); define('mSleep', function mSleep(ms) { sleep(ms); }); define('mSleepSync', function mSleepSync(ms) { sleep(ms); });
   var b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  function domError(message, name) { var D = global.DOMException; return new D(message, name); }
   define('btoa', function btoa(data) {
     if (!arguments.length) throw coded(TypeError, 'ERR_MISSING_ARGS', 'The "data" argument must be specified');
     var s = String(data), out = '', i;
-    for (i = 0; i < s.length; i++) if (s.charCodeAt(i) > 255) throw domError('Invalid character', 'InvalidCharacterError');
+    for (i = 0; i < s.length; i++) if (s.charCodeAt(i) > 255) throw new Error('The string to be encoded contains characters outside of the Latin1 range.');
     for (i = 0; i < s.length; i += 3) {
       var a = s.charCodeAt(i), b = s.charCodeAt(i + 1), c = s.charCodeAt(i + 2), n = (a << 16) | ((b || 0) << 8) | (c || 0);
       out += b64[n >> 18] + b64[(n >> 12) & 63] + (i + 1 < s.length ? b64[(n >> 6) & 63] : '=') + (i + 2 < s.length ? b64[n & 63] : '=');
@@ -315,10 +311,9 @@
   });
   define('atob', function atob(data) {
     if (!arguments.length) throw coded(TypeError, 'ERR_MISSING_ARGS', 'The "data" argument must be specified');
-    var s = String(data).replace(/[\t\n\f\r ]/g, ''), out = '', bits = 0, n = 0;
-    if (s.length % 4 === 0) s = s.replace(/==?$/, '');
-    if (/[^A-Za-z0-9+/]/.test(s)) throw domError('Invalid character', 'InvalidCharacterError');
-    if (s.length % 4 === 1) throw domError('The string to be decoded is not correctly encoded.', 'InvalidCharacterError');
+    var s = String(data).replace(/[^A-Za-z0-9+/=]/g, ''), out = '', bits = 0, n = 0;      // other characters are skipped, the padding is needed (XXTouch 1.3.8, asked 2026-12-26)
+    if (s.length % 4) throw new Error('The string to be decoded is not correctly encoded.');
+    s = s.replace(/=+$/, '');
     for (var i = 0; i < s.length; i++) { n = (n << 6) | b64.indexOf(s[i]); bits += 6; if (bits >= 8) { bits -= 8; out += String.fromCharCode((n >> bits) & 255); } }
     return out;
   });

@@ -8,10 +8,10 @@ EventEmitter.prototype._maxListeners = undefined;
 EventEmitter.init = function () {
   if (this._events === undefined || this._events === Object.getPrototypeOf(this)._events) { this._events = Object.create(null); this._eventsCount = 0; }
   this._maxListeners = this._maxListeners || undefined;
+  this._captureRejections = false;
 };
 function checkMax(n, name) {
-  if (name === 'setMaxListeners' && typeof n !== 'number') throw internal.invalidType(name, 'of type number', n);
-  if (typeof n !== 'number' || n < 0 || n !== n) throw internal.outOfRange(name, name === 'setMaxListeners' ? '>= 0' : 'a non-negative number', n);
+  if (typeof n !== 'number' || n < 0 || n !== n) throw internal.outOfRange(name === 'setMaxListeners' ? 'n' : name, 'a non-negative number', n);
 }
 Object.defineProperty(EventEmitter, 'defaultMaxListeners', { enumerable: true, get: function () { return defaultMax; }, set: function (n) { checkMax(n, 'defaultMaxListeners'); defaultMax = n; } });
 EventEmitter.prototype.setMaxListeners = function setMaxListeners(n) { checkMax(n, 'setMaxListeners'); this._maxListeners = n; return this; };
@@ -21,9 +21,7 @@ EventEmitter.prototype.emit = function emit(type) {
   if (type === 'error' && handler === undefined) {
     var er = args[0];
     if (er instanceof Error) throw er;
-    var text;
-    try { text = internal.require('util').inspect(er); } catch (e) { text = String(er); }
-    var err = internal.coded(Error, 'ERR_UNHANDLED_ERROR', 'Unhandled error. (' + text + ')');
+    var err = new Error('Unhandled error.' + (args.length ? ' (' + String(er) + ')' : ''));      // no code: XXTouch 1.3.8, asked 2026-12-26
     err.context = er;
     throw err;
   }
