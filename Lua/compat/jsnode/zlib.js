@@ -1,6 +1,6 @@
 // require('zlib'): Node's zlib on the system's zlib (host.more.z_run of ffi_jsmore.c): the one-call functions, as *Sync and with a callback. XtouchPR's own code. Names as the original
 // lists them; answers checked against Node 20 on the PC, not verified against the original.
-// Not here: Brotli (no library in the build) and the stream classes (Deflate, Gzip, createGzip, ...): these names are functions that throw ERR_FEATURE_UNAVAILABLE_ON_PLATFORM.
+// Not here: Brotli (no library in the build): its names are functions that throw ERR_FEATURE_UNAVAILABLE_ON_PLATFORM. The stream classes (createGzip, ...) give their output when the input ends.
 var host = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded, invalidType = internal.invalidType, nextTick = internal.process.nextTick;
 var zlib = exports;
 var constants = { BROTLI_MODE_FONT: 2, BROTLI_DEFAULT_WINDOW: 22, Z_PARTIAL_FLUSH: 1, Z_RLE: 3, BROTLI_MIN_QUALITY: 0, BROTLI_PARAM_LGBLOCK: 3, BROTLI_PARAM_SIZE_HINT: 5, Z_BEST_COMPRESSION: 9, BROTLI_MAX_INPUT_BLOCK_BITS: 24,
@@ -72,8 +72,35 @@ zlib.crc32 = function crc32(data, value) {
   return r >>> 0;
 };
 function missing(name, what) { var f = function () { throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', name + ' is unavailable: ' + what); }; Object.defineProperty(f, 'name', { value: name }); return f; }
-['createDeflate', 'createInflate', 'createDeflateRaw', 'createInflateRaw', 'createGzip', 'createGunzip', 'createUnzip', 'Deflate', 'Inflate', 'DeflateRaw', 'InflateRaw', 'Gzip', 'Gunzip', 'Unzip'].forEach(function (n) {
-  zlib[n] = missing(n, 'the zlib stream classes are not in this build');
+// The stream classes: Transforms that keep what is written and do the whole (de)compression when the input ends. The result is the same as Node's; it does not come out piece by piece,
+// so flush() in the middle gives nothing early and an endless input is not for them.
+var stream = internal.require('stream');
+[['Deflate', 1], ['Inflate', 2], ['Gzip', 3], ['Gunzip', 4], ['DeflateRaw', 5], ['InflateRaw', 6], ['Unzip', 7]].forEach(function (d) {
+  var name = d[0], mode = d[1];
+  var C = function (options) {
+    if (!(this instanceof C)) return new C(options);
+    if (options !== undefined && options !== null && typeof options !== 'object') throw invalidType('options', 'of type object', options);
+    if (!host.zlib) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
+    stream.Transform.call(this, options);
+    this._zOptions = options; this._zParts = []; this.bytesWritten = 0;
+  };
+  Object.setPrototypeOf(C.prototype, stream.Transform.prototype); Object.setPrototypeOf(C, stream.Transform);
+  C.prototype._transform = function (chunk, encoding, callback) { this._zParts.push(chunk); this.bytesWritten += chunk.length; callback(); };
+  C.prototype._flush = function (callback) {
+    var out, parts = this._zParts; this._zParts = [];
+    if (mode !== 1 && mode !== 3 && mode !== 5 && this.bytesWritten === 0) { callback(); return; }          // nothing came in: nothing comes out, as Node
+    try { out = run(mode, Buffer.concat(parts), this._zOptions); } catch (e) { callback(e); return; }
+    if (out.length) this.push(out);
+    callback();
+  };
+  C.prototype.flush = function (kind, callback) { if (typeof kind === 'function') callback = kind; if (typeof callback === 'function') nextTick(callback); };
+  C.prototype.params = function (level, strategy, callback) { this._zOptions = Object.assign({}, this._zOptions, { level: level, strategy: strategy }); if (typeof callback === 'function') nextTick(callback); };
+  C.prototype.reset = function () { this._zParts = []; };
+  C.prototype.close = function (callback) { if (typeof callback === 'function') stream.finished(this, callback); this.destroy(); };
+  Object.defineProperty(C, 'name', { value: name });
+  var create = function (options) { return new C(options); };
+  Object.defineProperty(create, 'name', { value: 'create' + name });
+  zlib[name] = C; zlib['create' + name] = create;
 });
 ['brotliCompressSync', 'brotliDecompressSync', 'brotliCompress', 'brotliDecompress', 'createBrotliCompress', 'createBrotliDecompress', 'BrotliCompress', 'BrotliDecompress'].forEach(function (n) {
   zlib[n] = missing(n, 'Brotli is not in this build');

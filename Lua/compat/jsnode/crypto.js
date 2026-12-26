@@ -1,7 +1,7 @@
 // require('crypto'): Node's crypto on the OpenSSL the engine links (host.more of ffi_jsmore.c). XtouchPR's own code. Checked against Node 20 on the PC (tests/compat/jsmore_node.lua);
-// not verified against the original. Not here: classic Diffie-Hellman groups, primes, X509Certificate, Certificate (SPKAC), engines; Hash, Hmac, Cipheriv and Sign are plain objects, not streams.
+// not verified against the original. Not here: classic Diffie-Hellman groups, primes, X509Certificate, Certificate (SPKAC), engines; Hash, Hmac, Cipheriv and Decipheriv are also Transform streams, Sign and Verify Writable streams (the stream part is set up at its first use).
 var host = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded, invalidType = internal.invalidType, outOfRange = internal.outOfRange;
-var nextTick = internal.process.nextTick, kHandle = Symbol('kHandle'), kState = Symbol('kState');
+var nextTick = internal.process.nextTick, kHandle = Symbol('kHandle'), kState = Symbol('kState'), stream = internal.require('stream');
 var crypto = exports;
 
 function need() { if (!host.crypto) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'crypto is unavailable: the OpenSSL library is not in this build'); }
@@ -44,6 +44,7 @@ function later(callback, run) { var r; try { r = run(); } catch (e) { nextTick(c
 // ---- hashes
 function Hash(algorithm, options) {
   if (!(this instanceof Hash)) return new Hash(algorithm, options);
+  this._options = options;
   need();
   var h;
   if (algorithm && algorithm[kHandle]) h = algorithm[kHandle];
@@ -74,6 +75,7 @@ Hash.prototype.copy = function copy(options) {
 function digestName(name) { if (host.md_size(String(name)) < 0) throw coded(TypeError, 'ERR_CRYPTO_INVALID_DIGEST', 'Invalid digest: ' + name); return String(name); }
 function Hmac(hmac, key, options) {
   if (!(this instanceof Hmac)) return new Hmac(hmac, key, options);
+  this._options = options;
   need();
   string(hmac, 'hmac');
   var encoding = options && options.encoding;
@@ -255,8 +257,8 @@ function CipherBase(self, encrypt, cipher, key, iv, options) {
   self[kHandle] = h;
   self[kState] = { encrypt: encrypt, aead: aead, mode: mode, done: false, tagLength: tagLength === undefined ? 16 : tagLength, tag: null, sized: false, failed: false, ccmDone: false };
 }
-function Cipheriv(cipher, key, iv, options) { if (!(this instanceof Cipheriv)) return new Cipheriv(cipher, key, iv, options); CipherBase(this, true, cipher, key, iv, options); }
-function Decipheriv(cipher, key, iv, options) { if (!(this instanceof Decipheriv)) return new Decipheriv(cipher, key, iv, options); CipherBase(this, false, cipher, key, iv, options); }
+function Cipheriv(cipher, key, iv, options) { if (!(this instanceof Cipheriv)) return new Cipheriv(cipher, key, iv, options); this._options = options; CipherBase(this, true, cipher, key, iv, options); }
+function Decipheriv(cipher, key, iv, options) { if (!(this instanceof Decipheriv)) return new Decipheriv(cipher, key, iv, options); this._options = options; CipherBase(this, false, cipher, key, iv, options); }
 function invalidState(what) { return coded(Error, 'ERR_CRYPTO_INVALID_STATE', 'Invalid state for operation ' + what); }
 function cipherUpdate(data, inputEncoding, outputEncoding) {
   var s = this[kState];
@@ -571,6 +573,7 @@ function verifyRun(algorithm, data, key, signature) {
 function signDigest(name) { if (host.md_size(name) < 0) throw coded(TypeError, 'ERR_CRYPTO_INVALID_DIGEST', 'Invalid digest'); return name; }
 function Sign(algorithm, options) {
   if (!(this instanceof Sign)) return new Sign(algorithm, options);
+  stream.Writable.call(this, options);
   need(); string(algorithm, 'algorithm');
   this[kState] = { name: signDigest(algorithm), parts: [] };
 }
@@ -582,6 +585,7 @@ Sign.prototype.sign = function sign(privateKey, outputEncoding) {
 };
 function Verify(algorithm, options) {
   if (!(this instanceof Verify)) return new Verify(algorithm, options);
+  stream.Writable.call(this, options);
   need(); string(algorithm, 'algorithm');
   this[kState] = { name: signDigest(algorithm), parts: [] };
 }
@@ -593,6 +597,28 @@ Verify.prototype.verify = function verify(object, signature, signatureEncoding) 
 crypto.createSign = function createSign(algorithm, options) { return new Sign(algorithm, options); };
 crypto.createVerify = function createVerify(algorithm, options) { return new Verify(algorithm, options); };
 crypto.Sign = Sign; crypto.Verify = Verify;
+// ---- the same objects as streams. A hash is made often and seldom used as a stream: the stream state is made when something first asks for it (Node's LazyTransform).
+function LazyTransform() {}
+Object.setPrototypeOf(LazyTransform.prototype, stream.Transform.prototype); Object.setPrototypeOf(LazyTransform, stream.Transform);
+['_readableState', '_writableState'].forEach(function (name) {
+  Object.defineProperty(LazyTransform.prototype, name, { configurable: true, enumerable: true,
+    get: function () { stream.Transform.call(this, this._options); this._writableState.decodeStrings = false; return this[name]; },
+    set: function (value) { Object.defineProperty(this, name, { value: value, enumerable: true, configurable: true, writable: true }); } });
+});
+[Hash, Hmac].forEach(function (C) {
+  Object.setPrototypeOf(C.prototype, LazyTransform.prototype); Object.setPrototypeOf(C, LazyTransform);
+  C.prototype._transform = function (chunk, encoding, callback) { try { this.update(chunk, encoding); } catch (e) { callback(e); return; } callback(); };
+  C.prototype._flush = function (callback) { try { this.push(this.digest()); } catch (e) { callback(e); return; } callback(); };
+});
+[Cipheriv, Decipheriv].forEach(function (C) {
+  Object.setPrototypeOf(C.prototype, LazyTransform.prototype); Object.setPrototypeOf(C, LazyTransform);
+  C.prototype._transform = function (chunk, encoding, callback) { try { this.push(this.update(chunk, encoding)); } catch (e) { callback(e); return; } callback(); };
+  C.prototype._flush = function (callback) { try { this.push(this.final()); } catch (e) { callback(e); return; } callback(); };
+});
+[Sign, Verify].forEach(function (C) {
+  Object.setPrototypeOf(C.prototype, stream.Writable.prototype); Object.setPrototypeOf(C, stream.Writable);
+  C.prototype._write = function (chunk, encoding, callback) { this.update(chunk, encoding); callback(); };
+});
 crypto.sign = function sign(algorithm, data, key, callback) {
   if (algorithm !== null && algorithm !== undefined) { string(algorithm, 'algorithm'); digestName(algorithm); }
   if (callback !== undefined) func(callback);

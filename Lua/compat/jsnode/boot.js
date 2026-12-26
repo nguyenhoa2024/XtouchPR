@@ -88,10 +88,17 @@
   }
   function nextTick(fn) { callback(fn); if (!ticks.length && !micro.length) wake(0); ticks.push({ fn: fn, args: rest(arguments, 1) }); }
   function queueMicrotask(fn) { callback(fn); if (!ticks.length && !micro.length) wake(0); micro.push({ fn: fn, args: [] }); }
+  var io = internal.io = { queue: [], poll: null, rounds: 0 };          // jsnet_sock.js: poll() asks the system which sockets are ready and queues their callbacks
   function step(first) {
-    if (first) { turn = turn.concat(immediates); immediates = []; turnTime = host.now(); turnId++; }
+    if (first) { turn = turn.concat(immediates); immediates = []; turnTime = host.now(); turnId++; io.rounds = 0; if (io.poll) io.poll(); }
     if (ticks.length || micro.length) { drain(); return -2; }
     var t;
+    if (io.queue.length) {
+      t = io.queue.shift();
+      try { t(); } catch (e) { report(e); }
+      drain();
+      return -2;
+    }
     if (turn.length) {
       t = turn.shift(); t._live = false; byId.delete(t._id);
       try { Reflect.apply(t._fn, undefined, t._args); } catch (e) { report(e); }
@@ -107,6 +114,7 @@
       return -2;
     }
     if (immediates.length) return 0;
+    if (io.poll && io.rounds++ < 32 && io.poll()) return -2;          // data keeps coming: go on in this turn, within bounds
     return timers.length ? Math.max(timers[0]._turn === turnId ? 0.05 : 0, timers[0].due - host.now()) : -1;      // one that ran in this turn waits for the next
   }
   [setInterval, setImmediate, clearTimeout, clearImmediate, queueMicrotask, nextTick].forEach(function (f) { Object.defineProperty(f, 'length', { value: 0 }); Object.defineProperty(f, 'name', { value: '' }); });      // as the original's
@@ -322,6 +330,8 @@
   lazy('AbortError', fromModule('events', 'AbortError'));
   lazy('timersPromises', fromModule('timers', 'promises'));
   ['events', 'util', 'assert', 'timers', 'url', 'querystring', 'string_decoder', 'punycode', 'os', 'fs', 'path'].forEach(function (name) { lazy(name, function () { return builtin(name); }); });
+  internal.boot = { names: builtinNames, sourceOf: sourceOf, pick: pick, lazy: lazy, define: define, report: report, drain: drain, wake: wake };
+  builtin('jsnet_boot');          // streams, sockets, http and the web classes: names and lazy globals only
   // Called by JavaScriptCore (where the library has the hook) for a rejected promise that nobody handled when its turn ended.
   step.unhandled = function (promise, reason) {
     try { host.log('Uncaught (in promise) ' + (reason instanceof Error ? reason.name + ': ' + reason.message + (reason.stack ? '\n' + reason.stack : '') : builtin('util').inspect(reason))); } catch (e) { host.log('Uncaught (in promise)'); }

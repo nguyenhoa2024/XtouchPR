@@ -10,7 +10,7 @@
    Ours only: a Lua function given to JavaScript becomes a function there (the original refuses it: "unsupported Lua value type").
    Every context starts the Node-like runtime of Lua/compat/jsnode/boot.js (console, timers, require, process, Buffer, fs, path, util, events, ...; host functions in ffi_jsnode.c). Its event loop
    is in JavaScript; here: settle() after every eval, call and dofile runs what is due, and moc_jscore_idle() does the same for every live context while the script sleeps in sys.msleep.
-   crypto, zlib, child_process and the sys, touch, screen, app, ... objects in JavaScript: ffi_jsmore.c and jsnode/more.js. Not here: the original's net, http, streams, canvas: see the docs section. */
+   crypto, zlib, child_process and the sys, touch, screen, app, ... objects in JavaScript: ffi_jsmore.c and jsnode/more.js. Streams, sockets, dns, tls, http, fetch, WebSocket: ffi_jsnet.c, ffi_jstls.c and jsnode/jsnet_boot.js. Not here: the original's canvas: see the docs section. */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
@@ -48,6 +48,7 @@ static const char k_shared = 0, k_preload = 0;
 static void drop(Shared *s) {
   if (!s || --s->refs) return;
   for (Shared **p = &all; *p; p = &(*p)->next) if (*p == s) { *p = s->next; moc_jscore_contexts--; break; }
+  moc_jsnet_release(s->ctx);
   JSGlobalContextRelease(s->ctx);
   free(s);
 }
@@ -265,13 +266,15 @@ static void settle(lua_State *L, Shared *s) {
 double moc_jscore_idle(lua_State *L);
 double moc_jscore_idle(lua_State *L) {
   double now = clock_ms(), next = HUGE_VAL;
+  int io = moc_jsnet_ready();                                            /* a socket of some context is ready: the event loops look */
   for (Shared *s = all, *n; s; s = n) {
     s->refs++;
-    if (s->step && !s->dead && s->due <= now) { settle(L, s); now = clock_ms(); }
+    if (s->step && !s->dead && (io || s->due <= now)) { settle(L, s); now = clock_ms(); }
     n = s->next;
     if (s->step && !s->dead && s->due < next) next = s->due;
     drop(s);
   }
+  if (moc_jsnet_watched() && next > now + 50) next = now + 50;           /* the watching thread ends the sleep earlier; this is the net below it */
   return next == HUGE_VAL ? -1 : next > now ? next - now : 0;
 }
 static _Bool ends(Ctx ctx, void *arg) {                                  /* asked once per limit: "go on" needs a new one */
