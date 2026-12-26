@@ -352,7 +352,7 @@ def test_device_commands():
     calls(); is_("/set_device_name", {"name": "Ann"}, 0); is_("/set_device_name", {}, 8); is_("/set_brightness", {"level": 0.5}, 0); is_("/set_brightness", {"level": 2}, 8); is_("/set_volume", {"level": 0.25}, 0); is_("/clear_app_data", {}, 8)
     check(calls() == ["name Ann", "brightness 0.5", 'network volume {"value":0.25}'], "commands reach the device"); is_("/unlock_screen", b"", 0); is_("/lock_screen", b"", 0); check(calls() == ["wake", "key HOMEBUTTON 1", "key HOMEBUTTON 0", "key LOCK 1", "key LOCK 0"], "lock and unlock")
     d = is_("/device_auth_info", b"", 0)["data"]; check({"nowDate", "expireDate", "licenceName"} <= set(d) and d["expireDate"] > d["nowDate"], "licence dates"); d = is_("/is_remote_access_opened", b"", 0)["data"]; check(d["opened"] is True and d["webserver_url"].endswith(":%d/" % PORT), "address: %s" % d); is_("/open_remote_access", b"", 0)
-    r = post("/encript", "return 1"); check(r.status == 400 and r.j.get("code") == 2, "encrypting is refused, not pretended"); is_("/api/check-xxt", {"filename": "x"}, 4); is_("/bind_code", "XXXX", 1)
+    r = post("/encript", "return 1"); check(r.status == 400 and r.j.get("code") == 2, "encrypting is refused, not pretended"); is_("/api/check-xxt", {"filename": "x"}, 4)
 def test_snapshot():
     def shot(q): r = req("GET", "/snapshot" + q); return r.h.get("content-type"), r.body.decode()
     check(shot("") == ("image/png", "PNG 8x16"), "whole screen"); s = shot("?ext=png&zoom=0.4"); check(s == ("image/png", "PNG (4x7<~8x16)~4x7"), "smaller, with alpha: %s" % (s,))
@@ -372,6 +372,27 @@ def test_touch():
     tell("holdlimit 300"); is_("/touch", {"phase": "down", "x": 5, "y": 6}, 0); is_("/touch", {"phase": "move", "x": 7, "y": 8}, 0); check(until(lambda: "touch 2 9 7 8" in calls(), 2), "a finger whose page is gone is lifted"); is_("/touch", {"phase": "up", "x": 7, "y": 8}, 0); check(calls() == [], "late up")
     tell("holdlimit 30000"); is_("/touch", {"phase": "down", "x": 1, "y": 1}, 0); is_("/touch", {"phase": "down", "x": 2, "y": 2}, 0); check(calls() == ["touch 0 9 1 1", "touch 2 9 1 1", "touch 0 9 2 2"], "lost up"); is_("/touch", {"phase": "up", "x": 2, "y": 2}, 0)
     calls(); is_("/press", {"key": "HOMEBUTTON"}, 0); is_("/press", {"key": "NOPE"}, 8); check(calls() == ["key HOMEBUTTON 1", "key HOMEBUTTON 0"], "key")
+def test_mouse():
+    # the virtual mouse of the live screen: one device for many reports, steps the device can report, buttons as a mask, gone when the page is
+    tell("mouseidle 30000"); calls(); is_("/api/mouse", {"dx": 3, "dy": -4}, 0); is_("/api/mouse", {"buttons": 1}, 0); is_("/api/mouse", {"dx": 5000, "dy": -10, "buttons": 1}, 0); is_("/api/mouse", {"buttons": 0, "wheel": -3, "pan": 2}, 0)
+    c = calls(); check(c == ["device open XXTouch Mouse 6 67 05", "mouse 0 3 -4 0 0", "mouse 1 0 0 0 0", "mouse 1 2047 -10 0 0", "mouse 1 2047 0 0 0", "mouse 1 906 0 0 0", "mouse 0 0 0 -3 2"], "mouse reports: %s" % c)
+    for bad_ in ({"dx": "1"}, {"dx": 1e9}, {"wheel": 200}, {"buttons": 8}, {"buttons": -1}, {"dy": None}, {"pan": [1]}): is_("/api/mouse", bad_, 8)
+    check(calls() == [], "nothing is sent for a wrong request"); is_("/api/mouse", {"buttons": 2}, 0); is_("/api/mouse", {"off": True}, 0); check(calls() == ["mouse 2 0 0 0 0", "mouse 0 0 0 0 0", "device close"], "let go: buttons up, the device leaves")
+    tell("mouseidle 250"); is_("/api/mouse", {"dx": 1, "buttons": 1}, 0); check(until(lambda: "device close" in tell("calls"), 2), "a mouse whose page is gone leaves"); tell("mouseidle 30000"); calls()
+    tell("mouserefuse 1"); r = is_("/api/mouse", {"dx": 1}, 1); check("entitlement" in r.get("message", "") and calls() == [], "refused by iOS: said so, nothing pretended: %r" % r); tell("mouserefuse 0")
+def test_bind_code():
+    # a licence key from the browser goes to the licence page of the application (played by main.swift: no server is asked); the key itself comes back nowhere
+    KEY = "XTPR-2222-3333-4444-5555"; tell("activation app 50"); calls()
+    r = post("/bind_code", {"code": " xtpr 2222 3333 4444 5555\n"}); check(r.j.get("code") == 0 and r.j.get("data") == {"active": True, "expires": 1900000000, "key": "\u2022" * 12 + "5555"} and KEY.encode() not in r.body and b"2222" not in r.body, "activated, masked: %r" % r.body)
+    check(calls() == ["activate " + "\u2022" * 12 + "5555 24"], "the page of the application got it once"); r = post("/bind_code", {"code": "XTPR-AAAA-BBBB-CCCC-DDDD"}); check(r.j.get("code") == 1 and r.j.get("message") == "refused by the page" and b"AAAA" not in r.body, "refused: %r" % r.body)
+    r = post("/bind_code", KEY); check(r.j.get("code") == 0, "the key as the body alone, as the original's page sends it: %r" % r.body); calls()
+    for none in ({}, {"code": ""}, {"code": "a b"}, {"code": "x" * 300}, {"code": 5}): check(post("/bind_code", none).j.get("code") == 8, "no key: %s" % none)
+    check(calls() == [], "nothing reaches the licence page without a key"); tell("activation app 2"); out = [post("/bind_code", {"code": KEY}).j.get("code") for _ in range(8)]; check(out.count(2) >= 5 and out.count(0) <= 2, "tries are counted: %s" % out)
+    tell("activation slow 50"); time.sleep(0.05); out = []; ts = [threading.Thread(target=lambda: out.append(post("/bind_code", {"code": KEY}).j.get("code"))) for _ in range(3)]; [t.start() for t in ts]; [t.join() for t in ts]; check(sorted(out) == [0, 2, 2], "one at a time: %s" % out); calls()
+    tell("password admin right"); tell("password viewer look"); tell("set webOpenLan 0"); v = "Bearer %s" % post("/api/login", {"password": "look"}).j.get("token")
+    check(post("/api/mouse", {"dx": 1}).status == 401 and post("/api/mouse", {"dx": 1}, Authorization=v).status == 403 and post("/bind_code", {"code": "XTPR-2222-3333-4444-5555"}).status == 401 and post("/bind_code", {"code": "XTPR-2222-3333-4444-5555"}, Authorization=v).status == 403, "mouse and licence key need the administrator")
+    tell("password admin"); tell("password viewer"); tell("set webOpenLan 1"); check(calls() == [], "nobody else moved it or asked")
+    tell("activation none 50"); t = time.time(); r = post("/bind_code", {"code": KEY}); check(r.j.get("code") == 3 and time.time() - t < 4, "no application: said so: %r" % r.body); tell("activation app 50"); calls()
 def test_rename_follows():
     write("lua/scripts/r1.lua", "x"); write("fold/in.lua", "y"); tell("draft lua/scripts/r1.lua text"); tell("draft fold/in.lua text"); is_("/select_script_file", {"filename": "r1.lua"}, 0); is_("/select_startup_script_file", {"filename": "r1.lua"}, 0)
     is_("/rename_file", {"filename": "lua/scripts/r1.lua", "newfilename": "lua/scripts/r2.lua"}, 0); check(tell("drafts lua/scripts") == "r2.lua" and tell("selected") == "lua/scripts/r2.lua", "draft and selection follow: %s %s" % (tell("drafts lua/scripts"), tell("selected"))); check(is_("/get_startup_conf", b"", 0)["data"]["startup_script"] == "lua/scripts/r2.lua", "start-up script follows")

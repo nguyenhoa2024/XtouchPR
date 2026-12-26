@@ -42,7 +42,7 @@ enum WebMouse {
     static func run(_ body: [String: Any]) -> WebConsoleApi.Reply {
         func whole(_ k: String, _ limit: Int) -> Int? {
             guard let v = body[k] else { return 0 }
-            guard !(v is Bool), let n = (v as? NSNumber)?.doubleValue, n.isFinite, abs(n) <= Double(limit) else { return nil }
+            guard let n = (v as? NSNumber)?.doubleValue, n.isFinite, abs(n) <= Double(limit) else { return nil }
             return Int(n.rounded())
         }
         turn += 1
