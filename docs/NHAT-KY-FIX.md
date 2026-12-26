@@ -119,6 +119,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
+| 0.43 | 2026-12-26 | 19 | Thêm (image.cv, theo bản gốc 1.3.8-20261225); Thêm (chạy mô hình); Thêm (JavaScript trong `jscore`); Thêm (hệ thống); Thêm (Web Control); Sửa |  |
 | 0.42 | 2026-12-26 | 1 | Thêm | a2829b5 |
 | 0.41 | 2026-12-25 | 41 | Thêm (Web Control, so với bản gốc 1.3.8-20261225); Sửa; Theo bản gốc mới nhất (1.3.8-20261225); Công cụ đo |  |
 | 0.40 | 2026-12-25 | 5 | Sửa; Thêm những gì bản gốc có mà XtouchPR còn thiếu |  |
