@@ -43,7 +43,7 @@ local function flat(list, i, given)
   return o
 end
 local function points(f) local o = {} for i = 1, #f // 7 do local b = (i - 1) * 7 o[i] = { x = f[b + 1], y = f[b + 2], size = f[b + 3], angle = f[b + 4], response = f[b + 5], octave = f[b + 6], class_id = f[b + 7] } end return o end
-local function rows(bytes, n, width, kind) if not bytes or n == 0 then return F.empty(kind, kind == 'float32' and width or 0) end      -- ORB releases the matrix (seen); the library's SIFT makes one of 0 rows, 128 columns (UNVERIFIED on the original)
+local function rows(bytes, n, width, kind) if not bytes or n == 0 then return F.empty(kind, kind == 'float32' and width or 0) end      -- ORB releases the matrix, SIFT gives one of 0 rows, 128 columns (both seen)
   local m = K.new(n, width, 1, kind) F.put(m, bytes) return m end
 
 -- ---------- the objects ----------
@@ -60,8 +60,8 @@ f2.flann_matcher = entry(function(...)
   local kind = ... if kind == nil then kind = 'kdtree' else if type(kind) ~= 'string' and type(kind) ~= 'number' then bad(1, 'string expected, got ' .. got(kind, true)) end kind = tostring(kind) if not FLANN[kind] then bad(1, ("invalid option '%s'"):format(kind)) end end
   local lsh = kind == 'lsh' return share.matcher { norm = 'l2', cross = false, via = function(q, t, _, k) return F.nearest(q, t, k, lsh) end }
 end)
--- SIFT (image_cv_sift.h). The option names were not observed on the original (UNVERIFIED): max_features (0 = all), octave_layers (3), contrast_threshold (0.04), edge_threshold (10), sigma (1.6),
--- the arguments of SIFT::create with its defaults; with them the original's count on the test picture comes out (104). octave_layers outside 1 ... 250 is refused here.
+-- SIFT (image_cv_sift.h). Options the original reads (seen 2026-12-26): max_features (0 = all), octave_layers (3), contrast_threshold (0.04), edge_threshold (10), sigma (1.6): the arguments of
+-- SIFT::create with its defaults. octave_layers outside 1 ... 250 is refused here (UNVERIFIED).
 local SIFT = { max_features = { 0, 'integer' }, octave_layers = { 3, 'integer' }, contrast_threshold = { 0.04, 'number' }, edge_threshold = { 10, 'number' }, sigma = { 1.6, 'number' } }
 f2.sift = entry(function(...)
   local p = options((...), SIFT) if p.octave_layers < 1 or p.octave_layers > 250 then bad(-1, 'octave_layers out of range') end

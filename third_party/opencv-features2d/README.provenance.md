@@ -14,3 +14,11 @@
 - The partial sort in `image_cv_feat2.c` (`nth_element`, `sort3`) follows libc++ (`__algorithm/nth_element.h`, LLVM project, Apache-2.0 WITH LLVM-exception), because the order it leaves decides
   the order of the keypoints.
 - Why: `cv.features2d.orb`, `cv.features2d.brisk` and `cv.features2d.flann_matcher` of the original answer with OpenCV 3.4.20 (docs/ORIGINAL-20261225.md).
+- Why: `cv.features2d.orb` and `cv.features2d.flann_matcher` of the original answer with OpenCV 3.4.20 (docs/ORIGINAL-20261225.md).
+- `Lua/compat/image_cv_sift.h` is a port to C, written for this project, of SIFT as it is in the main features2d module of this tag: `modules/features2d/src/sift.dispatch.cpp`, `sift.simd.hpp`,
+  `keypoint.cpp` (removeDuplicatedSorted, retainBest), with `modules/imgproc/src/resize.cpp` (INTER_LINEAR of single precision pictures to twice the size, INTER_NEAREST), `smooth.dispatch.cpp`
+  (GaussianBlur, getGaussianKernel), `filter.simd.hpp` (the single precision row and column filters), `modules/core/src/softfloat.cpp` (exp of softdouble), `mathfuncs_core.simd.hpp` (exp32f,
+  fastAtan32f, magnitude32f) and `include/opencv2/core/operations.hpp` (the 3 x 3 solver of Matx). The SIFT patent (US 6,711,293) expired in March 2020.
+- `Lua/compat/image_cv_sift_tab.h` is a copy of data, generated from the upstream files: `expTab` of `modules/core/src/softfloat.cpp` and `expTab` of `modules/core/src/mathfuncs.cpp`
+  (times EXPPOLY_32F_A0, as single precision).
+- `cv.features2d.sift`: compared on 2026-12-26 with the original on a phone (keypoints digit by digit, descriptors by hash) and with this tag built on the PC (docs/ORIGINAL-20261225.md).
