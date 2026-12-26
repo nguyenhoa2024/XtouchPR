@@ -360,11 +360,12 @@ static int gestalt_(lua_State *L){
     id (*copy)(id) = (id(*)(id))sym("/usr/lib/libMobileGestalt.dylib", "MGCopyAnswer"); id a = copy ? copy(text(luaL_checkstring(L, 1))) : NULL;
     push(L, a, 0); drop(a); return 1;
 }
-/* SpringBoard's accessibility server. A slow or missing answer switches it off for the rest of the process, so that no script waits for it twice. */
-static int ax_off;
-static id ax_server(void){ if(ax_off) return NULL; moc_library(PRIVATE("AccessibilityUtilities")); id s = shared("AXSpringBoardServer", "server"); if(!s) ax_off = 1; return s; }
 static double seconds(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
-static void ax_done(double from){ if(seconds() - from > 1) ax_off = 1; }
+/* SpringBoard's accessibility server. After a slow or missing answer it is left alone for five seconds, so that a loop does not wait at every turn; then it is asked again. (It used to be given up for
+   the rest of the process: one slow answer in the days a service lives, seen on a phone after an hour of a busy script, and these commands were refused from then on.) */
+static _Atomic double ax_rest;                                                    /* not before this time */
+static id ax_server(void){ if(seconds() < ax_rest) return NULL; moc_library(PRIVATE("AccessibilityUtilities")); id s = shared("AXSpringBoardServer", "server"); if(!s) ax_rest = seconds() + 5; return s; }
+static void ax_done(double from){ double now = seconds(); if(now - from > 1) ax_rest = now + 5; }
 int moc_cs_front_orien(void){
     double t = seconds(); id s = ax_server(); long long v = whole(s, "activeInterfaceOrientation"); ax_done(t);
     static const int map[] = {-1, 0, 3, 1, 2};                                    /* UIInterfaceOrientation: portrait, upside down, landscape right (home at the right), landscape left */

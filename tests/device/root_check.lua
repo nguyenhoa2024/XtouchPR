@@ -19,7 +19,7 @@ check('helper runs as root', function(t) return t.pid > 0 and t.uid == 0 end, ro
 if s.pid == 0 then put('info without the helper everything below that needs root must fail with the message of the system') end
 
 -- a folder only root may enter: the home of root, or one made here where the jailbreak hides that home (RootHide)
-local OWN if not file.exists('/var/root') then OWN = '/var/tmp/' .. TAG .. '-only' check('closed folder', true, lfs.mkdir, OWN) sys.lchown(OWN, 0, 0) sys.lchmod(OWN, 448) end
+local OWN if not file.exists('/var/root') then OWN = '/var/tmp/' .. TAG .. '-only' check('closed folder', true, lfs.mkdir, OWN) sys.lchown(OWN, 0, 0) sys.lchmod(OWN, 448) file.writes(OWN .. '/x', '') end
 local ONLY = OWN or '/var/root' put('info closed folder ' .. ONLY)
 -- one file, in a folder only root may enter and in one everybody may
 for _, dir in ipairs { ONLY, '/var/tmp' } do
@@ -74,5 +74,5 @@ end
 -- speed
 local function time(name, n, f) local t = mach_absolute_ms() for _ = 1, n do f() end put(('info %-34s %7.3f ms each'):format(name, (mach_absolute_ms() - t) / n)) end
 do local h, p, r = lfs.attributes, LOG .. '/root_check.txt', ONLY time('stat, allowed', 500, function() h(p, 'size') end) time('stat, by the helper', 500, function() h(r .. '/.', 'size') end) time('list it', 100, function() file.list(r) end) end
-if OWN then check('remove the closed folder', true, os.remove, OWN) end
+if OWN then os.remove(OWN .. '/x') check('remove the closed folder', true, os.remove, OWN) end
 put('info root_state ' .. json.encode(root_state())) put(fails == 0 and 'ROOT CHECK: ALL PASS' or 'ROOT CHECK: ' .. fails .. ' FAIL')

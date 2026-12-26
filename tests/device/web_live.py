@@ -45,7 +45,7 @@ token = json.loads(ask("/api/login", '{"password":""}'))["token"]
 state = json.loads(ask("/api/status", token=token)); check(isinstance(state.get("running"), bool) and isinstance(state.get("paused"), bool), "/api/status has running and paused")
 if state.get("running"): sys.exit("a script is running on the phone: stopped here")
 READY = {"script_choose": "!!document.querySelector('.files .row')&&document.querySelector('.phone').naturalWidth>0", "script_edit": "!!document.querySelector('.nums')", "screen": "document.querySelector('.phone').naturalWidth>0", "log": "!!document.querySelector('.logs')",
-    "applist": "document.querySelectorAll('.app').length>0", "xxtouch_service": "main.children.length>0", "xxtouch_auth": "main.textContent.length>20", "picker": "document.querySelector('.mi b').textContent!==''&&document.querySelector('.pv').width>0", "action_conf": "document.querySelectorAll('main select').length===4",
+    "applist": "document.querySelectorAll('.app').length>0", "xxtouch_service": "main.children.length>0", "xxtouch_auth": "main.textContent.length>20", "picker": "document.querySelector('.mi b').textContent!==''&&document.querySelector('.pv').width>0", "action_conf": "document.querySelectorAll('main select').length===5",
     "startup_conf": "document.querySelectorAll('.set').length>0", "user_conf": "document.querySelectorAll('.set').length>5", "about": "main.children.length>0"}
 for name, ready in READY.items():
     spent = load("/%s.html" % name); ok = until(ready, 12); r = js("return {err:__err,sw:document.documentElement.scrollWidth,toast:document.getElementById('toast').className.indexOf('bad')>=0?document.getElementById('toast').textContent:''};")
