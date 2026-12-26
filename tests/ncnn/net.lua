@@ -17,7 +17,7 @@ local n = 0 for _ in pairs(r) do n = n + 1 end eq(n, 4)
 r = assert(net:run({ in0 = x }, { 'c0', 'p0', 'f0' })) same(r.p0, 'p0', { 2 }) same(r.f0, 'f0', { 3 }) same(r.c0, 'c0', { 2, 5, 4 })      -- inner blobs in the order of the net: ncnn drops a blob once the next layer has used it (light mode)
 local a, e = net:run({ in0 = x }, { 'p0', 'c0' }) eq(a, nil) eq(e, 'ncnn extract failed') r = assert(net:run({ in0 = x }, { 'p0', 'c0' }, { light_mode = false })) same(r.c0, 'c0', { 2, 5, 4 })
 r = assert(net:run({ in0 = x }, { 'out0' }, { num_threads = 2, light_mode = false })) same(r.out0, 'out0', { 3 })
-r = assert(net:run({ in0 = x })) same(r.out0, 'out0', { 3 }) same(r[2], 'out1', { 2, 5, 4 })
+eq(raised(net.run, net, { in0 = x }), "bad argument #3 to '?' (table expected, got no value)") eq(raised(net.run, net), "bad argument #2 to '?' (table expected, got no value)")      -- original, 26 Dec 2026
 r = assert(net:run({ in0 = ncnn.mat('double', { 3, 5, 4 }, want.in0) }, { 'out0' })) same(r.out0, 'out0', { 3 })                 -- other types are converted
 a, e = net:run({ nope = x }, { 'out0' }) eq(a, nil) eq(e, 'ncnn input failed')
 a, e = net:run({ in0 = x }, { 'nope' }) eq(a, nil) eq(e, 'ncnn extract failed')
@@ -27,11 +27,11 @@ eq(raised(net.run, net), "bad argument #2 to '?' (table expected, got no value)"
 -- extractor: blobs that were computed stay
 local ex = assert(net:create_extractor()) eq(tostring(ex), 'ncnn.extractor{open}') eq(ex:is_released(), false) eq(ex:is_closed(), false)
 eq(ex:input('in0', x), true) same(ex:extract('f0'), 'f0', { 3 }) same(ex:extract('out0'), 'out0', { 3 }) same(ex:extract('out0'), 'out0', { 3 }) same(ex:extract('out1'), 'out1', { 2, 5, 4 })
-a, e = ex:extract('nope') eq(a, nil) eq(e, 'ncnn extract failed') a, e = ex:input('nope', x) eq(a, nil) eq(e, 'ncnn input failed') a, e = ex:extract(999) eq(a, nil) eq(e, 'ncnn extract failed') a, e = ex:input(999, x) eq(a, nil) eq(e, 'ncnn input failed')
-eq(raised(ex.input, ex, 'in0', 5), "bad argument #3 to '?' (ncnn.mat expected, got number)") eq(raised(ex.input, ex), "bad argument #2 to '?' (string expected, got no value)") eq(raised(ex.extract, ex), "bad argument #2 to '?' (string expected, got no value)")
+a, e = ex:extract('nope') eq(a, nil) eq(e, 'ncnn extractor extract failed') a, e = ex:input('nope', x) eq(a, nil) eq(e, 'ncnn extractor input failed') a, e = ex:extract(999) eq(a, nil) eq(e, 'ncnn extractor extract failed') a, e = ex:input(999, x) eq(a, nil) eq(e, 'ncnn extractor input failed')
+eq(raised(ex.input, ex, 'in0', 5), "bad argument #3 to '?' (ncnn.mat expected, got number)") eq(raised(ex.input, ex), "bad argument #2 to '?' (expected blob name or index)") eq(raised(ex.extract, ex), "bad argument #2 to '?' (expected blob name or index)")
 local ex2 = assert(net:create_extractor()) eq(ex2:input(0, x), true) same(ex2:extract(8), 'out1', { 2, 5, 4 })                     -- by number: ncnn's blobs, from 0 (in0 … out1)
 a, e = net:close() eq(a, nil) eq(e, 'ncnn.net has active extractors')
-eq(ex:release(), true) eq(ex:release(), true) eq(ex:close(), true) eq(ex:is_released(), true) eq(tostring(ex), 'ncnn.extractor{released}') eq(raised(ex.extract, ex, 'out0'), "bad argument #1 to '?' (ncnn.extractor has been released)")
+eq(ex:release(), true) eq(ex:release(), true) eq(ex:close(), true) eq(ex:is_released(), true) eq(tostring(ex), 'ncnn.extractor{closed}') eq(raised(ex.extract, ex, 'out0'), "bad argument #1 to '?' (ncnn.extractor has been released)")
 a, e = net:close() eq(a, nil) eq(e, 'ncnn.net has active extractors') eq(ex2:close(), true)
 eq(net:close(), true) eq(net:close(), true) eq(net:is_closed(), true) eq(tostring(net), 'ncnn.net{closed}') eq(raised(net.run, net, { in0 = x }, { 'out0' }), "bad argument #1 to '?' (ncnn.net has been closed)")
 eq(raised(net.create_extractor, net), "bad argument #1 to '?' (ncnn.net has been closed)")

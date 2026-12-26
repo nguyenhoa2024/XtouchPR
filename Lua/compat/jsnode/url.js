@@ -139,12 +139,12 @@ P._parseString = function _parseString(text) {
 };
 P._resetFromString = function _resetFromString(text) { this._entries = []; this._parseString(text); };
 P._syncToURL = function _syncToURL() { if (this._urlRef) this._urlRef._updateSearchFromParams(this.toString()); };
-// A name or value that is missing is the text "undefined"; has does not look at a second argument.
+// A name or value that is missing is the text "undefined".
 P.append = function append(name, value) { this._entries.push([String(name), String(value)]); this._syncToURL(); };
 P.delete = function (name, value) { name = String(name); this._entries = this._entries.filter(function (p) { return p[0] !== name || (value !== undefined && p[1] !== String(value)); }); this._syncToURL(); };
 P.get = function get(name) { name = String(name); for (var i = 0; i < this._entries.length; i++) if (this._entries[i][0] === name) return this._entries[i][1]; return null; };
 P.getAll = function getAll(name) { name = String(name); return this._entries.filter(function (p) { return p[0] === name; }).map(function (p) { return p[1]; }); };
-P.has = function has(name, value) { name = String(name); return this._entries.some(function (p) { return p[0] === name; }); };
+P.has = function has(name, value) { name = String(name); return this._entries.some(function (p) { return p[0] === name && (value === undefined || p[1] === String(value)); }); };
 P.set = function set(name, value) {
   name = String(name); value = String(value);
   var found = false;

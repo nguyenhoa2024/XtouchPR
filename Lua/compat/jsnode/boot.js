@@ -204,12 +204,13 @@
   };
   require.cache = fileCache;
   require.builtinModules = builtinNames.slice();
+  require._isPreloaded = function () { return false; };
   require.isBuiltin = function (name) { return builtinName(String(name)) !== null; };
   require.setBaseDir = function (dir) { baseDir = dir == null ? null : String(dir); };
   require.getBaseDir = function () { return baseDir !== null ? baseDir : host.cwd(); };
   internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define };
   Object.defineProperty(require, 'main', { get: function () { return mainModule; }, enumerable: true, configurable: true });
-  define('dofile', function dofile(file) {
+  define('dofile', function dofile(file, unused) {
     var path = builtin('path'), full = path.resolve(require.getBaseDir(), String(file));
     if (!isFile(full)) throw new Error("dofile: Cannot find module '" + file + "'");
     delete fileCache[full];
@@ -248,7 +249,7 @@
   if (console !== global.console) define('console', console);
   function format(args) { var util = builtin('util'); return util.format.apply(util, args); }
   function print(args) { var s = format(args); host.log(indent ? indent + s.replace(/\n/g, '\n' + indent) : s); }
-  function method(name, fn) { Object.defineProperty(console, name, { value: fn, writable: true, enumerable: true, configurable: true }); }
+  function method(name, fn) { Object.defineProperty(fn, 'name', { value: '' }); Object.defineProperty(console, name, { value: fn, writable: true, enumerable: true, configurable: true }); }
   ['log', 'info', 'debug', 'warn', 'error', 'dirxml'].forEach(function (name) { var f = function () { print(arguments); }; Object.defineProperty(f, 'name', { value: name }); method(name, f); });
   method('trace', function trace() { var e = new Error(format(arguments)); e.name = 'Trace'; print([e.name + (e.message ? ': ' + e.message : '') + '\n' + String(e.stack || '').split('\n').slice(1).join('\n')]); });
   method('dir', function dir(v, options) { print([builtin('util').inspect(v, Object.assign({ customInspect: false }, options))]); });
@@ -293,7 +294,9 @@
   // ---- other globals
   define('self', global);
   var sleep = function (ms) { ms = +ms; if (ms > 0) host.sleep(ms); };
-  define('msleep', function msleep(ms) { sleep(ms); }); define('mSleep', function mSleep(ms) { sleep(ms); }); define('mSleepSync', function mSleepSync(ms) { sleep(ms); });
+  // One function under two names: a promise, nothing stops (asked 2026-12-26). Only mSleepSync waits.
+  var msleep = function msleep(ms) { return new Promise(function (resolve) { internal.timers.setTimeout(function () { resolve(); }, ms); }); };
+  define('msleep', msleep); define('mSleep', msleep); define('mSleepSync', (function () { return function () { sleep(arguments[0]); }; })());
   var b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   define('btoa', function btoa(data) {
     if (!arguments.length) throw coded(TypeError, 'ERR_MISSING_ARGS', 'The "data" argument must be specified');

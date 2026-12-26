@@ -30,27 +30,26 @@ assert.notDeepEqual = function notDeepEqual(a, b, message) { if (deepEqual(a, b,
 assert.deepStrictEqual = function deepStrictEqual(a, b, message) { if (!deepEqual(a, b, true)) fail(a, b, message, 'deepStrictEqual', 'Expected inputs to be strictly deep-equal:\n\n' + show(a) + '\n\nshould deep equal\n\n' + show(b)); };
 assert.notDeepStrictEqual = function notDeepStrictEqual(a, b, message) { if (deepEqual(a, b, true)) fail(a, b, message, 'notDeepStrictEqual', 'Expected actual to not be strictly deep-equal to expected:\n\n' + show(b)); };
 assert.ifError = function ifError(err) { if (err !== null && err !== undefined) { var e = new AssertionError({ actual: err, expected: null, operator: 'ifError', message: 'ifError got unwanted exception: ' + (err && err.message !== undefined ? err.message : util.inspect(err)) }); e.generatedMessage = false; throw e; } };
+var unexpected = 'Thrown error did not match expected';
 function matches(actual, expected, message, name) {
   if (expected === undefined) return true;
   if (typeof expected === 'function') {
     if (expected.prototype !== undefined && actual instanceof expected) return true;
     if (Error.isPrototypeOf(expected)) {
-      if (message !== undefined) fail(actual, expected, message, name);
-      var got = actual instanceof Error ? '"' + (actual.constructor && actual.constructor.name || actual.name) + '"' : util.inspect(actual, { depth: -1 });
-      fail(actual, expected, undefined, name, 'The error is expected to be an instance of "' + expected.name + '". Received ' + got + (actual instanceof Error ? '\n\nError message:\n\n' + actual.message : ''));
+      fail(actual, expected, message === undefined ? unexpected : message, name);
     }
     var r = expected.call({}, actual);
-    if (r !== true) fail(actual, expected, message, name, 'The ' + (name === 'rejects' ? 'validation' : 'error validation') + ' function is expected to return "true". Received ' + util.inspect(r) + '\n\nCaught error:\n\n' + String(actual));
+    if (r !== true) fail(actual, expected, message === undefined ? unexpected : message, name);
     return true;
   }
-  if (expected instanceof RegExp) { if (expected.test(String(actual))) return true; fail(actual, expected, message, name, 'Thrown error did not match expected'); }
+  if (expected instanceof RegExp) { if (expected.test(String(actual))) return true; fail(actual, expected, message === undefined ? unexpected : message, name); }
   if (typeof expected === 'object' && expected !== null) {
     var keys = Object.keys(expected);
     if (expected instanceof Error) keys.push('name', 'message');
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i], a = actual == null ? undefined : actual[k], e = expected[k];
       if (typeof a === 'string' && e instanceof RegExp && e.test(a)) continue;
-      if (!(actual != null && k in Object(actual)) || !deepEqual(a, e, true)) fail(actual, expected, message, name, 'Thrown error did not match expected');
+      if (!(actual != null && k in Object(actual)) || !deepEqual(a, e, true)) fail(actual, expected, message === undefined ? unexpected : message, name);
     }
     return true;
   }

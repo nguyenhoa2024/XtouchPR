@@ -140,5 +140,11 @@ Q([[util.format() + '|' + util.format('') + '|' + util.format('', 'a') + '|' + u
 Q([[util.format(new Error('er')).split('\n')]], [=[["[Error: er]"]]=])
 Q([[util.format('x', new Error('er')).split('\n')]], [=[["x [Error: er]"]]=])
 Q([[util.format('x', [ 'a', { b: 'c' } ], 'tail', -0, 10n, Symbol('w'))]], [["x [ 'a', { b: 'c' } ] 'tail' -0 10n Symbol(w)"]])
+Q([[(function(){ var t = Date.now(), p = msleep(60); return [Date.now() - t >= 50, p instanceof Promise, typeof mSleep(1).then, String(mSleepSync(1))] })()]], [=[[false,true,"function","undefined"]]=])
+-- msleep gives a promise and stops nothing
+assert(c:eval("var out = []; msleep(20).then(function (v) { out.push('done ' + v) }); (async function () { await mSleep(5); out.push('five') })(); out.push('sync'); 0"))
+sys.msleep(200) Q('out', '["sync","five","done undefined"]')
+Q("[console.log.name, console.log.length, dofile.length]", '["",0,2]')
+Q("new URLSearchParams('a=1').has('a', '2')", 'false')
 if #bad > 0 then error(#bad .. ' of ' .. n .. ' differ\n' .. table.concat(bad, '\n'), 0) end
 print('observed_jsurl: ' .. n .. ' answers of the original ok')
