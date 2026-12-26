@@ -37,17 +37,18 @@ class Device(http.server.BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer T": return self.out(b"{}", c=401)
         if p == "/api/screen/stream":
             if not FLOW["on"]: return self.out(b"{}", c=404)
-            FLOW["asked"] += 1; self.send_response(200); self.send_header("Content-Type", "application/octet-stream"); self.end_headers(); quiet = time.monotonic()
+            FLOW["asked"] += 1; mine = FLOW["asked"]; self.send_response(200); self.send_header("Content-Type", "application/octet-stream"); self.end_headers(); quiet = time.monotonic()
             try:
                 self.wfile.write(frame(WIDE))
-                while True:
+                while mine == FLOW["asked"]:                                # the stream of a page that is gone takes nothing meant for the newest
                     if FLOW["send"]:
                         piece = FLOW["send"].pop(0)
                         if piece is None: return
                         self.wfile.write(piece)
                     elif time.monotonic() - quiet > 1: self.wfile.write(frame(b"")); quiet = time.monotonic()
                     time.sleep(0.02)
-            except OSError: return
+            except OSError: pass
+            return
         if p == "/api/cc/devices": return self.out(json.dumps(dict(code=0, data=NEAR)).encode())
         if p == "/snapshot": FLOW["shots"] += 1
         if p == "/snapshot": return self.out(FULL if "png" in self.path else WIDE if "0.6&t" in self.path.split("zoom=")[-1] else SMALL, "image/png")

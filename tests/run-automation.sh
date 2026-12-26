@@ -705,7 +705,7 @@ python3 -I tests/credits_neg.py . | tail -1 | grep -q "CREDITS-NEG OK"
 echo "PASS: danh sách thư viện mã nguồn mở khớp SBOM / app / trang web (+24 fixture âm)"
 
 # 3w2) Text elements of applications: iOS/CompatElements.c against an imitation of AXRuntime (threads, stop, references, the accessibility switch and its file).
-bash tests/elements.sh "$dir/elements" | tail -1 | grep -qE "ELEMENTS OK|SKIPPED"
+bash tests/elements.sh "$dir/elements" > "$dir/elements.log" 2>&1 || true; tail -1 "$dir/elements.log" | grep -qE "ELEMENTS OK|SKIPPED" || { grep -v "^ *$" "$dir/elements.log" | tail -12 | cut -c1-400; exit 1; }
 echo "PASS: ui_element native part (imitated AXRuntime, sanitizers)"
 
 # 3o) Benchmark GC Lua 5.4 (Incremental vs Generational) — chọn cấu hình bằng SỐ ĐO (§6).

@@ -742,7 +742,7 @@ D(4, 1, c => { var d = c.createImageData(1, 1); d.data.set([255, 0, 0, 255]); c.
 ~ (c => c.binarize('ffffff-101010').then(r => [r === c, S(r), P(c)]))(C(2, 1, c => { c.fillStyle = 'white'; c.fillRect(0, 0, 1, 1) }))
 => [false,"undefined","ffffffff 000000ff"]
 ~ (c => c.binarize().then(() => P(c)))(C(2, 1, c => { c.fillStyle = 'rgb(200,200,200)'; c.fillRect(0, 0, 1, 1); c.fillStyle = 'rgb(60,60,60)'; c.fillRect(1, 0, 1, 1) }))
-=> "c8c8c8ff 3c3c3cff"
+=> c8c8c8ff 3c3c3cff
 ~ (c => c.binarize().then(r => [r === c, S(r), P(c)]))(C(2, 1, c => { c.fillStyle = 'white'; c.fillRect(0, 0, 1, 1) }))
 => [false,"undefined","ffffffff 00000000"]
 ~ (c => c.resize(4, 4).then(r => [r === c, S(r), c.canvas.width, P(c)]))(C(2, 2, c => c.fillRect(0, 0, 1, 1)))
