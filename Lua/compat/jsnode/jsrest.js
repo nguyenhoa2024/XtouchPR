@@ -67,17 +67,46 @@ function replaceHostInOptions(options, address) {
   if (o.host) { var port = /:(\d+)$/.exec(String(o.host)); o.host = address + (port ? ':' + port[1] : ''); }
   return o;
 }
-// wrapRequest({ request, context }) -> f(target, options, callback): the request with options.lookup asked first.
+// A request that stands in while the name is looked up: what is called on it is kept and done on the real one as soon as there is one.
+function laterRequest() {
+  var r = { _pendingWrites: [], _ended: false, _cancelled: false, _listeners: {} }, real = null, calls = [];
+  ['on', 'once', 'emit', 'write', 'end', 'abort', 'destroy', 'setHeader', 'getHeader', 'removeHeader', 'setTimeout', 'flushHeaders'].forEach(function (name) {
+    r[name] = function () {
+      var args = Array.prototype.slice.call(arguments);
+      if (real) { var v = real[name].apply(real, args); return v === real ? r : v; }
+      if (name === 'getHeader') { for (var i = calls.length - 1; i >= 0; i--) if (calls[i][0] === 'setHeader' && String(calls[i][1][0]).toLowerCase() === String(args[0]).toLowerCase()) return calls[i][1][1]; return undefined; }
+      if (name === 'end') r._ended = true;
+      if (name === 'abort' || name === 'destroy') r._cancelled = true;
+      calls.push([name, args]);
+      return name === 'write' ? true : r;
+    };
+  });
+  Object.defineProperty(r, '_become', { value: function (request) { real = request; calls.forEach(function (c) { if (typeof real[c[0]] === 'function') real[c[0]].apply(real, c[1]); }); calls = []; } });
+  Object.defineProperty(r, '_fail', { value: function (e) {
+    var told = calls.filter(function (c) { return (c[0] === 'on' || c[0] === 'once') && c[1][0] === 'error'; });
+    if (!told.length) throw e;
+    told.forEach(function (c) { c[1][1].call(r, e); });
+  } });
+  return r;
+}
+// wrapRequest({ request, context, setServername }) -> f(target[, options][, callback]): the request with options.lookup asked first; the name stays in the Host header and, for https, in servername.
 function wrapRequest(setup) {
   var nativeRequest = setup.request, self = setup.context;
-  return function (target, options) {
-    var args = Array.prototype.slice.call(arguments), at = target && typeof target === 'object' && !(target instanceof global.URL) ? target : options, host = getHostname(target);
-    if (!host || !at || typeof at.lookup !== 'function' || isIP(host)) return nativeRequest.call.apply(nativeRequest, [self].concat(args));
+  return function (target, options, callback) {
+    if (typeof options === 'function') { callback = options; options = undefined; }
+    var direct = target && typeof target === 'object' && !(target instanceof global.URL), args = direct ? [target, callback] : [target, options || {}, callback], at = direct ? target : args[1], host = getHostname(target);
+    if (!host || typeof at.lookup !== 'function' || isIP(host)) return nativeRequest.call.apply(nativeRequest, [self].concat(args));
+    var stand = laterRequest();
     resolveHost(host, at, function (e, address) {
-      if (e) { var cb = args[args.length - 1]; if (typeof cb === 'function') cb(e); return; }
-      args[0] = typeof target === 'string' ? replaceHostInUrl(target, address) : replaceHostInOptions(target, address);
-      nativeRequest.apply(self, args);
+      if (e) { stand._fail(e); return; }
+      var to = direct ? replaceHostInOptions(target, address) : Object.assign({}, at), headers = Object.assign({}, to.headers);
+      delete to.lookup;
+      if (!Object.keys(headers).some(function (k) { return k.toLowerCase() === 'host'; })) headers.Host = host + (direct && target.port ? ':' + target.port : '');
+      to.headers = headers;
+      if (setup.setServername && to.servername === undefined) to.servername = host;
+      stand._become(nativeRequest.call.apply(nativeRequest, [self].concat(direct ? [to, callback] : [replaceHostInUrl(String(target), address), to, callback])));
     });
+    return stand;
   };
 }
 exports.httpLookup = { getHostname: getHostname, replaceHostInUrl: replaceHostInUrl, replaceHostInOptions: replaceHostInOptions, wrapRequest: wrapRequest };
