@@ -545,6 +545,15 @@ char *moc_netconfig_copy(size_t *size, char **why){
     if(size) *size = (size_t)n;
     return s;
 }
+/* Nothing is written: the service goes to stub.netconfig.service and the property list to stub.netconfig.written. stub.netconfig = "readonly": iOS refuses; a service the list above lacks: as iOS/NetConfig.c. */
+int moc_netconfig_write(const char *service, const char *plist, size_t size, char **why);
+int moc_netconfig_write(const char *service, const char *plist, size_t size, char **why){
+    (void)size;
+    if(stub_is("stub.netconfig", "readonly")){ if(why) *why = strdup("network configuration: iOS refused to lock the network settings (Permission denied)"); return 0; }
+    if(strncmp(service, "S-", 2)){ if(why) *why = strdup("network configuration: iOS has no such network service"); return 0; }
+    moc_proc_set("stub.netconfig.service", service); moc_proc_set("stub.netconfig.written", plist);
+    return 1;
+}
 char *moc_netconfig_local_network(const char *bundle, char **why){
     if(!strcmp(bundle, "com.stub.allowed")) return strdup("0\t1\t0\t0");
     if(!strcmp(bundle, "com.stub.fresh")) return strdup("1\t0\t0\t0");

@@ -21,7 +21,7 @@ do
   c = wificonf.get_config('plain') eq(c.HasCustomConfig, false, 'ours: no set of its own') eq(c.IPv4.ConfigMethod, 'DHCP')
   two(nil, 'Wi-Fi network not found in saved networks', wificonf.get_config('nowhere'))
   for _, v in ipairs { true, 7, '', {}, 1.5, '\255' } do two(nil, 'SSID must be a non-empty UTF-8 string', wificonf.get_config(v)) end
-  local r, e = wificonf.set_config('home', {}) eq(r, nil) assert(e:find('not supported', 1, true), 'ours: nothing is changed')
+  local r, e = wificonf.set_config('home', {}) eq(r, nil) eq(e, 'config has none of IPv4, DNS, Proxies')                                -- the writing: tests/compat/system_sysmisc.lua
   -- ours: iOS tells no live state / refuses
   proc_put('stub.netconfig', 'bare') eq(wificonf.get_config().SSID, 'home') eq(table.concat(wificonf.networks(), '|'), 'cafe 5G|home') eq(ethconf.get_config().Interface.DeviceName, 'en0')
   proc_put('stub.netconfig', 'none') two(nil, 'network configuration: iOS does not let this application read it', wificonf.networks()) two(nil, 'network configuration: iOS does not let this application read it', ethconf.interfaces())
@@ -42,7 +42,7 @@ do
   eq(ethconf.get_config('awdl0').IPv4, nil) eq(keys(ethconf.get_config('ip1')), 'Interface UserDefinedName com.apple.CommCenter') eq(math.type(ethconf.get_config('ip1')['com.apple.CommCenter'].Available), 'integer')
   two(nil, "no network service found for interface 'zz9'", ethconf.get_config('zz9'))
   for _, v in ipairs { true, 7, {} } do two(nil, 'interface name must be a UTF-8 string', ethconf.get_config(v)) end
-  local r, e = ethconf.set_config('en0', {}) eq(r, nil) assert(e:find('not supported', 1, true))
+  local r, e = ethconf.set_config('en0', {}) eq(r, nil) eq(e, 'config has none of IPv4, IPv6, DNS, Proxies')
 end
 
 -- ---------- app.local_network_permissions ----------

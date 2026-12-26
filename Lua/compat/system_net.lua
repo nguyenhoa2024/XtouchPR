@@ -46,6 +46,72 @@ local function saved_wifi(t)
 end
 local function utf8_text(v) return type(v) == 'string' and v ~= '' and utf8.len(v) ~= nil end
 
+-- ---------- set_config: what is checked before anything is written ----------
+-- The original's set_config was never called (it would change the network of the test phone) and its argument checks could not be asked either, so the checks and messages below are ours.
+-- A config is a table shaped like the result of get_config; only IPv4, IPv6 (ethconf), DNS and Proxies are read from it, so the result of get_config can be changed and handed back.
+local function ip4(v) if type(v) ~= 'string' then return false end local a, b, c, d = v:match('^(%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?)$') return a ~= nil and tonumber(a) < 256 and tonumber(b) < 256 and tonumber(c) < 256 and tonumber(d) < 256 end
+local function ip6(v) return type(v) == 'string' and #v >= 2 and #v <= 45 and v:find(':', 1, true) ~= nil and v:find('^[%x:%.]+$') ~= nil and not v:find(':::', 1, true) end
+-- A list without holes whose members all pass `ok`; `least` members at least.
+local function listed(v, ok, least) if type(v) ~= 'table' then return false end local n = 0 for _ in pairs(v) do n = n + 1 end if n ~= #v or n < (least or 0) then return false end for _, x in ipairs(v) do if not ok(x) then return false end end return true end
+local function name_text(v) return type(v) == 'string' and v ~= '' and utf8.len(v) ~= nil and not v:find('%c') end
+local function plain_copy(l) local o = {} for i, v in ipairs(l) do o[i] = v end return o end
+local CHECK = {}
+function CHECK.IPv4(v)
+  if type(v) ~= 'table' then return nil, 'IPv4 must be a table' end
+  local m = v.ConfigMethod
+  if m == 'DHCP' or m == 'BOOTP' then local o = { ConfigMethod = m } if v.DHCPClientID ~= nil then if not name_text(v.DHCPClientID) then return nil, 'IPv4.DHCPClientID must be a non-empty string' end o.DHCPClientID = v.DHCPClientID end return o end
+  if m ~= 'Manual' then return nil, "IPv4.ConfigMethod must be 'DHCP', 'BOOTP' or 'Manual'" end
+  if not listed(v.Addresses, ip4, 1) then return nil, 'IPv4.Addresses must be a list of IPv4 addresses' end
+  if not listed(v.SubnetMasks, ip4, 1) or #v.SubnetMasks ~= #v.Addresses then return nil, 'IPv4.SubnetMasks must be a list of masks, one for each address' end
+  if v.Router ~= nil and not ip4(v.Router) then return nil, 'IPv4.Router must be an IPv4 address' end
+  return { ConfigMethod = 'Manual', Addresses = plain_copy(v.Addresses), SubnetMasks = plain_copy(v.SubnetMasks), Router = v.Router }
+end
+function CHECK.IPv6(v)
+  if type(v) ~= 'table' then return nil, 'IPv6 must be a table' end
+  local m = v.ConfigMethod
+  if m == 'Automatic' or m == 'LinkLocal' then return { ConfigMethod = m } end
+  if m ~= 'Manual' then return nil, "IPv6.ConfigMethod must be 'Automatic', 'LinkLocal' or 'Manual'" end
+  if not listed(v.Addresses, ip6, 1) then return nil, 'IPv6.Addresses must be a list of IPv6 addresses' end
+  if not listed(v.PrefixLength, function(n) return math.type(n) == 'integer' and n >= 0 and n <= 128 end, 1) or #v.PrefixLength ~= #v.Addresses then return nil, 'IPv6.PrefixLength must be a list of whole numbers 0 to 128, one for each address' end
+  if v.Router ~= nil and not ip6(v.Router) then return nil, 'IPv6.Router must be an IPv6 address' end
+  return { ConfigMethod = 'Manual', Addresses = plain_copy(v.Addresses), PrefixLength = plain_copy(v.PrefixLength), Router = v.Router }
+end
+function CHECK.DNS(v)                                                    -- an empty table: the servers the network announces
+  if type(v) ~= 'table' then return nil, 'DNS must be a table' end
+  local o = {}
+  if v.ServerAddresses ~= nil then if not listed(v.ServerAddresses, function(a) return ip4(a) or ip6(a) end) then return nil, 'DNS.ServerAddresses must be a list of IP addresses' end if #v.ServerAddresses > 0 then o.ServerAddresses = plain_copy(v.ServerAddresses) end end
+  if v.SearchDomains ~= nil then if not listed(v.SearchDomains, name_text) then return nil, 'DNS.SearchDomains must be a list of domain names' end if #v.SearchDomains > 0 then o.SearchDomains = plain_copy(v.SearchDomains) end end
+  if v.DomainName ~= nil then if not name_text(v.DomainName) then return nil, 'DNS.DomainName must be a non-empty string' end o.DomainName = v.DomainName end
+  return o
+end
+function CHECK.Proxies(v)                                                -- the keys of SystemConfiguration as they are: text, whole numbers, lists of text
+  if type(v) ~= 'table' then return nil, 'Proxies must be a table' end
+  local o = {}
+  for k, x in pairs(v) do
+    if type(k) ~= 'string' or k == '' then return nil, 'Proxies must have text keys' end
+    if type(x) == 'boolean' then x = x and 1 or 0 end
+    if type(x) == 'table' then if not listed(x, function(a) return type(a) == 'string' and utf8.len(a) ~= nil end) then return nil, ("Proxies.%s must be text, a whole number or a list of text"):format(k) end x = plain_copy(x)
+    elseif not (math.type(x) == 'integer' or type(x) == 'string' and utf8.len(x) ~= nil) then return nil, ("Proxies.%s must be text, a whole number or a list of text"):format(k) end
+    o[k] = x
+  end
+  return o
+end
+-- The parts of `config` that are to be written, checked. `parts`: the names that count.
+local function entities(config, parts)
+  if type(config) ~= 'table' then return nil, 'config must be a table' end
+  local out, some = {}, false
+  for _, name in ipairs(parts) do if config[name] ~= nil then local v, why = CHECK[name](config[name]) if not v then return nil, why end out[name] = v some = true end end
+  if not some then return nil, 'config has none of ' .. table.concat(parts, ', ') end
+  return out
+end
+local function service_id(t, s) for id, x in pairs(type(t.NetworkServices) == 'table' and t.NetworkServices or {}) do if rawequal(x, s) then return id end end end
+-- Writes the checked parts into one stored service. Lists must stay lists in the property list, also when they are empty (they are never empty here).
+local function write(t, s, parts)
+  local id = service_id(t, s) if type(id) ~= 'string' then return nil, 'the settings of this network are not stored as a network service' end
+  local ok, why = X.netconfig_set(id, plist.dump(parts)) if not ok then return nil, why or 'network configuration: iOS did not take the change' end
+  return true, nil
+end
+
 do
   local M = { _VERSION = sys.xtversion() }
   -- The names of the Wi-Fi networks the device remembers. Arguments are ignored.
@@ -66,8 +132,25 @@ do
     local s = wifi_service(t, own or set_named(t, 'Automatic') or current_set(t) or {}) or {}
     return { SSID = ssid, HasCustomConfig = own ~= nil, IPv4 = s.IPv4 or {}, DNS = s.DNS or {}, Proxies = s.Proxies or {} }, nil
   end
-  -- The arguments of the original are not known (never called on the test phone: it would change the network), so nothing is changed here.
-  function M.set_config() return nil, 'wificonf.set_config: not supported by XtouchPR (the arguments of the original are not known); change the network in Settings' end
+  -- set_config(ssid, config) or set_config(config) (its SSID, else the network the device is on): writes IPv4, DNS and Proxies of that network. true, nil | nil, reason.
+  -- Only a network that has settings of its own in iOS (HasCustomConfig) can be written: the others share one service, and writing that would change them all.
+  function M.set_config(...)
+    local ssid, config = ... if type(ssid) == 'table' and select('#', ...) < 2 then config, ssid = ssid, ssid.SSID end
+    if ssid ~= nil and not utf8_text(ssid) then return nil, 'SSID must be a non-empty UTF-8 string' end
+    local parts, bad = entities(config, { 'IPv4', 'DNS', 'Proxies' }) if not parts then return nil, bad end
+    local t, why = preferences() if not t then return nil, why end
+    if ssid == nil then
+      ssid = type(t.CurrentWiFi) == 'string' and t.CurrentWiFi ~= '' and t.CurrentWiFi or nil
+      if not ssid and t.SavedWiFi == nil then local s = current_set(t) local n = s and s.UserDefinedName if type(n) == 'string' and n ~= 'Automatic' then ssid = n end end
+      if not ssid then return nil, 'Wi-Fi is not connected to a network' end
+    else
+      local known = false for _, n in ipairs(saved_wifi(t)) do if n == ssid then known = true break end end
+      if not known then return nil, 'Wi-Fi network not found in saved networks' end
+    end
+    local own = set_named(t, ssid) if not own then return nil, 'this Wi-Fi network has no settings of its own in iOS yet (HasCustomConfig is false): change it once in Settings, then it can be written' end
+    local s = wifi_service(t, own) if not s then return nil, 'no Wi-Fi service found for this network' end
+    return write(t, s, parts)
+  end
   wificonf = M package.loaded.wificonf = M
 end
 
@@ -92,7 +175,19 @@ do
     for _, s in ipairs(l) do if device_of(s) == name then return s, nil end end
     return nil, ("no network service found for interface '%s'"):format(name)
   end
-  function M.set_config() return nil, 'ethconf.set_config: not supported by XtouchPR (the arguments of the original are not known); change the network in Settings' end
+  -- set_config(name, config) or set_config(config) (its Interface.DeviceName, else as get_config()): writes IPv4, IPv6, DNS and Proxies of the service of that interface. true, nil | nil, reason.
+  function M.set_config(...)
+    local name, config = ... if type(name) == 'table' and select('#', ...) < 2 then config, name = name, at(name, 'Interface', 'DeviceName') end
+    if name ~= nil and type(name) ~= 'string' then return nil, 'interface name must be a UTF-8 string' end
+    local parts, bad = entities(config, { 'IPv4', 'IPv6', 'DNS', 'Proxies' }) if not parts then return nil, bad end
+    local t, why = preferences() if not t then return nil, why end
+    if name == nil or name == '' then
+      local s = type(t.PrimaryService) == 'string' and at(t, 'NetworkServices', t.PrimaryService) if type(s) == 'table' and device_of(s) then return write(t, s, parts) end
+      name = 'en0'
+    end
+    for _, s in ipairs(services(t, current_set(t) or {})) do if device_of(s) == name then return write(t, s, parts) end end
+    return nil, ("no network service found for interface '%s'"):format(name)
+  end
   ethconf = M package.loaded.ethconf = M
 end
 
@@ -254,3 +349,34 @@ end
 function sys.interface_language() local m = package.loaded.localization if m == nil then m = package.preload.localization() package.loaded.localization = m end return m.current() end
 
 package.preload.simulated_location = X.simulated_location
+
+-- ---------- CPDMsgCenter: named messages between processes ----------
+-- require('CPDMsgCenter') is a function of one argument; CPDMsgCenter(name) gave a table with center, registerMessage, sendMessage, sendMessageAndReceiveReply and start in the original (seen
+-- 2026-12-25). Nothing more could be asked (a wrong argument ends the original's script process) and the public handbook does not describe it, so the arguments of the four functions are ours:
+-- they are the CPDistributedMessagingCenter globals (cpdistributed_messaging_center_*) with the name of the centre filled in, called with a dot or with a colon.
+--   c.registerMessage(message, function(message, info) return reply_table end) -> true      the function answers sendMessageAndReceiveReply of any process
+--   c.start() -> true                                                                       this process serves the centre until the script ends
+--   c.sendMessage(message [, info]) -> true | false                                         info: a table of plain values
+--   c.sendMessageAndReceiveReply(message [, info]) -> table | nil
+-- Where iOS has no such centre (and on the PC) each gives false and the reason. A wrong argument is an error here; it does not end the process.
+package.preload.CPDMsgCenter = package.preload.CPDMsgCenter or function()
+  local function native(fn) local f = rawget(_G, 'cpdistributed_messaging_center_' .. fn) if type(f) == 'function' then return f end end
+  local function missing() return false, 'CPDistributedMessagingCenter: not available here' end
+  local function wrong(i, fn, want, n, v) error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, fn, want, n < i and 'no value' or type(v)), 3) end
+  return function(...)
+    local name = ... if type(name) ~= 'string' then wrong(1, 'CPDMsgCenter', 'string', select('#', ...), name) end
+    local o = { center = name }
+    local function rest(...) if rawequal((...), o) then return select('#', ...) - 1, select(2, ...) end return select('#', ...), ... end      -- c:f(...) and c.f(...)
+    function o.registerMessage(...)
+      local n, message, fn = rest(...) if type(message) ~= 'string' then wrong(1, 'registerMessage', 'string', n, message) end if type(fn) ~= 'function' then wrong(2, 'registerMessage', 'function', n, fn) end
+      local f = native('register_callback') if not f then return missing() end return f(name, message, fn)
+    end
+    local function send(fn, how) return function(...)
+      local n, message, info = rest(...) if type(message) ~= 'string' then wrong(1, fn, 'string', n, message) end if info == nil then info = {} end if type(info) ~= 'table' then wrong(2, fn, 'table', n, info) end
+      local f = native(how) if not f then return missing() end return f(name, message, info)
+    end end
+    o.sendMessage, o.sendMessageAndReceiveReply = send('sendMessage', 'send_message'), send('sendMessageAndReceiveReply', 'send_message_and_receive_reply')
+    function o.start() local f = native('run_server') if not f then return missing() end return f(name) end
+    return o
+  end
+end

@@ -1,4 +1,4 @@
-/* NetConfig.c: the network settings of iOS for wificonf, ethconf and app.local_network_permissions. Reading only, nothing is changed.
+/* NetConfig.c: the network settings of iOS for wificonf, ethconf and app.local_network_permissions. Everything reads, except moc_netconfig_write (set_config).
    SCPreferences and SCDynamicStore of SystemConfiguration.framework give the services and the sets, MobileWiFi.framework the remembered Wi-Fi networks (entitlement com.apple.wifi.manager-access),
    NEConfigurationManager of NetworkExtension.framework the local network choices (entitlement com.apple.private.networkextension.configuration).
    Everything is looked up at run time; Core Foundation objects are used as Objective-C objects, so this file needs no framework header. */
@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "SystemControl.h"
 
 extern void *objc_autoreleasePoolPush(void);
@@ -97,6 +98,53 @@ char *moc_netconfig_copy(size_t *size, char **why){
     }
     objc_autoreleasePoolPop(pool);
     return out;
+}
+
+/* ---------- the one write: parts of a stored service ---------- */
+static void refuse(char **why, const char *step){
+    int (*code)(void) = (int(*)(void))moc_symbol(SYSTEM_CONFIGURATION, "SCError"); const char *(*told)(int) = (const char*(*)(int))moc_symbol(SYSTEM_CONFIGURATION, "SCErrorString");
+    const char *reason = code && told ? told(code()) : NULL; char line[300];
+    snprintf(line, sizeof line, "network configuration: iOS refused to %s (%s)", step, reason && *reason ? reason : "no reason given");
+    if(why && !*why) *why = strdup(line);
+}
+int moc_netconfig_write(const char *service, const char *plist, size_t size, char **why){
+    typedef unsigned char Flag;
+    void *pool = objc_autoreleasePoolPush(); int done = 0;
+    moc_library(SYSTEM_CONFIGURATION);
+    id (*create)(void*, id, id) = (id(*)(void*,id,id))moc_symbol(SYSTEM_CONFIGURATION, "SCPreferencesCreate");
+    id (*create_as)(void*, id, id, const void*) = (id(*)(void*,id,id,const void*))moc_symbol(SYSTEM_CONFIGURATION, "SCPreferencesCreateWithAuthorization");
+    const void **by_entitlement = (const void**)moc_symbol(SYSTEM_CONFIGURATION, "kSCPreferencesUseEntitlementAuthorization");      /* a process that is not root writes through the helper of configd */
+    Flag (*lock)(id, Flag) = (Flag(*)(id,Flag))moc_symbol(SYSTEM_CONFIGURATION, "SCPreferencesLock"), (*unlock)(id) = (Flag(*)(id))moc_symbol(SYSTEM_CONFIGURATION, "SCPreferencesUnlock");
+    id (*get)(id, id) = (id(*)(id,id))moc_symbol(SYSTEM_CONFIGURATION, "SCPreferencesPathGetValue");
+    Flag (*set)(id, id, id) = (Flag(*)(id,id,id))moc_symbol(SYSTEM_CONFIGURATION, "SCPreferencesPathSetValue");
+    Flag (*commit)(id) = (Flag(*)(id))moc_symbol(SYSTEM_CONFIGURATION, "SCPreferencesCommitChanges"), (*apply)(id) = (Flag(*)(id))moc_symbol(SYSTEM_CONFIGURATION, "SCPreferencesApplyChanges");
+    id data = plist && size ? ((id(*)(id,SEL,const void*,unsigned long))objc_msgSend)((id)objc_getClass("NSData"), sel_registerName("dataWithBytes:length:"), plist, (unsigned long)size) : NULL;
+    id parts = data ? ((id(*)(id,SEL,id,unsigned long,void*,id*))objc_msgSend)((id)objc_getClass("NSPropertyListSerialization"), sel_registerName("propertyListWithData:options:format:error:"), data, 0UL, NULL, NULL) : NULL;
+    id names = ask(parts, "allKeys"); unsigned long n = count_of(names); int fit = service && *service && !strchr(service, '/') && is_kind(parts, "NSDictionary") && n > 0;
+    for(unsigned long i = 0; fit && i < n; i++) if(!is_kind(at(names, i), "NSString") || !is_kind(((id(*)(id,SEL,id))objc_msgSend)(parts, sel_registerName("objectForKey:"), at(names, i)), "NSDictionary") || strchr(utf8(at(names, i)), '/')) fit = 0;
+    if(!fit){ if(why) *why = strdup("network configuration: nothing that can be written was given"); }
+    else if(!create || !lock || !unlock || !get || !set || !commit || !apply){ if(why) *why = strdup("network configuration: this iOS has no SCPreferences to write with"); }
+    else{
+        id prefs = geteuid() != 0 && create_as && by_entitlement && *by_entitlement ? create_as(NULL, text("XtouchPR"), NULL, *by_entitlement) : create(NULL, text("XtouchPR"), NULL);
+        char path[400]; snprintf(path, sizeof path, "/NetworkServices/%s", service);
+        if(!prefs) refuse(why, "open the network settings");
+        else if(!lock(prefs, 1)) refuse(why, "lock the network settings");
+        else{
+            if(!is_kind(get(prefs, text(path)), "NSDictionary")){ if(why) *why = strdup("network configuration: iOS has no such network service"); }
+            else{
+                int all = 1;
+                for(unsigned long i = 0; all && i < n; i++){
+                    char part[600]; snprintf(part, sizeof part, "%s/%s", path, utf8(at(names, i)));
+                    if(!set(prefs, text(part), ((id(*)(id,SEL,id))objc_msgSend)(parts, sel_registerName("objectForKey:"), at(names, i)))){ refuse(why, "store the settings"); all = 0; }
+                }
+                if(all && !commit(prefs)) refuse(why, "save the network settings"); else if(all && !apply(prefs)) refuse(why, "apply the network settings"); else if(all) done = 1;
+            }
+            unlock(prefs);
+        }
+        drop(prefs);
+    }
+    objc_autoreleasePoolPop(pool);
+    return done;
 }
 
 /* An answer that iOS gives on another thread: whoever lets go last clears up. */

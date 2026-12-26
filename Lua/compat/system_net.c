@@ -7,6 +7,7 @@ extern int moc_open_simulated_location(lua_State *L);                           
 /* iOS/NetConfig.h */
 extern char *moc_netconfig_copy(size_t *size, char **why) __attribute__((weak));
 extern char *moc_netconfig_local_network(const char *bundle, char **why) __attribute__((weak));
+extern int moc_netconfig_write(const char *service, const char *plist, size_t size, char **why) __attribute__((weak));
 /* iOS/SystemHost.swift: set NULL = only read. The language of the application's interface ("system", "vi"…); NULL and *why = refused. Caller frees both. */
 extern char *moc_host_interface_language(const char *set, char **why) __attribute__((weak));
 #include "HostPool.h"
@@ -17,6 +18,14 @@ static int n_netconfig(lua_State *L){
     size_t n = 0; char *why = NULL, *s = moc_netconfig_copy(&n, &why);
     if(!s) return refused(L, why, "network configuration: iOS does not answer");
     free(why); lua_pushlstring(L, s, n); free(s); return 1;
+}
+/* (service id, XML property list { IPv4 = …, DNS = … }) -> true | nil, reason. The parts replace the ones the service has; the checking is done in system_net.lua. */
+static int n_netconfig_set(lua_State *L){
+    size_t n = 0; const char *service = luaL_checkstring(L, 1), *plist = luaL_checklstring(L, 2, &n);
+    if(!moc_netconfig_write){ lua_pushnil(L); lua_pushliteral(L, "network configuration: only on iOS"); return 2; }
+    char *why = NULL;
+    if(!moc_netconfig_write(service, plist, n, &why)) return refused(L, why, "network configuration: iOS did not take the change");
+    free(why); lua_pushboolean(L, 1); return 1;
 }
 /* "deny\tchosen\tcellular\twifi"; nil alone: iOS holds no entry for the application; nil and text: iOS refused. */
 static int n_local_network(lua_State *L){
@@ -35,7 +44,7 @@ static int n_language(lua_State *L){
 }
 /* N.net(P, N, H): runs system_net.lua as chunk(P, N, X, H). */
 static int n_net(lua_State *L){
-    static const luaL_Reg X[] = {{"netconfig", n_netconfig}, {"local_network", n_local_network}, {"language", n_language}, {"simulated_location", moc_open_simulated_location}, {NULL, NULL}};
+    static const luaL_Reg X[] = {{"netconfig", n_netconfig}, {"netconfig_set", n_netconfig_set}, {"local_network", n_local_network}, {"language", n_language}, {"simulated_location", moc_open_simulated_location}, {NULL, NULL}};
     lua_settop(L, 3);
     if(moc_load_compat_system_net(L)) return lua_error(L);
     lua_insert(L, 1);
