@@ -157,7 +157,8 @@ static int ak_fed(Pool *P, float t, float tau_max, float **out){
     float scale=3.0f*t/(tau_max*(float)(n*(n+1))), c=1.0f/(4.0f*(float)n+2.0f), d=scale*tau_max/2.0f, *tau=(float*)pool_get(P,sizeof(float)*2*(size_t)n), *tauh=tau+n;
     for(int k=0;k<n;k++){ float hc=cosf((float)3.1415926535897932384626433832795*(2.0f*(float)k+1.0f)*c); tauh[k]=d/(hc*hc); }
     int kappa=n/2, prime=n+1; while(!ak_prime(prime)) prime++;
-    /* One step: the library reads the number in front of its list (index -1), which is not its own memory. With the C library of the PC that number is 0; here it is 0 always. */
+    /* One step: the library reads the number in front of its list (index -1), which is not its own memory. With the C library of the PC that number is 0; here it is 0 always
+       (the original gave the PC's result for octave_layers = 20, which is made of such cycles). */
     for(int k=0,l=0;l<n;++k,++l){ int index; while((index=((k+1)*kappa)%prime-1)>=n) k++; tau[l]=index<0?0.f:tauh[index]; }
     *out=tau; return n;
 }
@@ -492,7 +493,8 @@ static int ak_bad_diffusivity(lua_State *L, int code){
     return lua_error(L);
 }
 /* (gray, mask | nil, keypoints | nil, descriptors wanted, threshold, octaves, octave_layers, descriptor_size, descriptor_channels, descriptor_type, diffusivity)
-   -> keypoints, the descriptors as a string | nil, columns of a descriptor, true when they are single precision numbers */
+   -> keypoints, the descriptors as a string (a matrix without rows when there is no keypoint) | nil, columns of a descriptor, true when they are single precision numbers.
+   The original's constructor reads threshold, octaves and octave_layers only (asked 2026-12-26); the Lua side passes the library's defaults for the rest. */
 static int f_akaze(lua_State *L){
     int w, h, mw=0, mh=0; const uchar *img=gray_arg(L,1,&w,&h,0), *mask=gray_arg(L,2,&mw,&mh,1); int given=!lua_isnoneornil(L,3), want=lua_toboolean(L,4);
     AkOptions o; o.thr=(float)luaL_checknumber(L,5); o.omax=(int)luaL_checkinteger(L,6); o.nsub=(int)luaL_checkinteger(L,7); o.dsize=(int)luaL_checkinteger(L,8); o.dchan=(int)luaL_checkinteger(L,9); o.dtype=(int)luaL_checkinteger(L,10); o.diff=(int)luaL_checkinteger(L,11);
@@ -503,7 +505,12 @@ static int f_akaze(lua_State *L){
     if(code) return ended(L,&P,code);
     if(given) kp_read(L,3,&P,&k);
     if(!(given && !want)) akaze_run(&P,img,w,h,mask,&k,given,want?&desc:NULL,&width,&real,&o);
-    kp_write(L,&k); if(desc && k.n>0 && width>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*(size_t)width*(real?sizeof(float):1)); else lua_pushnil(L);
+    kp_write(L,&k);
+    if(desc && k.n>0 && width>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*(size_t)width*(real?sizeof(float):1));
+    else if(want && k.n==0 && width>0){                                                /* no keypoints: the library's matrix of no rows keeps its columns, "cv.mat(61x0x1 uint8)" on the original */
+        Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); m->rows=0; m->cols=width; m->ch=1; m->type=real?F32:U8; m->data=NULL; luaL_setmetatable(L,"cv.mat");
+        if(!(m->data=(unsigned char*)calloc(1,64))){ pool_free(&P); return luaL_error(L,"image.cv: out of memory"); } }
+    else lua_pushnil(L);
     lua_pushinteger(L,width); lua_pushboolean(L,real);
     pool_free(&P); return 4;
 }

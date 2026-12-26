@@ -22,3 +22,10 @@
 - `Lua/compat/image_cv_sift_tab.h` is a copy of data, generated from the upstream files: `expTab` of `modules/core/src/softfloat.cpp` and `expTab` of `modules/core/src/mathfuncs.cpp`
   (times EXPPOLY_32F_A0, as single precision).
 - `cv.features2d.sift`: compared on 2026-12-26 with the original on a phone (keypoints digit by digit, descriptors by hash) and with this tag built on the PC (docs/ORIGINAL-20261225.md).
+- `Lua/compat/image_cv_akaze.h` is a port to C, written for this project, of AKAZE: `modules/features2d/src/akaze.cpp`, `kaze/AKAZEFeatures.cpp`, `kaze/fed.cpp`, `kaze/nldiffusion_functions.cpp`,
+  `kaze/utils.h` (authors Pablo F. Alcantarilla, Jesus Nuevo; BSD-3-Clause as part of OpenCV), with the single precision paths it uses of `modules/imgproc/src/filter.simd.hpp` (sepFilter2D: row and
+  column filters), `smooth.dispatch.cpp` (GaussianBlur), `deriv.cpp` (Scharr), `resize.cpp` (INTER_AREA), `modules/core/src/mathfuncs_core.simd.hpp` (exp, the array form of fastAtan2),
+  `convert_scale.simd.hpp`, `lapack.cpp` (solve, 2 x 2), `rand.cpp` (RNG) and the error texts of `system.cpp`. No upstream file is stored or compiled.
+- `Lua/compat/image_cv_akaze_tab.h` is a copy of data: the table `expTab` of `modules/core/src/mathfuncs.cpp` as single precision numbers, generated from the upstream file. The Gaussian kernels
+  (9 taps, sigma 1.6; 5 taps, sigma 1) and the table `gauss25` in `image_cv_akaze.h` are the library's numbers.
+- Why: `cv.features2d.akaze` of the original answers with OpenCV 3.4.20; its output on the phone was compared digit for digit (docs/ORIGINAL-20261225.md).

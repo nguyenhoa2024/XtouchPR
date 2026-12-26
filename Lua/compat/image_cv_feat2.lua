@@ -43,7 +43,7 @@ local function flat(list, i, given)
   return o
 end
 local function points(f) local o = {} for i = 1, #f // 7 do local b = (i - 1) * 7 o[i] = { x = f[b + 1], y = f[b + 2], size = f[b + 3], angle = f[b + 4], response = f[b + 5], octave = f[b + 6], class_id = f[b + 7] } end return o end
-local function rows(bytes, n, width, kind) if not bytes or n == 0 then return F.empty(kind, kind == 'float32' and width or 0) end      -- ORB releases the matrix, SIFT gives one of 0 rows, 128 columns (both seen)
+local function rows(bytes, n, width, kind) if is_mat(bytes) then return bytes end if not bytes or n == 0 then return F.empty(kind, kind == 'float32' and width or 0) end      -- ORB releases the matrix, SIFT gives one of 0 rows, 128 columns (both seen)
   local m = K.new(n, width, 1, kind) F.put(m, bytes) return m end
 
 -- ---------- the objects ----------
@@ -80,15 +80,10 @@ f2.brisk = entry(function(...)
   local p = options((...), BRISK)
   return feature { width = F.brisk_width(p.pattern_scale), kind = 'uint8', run = function(g, mask, list, want) return F.brisk(g, mask, list, want, p.thresh, p.octaves, p.pattern_scale) end }
 end)
--- AKAZE (image_cv_akaze.h). The option names were NOT observed on the original (it went down before they could be asked): they are the parameters of AKAZE::create in the style of orb's names;
--- defaults are the library's. descriptor_type: 2 KAZE upright, 3 KAZE (64 float32 columns), 4 MLDB upright, 5 MLDB (bits; 61 uint8 columns when descriptor_size is 0 and there are 3 channels);
--- diffusivity: 0 PM g1, 1 PM g2, 2 Weickert, 3 Charbonnier.
-local AKAZE = { threshold = { 0.001, 'number' }, octaves = { 4, 'integer' }, octave_layers = { 4, 'integer' }, descriptor_size = { 0, 'integer' }, descriptor_channels = { 3, 'integer' }, descriptor_type = { 5, 'integer' }, diffusivity = { 1, 'integer' } }
+-- AKAZE (image_cv_akaze.h). Options the original reads (asked one name at a time, 2026-12-26): threshold (0.001), octaves (4), octave_layers (4). NOT read there: descriptor_size, descriptor_channels,
+-- descriptor_type, diffusivity (and descriptor_bits, descriptor_kind, descriptor, max_features), so the descriptor is always MLDB with 3 channels, 486 bits in 61 uint8 columns, diffusivity PM g2.
+local AKAZE = { threshold = { 0.001, 'number' }, octaves = { 4, 'integer' }, octave_layers = { 4, 'integer' } }
 f2.akaze = entry(function(...)
   local p = options((...), AKAZE)
-  local s s = { width = 61, kind = 'uint8', run = function(g, mask, list, want)
-    local f, d, width, real = F.akaze(g, mask, list, want, p.threshold, p.octaves, p.octave_layers, p.descriptor_size, p.descriptor_channels, p.descriptor_type, p.diffusivity)
-    s.width, s.kind = width, real and 'float32' or 'uint8' return f, d
-  end }
-  return feature(s)
+  return feature { width = 61, kind = 'uint8', run = function(g, mask, list, want) local f, d = F.akaze(g, mask, list, want, p.threshold, p.octaves, p.octave_layers, 0, 3, 5, 1) return f, d end }
 end)
