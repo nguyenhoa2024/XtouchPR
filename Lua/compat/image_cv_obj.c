@@ -143,7 +143,7 @@ static int lsd_refine(Lsd *s, double reg_angle, double prec, double p, LsdRect *
 }
 /* (one channel of bytes) -> { x1, y1, x2, y2, ... } of all segments, single precision */
 static int o_lsd(lua_State *L){
-    Mat *m=bytes1(L,1); const double SCALE=0.8, prec=PI*22.5/180, p=22.5/180, rho=2.0/sin(prec), density_th=0.7; const int bins=1024;
+    luaL_checkstack(L,40,NULL); Mat *m=bytes1(L,1); const double SCALE=0.8, prec=PI*22.5/180, p=22.5/180, rho=2.0/sin(prec), density_th=0.7; const int bins=1024;
     int w=cv_round(m->cols*SCALE), h=cv_round(m->rows*SCALE); lua_newtable(L); if(w<1 || h<1) return 1;
     size_t n=(size_t)w*(size_t)h, big=(size_t)m->cols*(size_t)m->rows;
     unsigned char *blur=(unsigned char*)room(L,big), *img=(unsigned char*)room(L,n); uint32_t *tmp=(uint32_t*)room(L,big*sizeof *tmp);
@@ -379,7 +379,7 @@ static int gc_flow(lua_State *L, GcGraph *g){
 /* (bytes of three channels, mask of bytes | false, x, y, width, height, rounds) -> mask, background model, foreground model (1 x 65 float64 each).
    With a mask its values (0 background, 1 foreground, 2 and 3 probably so) start the search; without one everything outside the rectangle is background. */
 static int o_grabcut(lua_State *L){
-    Mat *img=mat(L,1); if(img->type!=U8 || img->ch!=3) return luaL_argerror(L,1,"three channels of bytes expected");
+    luaL_checkstack(L,40,NULL); Mat *img=mat(L,1); if(img->type!=U8 || img->ch!=3) return luaL_argerror(L,1,"three channels of bytes expected");
     int w=img->cols, h=img->rows, rounds=(int)luaL_checkinteger(L,7); size_t n=(size_t)w*(size_t)h; const unsigned char *px=img->data;
     Mat *given=lua_toboolean(L,2)?bytes1(L,2):NULL; lua_settop(L,7);
     Mat *mask=mat_new(L,h,w,1,U8), *bm=mat_new(L,1,65,1,F64), *fm=mat_new(L,1,65,1,F64);       /* 8, 9, 10 */
@@ -531,8 +531,172 @@ static int o_aruco_id(lua_State *L){
     }
     return 0;
 }
+/* ---------- cascades of boosted trees over Haar or LBP features (cascadedetect.cpp, cascadedetect.hpp) ---------- */
+static void resize_exact2(const unsigned char *s, int sw, int sh, unsigned char *d, int w, int h, int *xa, int *xw, int *ya, int *yw){
+#pragma STDC FP_CONTRACT OFF
+    double fx=(double)w/(double)sw, fy=(double)h/(double)sh; exact_axis(1.0/fx,sw,w,xa,xw); exact_axis(1.0/fy,sh,h,ya,yw);
+    for(int y=0;y<h;y++){ const unsigned char *r0=s+(size_t)ya[y]*(size_t)sw, *r1=s+(size_t)(ya[y]+1<sh?ya[y]+1:ya[y])*(size_t)sw;
+        for(int x=0;x<w;x++){ int a=xa[x], b=a+1<sw?a+1:a; uint32_t u=(uint32_t)r0[a]*(uint32_t)(256-xw[x])+(uint32_t)r0[b]*(uint32_t)xw[x], v=(uint32_t)r1[a]*(uint32_t)(256-xw[x])+(uint32_t)r1[b]*(uint32_t)xw[x];
+            uint32_t q=(u*(uint32_t)(256-yw[y])+v*(uint32_t)yw[y]+32768)>>16; d[(size_t)y*(size_t)w+(size_t)x]=(unsigned char)(q>255?255:q); } }
+}
+typedef struct { int x, y, w, h; float weight; } CcRect;
+typedef struct { CcRect r[3]; int tilted; } CcHaar;
+typedef struct { int left, right, feature; float threshold; } CcNode;
+typedef struct { float threshold; int ntrees; } CcStage;
+typedef struct { int x, y, w, h; } Box;
+typedef struct { Box *v; size_t n, cap; } Boxes;
+static void box_add(lua_State *L, Boxes *b, int x, int y, int w, int h){
+    if(b->n==b->cap){ size_t cap=b->cap?b->cap*2:256; Box *v=(Box*)realloc(b->v,cap*sizeof *v); if(!v){ free(b->v); b->v=NULL; luaL_error(L,"image.cv: out of memory"); return; } b->v=v; b->cap=cap; }
+    Box *o=b->v+b->n++; o->x=x; o->y=y; o->w=w; o->h=h;
+}
+static int box_like(const Box *a, const Box *b, double eps){
+    double delta=eps*((a->w<b->w?a->w:b->w)+(a->h<b->h?a->h:b->h))*0.5;
+    return abs(a->x-b->x)<=delta && abs(a->y-b->y)<=delta && abs(a->x+a->w-b->x-b->w)<=delta && abs(a->y+a->h-b->y-b->h)<=delta;
+}
+/* cv::partition: the classes of rectangles that are alike, numbered as the library numbers them; work: 2 * n ints -> number of classes */
+static int box_classes(const Box *v, int n, int *labels, int *work, double eps){
+    int *parent=work, *rank=work+n, classes=0;
+    for(int i=0;i<n;i++){ parent[i]=-1; rank[i]=0; }
+    for(int i=0;i<n;i++){
+        int root=i; while(parent[root]>=0) root=parent[root];
+        for(int j=0;j<n;j++){
+            if(i==j || !box_like(v+i,v+j,eps)) continue;
+            int root2=j; while(parent[root2]>=0) root2=parent[root2];
+            if(root2!=root){
+                int r1=rank[root], r2=rank[root2];
+                if(r1>r2) parent[root2]=root; else { parent[root]=root2; rank[root2]+=r1==r2; root=root2; }
+                int k=j, p; while((p=parent[k])>=0){ parent[k]=root; k=p; }
+                k=i; while((p=parent[k])>=0){ parent[k]=root; k=p; }
+            }
+        }
+    }
+    for(int i=0;i<n;i++){ int root=i; while(parent[root]>=0) root=parent[root]; if(rank[root]>=0) rank[root]=~classes++; labels[i]=~rank[root]; }
+    return classes;
+}
+/* cv::groupRectangles: the mean of each class with more than `least` members that does not lie inside a stronger one; counts (may be NULL): members of each kept class. In place -> how many stay */
+static int box_group(lua_State *L, Boxes *b, int least, double eps, int **counts){
+    int n=(int)b->n; if(least<=0 || n==0){ if(counts){ *counts=(int*)room(L,sizeof(int)*(size_t)(n+1)); for(int i=0;i<n;i++) (*counts)[i]=1; } return n; }
+    int *labels=(int*)room(L,sizeof(int)*(size_t)n*3), classes=box_classes(b->v,n,labels,labels+n,eps);
+    Box *r=(Box*)room(L,sizeof(Box)*(size_t)classes); int *w=(int*)room(L,sizeof(int)*(size_t)classes*2), kept=0; memset(r,0,sizeof(Box)*(size_t)classes); memset(w,0,sizeof(int)*(size_t)classes*2);
+    for(int i=0;i<n;i++){ Box *q=r+labels[i]; q->x+=b->v[i].x; q->y+=b->v[i].y; q->w+=b->v[i].w; q->h+=b->v[i].h; w[labels[i]]++; }
+    for(int i=0;i<classes;i++){ float s=1.f/w[i]; r[i].x=(int)lrintf(r[i].x*s); r[i].y=(int)lrintf(r[i].y*s); r[i].w=(int)lrintf(r[i].w*s); r[i].h=(int)lrintf(r[i].h*s); }
+    for(int i=0;i<classes;i++){
+        Box r1=r[i]; int n1=w[i], j; if(n1<=least) continue;
+        for(j=0;j<classes;j++){
+            int n2=w[j]; if(j==i || n2<=least) continue;
+            Box r2=r[j]; int dx=cv_round(r2.w*eps), dy=cv_round(r2.h*eps);
+            if(r1.x>=r2.x-dx && r1.y>=r2.y-dy && r1.x+r1.w<=r2.x+r2.w+dx && r1.y+r1.h<=r2.y+r2.h+dy && (n2>(3>n1?3:n1) || n1<3)) break;
+        }
+        if(j==classes){ b->v[kept]=r1; w[classes+kept]=n1; kept++; }
+    }
+    b->n=(size_t)kept; if(counts) *counts=w+classes;
+    return kept;
+}
+static void box_free(Boxes *b){ free(b->v); b->v=NULL; b->n=b->cap=0; }
+static int box_gc(lua_State *L){ box_free((Boxes*)lua_touserdata(L,1)); return 0; }
+/* a string of structures, copied to memory that is aligned for them */
+static const void *packed(lua_State *L, int i, size_t *n){ const char *s=luaL_checklstring(L,i,n); void *d=room(L,*n); memcpy(d,s,*n); lua_replace(L,i); return d; }
+static Boxes *box_list(lua_State *L){ Boxes *b=(Boxes*)lua_newuserdatauv(L,sizeof *b,0); memset(b,0,sizeof *b); lua_createtable(L,0,1); lua_pushcfunction(L,box_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2); return b; }
 
-static const luaL_Reg O[]={ {"lsd",o_lsd}, {"grabcut",o_grabcut}, {"aruco_id",o_aruco_id}, {NULL,NULL} };
+/* (gray, window width, window height, lbp, categories, stages, tree sizes, nodes, subsets, leaves, features, scale factor, least neighbours, min w, min h, max w, max h) -> { x, y, w, h, ... }.
+   The tables of the cascade come as strings of the structures above (image_cv_obj.lua makes and checks them: every index is inside its table). */
+static int o_cascade(lua_State *L){
+    Mat *g=bytes1(L,1); int W=(int)luaL_checkinteger(L,2), H=(int)luaL_checkinteger(L,3), lbp=lua_toboolean(L,4), ncat=(int)luaL_checkinteger(L,5); size_t ls, lt, ln, lu, ll, lf;
+    luaL_checkstack(L,4*1024+64,NULL);
+    const CcStage *stages=(const CcStage*)packed(L,6,&ls); const int *trees=(const int*)packed(L,7,&lt); const CcNode *nodes=(const CcNode*)packed(L,8,&ln);
+    const int *subsets=(const int*)packed(L,9,&lu); const float *leaves=(const float*)packed(L,10,&ll); const char *feats=(const char*)packed(L,11,&lf);
+    double factor0=luaL_checknumber(L,12); int least=(int)luaL_checkinteger(L,13), minw=(int)luaL_checkinteger(L,14), minh=(int)luaL_checkinteger(L,15), maxw=(int)luaL_checkinteger(L,16), maxh=(int)luaL_checkinteger(L,17);
+    int nstages=(int)(ls/sizeof *stages), nfeat=(int)(lf/(lbp?sizeof(Box):sizeof(CcHaar))), subset=(ncat+31)/32, tilted=0, iw=g->cols, ih=g->rows; (void)lt; (void)ln; (void)lu; (void)ll;
+    const CcHaar *haar=(const CcHaar*)(const void*)feats; const Box *lb=(const Box*)(const void*)feats;
+    if(!(factor0>1) || W<1 || H<1) return luaL_error(L,"image.cv: invalid cascade arguments");
+    if(!lbp) for(int i=0;i<nfeat;i++) if(haar[i].tilted) tilted=1;
+    lua_settop(L,17); lua_newtable(L); Boxes *found=box_list(L);                  /* 18: the result, 19: the candidates */
+    if(maxh==0 || maxw==0){ maxw=iw; maxh=ih; }
+    if(ih<H || iw<W) return lua_pushvalue(L,18), 1;
+    float all[1024], scales[1024]; int nall=0, ns=0;
+    for(double factor=1;nall<1024;factor*=factor0){ int ww=cv_round(W*factor), wh=cv_round(H*factor); if(ww>iw || wh>ih) break; all[nall++]=(float)factor; }
+    for(int i=0;i<nall;i++){ int ww=(int)lrintf(W*all[i]), wh=(int)lrintf(H*all[i]); if(ww>maxw || wh>maxh) break; if(ww<minw || wh<minh) continue; scales[ns++]=all[i]; }
+    if(ns==0 && nall>0){ int best=0; double bd=0; for(int v=0;v<nall;v++){ int ww=(int)lrintf(W*all[v]), wh=(int)lrintf(H*all[v]); double d=(double)(minw-ww)*(minw-ww)+(double)(minh-wh)*(minh-wh); if(v==0 || bd>d){ bd=d; best=v; } } scales[ns++]=all[best]; }
+    if(ns==0) return lua_pushvalue(L,18), 1;
+    /* every scale: the picture made smaller, its sums over rectangles (and of squares, and over tilted rectangles); the rows of the scales are walked in stripes as the library's loop does */
+    typedef struct { int sw, sh, step, ystep, stripe, ww, wh, winw, winh; float scale; uint32_t *sum, *sq; int32_t *tilt; int ext; } Scale;
+    Scale *S=(Scale*)room(L,sizeof(Scale)*(size_t)ns); unsigned char *small=(unsigned char*)room(L,(size_t)iw*(size_t)ih+1); int *axes=(int*)room(L,sizeof(int)*(size_t)(2*iw+2*ih+4));
+    for(int i=0;i<ns;i++){
+        Scale *s=S+i; float sc=scales[i]; s->scale=sc; s->sw=(int)lrintf(iw/sc)+1; s->sh=(int)lrintf(ih/sc)+1; s->ystep=sc>=2?1:2; s->step=s->sw; s->ww=s->sw-W>0?s->sw-W:0; s->wh=s->sh-H>0?s->sh-H:0;
+        s->winw=(int)lrintf(W*sc); s->winh=(int)lrintf(H*sc); int w=s->sw-1, h=s->sh-1; size_t n=(size_t)s->sw*(size_t)s->sh;
+        if(moc_img_stop()) return moc_img_stop_error(L);
+        s->sum=(uint32_t*)room(L,n*sizeof(uint32_t)); s->sq=lbp?NULL:(uint32_t*)room(L,n*sizeof(uint32_t)); s->tilt=NULL; s->ext=0;
+        if(w<1 || h<1){ memset(s->sum,0,n*sizeof(uint32_t)); if(s->sq) memset(s->sq,0,n*sizeof(uint32_t)); s->ww=s->wh=0; continue; }
+        resize_exact2(g->data,iw,ih,small,w,h,axes,axes+w,axes+2*w,axes+2*w+h);
+        for(int x=0;x<s->sw;x++){ s->sum[x]=0; if(s->sq) s->sq[x]=0; }
+        for(int y=0;y<h;y++){ uint32_t a=0, q=0; uint32_t *o=s->sum+(size_t)(y+1)*(size_t)s->sw, *p=o-s->sw; o[0]=0; if(s->sq) s->sq[(size_t)(y+1)*(size_t)s->sw]=0;
+            for(int x=0;x<w;x++){ uint32_t v=small[(size_t)y*(size_t)w+(size_t)x]; a+=v; q+=v*v; o[x+1]=p[x+1]+a; if(s->sq) s->sq[(size_t)(y+1)*(size_t)s->sw+(size_t)x+1]=s->sq[(size_t)y*(size_t)s->sw+(size_t)x+1]+q; } }
+        if(tilted){                                                            /* T(Y, X): the pixels above row Y inside the triangle that points down at column X - 1; columns outside the picture are kept for the recurrence */
+            int ext=h+2, tw=s->sw+2*ext; s->ext=ext; s->step=tw; int32_t *T=(int32_t*)room(L,(size_t)tw*(size_t)s->sh*sizeof(int32_t)); s->tilt=T; memset(T,0,(size_t)tw*(size_t)s->sh*sizeof(int32_t));
+#define PX(yy, xx) ((yy)>=0 && (xx)>=0 && (xx)<w ? (int32_t)small[(size_t)(yy)*(size_t)w+(size_t)(xx)] : 0)
+            for(int Y=1;Y<s->sh;Y++) for(int c=1;c<tw-1;c++){ int X=c-ext; int32_t v=T[(size_t)(Y-1)*(size_t)tw+(size_t)(c-1)]+T[(size_t)(Y-1)*(size_t)tw+(size_t)(c+1)]+PX(Y-1,X-1)+PX(Y-2,X-1); if(Y>=2) v-=T[(size_t)(Y-2)*(size_t)tw+(size_t)c]; T[(size_t)Y*(size_t)tw+(size_t)c]=v; }
+#undef PX
+        }
+    }
+    int nstripes=(int)ceil(S[0].ww/32.); for(int i=0;i<ns;i++){ int q=(S[i].wh/S[i].ystep+nstripes-1)/(nstripes>0?nstripes:1); S[i].stripe=(q>1?q:1)*S[i].ystep; }
+    const double area=(double)(W-2)*(double)(H-2);
+    for(int stripe=0;stripe<nstripes;stripe++) for(int si=0;si<ns;si++){
+        const Scale *s=S+si; int y0=stripe*s->stripe, y1=(stripe+1)*s->stripe<s->wh?(stripe+1)*s->stripe:s->wh, sw=s->sw;
+        for(int y=y0;y<y1;y+=s->ystep){
+            if(moc_img_stop()){ box_free(found); return moc_img_stop_error(L); }
+            for(int x=0;x<s->ww;x+=s->ystep){
+                const uint32_t *pw=s->sum+(size_t)y*(size_t)sw+(size_t)x; float norm=1.f; int result=1;
+#define SUM(p, r) ((int)((p)[(r).x+sw*(r).y]-(p)[(r).x+(r).w+sw*(r).y]-(p)[(r).x+sw*((r).y+(r).h)]+(p)[(r).x+(r).w+sw*((r).y+(r).h)]))
+                if(!lbp){
+                    const uint32_t *pq=s->sq+(size_t)y*(size_t)sw+(size_t)x; Box nr={1,1,W-2,H-2}; int valsum=SUM(pw,nr); unsigned valsqsum=(unsigned)SUM(pq,nr);
+                    double nf=area*valsqsum-(double)valsum*valsum;
+                    if(nf>0.){ nf=sqrt(nf); norm=(float)(1./nf); if(!(area*norm<1e-1)) continue; } else continue;
+                }
+                int nodeOfs=0, leafOfs=0, tree=0;
+                for(int st=0;st<nstages && result==1;st++){
+                    double sum=0;
+                    for(int wi=0;wi<stages[st].ntrees;wi++,tree++){
+                        int idx=0, root=nodeOfs, count=trees[tree], turns=0;
+                        do {
+                            const CcNode *node=nodes+root+idx;
+                            if(lbp){
+                                const Box *f=lb+node->feature; int o[16], w0=f->w, h0=f->h;
+                                for(int r=0;r<4;r++) for(int c=0;c<4;c++) o[r*4+c]=f->x+c*w0+sw*(f->y+r*h0);
+#define BLOCK(a, b, c, d) ((int)(pw[o[a]]-pw[o[b]]-pw[o[c]]+pw[o[d]]))
+                                int cval=BLOCK(5,6,9,10);
+                                int code=(BLOCK(0,1,4,5)>=cval?128:0)|(BLOCK(1,2,5,6)>=cval?64:0)|(BLOCK(2,3,6,7)>=cval?32:0)|(BLOCK(6,7,10,11)>=cval?16:0)|(BLOCK(10,11,14,15)>=cval?8:0)|(BLOCK(9,10,13,14)>=cval?4:0)|(BLOCK(8,9,12,13)>=cval?2:0)|(BLOCK(4,5,8,9)>=cval?1:0);
+#undef BLOCK
+                                const int *set=subsets+(size_t)(root+idx)*(size_t)subset;
+                                idx=(set[code>>5]&(1<<(code&31)))?node->left:node->right;
+                            } else {
+                                const CcHaar *f=haar+node->feature; int v[3]={0,0,0};
+                                if(f->tilted){ const int32_t *pt=s->tilt+(size_t)y*(size_t)s->step+(size_t)(x+s->ext); int tw=s->step;
+                                    for(int k=0;k<3;k++){ const CcRect *r=f->r+k; if(k==2 && r->weight==0.0f) break; v[k]=pt[r->x+tw*r->y]-pt[r->x-r->h+tw*(r->y+r->h)]-pt[r->x+r->w+tw*(r->y+r->w)]+pt[r->x+r->w-r->h+tw*(r->y+r->w+r->h)]; } }
+                                else for(int k=0;k<3;k++){ const CcRect *r=f->r+k; if(k==2 && r->weight==0.0f) break; v[k]=SUM(pw,*r); }
+                                float ret=f->r[0].weight*v[0]+f->r[1].weight*v[1];
+                                if(f->r[2].weight!=0.0f) ret+=f->r[2].weight*v[2];
+                                double val=ret*norm;
+                                idx=val<node->threshold?node->left:node->right;
+                            }
+                        } while(idx>0 && ++turns<=count);
+                        if(idx>0){ box_free(found); return luaL_error(L,"image.cv: the cascade has a tree without end"); }
+                        sum+=leaves[leafOfs-idx]; nodeOfs+=count; leafOfs+=count+1;
+                    }
+                    if(sum<stages[st].threshold) result=-st;
+                }
+#undef SUM
+                if(result>0) box_add(L,found,(int)lrintf(x*s->scale),(int)lrintf(y*s->scale),s->winw,s->winh);
+                if(result==0) x+=s->ystep;
+            }
+        }
+    }
+    int kept=box_group(L,found,least,0.2,NULL); lua_Integer out=0;
+    for(int i=0;i<kept;i++){ Box r=found->v[i]; int x0=r.x>0?r.x:0, y0=r.y>0?r.y:0, x1=r.x+r.w<iw?r.x+r.w:iw, y1=r.y+r.h<ih?r.y+r.h:ih; if(x1<=x0 || y1<=y0) continue;
+        lua_pushinteger(L,x0); lua_rawseti(L,18,++out); lua_pushinteger(L,y0); lua_rawseti(L,18,++out); lua_pushinteger(L,x1-x0); lua_rawseti(L,18,++out); lua_pushinteger(L,y1-y0); lua_rawseti(L,18,++out); }
+    box_free(found); lua_pushvalue(L,18); return 1;
+}
+
+static const luaL_Reg O[]={ {"cascade",o_cascade}, {"lsd",o_lsd}, {"grabcut",o_grabcut}, {"aruco_id",o_aruco_id}, {NULL,NULL} };
 extern int moc_load_compat_image_cv_obj(lua_State *L);
 /* (E, P): called by image_cv.lua with its table (E.K: the kernels of image_cv.c) and what a script gets; the natives go to E.O, then image_cv_obj.lua adds the functions to P. */
 int moc_image_cv_obj(lua_State *L){

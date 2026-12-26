@@ -126,3 +126,81 @@ P.aruco = { detect_markers = entry(function(...)
   end
   return markers, rejected
 end) }
+
+-- ---------- objdetect: cascades ----------
+-- cascade_classifier(path) -> object | nil, "could not load cascade: <path>". The file is a cascade as OpenCV's traincascade writes it (XML, <stageType>BOOST</stageType>, <featureType>HAAR or LBP);
+-- the old layout of haartraining is not read. detect_multi_scale(picture[, options]) -> { { x =, y =, width =, height = }, ... }: scale factor 1.1, at least 3 neighbours, any size
+-- (cv::CascadeClassifier::detectMultiScale's defaults; the names of the options the original reads are not known, a table is taken and nothing is read from it). release().
+local spack = string.pack
+-- the elements of an XML text as { name =, text =, [1..n] = children }; no attributes, no entities: the files hold numbers and a few words
+local function xml_tree(s)
+  local root, stack, at = { name = '' }, {}, 1 local top = root
+  while true do
+    local a, b, close, name, rest = s:find('<(/?)([%w_:.%-]+)([^>]*)>', at) if not a then break end
+    local between = s:sub(at, a - 1) if between:find('%S') then top.text = (top.text or '') .. between end at = b + 1
+    if close == '/' then if top.name ~= name or #stack == 0 then return nil end top = stack[#stack] stack[#stack] = nil
+    elseif rest:sub(-1) == '/' then top[#top + 1] = { name = name }
+    else local node = { name = name } top[#top + 1] = node stack[#stack + 1] = top top = node end
+  end
+  if #stack ~= 0 then return nil end return root
+end
+local function child(node, name) if node then for _, c in ipairs(node) do if c.name == name then return c end end end end
+local function numbers_of(node) local o = {} if node and node.text then for w in node.text:gmatch('%S+') do local v = tonumber(w) if not v then return nil end o[#o + 1] = v end end return o end
+local function whole(v) if not v then return nil end local r = floor(v + 0.5) if r - v == 0.5 and r % 2 == 1 then r = r - 1 end return tointeger(r) end       -- a number read as an int: to the nearest, the half to the even one
+local function int32(v) return v and v >= -2147483648 and v <= 2147483647 and v or nil end
+local function cascade_of(s)
+  local doc = xml_tree(s:gsub('<!%-%-.-%-%->', ''):gsub('<%?.-%?>', '')) local store = doc and child(doc, 'opencv_storage') local root = store and store[1] if not root then return nil end
+  local function word(name) local c = child(root, name) return c and c.text and c.text:match('^%s*(.-)%s*$') end
+  local function int(node, name) local t = numbers_of(child(node, name)) return t and int32(whole(t[1])) end
+  if word('stageType') ~= 'BOOST' then return nil end local kind = word('featureType') if kind ~= 'HAAR' and kind ~= 'LBP' then return nil end
+  local W, H = int(root, 'width'), int(root, 'height') if not W or not H or W < 1 or H < 1 or W > 1000000 or H > 1000000 then return nil end
+  local params = child(root, 'featureParams') if not params then return nil end local ncat = int(params, 'maxCatCount') or 0 if ncat < 0 or ncat > 65536 then return nil end
+  local lbp, subset = kind == 'LBP', (ncat + 31) // 32 local step = 3 + (ncat > 0 and subset or 1)
+  if lbp ~= (ncat > 0) then return nil end                                                       -- LBP codes are looked up in sets of 256 bits, Haar values are compared with a threshold
+  if lbp and subset < 8 then return nil end
+  local list, feats = child(root, 'features'), {} if not list or #list == 0 then return nil end
+  for i, f in ipairs(list) do
+    if lbp then local r = numbers_of(child(f, 'rect')) if not r or #r < 4 then return nil end local x, y, w, h = whole(r[1]), whole(r[2]), whole(r[3]), whole(r[4])
+      if not (x >= 0 and y >= 0 and x < W and y < H and w >= 0 and h >= 0 and x + w <= W and y + h <= H) then return nil end
+      if x + 3 * w > W or y + 3 * h > H then return nil end                                        -- the nine blocks of the code must lie in the window
+      feats[i] = spack('<i4i4i4i4', x, y, w, h)
+    else
+      local rects, tilted, parts = child(f, 'rects'), (int(f, 'tilted') or 0) ~= 0, {} if not rects or #rects > 3 then return nil end
+      for k = 1, 3 do local r = numbers_of(rects[k]) or { 0, 0, 0, 0, 0 } if rects[k] and #r < 5 then return nil end if not rects[k] then r = { 0, 0, 0, 0, 0 } end local x, y, w, h = whole(r[1]), whole(r[2]), whole(r[3]), whole(r[4])
+        if not (x >= 0 and y >= 0 and w >= 0 and h >= 0 and x + w <= W and y + h <= H) or (rects[k] and not (x < W and y < H)) then return nil end
+        if tilted and not (x - h >= 0 and y + w + h <= H) then return nil end
+        parts[k] = spack('<i4i4i4i4f', x, y, w, h, r[5]) end
+      feats[i] = table.concat(parts) .. spack('<i4', tilted and 1 or 0)
+    end
+  end
+  local stages, trees, nodes, subsets, leaves = {}, {}, {}, {}, {} local list2 = child(root, 'stages') if not list2 or #list2 == 0 then return nil end
+  for _, st in ipairs(list2) do
+    local t = numbers_of(child(st, 'stageThreshold')) local weak = child(st, 'weakClassifiers') if not t or not t[1] or not weak or #weak == 0 then return nil end
+    stages[#stages + 1] = spack('<fi4', single(single(t[1]) - single(1e-5)), #weak)
+    for _, tree in ipairs(weak) do
+      local inner, leaf = numbers_of(child(tree, 'internalNodes')), numbers_of(child(tree, 'leafValues')) if not inner or not leaf or #inner == 0 or #leaf == 0 then return nil end
+      local count = #inner // step if count < 1 or #inner ~= count * step or #leaf ~= count + 1 then return nil end trees[#trees + 1] = spack('<i4', count)
+      for k = 0, count - 1 do
+        local left, right, feat = whole(inner[k * step + 1]), whole(inner[k * step + 2]), whole(inner[k * step + 3])
+        if not (left < count and right < count and -left <= count and -right <= count and feat >= 0 and feat < #feats) then return nil end
+        if lbp then for j = 1, subset do local v = whole(inner[k * step + 3 + j]) if not v or v < -2147483648 or v > 4294967295 then return nil end subsets[#subsets + 1] = spack('<I4', v & 0xffffffff) end nodes[#nodes + 1] = spack('<i4i4i4f', left, right, feat, 0)
+        else nodes[#nodes + 1] = spack('<i4i4i4f', left, right, feat, inner[k * step + 4]) end
+      end
+      for k = 1, #leaf do leaves[#leaves + 1] = spack('<f', leaf[k]) end
+    end
+  end
+  return { W = W, H = H, lbp = lbp, ncat = ncat, stages = table.concat(stages), trees = table.concat(trees), nodes = table.concat(nodes), subsets = table.concat(subsets), leaves = table.concat(leaves), feats = table.concat(feats) }
+end
+local function boxes(list) local o = {} for i = 1, #list // 4 do o[i] = { x = list[4 * i - 3], y = list[4 * i - 2], width = list[4 * i - 1], height = list[4 * i] } end return o end
+local cascade = class('cv.vision.cascade', {
+  detect_multi_scale = function(s, n, v, o)
+    local g, fits = gray8(M_(v, 2)) if o ~= nil and type(o) ~= 'table' then bad(3, 'table expected, got ' .. got(o, true)) end if not fits then bad(2, 'unsupported image depth for this operation') end
+    return boxes(O.cascade(g, s.W, s.H, s.lbp, s.ncat, s.stages, s.trees, s.nodes, s.subsets, s.leaves, s.feats, 1.1, 3, 0, 0, 0, 0))
+  end,
+})
+P.objdetect.cascade_classifier = entry(function(...)
+  local n = select('#', ...) local path = ... path = text(path, 1, n >= 1)
+  local f = io.open(path, 'rb') local s = f and f:read('a') if f then f:close() end
+  local ok, c = pcall(cascade_of, type(s) == 'string' and s or '') if not ok or not c then return nil, 'could not load cascade: ' .. path end
+  return cascade(c)
+end)
