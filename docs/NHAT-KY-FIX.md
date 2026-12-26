@@ -60,6 +60,8 @@ Cập nhật: 2026-12-26 15:05
 | 43-06 | Hệ thống: `ui_element.observe` thật, dispatch source 7 phương thức, `CPDMsgCenter`, đường ghi `set_config` | `Lua/compat/ffi_apple.c`, `iOS` | 🟡 | chỉ dựng cho iOS nên PC không chạy được phần gốc; chờ `tests/device/sysmisc_check.lua`. `set_config` ghi thật chưa chạy trên máy nào |
 | 43-07 | Web Control: 11 ngôn ngữ, chuột cứng, xoay 90°, kích hoạt từ trình duyệt | `iOS/WebLang.swift`, `WebMouse.swift`, `WebActivation.swift`, `WebConsolePage.swift` | 🟡 | PC: WEBSERVER, WEBKIT, CONSOLE, WEB L10N đạt; chờ thử trên máy (hướng chuột khi xoay, kích hoạt khi app đóng) |
 | 43-08 | Bài thử web server hỏng 1/40 đến 9/150 lần khi máy tải nặng: hỏi cổng của trang script trước khi cổng cũ kịp đóng (lỗi bài thử) | `tests/webserver/main.swift` | ✅ | 150/150 dưới cùng mức tải |
+| 43-09 | Web Control, trang Màn hình: chạm đúng lúc trang đang đổi sang hình mới thì cú chạm bị bỏ, không báo gì (trình duyệt trả cỡ hình bằng 0 trong khoảnh khắc đó). Nay dùng cỡ của hình vừa hiện | `iOS/WebConsolePage.swift` (`live`) | 🟡 | PC: bài “a touch between two pictures” trang cũ hỏng 6/6 vòng, trang mới đạt 5/5; chờ thử trên máy |
+| 43-10 | Bài thử trang web thỉnh thoảng hỏng khi máy tải nặng: trình duyệt thử (WebKitGTK) tự sập, và có lần mở trang mất 6 giây trong khi bài chỉ chờ 6 giây (lỗi bài thử) | `tests/webpage/console.py` | ✅ | sập thì mở lại trang một lần, có đếm và in ra, quá 2 lần là hỏng; hai phần chạy song song, 5/5 lượt đạt |
 | 41-06 | Respring khi script đang chạy mãi không dừng: dịch vụ không dựng lại kết nối (đọc code, chưa thử được vì không được respring máy thử) | — | ⏳ | chưa đổi: sửa mà không thử được trên máy thì dễ sai hơn; thuộc nhóm T-01 |
 | 40-07 | Bài kiểm `input` mục “ô nhập của trang web”: trượt 2 lần trong 12 lượt trên máy jailbreak, cả hai đều ở lượt chạy cả chuỗi đầu tiên sau khi cài; chạy riêng, chạy lại, và máy không jailbreak đều đạt | 0.40 | 🟡 | chưa bắt được lúc lỗi; bài kiểm nay chờ tới 5 giây và ghi “hộp thoại còn/mất” khi trượt, lần sau có bằng chứng |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
@@ -119,7 +121,7 @@ Phần này do `python3 scripts/fixlog.py` tạo từ `CHANGELOG.md`.
 <!-- lich su: bat dau -->
 | Bản | Ngày | Số mục | Nội dung chính | Commit |
 |---|---|---:|---|---|
-| 0.43 | 2026-12-26 | 19 | Thêm (image.cv, theo bản gốc 1.3.8-20261225); Thêm (chạy mô hình); Thêm (JavaScript trong `jscore`); Thêm (hệ thống); Thêm (Web Control); Sửa |  |
+| 0.43 | 2026-12-26 | 20 | Thêm (image.cv, theo bản gốc 1.3.8-20261225); Thêm (chạy mô hình); Thêm (JavaScript trong `jscore`); Thêm (hệ thống); Thêm (Web Control); Sửa | 238305b |
 | 0.42 | 2026-12-26 | 1 | Thêm | a2829b5 |
 | 0.41 | 2026-12-25 | 41 | Thêm (Web Control, so với bản gốc 1.3.8-20261225); Sửa; Theo bản gốc mới nhất (1.3.8-20261225); Công cụ đo |  |
 | 0.40 | 2026-12-25 | 5 | Sửa; Thêm những gì bản gốc có mà XtouchPR còn thiếu |  |

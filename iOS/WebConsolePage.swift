@@ -235,16 +235,17 @@ $("run").onclick=task(runSelected);$("stop").onclick=task(function(){return post
 show();state().then(selected);setInterval(function(){if(!document.hidden)state()},2500);
 // --- live screen: pictures one after the other, touches in the order they were made
 function live(wide,keysOnly){
- var img=el("img",{class:"phone",alt:L("Màn hình thiết bị","Device screen"),draggable:false}),on=true,scale=wide?.6:.4,old="",tail=Promise.resolve(),down=false,last=0;
+ var img=el("img",{class:"phone",alt:L("Màn hình thiết bị","Device screen"),draggable:false}),on=true,scale=wide?.6:.4,old="",tail=Promise.resolve(),down=false,last=0,pic=[0,0];
  function next(){if(!on)return;if(document.hidden||!img.isConnected&&img.dataset.seen){setTimeout(next,600);return}img.dataset.seen=1;
-  call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=img.onerror=function(){if(old)URL.revokeObjectURL(old);old=u;if(rot&1&&img.naturalWidth/img.naturalHeight!==ratio)fit();setTimeout(next,wide?40:350)};img.src=u}).catch(function(){setTimeout(next,1500)})}
+  call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=img.onerror=function(){if(old)URL.revokeObjectURL(old);old=u;if(img.naturalWidth&&img.naturalHeight)pic=[img.naturalWidth,img.naturalHeight];if(rot&1&&pic[0]&&pic[0]/pic[1]!==ratio)fit();setTimeout(next,wide?40:350)};img.src=u}).catch(function(){setTimeout(next,1500)})}
+ // pic: size of the last picture that was shown. While the next one is taken in, the browser gives 0 for the image: a touch made in that moment must not be lost.
  // The picture turned by quarters (moc_rot: 1 = to the right, 3 = to the left). Sideways it lies in a box as wide as the column; a place on it is counted back to the screen as the phone holds it.
  var rot=wide?(+store.get("localStorage","moc_rot")||0)&3:0,ratio=0,wideNow=0,turn=el("div",{class:"turn"},img);
- function fit(){var odd=rot&1,a=img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:.5625;ratio=a;turn.classList.toggle("side",!!odd);var host=turn.closest(".live");if(host)host.classList.toggle("side",!!odd);
+ function fit(){var odd=rot&1,a=pic[0]?pic[0]/pic[1]:.5625;ratio=a;turn.classList.toggle("side",!!odd);var host=turn.closest(".live");if(host)host.classList.toggle("side",!!odd);
   if(!odd){turn.style.height="";img.style.cssText=rot?"transform:rotate(180deg)":"";return}
   var w=Math.min(turn.clientWidth,Math.max(200,(innerHeight-190)/a));turn.style.height=Math.round(w*a)+"px";img.style.cssText="position:absolute;left:50%;top:50%;max-width:none;margin:0;width:"+Math.round(w*a)+"px;height:"+Math.round(w)+"px;transform:translate(-50%,-50%) rotate("+(rot===1?90:-90)+"deg)"}
  function turnBy(d){rot=rot+d&3;store.set("localStorage","moc_rot",rot?String(rot):"");fit()}
- function at(cx,cy){var r=img.getBoundingClientRect(),w=img.naturalWidth/scale,h=img.naturalHeight/scale,u=(cx-r.left)/r.width,v=(cy-r.top)/r.height,f=rot===1?[v,1-u]:rot===2?[1-u,1-v]:rot===3?[1-v,u]:[u,v];
+ function at(cx,cy){var r=img.getBoundingClientRect(),w=pic[0]/scale,h=pic[1]/scale,u=(cx-r.left)/r.width,v=(cy-r.top)/r.height,f=rot===1?[v,1-u]:rot===2?[1-u,1-v]:rot===3?[1-v,u]:[u,v];
   return w?{x:Math.max(0,Math.min(w-1,f[0]*w)),y:Math.max(0,Math.min(h-1,f[1]*h))}:null}
  function send(phase,e){var p=at(e.clientX,e.clientY);if(!p)return;tail=tail.then(function(){return post("/touch",{phase:phase,x:p.x,y:p.y})}).catch(fail)}
  // Hardware mouse: the mouse over the picture is a pointer device of the phone (/api/mouse). Ways and buttons wait in a row and go one request after the other; ways made meanwhile are added up.

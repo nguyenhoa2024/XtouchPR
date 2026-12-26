@@ -57,18 +57,22 @@ def check(ok, what):
     global bad
     if not ok: bad += 1; print("FAIL:", what)
 Gtk.init(None); loop = GLib.MainLoop()
+crashes = []                                                            # WebKitGTK itself broke (its heap: "corrupted size vs. prev_size"); shown at the end, more than two fail the test
 class View:
     def __init__(self, w, h):
         self.v = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral()); self.win = Gtk.OffscreenWindow(); self.win.set_default_size(w, h); self.win.add(self.v); self.win.show_all()
+        self.dead = False; self.v.connect("web-process-terminated", self.died)
+    def died(self, view, why): self.dead = True; crashes.append("%s %s" % (view.get_uri().split("/", 3)[-1], why.value_nick))
+    # both ask the document itself where it is: WebKit names the new address while the old page still stands
     def load(self, path, rest=0.35):                       # until the page stands and the device has been quiet for `rest` seconds (at most 10 s): a busy machine must not decide the result
         self.v.load_uri(BASE + path); start = time.monotonic(); last[0] = start; self.wait(0.15)
         while time.monotonic() - start < 10:
-            up = self.v.get_uri() == BASE + path and self.js("return document.readyState==='complete'&&(document.getElementById('main')||{childNodes:[]}).childNodes.length>0&&(!document.querySelector('.files')||!!document.querySelector('.files .row'));")
+            up = self.v.get_uri() == BASE + path and self.js("return location.pathname+location.search===%s&&document.readyState==='complete'&&(document.getElementById('main')||{childNodes:[]}).childNodes.length>0&&(!document.querySelector('.files')||!!document.querySelector('.files .row'));" % json.dumps(path))
             if (up or not gate["open"]) and not self.v.is_loading() and time.monotonic() - last[0] > rest: break
             self.wait(0.08)
     def go(self, path):                                    # short: until the page stands, however busy the device is kept by it (live screen, log)
         self.v.load_uri(BASE + path); start = time.monotonic(); self.wait(0.15)
-        while time.monotonic() - start < 6 and not (self.v.get_uri() == BASE + path and not self.v.is_loading() and self.js("return document.readyState==='complete'&&document.getElementById('main').childNodes.length>0;")): self.wait(0.08)
+        while time.monotonic() - start < 15 and not (self.v.get_uri() == BASE + path and not self.v.is_loading() and self.js("return location.pathname+location.search===%s&&document.readyState==='complete'&&!!document.getElementById('main')&&document.getElementById('main').childNodes.length>0;" % json.dumps(path)) is True): self.wait(0.08)
         self.wait(0.25)
     def wait(self, s): GLib.timeout_add(int(s * 1000), loop.quit); loop.run()
     def js(self, code):
@@ -85,8 +89,36 @@ class View:
         self.v.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None, done); loop.run()
 CLICK = "var t=%s;[].slice.call(document.querySelectorAll('button')).filter(function(b){return b.offsetWidth&&(b.textContent===t||b.getAttribute('aria-label')===t)})[0].click();return 1;"
 def sent(path): return [json.loads(b) if b.startswith("{") else b for p, b in seen if p.split("?")[0] == path]
+def came(path, n, s=5):                                                    # what the page sent there, once it is n or the time is over: a loaded computer takes longer than a fixed wait
+    end = time.time() + s
+    while len(sent(path)) < n and time.time() < end: v.wait(0.05)
+    v.wait(0.1); return sent(path)
 MENU = re.findall(r'Link\(href: "/([a-z_]+)(?:\.html)?"', open(os.path.join(os.path.dirname(src_file), "WebTheme.swift"), encoding="utf-8").read())
 PAGES = ["encript", "script_choose", "script_edit", "screen", "log", "applist", "xxtouch_service", "xxtouch_auth", "picker", "action_conf", "startup_conf", "user_conf", "about"]
+# ---- the other languages (iOS/WebLang.swift): every page on a phone and on a PC, nothing wider than the window, no Vietnamese left in what the page itself says
+def languages():
+    global v
+    gate["open"] = True
+    # every language on a phone; the three with the longest or widest words also on a PC
+    for code in sorted(LANGS):
+        for w in [390] + ([1280] if code in ("de", "ru", "ja") else []):
+            v = VIEWS[w]; v.go("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
+            for p in PAGES:
+                for again in (True, False):                             # opened once more when the browser broke
+                    v.dead = False
+                    v.go("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
+                    r = v.js("var o=[],vi=/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i,left=[];document.querySelectorAll('header *,main *,nav *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect(),n=e.closest('nav');if(q.width&&q.right>(n?n.getBoundingClientRect().right:innerWidth)+1)o.push(e.tagName+'.'+e.className);"
+                             "if(e.closest('[translate=no],textarea,.logs,.row .n,#state,#sub'))return;[].forEach.call(e.childNodes,function(c){if(c.nodeType===3&&vi.test(c.nodeValue))left.push(c.nodeValue)});['placeholder','title','aria-label'].forEach(function(a){var t=e.getAttribute(a);if(t&&vi.test(t))left.push(t)})});"
+                             "return {err:__err,over:o.slice(0,4),left:left.slice(0,4),sw:document.documentElement.scrollWidth,lang:document.documentElement.lang,pick:(document.querySelector('select.lang')||{}).value,main:document.getElementById('main').children.length,at:[location.pathname,document.readyState,document.querySelectorAll('nav *').length,document.scripts.length,Math.round(performance.now())]};")
+                    if not v.dead: break
+                check(r.get("err") == [] and not r.get("over") and not r.get("left") and r.get("sw", 9e9) <= w and r.get("lang") == code and r.get("pick") == code and r.get("main"), "%s in %s @ %d: %s" % (p, code, w, r)); v.shot("lang_%s_%s_%d" % (code, p, w))
+def finish():
+    global bad
+    if crashes: print("the browser of the test broke %d times: %s" % (len(crashes), crashes))
+    bad += len(crashes) > 2
+    print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.stdout.flush(); os._exit(bad != 0)            # not sys.exit: WebKitGTK may break while many windows are taken down, after the result is known
+PART = os.environ.get("MOC_CONSOLE_PART", "")                         # "pages" and "languages" can be run beside each other; without it both, one after the other
+if PART == "languages": VIEWS = {390: View(390, 800), 1280: View(1280, 800)}; languages(); finish()
 for name, w, h in [("phone", 390, 800), ("small", 320, 560), ("pc", 1280, 800)]:
     v = View(w, h)
     for p in PAGES:
@@ -129,21 +161,25 @@ v.js("function F(n){return {isFile:true,isDirectory:false,name:n,file:function(o
      "var es=[Dir('pack',[F('a.lua'),Dir('img',[F('b.png'),F('c.png')])]),F('top.lua')],e=new Event('drop',{bubbles:true,cancelable:true});e.dataTransfer={files:[1,2],items:es.map(function(x){return {webkitGetAsEntry:function(){return x}}})};document.dispatchEvent(e);return 1;"); v.wait(0.9)
 check(sorted(puts) == ["a.lua", "b.png", "c.png", "top.lua"] and [x["directory"] for x in sent("/mkdir")] == ["/lua/scripts/pack", "/lua/scripts/pack/img"], "a dropped folder is uploaded with what is in it %s %s" % (puts, sent("/mkdir")))
 v.load("/screen.html")
-v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect(),p=function(n,x,y){i.setPointerCapture=function(){};i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width*x,clientY:r.top+r.height*y,pointerId:1,bubbles:true}))};p('pointerdown',.5,.5);p('pointerup',.5,.25);return 1;"); v.wait(0.4)
-t = sent("/touch"); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and abs(t[1]["y"] - 333) < 2, "touch in device pixels %s" % t)
+for _ in range(100):                                                     # the first picture
+    if v.js("return document.querySelector('.phone').naturalWidth>0;"): break
+    v.wait(0.05)
+v.wait(0.1)
+v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect(),p=function(n,x,y){i.setPointerCapture=function(){};i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width*x,clientY:r.top+r.height*y,pointerId:1,bubbles:true}))};p('pointerdown',.5,.5);p('pointerup',.5,.25);return 1;"); t = came("/touch", 2); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and abs(t[1]["y"] - 333) < 2, "touch in device pixels %s" % t)
 v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTON"}], "home key")
 # the wheel over the picture is one swipe; the keys of the computer go to the phone in the order typed; the clipboard card uses the clipboard commands
-seen.clear(); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();[1,2].forEach(function(){i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}))});return 1;"); v.wait(0.8)
-t = sent("/touch"); check([x["phase"] for x in t] == ["down"] + ["move"] * 4 + ["up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and 100 < t[0]["y"] - t[-1]["y"] < 540, "the wheel scrolls with one swipe upwards %s" % [(x["phase"], round(x["y"])) for x in t])
+seen.clear(); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();[1,2].forEach(function(){i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}))});return 1;"); t = came("/touch", 6); check([x["phase"] for x in t] == ["down"] + ["move"] * 4 + ["up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and 100 < t[0]["y"] - t[-1]["y"] < 540, "the wheel scrolls with one swipe upwards %s" % [(x["phase"], round(x["y"])) for x in t])
 seen.clear(); v.js("localStorage.moc_wheel='0';var i=document.querySelector('.phone');i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,bubbles:true,cancelable:true}));return 1;"); v.wait(0.4); check(sent("/touch") == [], "the wheel can be turned off"); v.js("localStorage.removeItem('moc_wheel');return 1;")
 # the picture turned by quarters: it lies in the page, and a touch on it is counted back to the screen of the phone
 TAP = "var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};[['pointerdown',%s,%s],['pointerup',%s,%s]].forEach(function(a){i.dispatchEvent(new PointerEvent(a[0],{clientX:r.left+r.width*a[1],clientY:r.top+r.height*a[2],pointerId:1,bubbles:true}))});return 1;"
 BOX = "var r=document.querySelector('.phone').getBoundingClientRect(),m=document.getElementById('main').getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),inside:r.left>=m.left-1&&r.right<=m.right+1&&r.top>=0,sw:document.documentElement.scrollWidth,rot:localStorage.moc_rot||'',over:[].filter.call(document.querySelectorAll('.keys,.card'),function(e){var q=e.getBoundingClientRect();return q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left<r.right-1&&q.right>r.left+1}).length};"
 for turnto, tap, want in [(1, (.25, .5), (375, 1000)), (2, (.25, .25), (562, 1000)), (3, (.25, .5), (375, 333)), (0, (.25, .5), (187, 667))]:
     seen.clear(); v.js(CLICK % "'Rotate right 90°'"); v.wait(0.3); b = v.js(BOX); check(b["inside"] and b["sw"] <= 1280 and not b["over"] and b["rot"] == (str(turnto) if turnto else "") and (b["w"] > b["h"]) == (turnto % 2 == 1), "turned %d: %s" % (turnto, b))
-    v.js(TAP % (tap[0], tap[1], tap[0], tap[1])); v.wait(0.4); t = sent("/touch"); check(len(t) == 2 and abs(t[0]["x"] - want[0]) < 6 and abs(t[0]["y"] - want[1]) < 6, "touch on the picture turned %d: %s, wanted %s" % (turnto, t, want)); v.shot("screen_turn%d" % turnto)
-seen.clear(); v.js(CLICK % "'Rotate left 90°'"); v.wait(0.3); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}));return 1;"); v.wait(0.8)
-t = sent("/touch"); check(len(t) == 6 and abs(t[0]["y"] - t[-1]["y"]) < 2 and abs(t[0]["x"] - t[-1]["x"]) > 50, "the wheel swipes along what is seen, also on a turned picture %s" % [(round(x["x"]), round(x["y"])) for x in t])
+    v.js(TAP % (tap[0], tap[1], tap[0], tap[1])); t = came("/touch", 2); check(len(t) == 2 and abs(t[0]["x"] - want[0]) < 6 and abs(t[0]["y"] - want[1]) < 6, "touch on the picture turned %d: %s, wanted %s" % (turnto, t, want)); v.shot("screen_turn%d" % turnto)
+# the browser gives no size for the picture while the next one is taken in: a touch made then arrives all the same
+seen.clear(); v.js("var i=document.querySelector('.phone');['naturalWidth','naturalHeight'].forEach(function(k){Object.defineProperty(i,k,{configurable:true,get:function(){return 0}})});return 1;"); v.wait(0.3); v.js(TAP % (.25, .5, .25, .5)); t = came("/touch", 2); check(len(t) == 2 and abs(t[0]["x"] - 187) < 6 and abs(t[0]["y"] - 667) < 6, "a touch between two pictures: %s" % t)
+v.js("var i=document.querySelector('.phone');delete i.naturalWidth;delete i.naturalHeight;return 1;")
+seen.clear(); v.js(CLICK % "'Rotate left 90°'"); v.wait(0.3); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}));return 1;"); t = came("/touch", 6); check(len(t) == 6 and abs(t[0]["y"] - t[-1]["y"]) < 2 and abs(t[0]["x"] - t[-1]["x"]) > 50, "the wheel swipes along what is seen, also on a turned picture %s" % [(round(x["x"]), round(x["y"])) for x in t])
 v.load("/screen.html"); b = v.js(BOX); check(b["rot"] == "3" and b["w"] > b["h"] and b["inside"], "the turn is kept: %s" % b)
 VIEWS = {390: View(390, 800), 1280: View(1280, 800)}                    # two more windows for what follows; they never stay on a page that reads the log
 n = VIEWS[390]; n.load("/screen.html"); n.js("localStorage.moc_rot='1';return 1;"); n.load("/screen.html"); n.wait(0.3); b = n.js(BOX); check(b["inside"] and b["sw"] <= 390 and b["w"] > b["h"] and not b["over"], "turned on a phone: %s" % b); n.shot("screen_turn_390"); n.js("localStorage.removeItem('moc_rot');return 1;"); n.load("/about.html")
@@ -157,7 +193,7 @@ v.js("var i=document.querySelector('.phone');i.dispatchEvent(new WheelEvent('whe
 t = sent("/api/mouse"); check(t == [{"dy": 10}, {"buttons": 1}, {"dx": -6}, {"buttons": 0}, {"buttons": 2}, {"buttons": 0}, {"wheel": -2}] and sent("/touch") == [], "mouse reports, turned as the picture (3 = to the left): %s" % t)
 seen.clear(); v.js(EV % ("pointerdown", 1, 0, 0)); v.wait(0.2); v.js("document.exitPointerLock();return 1;"); v.wait(0.2); check(sent("/api/mouse") == [{"buttons": 1}, {"buttons": 0}], "a pointer that is let go lifts its buttons: %s" % sent("/api/mouse"))
 seen.clear(); v.js(CLICK % "'Hardware mouse'"); v.wait(0.2); check(sent("/api/mouse") == [{"off": True}] and not v.js("return document.querySelector('.phone').classList.contains('mouse');"), "switched off, the device is given back: %s" % sent("/api/mouse"))
-seen.clear(); v.js(TAP % (.5, .5, .5, .5)); v.wait(0.3); check(len(sent("/touch")) == 2 and sent("/api/mouse") == [], "touches again"); CODES["/api/mouse"] = 1
+seen.clear(); v.js(TAP % (.5, .5, .5, .5)); check(len(came("/touch", 2)) == 2 and sent("/api/mouse") == [], "touches again"); CODES["/api/mouse"] = 1
 v.js(LOCK.replace("window.__free", "window.__free2") + CLICK % "'Hardware mouse'"); v.js(EV % ("pointerdown", 1, 0, 0)); v.js(EV % ("pointermove", 0, 5, 5)); v.wait(0.4); check(not v.js("return document.querySelector('.phone').classList.contains('mouse');") and "said by the phone" in v.js("return document.getElementById('toast').textContent;"), "a phone that gives no mouse: said, and the switch goes off")
 del CODES["/api/mouse"]; v.js("localStorage.removeItem('moc_rot');return 1;"); check(v.js("return __err;") == [], "no script error with mouse and turns: %s" % v.js("return __err;"))
 K = "function K(k){document.body.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}))}"
@@ -207,8 +243,7 @@ v.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'2',bubbles:true})
 v.js("var a=document.querySelectorAll('.tpl textarea')[0];a.value='$point[1].c $xMax $shiftRect.left $record[2].c $nothing';a.dispatchEvent(new Event('input'));return 1;"); m = v.js("return document.querySelector('.tpl .out').textContent;"); m = (m or "").split(); check(len(m) == 5 and m[0] == m[3] == "0x143c78" and abs(int(m[1]) - 300) < 3 and abs(int(m[2]) - 50) < 3 and m[4] == "$nothing", "own template %s" % m)
 v.js(CLICK % "'Test'"); v.wait(0.2); check("Found at" in (v.js("return document.getElementById('toast').textContent;") or ""), "search in the picture")
 v.js(CLICK % "'Turn left 90°'"); v.wait(0.3); m = v.js("return [].map.call(document.querySelectorAll('.pdata .plist')[0].querySelectorAll('.xy'),function(e){return e.textContent});"); n = [int(x) for x in m[0].split(",")]; check(abs(n[0] - 200) < 3 and abs(n[1] - 649) < 3 and v.js("return document.querySelector('.warn').textContent;") == "screen.init(1)", "turned picture %s" % m)
-seen.clear(); v.js(CLICK % "'Touch the phone'"); v.js("var i=document.querySelector('.pv'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};['pointerdown','pointerup'].forEach(function(n){i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width/2,clientY:r.top+r.height/2,pointerId:1,pointerType:'mouse',bubbles:true}))});return 1;"); v.wait(0.3)
-t = sent("/touch"); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 4 and abs(t[0]["y"] - 667) < 4, "touch through the turned picture %s" % t); check(v.js("return __err;") == [], "no script error in the picker"); v.shot("picker_used")
+seen.clear(); v.js(CLICK % "'Touch the phone'"); v.js("var i=document.querySelector('.pv'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};['pointerdown','pointerup'].forEach(function(n){i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width/2,clientY:r.top+r.height/2,pointerId:1,pointerType:'mouse',bubbles:true}))});return 1;"); t = came("/touch", 2); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 4 and abs(t[0]["y"] - 667) < 4, "touch through the turned picture %s" % t); check(v.js("return __err;") == [], "no script error in the picker"); v.shot("picker_used")
 v.load("/log.html"); check(v.js("return document.querySelector('.logs').firstChild.textContent;") == "<i>one</i>", "log lines are text")
 rows = v.js("return [].map.call(document.querySelectorAll('.logs div'),function(e){return e.textContent}).slice(0,4);"); check(rows[2] == 'got {"m":"a\n    b/c ạ"} C:\n    ew' and rows[3] == "plain C:\\new", "line breaks of JSON in the log %s" % rows)
 line = lambda *l: "".join("data: %s\n\n" % x for x in l); STREAMS[:] = [line(*"abcdefghij"), ": ping\n\n" + line(*"efghijkl") + "event: dropped\ndata: 17\n\n" + line("m"), "event: clear\ndata: \n\n" + line("new"), line("new", "x")]
@@ -231,16 +266,5 @@ for code, word in [(1, "said by the phone"), (2, "Too many tries"), (3, "Open Xt
 del CODES["/bind_code"]; check(v.js("return __err;") == [], "no script error with the licence: %s" % v.js("return __err;"))
 v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0.2); check(len(sent("/respring")) == 1 and v.js("return __say;") == "Restart SpringBoard?", "asks before a respring")
 gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
-# ---- the other languages (iOS/WebLang.swift): every page on a phone and on a PC, nothing wider than the window, no Vietnamese left in what the page itself says
-gate["open"] = True
-# every language on a phone; the three with the longest or widest words also on a PC
-for code in sorted(LANGS):
-    for w in [390] + ([1280] if code in ("de", "ru", "ja") else []):
-        v = VIEWS[w]; v.go("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
-        for p in PAGES:
-            v.go("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
-            r = v.js("var o=[],vi=/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i,left=[];document.querySelectorAll('header *,main *,nav *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect(),n=e.closest('nav');if(q.width&&q.right>(n?n.getBoundingClientRect().right:innerWidth)+1)o.push(e.tagName+'.'+e.className);"
-                     "if(e.closest('[translate=no],textarea,.logs,.row .n,#state,#sub'))return;[].forEach.call(e.childNodes,function(c){if(c.nodeType===3&&vi.test(c.nodeValue))left.push(c.nodeValue)});['placeholder','title','aria-label'].forEach(function(a){var t=e.getAttribute(a);if(t&&vi.test(t))left.push(t)})});"
-                     "return {err:__err,over:o.slice(0,4),left:left.slice(0,4),sw:document.documentElement.scrollWidth,lang:document.documentElement.lang,pick:document.querySelector('select.lang').value,main:document.getElementById('main').children.length};")
-            check(r.get("err") == [] and not r.get("over") and not r.get("left") and r.get("sw", 9e9) <= w and r.get("lang") == code and r.get("pick") == code and r.get("main"), "%s in %s @ %d: %s" % (p, code, w, r)); v.shot("lang_%s_%s_%d" % (code, p, w))
-print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.stdout.flush(); os._exit(bad != 0)            # not sys.exit: WebKitGTK may break while many windows are taken down, after the result is known
+if PART != "pages": languages()
+finish()
