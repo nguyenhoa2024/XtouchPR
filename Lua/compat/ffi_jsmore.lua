@@ -1,7 +1,7 @@
 -- The Lua half of the xxt modules of a jscore context (Lua/compat/jsnode/xxt.js): call(target, name, json of the arguments) -> json of the results. XtouchPR's own code.
 -- target: a global table or module of the script ("screen", "sys", ...), "_G" (a global function), "$m" (method `name` of the object given first), "$c" (call the function given first),
 -- "$g" (field `name` of the object given first), "$f" (forget the handles whose numbers follow). Arguments: a JSON array; {"$b": hex} is a string of bytes, {"$h": n} an object handed out before.
--- Results: a JSON array of everything the function returned. A string that is not UTF-8 goes as {"$b": hex}; userdata, functions and threads stay here and go as {"$h": n, "$t": type name}.
+-- Results: a JSON array of everything the function returned (a table whose keys are exactly 1..#t is a list, any other table an object). A string that is not UTF-8 goes as {"$b": hex}; userdata, functions and threads stay here and go as {"$h": n, "$t": type name}.
 local handles, last = {}, 0
 local ok, json = pcall(require, 'cjson') if not ok or type(json) ~= 'table' then json = require('json') end
 local null = json.null
@@ -24,8 +24,13 @@ function encode(v, seen)
     if seen[v] then error('a table that contains itself cannot go to JavaScript', 0) end
     seen[v] = true
     local out, n = {}, #v
-    if n > 0 or next(v) == nil then for i = 1, n do out[i] = encode(v[i], seen) end seen[v] = nil return '[' .. table.concat(out, ',') .. ']' end
-    for k, x in pairs(v) do local kt = type(k) if kt == 'string' or kt == 'number' then out[#out + 1] = text(tostring(k)) .. ':' .. encode(x, seen) end end
+    local list = true
+    for k in pairs(v) do if not (math.type(k) == 'integer' and k >= 1 and k <= n) then list = false break end end          -- a list: only keys 1..#v (an empty table is a list)
+    if list then for i = 1, n do out[i] = encode(v[i], seen) end seen[v] = nil return '[' .. table.concat(out, ',') .. ']' end
+    local keys = {}
+    for k in pairs(v) do local kt = type(k) if kt == 'string' or kt == 'number' then keys[#keys + 1] = k end end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)          -- one order every time
+    for i, k in ipairs(keys) do out[i] = text(tostring(k)) .. ':' .. encode(v[k], seen) end
     seen[v] = nil
     return '{' .. table.concat(out, ',') .. '}'
   end
@@ -63,8 +68,13 @@ return function(target, name, j)
     if f == nil then error(target .. '.' .. name .. ' is not available here', 0) end
     if type(f) ~= 'function' then return '[' .. encode(f, {}) .. ']' end
   end
-  local r = table.pack(f(table.unpack(args, 1, n)))
+  local r = table.pack(pcall(f, table.unpack(args, 1, n)))
+  if not r[1] then                                                         -- the error as the script would see it, without this file's position and with the function's own name
+    local e = r[2]
+    if type(e) == 'string' then e = e:gsub('^ffi_jsmore%.lua:%d+: ', ''):gsub("^(bad argument #%d+ to )'%?'", "%1'" .. (target:sub(1, 1) == '$' and name or target .. '.' .. name) .. "'") end
+    error(e, 0)
+  end
   local out = {}
-  for i = 1, r.n do out[i] = encode(r[i], {}) end
+  for i = 2, r.n do out[i - 1] = encode(r[i], {}) end
   return '[' .. table.concat(out, ',') .. ']'
 end

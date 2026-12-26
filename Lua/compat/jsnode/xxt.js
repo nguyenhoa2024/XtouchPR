@@ -1,6 +1,10 @@
 // The xxt modules of a jscore context: image, screen, touch, key, plist, sys, app, device, pasteboard (also require('xxt:<name>')), procDict, proc_*, alert/confirm/prompt. XtouchPR's own code.
-// Member names, typeof and length are the ones the original listed on 2026-12-26 (docs/ORIGINAL-20261225.md, "jscore"). What each member takes and answers was NOT verified against the original:
-// every member is the function of the same name of the script's Lua module, called through host.more.lua (Lua/compat/ffi_jsmore.lua). Arguments: numbers, strings, booleans, null, arrays, plain
+// Member names, typeof and length are the ones the original listed on 2026-12-26 (docs/ORIGINAL-20261225.md, "jscore"). Every member is the function of the same name of the script's Lua module,
+// called through host.more.lua (Lua/compat/ffi_jsmore.lua). Seen on the original with one call each (the rest follows the same rule per module and is NOT verified): sys, app, device, pasteboard
+// answer at once; screen.size/orientation/init* at once, the other screen members, touch, key, image.load_*, proc_*, procDict and sys.msleep answer a Promise; plist.<x>Sync answers
+// [value, null] or [null, message], plist.<x> a Promise of the value; app members answer null for a wrong argument; sys.ctlbyname answers a Buffer.
+// Different from the original: its images are canvas contexts (canvas is not part of this runtime); here an image is the Lua image object of the script. Its plist.dump writes a whole
+// JavaScript number as <real>1</real>; here it is what the script's plist.dump writes for the Lua number (<integer>1</integer>). Arguments: numbers, strings, booleans, null, arrays, plain
 // objects (Lua tables), Buffers and typed arrays (Lua strings), objects of the script handed out before. Answers: nothing -> undefined, one value -> that value, several -> an array of them.
 // A Lua string that is not UTF-8 arrives as a Buffer; userdata and functions of the script (an image) arrive as an object whose methods call the Lua methods of the same name.
 var more = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded;
@@ -66,9 +70,16 @@ function make(target, list, into) {
   return into;
 }
 function missing(name) { return fn(name, 0, function () { throw coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', 'The ' + name + ' method is not implemented'); }); }
-function later(sync) { return function () { var args = arguments, self = this; return new Promise(function (resolve) { resolve(sync.apply(self, args)); }); }; }
+function later(sync) { return fn(sync.name, sync.length, function () { var args = arguments, self = this; return new Promise(function (resolve) { resolve(sync.apply(self, args)); }); }); }
+function allLater(o, names) { (names || Object.keys(o)).forEach(function (n) { if (typeof o[n] === 'function') o[n] = later(o[n]); }); return o; }
 
-exports.image = make('image', 'load_file/1 load_data/1', {});
+exports.image = {};
+['load_file', 'load_data'].forEach(function (n) {
+  exports.image[n] = fn(n, 1, function () {
+    var args = Array.prototype.slice.call(arguments);
+    return new Promise(function (resolve) { var r = call('image', n, args); if (Array.isArray(r)) r = r[0]; if (r === undefined || r === null) throw new Error('Failed to load image'); resolve(r); });
+  });
+});
 
 var screen = make('screen', 'init/1 init_home_on_bottom init_home_on_right init_home_on_left init_home_on_top', {});
 screen.ORIENTATION_HOME_ON_BOTTOM = 0; screen.ORIENTATION_HOME_ON_RIGHT = 1; screen.ORIENTATION_HOME_ON_LEFT = 2; screen.ORIENTATION_HOME_ON_TOP = 3;
@@ -76,20 +87,38 @@ make('screen', 'orientation keep unkeep image ocr_text/6 find_image/6 find_color
 screen.captureCanvas = missing('captureCanvas'); screen.captureCanvasSync = missing('captureCanvasSync');          // canvas is not part of this runtime
 make('screen', 'size', screen);
 Object.defineProperty(screen, 'orient', { get: function () { var v; try { v = call('screen', 'current_init_orien', []); } catch (e) { v = 0; } return typeof v === 'number' ? v : 0; }, enumerable: true, configurable: true });
+allLater(screen, ['keep', 'unkeep', 'image', 'ocr_text', 'find_image', 'find_color', 'is_colors', 'is_color']);
 exports.screen = screen;
 
-exports.touch = make('touch', 'down move up setMode/1 setAccuracy/1 sendMulti/1 tap/4', {});
-exports.key = make('key', 'down/2 up/2 press/2', {});
+exports.touch = allLater(make('touch', 'down move up setMode/1 setAccuracy/1 sendMulti/1 tap/4', {}));
+exports.key = allLater(make('key', 'down/2 up/2 press/2', {}));
 
-var plist = make('plist', 'readSync=read writeSync=write loadSync=load dumpSync=dump dataConvertSync=data_convert', {});
-['read', 'write', 'load', 'dump', 'dataConvert'].forEach(function (n) { plist[n] = fn(n, 0, later(plist[n + 'Sync'])); });
+var plist = {};
+[['read', 'read'], ['write', 'write'], ['load', 'load'], ['dump', 'dump'], ['dataConvert', 'data_convert']].forEach(function (pair) {
+  var n = pair[0], run = function (args) {                               // [value, null] or [null, message]
+    try { var r = call('plist', pair[1], args); } catch (e) { return [null, 'plist.' + n + 'Sync: ' + e.message]; }
+    if (Array.isArray(r) && r.length === 2 && (r[0] === null || r[0] === false) && typeof r[1] === 'string') return [null, r[1]];
+    return [r === undefined ? null : r, null];
+  };
+  plist[n + 'Sync'] = fn(n + 'Sync', 0, function () { return run(Array.prototype.slice.call(arguments)); });
+});
+['read', 'write', 'load', 'dump', 'dataConvert'].forEach(function (n) {
+  plist[n] = fn(n, 0, function () { var args = Array.prototype.slice.call(arguments); return new Promise(function (resolve) { var r = plist[n + 'Sync'].apply(null, args); if (r[1] !== null) throw new Error(r[1]); resolve(r[0]); }); });
+});
+plist = { readSync: plist.readSync, writeSync: plist.writeSync, loadSync: plist.loadSync, dumpSync: plist.dumpSync, dataConvertSync: plist.dataConvertSync, read: plist.read, write: plist.write, load: plist.load,
+  dump: plist.dump, dataConvert: plist.dataConvert };
 exports.plist = plist;
 
-exports.sys = make('sys', 'log version xtversion cfversion mtime ctlbyname MGCopyAnswer=MGCopyAnswer mgcopyanswer toast msleep/1 port', {});
+var sys = make('sys', 'log version xtversion cfversion mtime ctlbyname MGCopyAnswer=MGCopyAnswer mgcopyanswer toast msleep/1 port', {}), ctlbyname = sys.ctlbyname;
+sys.ctlbyname = fn('ctlbyname', 0, function (name) { if (typeof name !== 'string') throw new Error('name must be a string'); var v = ctlbyname.apply(null, arguments); return typeof v === 'string' ? Buffer.from(v, 'utf8') : v; });
+sys.msleep = fn('msleep', 1, function (ms) { return new Promise(function (resolve) { internal.timers.setTimeout(function () { resolve(); }, Number(ms) || 0); }); });
+exports.sys = sys;
 
-exports.app = make('app', 'bundlePath bundle_path dataPath data_path groupInfo group_info pluginInfo plugin_info localizedName localized_name teamId team_id entitlements type idfv ' +
+var app = make('app', 'bundlePath bundle_path dataPath data_path groupInfo group_info pluginInfo plugin_info localizedName localized_name teamId team_id entitlements type idfv ' +
   'iconData=png_data_for_bid icon_data=png_data_for_bid launch run kill close isRunning is_running quit pidForBid pid_for_bid bidForPid bid_for_pid infoForPid info_for_pid stateForPid state_for_pid ' +
   'nowPlayingBid now_playing_bid usedMemory used_memory frontBid front_bid frontPid front_pid openUrl open_url bundles allProcs all_procs lsof setBadge set_badge popBanner pop_banner', {});
+Object.keys(app).forEach(function (n) { var run = app[n]; app[n] = fn(n, 0, function () { try { var r = run.apply(null, arguments); } catch (e) { if (/^bad argument/.test(e.message)) return null; throw e; } return r; }); });
+exports.app = app;
 
 var device = make('device', 'resetIdle reset_idle lockScreen lock_screen unlockScreen unlock_screen isScreenLocked is_screen_locked frontOrientation=front_orien front_orien lockOrientation=lock_orien lock_orien ' +
   'unlockOrientation=unlock_orien unlock_orien isOrientationLocked=is_orien_locked is_orien_locked vibrate playSound play_sound stopSound stop_sound muteOn mute_on muteOff mute_off isMuteOn is_mute_on ' +
@@ -107,10 +136,10 @@ exports.device = device;
 
 exports.pasteboard = make('pasteboard', 'write writeItems write_items read types dump clear', {});
 
-exports.procDict = make('_G', 'queuePushBack=proc_queue_push_back queuePush=proc_queue_push queuePushFront=proc_queue_push_front queuePopFront=proc_queue_pop_front queuePop=proc_queue_pop ' +
-  'queuePopBack=proc_queue_pop_back queuePopValue=proc_queue_pop_value queueCountValue=proc_queue_count_value queueClear=proc_queue_clear queueRead=proc_queue_read put=proc_put get=proc_get run=proc_dict_run', {});
-exports.globals = make('_G', 'proc_put proc_get proc_queue_push proc_queue_push_back proc_queue_push_front proc_queue_pop proc_queue_pop_front proc_queue_pop_back proc_queue_pop_value proc_queue_count_value ' +
-  'proc_queue_clear proc_queue_read proc_dict_run', {});
+exports.procDict = allLater(make('_G', 'queuePushBack=proc_queue_push_back queuePush=proc_queue_push queuePushFront=proc_queue_push_front queuePopFront=proc_queue_pop_front queuePop=proc_queue_pop ' +
+  'queuePopBack=proc_queue_pop_back queuePopValue=proc_queue_pop_value queueCountValue=proc_queue_count_value queueClear=proc_queue_clear queueRead=proc_queue_read put=proc_put get=proc_get run=proc_dict_run', {}));
+exports.globals = allLater(make('_G', 'proc_put proc_get proc_queue_push proc_queue_push_back proc_queue_push_front proc_queue_pop proc_queue_pop_front proc_queue_pop_back proc_queue_pop_value proc_queue_count_value ' +
+  'proc_queue_clear proc_queue_read proc_dict_run', {}));
 // The dialogs of a browser on sys.alert and sys.input_box of the script: alert(text); confirm(text) -> true for OK; prompt(text, default) -> the text, null when cancelled.
 function show(v) { return v === undefined ? '' : String(v); }
 exports.globals.alert = fn('alert', 0, function (message) { call('sys', 'alert', [show(message)]); });
