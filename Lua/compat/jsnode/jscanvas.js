@@ -260,6 +260,11 @@ method(Canvas.prototype, 'getContext', 1, function (kind) {
   if (!o.x) o.x = new CanvasRenderingContext2D(secret, this);
   return o.x;
 });
+method(Canvas.prototype, 'rotate90', 0, function (n) {                    // n quarter turns against the clock
+  n = ((Math.trunc(number(n)) || 0) % 4 + 4) % 4;
+  if (n) xxt.call('$m', n === 1 ? 'turn_left' : n === 2 ? 'turn_upsidedown' : 'turn_right', [this]);
+  return true;
+});
 method(Canvas.prototype, 'dispose', 0, function () { var o = own(this); xxt.drop(this, o.id); o.id = 0; });
 function encode(canvas, type, options) {
   var o = own(canvas), quality = options !== null && typeof options === 'object' ? options.quality : options;
@@ -298,7 +303,7 @@ var OPS = { 'source-over': 0, copy: 1, 'source-in': 2, 'source-out': 3, 'source-
   overlay: 13, darken: 14, lighten: 15, 'color-dodge': 16, 'color-burn': 17, 'hard-light': 18, 'soft-light': 19, difference: 20, exclusion: 21, hue: 22, saturation: 23, color: 24, luminosity: 25, clear: 26 };
 function state() {
   return { m: UNIT, fill: [0, 0, 0, 1], stroke: [0, 0, 0, 1], lineWidth: 1, globalAlpha: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, op: 'source-over', textAlign: 'start', textBaseline: 'alphabetic', shadow: [0, 0, 0, 0],
-    shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0, dash: [], imageSmoothingEnabled: true, imageSmoothingQuality: 'medium', font: '10px sans-serif', face: { size: 10, weight: 400, italic: false, families: ['sans-serif'] },
+    shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0, dash: [], imageSmoothingEnabled: true, imageSmoothingQuality: 'medium', font: '10px sans-serif', face: { size: 10, bold: false, italic: false, name: 'Helvetica' },
     antialias: 'default', patternQuality: 'good', quality: 'good', textDrawingMode: 'path', direction: 'inherit', lang: '', pixelFormat: 'RGBA32', clip: null };
 }
 function CanvasRenderingContext2D(key, canvas) {
@@ -335,7 +340,7 @@ getter(C2D, 'shadowColor', function () { return colorText(st(this).s.shadow); },
 setting('shadowBlur', real(function (n) { return n >= 0; }));
 setting('shadowOffsetX', real(anyNumber)); setting('shadowOffsetY', real(anyNumber)); setting('lineDashOffset', real(anyNumber));
 setting('imageSmoothingEnabled', function (v) { return !!v; }); setting('imageSmoothingQuality', oneOf(['low', 'medium', 'high']));
-hide(C2D, 'font', { get: function () { return st(this).s.font; }, set: function (v) { var f = fontOf(String(v)); if (f) st(this).s.face = f; st(this).s.font = String(v); }, enumerable: true, configurable: true });
+hide(C2D, 'font', { get: function () { return st(this).s.font; }, set: function (v) { st(this).s.face = fontOf(String(v)); st(this).s.font = String(v); }, enumerable: true, configurable: true });
 ['antialias', 'patternQuality', 'quality', 'textDrawingMode', 'direction', 'lang', 'pixelFormat'].forEach(function (n) { setting(n, function (v) { return String(v); }); });          // any text is kept; antialias 'none' and direction 'rtl' have an effect here
 getter(C2D, 'currentTransform', function () { return matrixObject(st(this).s.m); }, function (v) { if (v !== null && typeof v === 'object') st(this).s.m = matrixOf([v]); });
 call('setLineDash', 0, function (list) {
@@ -435,7 +440,7 @@ function source(v) {
 call('createPattern', 0, function (image, repeat) {
   var s = source(image), kind = repeat === undefined || repeat === null || repeat === '' ? 'repeat' : String(repeat);
   if (!s) throw new TypeError('Image or Canvas required');
-  if (!/^(repeat|repeat-x|repeat-y|no-repeat)$/.test(kind)) throw new SyntaxError('The provided type (' + kind + ") is not one of 'repeat', 'no-repeat', 'repeat-x', or 'repeat-y'.");
+  if (!/^(repeat|repeat-x|repeat-y|no-repeat)$/.test(kind)) kind = 'repeat';
   if (s.keep instanceof Canvas) { var copy = createCanvas(s.w, s.h), x = copy.getContext('2d'); x.drawImage(s.keep, 0, 0); s = source(copy); }          // later drawing on the source does not change the pattern
   return new CanvasPattern(secret, s.id, s.w, s.h, kind, s.keep);
 });
@@ -483,32 +488,40 @@ call('putImageData', 0, function (d, x, y) {
 });
 
 // ---- text: glyph outlines of the system (Core Text), filled like every other path
-var FAMILY = { 'sans-serif': 'Helvetica', serif: 'Helvetica', monospace: 'Helvetica', cursive: 'Helvetica', fantasy: 'Helvetica', 'system-ui': 'Helvetica' }, UNITS = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 9.6 / 2.54, q: 2.4 / 2.54, em: 10, rem: 16, '%': 0.1 };
-var REGISTERED = Object.create(null);
-function fontOf(text) {
-  var m = /^\s*((?:(?:normal|italic|oblique|small-caps|bold|bolder|lighter|[1-9]00|(?:ultra-|extra-|semi-)?(?:condensed|expanded))\s+)*)(\d+\.?\d*|\.\d+)(px|pt|pc|in|cm|mm|q|em|rem|%)(?:\s*\/\s*[\w.%]+)?\s+(.+?)\s*$/i.exec(text), weight = 400, italic = false;
-  if (!m) return null;
-  m[1].toLowerCase().split(/\s+/).forEach(function (w) { if (w === 'bold' || w === 'bolder') weight = 700; else if (w === 'lighter') weight = 100; else if (/^\d+$/.test(w)) weight = Number(w); else if (w === 'italic' || w === 'oblique') italic = true; });
-  var names = m[4].split(',').map(function (n) { return n.trim().replace(/^(['"])(.*)\1$/, '$2'); }).filter(Boolean), size = Number(m[2]) * UNITS[m[3].toLowerCase()];
-  return names.length ? { size: size, weight: weight, italic: italic, families: names, text: text } : null;
+var GENERIC = /^(sans-serif|serif|monospace|cursive|fantasy|system-ui)$/i, REGISTERED = Object.create(null);
+function fontOf(text) {                                                   // observed: everything after the size is one font name (a list, a generic name and an unknown one are Helvetica); only "bold" and "italic" count; pt is px
+  var m = /^\s*((?:[\w-]+\s+)*?)(\d+\.?\d*|\.\d+)(?:px|pt)(?:\s*\/\s*[\w.%]+)?\s+(.+?)\s*$/i.exec(text);
+  if (!m) return { size: 10, bold: false, italic: false, name: 'Helvetica' };
+  var name = m[3].replace(/^(['"])(.*)\1$/, '$2'), known = REGISTERED[name.toLowerCase()];
+  return { size: Number(m[2]), bold: /(^|\s)bold\s/i.test(m[1]), italic: /(^|\s)italic\s/i.test(m[1]), name: known ? known.name : GENERIC.test(name) ? 'Helvetica' : name };
 }
 function layout(x, text) {
-  var s = st(x).s, f = s.face, names = f.families.map(function (n) { n = n.toLowerCase(); return REGISTERED[n] ? REGISTERED[n].name : FAMILY[n] || n; }).join('\n');
-  var r = host.text(String(text), names, f.size, f.weight, f.italic);
+  var s = st(x).s, f = s.face, r = host.text(String(text), f.name, f.size, f.bold, f.italic);
   if (!r) throw unsupported('text drawing on this system');
   var width = r[0], right = s.textAlign === 'right' || s.textAlign === 'end';          // observed: the direction changes nothing
-  return { width: width, up: r[1], down: r[2], box: r.slice(3, 7), path: r.slice(7), dx: s.textAlign === 'center' ? -width / 2 : right ? -width : 0,
+  return { width: width, up: r[1], down: r[2], box: r.slice(3, 7), pictures: r[7], path: r.slice(8), dx: s.textAlign === 'center' ? -width / 2 : right ? -width : 0,
     dy: { alphabetic: 0, top: r[1], hanging: r[1] * 0.8, middle: (r[1] - r[2]) / 2, bottom: -r[2], ideographic: -r[2] }[s.textBaseline] };
 }
 function writeText(x, args, stroke) {
-  var p = numbers(Array.prototype.slice.call(args, 1), 2), s = st(x).s;   // observed: a maximal width changes nothing
-  if (args[0] === undefined || !finite(p) || String(args[0]) === '') return;
-  var l = layout(x, args[0]), t = new Track(), glyphs = new Track();
-  if (!l.path.length) return;
-  glyphs.d = l.path; glyphs.some = true;
-  t.append(times(s.m, [1, 0, 0, 1, p[0] + l.dx, Math.ceil(p[1] + l.dy - 1e-6)]), glyphs);          // observed: the baseline is on a whole number
+  var p = numbers(Array.prototype.slice.call(args, 1), 2), o = st(x), s = o.s, text = args[0];   // observed: a maximal width changes nothing
+  if (text === undefined || !finite(p) || String(text) === '') return;
+  var l = layout(x, text), t = new Track(), glyphs = new Track(), m = times(s.m, [1, 0, 0, 1, p[0] + l.dx, p[1] + l.dy]), z = sizeOf(x.canvas);
+  for (var from = 0, k; from < l.path.length; from = k) {                 // glyph by glyph
+    for (k = from + 3; k < l.path.length && l.path[k] !== 5;) k += { 0: 3, 1: 3, 2: 7, 3: 1, 4: 5 }[l.path[k]];
+    var at = times(m, [1, 0, 0, 1, l.path[from + 1], l.path[from + 2]]);
+    if (!stroke) { at[5] = Math.ceil(at[5] - 0.01); at[4] = snap(at[4], s.face.size * Math.hypot(m[0], m[1])); }
+    glyphs.d = l.path.slice(from + 3, k); glyphs.some = true; t.append(at, glyphs);
+  }
   draw(x, t, stroke, false);
+  if (!l.pictures) return;
+  var d = new Uint8ClampedArray(z[0] * z[1] * 4), c, y, i, a, old = { m: s.m, alpha: s.globalAlpha };          // emoji: pictures of the font; observed: neither the colour nor globalAlpha changes them
+  host.text(String(text), s.face.name, s.face.size, s.face.bold, s.face.italic, new Uint8Array(d.buffer), z[0], z[1], m[0], m[1], m[2], m[3], m[4], m[5]);
+  for (i = 0; i < d.length; i += 4) { a = d[i + 3]; if (a && a < 255) { d[i] = d[i] * 255 / a; d[i + 1] = d[i + 1] * 255 / a; d[i + 2] = d[i + 2] * 255 / a; } }
+  c = createCanvas(z[0], z[1]); putData(own(c).id, { width: z[0], height: z[1], data: d }, 0, 0, 0, 0, z[0], z[1]);
+  s.m = UNIT; s.globalAlpha = 1;
+  try { x.drawImage(c, 0, 0); } finally { s.m = old.m; s.globalAlpha = old.alpha; c.dispose(); }
 }
+function snap(x, size) { var parts = size < 16.5 ? 3 : size < 33.5 ? 2 : 1; return Math.floor(x * parts + 0.01) / parts; }          // observed: a filled glyph starts at a third, a half or a whole pixel, by its size
 call('fillText', 0, function () { writeText(this, arguments, false); });
 call('strokeText', 0, function () { writeText(this, arguments, true); });
 call('measureText', 0, function (text) {
@@ -556,6 +569,10 @@ function loadImage(src) {
     done(src);
   });
 }
+function loadCanvas(src) {                                                // a global of the original, not a member of the module: like loadImage, but gives a canvas
+  return loadImage(src).then(function (i) { return i instanceof Canvas ? i : states.get(i).canvas; }, function (e) { if (/^Failed to load image/.test(e.message)) e.message = 'Failed to load image'; throw e; });
+}
+hide(loadCanvas, 'name', { value: '' }); hide(loadCanvas, 'length', { value: 0 });
 function registerFont(path, face) {                                       // a font file for this process, under its own family name and under face.family
   if (typeof path !== 'string' || !path) throw new TypeError('Invalid font path');
   var name = host.font(path.replace(/^file:\/\//, ''));
@@ -663,7 +680,7 @@ function createCanvas(w, h, kind) {
 }
 function createImageData(a, b, c) { return new ImageData(a, b, c); }
 hide(createCanvas, 'length', { value: 3 }); hide(createImageData, 'length', { value: 0 }); hide(registerFont, 'length', { value: 2 });
-exports.fromId = fromId;
+exports.fromId = fromId; exports.loadCanvas = loadCanvas;
 exports.isCanvas = function (v) { return v instanceof Canvas; };
 exports.canvas = { createCanvas: createCanvas, createImageData: createImageData, loadImage: loadImage, Canvas: Canvas, CanvasGradient: CanvasGradient, CanvasPattern: CanvasPattern, Path2D: Path2D, Image: Image, ImageData: ImageData,
   CanvasRenderingContext2D: CanvasRenderingContext2D, DOMMatrix: undefined, registerFont: registerFont, deregisterAllFonts: deregisterAllFonts };

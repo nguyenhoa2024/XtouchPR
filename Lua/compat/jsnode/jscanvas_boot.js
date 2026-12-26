@@ -4,3 +4,4 @@ m.names.push('canvas'); m.sourceOf['canvas'] = 'jscanvas'; m.pick['canvas'] = fu
 ['createCanvas', 'createImageData', 'loadImage', 'Canvas', 'CanvasRenderingContext2D', 'CanvasGradient', 'CanvasPattern', 'Path2D', 'Image', 'ImageData', 'registerFont', 'deregisterAllFonts'].forEach(function (name) {
   m.lazy(name, function () { return internal.builtin('canvas')[name]; });
 });
+m.lazy('loadCanvas', function () { return internal.builtin('jscanvas').loadCanvas; });

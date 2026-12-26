@@ -2,7 +2,7 @@
    A canvas is an image object of the script (iOS/ImageObject.h, straight RGBA), found by the number ffi_jsmore.lua gave it, so every image function of the script works on it. Drawing is done here in software:
    paths of lines and cubic curves in canvas pixels, exact area coverage, colours multiplied by alpha while they are mixed. Glyph outlines and text widths come from Core Text on iOS.
      size(id) -> [w, h] | undefined   read(id, x, y, w, h, bytes)   write(id, bytes, dw, dh, x, y, sx, sy, sw, sh)   draw(id, path, params, paint, clip)   clip(w, h, path, params, old, new)
-     hit(path, params, x, y) -> boolean   text(text, families, size, weight, italic) -> [width, ascent, descent, left, right, top, bottom, path...] | undefined
+     hit(path, params, x, y) -> boolean   text(...), font(...): see n_text, n_font
    path: Float64Array of 0 x y (move), 1 x y (line), 2 x1 y1 x2 y2 x y (curve), 4 x1 y1 x y (quadratic curve), 3 (close). params: Float64Array, the P_ indexes below. paint: Float64Array, see Paint. clip: Uint8Array of w*h, coverage. */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
@@ -28,8 +28,13 @@ static double num(Ctx ctx, size_t count, const Val args[], size_t i) { return i 
 static Val undefined(Ctx ctx) { return JSValueMakeUndefined(ctx); }
 static Val fail(Ctx ctx, Val *exception, const char *m) {
   Str s = JSStringCreateWithUTF8CString(m);
-  *exception = JSValueMakeString(ctx, s);
+  Val text = JSValueMakeString(ctx, s), made = NULL;
   JSStringRelease(s);
+  s = JSStringCreateWithUTF8CString("Error");
+  Val type = JSObjectGetProperty(ctx, JSContextGetGlobalObject(ctx), s, NULL);
+  JSStringRelease(s);
+  if (type && JSValueGetType(ctx, type) == 5 && JSObjectIsConstructor(ctx, (Obj)(uintptr_t)type)) made = JSObjectCallAsConstructor(ctx, (Obj)(uintptr_t)type, 1, &text, NULL);
+  *exception = made ? made : text;
   return undefined(ctx);
 }
 static void *view(Ctx ctx, size_t count, const Val args[], size_t i, size_t *size) {
@@ -189,10 +194,10 @@ static void dash(const Lines *in, const double *d, size_t n, double offset, Line
     left = d[k % n] - at;
     int on = !(k & 1);
     if (on) { lines_begin(out); lines_add(out, p[0].x, p[0].y); }
-    for (size_t i = 0; i < segments && !out->bad && out->n < 2000000; i++) {
+    for (size_t i = 0; i < segments && !out->bad && out->n < 500000; i++) {
       Pt a = p[i], b = p[(i + 1) % m];
       double l = hypot(b.x - a.x, b.y - a.y), done = 0;
-      while (l - done > left && out->n < 2000000) {
+      while (l - done > left && out->n < 500000) {
         done += left;
         double x = a.x + (b.x - a.x) * done / l, y = a.y + (b.y - a.y) * done / l;
         if (on) lines_add(out, x, y); else { lines_begin(out); lines_add(out, x, y); }
@@ -227,6 +232,7 @@ static int shape(const double *path, size_t n, const double *q, size_t nq, Lines
 
 /* ---------- coverage ---------- */
 typedef struct { int x, y, w, h; float *a; } Cover;                          /* coverage of the pixels x..x+w-1, y..y+h-1, whole numbers 0..255; a holds w + 2 floats a row while it is made */
+static double near_by(double v) { return v < -1e12 ? -1e12 : v > 1e12 ? 1e12 : v; }
 static void edge(Cover *m, Pt a, Pt b) {                                     /* adds the signed area between the edge and the right side of the box */
   if (a.y == b.y) return;
   float sign = 1;
@@ -239,6 +245,7 @@ static void edge(Cover *m, Pt a, Pt b) {                                     /* 
     if (y1 <= y0) continue;
     double x0 = a.x + (y0 - a.y) * slope, x1 = a.x + (y1 - a.y) * slope, dy = y1 - y0;
     if (x0 > x1) { double t = x0; x0 = x1; x1 = t; }
+    if (!(x1 - x0 < 1e15)) continue;                                         /* beyond every number that has a place here */
     float *r = m->a + row * (size_t)y;
     if (x0 >= m->w) continue;
     if (x1 <= 0) { r[0] += sign * (float)dy; continue; }
@@ -284,7 +291,7 @@ static int cover(const Lines *l, int evenodd, int hard, int W, int H, Cover *m) 
     size_t n = part_size(l, i);
     for (size_t k = 0; k < n; k++) {
       Pt a = p[k], b = p[k + 1 < n ? k + 1 : 0];
-      a.x -= m->x; b.x -= m->x; a.y -= m->y; b.y -= m->y;
+      a.x = near_by(a.x - m->x); b.x = near_by(b.x - m->x); a.y = near_by(a.y - m->y); b.y = near_by(b.y - m->y);
       edge(m, a, b);
     }
   }
@@ -329,7 +336,7 @@ static void texel(const Img *im, int x, int y, float *o) {
   for (int c = 0; c < 3; c++) o[c] = a == 255 ? p[c] : (float)((p[c] * (unsigned)p[3] + 127) / 255);
   o[3] = a;
 }
-static int fold(int v, int n, int repeat) { if (repeat) { v %= n; return v < 0 ? v + n : v; } return v < 0 ? 0 : v >= n ? n - 1 : v; }
+static int fold(int v, int n) { return v < 0 ? 0 : v >= n ? n - 1 : v; }
 /* How the original enlarges a picture: only near the border of two source pixels are they mixed, in steps of 1/8 of a pixel. *first: the left pixel; the answer is the share of the one after it. */
 static float near_edge(double u, double *first) {
   static const float share[9] = {0, 0.0625f, 0.125f, 0.25f, 0.5f, 0.75f, 0.875f, 0.9375f, 1};
@@ -362,11 +369,13 @@ static void paint_at(const Paint *p, double x, double y, float *o) {
   const double *m = d + 6;
   double u = m[0] * x + m[2] * y + m[4], v = m[1] * x + m[3] * y + m[5];     /* in the source rectangle, pixels */
   int sx = (int)d[2], sy = (int)d[3], sw = (int)d[4], sh = (int)d[5], rx = d[12] != 0, ry = d[13] != 0;
-  if (d[0] == 4 && ((!rx && (u < 0 || u >= sw)) || (!ry && (v < 0 || v >= sh)))) { o[0] = o[1] = o[2] = o[3] = 0; return; }       /* a pattern that does not repeat ends */
-  if (!d[14]) { texel(p->im, sx + fold((int)floor(u), sw, rx), sy + fold((int)floor(v), sh, ry), o); return; }
+  if ((!rx && d[0] == 4 && (u < 0 || u >= sw)) || (!ry && d[0] == 4 && (v < 0 || v >= sh))) { o[0] = o[1] = o[2] = o[3] = 0; return; }       /* a pattern that does not repeat ends */
+  if (rx) u -= floor(u / sw) * sw;                                           /* the copies of a pattern do not mix with each other */
+  if (ry) v -= floor(v / sh) * sh;
+  if (!d[14]) { texel(p->im, sx + fold((int)floor(u), sw), sy + fold((int)floor(v), sh), o); return; }
   double fu, fv;
   float a = near_edge(u, &fu), b = near_edge(v, &fv), q[4][4];
-  for (int i = 0; i < 4; i++) texel(p->im, sx + fold((int)fu + (i & 1), sw, rx), sy + fold((int)fv + (i >> 1), sh, ry), q[i]);
+  for (int i = 0; i < 4; i++) texel(p->im, sx + fold((int)fu + (i & 1), sw), sy + fold((int)fv + (i >> 1), sh), q[i]);
   for (int c = 0; c < 4; c++) {
     o[c] = (q[0][c] * (1 - a) + q[1][c] * a) * (1 - b) + (q[2][c] * (1 - a) + q[3][c] * a) * b;
     if (a > 0 && a < 1 && b > 0 && b < 1) o[c] = floorf(o[c] + 1e-3f);          /* observed: mixed along both axes, the value is cut; along one, rounded (by the caller) */
@@ -501,7 +510,28 @@ static void blur_line(float *p, size_t n, size_t step, const float *k, int r, fl
     p[i * step] = (float)s;
   }
 }
+static void box_line(float *p, size_t n, size_t step, int r, float *t) {      /* mean of 2 r + 1 values */
+  double s = 0;
+  for (size_t i = 0; i < n; i++) t[i] = p[i * step];
+  for (size_t i = 0; i < n && i <= (size_t)r; i++) s += t[i];
+  for (size_t i = 0; i < n; i++) {
+    p[i * step] = (float)(s / (2 * r + 1));
+    if (i + (size_t)r + 1 < n) s += t[i + (size_t)r + 1];
+    if (i >= (size_t)r) s -= t[i - (size_t)r];
+  }
+}
 static int blur(float *a, int w, int h, double sigma) {
+  if (sigma > 30) {                                                          /* wide: three means one after the other look the same and do not get slower with the width */
+    float *t = malloc((size_t)(w > h ? w : h) * sizeof *t);
+    int r = (int)(sigma * 0.85);
+    if (!t) return 0;
+    for (int i = 0; i < 3; i++) {
+      for (int y = 0; y < h; y++) box_line(a + (size_t)y * (size_t)w, (size_t)w, 1, r, t);
+      for (int x = 0; x < w; x++) box_line(a + x, (size_t)h, (size_t)w, r, t);
+    }
+    free(t);
+    return 1;
+  }
   int r = (int)ceil(sigma * 2 - 1e-9);                                       /* the original's kernel ends at twice sigma */
   float *k = malloc((size_t)(2 * r + 1) * sizeof *k), *t = malloc((size_t)(w > h ? w : h) * sizeof *t);
   double sum = 0;
@@ -536,8 +566,8 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
   if (!shape(j->path, j->npath, q, j->nq, &l)) { lines_free(&l); return "not enough memory"; }
   if (p.d[0] >= 3 && (own = malloc(j->npaint * sizeof *own))) { memcpy(own, p.d, j->npaint * sizeof *own); if ((small = shrunk(source, own))) { p.d = own; p.im = small; } }
   if (q[P_SA] > 0 && (q[P_SBLUR] > 0 || q[P_SX] != 0 || q[P_SY] != 0)) {
-    double sigma = q[P_SBLUR] / 2;
-    int m = (int)ceil(fmin(sigma * 2, 3000)) + 1;
+    double sigma = fmin(q[P_SBLUR] / 2, 500);
+    int m = (int)ceil(sigma * 2) + 1;
     Cover c;
     for (size_t i = 0; i < l.n; i++) { l.p[i].x += q[P_SX] + m; l.p[i].y += q[P_SY] + m; }
     if (!cover(&l, q[P_EVENODD] != 0, q[P_HARD] != 0, im->w + 2 * m, im->h + 2 * m, &c)) error = "not enough memory";
@@ -732,8 +762,9 @@ typedef struct { double x, y; } CtPoint;
 typedef struct { double x, y, w, h; } CtRect;
 typedef struct { int type; const CtPoint *points; } CtElement;                /* CGPathElement */
 typedef struct { long at, n; } CtRange;
+typedef struct { double a, b, c, d, x, y; } CtMatrix;
 typedef const void *Ref;
-typedef struct { Val *v; size_t n, room; Ctx ctx; CtPoint at; double x0, y0, x1, y1; int bad; } Out;
+typedef struct { Val *v; size_t n, room; Ctx ctx; double x0, y0, x1, y1; int bad; } Out;
 static void out_add(Out *o, double d) {
   if (o->n == o->room) { size_t room = o->room ? o->room * 2 : 256; Val *v = realloc(o->v, room * sizeof *v); if (!v) { o->bad = 1; return; } o->v = v; o->room = room; }
   o->v[o->n++] = JSValueMakeNumber(o->ctx, d);
@@ -743,7 +774,7 @@ static void out_element(void *info, const CtElement *e) {
   static const int op[] = {0, 1, 4, 2, 3}, points[] = {1, 1, 2, 3, 0};
   if (e->type < 0 || e->type > 4) return;
   out_add(o, op[e->type]);
-  for (int i = 0; i < points[e->type]; i++) { out_add(o, o->at.x + e->points[i].x); out_add(o, -(o->at.y + e->points[i].y)); }          /* Core Text's y grows upwards */
+  for (int i = 0; i < points[e->type]; i++) { out_add(o, e->points[i].x); out_add(o, -e->points[i].y); }          /* Core Text's y grows upwards */
 }
 #define CT_FUNCTIONS(X) \
   X(Ref, CTFontCreateWithName, (Ref, double, const void *)) X(Ref, CTFontCreateCopyWithSymbolicTraits, (Ref, double, const void *, uint32_t, uint32_t)) X(Ref, CTFontCopyFamilyName, (Ref)) X(Ref, CTFontCopyPostScriptName, (Ref)) \
@@ -751,9 +782,11 @@ static void out_element(void *info, const CtElement *e) {
   X(void, CTRunGetGlyphs, (Ref, CtRange, uint16_t *)) X(void, CTRunGetPositions, (Ref, CtRange, CtPoint *)) X(Ref, CTFontCreatePathForGlyph, (Ref, uint16_t, const void *)) X(double, CTFontGetAscent, (Ref)) X(double, CTFontGetDescent, (Ref)) \
   X(Ref, CFStringCreateWithCString, (Ref, const char *, uint32_t)) X(long, CFStringGetLength, (Ref)) X(long, CFStringCompare, (Ref, Ref, unsigned long)) X(Ref, CFArrayGetValueAtIndex, (Ref, long)) X(long, CFArrayGetCount, (Ref)) \
   X(Ref, CFDictionaryCreate, (Ref, const void **, const void **, long, const void *, const void *)) X(Ref, CFDictionaryGetValue, (Ref, Ref)) X(Ref, CFAttributedStringCreate, (Ref, Ref, Ref)) X(void, CFRelease, (Ref)) \
-  X(_Bool, CGPathIsEmpty, (Ref)) X(CtRect, CGPathGetPathBoundingBox, (Ref)) X(void, CGPathApply, (Ref, void *, void (*)(void *, const CtElement *)))
-/* (text, families separated by newlines, size, weight 100..900, italic) -> [width, ascent, descent, left, right, top, bottom, path...]; the path as in draw, 4 x1 y1 x y being a quadratic curve; the origin is the
-   start of the baseline; undefined: Core Text is not there or gives nothing. */
+  X(uint32_t, CTFontGetSymbolicTraits, (Ref)) X(void, CTFontDrawGlyphs, (Ref, const uint16_t *, const CtPoint *, size_t, void *)) X(Ref, CGColorSpaceCreateDeviceRGB, (void)) X(void, CGContextConcatCTM, (void *, CtMatrix)) \
+  X(void *, CGBitmapContextCreate, (void *, size_t, size_t, size_t, size_t, Ref, uint32_t)) X(_Bool, CGPathIsEmpty, (Ref)) X(CtRect, CGPathGetPathBoundingBox, (Ref)) X(void, CGPathApply, (Ref, void *, void (*)(void *, const CtElement *)))
+/* (text, font name, size, bold, italic[, pixels, width, height, matrix]) -> [width, ascent, descent, left, right, top, bottom, number of coloured glyphs, path...]; the path of each glyph after 5 x y (where it stands), as
+   in draw; the origin is the start of the baseline. Glyphs that are pictures (emoji) have no path: with `pixels` (a Uint8Array, RGBA multiplied by alpha) they are drawn there through the matrix (6 numbers).
+   undefined: Core Text is not there or gives nothing. */
 NATIVE(n_text) {
   UNUSED;
 #define CT_VARIABLE(ret, name, params) static ret (*name) params;
@@ -770,8 +803,8 @@ NATIVE(n_text) {
   }
   if (state < 0 || count < 5) return undefined(ctx);
   const uint32_t utf8 = 0x08000100;
-  double size = num(ctx, count, args, 2), weight = num(ctx, count, args, 3);
-  int italic = num(ctx, count, args, 4) != 0;
+  double size = num(ctx, count, args, 2);
+  int bold = num(ctx, count, args, 3) != 0, italic = num(ctx, count, args, 4) != 0;
   char *part[2] = {NULL, NULL};
   for (int i = 0; i < 2; i++) {
     Str s = JSValueToStringCopy(ctx, args[i], NULL);
@@ -781,27 +814,35 @@ NATIVE(n_text) {
   }
   Ref font = NULL, text = part[0] ? CFStringCreateWithCString(NULL, part[0], utf8) : NULL;
   if (text && part[1] && size > 0) {
-    char *rest = NULL;
-    for (char *f = strtok_r(part[1], "\n", &rest); f && !font; f = strtok_r(NULL, "\n", &rest)) {          /* the first family there is: Core Text answers another font for a name it does not know */
-      Ref name = CFStringCreateWithCString(NULL, f, utf8), one = name ? CTFontCreateWithName(name, size, NULL) : NULL, family = one ? CTFontCopyFamilyName(one) : NULL, ps = one ? CTFontCopyPostScriptName(one) : NULL;
-      if ((family && CFStringCompare(family, name, 1) == 0) || (ps && CFStringCompare(ps, name, 1) == 0)) font = one;          /* 1: letters of either case */
-      else if (one) CFRelease(one);
-      if (family) CFRelease(family);
-      if (ps) CFRelease(ps);
-      if (name) CFRelease(name);
-    }
-    if (!font) { Ref name = CFStringCreateWithCString(NULL, "Helvetica", utf8); if (name) { font = CTFontCreateWithName(name, size, NULL); CFRelease(name); } }
-    uint32_t traits = (weight >= 600 ? 2u : 0) | (italic ? 1u : 0);            /* kCTFontBoldTrait, kCTFontItalicTrait */
+    Ref name = CFStringCreateWithCString(NULL, part[1], utf8), one = name ? CTFontCreateWithName(name, size, NULL) : NULL, family = one ? CTFontCopyFamilyName(one) : NULL, ps = one ? CTFontCopyPostScriptName(one) : NULL;
+    if ((family && CFStringCompare(family, name, 1) == 0) || (ps && CFStringCompare(ps, name, 1) == 0)) font = one;          /* 1: letters of either case; Core Text answers another font for a name it does not know */
+    else if (one) CFRelease(one);
+    if (family) CFRelease(family);
+    if (ps) CFRelease(ps);
+    if (name) CFRelease(name);
+    if (!font && (name = CFStringCreateWithCString(NULL, "Helvetica", utf8))) { font = CTFontCreateWithName(name, size, NULL); CFRelease(name); }
+    uint32_t traits = (bold ? 2u : 0) | (italic ? 1u : 0);            /* kCTFontBoldTrait, kCTFontItalicTrait */
     Ref styled = font && traits ? CTFontCreateCopyWithSymbolicTraits(font, size, NULL, traits, traits) : NULL;
     if (styled) { CFRelease(font); font = styled; }
   }
   free(part[0]); free(part[1]);
   Out o = {.ctx = ctx, .x0 = 1e300, .y0 = 1e300, .x1 = -1e300, .y1 = -1e300};
+  void *picture = NULL;
+  size_t room = 0, W = (size_t)fmax(0, num(ctx, count, args, 6)), H = (size_t)fmax(0, num(ctx, count, args, 7));
+  unsigned char *pixels = count >= 14 ? view(ctx, count, args, 5, &room) : NULL;
+  if (font && pixels && W && H && W < 1u << 15 && H < 1u << 15 && room >= W * H * 4) {
+    Ref space = CGColorSpaceCreateDeviceRGB();
+    double m[6];
+    for (size_t i = 0; i < 6; i++) m[i] = num(ctx, count, args, 8 + i);
+    if (space) { picture = CGBitmapContextCreate(pixels, W, H, 8, W * 4, space, 1); CFRelease(space); }          /* 1: kCGImageAlphaPremultipliedLast */
+    if (picture) CGContextConcatCTM(picture, (CtMatrix){m[0], -m[1], -m[2], m[3], m[4], (double)H - m[5]});          /* Core Graphics counts from the bottom */
+  }
+  double coloured = 0;
   if (font) {
     Ref attributes = CFDictionaryCreate(NULL, key, &font, 1, keys, values), string = attributes ? CFAttributedStringCreate(NULL, text, attributes) : NULL, line = string ? CTLineCreateWithAttributedString(string) : NULL;
     if (line) {
       out_add(&o, CTLineGetTypographicBounds(line, NULL, NULL, NULL)); out_add(&o, CTFontGetAscent(font)); out_add(&o, CTFontGetDescent(font));
-      for (int i = 0; i < 4; i++) out_add(&o, 0);
+      for (int i = 0; i < 5; i++) out_add(&o, 0);
       Ref runs = CTLineGetGlyphRuns(line);
       for (long r = 0; runs && r < CFArrayGetCount(runs); r++) {
         Ref run_ = CFArrayGetValueAtIndex(runs, r), used = CFDictionaryGetValue(CTRunGetAttributes(run_), *key);
@@ -811,21 +852,24 @@ NATIVE(n_text) {
         if (g && at && used) {
           CtRange all = {0, 0};
           CTRunGetGlyphs(run_, all, g); CTRunGetPositions(run_, all, at);
+          if (CTFontGetSymbolicTraits(used) & 1u << 13) { coloured += (double)n; if (picture) CTFontDrawGlyphs(used, g, at, (size_t)n, picture); }          /* kCTFontColorGlyphsTrait */
+          else
           for (long i = 0; i < n; i++) {
-            Ref path = CTFontCreatePathForGlyph(used, g[i], NULL);             /* none for a space and for a picture (emoji) */
+            Ref path = CTFontCreatePathForGlyph(used, g[i], NULL);             /* none for a space */
             if (!path) continue;
             if (!CGPathIsEmpty(path)) {
               CtRect b = CGPathGetPathBoundingBox(path);
               o.x0 = fmin(o.x0, b.x + at[i].x); o.x1 = fmax(o.x1, b.x + b.w + at[i].x); o.y0 = fmin(o.y0, b.y + at[i].y); o.y1 = fmax(o.y1, b.y + b.h + at[i].y);
             }
-            o.at = at[i];
+            out_add(&o, 5); out_add(&o, at[i].x); out_add(&o, -at[i].y);
             CGPathApply(path, &o, out_element);
             CFRelease(path);
           }
         }
         free(g); free(at);
       }
-      if (o.x1 >= o.x0 && o.n >= 7) { double v[4] = {-o.x0, o.x1, o.y1, -o.y0}; for (int i = 0; i < 4; i++) o.v[3 + i] = JSValueMakeNumber(ctx, v[i]); }
+      if (o.n >= 8) o.v[7] = JSValueMakeNumber(ctx, coloured);
+      if (o.x1 >= o.x0 && o.n >= 8) { double v[4] = {-o.x0, o.x1, o.y1, -o.y0}; for (int i = 0; i < 4; i++) o.v[3 + i] = JSValueMakeNumber(ctx, v[i]); }
       CFRelease(line);
     }
     if (string) CFRelease(string);
@@ -833,6 +877,7 @@ NATIVE(n_text) {
     CFRelease(font);
   }
   if (text) CFRelease(text);
+  if (picture) CFRelease(picture);
   Val v = o.n && !o.bad ? JSObjectMakeArray(ctx, o.n, o.v, NULL) : undefined(ctx);
   free(o.v);
   return v;
