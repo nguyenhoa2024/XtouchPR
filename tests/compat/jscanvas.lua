@@ -741,6 +741,8 @@ D(4, 1, c => { var d = c.createImageData(1, 1); d.data.set([255, 0, 0, 255]); c.
 => ["undefined",false,"122030ff 00000000"]
 ~ (c => c.binarize('ffffff-101010').then(r => [r === c, S(r), P(c)]))(C(2, 1, c => { c.fillStyle = 'white'; c.fillRect(0, 0, 1, 1) }))
 => [false,"undefined","ffffffff 000000ff"]
+~ (c => c.binarize().then(() => P(c)))(C(2, 1, c => { c.fillStyle = 'rgb(200,200,200)'; c.fillRect(0, 0, 1, 1); c.fillStyle = 'rgb(60,60,60)'; c.fillRect(1, 0, 1, 1) }))
+=> "c8c8c8ff 3c3c3cff"
 ~ (c => c.binarize().then(r => [r === c, S(r), P(c)]))(C(2, 1, c => { c.fillStyle = 'white'; c.fillRect(0, 0, 1, 1) }))
 => [false,"undefined","ffffffff 00000000"]
 ~ (c => c.resize(4, 4).then(r => [r === c, S(r), c.canvas.width, P(c)]))(C(2, 2, c => c.fillRect(0, 0, 1, 1)))
@@ -953,7 +955,7 @@ D(4, 4, c => { c.fillStyle = c.createPattern(C(2, 2, p => { p.fillStyle = 'red';
 => 4 128 8 128 12 127 26 128 30 127 36 128 42 128 48 128 52 127 58 128 68 127 76 128 80 128 84 127 92 128 98 128 104 128 114 128 118 127 124 128 131 127 135 128 141 128 153 128 159 127 163 128 169 127 173 128 179 128 185 127 195 128 203 128 207 128 213 128 219 127 223 128 231 127 241 128 245 128 253 128
 ]===]
 local list = {} for q, a in observed:gmatch('([^\n]+)\n=> ([^\n]*)') do list[#list + 1] = {q, a} end
-eq(#list, 470, 'number of observed answers')
+eq(#list, 471, 'number of observed answers')
 local c, wrong = js.context(), {}
 local function ev(code) local v, e = c:eval(code, 'canvas.js') if not v then return 'ERR ' .. tostring(e) end return tostring(v:to_string()) end
 ev(pre .. '\nglobalThis.R = {}; 0')

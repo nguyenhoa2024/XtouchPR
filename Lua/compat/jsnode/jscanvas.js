@@ -628,6 +628,7 @@ call('replaceColor', 0, function (from, to) {                             // obs
   return new Promise(function (resolve) { st(x); if (a !== null && b !== null) xxt.call('$m', 'replace_color', [x, a, b]); resolve(); });
 });
 forward('binarize=binaryzation', false, true, nothing);
+(function () { var run = C2D.binarize; call('binarize', 0, function (rules) { return rules === undefined ? Promise.resolve() : run.apply(this, arguments); }); })();      // observed: without rules the picture stays as it is
 guarded('toMatrix=to_matrix dmOCR=dm_ocr dmFindStr=dm_find_str', false, orNull, null);
 forward('qrDecode=qr_decode', false, true, orNull);
 forward('scanCode=qr_scan appleOCR=apple_ocr', false, true);
