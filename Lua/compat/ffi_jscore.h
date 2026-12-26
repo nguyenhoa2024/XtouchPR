@@ -27,6 +27,7 @@ MOC_JSC_FUNCTIONS(MOC_JSC_EXTERN)
 /* Typed arrays (iOS 10 and later): NULL where the library has none; the file functions that carry bytes then answer ENOSYS. */
 extern void *(*JSObjectGetTypedArrayBytesPtr)(Ctx, Obj, Val *);
 extern size_t (*JSObjectGetTypedArrayByteLength)(Ctx, Obj, Val *);
+extern size_t (*JSObjectGetTypedArrayByteOffset)(Ctx, Obj, Val *);         /* the bytes pointer is the start of the whole buffer: a view begins this far in */
 
 /* ffi_jsnode.c */
 Obj moc_jsnode_host(Ctx ctx);                                            /* the object of native functions given to the runtime's JavaScript */

@@ -69,7 +69,9 @@ static unsigned char *bytes(Ctx ctx, size_t count, const Val args[], size_t i, s
   *size = JSObjectGetTypedArrayByteLength(ctx, o, &error);
   if (error) return NULL;
   unsigned char *p = JSObjectGetTypedArrayBytesPtr(ctx, o, &error);
-  return error ? NULL : p;
+  if (error || !p) return NULL;
+  size_t offset = JSObjectGetTypedArrayByteOffset ? JSObjectGetTypedArrayByteOffset(ctx, o, &error) : 0;      /* a view into a larger buffer (subarray, Buffer.from(arrayBuffer, offset)) */
+  return error ? NULL : p + offset;
 }
 
 /* ---- the descriptors of a context, and the thread that watches all of them */

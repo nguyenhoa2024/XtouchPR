@@ -36,8 +36,8 @@ function Socket(options) {
     if (typeof options.fd !== 'number' || options.fd < 0) throw internal.outOfRange('options.fd', '>= 0 && <= 2147483647', options.fd);
     throw coded(Error, 'ERR_INVALID_FD_TYPE', 'Unsupported fd type: UNKNOWN');          // a descriptor from outside the runtime: nothing here can tell what it is
   }
-  if (options._fd !== undefined) attach(this, options._fd);
   this.on('end', onReadableEnd);
+  if (options._fd !== undefined) { attach(this, options._fd); if (options._pause) this.pause(); else this.read(0); }          // the data starts to come in: an end is noticed without a reader
   if (options.signal) stream.addAbortSignal(options.signal, this);
 }
 Object.setPrototypeOf(Socket.prototype, Duplex.prototype); Object.setPrototypeOf(Socket, Duplex);
@@ -59,16 +59,20 @@ function touch(self) { if (self._timer) self._timer.refresh(); }
 function onReadable(self) {
   var h = self._handle;
   if (!h || h.fd < 0) return;
-  var n = self._readBytes(sock.scratch);
-  if (n === -N.EAGAIN || n === -N.EWOULDBLOCK || n === null) return;
-  if (n < 0) { self.destroy(sock.errnoError(n, 'read')); return; }
-  touch(self);
-  if (n === 0) { h.want(false, null); self.push(null); self.read(0); return; }
-  self.bytesRead += n;
-  if (!self.push(Buffer.from(sock.scratch.subarray(0, n)))) h.want(false, null);
+  for (var round = 0; round < 64; round++) {
+    var n = self._readBytes(sock.scratch);
+    if (n === -N.EAGAIN || n === -N.EWOULDBLOCK || n === null) return;
+    if (n < 0) { self.destroy(sock.errnoError(n, 'read')); return; }
+    touch(self);
+    if (n === 0) { h.want(false, null); self.push(null); self.read(0); return; }
+    self.bytesRead += n;
+    if (!self.push(Buffer.from(sock.scratch.subarray(0, n)))) { h.want(false, null); return; }
+    if (self._handle !== h || h.fd < 0 || !self._buffered()) return;          // a layer above the descriptor (TLS) may hold more than the system shows
+  }
 }
 // The bytes under the stream: a subclass (TLS) puts its own layer here. null: nothing now, no error.
 Socket.prototype._readBytes = function (into) { return N.read(this._handle.fd, into, 0, into.length); };
+Socket.prototype._buffered = function () { return false; };
 Socket.prototype._writeBytes = function (bytes, offset, length) { return N.write(this._handle.fd, bytes, offset, length); };
 function onWritable(self) {
   if (self.connecting) { afterConnect(self); return; }
@@ -94,7 +98,10 @@ function flush(self) {
 Socket.prototype._read = function (n) {
   var self = this;
   if (this.connecting || !this._handle) this.once('connect', function () { self._read(n); });
-  else if (this._handle.fd >= 0) this._handle.want(true, null);
+  else if (this._handle.fd >= 0) {
+    this._handle.want(true, null);
+    if (this._buffered()) timers.setImmediate(function () { if (self._handle && self._handle.r) onReadable(self); });
+  }
 };
 function writeGeneric(self, chunks, cb) {
   if (self.connecting) { self._queued = { chunks: chunks, cb: cb }; self.once('connect', function () { var q = self._queued; self._queued = null; if (q) writeGeneric(self, q.chunks, q.cb); }); return; }
@@ -355,9 +362,7 @@ function onConnection(self) {
   self._accepted(s);
 }
 Server.prototype._makeSocket = function (fd) {
-  var s = new Socket({ _fd: fd, allowHalfOpen: this.allowHalfOpen, highWaterMark: this.highWaterMark });
-  if (this.pauseOnConnect) s.pause();
-  return s;
+  return new Socket({ _fd: fd, allowHalfOpen: this.allowHalfOpen, highWaterMark: this.highWaterMark, _pause: this.pauseOnConnect });
 };
 Server.prototype._accepted = function (s) { this.emit('connection', s); };
 Server.prototype.address = function () {

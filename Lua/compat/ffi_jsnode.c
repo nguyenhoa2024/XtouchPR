@@ -58,7 +58,9 @@ static unsigned char *bytes(Ctx ctx, size_t count, const Val args[], size_t i, s
   *size = JSObjectGetTypedArrayByteLength(ctx, o, &error);
   if (error) return NULL;
   unsigned char *p = JSObjectGetTypedArrayBytesPtr(ctx, o, &error);
-  return error ? NULL : p;
+  if (error || !p) return NULL;
+  size_t offset = JSObjectGetTypedArrayByteOffset ? JSObjectGetTypedArrayByteOffset(ctx, o, &error) : 0;      /* a view into a larger buffer (subarray, Buffer.from(arrayBuffer, offset)) */
+  return error ? NULL : p + offset;
 }
 
 NATIVE(n_log) { UNUSED; char *s = str(ctx, count, args, 0); if (s) { moc_host_log(s); free(s); } return JSValueMakeUndefined(ctx); }

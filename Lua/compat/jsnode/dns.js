@@ -337,10 +337,11 @@ function setDefaultResultOrder(value) {
 }
 function getDefaultResultOrder() { return order; }
 
+var linux = internal.host.platform === 'linux';
 var dns = { lookup: lookup, lookupService: lookupService, Resolver: Resolver, setDefaultResultOrder: setDefaultResultOrder, getDefaultResultOrder: getDefaultResultOrder,
   getServers: function getServers() { return defaultResolver.getServers(); }, setServers: function setServers(list) { defaultResolver.setServers(list); },
   isIP: sock.isIP, isIPv4: sock.isIPv4, isIPv6: sock.isIPv6, promises: promises,
-  ADDRCONFIG: 1024, V4MAPPED: 2048, ALL: 256 };
+  ADDRCONFIG: linux ? 32 : 1024, V4MAPPED: linux ? 8 : 2048, ALL: linux ? 16 : 256 };          // the system's AI_ values, as Node gives them
 methods.forEach(function (name) { dns[name] = defaultResolver[name].bind(defaultResolver); Object.defineProperty(dns[name], 'name', { value: defaultResolver[name].name }); });
 ['NODATA', 'FORMERR', 'SERVFAIL', 'NOTFOUND', 'NOTIMP', 'REFUSED', 'BADQUERY', 'BADNAME', 'BADFAMILY', 'BADRESP', 'CONNREFUSED', 'TIMEOUT', 'EOF', 'FILE', 'NOMEM', 'DESTRUCTION', 'BADSTR', 'BADFLAGS', 'NONAME', 'BADHINTS', 'NOTINITIALIZED',
   'LOADIPHLPAPI', 'ADDRGETNETWORKPARAMS', 'CANCELLED'].forEach(function (name) { dns[name] = name === 'EOF' ? 'EOF' : 'E' + name; promises[name] = dns[name]; });
