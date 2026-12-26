@@ -11,6 +11,7 @@
 | quirc | `1.2` (ISC) | vendored `third_party/quirc/` (chỉ `lib/`; biên dịch qua `Lua/compat/image_cv_qr.h`, không thêm vào `project.yml`) | github.com/dlbeer/quirc tag v1.2 | SHA-256 tarball `73c12ea3…64c5` (`third_party/quirc/README.provenance.md`) |
 | OpenCV features2d (bản chuyển sang C) | `3.4.20` (BSD-3-Clause) | `Lua/compat/image_cv_feat2.c`, `image_cv_orb.h`, `image_cv_orb_tab.h` (không tệp gốc nào được biên dịch; giấy phép ở `third_party/opencv-features2d/`) | github.com/opencv/opencv tag 3.4.20 | SHA-256 tarball `b9eda448…80cd` (`third_party/opencv-features2d/README.provenance.md`) |
 | ncnn | `20260526` (BSD-3-Clause) | vendored `third_party/ncnn/` (phần `src/` mà bản dựng CPU arm64 đọc; target `MocNcnn` trong `project.yml`) | github.com/Tencent/ncnn tag 20260526 | SHA-256 tarball `da1ade82…bc04` (`third_party/ncnn/README.provenance.md`) |
+| OpenCV `video` (chuyển sang C) | `3.4.20` (BSD-3) | không lưu mã OpenCV; `Lua/compat/image_cv_video.c` viết lại thuật toán của `modules/video` (và phần `imgproc`/`core` nó gọi); giấy phép + danh sách tệp gốc ở `third_party/opencv-video/` | github.com/opencv/opencv tag 3.4.20 | SHA-256 tarball `b9eda448…80cd` (`third_party/opencv-video/README.provenance.md`) |
 | Lua | `5.4.7` | vendored `Lua/` | — | — |
 | LPeg | `1.1.0` | vendored `Lua/lpeg/` | — | — |
 | LPegLabel | `1.6.1` | vendored `Lua/lpeglabel/` (ký hiệu `lpl_*`) | — | — |

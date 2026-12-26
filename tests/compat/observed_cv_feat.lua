@@ -190,5 +190,5 @@ err("bad argument #-1 to '?' (expected point {x,y})", Q.decode, Q, code, { 1, 2,
 eq(select('#', Q:release()), 0) err("bad argument #1 to '?' (object has been released)", Q.detect, Q, g)
 -- the names of these groups that are not made here are absent, not stubs
 for group, names in pairs { features2d = 'brisk akaze sift', objdetect = 'hog_descriptor cascade_classifier' } do for n in names:gmatch('%S+') do eq(cv[group][n], nil, n) end end
-for _, group in ipairs { 'xfeatures2d', 'video', 'videoio', 'aruco' } do eq(cv[group], nil, group) end
+for _, group in ipairs { 'xfeatures2d', 'aruco' } do eq(cv[group], nil, group) end
 print('observed_cv_feat qr_code_detector ok')

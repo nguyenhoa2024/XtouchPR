@@ -110,6 +110,25 @@
     },
     {
       "type": "library",
+      "name": "opencv-video",
+      "version": "3.4.20",
+      "description": "Algorithms of OpenCV's module video (pyramidal Lucas-Kanade, Farneback, ECC alignment, MOG2 and KNN background subtractors) with the parts of imgproc and core they call, ported to C in Lua/compat/image_cv_video.c behind image.cv video.*. No OpenCV file is stored or compiled; licence and the list of the upstream files in third_party/opencv-video/.",
+      "purl": "pkg:github/opencv/opencv@3.4.20",
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "hashes": [
+        { "alg": "SHA-256", "content": "b9eda448a08ba7b10bfd5bd45697056569ebdf7a02070947e1c1f3e8e69280cd" }
+      ],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/opencv/opencv/archive/refs/tags/3.4.20.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/opencv/opencv" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "source tarball (tag 3.4.20)" },
+        { "name": "local_patch", "value": "port to C of the CPU paths; not the upstream files" }
+      ]
+    },
+    {
+      "type": "library",
       "name": "luasocket",
       "version": "3.1.0",
       "description": "LuaSocket: socket.core + mime.core (C) and socket/ltn12/mime/url/headers/tp/http/smtp/ftp (Lua, embedded). Sockets are available to scripts only when the user enables the setting (default off); remote-debug sessions (/api/script/<p>/debug) use socket.core for LuaPanda. Source in third_party/luasocket/.",

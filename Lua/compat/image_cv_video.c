@@ -465,7 +465,7 @@ typedef struct {
     unsigned char *model, *index[3], *nextu[3]; int counter[3];             /* KNN: 3 x 7 samples of ch + 1 bytes for each pixel; lists short, mid, long */
     size_t held;
 } Bg;
-static uint64_t the_rng=0xffffffffu;                                         /* cv::theRNG() of the thread that runs the script */
+static const char RNG_KEY=0;                                                 /* cv::theRNG(): its state is kept for each script (in its registry), which starts with the library's first state */
 static void bg_free(Bg *b){ free(b->gmm); free(b->mean); free(b->modes); free(b->model); for(int i=0;i<3;i++){ free(b->index[i]); free(b->nextu[i]); b->index[i]=b->nextu[i]=NULL; } b->gmm=NULL; b->mean=NULL; b->modes=b->model=NULL; b->nframes=0; b->rows=b->cols=0; }
 static int bg_gc(lua_State *L){ bg_free((Bg*)luaL_checkudata(L,1,BG_MT)); return 0; }
 /* (kind "mog2" | "knn", history, threshold, shadows) -> model */
@@ -475,8 +475,8 @@ static int v_bg_new(lua_State *L){
     if(luaL_newmetatable(L,BG_MT)){ lua_pushcfunction(L,bg_gc); lua_setfield(L,-2,"__gc"); } lua_setmetatable(L,-2); return 1;
 }
 static void *bg_alloc(lua_State *L, Bg *b, size_t n){ void *p=n<((size_t)768<<20)?calloc(1,n?n:1):NULL; if(!p){ bg_free(b); luaL_error(L,"image.cv.video: out of memory for the background model"); } return p; }
-static void randu_u8(unsigned char *arr, size_t total, int n){
-    uint64_t t=the_rng; unsigned idiff=(unsigned)(n-1);
+static void randu_u8(uint64_t *state, unsigned char *arr, size_t total, int n){
+    uint64_t t=*state; unsigned idiff=(unsigned)(n-1);
 #define NEXT(x) ((uint64_t)(unsigned)(x)*4164903690u+((x)>>32))
 #define SAT(v) (unsigned char)((v)<0?0:(v)>255?255:(v))
     if((idiff&(idiff+1))==0){ int small=idiff<=255;
@@ -489,7 +489,7 @@ static void randu_u8(unsigned char *arr, size_t total, int n){
     }
 #undef NEXT
 #undef SAT
-    the_rng=t;
+    *state=t;
 }
 static int mog2_shadow(const float *data, int nch, int nmodes, const Gmm *gmm, const float *mean, float Tb, float TB, float tau){
     float tw=0;
@@ -574,7 +574,9 @@ static int v_bg_apply(lua_State *L){
         if(b->nextu[0][i]==b->counter[0]){ memcpy(model+os,data,(size_t)nch); model[os+nch]=include; b->index[0][i]=(unsigned char)(b->index[0][i]>=NN-1?0:b->index[0][i]+1); }
         o->data[i]=result==0?255:result==1?0:127;
     }
-    for(int i=0;i<3;i++){ b->counter[i]++; if(b->counter[i]>=nupdate[i] || nupdate[i]<1){ b->counter[i]=0; randu_u8(b->nextu[i],px,nupdate[i]<1?1:nupdate[i]); } }      /* the order of the library: short, mid, long */
+    lua_rawgetp(L,LUA_REGISTRYINDEX,&RNG_KEY); uint64_t rng=lua_isinteger(L,-1)?(uint64_t)lua_tointeger(L,-1):0xffffffffu; lua_pop(L,1);
+    for(int i=0;i<3;i++){ b->counter[i]++; if(b->counter[i]>=nupdate[i] || nupdate[i]<1){ b->counter[i]=0; randu_u8(&rng,b->nextu[i],px,nupdate[i]<1?1:nupdate[i]); } }      /* the order of the library: short, mid, long */
+    lua_pushinteger(L,(lua_Integer)rng); lua_rawsetp(L,LUA_REGISTRYINDEX,&RNG_KEY);
     return 0;
 }
 /* (model) -> rows, columns, channels, element type as image_cv.c numbers it | nothing before the first frame */
