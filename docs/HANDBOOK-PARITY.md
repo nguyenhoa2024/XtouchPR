@@ -282,7 +282,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`string.base64_decode`](https://xxtouch.app/docs/handbook/ext-string/string.base64_decode) | ĐÃ LÀM |  |
 | [`string.base64_encode`](https://xxtouch.app/docs/handbook/ext-string/string.base64_encode) | ĐÃ LÀM |  |
 | [`string.compare_version`](https://xxtouch.app/docs/handbook/ext-string/string.compare_version) | ĐÃ LÀM |  |
-| [`string.decode_uri`](https://xxtouch.app/docs/handbook/ext-string/string.decode_uri) | ĐÃ LÀM | UNVERIFIED: %2F, %3F… giữ nguyên như decodeURI |
+| [`string.decode_uri`](https://xxtouch.app/docs/handbook/ext-string/string.decode_uri) | ĐÃ LÀM | `%2F`, `%3F`… giữ nguyên như decodeURI; đã hỏi bản gốc 2026-12-26: như nhau |
 | [`string.decode_uri_component`](https://xxtouch.app/docs/handbook/ext-string/string.decode_uri_component) | ĐÃ LÀM |  |
 | [`string.encode_uri`](https://xxtouch.app/docs/handbook/ext-string/string.encode_uri) | ĐÃ LÀM |  |
 | [`string.encode_uri_component`](https://xxtouch.app/docs/handbook/ext-string/string.encode_uri_component) | ĐÃ LÀM |  |
@@ -291,11 +291,11 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`string.from_hex`](https://xxtouch.app/docs/handbook/ext-string/string.from_hex) | ĐÃ LÀM |  |
 | [`string.hmac_sha1`](https://xxtouch.app/docs/handbook/ext-string/string.hmac_sha1) | ĐÃ LÀM |  |
 | [`string.hmac_sha256`](https://xxtouch.app/docs/handbook/ext-string/string.hmac_sha256) | ĐÃ LÀM |  |
-| [`string.lpad`](https://xxtouch.app/docs/handbook/ext-string/string.lpad) | ĐÃ LÀM | UNVERIFIED: chuỗi đã đủ dài thì giữ nguyên |
+| [`string.lpad`](https://xxtouch.app/docs/handbook/ext-string/string.lpad) | ĐÃ LÀM | Chuỗi đã đủ dài thì giữ nguyên, như bản gốc (2026-12-26) |
 | [`string.ltrim`](https://xxtouch.app/docs/handbook/ext-string/string.ltrim) | ĐÃ LÀM |  |
 | [`string.md5`](https://xxtouch.app/docs/handbook/ext-string/string.md5) | ĐÃ LÀM |  |
 | [`string.random`](https://xxtouch.app/docs/handbook/ext-string/string.random) | ĐÃ LÀM |  |
-| [`string.rpad`](https://xxtouch.app/docs/handbook/ext-string/string.rpad) | ĐÃ LÀM | UNVERIFIED: chuỗi đã đủ dài thì giữ nguyên |
+| [`string.rpad`](https://xxtouch.app/docs/handbook/ext-string/string.rpad) | ĐÃ LÀM | Chuỗi đã đủ dài thì giữ nguyên, như bản gốc (2026-12-26) |
 | [`string.rtrim`](https://xxtouch.app/docs/handbook/ext-string/string.rtrim) | ĐÃ LÀM |  |
 | [`string.sha1`](https://xxtouch.app/docs/handbook/ext-string/string.sha1) | ĐÃ LÀM |  |
 | [`string.split`](https://xxtouch.app/docs/handbook/ext-string/string.split) | ĐÃ LÀM |  |
@@ -308,7 +308,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
-| [`table.deep_copy`](https://xxtouch.app/docs/handbook/ext-table/table.deep_copy) | ĐÃ LÀM | Bản sao dùng chung metatable với bảng gốc, trừ `__gc` và `__mode`. UNVERIFIED: tài liệu không nói về metatable |
+| [`table.deep_copy`](https://xxtouch.app/docs/handbook/ext-table/table.deep_copy) | ĐÃ LÀM | Bản sao có metatable cùng hành vi (trừ `__gc`, `__mode`); bản gốc chép cả metatable thành bảng mới, script thấy như nhau (2026-12-26) |
 | [`table.deep_dump`](https://xxtouch.app/docs/handbook/ext-table/table.deep_dump) | ĐÃ LÀM |  |
 | [`table.load_string`](https://xxtouch.app/docs/handbook/ext-table/table.load_string) | ĐÃ LÀM |  |
 
@@ -333,7 +333,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`file.list`](https://xxtouch.app/docs/handbook/file/file.list) | ĐÃ LÀM |  |
 | [`file.md5`](https://xxtouch.app/docs/handbook/file/file.md5) | ĐÃ LÀM |  |
 | [`file.mkdir_p`](https://xxtouch.app/docs/handbook/file/file.mkdir_p) | ĐÃ LÀM |  |
-| [`file.move`](https://xxtouch.app/docs/handbook/file/file.move) | ĐÃ LÀM | UNVERIFIED: chế độ merge giữ lại ở nguồn các tệp trùng tên không được chép |
+| [`file.move`](https://xxtouch.app/docs/handbook/file/file.move) | ĐÃ LÀM | Chế độ merge giữ lại ở nguồn các tệp trùng tên không được chép, như bản gốc (2026-12-26) |
 | [`file.path.add_component`](https://xxtouch.app/docs/handbook/file/file.path.add_component) | ĐÃ LÀM |  |
 | [`file.path.add_extension`](https://xxtouch.app/docs/handbook/file/file.path.add_extension) | ĐÃ LÀM |  |
 | [`file.path.components`](https://xxtouch.app/docs/handbook/file/file.path.components) | ĐÃ LÀM |  |
@@ -347,7 +347,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`file.remove`](https://xxtouch.app/docs/handbook/file/file.remove) | ĐÃ LÀM |  |
 | [`file.remove_line`](https://xxtouch.app/docs/handbook/file/file.remove_line) | ĐÃ LÀM |  |
 | [`file.set_line`](https://xxtouch.app/docs/handbook/file/file.set_line) | ĐÃ LÀM |  |
-| [`file.set_lines`](https://xxtouch.app/docs/handbook/file/file.set_lines) | ĐÃ LÀM | UNVERIFIED: dòng cuối kết bằng dấu xuống dòng |
+| [`file.set_lines`](https://xxtouch.app/docs/handbook/file/file.set_lines) | ĐÃ LÀM | Các dòng nối bằng `\r\n`, không có dấu xuống dòng cuối tệp, như bản gốc (2026-12-26) |
 | [`file.sha1`](https://xxtouch.app/docs/handbook/file/file.sha1) | ĐÃ LÀM |  |
 | [`file.size`](https://xxtouch.app/docs/handbook/file/file.size) | ĐÃ LÀM |  |
 | [`file.touch`](https://xxtouch.app/docs/handbook/file/file.touch) | ĐÃ LÀM |  |
@@ -421,7 +421,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`image:crop`](https://xxtouch.app/docs/handbook/image/imagem_crop) | ĐÃ LÀM |  |
 | [`image:cv_binaryzation`](https://xxtouch.app/docs/handbook/image/imagem_cv_binaryzation) | ĐÃ LÀM |  |
 | [`image:cv_compare_image`](https://xxtouch.app/docs/handbook/image/imagem_cv_compare_image) | ĐÃ LÀM | Đo trên bản gốc: khác khi mức xám của hiệu màu lớn hơn 1 |
-| [`image:cv_detect_templates`](https://xxtouch.app/docs/handbook/image/imagem_cv_detect_templates) | ĐÃ LÀM | Mã C kèm ứng dụng, tìm được mẫu xoay, co giãn, nghiêng. UNVERIFIED: cách quy điểm `score_thresh`; `detector` 0, 1, 2 dùng chung một bộ đặc trưng (không có SIFT, SURF) |
+| [`image:cv_detect_templates`](https://xxtouch.app/docs/handbook/image/imagem_cv_detect_templates) | ĐÃ LÀM | `detector` 0 (ORB) và 1 (SIFT): điểm, bốn góc, góc xoay, câu lỗi như bản gốc (docs/ORIGINAL-20261225.md, mục lượt `names2`); `score_thresh` mặc định 90 với ORB thường không thấy gì, kể cả ở bản gốc. `detector = 2` (SURF ở bản gốc): bộ tìm riêng của XtouchPR |
 | [`image:cv_find_image`](https://xxtouch.app/docs/handbook/image/imagem_cv_find_image) | ĐÃ LÀM |  |
 | [`image:cv_find_shapes`](https://xxtouch.app/docs/handbook/image/imagem_cv_find_shapes) | ĐÃ LÀM |  |
 | [`image:cv_resize`](https://xxtouch.app/docs/handbook/image/imagem_cv_resize) | ĐÃ LÀM |  |
@@ -697,7 +697,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
 | [`plist.data_convert`](https://xxtouch.app/docs/handbook/plist/plist.data_convert) | ĐÃ LÀM |  |
-| [`plist.dump`](https://xxtouch.app/docs/handbook/plist/plist.dump) | ĐÃ LÀM | UNVERIFIED: ngày và UID trong OpenStep ghi thành chuỗi |
+| [`plist.dump`](https://xxtouch.app/docs/handbook/plist/plist.dump) | ĐÃ LÀM | Định dạng `openstep` viết theo kiểu mô tả của Foundation như bản gốc (2026-12-26): ngày, dữ liệu, khoá; chỉ nhận `xml`/`XML`/`binary`/`openstep` |
 | [`plist.load`](https://xxtouch.app/docs/handbook/plist/plist.load) | ĐÃ LÀM |  |
 | [`plist.read`](https://xxtouch.app/docs/handbook/plist/plist.read) | ĐÃ LÀM |  |
 | [`plist.write`](https://xxtouch.app/docs/handbook/plist/plist.write) | ĐÃ LÀM |  |
@@ -766,7 +766,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`sys.location_services`](https://xxtouch.app/docs/handbook/sys/sys.location_services) | ĐÃ LÀM |  |
 | [`sys.set_location_services`](https://xxtouch.app/docs/handbook/sys/sys.location_services) | iOS KHÔNG CHO | Cần quyền hệ thống (tiến trình, MobileGestalt, cài đặt riêng tư) |
 | [`sys.log`](https://xxtouch.app/docs/handbook/sys/sys.log) | ĐÃ LÀM | Ghi nhật ký của ứng dụng và tệp trong XXT_LOG_PATH |
-| [`sys.memory_info`](https://xxtouch.app/docs/handbook/sys/sys.memory_info) | ĐÃ LÀM | UNVERIFIED: tên các trường (tài liệu không ghi) |
+| [`sys.memory_info`](https://xxtouch.app/docs/handbook/sys/sys.memory_info) | ĐÃ LÀM | 14 trường của bản gốc (2026-12-26), thêm `available`, `total`, `used` của XtouchPR |
 | [`sys.mgcopyanswer`](https://xxtouch.app/docs/handbook/sys/sys.mgcopyanswer) | iOS KHÔNG CHO | Cần quyền hệ thống (tiến trình, MobileGestalt, cài đặt riêng tư) |
 | [`sys.mkdir_p`](https://xxtouch.app/docs/handbook/sys/sys.mkdir_p) | ĐÃ LÀM |  |
 | [`sys.msleep`](https://xxtouch.app/docs/handbook/sys/sys.msleep) | ĐÃ LÀM |  |

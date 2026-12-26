@@ -205,7 +205,7 @@ function xui.read(d)
   return p and read_part(p) or {}
 end
 
--- xui.write(phân vùng, bảng) -> boolean. GHI ĐÈ cả phân vùng ("覆盖写入"): khoá không có trong bảng bị bỏ (tài liệu không nói rõ — UNVERIFIED).
+-- xui.write(phân vùng, bảng) -> boolean. GHI ĐÈ cả phân vùng ("覆盖写入"): khoá không có trong bảng bị bỏ (as seen on the original, 2026-12-26).
 function xui.write(d, t)
   local p = need(d, 'xui.write')
   if type(t) ~= 'table' then error('xui.write: cần bảng khoá/giá trị', 2) end

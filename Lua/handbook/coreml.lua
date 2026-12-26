@@ -1,5 +1,5 @@
 -- coreml.* và phần tensor của onnxruntime.* theo handbook công khai (https://xxtouch.app/docs/handbook/, đọc 2026-12-22). Mã tự viết theo mô tả hàm;
--- điểm tài liệu không nói rõ ghi UNVERIFIED và liệt kê ở docs/COREML.md. N = hàm C (iOS/TensorCore.h, iOS/ModelBridge.h), E = thư viện của engine.
+-- xem docs/COREML.md. N = hàm C (iOS/TensorCore.h, iOS/ModelBridge.h), E = thư viện của engine.
 local N, E = ...
 local json, msleep = E.json, E.msleep
 local function fail(fmt, ...) error(select('#', ...) > 0 and fmt:format(...) or fmt, 0) end

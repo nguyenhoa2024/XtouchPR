@@ -47,7 +47,7 @@ Khi chạy gói, thư mục làm việc là thư mục gói (đường dẫn tư
 | `xui.get(defaults, key)` | chuỗi, chuỗi khác rỗng | giá trị hoặc `nil` | **XONG** |
 | `xui.set(defaults, key, value)` | giá trị lưu được vào plist | `boolean` | **XONG**; `nil` = xoá khoá (UNVERIFIED) |
 | `xui.read(defaults)` | chuỗi | bảng, `{}` khi chưa có | **XONG** |
-| `xui.write(defaults, table)` | bảng khoá chuỗi | `boolean` | **XONG**; thay **toàn bộ** phân vùng ("覆盖写入"), khoá vắng mặt bị bỏ — UNVERIFIED |
+| `xui.write(defaults, table)` | bảng khoá chuỗi | `boolean` | **XONG**; thay **toàn bộ** phân vùng ("覆盖写入"), khoá vắng mặt bị bỏ, như bản gốc (2026-12-26) |
 | `xui.clear(defaults)` | chuỗi | `boolean`; `false` thường là chưa tồn tại | **XONG** |
 
 Sai kiểu tham số → ném lỗi. Tên phân vùng rỗng, bắt đầu bằng `.`, chứa `/`, ký tự điều khiển hoặc dài hơn 200 byte →
@@ -75,7 +75,7 @@ xui.set("com.demo.cfg", "lan", lan + 1)
 | `BundleIconFile`, `PackageControl` | hiện trong thuộc tính gói | màn "Thông tin gói" | **XONG (UI)** |
 | `.xpa` | ZIP `Payload/<tên>.xpp` | cài vào thư mục đang xem; kiểm `Info.lua` trước khi thay; hỏng giữa chừng không mất gói cũ | **XONG**; nơi cài + trùng tên: tài liệu không nói → hỏi người dùng |
 | `.tep`/`.tar` có `.config` `type:"xpp"` | (máy chủ web gốc) đổi thành `<tên>.xpp`, thêm `_config`/`_DEBUG`, tên thêm `-debug` | như gốc | **XONG** |
-| `os.restart(path)` | không có trang tài liệu; máy chủ web gốc gọi `local ok, err = os.restart(path)` | `.lua` hoặc `.xpp`; không chạy được → `false, lỗi` | **XONG** — UNVERIFIED |
+| `os.restart(path)` | không có trang tài liệu; máy chủ web gốc gọi `local ok, err = os.restart(path)` | `.lua` hoặc `.xpp`; không chạy được → `false, lỗi` | **XONG**; mọi lý do cùng một câu ``error in `os.restart`: `Script damaged`(đường dẫn)`` như bản gốc (2026-12-26) |
 
 ## 4. Tệp `.xui`
 

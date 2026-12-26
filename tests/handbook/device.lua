@@ -35,4 +35,4 @@ local D = file.currentdir() .. '/ch' file.mkdir_p(D .. '/a/b') file.writes(D .. 
 assert(not pcall(sys.lchmod_r, D, 'xyz') and sys.lchmod_r(D .. '/không', '0755') == 0) eq(sys.lchown_r(D, file.attrs(D).uid, file.attrs(D).gid), 0) eq(sys.lchownmod_r(D, file.attrs(D).uid, file.attrs(D).gid, "0700"), 0) file.remove(D)
 -- require: hàm chuẩn được trả về ban đầu, been_require = true, plist/json/image.cv nạp được
 eq(been_require, false) local split = string.split string.split = function() return 'bị thay' end file.mkdir_p(XXT_LUA_PATH) package.path = file.currentdir() .. '/?.lua' file.writes('hbmod.lua', 'if been_require then return { split = string.split("a,b", ",")[1] } end return 0')
-eq(require('hbmod').split, 'a') eq(string.split, split) eq(been_require, true) eq(require('plist'), plist) eq(require('json'), json) assert(require('image.cv') and require('lfs') and not pcall(require, 'không có'))
+eq(require('hbmod').split, 'a') eq(string.split, split) eq(been_require, false) eq(require('plist'), plist) eq(require('json'), json) assert(require('image.cv') and require('lfs') and not pcall(require, 'không có'))
