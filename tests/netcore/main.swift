@@ -141,7 +141,7 @@ fake.expireOnce = true; check(run(.pause, ["n"])["n"]?.ok == true && fake.logins
 check(run(.spawn(script: Data(), args: nil), ["o"])["o"] == .init(ok: false, text: "Lỗi cú pháp: dòng 1"), "lỗi thiết bị báo đúng")
 check(run(.log(lines: 5), ["n"])["n"]?.text == "a\nb" && run(.file(name: "lua/scripts/á b.lua", data: Data("x".utf8)), ["n"])["n"]?.ok == true && fake.calls.last == "native PUT /write_file?filename=lua%2Fscripts%2F%C3%A1%20b.lua", "nhật ký/gửi tệp: \(fake.calls.last ?? "")")
 cc.add(.init(id: "n2", ip: "10.0.0.17", port: 46980, name: "n2", needsLogin: true))
-check(run(.stop, ["n2"], "")["n2"]?.ok == false && run(.stop, ["n2"], "sai")["n2"] == .init(ok: false, text: "Sai mật khẩu"), "thiếu/sai mật khẩu")
+check(run(.stop, ["n2"], "")["n2"]?.ok == false && run(.stop, ["n2"], "sai")["n2"] == .init(ok: false, text: "Sai mật khẩu", denied: true), "thiếu/sai mật khẩu")
 do {       // a device that lets the local network in: no password there, so signing in fails with any, and the command goes without a token
     cc.add(.init(id: "n4", ip: "10.0.0.19", port: 46980, name: "n4", needsLogin: true))
     for pw in ["", "any"] {

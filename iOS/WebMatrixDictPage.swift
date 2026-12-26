@@ -63,6 +63,8 @@ enum WebMatrixDictPage {
     <input type="file" id="file" accept="image/*">
     <button class="secondary" id="rotL">Xoay trái</button>
     <button class="secondary" id="rotR">Xoay phải</button>
+    <button class="secondary" id="flipH">Lật ngang</button>
+    <button class="secondary" id="flipV">Lật dọc</button>
   </div>
   <div class="row">
     <input type="url" id="url" placeholder="http://IP:cổng/snapshot?ext=png" style="flex:1">
@@ -384,6 +386,12 @@ enum WebMatrixDictPage {
       }
     }
     return { w: h, h: w, px: o };
+  }
+  // The mirrored picture: `across` = left and right change places, else top and bottom.
+  function flipPx(im, across) {
+    var w = im.w, h = im.h, from = new Uint32Array(im.px.buffer, im.px.byteOffset, w * h), o = new Uint8ClampedArray(w * h * 4), to = new Uint32Array(o.buffer), x, y;
+    for (y = 0; y < h; y++) { for (x = 0; x < w; x++) { to[(across ? y : h - 1 - y) * w + (across ? w - 1 - x : x)] = from[y * w + x]; } }
+    return { w: w, h: h, px: o };
   }
   // Mục danh sách: KHÔNG giữ lưới (R26-02 — lưới chỉ giải mã khi chọn mục để sửa). key = hình (cao.rộng:BITS);
   // rid = bản ghi chuẩn hoá đầy đủ. Luật danh tính chung cho thêm/sửa/nhập/khôi phục (R26-03/04): chỉ bản ghi GIỐNG
@@ -1192,6 +1200,13 @@ enum WebMatrixDictPage {
     var r = rotatePx(img, cw);
     setImage(r.w, r.h, r.px);
   }
+  function flip(across) {
+    if (!img) { setMsg("imgMsg", "Chưa có ảnh", "err"); return; }
+    var r = flipPx(img, across);
+    setImage(r.w, r.h, r.px);
+  }
+  $("flipH").addEventListener("click", function () { flip(true); });
+  $("flipV").addEventListener("click", function () { flip(false); });
   $("rotL").addEventListener("click", function () { rotate(false); });
   $("rotR").addEventListener("click", function () { rotate(true); });
   $("zoom").addEventListener("change", applyZoom);
@@ -1426,7 +1441,7 @@ enum WebMatrixDictPage {
 
   window.MocMD = { parseRange: parseRange, parseRanges: parseRanges, mask: mask, cut: cut, trim: trim, split: split,
                    edgeWhite: edgeWhite, content: content, bits: bits, ones: ones, makeLine: makeLine, parse: parse,
-                   normLine: normLine, normBits: normBits, utf8len: utf8len, parseHead: parseHead, gridOf: gridOf, rotatePx: rotatePx, setImage: setImage,
+                   normLine: normLine, normBits: normBits, utf8len: utf8len, parseHead: parseHead, gridOf: gridOf, rotatePx: rotatePx, flipPx: flipPx, setImage: setImage,
                    putToDevice: putToDevice, moveInList: moveInList, moveRange: moveRange, rangeMenu: rangeMenu, listMenu: listMenu, selItems: selItems, metaItems: metaItems, applyTpl: applyTpl, expandTpl: expandTpl, luaQ: luaQ, luaLong: luaLong, lazy: lazy, rectVars: rectVars, loadTpls: loadTpls, tplStore: tplStore,
                    tplVars: function () { return tplVars(); },
                    state: function () { return { img: img, sel: sel, grid: grid, list: list, cur: cur, msk: msk, meta: meta, tplCur: tplCur, tpls: tpls, scale: scale, pinch: pinch, drag: drag, touches: touches }; } };

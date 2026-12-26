@@ -311,7 +311,7 @@ final class CentralControl {
         case picture                                 // the screen as PNG
         case file(name: String, data: Data)          // name: tương đối thư mục dữ liệu ("lua/scripts/a.lua")
     }
-    struct Outcome: Equatable { var ok: Bool; var text: String; var facts: [String: String] = [:]; var data: Data? = nil }
+    struct Outcome: Equatable { var ok: Bool; var text: String; var facts: [String: String] = [:]; var data: Data? = nil; var denied = false }       // denied: for want of the right password
 
     static let maxDevices = 256
     private let lock = NSLock()
@@ -373,7 +373,7 @@ final class CentralControl {
         guard let r else { return Outcome(ok: false, text: tr("Thiết bị không trả lời")) }
         let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any]
         let message = (o?["message"] as? String) ?? (o?["error"] as? String)
-        if r.status == 401 || r.status == 403 { return Outcome(ok: false, text: message ?? tr("Sai mật khẩu")) }
+        if r.status == 401 || r.status == 403 { return Outcome(ok: false, text: message ?? tr("Sai mật khẩu"), denied: true) }
         if case .log = a, r.status == 200 { return Outcome(ok: true, text: String(decoding: r.body.suffix(16_384), as: UTF8.self)) }
         if case .picture = a, r.status == 200 {
             let png = r.body.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])                // what a device calls a picture goes to the browser as one: nothing else may
@@ -423,7 +423,7 @@ final class CentralControl {
         }
         func attempt(_ d: LanDiscovery.Device, _ token: String?, retry: Bool) {
             send(d, Self.call(action, native: d.needsLogin, token: token)) { [self] r in
-                if r?.status == 401, token == nil, d.needsLogin { finish(d, Outcome(ok: false, text: password.isEmpty ? tr("Cần mật khẩu admin của thiết bị") : tr("Sai mật khẩu"))); return }
+                if r?.status == 401, token == nil, d.needsLogin { finish(d, Outcome(ok: false, text: password.isEmpty ? tr("Cần mật khẩu admin của thiết bị") : tr("Sai mật khẩu"), denied: true)); return }
                 if r?.status == 401, d.needsLogin, retry {              // phiên cũ hết hạn -> đăng nhập lại một lần
                     lock.lock(); tokens[d.id] = nil; lock.unlock()
                     start(d, retry: false)

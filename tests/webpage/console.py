@@ -11,13 +11,16 @@ html = src[src.index('#"""') + 4:src.rindex('"""#')].lstrip("\n").replace("<scri
 def png(w, h):
     raw = b"".join(b"\0" + bytes((20, 60, 120)) * w for _ in range(h)); c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     return b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(raw)) + c(b"IEND", b"")
-FULL, SMALL, WIDE = png(750, 1334), png(300, 534), png(450, 800)
+FULL, SMALL, WIDE, TALL = png(750, 1334), png(300, 534), png(450, 800), png(600, 1300)
 f = lambda n, m="file", s=2048, t=1766450000: dict(name=n, mode=m, size=s, modification=t, change=1798128952)      # change: when the rights were set, the same for all
 DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("main.lua"), f("new.lua", s=9, t=1766460000), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png"), f("old.db")]}, "/get_selected_script_file": {"filename": "main.lua"},
     "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path=""), dict(name="Troll", bid="org.troll", type="System", version="", bundle_path="/t", data_path="")],
     "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0, serial="SERIAL1", udid="f" * 40), "/get_volume_action_conf": dict(enabled=True, click_volume_up="0", click_volume_down="1", hold_volume_up="2", hold_volume_down="2"),
     "/bind_code": dict(active=True, expires=0, key="\u2022" * 12 + "5555"), "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}
 LANGS = dict(re.findall(r'(?ms)^"([\w-]+)": #"""\n(.*?)\n"""#', open(os.path.join(os.path.dirname(src_file), "WebLang.swift"), encoding="utf-8").read()))      # GET /moc_lang/<code>.js, as iOS/WebLang.swift
+FLOW = {"on": True, "asked": 0, "shots": 0, "send": []}                       # /api/screen/stream: there or not, how often it and /snapshot were asked, pieces to send next (None ends the stream)
+frame = lambda b: struct.pack(">I", len(b)) + b
+NEAR = [dict(id="B", ip="192.168.1.6", port=46980, name="<i>Second</i>", login=True, tls=False), dict(id="C", ip="192.168.1.7", port=46980, name="Locked away", login=True, tls=True)]
 CODES = {}                                                              # path -> the code of its answer, when not 0
 puts, STREAMS = [], []                                                  # what the next log streams bring, one after the other
 seen, state, gate, last = [], {"running": False}, {"open": True}, [0]
@@ -32,6 +35,21 @@ class Device(http.server.BaseHTTPRequestHandler):
         if p.endswith(".html"): return self.out(html.encode(), "text/html; charset=utf-8")
         if p.startswith("/moc_lang/"): return self.out(("window.MOC_T=" + LANGS[p[10:-3]] + ";").encode(), "application/javascript; charset=utf-8") if p[10:-3] in LANGS else self.out(b"", c=404)
         if self.headers.get("Authorization") != "Bearer T": return self.out(b"{}", c=401)
+        if p == "/api/screen/stream":
+            if not FLOW["on"]: return self.out(b"{}", c=404)
+            FLOW["asked"] += 1; self.send_response(200); self.send_header("Content-Type", "application/octet-stream"); self.end_headers(); quiet = time.monotonic()
+            try:
+                self.wfile.write(frame(WIDE))
+                while True:
+                    if FLOW["send"]:
+                        piece = FLOW["send"].pop(0)
+                        if piece is None: return
+                        self.wfile.write(piece)
+                    elif time.monotonic() - quiet > 1: self.wfile.write(frame(b"")); quiet = time.monotonic()
+                    time.sleep(0.02)
+            except OSError: return
+        if p == "/api/cc/devices": return self.out(json.dumps(dict(code=0, data=NEAR)).encode())
+        if p == "/snapshot": FLOW["shots"] += 1
         if p == "/snapshot": return self.out(FULL if "png" in self.path else WIDE if "0.6&t" in self.path.split("zoom=")[-1] else SMALL, "image/png")
         if p == "/app_icon": return self.out(SMALL, "image/png")
         if p == "/api/pasteboard/read": return self.out(b"from the phone", "text/plain; charset=utf-8")
@@ -46,6 +64,8 @@ class Device(http.server.BaseHTTPRequestHandler):
         if p == "/api/login": return self.out(b'{"token":"T","role":"admin"}') if gate["open"] or json.loads(b)["password"] == "pw" else self.out(b"{}", c=401)
         if self.headers.get("Authorization") != "Bearer T": return self.out(b"{}", c=401)
         seen.append((self.path, b))
+        if p == "/api/cc/picture":
+            q = json.loads(b); return self.out(TALL, "image/png") if q["password"] == "theirs" else self.out(json.dumps(dict(code=1, message="wants a password", data=dict(password=True))).encode())
         if p == "/launch_script_file": state["running"] = True
         if p == "/stop_script": state["running"] = False
         self.out(json.dumps(dict(code=CODES.get(p, 0), message="ok" if not CODES.get(p) else "said by the phone", data=DATA.get(p))).encode())
@@ -160,16 +180,37 @@ v.load("/script_choose.html"); puts.clear(); seen.clear()
 v.js("function F(n){return {isFile:true,isDirectory:false,name:n,file:function(ok){ok(new File(['x'],n))}}}function Dir(n,l){return {isFile:false,isDirectory:true,name:n,createReader:function(){var d=0;return {readEntries:function(ok){ok(d++?[]:l)}}}}}"
      "var es=[Dir('pack',[F('a.lua'),Dir('img',[F('b.png'),F('c.png')])]),F('top.lua')],e=new Event('drop',{bubbles:true,cancelable:true});e.dataTransfer={files:[1,2],items:es.map(function(x){return {webkitGetAsEntry:function(){return x}}})};document.dispatchEvent(e);return 1;"); v.wait(0.9)
 check(sorted(puts) == ["a.lua", "b.png", "c.png", "top.lua"] and [x["directory"] for x in sent("/mkdir")] == ["/lua/scripts/pack", "/lua/scripts/pack/img"], "a dropped folder is uploaded with what is in it %s %s" % (puts, sent("/mkdir")))
-v.load("/screen.html")
+FLOW["shots"] = 0; v.load("/screen.html")
 for _ in range(100):                                                     # the first picture
     if v.js("return document.querySelector('.phone').naturalWidth>0;"): break
     v.wait(0.05)
 v.wait(0.1)
 v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect(),p=function(n,x,y){i.setPointerCapture=function(){};i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width*x,clientY:r.top+r.height*y,pointerId:1,bubbles:true}))};p('pointerdown',.5,.5);p('pointerup',.5,.25);return 1;"); t = came("/touch", 2); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and abs(t[1]["y"] - 333) < 2, "touch in device pixels %s" % t)
-v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTON"}], "home key")
+# pictures come in one answer without end: whole, in pieces, several at once (the newest is shown); a stream that ends is opened again, a phone that has none is asked for picture after picture
+def wide(n, s=8):
+    end = time.monotonic() + s
+    while v.js("return document.querySelector('.phone').naturalWidth;") != n and time.monotonic() < end: v.wait(0.05)
+    return v.js("return document.querySelector('.phone').naturalWidth;")
+def until(f, s=12):
+    end = time.monotonic() + s
+    while not f() and time.monotonic() < end: v.wait(0.05)
+    return f()
+check(FLOW["asked"] >= 1 and FLOW["shots"] == 0 and wide(450) == 450, "the live screen uses the stream: %s" % FLOW); b = frame(SMALL); FLOW["send"] += [b[:2], b[2:9], b[9:]]; check(wide(300) == 300, "a picture that comes in pieces")
+FLOW["send"].append(frame(SMALL) + frame(b"") + frame(FULL) + frame(WIDE)[:7]); check(wide(750) == 750, "several at once: the newest"); FLOW["send"].append(frame(WIDE)[7:]); check(wide(450) == 450, "and the rest of the next one")
+n = FLOW["asked"]; FLOW["send"].append(None); check(until(lambda: FLOW["asked"] == n + 1) and wide(450) == 450 and FLOW["shots"] == 0, "a stream that ended is opened again: %s" % FLOW)
+FLOW["on"] = False; FLOW["send"].append(None); check(until(lambda: FLOW["shots"] > 3), "without a stream one picture after the other: %s" % FLOW); FLOW["on"] = True; n = FLOW["shots"]; v.load("/screen.html"); check(wide(450) == 450 and FLOW["shots"] <= n + 1, "the stream again on a new page: %s" % FLOW)
+seen.clear(); v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTON"}], "home key")
 # the wheel over the picture is one swipe; the keys of the computer go to the phone in the order typed; the clipboard card uses the clipboard commands
 seen.clear(); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();[1,2].forEach(function(){i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}))});return 1;"); t = came("/touch", 6); check([x["phase"] for x in t] == ["down"] + ["move"] * 4 + ["up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and 100 < t[0]["y"] - t[-1]["y"] < 540, "the wheel scrolls with one swipe upwards %s" % [(x["phase"], round(x["y"])) for x in t])
 seen.clear(); v.js("localStorage.moc_wheel='0';var i=document.querySelector('.phone');i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,bubbles:true,cancelable:true}));return 1;"); v.wait(0.4); check(sent("/touch") == [], "the wheel can be turned off"); v.js("localStorage.removeItem('moc_wheel');return 1;")
+# settings of the wheel: way of a step, more for quick turns, a rest before the finger leaves; what is stored wrongly counts as not chosen
+ROLL = "var i=document.querySelector('.phone'),r=i.getBoundingClientRect();[1,2].forEach(function(){i.dispatchEvent(new WheelEvent('wheel',{deltaY:%d,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}))});return 1;"
+def roll(chosen, by=40, n=6): seen.clear(); v.js("localStorage.moc_wheel_set=%s;" % json.dumps(chosen) + ROLL % by); t = came("/touch", n); return len(t), t[0]["y"] - t[-1]["y"], [x["phase"] for x in t]
+plain, half, twice, quick, odd = roll(""), roll('{"step":50}'), roll('{"step":200}'), roll('{"more":200}'), roll('{"step":"x","brake":null,"more":-5,"wait":1e999}')
+check(plain[1] > 20 and abs(half[1] * 2 - plain[1]) < 3 and abs(twice[1] - plain[1] * 2) < 3 and abs(quick[1] - plain[1] * 1.4) < 3 and abs(odd[1] - plain[1]) < 3, "way of the wheel: %s" % [plain, half, twice, quick, odd])
+t = roll('{"brake":100}', n=7); check(t[0] == 7 and t[2] == ["down"] + ["move"] * 5 + ["up"] and abs(t[1] - plain[1]) < 2, "the finger rests before it leaves: %s" % (t,)); v.js("localStorage.removeItem('moc_wheel_set');return 1;")
+r = v.js("document.querySelector('.tuned').open=true;var i=document.querySelectorAll('.tune input');i[0].value=175;i[0].dispatchEvent(new Event('input'));var a=[i.length,localStorage.moc_wheel_set,document.querySelector('.tune output').textContent];[].filter.call(document.querySelectorAll('.tune button'),function(b){return b.textContent==='Defaults'})[0].click();return a.concat([localStorage.moc_wheel_set||'',document.querySelector('.tune input').value,document.documentElement.scrollWidth<=innerWidth]);")
+check(r[0] == 4 and json.loads(r[1])["step"] == 175 and r[2] == "175 %" and r[3:] == ["", "100", True], "settings of the wheel on the page: %s" % r)
 # the picture turned by quarters: it lies in the page, and a touch on it is counted back to the screen of the phone
 TAP = "var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};[['pointerdown',%s,%s],['pointerup',%s,%s]].forEach(function(a){i.dispatchEvent(new PointerEvent(a[0],{clientX:r.left+r.width*a[1],clientY:r.top+r.height*a[2],pointerId:1,bubbles:true}))});return 1;"
 BOX = "var r=document.querySelector('.phone').getBoundingClientRect(),m=document.getElementById('main').getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),inside:r.left>=m.left-1&&r.right<=m.right+1&&r.top>=0,sw:document.documentElement.scrollWidth,rot:localStorage.moc_rot||'',over:[].filter.call(document.querySelectorAll('.keys,.card'),function(e){var q=e.getBoundingClientRect();return q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left<r.right-1&&q.right>r.left+1}).length};"
@@ -206,6 +247,20 @@ for k in "bc": v.js(K + "K('%s');return 1;" % k); v.wait(0.25)
 v.js(K + "K('Enter');K('d');return 1;"); v.wait(0.4); check(sent("/spawn") == ["sys.input_text([[a]])"] and sent("/press") == [], "nothing is sent while the phone still types: %s" % [p for p, b in seen])
 del CODES["/is_running"]; v.wait(1.0); check(sent("/spawn")[1:] == ["sys.input_text([[bc]])", "sys.input_text([[d]])"] and sent("/press") == [{"key": "RETURN"}] and [p.split("?")[0] for p, b in seen if p.split("?")[0] in ("/spawn", "/press")] == ["/spawn", "/spawn", "/press", "/spawn"], "then everything in its order: %s" % seen)
 seen.clear(); v.js(K + "K('Escape');K('z');return 1;"); v.wait(0.4); check(sent("/spawn") == [] and v.js("return [].filter.call(document.querySelectorAll('button'),function(b){return b.textContent==='Computer keyboard'})[0].getAttribute('aria-pressed');") == "false", "Escape gives the keyboard back")
+# hardware keyboard: which keys are down, by their place on the board, in the order it happened
+KEY = "function E(n,c,k,o){var e=new KeyboardEvent(n,Object.assign({code:c,key:k||c,bubbles:true,cancelable:true},o||{}));(o&&o.at||document.body).dispatchEvent(e);return e.defaultPrevented}"
+down = lambda: [s for b in sent("/api/keyboard") for s in b.get("keys", ["off"])]
+def pressed(want):                                                        # signs of life repeat the last state: those are left out
+    short = lambda: [s for i, s in enumerate(down()) if not i or s != down()[i - 1]]
+    until(lambda: short() == want, 6); return short()
+seen.clear(); r = v.js(KEY + "return E('keydown','KeyA','a');"); v.wait(0.2); check(r is False and down() == [], "off: keys stay here"); v.js(CLICK % "'Computer keyboard'"); v.js(CLICK % "'Hardware keyboard'")
+r = v.js("return [].filter.call(document.querySelectorAll('.tog'),function(b){return /keyboard/.test(b.textContent)}).map(function(b){return b.getAttribute('aria-pressed')});"); check(r == ["false", "true"], "one of the two keyboards at a time: %s" % r)
+r = v.js(KEY + "return [E('keydown','ShiftLeft','Shift'),E('keydown','KeyA','A'),E('keydown','KeyA','A',{repeat:true}),E('keyup','KeyA','A'),E('keyup','ShiftLeft','Shift'),E('keydown','Escape'),E('keyup','Escape'),E('keydown','Tab'),E('keyup','Tab'),E('keydown','Unknown')];")
+check(r == [True] * 9 + [False], "the keys do nothing on the page: %s" % r); r = pressed([[], [225], [4, 225], [225], [], [41], [], [43], []]); check(r == [[], [225], [4, 225], [225], [], [41], [], [43], []] and sent("/spawn") == [] and sent("/press") == [], "states of the keys: %s" % r)
+seen.clear(); v.js(KEY + "E('keydown','MetaLeft','Meta');E('keydown','KeyC','c');E('keyup','MetaLeft','Meta');E('keydown','CapsLock');E('keyup','CapsLock');return 1;"); r = pressed([[227], [6, 227], [], [57], []]); check(r == [[227], [6, 227], [], [57], []], "Command lets go of all, Caps Lock is one stroke: %s" % r)
+seen.clear(); v.js(KEY + "E('keydown','ArrowLeft');return 1;"); check(until(lambda: len(down()) >= 3 and all(s == [80] for s in down()), 6), "a key that stays down is said again: %s" % down()); v.js("dispatchEvent(new Event('blur'));return 1;"); r = pressed([[80], []]); check(r == [[80], []], "the window is left: keys go up: %s" % r)
+seen.clear(); r = v.js(KEY + "var t=document.querySelector('.act textarea');return E('keydown','KeyA','a',{at:t});"); v.wait(0.2); check(r is False and not any(down()), "a field of the page keeps its keys"); v.js(CLICK % "'Hardware keyboard'"); check(until(lambda: {"off": True} in sent("/api/keyboard")), "switched off, the device is given back: %s" % sent("/api/keyboard"))
+CODES["/api/keyboard"] = 1; v.js(CLICK % "'Hardware keyboard'"); check(until(lambda: v.js("return [].filter.call(document.querySelectorAll('.tog'),function(b){return b.textContent==='Hardware keyboard'})[0].getAttribute('aria-pressed');") == "false") and "said by the phone" in v.js("return document.getElementById('toast').textContent;"), "a phone that gives no keyboard: said, and the switch goes off"); del CODES["/api/keyboard"]
 v.js("var a=document.querySelector('textarea[aria-label=\"Clipboard of the phone\"]');a.value='chép ạ';" + CLICK % "'Send to phone'"); v.wait(0.4); check(sent("/api/pasteboard/write") == [{"uti": "public.plain-text", "data": "chép ạ"}], "text for the clipboard of the phone %s" % sent("/api/pasteboard/write"))
 v.js(CLICK % "'Get from phone'"); v.wait(0.4); check(v.js("return document.querySelector('textarea[aria-label=\"Clipboard of the phone\"]').value;") == "from the phone", "text of the clipboard of the phone is shown")
 v.load("/script_edit.html?file=/lua/scripts/main.lua"); check(v.js("return document.querySelector('textarea').value;") == "print(1)\nprint(2)\n", "file is shown"); check(v.js("var a=document.querySelector('textarea');return a.spellcheck===false&&a.getAttribute('translate')==='no';"), "no spelling marks in the code")
@@ -252,6 +307,15 @@ v.js("var a=document.querySelectorAll('.tpl textarea')[0];a.value='$point[1].c $
 v.js(CLICK % "'Test'"); v.wait(0.2); check("Found at" in (v.js("return document.getElementById('toast').textContent;") or ""), "search in the picture")
 v.js(CLICK % "'Turn left 90°'"); v.wait(0.3); m = v.js("return [].map.call(document.querySelectorAll('.pdata .plist')[0].querySelectorAll('.xy'),function(e){return e.textContent});"); n = [int(x) for x in m[0].split(",")]; check(abs(n[0] - 200) < 3 and abs(n[1] - 649) < 3 and v.js("return document.querySelector('.warn').textContent;") == "screen.init(1)", "turned picture %s" % m)
 seen.clear(); v.js(CLICK % "'Touch the phone'"); v.js("var i=document.querySelector('.pv'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};['pointerdown','pointerup'].forEach(function(n){i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width/2,clientY:r.top+r.height/2,pointerId:1,pointerType:'mouse',bubbles:true}))});return 1;"); t = came("/touch", 2); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 4 and abs(t[0]["y"] - 667) < 4, "touch through the turned picture %s" % t); check(v.js("return __err;") == [], "no script error in the picker"); v.shot("picker_used")
+# the picture of another device, through this phone; its password is asked for once
+v.load("/picker.html"); W_ = "return document.querySelector('.mi b').textContent!==''&&document.querySelector('select[aria-label=\"Picture of\"]').hidden===false;"; check(until(lambda: v.js(W_) is True), "the devices are offered")
+r = v.js("return [].map.call(document.querySelector('select[aria-label=\"Picture of\"]').options,function(o){return o.value+'|'+o.textContent});"); check(r == ["|This phone", "B|<i>Second</i> · 192.168.1.6", "?|Scan the network…"], "devices whose picture can be had: %s" % r)
+FROM = "window.__answer=%s;__say='';var s=document.querySelector('select[aria-label=\"Picture of\"]');s.value='%s';s.dispatchEvent(new Event('change'));return 1;"; SIZE = "var d=document.createElement('a'),n;URL.createObjectURL=function(b){window.__size=b.size;return 'data:,'};HTMLAnchorElement.prototype.click=function(){};return 1;"
+seen.clear(); v.js(FROM % ("'theirs'", "B")); check([x["password"] for x in came("/api/cc/picture", 2)] == ["", "theirs"] and "Admin password of <i>Second</i>" in v.js("return __say;"), "asked for its password: %s %s" % (sent("/api/cc/picture"), v.js("return __say;")))
+v.js("__say='';" + CLICK % "'Take picture'"); check([x["password"] for x in came("/api/cc/picture", 3)] == ["", "theirs", "theirs"] and v.js("return __say;") == "", "and not again"); corner = "document.dispatchEvent(new KeyboardEvent('keydown',{key:'%s',bubbles:true,shiftKey:true}));"
+r = v.js("for(var i=0;i<200;i++){" + corner % "ArrowRight" + corner % "ArrowDown" + "}return document.querySelector('.mi b').textContent;"); check(r == "599, 1299", "it is the picture of the other device: %s" % r)
+seen.clear(); v.js(CLICK % "'Touch the phone'"); v.js("var i=document.querySelector('.pv'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};['pointerdown','pointerup'].forEach(function(n){i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width/2,clientY:r.top+r.height/2,pointerId:1,pointerType:'mouse',bubbles:true}))});return 1;"); v.wait(0.4); check(sent("/touch") == [] and "only this phone" in v.js("return document.getElementById('toast').textContent;"), "a touch on it does not go to this phone")
+DATA["/api/cc/scan"] = NEAR[1:]; v.js(FROM % ("null", "?")); check(until(lambda: "No other device" in v.js("return document.getElementById('toast').textContent;")) and v.js("return document.querySelector('select[aria-label=\"Picture of\"]').options.length;") == 2, "scan without a find"); v.js(FROM % ("null", "")); check(until(lambda: v.js("for(var i=0;i<200;i++){" + corner % "ArrowRight" + corner % "ArrowDown" + "}return document.querySelector('.mi b').textContent;") == "749, 1333"), "back to this phone"); check(v.js("return __err;") == [], "no script error with other devices: %s" % v.js("return __err;"))
 v.load("/log.html"); check(v.js("return document.querySelector('.logs').firstChild.textContent;") == "<i>one</i>", "log lines are text")
 rows = v.js("return [].map.call(document.querySelectorAll('.logs div'),function(e){return e.textContent}).slice(0,4);"); check(rows[2] == 'got {"m":"a\n    b/c ạ"} C:\n    ew' and rows[3] == "plain C:\\new", "line breaks of JSON in the log %s" % rows)
 line = lambda *l: "".join("data: %s\n\n" % x for x in l); LINES = [line(*"abcdefghij"), ": ping\n\n" + line(*"efghijkl") + "event: dropped\ndata: 17\n\n" + line("m"), "event: clear\ndata: \n\n" + line("new"), line("new", "x")]

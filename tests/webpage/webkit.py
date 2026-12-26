@@ -72,6 +72,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/api/cc/scan": return self.ok(DEV)
         if p == "/api/cc/run":
             r = json.loads(b); out = {d: {"ok": d == "A", "text": "Đã chạy" if d == "A" else "Thiết bị không trả lời"} for d in r["devices"]}
+            if r["action"] == "facts" and "A" in out: out["A"] = {"ok": True, "text": "U1 · S1", "udid": "U1", "serial": "S1"}
             return self.ok({"results": out, "devices": [dict(d, state=out.get(d["id"], {}).get("text", ""), ok=out.get(d["id"], {}).get("ok", True)) for d in DEV]})
         self.ok({})
     def do_PUT(self):
@@ -279,6 +280,10 @@ def glyphs():
     check(v.js("var g=document.querySelectorAll('#list .grip')[0],c=C(g); P(window,'pointermove',c.x,c.y+9,{t:'touch'}); var a=document.querySelectorAll('.dragging').length; window.dispatchEvent(new Event('blur')); return [a, document.querySelectorAll('.dragging,.dropBefore,.dropAfter').length];") == [1, 0], "rời cửa sổ thì dừng kéo")
     check(v.js("var g=document.querySelectorAll('#list .grip')[0],c=C(g); P(g,'pointerdown',c.x,c.y,{t:'touch'}); P(window,'pointermove',c.x,c.y+9,{t:'touch'}); var a=document.querySelectorAll('.dragging').length; P(g,'lostpointercapture',c.x,c.y,{t:'touch'}); return [a, document.querySelectorAll('.dragging').length, %s];" % L) == [1, 0, "bcd"], "mất con trỏ thì dừng kéo, không đổi thứ tự")
     check(dodrag("#list", "#list tr", 0, 2, "after", "touch") == [1, 1, 0] and v.js("return %s;" % L) == "cdb", "kéo lại được sau khi mất con trỏ")
+    # lật ảnh: a picture of 3 x 2 points, each of its own colour
+    v.js("var d=new Uint8ClampedArray(24); for(var i=0;i<6;i++){d[i*4]=i+1;d[i*4+3]=255;} MocMD.setImage(3,2,d); return 1;"); RED = "var c=document.getElementById('cv'),d=c.getContext('2d').getImageData(0,0,3,2).data,o=[];for(var i=0;i<24;i+=4)o.push(d[i]);return [c.width,c.height,o.join('')];"
+    for id_, want in (("", "123456"), ("flipH", "321654"), ("flipV", "654321"), ("flipH", "456123"), ("flipV", "123456")):
+        r = v.js(("document.getElementById('%s').click();" % id_ if id_ else "") + RED); check(r == [3, 2, want], "lật ảnh %s: %s" % (id_, r))
     # menu trên ảnh + nút ⋯
     v.js("var c=document.createElement('canvas'); c.width=20;c.height=10; var d=new Uint8ClampedArray(800); for(var i=0;i<200;i++){d[i*4]=(i%20)<5?200:255;d[i*4+1]=0;d[i*4+2]=0;d[i*4+3]=255;} MocMD.setImage(20,10,d); return 1;")
     v.js("var r=document.getElementById('cv').getBoundingClientRect(); CTX(document.getElementById('cv'), r.left+2, r.top+2); return 1;"); m = v.js("return M();")
@@ -305,6 +310,10 @@ def central():
     r = v.js("return [document.getElementById('runMsg').textContent, Array.prototype.map.call(document.querySelectorAll('td.state'),function(t){return t.className+':'+t.textContent})];"); check(r == ["1/2 máy thành công — xem cột Kết quả", ["state ok:Đã chạy", "state err:Thiết bị không trả lời"]], "cc: kết quả từng máy %s" % r); v.shot("cc_ketqua")
     v.js("CTX(document.querySelectorAll('#list tr')[1]); return 1;"); m = v.js("return M();"); check(m == ["Trạng thái", "Chạy script đang soạn", "Dừng", "Nhật ký", "!Mở Web Control của máy", "Bỏ khỏi danh sách"], "cc: menu %s" % m)
     v.js("K('Nhật ký'); return 1;"); v.idle(); check(v.js("return document.getElementById('logs').textContent;") == "── Máy gốc ──\nThiết bị không trả lời", "cc: nhật ký một máy")
+    # UDID and serial numbers of the devices: shown and copied, with how many answered
+    COPIED = "window.__copy='';document.execCommand=function(c){window.__copy=c+':'+document.activeElement.value.substring(document.activeElement.selectionStart,document.activeElement.selectionEnd);return %s};try{Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined})}catch(e){}"
+    for id_, want, ok, said in (("udids", "U1", "true", "Đã chép: 1/2"), ("serials", "S1", "false", "Chép bằng tay danh sách bên dưới: 1/2")):
+        v.js(COPIED % ok + "document.getElementById('%s').click(); return 1;" % id_); v.idle(); r = v.js("var f=document.getElementById('facts');return [f.value,f.className,window.__copy,document.getElementById('scanMsg').textContent];"); check(r == [want, "", "copy:" + want, said], "cc: %s: %s" % (id_, r))
     calls.clear(); v.js("var f=new File(['noi dung'],'a b.lua'), d=new DataTransfer(); d.items.add(f); var e=new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:d}); if(!e.dataTransfer||!e.dataTransfer.files.length){Object.defineProperty(e,'dataTransfer',{value:{files:[f]}});} document.getElementById('drop').dispatchEvent(e); return 1;"); check(v.until("return document.getElementById('send').disabled;", False) is False, "cc: tệp thả vào được nhận")
     v.js("document.getElementById('send').click(); return 1;"); v.idle(); seq = [(c[0], c[1].split("?")[0]) for c in calls]
     check(seq == [("PUT", "/api/file"), ("PUT", "/write_file"), ("POST", "/api/cc/run"), ("DELETE", "/api/file")], "cc: gửi tệp %s" % seq)

@@ -1117,13 +1117,13 @@ final class WebControlServer: ObservableObject {
                 }
             }
         case ("POST", "/api/cc/picture"):
-            // The screen of one device of the list, for the colour picker: through this phone, as every call to the others. {"device": id, "password"}; a PNG, or {code, message}.
+            // The screen of one device of the list, for the colour picker: through this phone, as every call to the others. {"device": id, "password"}; a PNG, or {code, message, data: {"password": true = that device wants one}}.
             guard let id = req.jsonBody?["device"] as? String else { compatReply(conn, WebApiCompat.Code.badArgument, WebApiCompat.Say.argument); return }
             let password = req.jsonBody?["password"] as? String ?? ""
             Self.centralQueue.async {
                 cc.run(.picture, on: [id], password: password, send: Self.callDevice, done: { results in
                     let r = results[id]
-                    guard r?.ok == true, let png = r?.data else { self.compatReply(conn, WebApiCompat.Code.failed, r?.text ?? WebApiCompat.Say.failed); return }
+                    guard r?.ok == true, let png = r?.data else { self.compatReply(conn, WebApiCompat.Code.failed, r?.text ?? WebApiCompat.Say.failed, data: ["password": r?.denied == true]); return }
                     self.respond(conn, HTTPResponse.data(png, type: "image/png"))
                 })
             }
