@@ -107,7 +107,7 @@ function YC.compile_model_cached(path)
   local st = file.exists(path) == 'file' and lfs and lfs.attributes and lfs.attributes(path) or nil
   local key = string.sha256 and string.sha256(path .. '|' .. tostring(st and st.size) .. '|' .. tostring(st and st.modification)):sub(1, 24) or (path:gsub('[^%w]', '_'))
   local kept = cache_dir() .. '/' .. key .. '.mlmodelc' if exists(kept) then return kept end
-  local made, e = require('coreml').compile_model(path) if not made then fail(tostring(e)) end
+  local made, e = coreml.compile_model(path) if not made then fail(tostring(e)) end
   file.mkdir_p(cache_dir()) local moved = os.rename(made, kept) if moved then return kept end return made
 end
 function YC.clear_compiled_model_cache() local dir = cache_dir() if not exists(dir) then return true end return file.remove(dir) and true or false end
@@ -116,7 +116,7 @@ YC.new = function(o)
   if type(o) ~= 'table' then o = {} end local path = o.compiled_model_path
   if path == nil and o.model_path ~= nil then path = YC.compile_model_cached(o.model_path) end
   if path == nil then fail('compiled_model_path is required') end path = tostring(path) if not exists(path) then fail('model file not found: ' .. path) end
-  local ml = require('coreml') local request, e = ml.new_model_request { compiled_model_path = path, compute_units = o.compute_units } if not request then fail(tostring(e)) end
+  local ml = coreml local request, e = ml.new_model_request { compiled_model_path = path, compute_units = o.compute_units } if not request then fail(tostring(e)) end
   -- the picture goes into the first input that takes a picture or an array
   local features, input, kind, shape = request:input_features(), o.input_name, nil, {}
   for _, name in ipairs(request:input_names()) do local f = features[name] if (input == nil or input == name) and (f.type == 'image' or f.type == 'multi_array') then input, kind, shape = name, f.type, f.shape or {} break end end
@@ -131,7 +131,7 @@ YC.new = function(o)
     local t, meta = letterboxed(ml, me, im) if not t then return nil, meta end local given = t
     if kind == 'image' then local e2 given, e2 = ml.image_from_tensor(t, { layout = 'nchw', channel_order = 'rgb', scale = 255 }) if not given then return nil, e2 end
     elseif #shape == 3 then given = t:squeeze(1) end
-    local ok2, r = pcall(me.request.predict, me.request, { [input] = given }) if not ok2 then return nil, 'coreml run failed: ' .. tostring(r) end if type(r) ~= 'table' then return nil, 'coreml run failed' end
+    local ok2, r, why = pcall(me.request.predict, me.request, { [input] = given }) if not ok2 then return nil, 'coreml run failed: ' .. tostring(r) end if type(r) ~= 'table' then return nil, 'coreml run failed: ' .. tostring(why) end
     local out = wanted and r[wanted] if out == nil then for _, name in ipairs(me.output_names) do if ml.is_multi_array and ml.is_multi_array(r[name]) or type(r[name]) == 'userdata' then out = r[name] break end end end
     if type(out) ~= 'userdata' then return nil, 'the model gave no multi_array output' end
     local s = out:shape() if #s == 2 then table.insert(s, 1, 1) end local back, e3 = ort().tensor_from_bytes('float32', s, out:to('float32'):bytes()) if not back then return nil, e3 end return back, meta
