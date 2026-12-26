@@ -29,3 +29,13 @@ eq(a:resize_copy(0, 0):width(), 0) eq(a:width(), 4) said('@cv_resize: invalid ou
 local g = image.new(4, 1):set_color(0, 0, 0x202020, 128):set_color(1, 0, 0xc0c0c0, 200):set_color(2, 0, 0xc0c0c0, 0):set_color(3, 0, 0x606060, 128) g:cv_binaryzation(100) for x, want in ipairs { 0, 0xffffff, 0xffffff, 0 } do local v, o = g:get_color(x - 1, 0) eq(v, want, x) eq(o, 255, x) end
 -- ours on purpose: nil and the reason, where the original raises "not enough memory"
 do local v, e = sys.ctlbyname('hw.nosuchname') eq(v, nil) eq(type(e), 'string') end said("bad argument #1 to 'sys.ctlbyname' (string expected, got nil)", sys.ctlbyname, nil) said("bad argument #1 to 'sys.ctlbyname' (string expected, got no value)", sys.ctlbyname)
+-- every method of a picture on empty pictures: any answer, no crash (run with ASan by hand on 26 Dec 2026: find_image with an empty template and cv.* read beyond the pixels before)
+do
+local I = image local big = I.new(6, 5) for y = 0, 4 do for x = 0, 5 do big:set_color(x, y, x * 40 << 16 | y * 50, 60 * x // 1 & 255) end end
+local E = { function() return big:copy():resize(0, 0) end, function() return big:copy():resize(5, 0) end, function() return big:copy():resize(0, 5) end, function() return I.new_text_image('', { size = 10 }) end }
+local skip = { __gc = 1, destroy = 1, save_to_album = 1 } local names = {} for k, v in pairs(getmetatable(big).__index) do if type(v) == 'function' and not skip[k] and type(k) == 'string' then names[#names + 1] = k end end table.sort(names)
+local args = { {}, { 0, 0 }, { 0, 0, 0, 0 }, { 1, 1, 2, 2 }, { big }, { 3, 3 }, { { { 0, 0, 0xff } } }, { { { 0, 0 } } }, { big, { left = 1, top = 1 } }, { 'x' }, { 100 }, { 1, 1, 0xff, 7 }, { 0xff0000, 0xff, 90 } } local n = 0
+for _, k in ipairs(names) do for _, mk in ipairs(E) do for _, a in ipairs(args) do local e = mk() if e then local ok, r = pcall(e[k], e, table.unpack(a)) n = n + 1 if ok and type(r) == 'userdata' then pcall(function() return r:get_color(0, 0), r:png_data() end) end
+  pcall(big.copy(big)[k], big:copy(), e, a[1], a[2]) end end end end
+for _, k in ipairs { 'resize', 'crop', 'gaussian_blur', 'rotate', 'flip', 'threshold', 'canny', 'histogram', 'find_contours', 'match_template', 'min_max_loc', 'cvt_color', 'absdiff' } do if cv and cv[k] then for _, mk in ipairs(E) do pcall(cv[k], mk(), 3, 3) pcall(cv[k], mk(), 1, 1, 1, 1) pcall(cv[k], big, mk()) end end end
+end
