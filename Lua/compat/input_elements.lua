@@ -145,7 +145,7 @@ local function matches(e, s)
   if s.can_hit ~= nil and (e.canHit == true) ~= truth(s.can_hit) then return false end if s.selected ~= nil and (e.isSelected == true or nil) ~= truth(s.selected) then return false end
   if s.depth ~= nil or s.node_id ~= nil or s.source ~= nil then return false end              -- fields of get_ui_snapshot_once: an element read here has none of them
   if s.hint ~= nil and not same_text(e.hint, s.hint) then return false end
-  if s.userInputLabels ~= nil then local w, have = s.userInputLabels, {} for _, l in ipairs(e.userInputLabels or {}) do have[l] = true end for _, l in ipairs(type(w) == 'table' and w or { w }) do if not have[l] then return false end end end
+  if s.userInputLabels ~= nil then local w, have = s.userInputLabels, {} if type(w) ~= 'table' then return false end for _, l in ipairs(e.userInputLabels or {}) do have[l] = true end for _, l in ipairs(w) do if not have[l] then return false end end end
   -- the fields of an element: a table that came out of an earlier answer finds its element again
   for _, k in ipairs(FLAGS) do if s[k] ~= nil and (k == 'isVisible' and e[k] ~= false or e[k] == true) ~= truth(s[k]) then return false end end
   for _, k in ipairs { 'x', 'y', 'width', 'height', 'windowContextId', 'windowDisplayId' } do if s[k] ~= nil and e[k] ~= tonumber(s[k]) then return false end end
