@@ -75,9 +75,9 @@ static int surf_order(const void *pa, const void *pb){
 }
 static void surf_detect(Pool *P, const int *sum, const int *msum, int w, int h, const SurfOptions *o, KPV *out){
     int least=w<h?w:h;
-    for(int oct=0;oct<28 && (15<<oct)<=least;oct++){                          /* where a layer does not fit into the picture, neither it nor the layer below it has a maximum */
+    for(int oct=0;oct<o->octaves && oct<27 && (15<<oct)<=least;oct++){                          /* where a layer does not fit into the picture, neither it nor the layer below it has a maximum */
         int step=1<<oct; float *buf=(float*)pool_get(P,sizeof(float)*3*(size_t)(w/step)*(size_t)(h/step)), *det[3]; SurfLayer q[3]; for(int i=0;i<3;i++) det[i]=buf+(size_t)i*(size_t)(w/step)*(size_t)(h/step);
-        for(int l=0;l<=o->layers+1;l++){
+        for(int l=0;l-1<=o->layers;l++){
             long long s=(9+6LL*l)<<oct; int size=(int)s; if(s>least) break;
             surf_layer(P,sum,w,h,size,step,det[l%3],&q[l%3]); if(l<2) continue;
             float *const three[3]={det[(l-2)%3],det[(l-1)%3],det[l%3]}; surf_maxima(P,sum,msum,w,h,three,&q[(l-1)%3],size-(12<<oct),size-(6<<oct),size,step,oct,(float)o->hessian,out);
