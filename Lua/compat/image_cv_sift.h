@@ -11,7 +11,7 @@ typedef struct { int w, h; float *d; } SiftImg;
 typedef struct { float *p; size_t cap; } SiftBuf;
 enum { SIFT_BORDER=5, SIFT_STEPS=5, SIFT_BINS=36, SIFT_D=4, SIFT_N=8, SIFT_WIDTH=SIFT_D*SIFT_D*SIFT_N, SIFT_KSIZE_MAX=30001 };
 
-static float *sift_new(Pool *P, int w, int h){ return (float*)pool_get(P,sizeof(float)*(size_t)w*(size_t)h); }
+static float *sift_new(Pool *P, int w, int h){ return (float*)pool_raw(P,sizeof(float)*(size_t)w*(size_t)h); }
 static float *sift_room(Pool *P, SiftBuf *b, size_t n){ if(n>b->cap){ if(b->p) pool_drop(P,b->p); b->p=NULL; b->cap=0; b->p=(float*)pool_get(P,sizeof(float)*n); b->cap=n; } return b->p; }
 /* cvRound of a single precision number as arm64 gives it (not a number -> 0, too large -> the nearest end), kept far enough from the ends of int for the sums that follow */
 static inline int sift_round(float v){ if(v!=v) return 0; if(v>=1e9f) return 1000000000; if(v<=-1e9f) return -1000000000; return (int)lrintf(v); }

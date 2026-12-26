@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "image_cv_v4.h"
 
 /* ---------- random numbers of cv::RNG, state (uint64)-1 ---------- */
 typedef struct { uint64_t s; } Rng;
@@ -242,17 +243,20 @@ static const unsigned char BITS[256]={
 #define B6(n) B4(n), B4(n+1), B4(n+1), B4(n+2)
     B6(0), B6(1), B6(1), B6(2) };
 static unsigned char PAIRS[256];                                             /* pairs of bits that are not 00 */
-/* Single precision sums in the order of the library's loops (four at a time, then the rest), so that sums that do not fit a float exactly round as there: seven columns observed 2026-12-25 with the
-   distances printed in full; whether longer rows go four at a time was asked but the answer could not be compared before the machine restarted. */
+/* Single precision sums in the order of the library's loops, so that sums that do not fit a float exactly round as there. "l1": four at a time, then the rest. "l2" (hal::normL2Sqr_): sixteen at a time into
+   four times four sums, then the rest one by one, each square joining its sum unrounded: 7, 27, 64 and 128 columns observed on the original on 2026-12-26 to the last digit. */
 static float dist_f32(const float *a, const float *b, int n, int norm){
     float d=0; int j=0;
     if(norm==L1){ for(;j<=n-4;j+=4){ float t0=fabsf(a[j]-b[j]), t1=fabsf(a[j+1]-b[j+1]), t2=fabsf(a[j+2]-b[j+2]), t3=fabsf(a[j+3]-b[j+3]); float s=t0+t1; s+=t2; s+=t3; d+=s; } for(;j<n;j++) d+=fabsf(a[j]-b[j]); return d; }
-    for(;j<n;j++){ float t=a[j]-b[j]; d=fmaf(t,t,d); }                       /* each square joins the sum unrounded, as the phone's fused multiply-add does: observed on the original to the last digit */
+    if(n>=16){ V4 s0={0,0,0,0}, s1=s0, s2=s0, s3=s0;
+        for(;j<=n-16;j+=16){ V4 t0=v4_load(a+j)-v4_load(b+j), t1=v4_load(a+j+4)-v4_load(b+j+4), t2=v4_load(a+j+8)-v4_load(b+j+8), t3=v4_load(a+j+12)-v4_load(b+j+12); s0=v4_fma(t0,t0,s0); s1=v4_fma(t1,t1,s1); s2=v4_fma(t2,t2,s2); s3=v4_fma(t3,t3,s3); }
+        s0+=s1; s0+=s2; s0+=s3; float x=s0[0]+s0[1], y=s0[2]+s0[3]; d=x+y; }
+    for(;j<n;j++){ float t=a[j]-b[j]; d=fmaf(t,t,d); }
     return sqrtf(d);
 }
 static float dist_u8(const unsigned char *a, const unsigned char *b, int n, int norm){
     if(norm==L1){ int s=0; for(int j=0;j<n;j++) s+=abs(a[j]-b[j]); return (float)s; }
-    if(norm==HAMMING){ int s=0; for(int j=0;j<n;j++) s+=BITS[a[j]^b[j]]; return (float)s; }
+    if(norm==HAMMING){ int s=0, j=0; for(;j<=n-8;j+=8){ uint64_t x, y; memcpy(&x,a+j,8); memcpy(&y,b+j,8); s+=__builtin_popcountll(x^y); } for(;j<n;j++) s+=BITS[a[j]^b[j]]; return (float)s; }
     if(norm==HAMMING2){ int s=0; for(int j=0;j<n;j++) s+=PAIRS[a[j]^b[j]]; return (float)s; }
     float s=0; int j=0; for(;j<=n-4;j+=4){ float v0=(float)(a[j]-b[j]), v1=(float)(a[j+1]-b[j+1]), v2=(float)(a[j+2]-b[j+2]), v3=(float)(a[j+3]-b[j+3]); s+=v0*v0+v1*v1+v2*v2+v3*v3; }
     for(;j<n;j++){ float v=(float)(a[j]-b[j]); s+=v*v; }

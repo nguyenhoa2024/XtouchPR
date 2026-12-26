@@ -62,15 +62,24 @@ static void resize_area(Pool *P, const uchar *src, int sw, int sh, uchar *dst, i
     }
     AreaTab *xt=(AreaTab*)pool_get(P,sizeof(AreaTab)*2*((size_t)sw+(size_t)sh)), *yt=xt+2*(size_t)sw; int nx=area_tab(sw,dw,scale_x,xt), ny=area_tab(sh,dh,scale_y,yt);
     float *buf=(float*)pool_get(P,sizeof(float)*2*(size_t)dw), *sum=buf+dw; int prev=ny>0?yt[0].di:0;
+    V4 *eight=(V4*)pool_get(P,sizeof(V4)*2*(size_t)dw+16); eight=(V4*)(((uintptr_t)eight+15)&~(uintptr_t)15); void *own=P->p[P->n-1];
     for(int j=0;j<ny;j++){
         float beta=yt[j].alpha; int dy=yt[j].di; const uchar *s=src+(size_t)yt[j].si*(size_t)sw;
-        for(int x=0;x<dw;x++) buf[x]=0;
-        for(int k=0;k<nx;k++) buf[xt[k].di]=fmaf((float)s[xt[k].si],xt[k].alpha,buf[xt[k].di]);
+        if((j&~7)+8<=ny){                                                     /* eight rows side by side, each summed as the scalar line below does */
+            if(!(j&7)){ const uchar *r[8]; for(int q=0;q<8;q++) r[q]=src+(size_t)yt[j+q].si*(size_t)sw; memset(eight,0,sizeof(V4)*2*(size_t)dw);
+                for(int k=0;k<nx;){ const int di=xt[k].di; V4 a=eight[2*di], b=eight[2*di+1];
+                    for(;k<nx && xt[k].di==di;k++){ const int x=xt[k].si; const V4 f=v4_all(xt[k].alpha), u={(float)r[0][x],(float)r[1][x],(float)r[2][x],(float)r[3][x]}, v={(float)r[4][x],(float)r[5][x],(float)r[6][x],(float)r[7][x]}; a=v4_fma(u,f,a); b=v4_fma(v,f,b); }
+                    eight[2*di]=a; eight[2*di+1]=b; } }
+            for(int x=0;x<dw;x++) buf[x]=((const float*)(eight+2*x))[j&7];
+        } else {
+            for(int x=0;x<dw;x++) buf[x]=0;
+            for(int k=0;k<nx;k++) buf[xt[k].di]=fmaf((float)s[xt[k].si],xt[k].alpha,buf[xt[k].di]);
+        }
         if(dy!=prev){ uchar *d=dst+(size_t)prev*(size_t)dw; for(int x=0;x<dw;x++){ d[x]=to_u8(sum[x]); sum[x]=beta*buf[x]; } prev=dy; }
         else for(int x=0;x<dw;x++) sum[x]=fmaf(beta,buf[x],sum[x]);
     }
     { uchar *d=dst+(size_t)prev*(size_t)dw; for(int x=0;x<dw;x++) d[x]=to_u8(sum[x]); }
-    pool_drop(P,buf); pool_drop(P,xt);
+    pool_drop(P,own); pool_drop(P,buf); pool_drop(P,xt);
 }
 
 /* ---------- a layer of the pyramid (BriskLayer) ---------- */

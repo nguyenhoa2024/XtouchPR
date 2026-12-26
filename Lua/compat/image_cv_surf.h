@@ -16,6 +16,12 @@ static int *surf_integral(Pool *P, const uchar *img, int w, int h, int mask){
     return sum;
 }
 static inline float surf_haar(const int *o, const SurfHF *f, int n){ double d=0; for(int k=0;k<n;k++){ float t=(float)(o[f[k].p0]+o[f[k].p3]-o[f[k].p1]-o[f[k].p2])*f[k].w; d+=(double)t; } return (float)d; }
+/* four samples `step` apart */
+V4_INLINE I4 surf_sums(const int *p, int step){ I4 v; if(step==1) memcpy(&v,p,16); else { I4 z={p[0],p[step],p[2*step],p[3*step]}; v=z; } return v; }
+V4_INLINE V4 surf_haar4(const int *o, int step, const SurfHF *f, int n){
+    D2 lo={0,0}, hi={0,0}, a, b; for(int k=0;k<n;k++){ V4 t=__builtin_convertvector(surf_sums(o+f[k].p0,step)+surf_sums(o+f[k].p3,step)-surf_sums(o+f[k].p1,step)-surf_sums(o+f[k].p2,step),V4)*v4_all(f[k].w); v4_widen(t,&a,&b); lo+=a; hi+=b; }
+    return v4_narrow(lo,hi);
+}
 static void surf_pattern(const int src[][5], SurfHF *dst, int n, int from, int to, int step){
     float ratio=(float)to/(float)from;
     for(int k=0;k<n;k++){ int x1=cv_roundf(ratio*(float)src[k][0]), y1=cv_roundf(ratio*(float)src[k][1]), x2=cv_roundf(ratio*(float)src[k][2]), y2=cv_roundf(ratio*(float)src[k][3]);
@@ -32,7 +38,9 @@ static void surf_layer(Pool *P, const int *sum, int w, int h, int size, int step
     for(int i=0;i<ni && i+margin<lh;i++){
         const int *s=sum+(size_t)i*(size_t)step*((size_t)w+1); float *d=det+(size_t)(i+margin)*(size_t)lw+margin;
         if(!(i&31)) check_stop(P);
-        for(int j=0;j<nj && j+margin<lw;j++,s+=step){ float dx=surf_haar(s,q->dx,3), dy=surf_haar(s,q->dy,3), dxy=surf_haar(s,q->dxy,4); d[j]=fmaf(dx,dy,-(0.81f*dxy*dxy)); }
+        int j=0, end=nj<lw-margin?nj:lw-margin; const V4 k=v4_all(0.81f);
+        for(;j+4<=end;j+=4,s+=4*(ptrdiff_t)step){ V4 dx=surf_haar4(s,step,q->dx,3), dy=surf_haar4(s,step,q->dy,3), dxy=surf_haar4(s,step,q->dxy,4); v4_store(d+j,v4_fma(dx,dy,-(k*dxy*dxy))); }
+        for(;j<end;j++,s+=step){ float dx=surf_haar(s,q->dx,3), dy=surf_haar(s,q->dy,3), dxy=surf_haar(s,q->dxy,4); d[j]=fmaf(dx,dy,-(0.81f*dxy*dxy)); }
     }
 }
 /* interpolateKeypoint: the maximum between the samples and layers; 0 when there is none within one step */
@@ -107,6 +115,16 @@ static void surf_patch(Pool *P, const uchar *win, int n, uchar *out){
         for(int x=0;x<D;x++) out[y*D+x]=(uchar)((((a[y][0]*(row[0][x]>>4))>>16)+((a[y][1]*(row[1][x]>>4))>>16)+2)>>2);
     }
 }
+/* n places inside the picture: between four pixels each, the fused operations in the order of the scalar line in surf_point. room: 3 * n numbers */
+static void surf_inside(const uchar *img, int w, const double *px, const double *py, int n, uchar *d, float *room){
+    float *A=room, *B=A+n; uint32_t *Q=(uint32_t*)(void*)(B+n); const V4 one={1.f,1.f,1.f,1.f}; int j=0;
+    for(int i=0;i<n;i++){ int ix=(int)px[i], iy=(int)py[i]; const uchar *q=img+(size_t)iy*(size_t)w+ix; uint16_t t, u; memcpy(&t,q,2); memcpy(&u,q+w,2); Q[i]=(uint32_t)t|(uint32_t)u<<16; A[i]=(float)(px[i]-ix); B[i]=(float)(py[i]-iy); }
+#define SURF_BYTE(s) __builtin_convertvector((I4)(v>>(s)&255u),V4)
+    for(;j+4<=n;j+=4){ U4 v; memcpy(&v,Q+j,16); V4 a=v4_load(A+j), b=v4_load(B+j), c=one-a, e=one-b;
+        I4 r=v4_round(v4_fma(SURF_BYTE(24)*a,b,v4_fma(SURF_BYTE(16)*c,b,v4_fma(SURF_BYTE(0)*c,e,SURF_BYTE(8)*a*e)))); int z[4]; memcpy(z,&r,16); for(int i=0;i<4;i++) d[j+i]=(uchar)z[i]; }
+#undef SURF_BYTE
+    for(;j<n;j++){ uint32_t v=Q[j]; float a=A[j], b=B[j]; d[j]=(uchar)cv_roundf(fmaf((float)(v>>24)*a,b,fmaf((float)(v>>16&255)*(1.f-a),b,fmaf((float)(v&255)*(1.f-a),1.f-b,(float)(v>>8&255)*a*(1.f-b))))); }
+}
 typedef struct { int n; float dx[SURF_ORI_MAX], dy[SURF_ORI_MAX], w[SURF_ORI_MAX], patch[SURF_PATCH*SURF_PATCH]; } SurfTables;
 static void surf_tables(SurfTables *t){
     float g[2*SURF_RADIUS+1], d[SURF_PATCH]; const int R=SURF_RADIUS; surf_kernel(2*R+1,2.5,g); surf_kernel(SURF_PATCH,(double)3.3f,d); t->n=0;
@@ -126,21 +144,33 @@ static int surf_point(Pool *P, const SurfTables *t, const uchar *img, const int 
                 const int *p=sum+(size_t)y*((size_t)w+1)+x; X[n]=surf_haar(p,gx,2)*t->w[q]; Y[n]=surf_haar(p,gy,2)*t->w[q]; n++; }
             if(!n) return 0;
             sift_atan(Y,X,A,n); for(int j=0;j<n;j++) R[j]=cv_roundf(A[j]);
-            for(int i=0;i<360;i+=5){ float sx=0, sy=0; for(int j=0;j<n;j++){ int d=abs(R[j]-i); if(d<30 || d>330){ sx+=X[j]; sy+=Y[j]; } } float m=fmaf(sx,sx,sy*sy); if(m>best){ best=m; bestx=sx; besty=sy; } }
+            float SX[72]={0}, SY[72]={0};                                    /* for each of the 72 directions the sum over the samples less than 30 degrees away, in the order of the samples */
+            for(int j=0;j<n;j++){ const int r=R[j]; const float x=X[j], y=Y[j];
+#define SURF_ADD(from, to) for(int i=(from);i<=(to);i++){ SX[i]+=x; SY[i]+=y; }
+                SURF_ADD(r>29?(r-25)/5:0,r+29>355?71:(r+29)/5)
+                if(r>330) SURF_ADD(0,(r-331)/5)
+                if(r<25) SURF_ADD((r+335)/5,71)
+#undef SURF_ADD
+            }
+            for(int i=0;i<72;i++){ float sx=SX[i], sy=SY[i], m=fmaf(sx,sx,sy*sy); if(m>best){ best=m; bestx=sx; besty=sy; } }
         } else { int any=0; for(int q=0;q<t->n && !any;q++){ int x=sift_round(fmaf(t->dx[q],s,k->x)-half), y=sift_round(fmaf(t->dy[q],s,k->y)-half); any=y>=0 && y<h+1-grad && x>=0 && x<w+1-grad; } if(!any) return 0; }
         dir=fast_atan2(-besty,bestx);
     }
     k->angle=dir; if(!vec) return 1;
     float side=(SURF_PATCH+1)*s; int n=side>=1.f?(int)side:0; if(n<=0) OPENCV_SAYS(P,"imgproc/src/resize.cpp",4052,"!ssize.empty()","resize");
-    uchar *win=(uchar*)pool_get(P,(size_t)n*(size_t)n), patch[SURF_PATCH+1][SURF_PATCH+1]; float off=-(float)(n-1)/2;
+    uchar *win=(uchar*)pool_raw(P,(size_t)n*(size_t)n), patch[SURF_PATCH+1][SURF_PATCH+1]; float off=-(float)(n-1)/2;
     if(!o->upright){
+        double *place=(double*)pool_raw(P,sizeof(double)*2*(size_t)n), *PX=place, *PY=place+n; float *room=(float*)pool_raw(P,sizeof(float)*3*(size_t)n); const double right=w-1, low=h-1;
         dir*=(float)(3.1415926535897932384626433832795/180); float sn=-sinf(dir), cs=cosf(dir), sx=fmaf(off,sn,fmaf(off,cs,k->x)), sy=fmaf(off,cs,fmaf(-off,sn,k->y));
         for(int i=0;i<n;i++,sx+=sn,sy+=cs){ double px=sx, py=sy; uchar *d=win+(size_t)i*(size_t)n;
-            for(int j=0;j<n;j++,px+=(double)cs,py-=(double)sn){
-                if(px>=0 && px<w-1 && py>=0 && py<h-1){ int ix=(int)px, iy=(int)py; float a=(float)(px-ix), b=(float)(py-iy); const uchar *q=img+(size_t)iy*(size_t)w+ix;
-                    d[j]=(uchar)cv_roundf(fmaf((float)q[w+1]*a,b,fmaf((float)q[w]*(1.f-a),b,fmaf((float)q[0]*(1.f-a),1.f-b,(float)q[1]*a*(1.f-b))))); }
-                else { double cx=px>0?px:0, cy=py>0?py:0; int x=cx>w-1?w-1:cv_round(cx), y=cy>h-1?h-1:cv_round(cy); d[j]=img[(size_t)y*(size_t)w+(size_t)x]; }
-            } }
+            for(int j=0;j<n;j++,px+=(double)cs,py-=(double)sn){ PX[j]=px; PY[j]=py; }
+#define SURF_IN(j) (PX[j]>=0 && PX[j]<right && PY[j]>=0 && PY[j]<low)
+            int from=0, to=n; while(from<n && !SURF_IN(from)) from++;
+            while(to>from && !SURF_IN(to-1)) to--;                            /* on a line: what lies between two places inside is inside */
+            surf_inside(img,w,PX+from,PY+from,to-from,d+from,room);
+            for(int j=0;j<n;j++){ if(j==from) j=to; if(j>=n) break; px=PX[j]; py=PY[j]; double cx=px>0?px:0, cy=py>0?py:0; int x=cx>w-1?w-1:cv_round(cx), y=cy>h-1?h-1:cv_round(cy); d[j]=img[(size_t)y*(size_t)w+(size_t)x]; } }
+#undef SURF_IN
+        pool_drop(P,room); pool_drop(P,place);
     } else {
         int x0=sift_round(k->x+off), y0=sift_round(k->y-off);
         for(int i=0;i<n;i++) for(int j=0;j<n;j++){ int x=x0+i, y=y0-j; x=x<0?0:x>w-1?w-1:x; y=y<0?0:y>h-1?h-1:y; win[(size_t)i*(size_t)n+(size_t)j]=img[(size_t)y*(size_t)w+(size_t)x]; }

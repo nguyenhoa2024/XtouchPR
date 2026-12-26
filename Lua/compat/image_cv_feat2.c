@@ -31,10 +31,12 @@ typedef struct { void **p; int n, cap; jmp_buf out; const char *why; } Pool;
 enum { NO_MEMORY=1, STOPPED, SAYS };
 static void pool_free(Pool *P){ for(int i=0;i<P->n;i++) free(P->p[i]); free(P->p); P->p=NULL; P->n=P->cap=0; }
 static void leave(Pool *P, int code){ longjmp(P->out,code); }
-static void *pool_get(Pool *P, size_t size){
+static void *pool_take(Pool *P, size_t size, int zero){
     if(P->n==P->cap){ int cap=P->cap?P->cap*2:32; void **q=(void**)realloc(P->p,sizeof(void*)*(size_t)cap); if(!q) leave(P,NO_MEMORY); P->p=q; P->cap=cap; }
-    void *m=calloc(size?size:1,1); if(!m) leave(P,NO_MEMORY); P->p[P->n++]=m; return m;
+    void *m=zero?calloc(size?size:1,1):malloc(size?size:1); if(!m) leave(P,NO_MEMORY); P->p[P->n++]=m; return m;
 }
+static void *pool_get(Pool *P, size_t size){ return pool_take(P,size,1); }
+static void *pool_raw(Pool *P, size_t size){ return pool_take(P,size,0); }      /* not zeroed: for what is written whole before it is read */
 static void *pool_grow(Pool *P, void *old, size_t size){
     if(!old) return pool_get(P,size);
     for(int i=P->n-1;i>=0;i--) if(P->p[i]==old){ void *m=realloc(old,size?size:1); if(!m) leave(P,NO_MEMORY); P->p[i]=m; return m; }
