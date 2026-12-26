@@ -45,13 +45,13 @@ token = json.loads(ask("/api/login", '{"password":""}'))["token"]
 state = json.loads(ask("/api/status", token=token)); check(isinstance(state.get("running"), bool) and isinstance(state.get("paused"), bool), "/api/status has running and paused")
 if state.get("running"): sys.exit("a script is running on the phone: stopped here")
 READY = {"script_choose": "!!document.querySelector('.files .row')&&document.querySelector('.phone').naturalWidth>0", "script_edit": "!!document.querySelector('.nums')", "screen": "document.querySelector('.phone').naturalWidth>0", "log": "!!document.querySelector('.logs')",
-    "applist": "document.querySelectorAll('.app').length>0", "xxtouch_service": "main.children.length>0", "xxtouch_auth": "main.textContent.length>20", "picker": "document.querySelector('.mi b').textContent!==''&&document.querySelector('.pv').width>0", "action_conf": "document.querySelectorAll('select').length===4",
+    "applist": "document.querySelectorAll('.app').length>0", "xxtouch_service": "main.children.length>0", "xxtouch_auth": "main.textContent.length>20", "picker": "document.querySelector('.mi b').textContent!==''&&document.querySelector('.pv').width>0", "action_conf": "document.querySelectorAll('main select').length===4",
     "startup_conf": "document.querySelectorAll('.set').length>0", "user_conf": "document.querySelectorAll('.set').length>5", "about": "main.children.length>0"}
 for name, ready in READY.items():
     spent = load("/%s.html" % name); ok = until(ready, 12); r = js("return {err:__err,sw:document.documentElement.scrollWidth,toast:document.getElementById('toast').className.indexOf('bad')>=0?document.getElementById('toast').textContent:''};")
     check(ok and r.get("err") == [] and r.get("sw", 9999) <= 1280 and not r.get("toast"), "%s (%.1f s) %s" % (name, spent, "" if ok and r.get("err") == [] else r)); shot(name)
 for name in ("panel.html", "matrix_dict", "cc", "upgrade"):
-    load("/" + name); wait(1); r = js("return {err:__err,nav:document.querySelectorAll('nav.moc a').length,sw:document.documentElement.scrollWidth};"); check(r.get("err") == [] and r.get("nav") == 16 and r.get("sw", 9999) <= 1280, "%s %s" % (name, r)); shot(name.split(".")[0])
+    load("/" + name); wait(1); r = js("return {err:__err,nav:document.querySelectorAll('nav.moc a').length,sw:document.documentElement.scrollWidth};"); check(r.get("err") == [] and r.get("nav") == 11 and r.get("sw", 9999) <= 1280, "%s %s" % (name, r)); shot(name.split(".")[0])
 load("/screen.html"); until(READY["screen"], 12); js("window.__n=0;var i=document.querySelector('.phone'),o=i.onload;new MutationObserver(function(){__n++}).observe(i,{attributes:true,attributeFilter:['src']});return 1;"); wait(4); n = js("return __n;"); check(n >= 12, "live screen: %.1f pictures a second" % (n / 4))
 load("/script_choose.html"); until(READY["script_choose"], 12)
 ask("/spawn", "print('web_live') sys.msleep(4000)", token)

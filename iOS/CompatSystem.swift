@@ -48,16 +48,27 @@ enum CompatSystem {
     }
     private static let presenter = Presenter()
 
+    /// Notifications of this app are allowed without the question of iOS. After a fresh installation the system keeps no entry for the app and takes none that is made by hand: the quiet kind of
+    /// permission (provisional) is given without a question and makes the entry (tried on iOS 15.8: 55 ms), which is then set to "allowed". Not for the main thread.
+    @discardableResult static func allowOwnNotifications() -> Bool {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        if moc_cs_allow_notifications(id) == 0 { return true }
+        let asked = DispatchSemaphore(value: 0)
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .provisional]) { _, _ in asked.signal() }
+        guard asked.wait(timeout: .now() + 5) == .success else { return false }
+        return moc_cs_allow_notifications(id) == 0
+    }
+
     private static func banner(title: String, body: String) throws {
         final class Answer { var error: String?; let done = DispatchSemaphore(value: 0) }
         let center = UNUserNotificationCenter.current(), a = Answer()
         DispatchQueue.main.sync { if center.delegate == nil { center.delegate = presenter } }
-        // The application allows its own notifications (moc_cs_allow_notifications). Where the system does not take that, iOS asks the user, and only an application on the screen can show that
+        // The application allows its own notifications (allowOwnNotifications). Where the system does not take that, iOS asks the user, and only an application on the screen can show that
         // question: the service lets the application ask (seen on a fresh installation: no answer for 60 s).
-        let allowed = moc_cs_allow_notifications(Bundle.main.bundleIdentifier ?? "") == 0
+        let allowed = allowOwnNotifications()
         if !allowed, ServiceProcess.on {
             let known = DispatchSemaphore(value: 0); var fresh = false
-            center.getNotificationSettings { fresh = $0.authorizationStatus == .notDetermined; known.signal() }
+            center.getNotificationSettings { fresh = $0.authorizationStatus == .notDetermined || $0.authorizationStatus == .provisional; known.signal() }
             if known.wait(timeout: .now() + 5) == .success, fresh { _ = ServiceProcess.call("notify", [:], front: true, stop: { moc_host_should_stop() != 0 }) }
         }
         center.requestAuthorization(options: [.alert]) { allowed, error in

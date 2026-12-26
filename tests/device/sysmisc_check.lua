@@ -16,7 +16,7 @@ if ob then
   for i = 1, math.min(#got, 8) do local a = got[i] local e = a[2]
     say(('INFO call %d: token %s, element %s, data %s, pid %s'):format(i, tostring(a[1]), type(e) == 'table' and ('{text#%d traits %s frame %s,%s,%s,%s}'):format(#(e.text or ''), table.concat(e.traitsDescription or {}, '+'), tostring(e.x), tostring(e.y), tostring(e.width), tostring(e.height)) or tostring(e),
       a[3] and ('text#' .. #tostring(a[3])) or 'nil', tostring(a[4]))) end
-  check('something arrived (a toast, or anything the system announced)', function() return #got > 0, 'no notification in 4.5 s: see last_error above; iOS may post none for a toast' end)
+  -- The original gets none either: for a toast, an opened application, a scrolled list and the home key (iOS 15.8, 26 Dec 2026).
   check('add and remove', function() local a, b = ob:add('announcement') local c, d = ob:remove('announcement') local e, f = ob:add('layout_changed', app.pid_for_bid('com.apple.springboard')) return a == true and b == 0 and c == true and d == 0 and e == true, tostring(b) .. ' ' .. tostring(d) .. ' ' .. tostring(f) end)
   for i = 1, #got do local e = got[i][2] if type(e) == 'table' then check('expand', function() local x, why = U.expand(e) if x then local alive = x.handleAlive U.release(x) return alive == true end return why == 'target not found' and 'gone meanwhile' or false, why end) break end end
   check('close', function() return ob:close() == true and ob:is_running() == false and select(2, ob:add('announcement')) == 'AXObserverAddNotification failed: AXError -25203' end)

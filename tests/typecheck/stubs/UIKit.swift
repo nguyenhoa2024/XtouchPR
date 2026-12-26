@@ -577,7 +577,7 @@ public final class VNCoreMLFeatureValueObservation: VNObservation { public var f
 public final class VNPixelBufferObservation: VNObservation { public var pixelBuffer: CVPixelBuffer { fatalError() }; public var featureName: String? { nil } }
 
 // MARK: UserNotifications
-public struct UNAuthorizationOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let badge = Self(rawValue: 1), sound = Self(rawValue: 2), alert = Self(rawValue: 4) }
+public struct UNAuthorizationOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let provisional = Self(rawValue: 64), badge = Self(rawValue: 1), sound = Self(rawValue: 2), alert = Self(rawValue: 4) }
 public struct UNNotificationPresentationOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let badge = Self(rawValue: 1), sound = Self(rawValue: 2), list = Self(rawValue: 8), banner = Self(rawValue: 16) }
 open class UNNotificationTrigger: NSObject { override init() {} }
 open class UNNotificationContent: NSObject {}

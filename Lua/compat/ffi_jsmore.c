@@ -699,6 +699,7 @@ static char **strings(Ctx ctx, Val v, size_t *n) {                       /* a li
 static void strings_free(char **s) { if (!s) return; for (char **p = s; *p; p++) free(*p); free(s); }
 /* (file, argv, env or null, cwd or null, [stdin, stdout, stderr]: 0 a pipe, 1 /dev/null, 2 the app's own, 3 stderr into the pipe of stdout) -> [pid, in, out, err] (-1: no pipe) | -errno.
    As the engine's own spawn (std_proc.c): the program runs as root where the system allows and as the app otherwise, leads a process group of its own, and ends with the script. */
+const char *moc_find_shell(void);                                        /* std_proc.c */
 NATIVE(cp_spawn) {
   UNUSED;
   char *file = str(ctx, count, args, 0), *cwd = str(ctx, count, args, 3), prog[MOC_PATH_MAX], dir[MOC_PATH_MAX];
@@ -709,6 +710,7 @@ NATIVE(cp_spawn) {
   for (size_t i = 0; i < 3 && i < mn; i++) mode[i] = atoi(modes[i]);
   if (!file || !*file || !argv || !an) e = ENOENT;
   if (!e) { const char *m = moc_path_map(file, prog); if (m != prog) snprintf(prog, sizeof prog, "%s", m); }
+  if (!e && (!strcmp(prog, "sh") || !strcmp(prog, "/bin/sh")) && access("/bin/sh", X_OK)) { const char *s = moc_find_shell(); if (s) snprintf(prog, sizeof prog, "%s", s); }      /* the one of the jailbreak */
   if (!e && cwd) { const char *m = moc_path_map(cwd, dir); if (m != dir) snprintf(dir, sizeof dir, "%s", m); struct stat st; if (stat(dir, &st)) e = errno; else if (!S_ISDIR(st.st_mode)) e = ENOTDIR; }
   for (int i = 0; i < 3 && !e; i++) if (mode[i] == 0) { if (pipe(pipes[i])) e = errno; else { fcntl(pipes[i][0], F_SETFD, FD_CLOEXEC); fcntl(pipes[i][1], F_SETFD, FD_CLOEXEC); } }
   if (!e) {

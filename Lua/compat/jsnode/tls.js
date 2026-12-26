@@ -19,7 +19,8 @@ function month(m) { return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Au
 function dateText(s) { var d = +s.slice(6, 8); return month(+s.slice(4, 6)) + ' ' + (d < 10 ? ' ' + d : d) + ' ' + s.slice(8, 10) + ':' + s.slice(10, 12) + ':' + s.slice(12, 14) + ' ' + s.slice(0, 4) + ' GMT'; }
 function nameObject(dn) {
   var out = Object.create(null);
-  dn.split(/(?<!\\), /).forEach(function (part) {
+  // The parts end at ', ' that has no backslash before it. No look-behind in the expression: JavaScriptCore knows it from iOS 16.4 on.
+  (dn.match(/(?:[^\\,]|\\[^]|,(?! ))+/g) || []).map(function (p, i) { return i && p[0] === ' ' ? p.slice(1) : p; }).forEach(function (part) {
     var eq = part.indexOf('='); if (eq < 0) return;
     var k = part.slice(0, eq), v = part.slice(eq + 1).replace(/\\(.)/g, '$1');
     if (k in out) { if (!Array.isArray(out[k])) out[k] = [out[k]]; out[k].push(v); } else out[k] = v;

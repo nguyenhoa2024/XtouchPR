@@ -94,18 +94,19 @@ static int find_program(const char *name, char *out, size_t cap) {
     return ENOENT;
 }
 static int l_which(lua_State *L) { char p[MOC_PATH_MAX]; const char *n = luaL_checkstring(L, 1); int e = *n ? find_program(n, p, sizeof p) : ENOENT; if (e) return fail(L, e); lua_pushstring(L, p); return 1; }
-static int l_find_shell(lua_State *L) {
+/* The shell of this phone, or NULL: iOS has none of its own, a jailbreak brings one. */
+const char *moc_find_shell(void) {
     static const char *const at[] = {"/var/jb/bin/sh", "/var/jb/usr/bin/sh", "/bin/sh", "/usr/bin/sh"};
-    if (getenv("MOC_NO_SHELL")) return 0;                    /* tests of the built-in shell */
+    if (getenv("MOC_NO_SHELL")) return NULL;                 /* tests of the built-in shell */
     static char found[MOC_PATH_MAX]; static int looked;        /* once per launch of the app; scripts run one at a time */
     if (!looked) {
         glob_t g; looked = 1;
         for (size_t i = 0; i < sizeof at / sizeof *at && !found[0]; i++) if (runnable(at[i])) snprintf(found, sizeof found, "%s", at[i]);
         if (!found[0] && glob("/private/var/containers/Bundle/Application/.jbroot-*/bin/sh", 0, NULL, &g) == 0) { for (size_t i = 0; i < g.gl_pathc && !found[0]; i++) if (runnable(g.gl_pathv[i])) snprintf(found, sizeof found, "%s", g.gl_pathv[i]); globfree(&g); }
     }
-    if (found[0]) { lua_pushstring(L, found); return 1; }
-    return 0;
+    return found[0] ? found : NULL;
 }
+static int l_find_shell(lua_State *L) { const char *s = moc_find_shell(); if (!s) return 0; lua_pushstring(L, s); return 1; }
 static int opt_fd(lua_State *L, int t, const char *k) { lua_getfield(L, t, k); int fd = lua_isnil(L, -1) ? -1 : (int)luaL_checkinteger(L, -1); lua_pop(L, 1); return fd; }
 /* spawn(program, {argv0, arg1, …}, {stdin=, stdout=, stderr=, env={k=v}, cwd=, daemon=true, root=true, mobile=true}) -> pid | nil, message, errno. The child leads a process group of its own.
    Programs run as root, as in the original, and as the app when the system refuses that. root: root or not at all. mobile: as the app. */

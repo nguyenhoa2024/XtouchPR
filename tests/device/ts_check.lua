@@ -67,6 +67,6 @@ init(0) setScreenScale(false) pcall(webview.hide) pcall(webview.destroy) if not 
 
 -- ---------- another application, then home ----------
 check('runApp, isFrontApp, frontAppBid, pressHomeKey', function()
-  local r = runApp('com.apple.Preferences') mSleep(2000) local front, running = isFrontApp('com.apple.Preferences'), appIsRunning('com.apple.Preferences') pressHomeKey(0) mSleep(50) pressHomeKey(1) mSleep(1200)
+  local r = runApp('com.apple.Preferences') mSleep(2000) local front, running = isFrontApp('com.apple.Preferences'), appIsRunning('com.apple.Preferences') pressHomeKey(0) mSleep(50) pressHomeKey(1) for _ = 1, 30 do mSleep(100) if frontAppBid() == 'com.apple.springboard' then break end end      -- 1.1 s here, 1.7 s in the original
   return r == 0 and front == 1 and running == 1 and frontAppBid() == 'com.apple.springboard', tostring(r) .. ' ' .. tostring(front) .. ' ' .. tostring(running) .. ' ' .. tostring(frontAppBid()) end)
 print(('ts_check: %d PASS, %d FAIL'):format(good, bad))
