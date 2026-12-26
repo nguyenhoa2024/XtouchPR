@@ -886,7 +886,8 @@ static int lua_run(lua_State *L) {
   LuaCall *c = lua_touserdata(L, 1);
   if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_dispatch) != LUA_TFUNCTION) {
     lua_pop(L, 1);
-    if (moc_load_compat_ffi_jsmore(L) || lua_pcall(L, 0, 1, 0)) { c->out = strdup(lua_tostring(L, -1) ? lua_tostring(L, -1) : "error"); c->failed = 1; return 0; }
+    if (moc_load_compat_ffi_jsmore(L) || lua_pcall(L, 0, 2, 0)) { c->out = strdup(lua_tostring(L, -1) ? lua_tostring(L, -1) : "error"); c->failed = 1; return 0; }
+    lua_setfield(L, LUA_REGISTRYINDEX, "moc.js.handles");                    /* the objects handed out, by number: ffi_jscanvas.c finds the image of a canvas there */
     lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_dispatch);
   }
   lua_pushstring(L, c->module); lua_pushstring(L, c->name); lua_pushstring(L, c->json);

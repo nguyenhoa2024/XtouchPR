@@ -43,18 +43,28 @@ function handle(id, type) {
   if (registry) registry.register(proxy, id, own);
   return proxy;
 }
+// jscanvas.js: an image object of the script is a canvas context here. hold: `owner` keeps the image number `id` until it is collected or drop(owner, id); name: another object that stands for the same image.
+exports.hold = function (owner, id) { ids.set(owner, id); if (registry) registry.register(owner, id, owner); };
+exports.name = function (o, id) { ids.set(o, id); };
+exports.drop = function (owner, id) {
+  if (!id) return;
+  if (registry) registry.unregister(owner);
+  if (ids.get(owner) === id) ids.delete(owner); else if (registry) registry.register(owner, ids.get(owner), owner);
+  try { more.lua('$f', '', '[' + id + ']'); } catch (e) { /* the script is over */ }
+};
 function unpack(v) {
   if (v === null || typeof v !== 'object') return v;
   if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) v[i] = unpack(v[i]); return v; }
   if (typeof v.$b === 'string') return Buffer.from(v.$b, 'hex');
-  if (typeof v.$h === 'number') return handle(v.$h, String(v.$t));
+  if (typeof v.$h === 'number') return (v.$t === 'image_object' && internal.builtin('jscanvas').fromId(v.$h)) || handle(v.$h, String(v.$t));
   Object.keys(v).forEach(function (k) { v[k] = unpack(v[k]); });
   return v;
 }
-function call(target, name, args) {
+function call(target, name, args, bare) {                                   // bare: an object of the script as its number
   var text, list = [];
   for (var i = 0; i < args.length; i++) list.push(pack(args[i], 0));
   try { text = more.lua(target, name, JSON.stringify(list)); } catch (e) { throw typeof e === 'string' ? new Error(e) : e; }
+  if (bare) { var one = JSON.parse(text); return one.length === 1 && one[0] && typeof one[0].$h === 'number' ? one[0].$h : one; }
   var r = unpack(JSON.parse(text));
   return r.length === 0 ? undefined : r.length === 1 ? (r[0] === null ? undefined : r[0]) : r;
 }

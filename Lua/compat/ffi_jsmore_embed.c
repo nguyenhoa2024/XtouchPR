@@ -250,7 +250,7 @@ static const unsigned char MOC_COMPAT_FFI_JSMORE[] = {
   100,101,40,114,91,105,93,44,32,123,125,41,32,101,110,100,10,32,32,114,
   101,116,117,114,110,32,39,91,39,32,46,46,32,116,97,98,108,101,46,99,
   111,110,99,97,116,40,111,117,116,44,32,39,44,39,41,32,46,46,32,39,
-  93,39,10,101,110,100,10,
+  93,39,10,101,110,100,44,32,104,97,110,100,108,101,115,10,
 };
 int moc_load_compat_ffi_jsmore(lua_State *L){
   return moc_chunk_load(L,(const char*)MOC_COMPAT_FFI_JSMORE,sizeof(MOC_COMPAT_FFI_JSMORE),"=ffi_jsmore.lua");
