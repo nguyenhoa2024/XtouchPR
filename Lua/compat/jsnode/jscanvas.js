@@ -496,7 +496,7 @@ function fontOf(text) {                                                   // obs
   return { size: Number(m[2]), bold: /(^|\s)bold\s/i.test(m[1]), italic: /(^|\s)italic\s/i.test(m[1]), name: known ? known.name : GENERIC.test(name) ? 'Helvetica' : name };
 }
 function layout(x, text) {
-  var s = st(x).s, f = s.face, r = host.text(String(text), f.name, f.size, f.bold, f.italic);
+  var s = st(x).s, f = s.face, r = f.size > 0 ? host.text(String(text), f.name, f.size, f.bold, f.italic) : [0, 0, 0, 0, 0, 0, 0, 0];
   if (!r) throw unsupported('text drawing on this system');
   var width = r[0], right = s.textAlign === 'right' || s.textAlign === 'end';          // observed: the direction changes nothing
   return { width: width, up: r[1], down: r[2], box: r.slice(3, 7), pictures: r[7], path: r.slice(8), dx: s.textAlign === 'center' ? -width / 2 : right ? -width : 0,
