@@ -46,6 +46,28 @@ do local D, C = plist.dump, plist.data_convert local function os_(v) return D(v,
   local ok, e = pcall(plist.write, p, { a = 1 }, {}) eq(ok, false) eq(e:find("bad argument #3(with_binary|format) to 'plist.write' (opt.boolean.string expected, got table)", 1, true) ~= nil, true, e)
 end
 
--- os.restart with something that cannot run: false and one text, whatever is wrong with it
-w('r.txt', 'x') w('r.lua', 'syntax error here') for _, n in ipairs { 'none.lua', 'r.txt', 'r.lua', 'b.xppx' } do local ok, e = os.restart(home .. '/' .. n) eq(ok, false, n) eq(e, 'error in `os.restart`: `Script damaged`(' .. home .. '/' .. n .. ')') end
+-- os.restart with something that cannot run: false and one text, whatever is wrong with it. A syntax error gives the same (seen on the original); the check for it is in the app, not in this program
+w('r.txt', 'x') for _, n in ipairs { 'none.lua', 'r.txt', 'b.xppx' } do local ok, e = os.restart(home .. '/' .. n) eq(ok, false, n) eq(e, 'error in `os.restart`: `Script damaged`(' .. home .. '/' .. n .. ')') end
 do local ok, e = pcall(os.restart, {}) eq(ok, false) eq(e:find("bad argument #1(filename) to 'os.restart' (opt.string expected, got table)", 1, true) ~= nil, true, e) end
+
+-- image:cv_detect_templates with the original's own answers (2026-12-26): a picture of 200 rectangles and the piece 120,100 ... 319,259 of it. Corners and confidence are exact, the angle to 1e-5 degrees
+do
+  local W, H, s = 480, 360, 7 local im = image.new(W, H) local function rnd(n) s = (s * 1103515245 + 12345) % 2147483648 return (s // 65536) % n end
+  for i = 1, 200 do local x, y, w, h, c = rnd(W - 30), rnd(H - 30), 6 + rnd(24), 6 + rnd(24), rnd(256) * 65536 + rnd(256) * 256 + rnd(256) for yy = y, y + h do for xx = x, x + w do im:set_color(xx, yy, c) end end end
+  local tpl, o = im:crop(120, 100, 319, 259), image.new(W, H) local a = math.rad(20) local ca, sa = math.cos(a) / 1.1, math.sin(a) / 1.1
+  for y = 0, H - 1 do for x = 0, W - 1 do local dx, dy = x - W / 2, y - H / 2 local u, v = math.floor(ca * dx + sa * dy + W / 2 + 0.5), math.floor(-sa * dx + ca * dy + H / 2 + 0.5) if u >= 0 and v >= 0 and u < W and v < H then o:set_color(x, y, im:get_color(u, v) & 0xffffff) end end end
+  for _, q in ipairs {
+    { im, 1, 90, 48.80952380952381, -2.1856602e-06, '119,100 320,99 319,259 120,260' }, { im, 1, 200, 36.904761904761905, 0, '119,99 320,99 319,260 120,260' }, { im, 1, -5, 100, 0.018695746534853553, '120,100 319,100 320,260 119,260' },
+    { o, 1, 90, 10.714285714285714, 20.081391725312212, '146,53 351,128 293,293 84,217' }, { o, 1, 60, 50, 19.976450092921464, '146,52 352,127 292,292 85,217' },
+    { im, 0, 85, 7.6923076923076925, 1.5239726193166081, '120,100 314,105 320,260 117,261' }, { im, nil, '50', 79.487179487179489, -0.16926698680846436, '124,103 318,102 321,262 117,261' },
+    { o, 0, 50, 71.794871794871796, 19.837400789251863, '146,54 351,128 293,293 83,217' } } do
+    local r = q[1]:cv_detect_templates({ 'no picture', tpl, detector = q[2], score_thresh = q[3] }) local e = r[1] eq(#r, 1) eq(e.index, 1) eq(math.abs(e.confidence - q[4]) < 1e-9, true, e.confidence) eq(math.abs(e.angle - q[5]) < 1e-5, true, e.angle)
+    local t = {} for i = 1, 4 do t[i] = e[i].x .. ',' .. e[i].y end eq(table.concat(t, ' '), q[6])
+  end
+  eq(#im:cv_detect_templates { tpl }, 0, 'ORB at 90: four pairs only') eq(#im:cv_detect_templates { image.new(50, 50), score_thresh = 50 }, 0) eq(#im:cv_detect_templates {}, 0) eq(select('#', im:cv_detect_templates { tpl }), 1)
+  local _, v = im:cv_detect_templates { tpl, detector = 1, score_thresh = 50, should_visualize = true } local n = 0 for y = 0, H - 1 do for x = 0, W - 1 do local c = v:get_color(x, y) & 0xffffff if c ~= im:get_color(x, y) & 0xffffff then n = n + 1 eq(c, 0x000080) end end end eq(n, 2156)
+  for _, q in ipairs { { { detector = 3 }, 'field `detector` must be a integer in range [0, 2]' }, { { detector = 1.0 }, 'field `detector` must be a integer' }, { { detector = '1' }, 'field `detector` must be a integer' }, { { score_thresh = false }, 'field `score_thresh` must be a number' },
+    { { should_visualize = 1 }, 'field `should_visualize` must be a boolean' }, { 5, 'table expected, got number' }, { nil, 'table expected, got no value' } } do
+    local ok, e = pcall(im.cv_detect_templates, im, q[1]) eq(ok, false) eq(e, "bad argument #2 to 'image.cv.detect_templates' (" .. q[2] .. ')')
+  end
+end

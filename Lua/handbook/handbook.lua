@@ -1,5 +1,5 @@
 -- Hàm có trong handbook công khai (https://xxtouch.app/docs/handbook/, đọc 2026-12-22) mà engine chưa có. Mã tự viết theo mô tả hàm; điểm tài liệu không nói rõ
--- ghi UNVERIFIED và liệt kê ở docs/HANDBOOK-PARITY.md. Nạp sau PRELUDE; `P` = các hàm native nội bộ (không lộ cho script).
+-- xem docs/HANDBOOK-PARITY.md. Nạp sau PRELUDE; `P` = các hàm native nội bộ (không lộ cho script).
 local P = ...
 -- Wrong arguments in the words of a C function: "bad argument #1 to 'date_to_format' (string expected, got nil)"; the full name when the caller is not a Lua line (pcall(f, …)).
 local getinfo = debug.getinfo
@@ -1448,7 +1448,7 @@ local function outline(self, shapes)                                            
     for t = 0, n do local x, y = math.floor(a.x + (b.x - a.x) * t / n + 0.5), math.floor(a.y + (b.y - a.y) * t / n + 0.5) if x >= 0 and y >= 0 and x < w and y < h then v:set_color(x, y, 0xFFFFFF) end end end end
   return v
 end
--- UNVERIFIED: cách quy điểm của score_thresh; mọi detector đều dùng cùng một bộ đặc trưng (iOS/FeatureCore.h).
+-- The engine's own search (iOS/FeatureCore.h). Lua/compat/image.lua puts the original's ORB and SIFT in front of it; what comes here is detector = 2.
 im('cv_detect_templates', function(self, o)
   if type(o) ~= 'table' then error(("bad argument #1 to 'cv_detect_templates' (table expected, got %s)"):format(image.is(o) and 'image_object' or o == nil and 'no value' or type(o)), 2) end
   local d, t = opt(o, 'detector', 0), opt(o, 'score_thresh', 90) if d ~= 0 and d ~= 1 and d ~= 2 then error('cv_detect_templates: detector phải là 0, 1 hoặc 2', 2) end if t < 0 or t > 100 then error('cv_detect_templates: score_thresh phải trong 0..100', 2) end

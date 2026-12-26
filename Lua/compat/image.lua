@@ -230,9 +230,46 @@ end)
 IM.cv_find_image_old = IM.cv_find_image
 -- The second argument, checked with the original's words.
 local function second(name, want, v, i) argue(i or 2, ('%s expected, got %s'):format(want, named(v, v == nil)), 'image.cv.' .. name) end
-for name, want in pairs { find_image = 'image_object', find_image_old = 'image_object', detect_templates = 'table' } do
+for name, want in pairs { find_image = 'image_object', find_image_old = 'image_object' } do
   local f = IM['cv_' .. name]
-  IM['cv_' .. name] = function(self, other, ...) if want == 'table' and type(other) ~= 'table' or want ~= 'table' and not is(other) then second(name, want, other) end local o = (...) if want ~= 'table' and o ~= nil and type(o) ~= 'table' then second(name, 'table', o, 3) end return f(self, other, ...) end
+  IM['cv_' .. name] = function(self, other, ...) if not is(other) then second(name, want, other) end local o = (...) if o ~= nil and type(o) ~= 'table' then second(name, 'table', o, 3) end return f(self, other, ...) end
+end
+-- Pictures looked for by their key points, as measured on the original (1.3.8-20261225, 2026-12-26; the same corners and shares on 25 scenes): every key point of the template goes to the nearest one of
+-- the picture; score = 100 * (1 - (d - nearest) / (farthest - nearest)) over the distances d of all pairs; those from score_thresh (90) up give the homography (RANSAC, 3 pixels), at least six of them.
+-- confidence = the share of the template's key points they are, so it falls as score_thresh rises, and a template that is not there may be reported when score_thresh is low: judge by the four corners.
+-- detector 0 = ORB (default), 1 = SIFT. 2 (SURF there) is the engine's own search, which stays as it was. Corners are whole pixels, angle that of the upper side in degrees.
+do
+  local own, floor, ceil = IM.cv_detect_templates, math.floor, math.ceil
+  local function wrong(k, what) argue(2, ('field `%s` must be a %s'):format(k, what), 'image.cv.detect_templates') end
+  local function single(v) return (string.unpack('f', string.pack('f', v))) end
+  function IM.cv_detect_templates(self, o)
+    if type(o) ~= 'table' then second('detect_templates', 'table', o) end
+    local kind, need, show = o.detector, o.score_thresh, o.should_visualize if kind == nil then kind = 0 end if need == nil then need = 90 end
+    if math.type(kind) ~= 'integer' then wrong('detector', 'integer') end if kind < 0 or kind > 2 then wrong('detector', 'integer in range [0, 2]') end
+    need = type(need) ~= 'boolean' and type(need) ~= 'table' and tonumber(need) or wrong('score_thresh', 'number') if show ~= nil and type(show) ~= 'boolean' then wrong('should_visualize', 'boolean') end
+    if need < 0 then need = 0 elseif need > 100 then need = 100 end if kind == 2 then return own(self, o) end
+    local list, out = {}, {} for i = 1, #o do if is(o[i]) then list[#list + 1] = o[i] end end
+    local raw = mats() local finder = kind == 1 and module.features2d.sift() or module.features2d.orb { max_features = 5000 } local matcher = module.features2d.bf_matcher(kind == 1 and 'l2' or 'hamming')
+    local there, words if list[1] then there, words = finder:detect_and_compute(module.from_image(self)) end
+    for index, small in ipairs(list) do
+      local here, own_words = finder:detect_and_compute(module.from_image(small)) local a, b = {}, {}
+      if here[1] and there[1] then
+        local pairs_ = matcher:match(own_words, words) local lo, hi = math.huge, 0 for _, m in ipairs(pairs_) do if m.distance < lo then lo = m.distance end if m.distance > hi then hi = m.distance end end
+        for _, m in ipairs(pairs_) do if (hi > lo and 100 * (1 - (m.distance - lo) / (hi - lo)) or 100) >= need then a[#a + 1], b[#b + 1] = here[m.query_idx], there[m.train_idx] end end
+      end
+      local h = #a > 5 and module.calib3d.find_homography(a, b)
+      if h then
+        local w, t = small:size() local one, c = { index = index, confidence = #a / #here * 100 }, {}
+        for i, p in ipairs { { 0, 0 }, { w, 0 }, { w, t }, { 0, t } } do
+          local function row(r) return h:get(r, 0) * p[1] + h:get(r, 1) * p[2] + h:get(r, 2) end local z = row(2) local x, y = 0.0, 0.0 if z ~= 0 then x, y = single(row(0) / z), single(row(1) / z) end
+          c[i] = { x, y } one[i] = { x = x < 0 and ceil(x) or floor(x), y = y < 0 and ceil(y) or floor(y) }
+        end
+        one.angle = math.atan(c[2][2] - c[1][2], c[2][1] - c[1][1]) * 180 / math.pi out[#out + 1] = one
+      end
+    end
+    finder:release() matcher:release() if not show then return out end
+    local v = raw.from_image(self) for _, one in ipairs(out) do for i = 1, 4 do v = raw.line(v, one[i], one[i % 4 + 1], 0x000080, 2) end end return out, raw.to_image(v)
+  end
 end
 -- ---------- shapes: borders found by Canny's method, as lists of corners { x =, y = } ----------
 do
