@@ -1394,6 +1394,6 @@ fio	3:true | 0 | 0 | f100
 ts	1:true | 3
 cmp	1:true | {}
 ver	1:true | "3.4.20"
-hash	3:true | "1.4.3" | "3.4.20" | "XXTouch"
+hash	3:true | "1.5.0" | "3.4.20" | "XXTouch"
 bif	1:true | {max_loc={x=5,y=4},max_val=f225,min_loc={x=0,y=0},min_val=f1}
 ]=]) end

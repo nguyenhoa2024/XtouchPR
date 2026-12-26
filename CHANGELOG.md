@@ -2,6 +2,37 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.43 (build 42) — 2026-12-26
+
+### Thêm (image.cv, theo bản gốc 1.3.8-20261225)
+- **Tìm và so điểm đặc trưng:** `features2d.orb`, `brisk`, `sift`, `akaze`, `flann_matcher`.
+- **Nhận dạng:** `objdetect.cascade_classifier` (tệp XML kiểu mới và kiểu cũ), `objdetect.hog_descriptor` (dò người), `aruco.detect_markers`, `imgproc.line_segment_detector`, `imgproc.grab_cut`.
+- **Chuyển động và video:** nhóm `video` (`calc_optical_flow_pyr_lk`, `calc_optical_flow_farneback`, `find_transform_ecc`, hai `background_subtractor`) và `videoio` (đọc, ghi AVI MJPG và H.264).
+- `cv._VERSION` là `1.5.0`. Còn thiếu so với bản gốc: `xfeatures2d.surf` (bằng sáng chế).
+
+### Thêm (chạy mô hình)
+- `ncnn` chạy mô hình thật (`net`, `run`, `extractor`), `yolo_ncnn`, `paddleocr_ncnn`; một phần `yolo_coreml` và `yolo_profile_runtime` (phần chưa có báo lỗi rõ ràng).
+
+### Thêm (JavaScript trong `jscore`)
+- Môi trường kiểu Node: `require`, `fs`, `path`, `events`, `buffer`, `util`, `stream`, `timers`, `os`, `process`, `url`…
+- Mạng: `net`, `dns`, `dgram`, `tls`, `http`, `https`, `fetch`, `WebSocket`, `WebSocketServer`, `XMLHttpRequest`.
+- `crypto` (cả `crypto.subtle`), `zlib`, `child_process`, `form-data`, và các module `xxt:*` (`image`, `screen`, `touch`, `key`, `app`, `device`, `sys`, `plist`, `pasteboard`).
+- Chưa có: `canvas`, Brotli, `X509Certificate`, Diffie-Hellman kiểu cũ, `child_process.fork`.
+
+### Thêm (hệ thống)
+- `ui_element.observe` theo dõi thật thay đổi trên màn hình; đối tượng dispatch source đủ 7 phương thức; `require('CPDMsgCenter')`; đường ghi của `wificonf/ethconf.set_config`.
+
+### Thêm (Web Control)
+- Trang web có đủ 11 ngôn ngữ như ứng dụng, tự chọn theo trình duyệt, đổi được ở menu.
+- Trang Màn hình: xoay hình 90° (chạm và kéo vẫn đúng chỗ) và “Chuột cứng” (con trỏ thật trên máy).
+- Trang Thiết bị: nhập mã giấy phép từ trình duyệt để đổi hoặc gia hạn; nhập sai thì giấy phép đang dùng được giữ nguyên.
+
+### Sửa
+- **Máy cài cả XXTouch: XXTouch sập rồi không mở lại được web của nó.** Dịch vụ tìm thiết bị của XtouchPR chiếm cổng UDP 46953 ngay khi cổng trống. Nay máy có cài XXTouch thì để nguyên cổng đó cho nó.
+- `dispatch_source_register_callback` đúng thứ tự tham số của bản gốc (tên loại, handle, mask, hàm); `set_config` khi từ chối trả `false` kèm câu lỗi.
+- Nhiều tuỳ chọn, giá trị mặc định và câu lỗi của `image.cv` và `jscore` sửa theo câu trả lời của bản gốc trên máy; khung của `cascade_classifier` là số thực.
+- JavaScript: mảng byte có vị trí đầu khác 0 không còn bị đọc và ghi sai chỗ.
+
 ## 0.42 (build 41) — 2026-12-26
 
 ### Thêm

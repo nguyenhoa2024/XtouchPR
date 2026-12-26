@@ -3,7 +3,7 @@
 -- E = { K = kernels, cv = the engine's own cv functions, take = img_take, is = image.is, image = image }
 local E = ...
 local K, is_image, take, old, image = E.K, E.is, E.take, E.cv, E.image
-local M = { _AUTHOR = 'XXTouch', _VERSION = '1.4.3', _CV_VERSION = '3.4.20' }                  -- the interface this module follows
+local M = { _AUTHOR = 'XXTouch', _VERSION = '1.5.0', _CV_VERSION = '3.4.20' }                  -- the interface this module follows
 local floor, sqrt, abs, max, min, pi, atan, huge = math.floor, math.sqrt, math.abs, math.max, math.min, math.pi, math.atan, math.huge
 local type, ipairs, error, tonumber, select, setmetatable, getmetatable = type, ipairs, error, tonumber, select, setmetatable, getmetatable
 
