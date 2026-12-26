@@ -111,7 +111,7 @@ local ev = function(ws)
       on_error('wrong state',true)
       return
     end
-    local protocol,host,port,uri = tools.parse_url(url)
+    local protocol,host,port,uri,host_header = tools.parse_url(url)
     if protocol ~= 'ws' then
       on_error('bad protocol')
       return
@@ -140,6 +140,7 @@ local ev = function(ws)
           key = key,
           host = host,
           port = port,
+          host_header = host_header,
           protocols = ws_protocols_tbl,
           origin = ws.origin,
           uri = uri

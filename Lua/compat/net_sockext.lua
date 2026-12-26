@@ -1,7 +1,7 @@
 -- What the original adds to LuaSocket's Lua modules (observed 2026-12-25/26 on 1.3.8-20261225): size limits of response headers in socket.http and
 -- copas.http, of server replies in socket.tp, socket.url.classify_host. third_party/luasocket stays as upstream: this is laid over the loaded module.
 local name, M = ...
-local find, concat, type, tonumber, setmetatable = string.find, table.concat, type, tonumber, setmetatable
+local find, match, concat, type, tonumber, ipairs, setmetatable = string.find, string.match, table.concat, type, tonumber, ipairs, setmetatable
 -- One line, byte by byte (LuaSocket and copas keep a buffer): the answer comes as soon as the byte too many is there, not at the end of the line.
 local function read_line(sock, limit, prefix)
   local t, n = { prefix }, prefix and #prefix or 0
@@ -19,6 +19,23 @@ if name == 'socket.url' then
     if find(host, ':', 1, true) then return 'ipv6', host end
     if find(host, '^%d+%.%d+%.%d+%.%d+$') then return 'ipv4', host end
     return 'name', host
+  end
+  -- parse: which kind of host it is, and the host once more under the name of its kind (hostname, ipv4, ipv6). build takes any of the three where `host` is missing.
+  local FIELD, parse, build = { name = 'hostname', ipv4 = 'ipv4', ipv6 = 'ipv6' }, M.parse, M.build
+  function M.parse(url, default)
+    local t, e = parse(url, default) if not t then return t, e end
+    -- the host of `default` stays without a kind: only one that was read from the address gets it
+    if t.authority and t.host and (not default or t.authority ~= default.authority) and (parse(url) or t).host then t.hosttype = M.classify_host(t.host) t[FIELD[t.hosttype]] = t.host end
+    return t
+  end
+  function M.build(t)
+    local host = t.host
+    if not host then
+      local one, n = nil, 0 for _, k in ipairs { 'hostname', 'ipv4', 'ipv6' } do if t[k] then one, n = t[k], n + 1 end end
+      if n > 1 then error('url.build: ambiguous host, more than one of hostname/ipv4/ipv6 is set', 2) end host = one
+    end
+    if not host then return build(t) end
+    return build(setmetatable({ host = match(host, '^%[(.*)%]$') or host }, { __index = t }))
   end
 elseif name == 'socket.tp' then
   -- A reply line longer than MAXLINE, or a reply longer than MAXREPLY (line ends not counted): nil, "oversized".

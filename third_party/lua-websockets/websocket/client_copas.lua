@@ -28,8 +28,21 @@ local new = function(ws)
     return copas.receive(self.sock,...)
   end
   
+  -- XtouchPR: the TLS handshake without stopping the other threads; nil and the reason when it fails
+  self.sock_handshake = function(self)
+    local ok,sock = pcall(function()
+      if self.sock then self.sock:settimeout(0) end
+      return copas.dohandshake(self.sock)
+    end)
+    if not ok then
+      return nil,sock
+    end
+    self.sock = sock
+    return true
+  end
+  
   self.sock_close = function(self)
-    self.sock:shutdown()
+    if self.sock.shutdown then self.sock:shutdown() end                  -- XtouchPR: a TLS connection has none
     self.sock:close()
   end
   
