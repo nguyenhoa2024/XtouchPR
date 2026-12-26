@@ -26,15 +26,14 @@ check('elements still read after the observer', function() local l, why = U.list
 
 -- ---------- the handle of a dispatch source ----------
 check('dispatch source handle', function()
-  local q, sum = dispatch_queue_create('sysmisc.check', DISPATCH_QUEUE_SERIAL), 0
-  local h = dispatch_source_register_callback('sysmisc_check', DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q, function(data) sum = sum + data end)
+  local sum, h = 0 h = dispatch_source_register_callback('data_add', 0, 0, function(source) sum = sum + (type(source) == 'userdata' and h:get_data() or 1000) end)
   h:merge_data(5) sys.msleep(100) if sum ~= 5 then return false, 'merged 5, got ' .. sum end
   h:suspend() h:merge_data(2) sys.msleep(100) if sum ~= 5 then return false, 'arrived while suspended' end h:resume() h:resume() sys.msleep(100) if sum ~= 7 then return false, 'after resume ' .. sum end
-  local a, b, c = h:get_data(), h:get_handle(), h:get_mask() h:suspend() h:release() h:merge_data(1) sys.msleep(50)
-  return sum == 7 and h:get_data() == nil and dispatch_source_register_callback('sysmisc_check') == false, ('%s %s %s'):format(tostring(a), tostring(b), tostring(c))
+  local a, b, c = h:get_data(), h:get_handle(), h:get_mask() h:suspend() h:release() sys.msleep(50)
+  return sum == 7 and a == 2 and b == 0 and c == 0 and h:merge_data(1) == false and h:get_data() == nil, ('%s %s %s'):format(tostring(a), tostring(b), tostring(c))
 end)
 check('timer source handle', function()
-  local n = 0 local h = dispatch_source_register_callback('sysmisc_tick', DISPATCH_SOURCE_TYPE_TIMER, 20, 20, nil, function() n = n + 1 end) sys.msleep(200) local ran = n h:suspend() sys.msleep(150) local held = n h:resume() sys.msleep(100) local again = n h:release() sys.msleep(100)
+  local n = 0 local h = dispatch_source_register_callback('timer', 20, 20, function() n = n + 1 end) sys.msleep(200) local ran = n h:suspend() sys.msleep(150) local held = n h:resume() sys.msleep(100) local again = n h:release() sys.msleep(100)
   return ran >= 3 and held - ran <= 1 and again > held and n - again <= 1, ('%d %d %d %d'):format(ran, held, again, n)
 end)
 

@@ -98,7 +98,6 @@ function CHECK.Proxies(v)                                                -- the 
 end
 -- The parts of `config` that are to be written, checked. `parts`: the names that count.
 local function entities(config, parts)
-  if type(config) ~= 'table' then return nil, 'config must be a table' end
   local out, some = {}, false
   for _, name in ipairs(parts) do if config[name] ~= nil then local v, why = CHECK[name](config[name]) if not v then return nil, why end out[name] = v some = true end end
   if not some then return nil, 'config has none of ' .. table.concat(parts, ', ') end
@@ -107,8 +106,8 @@ end
 local function service_id(t, s) for id, x in pairs(type(t.NetworkServices) == 'table' and t.NetworkServices or {}) do if rawequal(x, s) then return id end end end
 -- Writes the checked parts into one stored service. Lists must stay lists in the property list, also when they are empty (they are never empty here).
 local function write(t, s, parts)
-  local id = service_id(t, s) if type(id) ~= 'string' then return nil, 'the settings of this network are not stored as a network service' end
-  local ok, why = X.netconfig_set(id, plist.dump(parts)) if not ok then return nil, why or 'network configuration: iOS did not take the change' end
+  local id = service_id(t, s) if type(id) ~= 'string' then return false, 'the settings of this network are not stored as a network service' end
+  local ok, why = X.netconfig_set(id, plist.dump(parts)) if not ok then return false, why or 'network configuration: iOS did not take the change' end
   return true, nil
 end
 
@@ -132,23 +131,24 @@ do
     local s = wifi_service(t, own or set_named(t, 'Automatic') or current_set(t) or {}) or {}
     return { SSID = ssid, HasCustomConfig = own ~= nil, IPv4 = s.IPv4 or {}, DNS = s.DNS or {}, Proxies = s.Proxies or {} }, nil
   end
-  -- set_config(ssid, config) or set_config(config) (its SSID, else the network the device is on): writes IPv4, DNS and Proxies of that network. true, nil | nil, reason.
+  -- set_config(ssid, config) or set_config(config) (its SSID, else the network the device is on): writes IPv4, DNS and Proxies of that network. true, nil | false, reason (false and the first text as the original, 2026-12-26).
   -- Only a network that has settings of its own in iOS (HasCustomConfig) can be written: the others share one service, and writing that would change them all.
   function M.set_config(...)
     local ssid, config = ... if type(ssid) == 'table' and select('#', ...) < 2 then config, ssid = ssid, ssid.SSID end
-    if ssid ~= nil and not utf8_text(ssid) then return nil, 'SSID must be a non-empty UTF-8 string' end
-    local parts, bad = entities(config, { 'IPv4', 'DNS', 'Proxies' }) if not parts then return nil, bad end
-    local t, why = preferences() if not t then return nil, why end
+    if type(config) ~= 'table' then return false, 'expected a configuration table' end
+    if ssid ~= nil and not utf8_text(ssid) then return false, 'SSID must be a non-empty UTF-8 string' end
+    local parts, bad = entities(config, { 'IPv4', 'DNS', 'Proxies' }) if not parts then return false, bad end
+    local t, why = preferences() if not t then return false, why end
     if ssid == nil then
       ssid = type(t.CurrentWiFi) == 'string' and t.CurrentWiFi ~= '' and t.CurrentWiFi or nil
       if not ssid and t.SavedWiFi == nil then local s = current_set(t) local n = s and s.UserDefinedName if type(n) == 'string' and n ~= 'Automatic' then ssid = n end end
-      if not ssid then return nil, 'Wi-Fi is not connected to a network' end
+      if not ssid then return false, 'Wi-Fi is not connected to a network' end
     else
       local known = false for _, n in ipairs(saved_wifi(t)) do if n == ssid then known = true break end end
-      if not known then return nil, 'Wi-Fi network not found in saved networks' end
+      if not known then return false, 'Wi-Fi network not found in saved networks' end
     end
-    local own = set_named(t, ssid) if not own then return nil, 'this Wi-Fi network has no settings of its own in iOS yet (HasCustomConfig is false): change it once in Settings, then it can be written' end
-    local s = wifi_service(t, own) if not s then return nil, 'no Wi-Fi service found for this network' end
+    local own = set_named(t, ssid) if not own then return false, 'this Wi-Fi network has no settings of its own in iOS yet (HasCustomConfig is false): change it once in Settings, then it can be written' end
+    local s = wifi_service(t, own) if not s then return false, 'no Wi-Fi service found for this network' end
     return write(t, s, parts)
   end
   wificonf = M package.loaded.wificonf = M
@@ -175,18 +175,19 @@ do
     for _, s in ipairs(l) do if device_of(s) == name then return s, nil end end
     return nil, ("no network service found for interface '%s'"):format(name)
   end
-  -- set_config(name, config) or set_config(config) (its Interface.DeviceName, else as get_config()): writes IPv4, IPv6, DNS and Proxies of the service of that interface. true, nil | nil, reason.
+  -- set_config(name, config) or set_config(config) (its Interface.DeviceName, else as get_config()): writes IPv4, IPv6, DNS and Proxies of the service of that interface. true, nil | false, reason.
   function M.set_config(...)
     local name, config = ... if type(name) == 'table' and select('#', ...) < 2 then config, name = name, at(name, 'Interface', 'DeviceName') end
-    if name ~= nil and type(name) ~= 'string' then return nil, 'interface name must be a UTF-8 string' end
-    local parts, bad = entities(config, { 'IPv4', 'IPv6', 'DNS', 'Proxies' }) if not parts then return nil, bad end
-    local t, why = preferences() if not t then return nil, why end
+    if type(config) ~= 'table' then return false, 'expected a configuration table' end
+    if name ~= nil and type(name) ~= 'string' then return false, 'interface name must be a UTF-8 string' end
+    local parts, bad = entities(config, { 'IPv4', 'IPv6', 'DNS', 'Proxies' }) if not parts then return false, bad end
+    local t, why = preferences() if not t then return false, why end
     if name == nil or name == '' then
       local s = type(t.PrimaryService) == 'string' and at(t, 'NetworkServices', t.PrimaryService) if type(s) == 'table' and device_of(s) then return write(t, s, parts) end
       name = 'en0'
     end
     for _, s in ipairs(services(t, current_set(t) or {})) do if device_of(s) == name then return write(t, s, parts) end end
-    return nil, ("no network service found for interface '%s'"):format(name)
+    return false, ("no network service found for interface '%s'"):format(name)
   end
   ethconf = M package.loaded.ethconf = M
 end
@@ -363,8 +364,8 @@ package.preload.CPDMsgCenter = package.preload.CPDMsgCenter or function()
   local function native(fn) local f = rawget(_G, 'cpdistributed_messaging_center_' .. fn) if type(f) == 'function' then return f end end
   local function missing() return false, 'CPDistributedMessagingCenter: not available here' end
   local function wrong(i, fn, want, n, v) error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, fn, want, n < i and 'no value' or type(v)), 3) end
-  return function(...)
-    local name = ... if type(name) ~= 'string' then wrong(1, 'CPDMsgCenter', 'string', select('#', ...), name) end
+  return function(name)
+    if type(name) ~= 'string' then wrong(1, 'CPDMsgCenter', 'string', 1, name) end
     local o = { center = name }
     local function rest(...) if rawequal((...), o) then return select('#', ...) - 1, select(2, ...) end return select('#', ...), ... end      -- c:f(...) and c.f(...)
     function o.registerMessage(...)
