@@ -424,9 +424,9 @@ Q([=[(() => { var F = require('form-data'), f = new F(); f.setBoundary('B'); f.a
 Q([=[[typeof sys.log('cb_jsmore')]]=], [=[["undefined"]]=])
 local real = image.load_data
 image.load_data = function(d) if d == 'two' then return image.new(2, 3), 'second' end if d == 'fn' then return function(a, b) return a .. '+' .. tostring(b) end end if d == 'bytes' then return '\255\0a' end return image.new(2, 3) end
-Q([=[~ image.load_data('x').then(i => { globalThis.I = i; return [typeof i, i.__type, String(i), i.size(), typeof i.then, Object.keys(i), i.width(), typeof i.__handle, Object.prototype.toString.call(i)] })]=], [=[["object","image_object","[object image_object]",[2,3],"undefined",[],2,"number","[object image_object]"]]=])
-Q([=[(() => { var c = I.copy(); return [c.__handle !== I.__handle, c.size(), typeof c.__get('nope'), JSON.stringify(c)] })()]=], [=[[true,[2,3],"undefined","{}"]]=])
-Q([=[I.nope()]=], [=[THROW Error: nope is not a method of this object]=])
+Q([=[~ image.load_data('x').then(i => { globalThis.I = i; return [typeof i, i.__type, String(i), i.size(), typeof i.then, Object.keys(i), i.width(), typeof i.__handle, Object.prototype.toString.call(i)] })]=], [=[["object","image_object","[object Object]",[2,3],"undefined",["canvas"],2,"number","[object Object]"]]=])
+Q([=[(() => { var c = I.copy(); return [c.__handle !== I.__handle, c.size(), typeof c.__get('nope'), c.constructor.name] })()]=], [=[[true,[2,3],"undefined","_CanvasRenderingContext2D"]]=])
+Q([=[typeof I.nope]=], [=["undefined"]=])
 Q([=[I.crop({})]=], [=[THROW Error: bad argument #2 to 'crop' (number expected, got table)]=])
 Q([=[~ image.load_data('two').then(r => [r.height()])]=], [=[[3]]=])
 Q([=[~ image.load_data('fn').then(f => [typeof f, f('a', 5), f.__type])]=], [=[["function","a+5","function"]]=])

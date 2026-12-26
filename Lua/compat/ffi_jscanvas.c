@@ -87,8 +87,8 @@ static void flatten(const double *d, size_t n, Lines *l) {
         if (op == 2) { x3 = d[i + 5]; y3 = d[i + 6]; }
         else { x2 = x3 + (x1 - x3) * 2 / 3; y2 = y3 + (y1 - y3) * 2 / 3; x1 = x + (x1 - x) * 2 / 3; y1 = y + (y1 - y) * 2 / 3; }
         double bend = fmax(hypot(x - 2 * x1 + x2, y - 2 * y1 + y2), hypot(x1 - 2 * x2 + x3, y1 - 2 * y2 + y3));
-        double steps = ceil(sqrt(bend * 0.75 / 0.01));                          /* the chord stays within 0.01 pixels of the curve */
-        int k = !(steps > 1) ? 1 : steps > 500 ? 500 : (int)steps;
+        int k = 1;
+        while (k < 512 && bend * 0.75 / (k * (double)k) > 0.05) k *= 2;          /* a curve is halved until the chords are within 0.05 pixels: a circle of radius 2 has 16 corners in the original, one of 3.5 has 32 */
         for (int j = 1; j <= k; j++) {
           double t = (double)j / k, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
           lines_add(l, j == k ? x3 : a * x + b * x1 + c * x2 + e * x3, j == k ? y3 : a * y + b * y1 + c * y2 + e * y3);
@@ -206,7 +206,7 @@ static int shape(const double *path, size_t n, const double *q, size_t nq, Lines
 }
 
 /* ---------- coverage ---------- */
-typedef struct { int x, y, w, h; float *a; } Cover;                          /* coverage 0..1 of the pixels x..x+w-1, y..y+h-1; a holds w + 2 floats a row while it is made */
+typedef struct { int x, y, w, h; float *a; } Cover;                          /* coverage of the pixels x..x+w-1, y..y+h-1, whole numbers 0..255; a holds w + 2 floats a row while it is made */
 static void edge(Cover *m, Pt a, Pt b) {                                     /* adds the signed area between the edge and the right side of the box */
   if (a.y == b.y) return;
   float sign = 1;
@@ -239,6 +239,12 @@ static void edge(Cover *m, Pt a, Pt b) {                                     /* 
     r[i1] += sign * (float)(dy - before);
   }
 }
+static int upright(const Lines *l) {                                         /* one rectangle along the axes: the original rounds its coverage in another way */
+  size_t n = l->parts == 1 ? l->n : 0;
+  const Pt *p = l->p;
+  if (n == 5 && p[4].x == p[0].x && p[4].y == p[0].y) n = 4;
+  return n == 4 && ((p[0].x == p[1].x && p[1].y == p[2].y && p[2].x == p[3].x && p[3].y == p[0].y) || (p[0].y == p[1].y && p[1].x == p[2].x && p[2].y == p[3].y && p[3].x == p[0].x));
+}
 static int cover(const Lines *l, int evenodd, int hard, int W, int H, Cover *m) {
   double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
   memset(m, 0, sizeof *m);
@@ -251,6 +257,7 @@ static int cover(const Lines *l, int evenodd, int hard, int W, int H, Cover *m) 
   if (!(x1 > x0) || !(y1 > y0)) return 1;
   m->x = (int)x0; m->y = (int)y0; m->w = (int)(x1 - x0); m->h = (int)(y1 - y0);
   size_t row = (size_t)m->w + 2;
+  float top = upright(l) ? 255 : 256;
   if (!(m->a = calloc(row * (size_t)m->h, sizeof *m->a))) return 0;
   for (size_t i = 0; i < l->parts; i++) {
     const Pt *p = l->p + l->start[i];
@@ -269,7 +276,8 @@ static int cover(const Lines *l, int evenodd, int hard, int W, int H, Cover *m) 
       double v = fabs(sum);
       if (evenodd) { v = fmod(v, 2); if (v > 1) v = 2 - v; }
       if (v > 1) v = 1;
-      to[x] = (float)(hard ? v >= 0.5 : v < 1e-6 ? 0 : v);
+      v = hard ? (v >= 0.5 ? 255 : 0) : floor(v * top + 1e-3);
+      to[x] = (float)(v > 255 ? 255 : v);
     }
   }
   return 1;
@@ -467,12 +475,13 @@ static int blur(float *a, int w, int h, double sigma) {
   free(k); free(t);
   return 1;
 }
-static void put(Img *im, int x, int y, const float *s, float k, int op) {    /* source colour s, coverage k */
+static void put(Img *im, int x, int y, const float *s, float k, int op) {    /* source colour s, coverage k 0..255 */
   unsigned char *p = im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4;
   float d[4], o[4], t[4];
   if (k <= 0) return;
   load(p, d);
-  if (op == OVER || op == DEST_OVER || op == LIGHTER || op == ATOP || op == XOR || op == DEST_OUT) { for (int c = 0; c < 4; c++) t[c] = s[c] * k; mix(op, t, d, o); }
+  k /= 255;
+  if (op == OVER || op == DEST_OVER || op == LIGHTER || op == ATOP || op == XOR || op == DEST_OUT) { for (int c = 0; c < 4; c++) t[c] = k < 1 ? floorf(s[c] * k + 1e-3f) : s[c]; mix(op, t, d, o); }
   else { mix(op, s, d, o); if (k < 1) for (int c = 0; c < 4; c++) o[c] = d[c] + (o[c] - d[c]) * k; }
   store(p, o);
 }
@@ -502,7 +511,7 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
           float k = c.a[(size_t)y * (size_t)c.w + (size_t)x], s[4];
           if (k <= 0) continue;
           paint_at(&p, c.x + x - m - q[P_SX] + 0.5, c.y + y - m - q[P_SY] + 0.5, s);
-          a[(size_t)(y + m) * (size_t)w + (size_t)(x + m)] = k * s[3] / 255 * alpha;
+          a[(size_t)(y + m) * (size_t)w + (size_t)(x + m)] = k / 255 * s[3] / 255 * alpha;
         }
         if (sigma > 0 && !blur(a, w, h, sigma)) error = "not enough memory";
         float s[4] = {(float)(q[P_SR] * q[P_SA]), (float)(q[P_SG] * q[P_SA]), (float)(q[P_SB] * q[P_SA]), (float)(255 * q[P_SA])};
@@ -511,7 +520,7 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
           if (tx < 0 || ty < 0 || tx >= im->w || ty >= im->h) continue;
           float k = a[(size_t)y * (size_t)w + (size_t)x];
           if (j->clip) k = k * j->clip[(size_t)ty * (size_t)im->w + (size_t)tx] / 255;
-          put(im, tx, ty, s, k, op == COPY ? OVER : op);
+          put(im, tx, ty, s, k * 255, op == COPY ? OVER : op);
         }
         free(a);
       }
@@ -649,7 +658,7 @@ NATIVE(n_clip) {                                                             /* 
   memset(to, 0, n);
   for (int y = 0; y < c.h; y++) for (int x = 0; x < c.w; x++) {
     size_t at = (size_t)(c.y + y) * (size_t)v[0] + (size_t)(c.x + x);
-    to[at] = (unsigned char)(c.a[(size_t)y * (size_t)c.w + (size_t)x] * (old ? old[at] : 255) + 0.5f);
+    to[at] = (unsigned char)(c.a[(size_t)y * (size_t)c.w + (size_t)x] * (old ? old[at] : 255) / 255 + 0.5f);
   }
   free(c.a);
   return undefined(ctx);

@@ -223,7 +223,7 @@ function ImageData(data, width, height) {
   var w, h;
   if (typeof data === 'number' || data === undefined) { w = data === undefined ? 1 : Math.max(1, Math.floor(data)); h = width === undefined ? 1 : Math.max(1, Math.floor(number(width) || 1)); data = new Uint8ClampedArray(w * h * 4); }
   else { if (!(data instanceof Uint8ClampedArray)) data = new Uint8ClampedArray(data); w = Math.max(1, Math.floor(number(width) || 1)); h = height === undefined ? Math.max(1, Math.floor(data.length / 4 / w)) : Math.floor(number(height)); }
-  this.data = data; this.width = w; this.height = h;
+  this.width = w; this.height = h; this.data = data;
 }
 
 // ---- the canvas
@@ -568,7 +568,8 @@ forward('cv_find_image_old cv_find_image cv_binarize cv_binarize_copy cv_binaryz
 forward('paddle_ocr paddleOcr=paddle_ocr paddleOCR=paddle_ocr tessOCR=tess_ocr tessOcr=tess_ocr tess_ocr');
 forward('find_polygon=cv_find_polygon compare_image=cv_compare_image to_shapes=cv_to_shapes find_shapes=cv_find_shapes', false, true);
 // Lua methods the original does not have on its contexts, kept for scripts written for an earlier version of this app (images were objects with the Lua methods).
-forward('width height pixel set_pixel get_color set_color replace_color draw_image is_destroyed to_matrix merge compare binaryzation binarization dm_ocr dm_find_str qr_decode qr_scan cv_to_mat save_to_album destroy', false, true);
+forward('width height pixel set_pixel png get_color color_of_point set_color replace_color draw_image is_destroyed to_matrix merge compare binaryzation binarization dm_ocr dm_find_str qr_decode qr_scan cv_to_mat save_to_album save_to_album_safe ' +
+  'new_cgimage new_uiimage detect_rectangles apple_register_translation destroy', false, true);
 hide(C2D, '__handle', { get: function () { return idOf(this); }, configurable: true }); hide(C2D, '__type', { value: 'image_object', configurable: true });
 hide(C2D, '__get', { value: function (name) { return xxt.call('$g', String(name), [this]); }, configurable: true });
 hide(C2D, '__release', { value: function () { this.canvas.dispose(); }, configurable: true });
