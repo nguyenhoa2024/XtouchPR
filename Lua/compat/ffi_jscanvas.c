@@ -396,6 +396,7 @@ static void paint_at(const Paint *p, double x, double y, float *o) {
   float a = near_edge(u, &fu), b = near_edge(v, &fv), q[4][4];
   if (fu < 0 || fu + 1 >= sw) a = 0;                                         /* at the side of the picture there is no neighbour */
   if (fv < 0 || fv + 1 >= sh) b = 0;
+  if (a == 0 && b == 0) { texel(p->im, sx + fold((int)fu, sw), sy + fold((int)fv, sh), o); return; }
   for (int i = 0; i < 4; i++) texel(p->im, sx + fold((int)fu + (i & 1), sw), sy + fold((int)fv + (i >> 1), sh), q[i]);
   for (int c = 0; c < 4; c++) {
     o[c] = (q[0][c] * (1 - a) + q[1][c] * a) * (1 - b) + (q[2][c] * (1 - a) + q[3][c] * a) * b;
@@ -625,8 +626,21 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
     float t[4];
     int s[4], whole = (int)(alpha * 255 + 0.5f);
     if (p.d[0] == 0) { paint_at(&p, 0, 0, t); for (int i = 0; i < 4; i++) s[i] = (int)(t[i] * alpha + 0.5f); }
+    int plain = op == OVER && whole == 255 && (p.d[0] == 0 ? s[3] == 255 : p.d[0] == 3), dx = 0, dy = 0;          /* opaque pixels simply take the place of the old ones */
+    unsigned char one[4] = {0, 0, 0, 255};
+    if (plain && p.d[0] == 0) for (int i = 0; i < 3; i++) one[i] = (unsigned char)s[i];
+    if (plain && p.d[0] == 3) {                                              /* a picture in its own size at a whole place */
+      const double *m = p.d + 6;
+      plain = m[0] == 1 && m[1] == 0 && m[2] == 0 && m[3] == 1 && m[4] == floor(m[4]) && m[5] == floor(m[5]) && fabs(m[4]) < 1e6 && fabs(m[5]) < 1e6;
+      if (plain) { dx = (int)(m[4] + p.d[2]) + c.x; dy = (int)(m[5] + p.d[3]) + c.y; }
+    }
     for (int y = 0; y < c.h; y++) for (int x = 0; x < c.w; x++) {
       int k = (int)c.a[(size_t)y * (size_t)c.w + (size_t)x];
+      if (plain && k == 255 && !j->clip) {
+        const unsigned char *from = one;
+        if (p.d[0] == 3) { int u = x + dx, v = y + dy; from = u >= 0 && v >= 0 && u < p.im->w && v < p.im->h ? p.im->rgba + ((size_t)v * (size_t)p.im->w + (size_t)u) * 4 : NULL; }
+        if (from && from[3] == 255) { memcpy(im->rgba + ((size_t)(c.y + y) * (size_t)im->w + (size_t)(c.x + x)) * 4, from, 4); continue; }
+      }
       if (j->clip) k = k * j->clip[(size_t)(c.y + y) * (size_t)im->w + (size_t)(c.x + x)] / 255;
       if (k <= 0) continue;
       if (p.steps > 0) {
