@@ -545,6 +545,12 @@ D(2, 1, c => { c.fillStyle = 'rgb(200,100,50)'; c.fillRect(0, 0, 2, 1); c.global
 => c86432ff 17172bff
 D(2, 1, c => { c.fillStyle = 'rgb(200,100,50)'; c.fillRect(0, 0, 2, 1); c.globalCompositeOperation = 'copy'; c.fillStyle = 'rgb(30,60,220)'; c.fillRect(1.5, 0, 0.5, 1) })
 => c86432ff 735086ff
+D(8, 1, c => { var g = c.createLinearGradient(0, 0, 8, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 8, 1) })
+=> 0a0a0aff 2e2e2eff 525252ff 767676ff 898989ff adadadff d2d2d2ff f6f6f6ff
+D(8, 1, c => { var g = c.createLinearGradient(2, 0, 6, 0); g.addColorStop(0, 'red'); g.addColorStop(1, 'blue'); c.fillStyle = g; c.fillRect(0, 0, 8, 1) })
+=> ff0000ff ff0000ff e3001bff 9b0064ff 64009bff 1c00e4ff 0000ffff 0000ffff
+D(8, 1, c => { var g = c.createLinearGradient(0, 0, 8, 0); g.addColorStop(0, 'red'); g.addColorStop(1, 'rgba(0,0,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 8, 1) })
+=> f70009f6 d1002ed2 ac0051ad 88007789 77008876 5400ae52 2c00d32e 1a00e60a
 D(4, 4, c => { c.fillStyle = c.createPattern(C(2, 2, p => { p.fillStyle = 'red'; p.fillRect(0, 0, 1, 1); p.fillStyle = 'blue'; p.fillRect(1, 1, 1, 1) }).canvas, 'repeat'); c.fillRect(0, 0, 4, 4) })
 => 00000000 0000ffff 00000000 0000ffff | ff0000ff 00000000 ff0000ff 00000000 | 00000000 0000ffff 00000000 0000ffff | ff0000ff 00000000 ff0000ff 00000000
 D(4, 4, c => { c.fillStyle = c.createPattern(C(2, 2, p => { p.fillStyle = 'red'; p.fillRect(0, 0, 1, 1); p.fillStyle = 'blue'; p.fillRect(1, 1, 1, 1) }).canvas, 'no-repeat'); c.fillRect(0, 0, 4, 4) })
@@ -553,6 +559,8 @@ D(4, 4, c => { c.fillStyle = c.createPattern(C(2, 2, p => { p.fillStyle = 'red';
 => 00000000 00000000 00000000 00000000 | 00000000 00000000 00000000 00000000 | 00000000 0000ffff 00000000 0000ffff | ff0000ff 00000000 ff0000ff 00000000
 D(3, 2, c => c.drawImage(C(2, 2, p => { p.fillStyle = '#c86432'; p.fillRect(0, 0, 1, 1); p.fillStyle = 'rgba(0,0,255,0.5)'; p.fillRect(1, 1, 1, 1) }).canvas, 1, 0))
 => 00000000 c86432ff 00000000 | 00000000 00000000 0000ff80
+D(4, 4, c => c.drawImage(C(2, 2, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 2, 2); p.fillStyle = 'black'; p.fillRect(0, 0, 1, 1) }).canvas, 0, 0, 4, 4))
+=> 000000ff 202020ff dfdfdfff ffffffff | 202020ff 3b3b3bff e3e3e3ff ffffffff | dfdfdfff e3e3e3ff fbfbfbff ffffffff | ffffffff ffffffff ffffffff ffffffff
 D(4, 4, c => { c.imageSmoothingEnabled = false; c.drawImage(C(2, 2, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 2, 2); p.fillStyle = 'black'; p.fillRect(0, 0, 1, 1) }).canvas, 0, 0, 4, 4) })
 => 000000ff 000000ff ffffffff ffffffff | 000000ff 000000ff ffffffff ffffffff | ffffffff ffffffff ffffffff ffffffff | ffffffff ffffffff ffffffff ffffffff
 D(8, 1, c => c.drawImage(C(2, 1, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 2, 1); p.fillStyle = 'black'; p.fillRect(0, 0, 1, 1) }).canvas, 0, 0, 8, 1))
@@ -639,14 +647,22 @@ D(4, 4, c => { var q = c.createPattern(C(2, 2, p => { p.fillStyle = 'red'; p.fil
 => 00000000 00000000 00000000 00000000 | 00000000 00000000 0000ffff 00000000 | 00000000 ff0000ff 00000000 00000000 | 00000000 00000000 00000000 00000000
 D(4, 4, c => { c.fillStyle = c.createPattern(C(2, 2, p => { p.fillStyle = 'red'; p.fillRect(0, 0, 1, 1); p.fillStyle = 'blue'; p.fillRect(1, 1, 1, 1) }).canvas, 'repeat-y'); c.fillRect(0, 0, 4, 4) })
 => 00000000 0000ffff 00000000 00000000 | ff0000ff 00000000 00000000 00000000 | 00000000 0000ffff 00000000 00000000 | ff0000ff 00000000 00000000 00000000
+D(8, 1, c => { var g = c.createLinearGradient(0, 0, 4, 0); g.addColorStop(0, 'red'); g.addColorStop(1, 'blue'); c.translate(2, 0); c.fillStyle = g; c.fillRect(-2, 0, 8, 1) })
+=> ff0000ff ff0000ff e3001bff 9b0064ff 64009bff 1c00e4ff 0000ffff 0000ffff
 D(2, 1, c => { c.fillStyle = c.createLinearGradient(0, 0, 2, 0); c.fillRect(0, 0, 2, 1) })
 => 00000000 00000000
 D(2, 1, c => { var g = c.createLinearGradient(0, 0, 2, 0); g.addColorStop(0, 'red'); c.fillStyle = g; c.fillRect(0, 0, 2, 1) })
 => ff0000ff ff0000ff
+D(6, 6, c => { var g = c.createLinearGradient(0, 0, 6, 0); g.addColorStop(0, 'red'); g.addColorStop(1, 'blue'); c.strokeStyle = g; c.lineWidth = 2; c.strokeRect(1, 1, 4, 4) })
+=> e4001cff bf0040ff 9a0064ff 64009bff 4000bfff 1c00e4ff | e4001bff bf0040ff 9b0064ff 65009bff 4000c0ff 1b00e3ff | e3001bff c00040ff 00000000 00000000 3f00bfff 1c00e4ff | e4001bff bf0040ff 00000000 00000000 4000bfff 1b00e3ff | e4001bff bf003fff 9b0064ff 64009bff 3f00bfff 1b00e4ff | e3001bff c00040ff 9a0064ff 64009bff 4000c0ff 1b00e3ff
 D(4, 4, c => { c.globalCompositeOperation = 'copy'; c.fillStyle = 'red'; c.fillRect(0, 0, 1, 1); c.fillStyle = 'blue'; c.fillRect(1, 1, 2, 2) })
 => ff0000ff 00000000 00000000 00000000 | 00000000 0000ffff 0000ffff 00000000 | 00000000 0000ffff 0000ffff 00000000 | 00000000 00000000 00000000 00000000
 D(4, 1, c => { c.fillRect(0, 0, 4, 1); c.globalCompositeOperation = 'source-in'; c.drawImage(C(2, 1, p => { p.fillStyle = 'red'; p.fillRect(0, 0, 1, 1) }).canvas, 1, 0) })
 => 000000ff ff0000ff 00000000 000000ff
+D(4, 4, c => { c.imageSmoothingQuality = 'high'; c.drawImage(C(2, 2, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 2, 2); p.fillStyle = 'black'; p.fillRect(0, 0, 1, 1) }).canvas, 0, 0, 4, 4) })
+=> 000000ff 202020ff dfdfdfff ffffffff | 202020ff 3b3b3bff e3e3e3ff ffffffff | dfdfdfff e3e3e3ff fbfbfbff ffffffff | ffffffff ffffffff ffffffff ffffffff
+D(4, 4, c => { c.imageSmoothingQuality = 'low'; c.drawImage(C(2, 2, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 2, 2); p.fillStyle = 'black'; p.fillRect(0, 0, 1, 1) }).canvas, 0, 0, 4, 4) })
+=> 000000ff 202020ff dfdfdfff ffffffff | 202020ff 3b3b3bff e3e3e3ff ffffffff | dfdfdfff e3e3e3ff fbfbfbff ffffffff | ffffffff ffffffff ffffffff ffffffff
 D(12, 1, c => c.drawImage(C(3, 1, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 3, 1); p.fillStyle = 'black'; p.fillRect(1, 0, 1, 1) }).canvas, 0, 0, 12, 1))
 => ffffffff ffffffff efefefff bfbfbfff 404040ff 101010ff 101010ff 404040ff bfbfbfff efefefff ffffffff ffffffff
 D(3, 1, c => c.drawImage(C(2, 1, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 2, 1); p.fillStyle = 'black'; p.fillRect(0, 0, 1, 1) }).canvas, 0, 0, 3, 1))
@@ -661,6 +677,14 @@ D(3, 1, c => { c.scale(-1, 1); c.drawImage(C(2, 1, p => { p.fillStyle = 'red'; p
 => 00000000 0000ffff ff0000ff
 D(4, 1, c => { var d = c.createImageData(1, 1); d.data.set([255, 0, 0, 255]); c.drawImage(d, 1, 0) })
 => THROW TypeMismatchError: Image or Canvas expected [17]
+(c => { var g = c.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 64, 1); var d = c.getImageData(0, 0, 64, 1).data, o = []; for (var i = 0; i < 64; i++) o.push(d[i * 4]); return o.join(' ') })(C(64, 1))
+=> 2 5 11 15 18 22 25 32 34 38 41 48 51 53 57 61 67 71 73 77 80 87 90 94 96 103 106 110 113 116 123 126 130 133 139 142 145 149 152 159 162 165 168 175 178 181 185 188 195 198 201 204 208 214 218 221 224 231 233 237 241 243 250 254
+(c => { var g = c.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 256, 1); var d = c.getImageData(0, 0, 256, 1).data, o = []; for (var i = 0; i < 256; i++) o.push(d[i * 4]); return o.join(' ') })(C(256, 1))
+=> 1 2 2 3 4 5 6 8 8 10 11 12 13 13 15 16 17 18 18 19 20 22 22 24 24 25 26 28 29 29 31 32 33 34 34 36 36 38 38 40 40 41 42 43 44 44 47 48 49 50 50 52 52 54 54 56 56 57 58 59 60 60 62 63 65 66 66 68 68 70 70 72 72 73 74 75 76 77 78 79 80 81 82 84 84 86 87 88 88 89 90 91 92 93 94 95 96 97 97 99 100 102 103 104 104 105 106 107 108 109 110 111 112 113 113 115 116 117 118 120 120 122 122 123 124 125 126 127 128 129 129 131 132 133 134 135 135 138 138 139 141 141 142 143 144 145 145 147 148 149 150 151 152 153 153 155 157 157 158 159 161 161 162 163 164 165 166 167 168 169 169 171 172 172 174 176 177 177 178 179 180 181 182 183 184 185 185 187 188 188 189 191 193 193 194 195 196 197 198 199 200 201 201 203 204 204 205 207 208 208 210 211 212 213 214 215 216 217 217 219 220 220 222 223 224 225 225 226 227 229 230 231 232 233 233 235 236 236 238 239 240 241 241 242 243 244 245 247 248 249 249 251 252 252 254 255
+(c => { var g = c.createLinearGradient(0, 0, 16, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 16, 1); var d = c.getImageData(0, 0, 16, 1).data, o = []; for (var i = 0; i < 16; i++) o.push(d[i * 4]); return o.join(' ') })(C(16, 1))
+=> 5 21 38 55 72 90 106 124 132 149 165 183 200 216 234 251
+(c => { var g = c.createLinearGradient(0, 0, 32, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 32, 1); var d = c.getImageData(0, 0, 32, 1).data, o = []; for (var i = 0; i < 32; i++) o.push(d[i * 4]); return o.join(' ') })(C(32, 1))
+=> 3 14 19 31 36 42 53 59 69 75 86 92 97 108 114 125 131 142 146 158 163 169 180 186 197 203 213 219 225 235 241 253
 (c => { c.drawImage(C(2, 1, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 2, 1); p.fillStyle = 'black'; p.fillRect(0, 0, 1, 1) }).canvas, 0, 0, 32, 1); var d = c.getImageData(0, 0, 32, 1).data, o = []; for (var i = 0; i < 32; i++) o.push(d[i * 4]); return o.join(' ') })(C(32, 1))
 => 0 0 0 0 0 0 0 0 0 16 16 32 32 64 64 128 128 191 191 223 223 239 239 255 255 255 255 255 255 255 255 255
 (c => { c.drawImage(C(2, 1, p => { p.fillStyle = 'white'; p.fillRect(0, 0, 2, 1); p.fillStyle = 'black'; p.fillRect(0, 0, 1, 1) }).canvas, 0, 0, 5, 1); var d = c.getImageData(0, 0, 5, 1).data, o = []; for (var i = 0; i < 5; i++) o.push(d[i * 4]); return o.join(' ') })(C(5, 1))
@@ -719,6 +743,10 @@ D(4, 1, c => { var d = c.createImageData(1, 1); d.data.set([255, 0, 0, 255]); c.
 => [false,"undefined","ffffffff 000000ff"]
 ~ (c => c.binarize().then(r => [r === c, S(r), P(c)]))(C(2, 1, c => { c.fillStyle = 'white'; c.fillRect(0, 0, 1, 1) }))
 => [false,"undefined","ffffffff 00000000"]
+~ (c => c.resize(4, 4).then(r => [r === c, S(r), c.canvas.width, P(c)]))(C(2, 2, c => c.fillRect(0, 0, 1, 1)))
+=> [true,"{\"fillStyle\":\"rgba(0,0,0,1.00)\",\"strokeStyle\":\"rgba(0,0,0,1.00)\",\"lineWidth\":1,\"globalAlpha\":1,\"lineCap\":\"butt\",\"lineJoin\":\"miter\",\"miterLimit\":10,\"globalCompositeOperation\":\"source-over\",\"textAlign\":\"start\",\"textBaseline\":\"alphabetic\",\"shadowColor\":\"rgba(0,0,0,0.00)\",\"shadowBlur\":0,\"shadowOffsetX\":0,\"shadowOffsetY\":0,\"lineDashOffset\":0,\"imageSmoothingEnabled\":true,\"imageSmoothingQuality\":\"medium\",\"font\":\"10px sans-serif\",\"canvas\":{\"width\":4,\"height\":4,\"type\":\"image\",\"stride\":16}}",4,"000000ff 000000df 00000020 00000000 | 000000df 000000c3 0000001b 00000000 | 00000020 0000001b 00000003 00000000 | 00000000 00000000 00000000 00000000"]
+~ (c => c.resize_copy(4, 4).then(r => [r === c, c.canvas.width, P(r)]))(C(2, 2, c => c.fillRect(0, 0, 1, 1)))
+=> [false,2,"000000ff 000000df 00000020 00000000 | 000000df 000000c3 0000001b 00000000 | 00000020 0000001b 00000003 00000000 | 00000000 00000000 00000000 00000000"]
 ~ C(8, 8).qrDecode()
 => null
 ~ (c => c.cv_resize(1, 1).then(r => [r === c, S(r), c.canvas.width, P(c)]))(C(2, 2, c => c.fillRect(0, 0, 1, 1)))
@@ -825,6 +853,10 @@ D(4, 4, c => { c.translate(1, 1); c.transform(1, 0, 0, 1, 1, 0); c.fillRect(0, 0
 => 00000000 00000000 00000000 00000000 | 00000000 00000000 000000ff 00000000 | 00000000 00000000 00000000 00000000 | 00000000 00000000 00000000 00000000
 D(4, 4, c => { c.currentTransform = { a: 1, b: 0, c: 0, d: 1, e: 1, f: 1 }; c.fillRect(0, 0, 1, 1) })
 => 00000000 00000000 00000000 00000000 | 00000000 000000ff 00000000 00000000 | 00000000 00000000 00000000 00000000 | 00000000 00000000 00000000 00000000
+D(4, 1, c => { var g = c.createLinearGradient(0, 0, 4, 0); g.addColorStop(-1, 'red'); g.addColorStop(2, 'blue'); c.fillStyle = g; c.fillRect(0, 0, 4, 1) })
+=> e4001cff 9b0064ff 64009aff 1b00e4ff
+D(4, 1, c => { var g = c.createLinearGradient(0, 0, 4, 0); g.addColorStop(1, 'red'); g.addColorStop(0, 'blue'); c.fillStyle = g; c.fillRect(0, 0, 4, 1) })
+=> 1c00e4ff 64009bff 9a0064ff e4001bff
 D(4, 4, c => { c.save(); c.beginPath(); c.rect(1, 1, 2, 2); c.clip(); c.fillStyle = 'red'; c.fillRect(0, 0, 4, 4); c.restore(); c.fillRect(0, 0, 1, 1) })
 => 000000ff 00000000 00000000 00000000 | 00000000 ff0000ff ff0000ff 00000000 | 00000000 ff0000ff ff0000ff 00000000 | 00000000 00000000 00000000 00000000
 D(4, 4, c => { c.beginPath(); c.rect(0.5, 0.5, 2, 2); c.clip(); c.fillStyle = 'red'; c.fillRect(0, 0, 4, 4) })
@@ -885,9 +917,43 @@ D(4, 4, c => { c.fillStyle = c.createPattern(C(2, 2, p => { p.fillStyle = 'red';
 => 00000000 00000000 00000000 00000000 | ff0000ff 00000000 ff0000ff 00000000 | 00000000 00000000 00000000 00000000 | ff0000ff 00000000 ff0000ff 00000000
 D(4, 4, c => { c.fillStyle = c.createPattern(C(2, 2, p => { p.fillStyle = 'red'; p.fillRect(0, 0, 1, 1) }).canvas); c.fillRect(0, 0, 4, 4) })
 => 00000000 00000000 00000000 00000000 | ff0000ff 00000000 ff0000ff 00000000 | 00000000 00000000 00000000 00000000 | ff0000ff 00000000 ff0000ff 00000000
+[typeof screen.captureCanvas, screen.captureCanvas.length, typeof screen.captureCanvasSync, screen.captureCanvasSync.length]
+=> ["function",0,"function",0]
+(c => { var lo = [], hi = [], i, k, v; for (i = 0; i < 256; i++) { lo.push(0); hi.push(1) } for (var q = 1; q < 256; q += 2) { var g = c.createLinearGradient(0, 0, 16, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'rgb(' + q + ',' + (q - 1) + ',0)'); c.fillStyle = g; c.fillRect(0, 0, 16, 16); var d = c.getImageData(0, 0, 16, 16).data; for (i = 0; i < 256; i++) for (var h = 0; h < 2; h++) { k = Math.floor((i % 16 + 0.5) / 16 * 30); v = (q - h) * (k + 0.5) / 30; var f = v - Math.floor(v), o = d[i * 4 + h] - Math.floor(v); if (o === 0) lo[i] = Math.max(lo[i], f); else if (o === 1) hi[i] = Math.min(hi[i], f); else lo[i] = 9 } } return lo.map((l, i) => Math.round(l * 100) + '-' + Math.round(hi[i] * 100)).join(' ') })(C(16, 16))
+=> 3-5 25-33 90-95 40-42 57-58 20-25 33-42 3-5 53-55 25-33 80-85 38-40 20-22 95-100 42-50 15-17 37-38 67-75 45-50 2-3 15-17 70-75 83-92 47-48 98-100 58-67 5-10 57-58 83-85 25-30 58-67 68-70 83-85 17-25 60-65 78-80 97-98 25-30 50-58 10-12 18-20 75-83 40-45 13-15 67-68 0-5 17-25 88-90 55-57 25-33 10-15 52-53 35-37 65-70 75-83 32-33 87-88 25-33 70-75 90-92 33-35 75-80 42-50 8-10 45-47 92-100 60-65 22-23 90-92 40-45 0-8 50-52 65-67 33-42 0-5 48-50 17-18 50-55 92-100 63-65 72-73 0-8 85-90 40-42 7-8 80-85 17-25 97-98 8-10 58-67 90-95 73-75 30-32 85-90 8-17 27-28 20-22 33-42 15-20 77-78 65-67 25-30 50-58 27-28 83-85 33-42 20-25 63-65 5-7 55-60 33-42 80-82 92-93 67-75 50-55 98-100 47-48 10-15 67-75 45-47 68-70 8-17 80-85 35-37 97-98 65-70 0-8 48-50 62-63 25-33 5-10 25-27 58-60 90-95 33-42 5-7 95-97 50-58 10-15 55-57 43-45 20-25 75-83 13-15 88-90 42-50 75-80 85-87 20-22 0-5 75-83 40-42 87-88 25-33 75-80 90-92 18-20 80-85 50-58 28-30 65-67 0-8 50-55 37-38 67-68 45-50 17-25 62-63 23-25 42-50 65-70 3-5 33-35 70-75 8-17 93-95 20-22 75-83 10-15 95-97 27-28 85-90 67-75 55-57 8-10 92-100 35-40 58-60 95-97 45-50 50-58 40-42 33-35 58-67 70-75 53-55 3-5 40-45 8-17 32-33 82-83 75-83 20-25 12-13 70-72 25-30 75-83 0-2 98-100 17-25 45-50 18-20 77-78 95-100 58-67 92-93 43-45 0-8 50-55 88-90 35-37 85-90 8-17 65-67 78-80 8-17 90-95 67-68 33-35 50-55 17-25 13-15 35-37 67-75 25-30 62-63 5-7 50-55 25-33 42-43 50-52 58-67 30-35 83-85 7-8 80-85 58-67 85-87 73-75 17-25 90-95 48-50 77-78 10-15 67-75 92-93
+(c => { var g = c.createLinearGradient(0, 0, 12, 12); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 12, 12); var d = c.getImageData(0, 0, 12, 12).data, o = []; for (var i = 0; i < 12; i++) o.push(d[i * 13 * 4]); return o.join(' ') })(C(12, 12))
+=> 13 30 55 72 97 114 140 157 182 200 225 242
+(c => { var g = c.createLinearGradient(0, 0, 10, 10); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 12, 12); var d = c.getImageData(0, 0, 12, 12).data, o = []; for (var i = 0; i < 12; i++) o.push(d[i * 13 * 4]); return o.join(' ') })(C(12, 12))
+=> 13 38 64 89 114 140 166 191 216 242 255 255
+(c => { var g = c.createLinearGradient(0, 0, 4, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.scale(4, 1); c.fillRect(0, 0, 4, 1); var d = c.getImageData(0, 0, 16, 1).data, o = []; for (var i = 0; i < 16; i++) o.push(d[i * 4]); return o.join(' ') })(C(16, 1))
+=> 5 21 38 55 72 90 106 124 132 149 165 183 200 216 234 251
+(c => { var g = c.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 8, 1); var d = c.getImageData(0, 0, 8, 1).data, o = []; for (var i = 0; i < 8; i++) o.push(d[i * 4]); return o.join(' ') })(C(64, 1))
+=> 2 5 11 15 18 22 25 32
+(c => { var g = c.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 8, 1); var d = c.getImageData(0, 0, 8, 1).data, o = []; for (var i = 0; i < 8; i++) o.push(d[i * 4]); return o.join(' ') })(C(8, 1))
+=> 2 5 11 15 18 22 25 32
+(c => { var g = c.createLinearGradient(0, 0, 15, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 15, 1); var d = c.getImageData(0, 0, 15, 1).data, o = []; for (var i = 0; i < 15; i++) o.push(d[i * 4]); return o.join(' ') })(C(15, 1))
+=> 5 21 38 55 72 90 106 124 140 157 174 191 209 225 242
+(c => { var g = c.createLinearGradient(0, 0, 100, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 100, 1); var d = c.getImageData(0, 0, 100, 1).data, o = []; for (var i = 0; i < 100; i++) o.push(d[i * 4]); return o.join(' ') })(C(100, 1))
+=> 2 4 5 8 10 15 17 20 22 25 26 29 32 33 36 41 43 45 47 50 52 55 57 60 61 66 68 71 73 75 78 80 83 85 86 92 94 96 99 101 103 106 107 110 113 117 119 122 124 127 128 131 133 136 138 143 145 147 149 152 154 156 159 161 164 168 170 173 175 178 180 182 184 187 189 194 196 198 201 203 206 208 209 212 214 219 221 224 226 229 230 233 236 237 240 245 247 249 251 254
+(c => { var g = c.createLinearGradient(0, 0, 32, 0); g.addColorStop(0, 'black'); g.addColorStop(0.3, 'white'); g.addColorStop(1, 'black'); c.fillStyle = g; c.fillRect(0, 0, 32, 1); var d = c.getImageData(0, 0, 32, 1).data, o = []; for (var i = 0; i < 32; i++) o.push(d[i * 4]); return o.join(' ') })(C(32, 1))
+=> 10 46 64 102 120 139 176 194 231 250 241 234 226 209 202 186 179 163 154 139 131 123 107 99 83 75 59 52 44 27 20 4
+(c => { var g = c.createLinearGradient(0, 0, 32, 0); g.addColorStop(0, 'black'); g.addColorStop(0.5, 'black'); g.addColorStop(0.5, 'white'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 32, 1); var d = c.getImageData(0, 0, 32, 1).data, o = []; for (var i = 0; i < 32; i++) o.push(d[i * 4]); return o.join(' ') })(C(32, 1))
+=> 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255
+(c => { var g = c.createRadialGradient(0, 0, 8, 0, 0, 32); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 40, 1); var d = c.getImageData(0, 0, 40, 1).data, o = []; for (var i = 0; i < 40; i++) o.push(d[i * 4]); return o.join(' ') })(C(40, 1))
+=> 0 0 0 0 0 0 0 0 4 13 29 38 47 55 72 81 90 98 114 123 132 141 157 166 174 183 199 208 217 225 242 251 255 255 255 255 255 255 255 255
+(c => { var g = c.createLinearGradient(0, 0, 600, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 600, 1); var d = c.getImageData(0, 0, 600, 1).data, o = []; for (var i = 0; i < 100; i++) o.push(d[i * 4]); return o.join(' ') })(C(600, 1))
+=> 1 1 1 2 2 3 3 4 4 4 4 5 6 5 6 7 7 8 7 8 9 9 10 10 10 11 11 12 12 12 13 14 14 14 14 15 15 16 16 17 17 18 18 18 19 19 20 20 21 21 21 22 22 23 23 24 24 25 25 26 26 26 27 27 28 28 28 29 29 30 30 31 31 32 31 32 33 33 33 34 35 35 35 36 36 37 37 38 38 38 38 39 40 39 40 41 41 42 41 42
+(c => { var g = c.createLinearGradient(0, 0, 40, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 40, 21); var o = []; [0, 3, 15, 16, 20].forEach(y => { var d = c.getImageData(0, y, 40, 1).data, r = []; for (var i = 0; i < 40; i++) r.push(d[i * 4]); o.push(r.join(' ')) }); return o.join(' | ') })(C(40, 21))
+=> 3 9 13 25 30 36 42 48 53 58 69 75 81 85 92 97 103 114 119 125 130 136 141 153 158 164 169 175 180 185 197 203 208 214 219 225 230 241 247 253 | 3 8 14 25 31 36 41 47 52 58 69 74 81 86 92 97 103 114 120 125 130 136 141 153 158 164 169 174 180 185 197 203 208 214 219 224 230 241 246 252 | 3 8 14 25 31 36 41 47 52 59 69 75 80 86 91 97 103 114 119 124 131 136 141 152 158 164 169 175 180 186 197 202 208 213 219 224 230 241 247 252 | 3 9 13 25 30 36 42 48 53 58 69 75 81 85 92 97 103 114 119 125 130 136 141 153 158 164 169 175 180 185 197 203 208 214 219 225 230 241 247 253 | 3 8 14 25 30 36 42 47 53 58 70 75 81 86 91 97 103 113 119 125 130 136 142 152 158 164 170 175 180 186 196 202 208 213 219 225 230 241 247 252
+(c => { var g = c.createLinearGradient(5, 0, 45, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(5, 3, 40, 2); var d = c.getImageData(5, 3, 40, 1).data, r = []; for (var i = 0; i < 40; i++) r.push(d[i * 4]); return r.join(' ') })(C(50, 21))
+=> 3 9 13 25 30 36 42 48 53 58 69 75 81 85 92 97 103 114 119 125 130 136 141 153 158 164 169 175 180 185 197 203 208 214 219 225 230 241 247 253
+(c => { var g = c.createLinearGradient(0, 0, 40, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,1)'); c.fillStyle = g; c.fillRect(0, 0, 40, 1); var d = c.getImageData(0, 0, 40, 1).data, r = []; for (var i = 0; i < 40; i++) r.push(d[i * 4 + 3]); return r.join(' ') })(C(40, 1))
+=> 3 9 13 25 30 36 42 48 53 58 69 75 81 85 92 97 103 114 119 125 130 136 141 153 158 164 169 175 180 185 197 203 208 214 219 225 230 241 247 253
+(c => { var g = c.createLinearGradient(0, 0, 40, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.globalAlpha = 0.5; c.fillRect(0, 0, 40, 1); var d = c.getImageData(0, 0, 40, 1).data, r = []; for (var i = 0; i < 40; i++) r.push(d[i * 4], d[i * 4 + 3]); return r.join(' ') })(C(40, 1))
+=> 4 128 8 128 12 127 26 128 30 127 36 128 42 128 48 128 52 127 58 128 68 127 76 128 80 128 84 127 92 128 98 128 104 128 114 128 118 127 124 128 131 127 135 128 141 128 153 128 159 127 163 128 169 127 173 128 179 128 185 127 195 128 203 128 207 128 213 128 219 127 223 128 231 127 241 128 245 128 253 128
 ]===]
 local list = {} for q, a in observed:gmatch('([^\n]+)\n=> ([^\n]*)') do list[#list + 1] = {q, a} end
-eq(#list, 437, 'number of observed answers')
+eq(#list, 470, 'number of observed answers')
 local c, wrong = js.context(), {}
 local function ev(code) local v, e = c:eval(code, 'canvas.js') if not v then return 'ERR ' .. tostring(e) end return tostring(v:to_string()) end
 ev(pre .. '\nglobalThis.R = {}; 0')
@@ -905,7 +971,7 @@ eq(table.concat(wrong, '\n'), '', #wrong .. ' answers differ from the original')
 
 -- The rest is this app's own: names, and what the original does not have or was not asked.
 do -- every member of the original's context and canvas: the same kind, length and enumerability (there: own properties; here: of the prototype)
-  local names = {ctx = [[fillStyle:gs strokeStyle:gs createLinearGradient()0 createRadialGradient()0 createPattern()0 lineWidth:gs globalAlpha:gs lineCap:gs lineJoin:gs miterLimit:gs globalCompositeOperation:gs textAlign:gs textBaseline:gs shadowColor:gs shadowBlur:gs shadowOffsetX:gs shadowOffsetY:gs lineDashOffset:gs imageSmoothingEnabled:gs imageSmoothingQuality:gs font:gs beginPath()0 closePath()0 moveTo()0 lineTo()0 rect()0 clip()0 arc()0 ellipse()0 arcTo()0 quadraticCurveTo()0 bezierCurveTo()0 fill()0 stroke()0 isPointInPath()0 isPointInStroke()0 fillRect()0 strokeRect()0 clearRect()0 drawImage()0 fillText()0 strokeText()0 setLineDash()0 getLineDash()0 measureText()0 save()0 restore()0 scale()0 rotate()0 translate()0 transform()0 setTransform()0 resetTransform()0 getTransform()0 createImageData()0 getImageData()0 putImageData()0 addPage()0 beginTag()0 getPixelColor()0 setPixelColor()0 replaceColor()0 binarize()0 toMatrix()0 qrDecode()0 scanCode()0 dmOCR()0 dmFindStr()0 findColor()0 matchColors()0 appleOCR()0 drawImagePromise()0 canvas:object]], canvas = [[width:gs height:gs type:g stride:g getContext()1 dispose()0 toBuffer()0 toBufferPromise()0 toDataURL()3 toDataURLPromise()0 createPNGStream()1 createJPEGStream()1 createPDFStream()1]]}
+  local names = {ctx = [[addPage()0 antialias:gs appleOCR()0 apple_ocr()0- arc()0 arcTo()0 beginPath()0 beginTag()0 bezierCurveTo()0 binarize()0 canvas:object clearRect()0 clip()0 closePath()0 compare_image()0- copy()0- createImageData()0 createLinearGradient()0 createPattern()0 createRadialGradient()0 crop()4- currentTransform:gs cv_binarization()0 cv_binarization_copy()0 cv_binarize()0 cv_binarize_copy()0 cv_binaryzation()0 cv_binaryzation_copy()0 cv_compare_image()0 cv_detect_templates()0 cv_find_image()0 cv_find_image_old()0 cv_find_polygon()0 cv_find_shapes()0 cv_resize()0 cv_resize_copy()0 cv_to_shapes()0 detect_templates()0- direction:gs dmFindStr()0 dmOCR()0 drawImage()0 drawImagePromise()0 ellipse()0 endTag()0 fill()0 fillRect()0 fillStyle:gs fillText()0 findColor()0 find_color()0- find_image()6- find_polygon()0- find_shapes()0- font:gs getImageData()0 getLineDash()0 getPixelColor()0 getTransform()0 globalAlpha:gs globalCompositeOperation:gs imageSmoothingEnabled:gs imageSmoothingQuality:gs isPointInPath()0 isPointInStroke()0 is_color()0- is_colors()0- jpeg_data()1- lang:gs lineCap:gs lineDashOffset:gs lineJoin:gs lineTo()0 lineWidth:gs matchColors()0 measureText()0 miterLimit:gs moveTo()0 ocr_text()2- paddleOCR()0 paddleOCRInit()0 paddleOcr()0 paddleOcrInit()0 paddle_ocr()0 paddle_ocr_init()0 patternQuality:gs pixelFormat:gs png_data()0- putImageData()0 qrDecode()0 quadraticCurveTo()0 quality:gs rect()0 replaceColor()0 resetTransform()0 resize()2- resize_copy()2- restore()0 rotate()0 roundRect()5 save()0 save_to_jpeg_file()2- save_to_png_file()1- scale()0 scanCode()0 setLineDash()0 setPixelColor()0 setTransform()0 shadowBlur:gs shadowColor:gs shadowOffsetX:gs shadowOffsetY:gs size()0- stroke()0 strokeRect()0 strokeStyle:gs strokeText()0 tessOCR()0 tessOcr()0 tess_ocr()0 textAlign:gs textBaseline:gs textDrawingMode:gs toMatrix()0 to_shapes()0- transform()0 translate()0 turn_left()0- turn_right()0- turn_upondown()0- turn_upsidedown()0-]], canvas = [[width:gs height:gs type:g stride:g getContext()1 dispose()0 toBuffer()0 toBufferPromise()0 toDataURL()3 toDataURLPromise()0 createPNGStream()1 createJPEGStream()1 createPDFStream()1]]}
   ev [[globalThis.find = (o, n) => { while (o) { var d = Object.getOwnPropertyDescriptor(o, n); if (d) return (d.get || d.set ? ':' + (d.get ? 'g' : '') + (d.set ? 's' : '') : typeof d.value === 'function' ? '()' + d.value.length : ':' + typeof d.value) + (d.enumerable ? '' : '-'); o = Object.getPrototypeOf(o) } return ' missing' }; 0]]
   local bad = {}
   for which, l in pairs(names) do for w in l:gmatch '%S+' do local n = w:match '^[%w_]+' local g = ev(("'%s' + find(%s, '%s')"):format(n, which == 'ctx' and 'C(1, 1)' or 'createCanvas(1, 1)', n)) if g ~= w then bad[#bad + 1] = g .. ' instead of ' .. w end end end
@@ -921,8 +987,6 @@ own([[D(3, 1, c => { c.fillStyle = 'lime'; c.fillRect(0, 0, 1, 1); c.fillStyle =
 -- SVG path data (there: draws nothing)
 own([[D(4, 2, c => c.fill(new Path2D('M0 0h2v1H0zm3 0 l1 0 0 2 -1 0z')))]], '000000ff 000000ff 00000000 000000ff | 00000000 00000000 00000000 000000ff')
 own([[(p => D(4, 1, c => { var q = new Path2D(); q.addPath(p, { a: 1, b: 0, c: 0, d: 1, e: 2, f: 0 }); c.fill(q) }))((p => (p.rect(0, 0, 1, 1), p))(new Path2D()))]], '00000000 00000000 000000ff 00000000')
--- gradients: exact here, the original's are up to 7 of 255 away
-own([[D(4, 1, c => { var g = c.createLinearGradient(0, 0, 4, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.fillRect(0, 0, 4, 1) })]], '202020ff 606060ff 9f9f9fff dfdfdfff')
 -- getTransform: the matrix that was set (there: other signs)
 own([[(c => { c.translate(1, 2); c.scale(2, 3); var m = c.getTransform(); c.resetTransform(); c.setTransform(m); return c.getTransform() })(C(1, 1))]], '{"a":2,"b":0,"c":0,"d":3,"e":1,"f":2}')
 own([[(c => { c.beginPath(); c.rect(0, 0, 1, 2); c.clip(); c.save(); c.beginPath(); c.rect(0, 0, 2, 1); c.clip(); c.fillStyle = 'red'; c.fillRect(0, 0, 2, 2); c.restore(); c.fillStyle = 'blue'; c.fillRect(0, 1, 2, 1); return P(c) })(C(2, 2))]], 'ff0000ff 00000000 | 0000ffff 00000000')

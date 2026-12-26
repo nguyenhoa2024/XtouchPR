@@ -659,6 +659,9 @@ forward('cv_resize_copy', false, true, function (x, r) { return r instanceof Can
 forward('cv_find_image_old cv_find_image cv_find_polygon cv_compare_image cv_to_shapes cv_find_shapes cv_detect_templates', false, true);
 forward('paddle_ocr paddleOcr=paddle_ocr paddleOCR=paddle_ocr tessOCR=tess_ocr tessOcr=tess_ocr tess_ocr', false, true);
 guarded('compare_image=cv_compare_image', true, orNull, null);
+['paddle_ocr_init', 'paddleOcrInit', 'paddleOCRInit'].forEach(function (n) {          // the models for paddle_ocr: image.cv.paddle_ocr_init of the script
+  call(n, 0, function () { var a = Array.prototype.slice.call(arguments); return new Promise(function (resolve) { var r = xxt.call('image.cv', 'paddle_ocr_init', a); if (Array.isArray(r) && !r[0]) throw new Error(String(r[1])); resolve(r); }); });
+});
 forward('find_polygon=cv_find_polygon to_shapes=cv_to_shapes find_shapes=cv_find_shapes detect_templates=cv_detect_templates', true, true);
 var crop = C2D.crop;
 call('crop', 4, function () { return arguments.length ? crop.apply(this, arguments) : this.copy(); }, true);

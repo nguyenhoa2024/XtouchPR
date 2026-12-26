@@ -3,10 +3,10 @@
 // called through host.more.lua (Lua/compat/ffi_jsmore.lua). Seen on the original with one call each (the rest follows the same rule per module and is NOT verified): sys, app, device, pasteboard
 // answer at once; screen.size/orientation/init* at once, the other screen members, touch, key, image.load_*, proc_*, procDict and sys.msleep answer a Promise; plist.<x>Sync answers
 // [value, null] or [null, message], plist.<x> a Promise of the value; app members answer null for a wrong argument; sys.ctlbyname answers a Buffer.
-// Different from the original: its images are canvas contexts (canvas is not part of this runtime); here an image is the Lua image object of the script. Its plist.dump writes a whole
+// An image object of the script is a canvas context (jscanvas.js), as in the original. Different from the original: its plist.dump writes a whole
 // JavaScript number as <real>1</real>; here it is what the script's plist.dump writes for the Lua number (<integer>1</integer>). Arguments: numbers, strings, booleans, null, arrays, plain
 // objects (Lua tables), Buffers and typed arrays (Lua strings), objects of the script handed out before. Answers: nothing -> undefined, one value -> that value, several -> an array of them.
-// A Lua string that is not UTF-8 arrives as a Buffer; userdata and functions of the script (an image) arrive as an object whose methods call the Lua methods of the same name.
+// A Lua string that is not UTF-8 arrives as a Buffer; userdata and functions of the script (not an image) arrive as an object whose methods call the Lua methods of the same name.
 var more = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded;
 var ids = new WeakMap(), registry = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(function (id) { try { more.lua('$f', '', '[' + id + ']'); } catch (e) { /* the script is over */ } }) : null;
 function pack(v, depth) {
@@ -79,7 +79,6 @@ function make(target, list, into) {
   });
   return into;
 }
-function missing(name) { return fn(name, 0, function () { throw coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', 'The ' + name + ' method is not implemented'); }); }
 function later(sync) { return fn(sync.name, sync.length, function () { var args = arguments, self = this; return new Promise(function (resolve) { resolve(sync.apply(self, args)); }); }); }
 function allLater(o, names) { (names || Object.keys(o)).forEach(function (n) { if (typeof o[n] === 'function') o[n] = later(o[n]); }); return o; }
 
@@ -94,7 +93,12 @@ exports.image = {};
 var screen = make('screen', 'init/1 init_home_on_bottom init_home_on_right init_home_on_left init_home_on_top', {});
 screen.ORIENTATION_HOME_ON_BOTTOM = 0; screen.ORIENTATION_HOME_ON_RIGHT = 1; screen.ORIENTATION_HOME_ON_LEFT = 2; screen.ORIENTATION_HOME_ON_TOP = 3;
 make('screen', 'orientation keep unkeep image ocr_text/6 find_image/6 find_color is_colors is_color', screen);
-screen.captureCanvas = missing('captureCanvas'); screen.captureCanvasSync = missing('captureCanvasSync');          // canvas is not part of this runtime
+screen.captureCanvasSync = fn('captureCanvasSync', 0, function () {        // observed without arguments: the whole screen as a canvas
+  var r = call('screen', 'image', Array.prototype.slice.call(arguments)); if (Array.isArray(r) && !r[0]) throw new Error(String(r[1]));
+  if (!r || !r.canvas) throw new Error('Failed to capture the screen');
+  return r.canvas;
+});
+screen.captureCanvas = later(fn('captureCanvas', 0, function () { return screen.captureCanvasSync.apply(screen, arguments); }));
 make('screen', 'size', screen);
 Object.defineProperty(screen, 'orient', { get: function () { var v; try { v = call('screen', 'current_init_orien', []); } catch (e) { v = 0; } return typeof v === 'number' ? v : 0; }, enumerable: true, configurable: true });
 allLater(screen, ['keep', 'unkeep', 'image', 'ocr_text', 'find_image', 'find_color', 'is_colors', 'is_color']);

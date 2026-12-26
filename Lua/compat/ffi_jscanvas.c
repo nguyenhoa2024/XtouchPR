@@ -311,16 +311,35 @@ static int cover(const Lines *l, int evenodd, int hard, int W, int H, Cover *m) 
 }
 
 /* ---------- colours ---------- */
-typedef struct { const double *d; size_t n; const Img *im; } Paint;          /* 0 r g b a | 1 x0 y0 x1 y1 m6 n (o r g b a)*n | 2 x0 y0 r0 x1 y1 r1 m6 n (...) | 3 id sx sy sw sh m6 repeat-x repeat-y smooth */
+typedef struct { const double *d; size_t n; const Img *im; double steps; } Paint;          /* 0 r g b a | 1 x0 y0 x1 y1 m6 n (o r g b a)*n | 2 x0 y0 r0 x1 y1 r1 m6 n (...) | 3 id sx sy sw sh m6 repeat-x repeat-y smooth */
 static size_t paint_need(const double *d, size_t n) {
   if (n < 1) return 1;
   size_t head = d[0] == 0 ? 5 : d[0] == 1 ? 12 : d[0] == 2 ? 14 : 15;
   if ((d[0] == 1 || d[0] == 2) && n >= head) { double k = d[head - 1]; if (!(k >= 0 && k < 1e6)) return (size_t)-1; return head + 5 * (size_t)k; }
   return head;
 }
-static void stop_color(const double *s, size_t n, double t, float *o) {      /* between the two neighbours, before the multiplication by alpha */
+/* How the original draws a gradient, measured with 1000 of them on 2026-12-26: the way from the first to the last colour has 14, 30, 46, ... steps, the fewest that are not less than its length in pixels; each step has
+   one colour, that of its middle; the exact value is made whole with these 16 x 16 limits, repeated from the upper left pixel that is drawn: the fraction above (limit + 0.5) / 256 is rounded up. */
+static const unsigned char LIMIT[256] = {
+  11, 67, 239, 105, 148, 56, 99, 12, 137, 79, 209, 101, 53, 248, 119, 39, 97, 191, 123, 6, 38, 183, 228, 120, 252, 157, 18, 145, 217, 75, 151, 177,
+  213, 49, 163, 204, 250, 71, 143, 26, 50, 202, 111, 35, 171, 1, 59, 227, 141, 83, 29, 134, 91, 176, 194, 84, 224, 64, 181, 233, 87, 195, 107, 21,
+  116, 242, 156, 58, 234, 113, 2, 130, 167, 96, 7, 127, 45, 135, 244, 165, 186, 8, 219, 104, 17, 210, 46, 247, 24, 154, 238, 190, 78, 222, 31, 70,
+  54, 94, 42, 198, 170, 76, 146, 68, 214, 106, 57, 162, 16, 149, 100, 208, 236, 180, 138, 254, 121, 32, 188, 118, 178, 40, 206, 90, 251, 174, 4, 124,
+  158, 80, 20, 66, 150, 230, 88, 14, 243, 136, 28, 142, 112, 62, 200, 37, 226, 110, 193, 218, 52, 0, 203, 102, 223, 74, 196, 232, 48, 216, 129, 73,
+  166, 15, 133, 95, 172, 126, 44, 160, 60, 122, 168, 10, 85, 184, 23, 240, 51, 211, 34, 245, 72, 225, 182, 144, 22, 255, 98, 152, 246, 117, 147, 103,
+  89, 153, 187, 140, 9, 108, 30, 82, 212, 192, 55, 33, 179, 65, 205, 3, 253, 61, 115, 47, 197, 249, 155, 237, 114, 5, 132, 229, 93, 221, 41, 169,
+  201, 25, 231, 173, 86, 128, 63, 36, 92, 175, 69, 161, 13, 139, 81, 109, 131, 159, 77, 215, 19, 207, 164, 220, 189, 43, 241, 125, 199, 27, 185, 235
+};
+static double steps_of(const double *d) {                                    /* for a paint of kind 1 or 2 */
+  const double *m = d + (d[0] == 1 ? 5 : 7);
+  double det = m[0] * m[3] - m[1] * m[2], x = d[0] == 1 ? d[3] - d[1] : d[4] - d[1], y = d[0] == 1 ? d[4] - d[2] : d[5] - d[2], length = hypot(m[3] * x - m[2] * y, m[0] * y - m[1] * x) / fabs(det);          /* m leads from the canvas to the gradient */
+  if (d[0] == 2) length += fabs(d[6] - d[3]) / sqrt(fabs(det));
+  return length < 1e4 ? 16 * fmax(1, ceil((length + 2 - 1e-6) / 16)) - 2 : 1e4;
+}
+static void stop_color(const Paint *p, const double *s, size_t n, double t, float *o) {      /* between the two neighbours, before the multiplication by alpha */
   size_t i = 0;
   if (!n) { o[0] = o[1] = o[2] = o[3] = 0; return; }
+  if (t > 0 && t < 1) t = (fmax(1, ceil(t * p->steps - 1e-6)) - 0.5) / p->steps;
   while (i < n && s[i * 5] <= t) i++;
   const double *a = s + (i ? i - 1 : 0) * 5, *b = s + (i < n ? i : n - 1) * 5;
   double k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0, alpha;
@@ -351,7 +370,7 @@ static void paint_at(const Paint *p, double x, double y, float *o) {
   if (d[0] == 1) {
     const double *m = d + 5;
     double u = m[0] * x + m[2] * y + m[4], v = m[1] * x + m[3] * y + m[5], dx = d[3] - d[1], dy = d[4] - d[2], l = dx * dx + dy * dy;
-    stop_color(d + 12, (size_t)d[11], l > 0 ? ((u - d[1]) * dx + (v - d[2]) * dy) / l : u < d[1] ? 0 : 1, o);
+    stop_color(p, d + 12, (size_t)d[11], l > 0 ? ((u - d[1]) * dx + (v - d[2]) * dy) / l : u < d[1] ? 0 : 1, o);
     return;
   }
   if (d[0] == 2) {
@@ -363,7 +382,7 @@ static void paint_at(const Paint *p, double x, double y, float *o) {
     if (cx == 0 && cy == 0 && dr == 0) return;
     if (fabs(a) < 1e-12) { if (b == 0) return; t[n++] = c / (2 * b); }
     else { double q = b * b - a * c; if (q < 0) return; q = sqrt(q); t[0] = (b + q) / a; t[1] = (b - q) / a; if (t[0] < t[1]) { double s = t[0]; t[0] = t[1]; t[1] = s; } n = 2; }
-    for (int i = 0; i < n; i++) if (d[3] + t[i] * dr >= 0) { stop_color(d + 14, (size_t)d[13], t[i], o); return; }          /* the largest circle through the point whose radius is not negative */
+    for (int i = 0; i < n; i++) if (d[3] + t[i] * dr >= 0) { stop_color(p, d + 14, (size_t)d[13], t[i], o); return; }          /* the largest circle through the point whose radius is not negative */
     return;
   }
   const double *m = d + 6;
@@ -375,6 +394,8 @@ static void paint_at(const Paint *p, double x, double y, float *o) {
   if (!d[14]) { texel(p->im, sx + fold((int)floor(u), sw), sy + fold((int)floor(v), sh), o); return; }
   double fu, fv;
   float a = near_edge(u, &fu), b = near_edge(v, &fv), q[4][4];
+  if (fu < 0 || fu + 1 >= sw) a = 0;                                         /* at the side of the picture there is no neighbour */
+  if (fv < 0 || fv + 1 >= sh) b = 0;
   for (int i = 0; i < 4; i++) texel(p->im, sx + fold((int)fu + (i & 1), sw), sy + fold((int)fv + (i >> 1), sh), q[i]);
   for (int c = 0; c < 4; c++) {
     o[c] = (q[0][c] * (1 - a) + q[1][c] * a) * (1 - b) + (q[2][c] * (1 - a) + q[3][c] * a) * b;
@@ -559,11 +580,12 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
   Lines l;
   double *own = NULL;
   Img *small = NULL;
-  Paint p = {j->paint, j->npaint, source};
+  Paint p = {j->paint, j->npaint, source, 0};
   const char *error = NULL;
   float alpha = (float)q[P_ALPHA];
   int op = (int)q[P_OP];
   if (!shape(j->path, j->npath, q, j->nq, &l)) { lines_free(&l); return "not enough memory"; }
+  if (p.d[0] == 1 || p.d[0] == 2) p.steps = steps_of(p.d);
   if (p.d[0] >= 3 && (own = malloc(j->npaint * sizeof *own))) { memcpy(own, p.d, j->npaint * sizeof *own); if ((small = shrunk(source, own))) { p.d = own; p.im = small; } }
   if (q[P_SA] > 0 && (q[P_SBLUR] > 0 || q[P_SX] != 0 || q[P_SY] != 0)) {
     double sigma = fmin(q[P_SBLUR] / 2, 500);
@@ -607,7 +629,10 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
       int k = (int)c.a[(size_t)y * (size_t)c.w + (size_t)x];
       if (j->clip) k = k * j->clip[(size_t)(c.y + y) * (size_t)im->w + (size_t)(c.x + x)] / 255;
       if (k <= 0) continue;
-      if (p.d[0] != 0) { paint_at(&p, c.x + x + 0.5, c.y + y + 0.5, t); for (int i = 0; i < 4; i++) s[i] = up((int)(t[i] + 0.5f), whole); }
+      if (p.steps > 0) {
+        paint_at(&p, c.x + x + 0.5, c.y + y + 0.5, t);
+        for (int i = 0; i < 4; i++) s[i] = (int)(t[i] * alpha + 1 + 1e-4f - (LIMIT[(y & 15) * 16 + (x & 15)] + 0.5f) / 256);
+      } else if (p.d[0] != 0) { paint_at(&p, c.x + x + 0.5, c.y + y + 0.5, t); for (int i = 0; i < 4; i++) s[i] = up((int)(t[i] + 0.5f), whole); }
       put(im, c.x + x, c.y + y, s, k, op);
     }
     free(c.a);
