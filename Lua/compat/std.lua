@@ -43,6 +43,7 @@ local function guard(fn, spec, f)
   return function(...)
     local x, y = ... if type(x) == one and (k == 1 or two and type(y) == two) then return f(...) end      -- the usual call: nothing to check
     local n, a = select('#', ...), { ... }
+    if spec[1][3] then for i = n + 1, k do check(i, spec[i][1], fn, spec[i][2]) end end      -- file.unzip(5): the missing argument is reported before the wrong one
     for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') and not (type(a[i]) == 'table' and s[2] == 'string.table') and not named_file(a[i]) then error(where(i, s[1], fn, 1) .. ' (' .. (s[2]:find('table') and s[2] or 'string') .. ' expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
     return f(unpack(a, 1, n > k and n or k))
   end

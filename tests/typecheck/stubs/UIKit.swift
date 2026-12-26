@@ -104,7 +104,7 @@ public struct CIContextOption: Hashable {}
 public final class CIContext { public init(options: [CIContextOption: Any]? = nil) {}; public func createCGImage(_ i: CIImage, from: CGRect) -> CGImage? { nil }; public func render(_ image: CIImage, toBitmap data: UnsafeMutableRawPointer, rowBytes: Int, bounds: CGRect, format: CIFormat, colorSpace: CGColorSpace?) {} }
 
 // MARK: UniformTypeIdentifiers
-public struct UTType: Hashable, Identifiable { public var identifier: String { "" }; public var id: String { "" }
+public struct UTType: Hashable, Identifiable { public var identifier: String { "" }; public var preferredMIMEType: String? { nil }; public var id: String { "" }
     public init?(_ s: String) { nil }; public init(exportedAs: String, conformingTo: UTType? = nil) {}; public init(importedAs: String) {}; public init?(filenameExtension: String, conformingTo: UTType = .data) { nil }
     public func conforms(to: UTType) -> Bool { false }; init() {}
     public static let data = Self(), item = Self(), image = Self(), movie = Self(), video = Self(), audio = Self(), pdf = Self(), archive = Self(), html = Self(), text = Self(), plainText = Self(), png = Self(), jpeg = Self(), zip = Self(), fileURL = Self(), folder = Self(), json = Self(), url = Self() }

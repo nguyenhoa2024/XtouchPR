@@ -69,4 +69,4 @@ do -- file and plist: what counts as a text or a number
   has(err(file.copy, 5, 'x'), "to 'file.copy' (string expected, got number)") has(err(file.move, {}, 'x'), "to 'file.move' (string expected, got table)")
   has(err(plist.write, HOME .. 'p', 5), 'got integer)') has(err(plist.write, HOME .. 'p', 5.5), 'got float)')
 end
-file.remove(HOME) sys.log('NETREST OK')
+for _, n in ipairs { 'mp', 'q.txt' } do os.remove(HOME .. n) end sys.log('NETREST OK')

@@ -407,6 +407,7 @@ static int ext_mime_core(lua_State *L){
 extern int moc_sqlite_vfs(void), moc_sqlite_uri(const char *path, int write, char *out, size_t cap);        /* sqlite_root.c */
 static int ext_sqlite_open(lua_State *L){                                /* maps hard-coded original paths */
     char b[MOC_PATH_MAX]; int n = lua_gettop(L);
+    luaL_checkstring(L,1); luaL_optinteger(L,2,6);                         /* here, where the error finds the name 'lsqlite3.open' */
     if(lua_type(L,1) == LUA_TSTRING){
         const char *p = moc_path_map(lua_tostring(L,1), b); lua_Integer flags = lua_isnoneornil(L,2) ? 6 : lua_tointeger(L,2); char uri[3 * MOC_PATH_MAX];      /* 6: read, write, create */
         if(p == b){ lua_pushstring(L,p); lua_replace(L,1); }
