@@ -3,12 +3,14 @@
      c = jscore.context()        every result is a value object; a failure is nil and a JSON text {"column":..,"message":..,"stack":..,"line":..,"name":..,"sourceURL":..}
      c:eval(code [, name])  c:get(name)  c:set(name, value)  c:set_json(name, json)  c:value(lua value)  c:global()  c:check_syntax(code [, name])  c:pointer()  c:release()
      c:preload(name, code)       a module for require(name) in JavaScript       c:dofile(path)  runs a file as a module       c:eval_async  c:dofile_async  run at once, tell nothing
-     c:pump()  c:pump_async()    nothing to do here: these contexts have no timers       c:remote_inspection_enabled() -> false
+     c:pump()  c:pump_async()    run what is due of the context's event loop, never wait       c:remote_inspection_enabled() -> false
      v:type()  v:is_array() is_boolean is_date is_null is_number is_object is_string is_undefined  v:to_bool() to_number to_string to_json to_object (and the names without "_", to_boolean)
      v:get(key)  v:set(key, value)  v:set_json(key, json)  v:call(...)  v:call_as(this, ...)  v:invoke(name, ...)  v:new(...)  v:pointer()  v:release()
    jscore.preload(name, code): the module for every context made later.
    Ours only: a Lua function given to JavaScript becomes a function there (the original refuses it: "unsupported Lua value type").
-   Not here: the original's contexts are a whole runtime (console, timers, fetch, require of fs/net/http/..., sys, touch, screen, app, ...); ours have the language and require of preloaded modules. */
+   Every context starts the Node-like runtime of Lua/compat/jsnode/boot.js (console, timers, require, process, Buffer, fs, path, util, events, ...; host functions in ffi_jsnode.c). Its event loop
+   is in JavaScript; here: settle() after every eval, call and dofile runs what is due, and moc_jscore_idle() does the same for every live context while the script sleeps in sys.msleep.
+   Not here: the original's net, http, crypto, zlib, streams, canvas, child_process and its sys, touch, screen, app, ... objects in JavaScript: see the docs section. */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif

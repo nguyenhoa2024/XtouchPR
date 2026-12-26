@@ -1,4 +1,4 @@
-/* AUTO-GENERATED from Lua/compat/jsnode/*.js by tests/gen_js_embed.py (run tests/compat_embed.sh). Do not edit. */
+/* AUTO-GENERATED from the .js files of Lua/compat/jsnode by tests/gen_js_embed.py (run tests/compat_embed.sh). Do not edit. */
 #include <stddef.h>
 #include <string.h>
 const char *moc_jsnode_source(const char *name, size_t *size);

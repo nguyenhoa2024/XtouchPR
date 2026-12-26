@@ -3,7 +3,7 @@
 import os, sys
 d = sys.argv[1]
 names = sorted(f[:-3] for f in os.listdir(d) if f.endswith(".js"))
-out = ["/* AUTO-GENERATED from %s/*.js by tests/gen_js_embed.py (run tests/compat_embed.sh). Do not edit. */" % d, "#include <stddef.h>", "#include <string.h>",
+out = ["/* AUTO-GENERATED from the .js files of %s by tests/gen_js_embed.py (run tests/compat_embed.sh). Do not edit. */" % d, "#include <stddef.h>", "#include <string.h>",
        "const char *moc_jsnode_source(const char *name, size_t *size);"]
 for i, n in enumerate(names):
     data = open(os.path.join(d, n + ".js"), "rb").read()
