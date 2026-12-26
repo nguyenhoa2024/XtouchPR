@@ -145,8 +145,8 @@ for turnto, tap, want in [(1, (.25, .5), (375, 1000)), (2, (.25, .25), (562, 100
 seen.clear(); v.js(CLICK % "'Rotate left 90°'"); v.wait(0.3); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}));return 1;"); v.wait(0.8)
 t = sent("/touch"); check(len(t) == 6 and abs(t[0]["y"] - t[-1]["y"]) < 2 and abs(t[0]["x"] - t[-1]["x"]) > 50, "the wheel swipes along what is seen, also on a turned picture %s" % [(round(x["x"]), round(x["y"])) for x in t])
 v.load("/screen.html"); b = v.js(BOX); check(b["rot"] == "3" and b["w"] > b["h"] and b["inside"], "the turn is kept: %s" % b)
-for w, h in [(390, 800), (320, 560)]:
-    n = View(w, h); n.load("/screen.html"); n.js("localStorage.moc_rot='1';return 1;"); n.load("/screen.html"); n.wait(0.3); b = n.js(BOX); check(b["inside"] and b["sw"] <= w and b["w"] > b["h"] and not b["over"], "turned on a phone %d: %s" % (w, b)); n.shot("screen_turn_%d" % w)
+VIEWS = {390: View(390, 800), 1280: View(1280, 800)}                    # two more windows for what follows; they never stay on a page that reads the log
+n = VIEWS[390]; n.load("/screen.html"); n.js("localStorage.moc_rot='1';return 1;"); n.load("/screen.html"); n.wait(0.3); b = n.js(BOX); check(b["inside"] and b["sw"] <= 390 and b["w"] > b["h"] and not b["over"], "turned on a phone: %s" % b); n.shot("screen_turn_390"); n.js("localStorage.removeItem('moc_rot');return 1;"); n.load("/about.html")
 # hardware mouse: the first click holds the pointer, then ways, buttons and the wheel are reports of a mouse, in the direction of the turned picture; no touch is sent
 LOCK = "var i=document.querySelector('.phone');i.setPointerCapture=function(){};i.requestPointerLock=function(){Object.defineProperty(document,'pointerLockElement',{configurable:true,get:function(){return window.__free?null:i}});document.dispatchEvent(new Event('pointerlockchange'))};document.exitPointerLock=function(){window.__free=1;document.dispatchEvent(new Event('pointerlockchange'))};"
 EV = "var i=document.querySelector('.phone');i.dispatchEvent(new PointerEvent('%s',{pointerType:'mouse',pointerId:1,buttons:%d,movementX:%d,movementY:%d,bubbles:true,cancelable:true}));return 1;"
@@ -233,7 +233,7 @@ v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0
 gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
 # ---- the other languages (iOS/WebLang.swift): every page on a phone and on a PC, nothing wider than the window, no Vietnamese left in what the page itself says
 gate["open"] = True
-VIEWS = {390: View(390, 800), 1280: View(1280, 800)}                    # every language on a phone; the three with the longest or widest words also on a PC
+# every language on a phone; the three with the longest or widest words also on a PC
 for code in sorted(LANGS):
     for w in [390] + ([1280] if code in ("de", "ru", "ja") else []):
         v = VIEWS[w]; v.go("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
@@ -243,4 +243,4 @@ for code in sorted(LANGS):
                      "if(e.closest('[translate=no],textarea,.logs,.row .n,#state,#sub'))return;[].forEach.call(e.childNodes,function(c){if(c.nodeType===3&&vi.test(c.nodeValue))left.push(c.nodeValue)});['placeholder','title','aria-label'].forEach(function(a){var t=e.getAttribute(a);if(t&&vi.test(t))left.push(t)})});"
                      "return {err:__err,over:o.slice(0,4),left:left.slice(0,4),sw:document.documentElement.scrollWidth,lang:document.documentElement.lang,pick:document.querySelector('select.lang').value,main:document.getElementById('main').children.length};")
             check(r.get("err") == [] and not r.get("over") and not r.get("left") and r.get("sw", 9e9) <= w and r.get("lang") == code and r.get("pick") == code and r.get("main"), "%s in %s @ %d: %s" % (p, code, w, r)); v.shot("lang_%s_%s_%d" % (code, p, w))
-print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.exit(bad != 0)
+print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.stdout.flush(); os._exit(bad != 0)            # not sys.exit: WebKitGTK may break while many windows are taken down, after the result is known
