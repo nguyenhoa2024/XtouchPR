@@ -7,7 +7,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ### Đổi cách chạy theo bản gốc, script cũ của XtouchPR có thể phải sửa
 - `utils.add_contacts` chỉ nhận bảng; `webview.show` cần đủ đối số; `thread.timer_start` không nhận số giây dạng chữ. Gọi sai thì báo lỗi như bản gốc, không làm bừa.
 - `yolo_coreml.new` cần `compiled_model_path`; `compile_model_cached` nhận đường dẫn dạng chữ.
-- `image:cv_detect_templates`: `confidence` tính như bản gốc nên thấp hơn trước nhiều. Mức mặc định 90 thường không ra kết quả, thử `score_thresh` khoảng 50.
+- `image:cv_detect_templates`: `confidence` tính như bản gốc nên thấp hơn trước nhiều. Mức mặc định 90 thường không ra kết quả, thử `score_thresh` khoảng 50. `detector = 2` nay là SURF như bản gốc.
 - `image:resize` dùng bộ lọc Lanczos như bản gốc; `is_colors` không có mức giống thì là 90; `find_image` chỉ nhận ảnh nằm trọn trong vùng tìm.
 
 ### Sửa lỗi

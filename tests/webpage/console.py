@@ -339,6 +339,6 @@ for code, word in [(1, "said by the phone"), (2, "Too many tries"), (3, "Open Xt
     CODES["/bind_code"] = code; v.js(TYPE % KEY); v.wait(0.5); m = v.js("var p=document.querySelector('.lic+p');return [p.textContent,p.className,document.getElementById('main').textContent.indexOf('%s')];" % KEY); check(word in m[0] and "bad" in m[1] and m[2] < 0, "refused with code %d: %s" % (code, m))
 del CODES["/bind_code"]; check(v.js("return __err;") == [], "no script error with the licence: %s" % v.js("return __err;"))
 v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0.2); check(len(sent("/respring")) == 1 and v.js("return __say;") == "Restart SpringBoard?", "asks before a respring")
-gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
+gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(until(lambda: w.js("return __say;") != ""), "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); check(until(lambda: w.js("return sessionStorage.moc_token;") == "T"), "signed in with the password")
 if PART != "pages": languages()
 finish()
