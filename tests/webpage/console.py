@@ -36,7 +36,7 @@ class Device(http.server.BaseHTTPRequestHandler):
         if p == "/app_icon": return self.out(SMALL, "image/png")
         if p == "/api/pasteboard/read": return self.out(b"from the phone", "text/plain; charset=utf-8")
         if p == "/api/status": return self.out(json.dumps(dict(running=state["running"], paused=False)).encode())
-        if p == "/api/log/stream" and STREAMS and "LogTest" in self.headers.get("User-Agent", ""): return self.out(STREAMS.pop(0).encode(), "text/event-stream")
+        if p == "/api/log/stream" and "LogTest" in self.headers.get("User-Agent", ""): return self.out((STREAMS.pop(0) if STREAMS else ": ping\n\n").encode(), "text/event-stream")
         if p == "/api/log/stream": return self.out("data: <i>one</i>\n\ndata: ⛔︎ two\n\ndata: got {\"m\":\"a\\nb\\/c \\u1ea1\"} C:\\new\n\ndata: plain C:\\new\n\n".encode(), "text/event-stream")
         if p == "/read_file": return self.out(b"-- \xb0\xa1\n" if "gbk" in self.path else b"print(1)\nprint(2)\n", "text/plain")
         if p == "/download_file": return self.out(SMALL, "image/png")
@@ -229,6 +229,9 @@ r = v.js("var LUA=new Function(" + json.dumps(src_) + "+';return LUA')();functio
 check(r.get("a") == "<k:local> x <o:=> <l:screen>.<f:find_color>(<n:0xff>) <c:-- c>" and r.get("b") == "<k:function> <d:M>.<d:go>(a) <k:return> a.<p:n> <k:end>" and r.get("c") == ["s2", "", "c0", "q", ""] and r.get("lost") == "" and r.get("ms", 9e9) < 1500, "Lua colours %s" % r)
 # --- picker: clicks give points in picture pixels, templates give the code, regions, records, turning
 v.load("/picker.html")
+for _ in range(200):                                                     # the picture of the phone, before anything is clicked in it
+    if v.js("var b=document.querySelector('.mi b'),i=document.querySelector('.pv');return !!b&&b.textContent!==''&&i.width>0;"): break
+    v.js("document.querySelector('.pv').dispatchEvent(new PointerEvent('pointermove',{clientX:innerWidth/2,clientY:innerHeight/2,pointerId:1,pointerType:'mouse',bubbles:true}));return 1;"); v.wait(0.05)
 MOUSE = "var i=document.querySelector('.pv'),r=i.getBoundingClientRect(),z=Math.min(r.width/750,r.height/1334)*.97,X=r.left+(r.width-750*z)/2,Y=r.top+(r.height-1334*z)/2;i.setPointerCapture=function(){};function p(n,x,y,o){i.dispatchEvent(new PointerEvent(n,Object.assign({clientX:X+(x+.5)*z,clientY:Y+(y+.5)*z,pointerId:1,pointerType:'mouse',bubbles:true},o||{})))}"
 v.js("window.__copied=[];navigator.clipboard.writeText=function(t){__copied.push(t);return Promise.resolve()};return 1;")
 v.js(MOUSE + "p('pointermove',100,200);p('pointerdown',100,200);p('pointerup',100,200);p('pointerdown',300,400);p('pointerup',300,400);return 1;"); v.wait(0.2)
@@ -246,9 +249,10 @@ v.js(CLICK % "'Turn left 90°'"); v.wait(0.3); m = v.js("return [].map.call(docu
 seen.clear(); v.js(CLICK % "'Touch the phone'"); v.js("var i=document.querySelector('.pv'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};['pointerdown','pointerup'].forEach(function(n){i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width/2,clientY:r.top+r.height/2,pointerId:1,pointerType:'mouse',bubbles:true}))});return 1;"); t = came("/touch", 2); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 4 and abs(t[0]["y"] - 667) < 4, "touch through the turned picture %s" % t); check(v.js("return __err;") == [], "no script error in the picker"); v.shot("picker_used")
 v.load("/log.html"); check(v.js("return document.querySelector('.logs').firstChild.textContent;") == "<i>one</i>", "log lines are text")
 rows = v.js("return [].map.call(document.querySelectorAll('.logs div'),function(e){return e.textContent}).slice(0,4);"); check(rows[2] == 'got {"m":"a\n    b/c ạ"} C:\n    ew' and rows[3] == "plain C:\\new", "line breaks of JSON in the log %s" % rows)
-line = lambda *l: "".join("data: %s\n\n" % x for x in l); STREAMS[:] = [line(*"abcdefghij"), ": ping\n\n" + line(*"efghijkl") + "event: dropped\ndata: 17\n\n" + line("m"), "event: clear\ndata: \n\n" + line("new"), line("new", "x")]
-v.v.get_settings().set_user_agent("LogTest"); v.load("/log.html"); shown = lambda: v.js("return [].map.call(document.querySelectorAll('.logs div'),function(e){return e.textContent}).join(' ');"); start = time.monotonic()
+line = lambda *l: "".join("data: %s\n\n" % x for x in l); LINES = [line(*"abcdefghij"), ": ping\n\n" + line(*"efghijkl") + "event: dropped\ndata: 17\n\n" + line("m"), "event: clear\ndata: \n\n" + line("new"), line("new", "x")]
+v.load("/about.html"); v.v.get_settings().set_user_agent("LogTest"); v.load("/log.html"); shown = lambda: v.js("return [].map.call(document.querySelectorAll('.logs div'),function(e){return e.textContent}).join(' ');"); start = time.monotonic()
 for want, what in [("a b c d e f g h i j", "first stream"), ("a b c d e f g h i j … (17 lines skipped) k l m", "the next stream adds only what is new"), ("new", "cleared on the device"), ("new x", "and goes on")]:
+    STREAMS.append(LINES.pop(0)); start = time.monotonic()                # the next one only after the last one was seen
     while shown() != want and time.monotonic() - start < 25: v.wait(0.05)
     check(shown() == want, "%s: %s" % (what, shown()))
 v.v.get_settings().set_user_agent("")
