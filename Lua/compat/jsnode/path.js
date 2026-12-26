@@ -41,13 +41,10 @@ var path = {
   dirname: function dirname(p) {
     check(p, 'path');
     if (!p.length) return '.';
-    var end = p.length;
-    while (end > 1 && p[end - 1] === '/') end--;
-    var at = p.lastIndexOf('/', end - 1);
-    if (at < 0) return '.';
-    while (at > 0 && p[at - 1] === '/') at--;
-    if (at === 0) return p[1] === '/' && end > 2 && p.lastIndexOf('/', end - 1) === 1 ? '//' : '/';
-    return p.slice(0, at);
+    var rooted = p[0] === '/', end = -1, trailing = true;
+    for (var i = p.length - 1; i >= 1; i--) { if (p[i] === '/') { if (!trailing) { end = i; break; } } else trailing = false; }
+    if (end === -1) return rooted ? '/' : '.';
+    return rooted && end === 1 ? '//' : p.slice(0, end);
   },
   basename: function basename(p, suffix) {
     if (suffix !== undefined) check(suffix, 'suffix');
@@ -56,7 +53,7 @@ var path = {
     while (end > 0 && p[end - 1] === '/') end--;
     var base = p.slice(p.lastIndexOf('/', end - 1) + 1, end);
     if (suffix !== undefined && suffix.length && suffix.length < base.length && base.slice(-suffix.length) === suffix) base = base.slice(0, -suffix.length);
-    else if (suffix !== undefined && suffix === base && suffix.length === p.length) base = '';
+    else if (suffix !== undefined && suffix === p) base = '';
     return base;
   },
   extname: function extname(p) {

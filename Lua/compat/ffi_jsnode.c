@@ -186,6 +186,7 @@ PATH1(n_rmdir, rmdir(a))
 PATH1(n_unlink, unlink(a))
 PATH2(n_rename, rename(a, b))
 PATH1(n_chmod, chmod(a, (mode_t)num(ctx, count, args, 1, 0)))
+PATH1(n_lchmod, fchmodat(AT_FDCWD, a, (mode_t)num(ctx, count, args, 1, 0), AT_SYMLINK_NOFOLLOW))
 PATH1(n_chown, chown(a, (uid_t)num(ctx, count, args, 1, -1), (gid_t)num(ctx, count, args, 2, -1)))
 PATH1(n_lchown, lchown(a, (uid_t)num(ctx, count, args, 1, -1), (gid_t)num(ctx, count, args, 2, -1)))
 PATH1(n_truncate, truncate(a, (off_t)num(ctx, count, args, 1, 0)))
@@ -314,7 +315,7 @@ static void put(Ctx ctx, Obj o, const char *name, Val v) { Str s = JSStringCreat
 Obj moc_jsnode_host(Ctx ctx) {
   static const struct { const char *name; CallFn fn; } fns[] = {
     {"log", n_log}, {"now", n_now}, {"sleep", n_sleep}, {"source", n_source}, {"errname", n_errname}, {"stat", n_stat}, {"fstat", n_fstat}, {"open", n_open}, {"close", n_close}, {"read", n_read}, {"write", n_write},
-    {"fsync", n_fsync}, {"ftruncate", n_ftruncate}, {"readdir", n_readdir}, {"mkdir", n_mkdir}, {"rmdir", n_rmdir}, {"unlink", n_unlink}, {"rename", n_rename}, {"chmod", n_chmod}, {"chown", n_chown},
+    {"fsync", n_fsync}, {"ftruncate", n_ftruncate}, {"readdir", n_readdir}, {"mkdir", n_mkdir}, {"rmdir", n_rmdir}, {"unlink", n_unlink}, {"rename", n_rename}, {"chmod", n_chmod}, {"lchmod", n_lchmod}, {"chown", n_chown},
     {"lchown", n_lchown}, {"truncate", n_truncate}, {"symlink", n_symlink}, {"link", n_link}, {"access", n_access}, {"utimes", n_utimes}, {"lutimes", n_lutimes}, {"readlink", n_readlink}, {"realpath", n_realpath},
     {"mkdtemp", n_mkdtemp}, {"copyfile", n_copyfile}, {"uname", n_uname}, {"hostname", n_hostname}, {"sysinfo", n_sysinfo}, {"user", n_user}, {"pid", n_pid}, {"cwd", n_cwd}, {"chdir", n_chdir}, {"env", n_env}};
   static const struct { const char *name; int value; } constants[] = {{"F_OK", F_OK}, {"R_OK", R_OK}, {"W_OK", W_OK}, {"X_OK", X_OK}, {"O_RDONLY", O_RDONLY}, {"O_WRONLY", O_WRONLY}, {"O_RDWR", O_RDWR}, {"O_CREAT", O_CREAT},
@@ -336,6 +337,7 @@ Obj moc_jsnode_host(Ctx ctx) {
 #else
   put(ctx, host, "arch", string(ctx, "arm"));
 #endif
+  put(ctx, host, "eisdir", number(ctx, EISDIR)); put(ctx, host, "enotdir", number(ctx, ENOTDIR)); put(ctx, host, "eexist", number(ctx, EEXIST)); put(ctx, host, "enoent", number(ctx, ENOENT));
   put(ctx, host, "bytes", JSValueMakeBoolean(ctx, JSObjectGetTypedArrayBytesPtr && JSObjectGetTypedArrayByteLength));
   JSValueUnprotect(ctx, host);
   return host;

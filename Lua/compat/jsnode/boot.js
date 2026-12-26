@@ -14,12 +14,12 @@
     if (v == null) return ' Received ' + v;
     if (typeof v === 'function') return ' Received function ' + v.name;
     if (typeof v === 'object') return v.constructor && v.constructor.name ? ' Received an instance of ' + v.constructor.name : ' Received ' + String(v);
-    var s = typeof v === 'string' ? "'" + (v.length > 25 ? v.slice(0, 25) + '...' : v) + "'" : String(v);
+    var s = typeof v === 'string' ? "'" + (v.length > 25 ? v.slice(0, 25) + '...' : v) + "'" : typeof v === 'bigint' ? v + 'n' : String(v);
     return ' Received type ' + typeof v + ' (' + s + ')';
   }
   function coded(Base, code, message) { var e = new Base(message); e.code = code; return e; }
   function invalidType(name, expected, actual) {
-    var kind = / /.test(name) ? name : 'The "' + name + '" ' + (name.indexOf('.') >= 0 ? 'property' : 'argument');
+    var kind = / /.test(name) ? 'The ' + name : 'The "' + name + '" ' + (name.indexOf('.') >= 0 ? 'property' : 'argument');
     return coded(TypeError, 'ERR_INVALID_ARG_TYPE', kind + ' must be ' + expected + '.' + describe(actual));
   }
   function outOfRange(name, range, actual) { return coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "' + name + '" is out of range. It must be ' + range + '. Received ' + String(actual)); }
@@ -115,7 +115,7 @@
   internal.timers = { setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: setInterval, clearInterval: clearTimeout, setImmediate: setImmediate, clearImmediate: clearImmediate };
 
   // ---- modules: require(name) of the built-in ones (also "node:name"), then files
-  var builtinNames = ['assert', 'assert/strict', 'buffer', 'console', 'events', 'fs', 'fs/promises', 'os', 'path', 'path/posix', 'process', 'querystring', 'string_decoder', 'timers',
+  var builtinNames = ['assert', 'assert/strict', 'buffer', 'console', 'events', 'fs', 'fs/promises', 'os', 'path', 'path/posix', 'process', 'punycode', 'querystring', 'string_decoder', 'timers',
     'timers/promises', 'url', 'util', 'util/types'];
   var loaded = Object.create(null), fileCache = Object.create(null), dirs = [], baseDir = null, mainModule;
   var sourceOf = { 'assert/strict': 'assert', 'fs/promises': 'fs', 'path/posix': 'path', 'timers/promises': 'timers', 'util/types': 'util' };
@@ -213,7 +213,7 @@
     chdir: function chdir(dir) {
       if (typeof dir !== 'string') throw invalidType('directory', 'of type string', dir);
       var r = host.chdir(dir);
-      if (r < 0) { var e = sysError(r, 'chdir', dir); e.message = e.message.replace(', chdir ', ', chdir ' + host.cwd() + ' -> '); throw e; }
+      if (r < 0) throw sysError(r, 'chdir', host.cwd(), dir);
     },
     uptime: function uptime() { return (host.now() - started) / 1000; },
     hrtime: function hrtime(prev) {
@@ -300,7 +300,8 @@
     if (!arguments.length) throw coded(TypeError, 'ERR_MISSING_ARGS', 'The "data" argument must be specified');
     var s = String(data).replace(/[\t\n\f\r ]/g, ''), out = '', bits = 0, n = 0;
     if (s.length % 4 === 0) s = s.replace(/==?$/, '');
-    if (s.length % 4 === 1 || /[^A-Za-z0-9+/]/.test(s)) throw domError('The string to be decoded is not correctly encoded.', 'InvalidCharacterError');
+    if (/[^A-Za-z0-9+/]/.test(s)) throw domError('Invalid character', 'InvalidCharacterError');
+    if (s.length % 4 === 1) throw domError('The string to be decoded is not correctly encoded.', 'InvalidCharacterError');
     for (var i = 0; i < s.length; i++) { n = (n << 6) | b64.indexOf(s[i]); bits += 6; if (bits >= 8) { bits -= 8; out += String.fromCharCode((n >> bits) & 255); } }
     return out;
   });
@@ -312,6 +313,6 @@
   lazy('DOMException', fromModule('events', 'DOMException')); lazy('AbortController', fromModule('events', 'AbortController')); lazy('AbortSignal', fromModule('events', 'AbortSignal'));
   lazy('AbortError', fromModule('events', 'AbortError'));
   lazy('timersPromises', fromModule('timers', 'promises'));
-  ['events', 'util', 'assert', 'timers', 'url', 'querystring', 'string_decoder', 'os', 'fs', 'path'].forEach(function (name) { lazy(name, function () { return builtin(name); }); });
+  ['events', 'util', 'assert', 'timers', 'url', 'querystring', 'string_decoder', 'punycode', 'os', 'fs', 'path'].forEach(function (name) { lazy(name, function () { return builtin(name); }); });
   return step;
 })

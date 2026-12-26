@@ -99,7 +99,9 @@ function functionBase(f, name, t) {
   return out;
 }
 function errorText(e) {
-  var name = e.name != null ? String(e.name) : 'Error', message = e.message != null ? String(e.message) : '', head = message ? name + ': ' + message : name, stack = typeof e.stack === 'string' ? e.stack : '';
+  var name = e.name != null ? String(e.name) : 'Error', message = e.message != null ? String(e.message) : '', cname = constructorName(e), stack = typeof e.stack === 'string' ? e.stack : '';
+  if (cname && cname !== name && name.indexOf(cname) < 0) name = cname + ' [' + name + ']';
+  var head = message ? name + ': ' + message : name;
   if (!stack) return '[' + head + ']';
   if (stack.indexOf(head) === 0) return stack;      // an engine whose stack begins with the message
   return head + '\n' + stack.split('\n').map(function (l) { return '    at ' + l; }).join('\n');
@@ -197,7 +199,6 @@ function formatRaw(ctx, value, depth) {
     isList = true;
     var p = name !== 'Array' || t !== '' ? prefix(name, t, 'Array', value.length) : '';
     keys = keys.filter(function (k) { return !/^(0|[1-9][0-9]*)$/.test(k); });
-    if (ctx.showHidden) keys = keys.filter(function (k) { return k !== 'length' || p; });
     braces = [p + '[', ']'];
     if (value.length === 0 && keys.length === 0 && symbols.length === 0) return braces[0] + ']';
     entries = function () { listEntries(ctx, value, depth, value.length, output); };
@@ -212,10 +213,9 @@ function formatRaw(ctx, value, depth) {
   } else if (isBuffer) {
     var hex = [], shown = Math.min(50, value.length);
     for (i = 0; i < shown; i++) hex.push((value[i] < 16 ? '0' : '') + value[i].toString(16));
-    var text = '<' + (name || 'Buffer') + (hex.length ? ' ' + hex.join(' ') : '') + (value.length > shown ? ' ... ' + (value.length - shown) + ' more byte' + (value.length - shown > 1 ? 's' : '') : '') + '>';
     keys = keys.filter(function (k) { return !/^(0|[1-9][0-9]*)$/.test(k); });
-    if (keys.length === 0) return text;
-    base = text;
+    var extras = keys.map(function (k) { return ', ' + property(ctx, value, depth + 1, k, 0); }).join('');
+    return '<' + (name || 'Buffer') + ' ' + hex.join(' ') + (value.length > shown ? ' ... ' + (value.length - shown) + ' more byte' + (value.length - shown > 1 ? 's' : '') : '') + extras + '>';
   } else if (value instanceof TypedArray) {
     isList = true;
     keys = keys.filter(function (k) { return !/^(0|[1-9][0-9]*)$/.test(k); });
@@ -250,7 +250,7 @@ function formatRaw(ctx, value, depth) {
     }
     else if (kind === 'Module') braces[0] = '[Module' + (name === null ? ': null prototype' : '') + '] {';
     else {
-      if (keys.length === 0 && symbols.length === 0) return prefix(name, t, 'Object') + '{}';
+      if (keys.length === 0 && symbols.length === 0) return (name === 'Object' && t === '' ? '' : prefix(name, t, 'Object')) + '{}';
       braces[0] = (name === 'Object' && t === '' ? '' : prefix(name, t, 'Object')) + '{';
     }
   }
@@ -313,7 +313,7 @@ function formatWithOptions(options, args) {
       var next = first.charCodeAt(++i);
       if (a + 1 !== args.length) {
         switch (next) {
-          case 115: { var s = args[++a]; temp = typeof s === 'number' ? formatNumber(s) : typeof s === 'bigint' ? s + 'n' : typeof s !== 'object' || s === null || !hasBuiltInToString(s) ? String(s) : inspect(s, Object.assign({}, options, { depth: 0, colors: false, compact: 3 })); break; }
+          case 115: { var s = args[++a]; temp = typeof s === 'number' ? formatNumber(s) : typeof s === 'bigint' ? s + 'n' : typeof s !== 'object' || s === null || s instanceof Date || !hasBuiltInToString(s) ? String(s) : inspect(s, Object.assign({}, options, { depth: 0, colors: false, compact: 3 })); break; }
           case 106: try { temp = JSON.stringify(args[++a]); } catch (e) { if (!/circular|cyclic/i.test(String(e && e.message))) throw e; temp = '[Circular]'; } break;
           case 100: { var d = args[++a]; temp = typeof d === 'bigint' ? d + 'n' : typeof d === 'symbol' ? 'NaN' : formatNumber(Number(d)); break; }
           case 79: temp = inspect(args[++a], options); break;
@@ -338,7 +338,7 @@ function format() { return formatWithOptions(undefined, Array.prototype.slice.ca
 // ---- the rest
 function inherits(ctor, superCtor) {
   if (typeof ctor !== 'function') throw internal.invalidType('ctor', 'of type function', ctor);
-  if (typeof superCtor !== 'function') throw internal.invalidType('superCtor', 'of type function', superCtor);
+  if (superCtor === undefined || superCtor === null) throw internal.invalidType('superCtor', 'of type function', superCtor);
   if (superCtor.prototype === undefined || superCtor.prototype === null || typeof superCtor.prototype !== 'object') throw internal.invalidType('superCtor.prototype', 'of type object', superCtor.prototype);
   Object.defineProperty(ctor, 'super_', { value: superCtor, writable: true, configurable: true });
   Object.setPrototypeOf(ctor.prototype, superCtor.prototype);
