@@ -19,18 +19,20 @@ enum { BRISK_SCALES=64, BRISK_ROT=1024, BRISK_POINTS=60, BRISK_RINGS=5, BRISK_PA
 #define BRISK_SAYS(P, line, what, fn) OPENCV_SAYS(P,"features2d/src/brisk.cpp",line,what,fn)
 
 /* a double -> int as arm64 converts it: out of range goes to the nearest end, not-a-number to 0 */
+/* sums of whole numbers that may leave the range with a threshold that makes no sense: they wrap, as the library's do on arm64 */
+static inline int brisk_add(int a, int b){ return (int)((unsigned)a+(unsigned)b); }
 static inline int brisk_int(double v){ if(v!=v) return 0; if(v<=-2147483648.0) return INT_MIN; if(v>=2147483647.0) return INT_MAX; return (int)v; }
 
 /* ---------- AGAST: the tables are walked as the library does where the processor is not x86 ---------- */
 static int agast_walk(const uint32_t *t, const int *px, const uchar *p, int threshold){
-    const int cb=*p+threshold, c_b=*p-threshold; unsigned i=0;
+    const int cb=brisk_add(*p,threshold), c_b=(int)((unsigned)*p-(unsigned)threshold); unsigned i=0;
     while((t[i]>>16)!=0){ int v=p[px[t[i]>>28]], hit=(t[i]&(1u<<12))?(v<c_b):(v>cb); i=hit?((t[i]>>16)&0xfff):(t[i]&0xfff); }
     return (int)(t[i]&0xff);
 }
 /* agast_cornerScore: the largest threshold at which the pixel still is a corner, by halving */
 static int agast_score(const uint32_t *t, const int *px, const uchar *p, int threshold){
-    int bmin=threshold, bmax=255, b=(bmax+bmin)/2;
-    for(int turn=0;turn<64;turn++){ if(agast_walk(t,px,p,b)==254) bmax=b; else bmin=b; if(bmin==bmax-1 || bmin==bmax) break; b=(bmin+bmax)/2; }
+    int bmin=threshold, bmax=255, b=brisk_add(bmax,bmin)/2;
+    for(int turn=0;turn<64;turn++){ if(agast_walk(t,px,p,b)==254) bmax=b; else bmin=b; if(bmin==brisk_add(bmax,-1) || bmin==bmax) break; b=brisk_add(bmin,bmax)/2; }
     return bmin;
 }
 
@@ -100,13 +102,13 @@ static int brisk_score(BriskLayer *l, int x, int y, int threshold){
     if(x<3 || y<3) return 0;
     if(x>=l->w-3 || y>=l->h-3) return 0;
     uchar *s=l->scores+(size_t)y*(size_t)l->w+x; if(*s>2) return *s;
-    *s=(uchar)agast_score(AGAST_9_16_SCORE,l->px16,l->img+(size_t)y*(size_t)l->w+x,threshold-1); if(*s<threshold) *s=0;
+    *s=(uchar)agast_score(AGAST_9_16_SCORE,l->px16,l->img+(size_t)y*(size_t)l->w+x,brisk_add(threshold,-1)); if(*s<threshold) *s=0;
     return *s;
 }
 static int brisk_score58(const BriskLayer *l, int x, int y, int threshold){
     if(x<2 || y<2) return 0;
     if(x>=l->w-2 || y>=l->h-2) return 0;
-    int s=agast_score(AGAST_5_8_SCORE,l->px8,l->img+(size_t)y*(size_t)l->w+x,threshold-1); return s<threshold?0:s;
+    int s=agast_score(AGAST_5_8_SCORE,l->px8,l->img+(size_t)y*(size_t)l->w+x,brisk_add(threshold,-1)); return s<threshold?0:s;
 }
 /* getAgastScore(float, float): between four pixels */
 static int brisk_scoref(BriskLayer *l, float xf, float yf, int threshold){
