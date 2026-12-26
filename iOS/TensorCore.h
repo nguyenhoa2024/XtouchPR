@@ -754,26 +754,33 @@ static int tl_report(lua_State *L){
     if(!found || (!own && k!=2)) return lua_settop(L,1), 1;
     int fn=lua_gettop(L); if(text[0]=='\2'){ lua_getupvalue(L,fn,2); text=lua_toboolean(L,-1)?lua_pushfstring(L,"onnxruntime.tensor expected, got %s",text+1):lua_pushliteral(L,"the coreml_multi_array_object has been destroyed"); }                    /* no tensor where one belongs */
     size_t n=strlen(text); if(!own && n && text[n-1]==')') n--;
+    if(own && i>0 && lua_getlocal(L,&ar,1)){                                  /* a nil that was given is "nil", a missing argument "no value": only the call itself knows (its first slot is the number of arguments) */
+        int given=i<=(int)lua_tointeger(L,-1); lua_pop(L,1); const char *from=given?"got no value":"got nil", *to=given?"got nil":"got no value"; size_t f=strlen(from);
+        if(n>=f && !strcmp(text+n-f,from)){ lua_pushlstring(L,text,n-f); lua_pushstring(L,to); lua_concat(L,2); text=lua_tolstring(L,-1,&n); }
+    }
     ar.name=NULL; ar.namewhat=""; lua_getinfo(L,"n",&ar); const char *name=ar.name;
     lua_pushliteral(L,"\1"); luaL_where(L,k+1); int at=lua_gettop(L);
     if(own && i==0){ lua_pushstring(L,text); lua_concat(L,3); return 1; }
     if(!name){                                                               /* called by pcall…: a name out of package.loaded, as luaL_argerror does */
+        lua_getupvalue(L,fn,3); name=lua_tostring(L,-1); if(name) goto named;   /* the module said which: a function with two names has only one here */
         if(lua_getglobal(L,"package")==LUA_TTABLE) lua_getfield(L,-1,"loaded");                /* a table of the engine's own, not the one in the registry */
         if(lua_istable(L,-1)) for(lua_pushnil(L);!name && lua_next(L,-2);){ if(lua_type(L,-2)==LUA_TSTRING && lua_istable(L,-1) && strcmp(lua_tostring(L,-2),"_G")) for(lua_pushnil(L);lua_next(L,-2);lua_pop(L,1)) if(lua_type(L,-2)==LUA_TSTRING && lua_rawequal(L,-1,fn)){ name=lua_pushfstring(L,"%s.%s",lua_tostring(L,-4),lua_tostring(L,-2)); break; } if(!name) lua_pop(L,1); }
         if(!name) name="?";
+    named:;
     }
     lua_pushlstring(L,text,n); text=lua_tostring(L,-1);
     if(!strcmp(ar.namewhat?ar.namewhat:"","method") && --i==0) lua_pushfstring(L,"calling '%s' on bad self (%s)",name,text); else lua_pushfstring(L,"bad argument #%d to '%s' (%s)",i,name,text);
     lua_replace(L,at+1); lua_settop(L,at+1); lua_concat(L,3); return 1;
 }
 static int tl_guard_end(lua_State *L, int status, lua_KContext ctx){ (void)ctx;
-    if(status==LUA_OK || status==LUA_YIELD) return lua_gettop(L)-1;
+    if(status==LUA_OK || status==LUA_YIELD) return lua_gettop(L)-2;
     size_t n; const char *m=luaL_tolstring(L,-1,&n); if(m[0]=='\1'){ lua_pushlstring(L,m+1,n-1); return lua_error(L); }
     if(!strncmp(m,"coreml.lua:",11)){ const char *q=m+11; while(*q>='0' && *q<='9') q++; if(q[0]==':' && q[1]==' ') m=q+2; }
     lua_pushnil(L); lua_pushstring(L,m); return 2;
 }
-static int tl_guarded(lua_State *L){ int n=lua_gettop(L); lua_pushcfunction(L,tl_report); lua_insert(L,1); lua_pushvalue(L,lua_upvalueindex(1)); lua_insert(L,2); return tl_guard_end(L,lua_pcallk(L,n,LUA_MULTRET,1,0,tl_guard_end),0); }
-static int tl_safe(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,2); lua_pushcclosure(L,tl_guarded,2); return 1; }                  /* (function, of onnxruntime?) */
+static int tl_guarded(lua_State *L){ int n=lua_gettop(L); lua_pushinteger(L,n); lua_insert(L,1); lua_pushcfunction(L,tl_report); lua_insert(L,2); lua_pushvalue(L,lua_upvalueindex(1)); lua_insert(L,3); return tl_guard_end(L,lua_pcallk(L,n,LUA_MULTRET,2,0,tl_guard_end),0); }
+static int tl_safe(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,3); lua_pushcclosure(L,tl_guarded,3); return 1; }                  /* (function, of onnxruntime?, its full name) */
+int moc_guard_function(lua_State *L){ return tl_safe(L); }                    /* the same for the modules in Lua/compat */
 static int tl_object(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_newuserdatauv(L,0,0); lua_pushvalue(L,1); lua_setmetatable(L,-2); return 1; }                  /* (metatable) -> an object without data */
 static int tl_method_table(lua_State *L){ luaL_getmetatable(L,TSR_MT[lua_toboolean(L,1)]); lua_getfield(L,-1,"__index"); return 1; }
 

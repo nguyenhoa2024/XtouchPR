@@ -264,6 +264,9 @@ static int l_resize(lua_State *L){
         size[k]=v>-1e9 && v<1e9?(lua_Integer)v:0;
     }
     lua_Integer w=size[0], h=size[1];
+    if(!strcmp(who,"resize") && w>=0 && h>=0 && (!w || !h || im->w<1 || im->h<1)){                      /* observed: a side of 0 gives an empty picture, and an empty one grows into a transparent one (cv_resize refuses both) */
+        unsigned char *d=moc_img_blank(L,(int)w,(int)h); if(!d){ lua_pushnil(L); lua_pushliteral(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; } memset(d,0,(size_t)w*(size_t)h*4); return 1;
+    }
     if(w<1 || h<1 || im->w<1 || im->h<1){ luaL_where(L,3); lua_pushfstring(L,"%s: invalid output size",who); lua_concat(L,2); return lua_error(L); }
     unsigned char *d=moc_img_create(L,(int)w,(int)h); if(!d){ lua_pushnil(L); lua_pushliteral(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
     Img *out=(Img*)lua_touserdata(L,-1); im=moc_img_live(L,1); out->dark_fg=im->dark_fg; const unsigned char *src=moc_img_multiplied(L,im);
@@ -395,8 +398,9 @@ static int l_load_cv(lua_State *L){
 extern int moc_load_compat_image_paddle(lua_State *L);
 static int l_load_paddle(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushstring(L,paddle_spare()); lua_setfield(L,1,"spare"); if(moc_load_compat_image_paddle(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_paddle.lua */
 extern int moc_load_compat_image_ncnn(lua_State *L);
+extern int moc_guard_function(lua_State *L);                                 /* iOS/TensorCore.h */
 extern int moc_image_ncnn_natives(lua_State *L);                             /* image_ncnn.c */
-static int l_load_ncnn(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); moc_image_ncnn_natives(L); lua_setfield(L,1,"N"); if(moc_load_compat_image_ncnn(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_ncnn.lua: { module name = module } */
+static int l_load_ncnn(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); moc_image_ncnn_natives(L); lua_setfield(L,1,"N"); lua_pushcfunction(L,moc_guard_function); lua_setfield(L,1,"guard"); if(moc_load_compat_image_ncnn(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_ncnn.lua: { module name = module } */
 extern int moc_load_compat_image_models(lua_State *L);
 static int l_load_models(lua_State *L){                                     /* (E) -> { module name = module } */
     luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_models(L)) return lua_error(L);

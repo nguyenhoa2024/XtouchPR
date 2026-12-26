@@ -34,11 +34,11 @@ raised("bad argument #1 to '?' (ncnn.mat expected, got number)", m.shape, 1) rai
 do local c = m:clone() eq(c:release(), true) eq(c:is_released(), true) eq(tostring(c), 'ncnn.mat{destroyed}') raised("bad argument #1 to '?' (ncnn.mat has been destroyed)", c.shape, c) eq(c:release(), true) end
 -- functions of the module
 local b = ncnn.mat('float32', { 2, 4 }, { 0, 0, 10, 10, 1, 1, 11, 11 })
-raised("bad argument #3 to 'nms' (table expected, got number)", ncnn.nms, b, s, 0.5) raised("bad argument #1 to 'ncnn.nms' (ncnn.mat expected, got no value)", ncnn.nms)
+raised("bad argument #3 to 'ncnn.nms' (table expected, got number)", ncnn.nms, b, s, 0.5) raised("bad argument #1 to 'ncnn.nms' (ncnn.mat expected, got no value)", ncnn.nms)
 raised("bad argument #1 to 'ncnn.nms' (ncnn.mat expected, got onnxruntime.tensor)", ncnn.nms, require('onnxruntime').tensor('float32', { 2, 4 }, { 0, 0, 10, 10, 1, 1, 11, 11 }), s, {})
 eq(row(ncnn.nms(b, s, {})), 'ncnn.mat{int32,1D} 1') eq(tostring(ncnn.nms(b, s, { iou_threshold = 0.5 })), 'ncnn.mat{int32,1D}')
 eq(tostring(ncnn.sigmoid(s)), 'ncnn.mat{float32,1D}') eq(tostring(ncnn.exp(s)), 'ncnn.mat{float32,1D}') raised("bad argument #1 to 'ncnn.sigmoid' (ncnn.mat expected, got no value)", ncnn.sigmoid) raised("bad argument #1 to 'ncnn.sigmoid' (ncnn.mat expected, got number)", ncnn.sigmoid, 1)
-raised("bad argument #2 to 'concat' (number expected, got no value)", ncnn.concat, { s, s }) raised("bad argument #2 to 'stack' (number expected, got no value)", ncnn.stack, { s, s }) raised("bad argument #2 to 'where' (ncnn.mat expected, got number)", ncnn.where, s, 1, 0)
+raised("bad argument #2 to 'ncnn.concat' (number expected, got no value)", ncnn.concat, { s, s }) raised("bad argument #2 to 'ncnn.stack' (number expected, got no value)", ncnn.stack, { s, s }) raised("bad argument #2 to 'ncnn.where' (ncnn.mat expected, got number)", ncnn.where, s, 1, 0)
 eq(row(ncnn.concat({ s, s }, 1)), 'ncnn.mat{float32,1D} 0.9 0.8 0.9 0.8') eq(ncnn.concat({ s, s }, 0), nil) eq(row(ncnn.stack({ s, s }, 1)), 'ncnn.mat{float32,2D} 0.9 0.8 0.9 0.8') eq(row(ncnn.stack({ s, s }, 2)), 'ncnn.mat{float32,2D} 0.9 0.9 0.8 0.8') eq(row(ncnn.where(s, s, s)), 'ncnn.mat{float32,1D} 0.9 0.8')
 eq(row(ncnn.xywh_to_xyxy(b)), 'ncnn.mat{float32,2D} -5 -5 5 5 -4.5 -4.5 6.5 6.5') eq(row(ncnn.xyxy_to_xywh(ncnn.mat('float32', { 1, 4 }, { 0, 0, 10, 20 }))), 'ncnn.mat{float32,2D} 5 10 10 20')
 raised("bad argument #1 to 'ncnn.mat_from_bytes' (string expected, got no value)", ncnn.mat_from_bytes) eq(row(ncnn.mat_from_bytes('float32', { 2 }, string.pack('<ff', 1, 2))), 'ncnn.mat{float32,1D} 1 2')
