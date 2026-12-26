@@ -28,6 +28,7 @@
 MOC_JSC_FUNCTIONS(DEFINE)
 void *(*JSObjectGetTypedArrayBytesPtr)(Ctx, Obj, Val *);
 size_t (*JSObjectGetTypedArrayByteLength)(Ctx, Obj, Val *);
+size_t (*JSObjectGetTypedArrayByteOffset)(Ctx, Obj, Val *);
 static void (*limit)(void *group, double seconds, _Bool (*ends)(Ctx, void *), void *arg);      /* JSContextGroupSetExecutionTimeLimit: exported, not in the public header */
 static void *lua_class, *box_class, *wake_class;
 static void (*on_unhandled)(Ctx, Obj function, Val *exception);          /* JSGlobalContextSetUnhandledRejectionCallback: not in the public header; without it a rejected promise nobody handles is silent */
@@ -749,6 +750,7 @@ int moc_jscore_open(lua_State *L) {
     *(void **)&on_unhandled = dlsym(h, "JSGlobalContextSetUnhandledRejectionCallback");
     *(void **)&JSObjectGetTypedArrayBytesPtr = dlsym(h, "JSObjectGetTypedArrayBytesPtr");
     *(void **)&JSObjectGetTypedArrayByteLength = dlsym(h, "JSObjectGetTypedArrayByteLength");
+    *(void **)&JSObjectGetTypedArrayByteOffset = dlsym(h, "JSObjectGetTypedArrayByteOffset");
     *(void **)&limit = dlsym(h, "JSContextGroupSetExecutionTimeLimit");
     ClassDef def = {.name = "LuaFunction", .call = incoming};
     lua_class = JSClassCreate(&def);
