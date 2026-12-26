@@ -288,8 +288,6 @@ static int f_empty(lua_State *L){
     if(!(m->data=(unsigned char*)calloc(1,64))) return luaL_error(L,"image.cv: out of memory"); return 1;
 }
 #include "image_cv_brisk.h"
-
-static const luaL_Reg F2[]={ {"orb",f_orb}, {"brisk",f_brisk}, {"brisk_width",f_brisk_width}, {"nearest",f_nearest}, {"put",f_put}, {"empty",f_empty}, {NULL,NULL} };
 #include "image_cv_sift.h"
-static const luaL_Reg F2[]={ {"orb",f_orb}, {"sift",f_sift}, {"nearest",f_nearest}, {"put",f_put}, {"empty",f_empty}, {NULL,NULL} };
+static const luaL_Reg F2[]={ {"orb",f_orb}, {"brisk",f_brisk}, {"brisk_width",f_brisk_width}, {"nearest",f_nearest}, {"put",f_put}, {"empty",f_empty}, {"sift",f_sift}, {NULL,NULL} };
 int moc_image_cv_feat2(lua_State *L){ luaL_newlib(L,F2); return 1; }
