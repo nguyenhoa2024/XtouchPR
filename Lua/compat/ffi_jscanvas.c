@@ -45,6 +45,7 @@ static void *view(Ctx ctx, size_t count, const Val args[], size_t i, size_t *siz
 }
 
 /* ---------- geometry ---------- */
+#define BEND 0.05                                                            /* a piece of a curve is halved while its chord may be further away than this many pixels along x or y: gives the corners the original's circles have */
 typedef struct { double x, y; } Pt;
 typedef struct { Pt *p; size_t n, room; size_t *start; int *closed; size_t parts, partroom; int bad; } Lines;          /* polylines: part i is p[start[i]] .. p[start[i + 1] - 1] */
 static void lines_free(Lines *l) { free(l->p); free(l->start); free(l->closed); memset(l, 0, sizeof *l); }
@@ -71,6 +72,13 @@ static void lines_add(Lines *l, double x, double y) {
   l->p[l->n].x = x; l->p[l->n++].y = y; l->start[l->parts] = l->n;
 }
 static size_t part_size(const Lines *l, size_t i) { return l->start[i + 1] - l->start[i]; }
+static void curve(Lines *l, double x, double y, double x1, double y1, double x2, double y2, double x3, double y3, double near, int depth) {
+  double bend = fmax(fmax(fabs(x - 2 * x1 + x2), fabs(y - 2 * y1 + y2)), fmax(fabs(x1 - 2 * x2 + x3), fabs(y1 - 2 * y2 + y3))) * 0.75;
+  if (!(bend > near) || depth > 11) { lines_add(l, x3, y3); return; }
+  double ax = (x + x1) / 2, ay = (y + y1) / 2, bx = (x1 + x2) / 2, by = (y1 + y2) / 2, cx = (x2 + x3) / 2, cy = (y2 + y3) / 2, dx = (ax + bx) / 2, dy = (ay + by) / 2, ex = (bx + cx) / 2, ey = (by + cy) / 2, mx = (dx + ex) / 2, my = (dy + ey) / 2;
+  curve(l, x, y, ax, ay, dx, dy, mx, my, near, depth + 1);
+  curve(l, mx, my, ex, ey, cx, cy, x3, y3, near, depth + 1);
+}
 static void flatten(const double *d, size_t n, Lines *l) {
   double x = 0, y = 0, mx = 0, my = 0;
   int open = 0;
@@ -86,13 +94,7 @@ static void flatten(const double *d, size_t n, Lines *l) {
         double x1 = d[i + 1], y1 = d[i + 2], x2 = d[i + 3], y2 = d[i + 4], x3 = x2, y3 = y2;
         if (op == 2) { x3 = d[i + 5]; y3 = d[i + 6]; }
         else { x2 = x3 + (x1 - x3) * 2 / 3; y2 = y3 + (y1 - y3) * 2 / 3; x1 = x + (x1 - x) * 2 / 3; y1 = y + (y1 - y) * 2 / 3; }
-        double bend = fmax(hypot(x - 2 * x1 + x2, y - 2 * y1 + y2), hypot(x1 - 2 * x2 + x3, y1 - 2 * y2 + y3));
-        int k = 1;
-        while (k < 512 && bend * 0.75 / (k * (double)k) > 0.05) k *= 2;          /* a curve is halved until the chords are within 0.05 pixels: a circle of radius 2 has 16 corners in the original, one of 3.5 has 32 */
-        for (int j = 1; j <= k; j++) {
-          double t = (double)j / k, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
-          lines_add(l, j == k ? x3 : a * x + b * x1 + c * x2 + e * x3, j == k ? y3 : a * y + b * y1 + c * y2 + e * y3);
-        }
+        curve(l, x, y, x1, y1, x2, y2, x3, y3, BEND, 0);
         x = x3; y = y3;
       } else if (op == 3) { if (open) l->closed[l->parts - 1] = 1; x = mx; y = my; open = 0; }
     }
@@ -101,12 +103,15 @@ static void flatten(const double *d, size_t n, Lines *l) {
 }
 
 /* The outline of a stroke. Works in the coordinates of the pen (before the transformation), one closed polygon for an open line, two for a closed one. */
-typedef struct { Lines *out; double half, miter, step; int cap, join; } Pen;
-static void arc_to(Pen *p, Pt c, double from, double to) {                    /* the points strictly between the two angles */
-  double turn = to - from;
-  int k = (int)ceil(fabs(turn) / p->step);
-  if (k > 720) k = 720;
-  for (int i = 1; i < k; i++) { double a = from + turn * i / k; lines_add(p->out, c.x + p->half * cos(a), c.y + p->half * sin(a)); }
+typedef struct { Lines *out; double half, miter, near; int cap, join, thin; } Pen;
+static void arc_to(Pen *p, Pt c, double from, double to) {                    /* the points after the first angle up to and including the second */
+  double h = p->half;
+  int n = (int)ceil(fabs(to - from) / (M_PI / 2) - 1e-9);
+  double step = (to - from) / (n > 0 ? n : 1), k = 4.0 / 3 * tan(step / 4) * h;
+  for (int i = 0; i < n; i++) {
+    double a = from + step * i, b = a + step, ca = cos(a), sa = sin(a), cb = cos(b), sb = sin(b);
+    curve(p->out, c.x + h * ca, c.y + h * sa, c.x + h * ca - k * sa, c.y + h * sa + k * ca, c.x + h * cb + k * sb, c.y + h * sb - k * cb, c.x + h * cb, c.y + h * sb, p->near, 0);
+  }
 }
 static void side(Pen *p, Pt c, Pt u, Pt v, int first, int last) {             /* around c on the left of direction u, then of direction v */
   double h = p->half, cross = u.x * v.y - u.y * v.x, dot = u.x * v.x + u.y * v.y;
@@ -143,6 +148,18 @@ static void stroke_part(Pen *p, const Pt *in, size_t n, int closed) {
   if (closed && m < 3) closed = 0;
   size_t segments = closed ? m : m - 1;
   for (size_t i = 0; i < segments; i++) { Pt a = q[i], b = q[(i + 1) % m]; double l = hypot(b.x - a.x, b.y - a.y); u[i].x = (b.x - a.x) / l; u[i].y = (b.y - a.y) / l; }
+  if (p->thin) {                                                              /* a line of at most one pixel: every piece by itself, without corners, as in the original */
+    for (size_t i = 0; i < segments; i++) {
+      Pt a = q[i], b = q[(i + 1) % m], back = {-u[i].x, -u[i].y};
+      lines_begin(p->out);
+      side(p, a, u[i], u[i], 1, 0); side(p, b, u[i], u[i], 0, 1);
+      if (!closed && i == segments - 1) cap_at(p, b, u[i]);
+      side(p, b, back, back, 1, 0); side(p, a, back, back, 0, 1);
+      if (!closed && i == 0) cap_at(p, a, back);
+    }
+    free(q);
+    return;
+  }
   lines_begin(p->out);
   if (closed) {
     for (size_t i = 0; i < m; i++) side(p, q[i], u[(i + m - 1) % m], u[i], 0, 0);
@@ -195,9 +212,9 @@ static int shape(const double *path, size_t n, const double *q, size_t nq, Lines
   for (size_t i = 0; i < flat.n; i++) { double x = flat.p[i].x - e, y = flat.p[i].y - f; flat.p[i].x = (d * x - c * y) / det; flat.p[i].y = (a * y - b * x) / det; }
   size_t dashes = (size_t)q[P_NDASH];
   if (dashes && P_DASH + dashes <= nq) { Lines cut = {0}; dash(&flat, q + P_DASH, dashes, q[P_DASHOFF], &cut); lines_free(&flat); flat = cut; }
-  Pen pen = {out, q[P_WIDTH] / 2, q[P_MITER], 0, (int)q[P_CAP], (int)q[P_JOIN]};
-  double r = fmax(pen.half * scale, 1e-6);
-  pen.step = r <= 0.02 ? M_PI / 2 : 2 * acos(1 - fmin(0.02 / r, 0.5));
+  Pen pen = {out, q[P_WIDTH] / 2, q[P_MITER], 0, (int)q[P_CAP], (int)q[P_JOIN], 0};
+  pen.near = BEND / scale;
+  pen.thin = q[P_WIDTH] * scale <= 1.0001;
   for (size_t i = 0; i < flat.parts && !flat.bad && !out->bad; i++) stroke_part(&pen, flat.p + flat.start[i], part_size(&flat, i), flat.closed[i]);
   for (size_t i = 0; i < out->n; i++) { double x = out->p[i].x, y = out->p[i].y; out->p[i].x = a * x + c * y + e; out->p[i].y = b * x + d * y + f; }
   int good = !flat.bad && !out->bad;
@@ -276,7 +293,7 @@ static int cover(const Lines *l, int evenodd, int hard, int W, int H, Cover *m) 
       double v = fabs(sum);
       if (evenodd) { v = fmod(v, 2); if (v > 1) v = 2 - v; }
       if (v > 1) v = 1;
-      v = hard ? (v >= 0.5 ? 255 : 0) : floor(v * top + 1e-3);
+      v = hard ? (v > 1e-6 ? 255 : 0) : floor(v * top + 1e-3);
       to[x] = (float)(v > 255 ? 255 : v);
     }
   }
