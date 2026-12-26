@@ -1,6 +1,6 @@
 -- yolo_ncnn, paddleocr_ncnn, yolo_coreml, yolo_profile_runtime: the other backends of the original's yolo and PP-OCR modules (1.3.8-20261225), on the objects of image_yolo.lua.
 -- yolo_ncnn and paddleocr_ncnn: options, defaults, fields and results are what the original answered for small models on 26 Dec 2026 (docs/ORIGINAL-20261225.md).
--- yolo_coreml: only its names, version and the messages of `new` without a usable model were seen; an OPEN object follows yolo_onnx and is UNVERIFIED.
+-- yolo_coreml: its names, version and the messages of `new` and `compile_model_cached` without a usable model were seen; an OPEN object follows yolo_onnx and is UNVERIFIED.
 -- P = parts of image_yolo.lua: { image, is, tracker, tasks, profile, schema, hidden, runner, profiles, profile_of, schema_with, dictionary, there, copy, lines, words, picture, yolo = methods of a detector, ocr = methods of a reader }
 local P = ...
 local MODULES = {}
@@ -107,10 +107,10 @@ function YC.supported_tasks() return { table.unpack(P.tasks) } end
 YC.tracker = P.tracker
 local function cache_dir() return XXT_HOME_PATH .. '/caches/yolo_coreml' end
 local function exists(p) return type(p) == 'string' and file.exists(p) ~= false and file.exists(p) ~= nil end
--- (path of a .mlmodel or .mlpackage) -> path of its compiled form (.mlmodelc), compiled once for each state of the file. A path that is compiled already comes back as it is.
+-- (path of a .mlmodel or .mlpackage) -> path of its compiled form (.mlmodelc), compiled once for each state of the file. Checks and their words: the original's, 26 Dec 2026 (a table, a number and '' are no path).
 function YC.compile_model_cached(path)
-  if type(path) == 'table' then path = path.model_path end if path == nil then fail('model_path is required') end path = tostring(path) if not exists(path) then fail('model file not found: ' .. path) end
-  if path:find('%.mlmodelc/?$') then return path end
+  if type(path) ~= 'string' or path == '' then fail('model_path is required') end if not path:find('%.mlpackage/?$') and not path:find('%.mlmodel$') then fail('model_path must be .mlpackage or .mlmodel when compiling cache') end
+  if not exists(path) then fail('model file not found: ' .. path) end
   local st = file.exists(path) == 'file' and lfs and lfs.attributes and lfs.attributes(path) or nil
   local key = string.sha256 and string.sha256(path .. '|' .. tostring(st and st.size) .. '|' .. tostring(st and st.modification)):sub(1, 24) or (path:gsub('[^%w]', '_'))
   local kept = cache_dir() .. '/' .. key .. '.mlmodelc' if exists(kept) then return kept end
@@ -120,10 +120,10 @@ end
 function YC.clear_compiled_model_cache() local dir = cache_dir() if not exists(dir) then return true end return file.remove(dir) and true or false end
 local YCO = class('yolo_coreml', P.yolo, function(self) if self.request then self.request:close() end end)
 YC.new = function(o)
-  if type(o) ~= 'table' then o = {} end local path = o.compiled_model_path
-  if path == nil and o.model_path ~= nil then path = YC.compile_model_cached(o.model_path) end
-  if path == nil then fail('compiled_model_path is required') end path = tostring(path) if not exists(path) then fail('model file not found: ' .. path) end
-  local ml = coreml local request, e = ml.new_model_request { compiled_model_path = path, compute_units = o.compute_units } if not request then fail(tostring(e)) end
+  if o ~= nil and type(o) ~= 'table' and type(o) ~= 'string' then fail(("attempt to index a %s value (local 'options')"):format(type(o))) end if type(o) ~= 'table' then o = {} end
+  if o.task ~= nil then P.profile_of({}, o.task) end                   -- a task that is none comes first; model_path is not looked at: compile_model_cached gives the folder to pass here
+  local path = o.compiled_model_path if type(path) ~= 'string' or path == '' then fail('compiled_model_path is required') end if not exists(path) then fail('compiled model not found: ' .. path) end
+  local ml = coreml local request, e = ml.new_model_request { compiled_model_path = path, compute_units = o.compute_units or o.uses_cpu_only and 'cpu_only' or nil } if not request then fail(tostring(e)) end
   -- the picture goes into the first input that takes a picture or an array
   local features, input, kind, shape = request:input_features(), o.input_name, nil, {}
   for _, name in ipairs(request:input_names()) do local f = features[name] if (input == nil or input == name) and (f.type == 'image' or f.type == 'multi_array') then input, kind, shape = name, f.type, f.shape or {} break end end
@@ -147,19 +147,6 @@ YC.new = function(o)
 end
 YC.create, YC.open = YC.new, YC.new
 
--- ---------- yolo_profile_runtime ----------
--- The original's inner module of 30 helpers that its yolo_* modules share. Only their names were seen; a helper whose arguments are not known is not guessed: it raises and says so.
-local R = {} MODULES.yolo_profile_runtime = R
-for _, name in ipairs { 'attach_pose_keypoints', 'attach_segmentation_masks', 'base_task_for_profile_task', 'build_public_model_info', 'build_runtime_decoder_schema', 'build_transform_options', 'close_instance', 'decode_anchor_grid_profile',
-  'decode_classify_tensor', 'decode_with_decoder', 'enrich_detections', 'filter_detections', 'materialize_detect_detections', 'materialize_obb_detections', 'normalize_profile_task', 'parse_task_call_options', 'pick_first_output',
-  'resolve_output_spec', 'resolve_profile', 'resolve_runtime_task', 'run_backend_profile_task', 'run_classify_entry', 'run_detect_entry', 'run_obb_entry', 'run_profiled_entry', 'run_unprofiled_entry', 'select_feature_columns' } do
-  R[name] = function() error('yolo_profile_runtime.' .. name .. ': not available in XtouchPR (its arguments were not observed on the original); use yolo_onnx, yolo_ncnn or yolo_coreml', 2) end
-end
-function R.supported_tasks() return { table.unpack(P.tasks) } end
-function R.deep_copy(v) return P.copy(v) end
--- (base, over) -> a new table: `over` laid on a copy of `base`, tables inside merged the same way
-function R.deep_merge(a, b)
-  local out = type(a) == 'table' and P.copy(a) or {} if type(b) ~= 'table' then return out end
-  for k, v in pairs(b) do if type(v) == 'table' and type(out[k]) == 'table' then out[k] = R.deep_merge(out[k], v) else out[k] = P.copy(v) end end return out
-end
+-- ---------- yolo_profile_runtime: image_yolo_profile.lua ----------
+MODULES.yolo_profile_runtime = P.profile_runtime(P)
 return MODULES

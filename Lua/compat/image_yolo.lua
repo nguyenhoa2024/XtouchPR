@@ -1,6 +1,6 @@
 -- yolo_onnx and yolo_tracker: modules that the original (1.3.8-20261225) carries as Lua files of its own. Written from what that original answered on the phone on 26 Dec 2026
 -- (names, options, defaults, fields, result tables, messages), on top of our own onnxruntime module. Nothing was read from its files. What could not be observed is not here: see docs/ORIGINAL-20261225.md.
--- E = { image = image, is = image.is, more = function(parts) -> modules of image_yolo_backends.lua }
+-- E = { image = image, is = image.is, more = function(parts) -> modules of image_yolo_backends.lua, profile_runtime = function(parts) -> yolo_profile_runtime (image_yolo_profile.lua) }
 local E = ...
 local image, is_image = E.image, E.is
 local MODULES = {}
@@ -241,5 +241,5 @@ function O:get_model_info() local det = rawget(self, 'det') return { det = det a
 function O:close() if not self.closed then self.closed = true self.rec.session:close() local det = rawget(self, 'det') if det then det.session:close() end end return nil end
 -- yolo_ncnn, paddleocr_ncnn, yolo_coreml, yolo_profile_runtime: image_yolo_backends.lua, on the parts above
 if E.more then for name, module in pairs(E.more { image = image, is = is_image, tracker = tracker, tasks = TASKS, profile = PROFILE, schema = SCHEMA, hidden = hidden, runner = runner, there = there, copy = copy, lines = lines, picture = picture,
-  profiles = profiles, profile_of = profile_of, schema_with = schema_with, dictionary = E.dictionary, words = words, yolo = M, ocr = O, limits = limits, decode = decode }) do MODULES[name] = module end end
+  profiles = profiles, profile_of = profile_of, schema_with = schema_with, dictionary = E.dictionary, profile_runtime = E.profile_runtime, words = words, yolo = M, ocr = O, limits = limits, decode = decode }) do MODULES[name] = module end end
 return MODULES
