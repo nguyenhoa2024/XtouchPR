@@ -56,6 +56,18 @@ func command(_ c: [String]) -> String {
     /// draft <file> <text>: the editor was left with unsaved changes. drafts <folder>: names that have one.
     case "draft": DraftStore.shared.leave(Explorer.home.appendingPathComponent(c[1]), DraftStore.Draft(text: c[2], original: "")); return "ok"
     case "drafts": return DraftStore.shared.names(in: Explorer.home.appendingPathComponent(c.count > 1 ? c[1] : "")).sorted().joined(separator: "|")
+    /// mouseidle <ms>: the virtual mouse leaves after that long without a report. mouserefuse <1|0>: iOS does not give the device.
+    case "mouseidle": WebMouse.idleLimit = Double(c[1])! / 1000; return "ok"
+    case "mouserefuse": mock_mouse_refuse(on ? 1 : 0); return "ok"
+    /// activation app|none|slow: the licence page of the application is played here; no licence server is asked. Only XTPR-2222-3333-4444-5555 is a good key.
+    case "activation":
+        WebActivation.patience = 1.5; WebActivation.perMinute = c.count > 2 ? Int(c[2])! : 5
+        WebActivation.perform = c[1] == "none" ? nil : { key, done in
+            mock_call("activate \(LicensePolicy.maskedKey(key)) \(key.count)")
+            let good = LicensePolicy.normalized(key) == "XTPR-2222-3333-4444-5555"
+            DispatchQueue.main.asyncAfter(deadline: .now() + (c[1] == "slow" ? 0.6 : 0.01)) { done(.init(ok: good, message: good ? "valid" : "refused by the page", expires: good ? 1_900_000_000 : -1)) }
+        }
+        return "ok"
     case "holdlimit": WebConsoleApi.holdLimit = Double(c[1])! / 1000; return "ok"
     /// hold <ms>: the queue that writes files is busy.
     case "hold": let ms = UInt32(c[1])!; WebApiCompat.fileQueue.async { usleep(ms * 1000) }; return "ok"

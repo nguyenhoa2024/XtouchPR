@@ -314,7 +314,7 @@ enum AppState {
     static var scenes: [UIWindowScene] { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene } }
 }
 enum ScreenFacts { static var native: CGSize { UIScreen.main.nativeBounds.size } }
-enum ServiceProcess { static let on = false }
+enum ServiceProcess { static let on = false; static func call(_ what: String, _ args: [String: Any], front: Bool, stop: @escaping () -> Bool) -> [String: Any]? { nil } }
 final class ServiceClient {
     enum Phase { case alone, asking, linked }
     nonisolated(unsafe) static let shared = ServiceClient()

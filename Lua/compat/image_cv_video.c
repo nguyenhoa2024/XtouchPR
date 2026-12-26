@@ -605,4 +605,5 @@ static int v_object(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_newuserda
 static int v_nothing(lua_State *L){ (void)L; return 0; }
 static const luaL_Reg V[]={ {"lk",v_lk}, {"ecc",v_ecc}, {"farneback",v_farneback}, {"bg_new",v_bg_new}, {"bg_apply",v_bg_apply}, {"bg_info",v_bg_info}, {"bg_image",v_bg_image}, {"object",v_object}, {NULL,NULL} };
 /* -> table of the natives; "gc": a function for __gc that does nothing */
-int moc_image_cv_video(lua_State *L){ luaL_newlib(L,V); lua_pushcfunction(L,v_nothing); lua_setfield(L,-2,"gc"); return 1; }
+extern void moc_image_cv_h264(lua_State *L);                                 /* image_cv_h264.c: the system's video files */
+int moc_image_cv_video(lua_State *L){ luaL_newlib(L,V); moc_image_cv_h264(L); lua_pushcfunction(L,v_nothing); lua_setfield(L,-2,"gc"); return 1; }

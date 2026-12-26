@@ -142,11 +142,12 @@ end
 video.background_subtractor_mog2, video.background_subtractor_knn = subtractor('mog2', 'var_threshold'), subtractor('knn', 'dist2_threshold')
 P.video = video
 
--- ---------- videoio: Motion JPEG in AVI ----------
--- open_writer(path, fourcc, fps, width, height) -> object: write(picture | matrix) -> true; release() ends the file. fourcc "MJPG" (or "JPEG", "mjpg", "jpeg"); "avc1"/"H264" need the system's encoder,
--- which this build does not drive: nil and a sentence that says so.
+-- ---------- videoio: Motion JPEG in AVI here, H.264 by the system ----------
+-- open_writer(path, fourcc, fps, width, height) -> object: write(picture | matrix) -> true; release() ends the file. fourcc "MJPG" (or "JPEG", "mjpg", "jpeg") writes an AVI file here;
+-- "avc1" / "H264" / "h264" / "X264" go to the system's encoder (V.h264_*: image_cv_h264.c, iOS/VideoHost.swift), which writes MP4, or QuickTime when the name ends in .mov. A build without that
+-- host answers nil and a sentence that says so.
 -- open_file(path) -> object: read() -> matrix of uint8 with three channels (blue, green, red) | nil at the end; get(name) with frame_count, fps, width, height, pos_frames, pos_msec, fourcc;
--- set(name, number) -> true (pos_frames and pos_msec move); release(). | nil, "could not open video file". Read here: AVI files with Motion JPEG pictures (what open_writer writes).
+-- set(name, number) -> true (pos_frames and pos_msec move); release(). | nil, "could not open video file". AVI files with Motion JPEG pictures are read here, every other file by the system.
 local function u32(n) return pack('<I4', n) end
 local function chunk(id, data) return id .. u32(#data) .. data .. (#data % 2 == 1 and '\0' or '') end
 local function avi_header(w, h, fps, frames, movi_size, fourcc)
@@ -159,6 +160,7 @@ local function avi_header(w, h, fps, frames, movi_size, fourcc)
   return 'LIST' .. u32(#hdrl) .. hdrl, 'LIST' .. u32(4 + movi_size) .. 'movi'
 end
 local function finish(s)
+  if s.host then local id = s.host s.host = nil V.h264_finish(id) return end
   if not s.file then return end local f = s.file s.file = nil
   local index = {} for i, e in ipairs(s.index) do index[i] = '00dc' .. pack('<I4I4I4', 0x10, e[1], e[2]) end index = chunk('idx1', table.concat(index))
   f:write(index) local hdrl, movi = avi_header(s.width, s.height, s.fps, #s.index, s.movi, 'MJPG')
@@ -168,20 +170,28 @@ local writer = class('cv.vision.writer', {
   write = function(s, n, v)
     local m = M_(v, 2) local r, c, ch, d = K.info(m) if r ~= s.height or c ~= s.width then bad(2, 'frame size differs from writer') end
     if d ~= 'uint8' then bad(2, 'unsupported image depth for this operation') end
+    if s.host then                                                                                  -- the system's encoder takes blue, green, red
+      if ch == 1 then m = raw.cvt_color(m, 'gray2bgr') elseif ch == 4 then m = raw.cvt_color(m, 'bgra2bgr') elseif ch ~= 3 then return false, 'unsupported number of channels' end
+      local ok, why = V.h264_append(s.host, m) if not ok then return false, why end return true
+    end
     if not s.file then return false end
     local data, why = P.imgcodecs.imencode('.jpg', m) if not data then return false, why end
     local at = 4 + s.movi local piece = chunk('00dc', data) local ok = s.file:write(piece) if not ok then return false end
     s.index[#s.index + 1] = { at, #data } s.movi = s.movi + #piece return true
   end,
 }, finish)
-local FOURCC = { MJPG = 'mjpg', mjpg = 'mjpg', JPEG = 'mjpg', jpeg = 'mjpg', avc1 = 'avc1', AVC1 = 'avc1', H264 = 'avc1', h264 = 'avc1' }
+local FOURCC = { MJPG = 'mjpg', mjpg = 'mjpg', JPEG = 'mjpg', jpeg = 'mjpg', avc1 = 'avc1', AVC1 = 'avc1', H264 = 'avc1', h264 = 'avc1', X264 = 'avc1', x264 = 'avc1' }
 local videoio = {}
 videoio.open_writer = entry(function(...)
   local n = select('#', ...) local path, fourcc, fps, w, h = ... path = str(path, 1, n >= 1) fourcc = str(fourcc, 2, n >= 2) if #fourcc ~= 4 then bad(2, 'fourcc must be four bytes') end
   fps = number(fps, 3, n >= 3) w = integer(w, 4, n >= 4) h = integer(h, 5, n >= 5) if not (w > 0 and h > 0 and w <= 16384 and h <= 16384) then bad(4, 'invalid video dimensions') end
   local codec = FOURCC[fourcc] if not codec or not (fps > 0 and fps < huge) then return nil, 'unsupported video codec; use avc1/H264 or MJPG/JPEG' end
-  if codec == 'avc1' then return nil, 'image.cv.videoio.open_writer: H.264 is not available in XtouchPR yet; use MJPG' end
+  if codec == 'avc1' and not V.h264_usable() then return nil, 'image.cv.videoio.open_writer: H.264 is not available in XtouchPR yet; use MJPG' end
   local f, why, code = io.open(path, 'wb') if not f then return nil, (tostring(why):gsub('^.*: ', '')) end
+  if codec == 'avc1' then                                                                           -- the file was opened only to learn whether it can be made: the system writes it
+    f:close() local id id, why = V.h264_create(path, fps, w, h) if not id then os.remove(path) return nil, why end
+    return writer { host = id, width = w, height = h, fps = fps }
+  end
   local s = { file = f, width = w, height = h, fps = fps, index = {}, movi = 0 }
   local hdrl, movi = avi_header(w, h, fps, 0, 0, 'MJPG') f:write('RIFF', u32(0), 'AVI ', hdrl, movi)
   return writer(s)
@@ -216,26 +226,33 @@ local function fourcc_number(c) local a, b, d, e = c:byte(1, 4) return (a or 0) 
 local PROPERTY = { frame_count = true, fps = true, width = true, height = true, pos_frames = true, pos_msec = true, fourcc = true }
 local capture = class('cv.vision.capture', {
   read = function(s)
+    if s.host then local m = K.new(s.height, s.width, 3, 'uint8') if not V.h264_read(s.host, m) then return nil end s.at = s.at + 1 return m end
     local e = s.frames[s.at + 1] if not e or not s.file then return nil end s.at = s.at + 1
     s.file:seek('set', e[1]) local data = s.file:read(e[2]) if not data or #data < e[2] then return nil end
     local m = P.imgcodecs.imdecode(data, 1) if not m then return nil end return m
   end,
   get = function(s, n, name)
     name = str(name, 2, n >= 2) if not PROPERTY[name] then bad(2, ("invalid option '%s'"):format(name)) end
-    if name == 'frame_count' then return #s.frames + 0.0 elseif name == 'fps' then return s.fps + 0.0 elseif name == 'width' then return s.width + 0.0 elseif name == 'height' then return s.height + 0.0
+    if name == 'frame_count' then return s.count + 0.0 elseif name == 'fps' then return s.fps + 0.0 elseif name == 'width' then return s.width + 0.0 elseif name == 'height' then return s.height + 0.0
     elseif name == 'pos_frames' then return s.at + 0.0 elseif name == 'pos_msec' then return s.fps > 0 and s.at * 1000 / s.fps or 0.0 end
     return fourcc_number(s.fourcc) + 0.0
   end,
   set = function(s, n, name, v)
     name = str(name, 2, n >= 2) if not PROPERTY[name] then bad(2, ("invalid option '%s'"):format(name)) end v = number(v, 3, n >= 3)
-    if name == 'pos_frames' then s.at = floor(clamp(v, 0, #s.frames)) elseif name == 'pos_msec' then s.at = floor(clamp(v * s.fps / 1000 + 0.5, 0, #s.frames)) end
+    local at if name == 'pos_frames' then at = floor(clamp(v, 0, s.count)) elseif name == 'pos_msec' then at = floor(clamp(v * s.fps / 1000 + 0.5, 0, s.count)) end
+    if at then s.at = at if s.host then V.h264_seek(s.host, at) end end
     return true
   end,
-}, function(s) if s.file then s.file:close() s.file = nil end end)
+}, function(s) if s.host then local id = s.host s.host = nil V.h264_close(id) end if s.file then s.file:close() s.file = nil end end)
 videoio.open_file = entry(function(...)
   local n = select('#', ...) local path = str((...), 1, n >= 1)
   local f = io.open(path, 'rb') if not f then return nil, 'could not open video file' end
-  local ok, s = pcall(avi_open, f) if not ok or not s then f:close() return nil, 'could not open video file' end
-  s.file, s.at = f, 0 return capture(s)
+  local ok, s = pcall(avi_open, f)
+  if not ok or not s then                                                                           -- not Motion JPEG in AVI: the system's reader
+    f:close() if not V.h264_usable() then return nil, 'could not open video file' end
+    local id, w, h, fps, count, fourcc = V.h264_open(path) if not id then return nil, 'could not open video file' end
+    return capture { host = id, at = 0, width = w, height = h, fps = fps, count = count, fourcc = fourcc }
+  end
+  s.file, s.at, s.count = f, 0, #s.frames return capture(s)
 end)
 P.videoio = videoio

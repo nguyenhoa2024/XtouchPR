@@ -255,6 +255,7 @@ struct LicenseView: View {
             Startup.shared.later { VolumeKeys.shared.apply() }
             Startup.shared.later { if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) } }   // show_user_touch_pose
             #endif
+            WebActivation.perform = { key, done in Task { @MainActor in done(await activateFromWeb(key)) } }
             if serverConfigured { await open() } else { openUnlocked() }
         }
         .task(id: opened) {                          // after `open`: only the licence page shows it
@@ -581,7 +582,17 @@ struct LicenseView: View {
     }
 
     /// quiet: the daily question behind an open licence.
-    @MainActor func submit(_ activate: Bool, quiet: Bool = false) async {
+    /// POST /bind_code of Web Control (iOS/WebActivation.swift): the key as if it were typed here and "Kích hoạt" pressed. The field on this page stays as it is.
+    @MainActor private func activateFromWeb(_ key: String) async -> WebActivation.Outcome {
+        guard serverConfigured else { return .init(message: tr("Chưa cấu hình máy chủ.")) }
+        guard !busy else { return .init(message: tr("Không thể xác minh với máy chủ.")) }
+        await submit(true, key: key)
+        let ok = active && activationError.isEmpty && memory?.key == LicensePolicy.normalized(key)
+        return .init(ok: ok, message: ok || activationError.isEmpty ? message : activationError, expires: !ok ? -1 : expiry == .distantFuture ? 0 : expiry.timeIntervalSince1970)
+    }
+
+    /// key: from Web Control instead of the field.
+    @MainActor func submit(_ activate: Bool, quiet: Bool = false, key: String? = nil) async {
         guard serverConfigured else { openUnlocked(); return }        // không có máy chủ để hỏi: không bao giờ khoá phiên đang mở
         guard !busy else { return }
         if !quiet { busy = true; turn.begin(); activationError = "" }
@@ -618,7 +629,7 @@ struct LicenseView: View {
                   let host = url.host, !host.isEmpty else {
                 refuse(tr("Chưa cấu hình máy chủ.")); return
             }
-            let entered = LicensePolicy.normalized(input)
+            let entered = LicensePolicy.normalized(key ?? input)
             let credentials = try await Task.detached { () -> Credentials in
                 var c = try Credentials.load()
                 if activate { c.key = entered }
@@ -657,7 +668,7 @@ struct LicenseView: View {
                 // Kích hoạt lại bằng đúng mã đã gỡ gắn -> bản khôi phục không còn cần (Keychain không cho xoá thì mục đó ở lại để người dùng xoá tay).
                 let used = recoveryKey == credentials.key
                 let forgotten = try await Task.detached { () -> Bool in try credentials.save(); return used && RecoveryKey.delete() }.value
-                input = ""
+                if key == nil { input = "" }
                 if forgotten { recoveryKey = nil }
             }
             guard !late else { return }                            // the keys of the server were asked for meanwhile

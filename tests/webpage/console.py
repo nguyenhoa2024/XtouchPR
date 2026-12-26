@@ -16,7 +16,9 @@ f = lambda n, m="file", s=2048, t=1766450000: dict(name=n, mode=m, size=s, modif
 DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("main.lua"), f("new.lua", s=9, t=1766460000), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png"), f("old.db")]}, "/get_selected_script_file": {"filename": "main.lua"},
     "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path=""), dict(name="Troll", bid="org.troll", type="System", version="", bundle_path="/t", data_path="")],
     "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0, serial="SERIAL1", udid="f" * 40), "/get_volume_action_conf": dict(enabled=True, click_volume_up="0", click_volume_down="1", hold_volume_up="2", hold_volume_down="2"),
-    "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}
+    "/bind_code": dict(active=True, expires=0, key="\u2022" * 12 + "5555"), "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}
+LANGS = dict(re.findall(r'(?ms)^"([\w-]+)": #"""\n(.*?)\n"""#', open(os.path.join(os.path.dirname(src_file), "WebLang.swift"), encoding="utf-8").read()))      # GET /moc_lang/<code>.js, as iOS/WebLang.swift
+CODES = {}                                                              # path -> the code of its answer, when not 0
 puts, STREAMS = [], []                                                  # what the next log streams bring, one after the other
 seen, state, gate, last = [], {"running": False}, {"open": True}, [0]
 class Device(http.server.BaseHTTPRequestHandler):
@@ -28,6 +30,7 @@ class Device(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p.endswith(".html"): return self.out(html.encode(), "text/html; charset=utf-8")
+        if p.startswith("/moc_lang/"): return self.out(("window.MOC_T=" + LANGS[p[10:-3]] + ";").encode(), "application/javascript; charset=utf-8") if p[10:-3] in LANGS else self.out(b"", c=404)
         if self.headers.get("Authorization") != "Bearer T": return self.out(b"{}", c=401)
         if p == "/snapshot": return self.out(FULL if "png" in self.path else WIDE if "0.6&t" in self.path.split("zoom=")[-1] else SMALL, "image/png")
         if p == "/app_icon": return self.out(SMALL, "image/png")
@@ -45,7 +48,7 @@ class Device(http.server.BaseHTTPRequestHandler):
         seen.append((self.path, b))
         if p == "/launch_script_file": state["running"] = True
         if p == "/stop_script": state["running"] = False
-        self.out(json.dumps(dict(code=0, message="ok", data=DATA.get(p))).encode())
+        self.out(json.dumps(dict(code=CODES.get(p, 0), message="ok" if not CODES.get(p) else "said by the phone", data=DATA.get(p))).encode())
     def do_PUT(self):
         self.rfile.read(int(self.headers.get("Content-Length") or 0)); puts.append(self.path.rsplit("%2F", 1)[-1]); self.out(b'{"code":0}')
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Device); threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -63,6 +66,10 @@ class View:
             up = self.v.get_uri() == BASE + path and self.js("return document.readyState==='complete'&&(document.getElementById('main')||{childNodes:[]}).childNodes.length>0&&(!document.querySelector('.files')||!!document.querySelector('.files .row'));")
             if (up or not gate["open"]) and not self.v.is_loading() and time.monotonic() - last[0] > rest: break
             self.wait(0.08)
+    def go(self, path):                                    # short: until the page stands, however busy the device is kept by it (live screen, log)
+        self.v.load_uri(BASE + path); start = time.monotonic(); self.wait(0.15)
+        while time.monotonic() - start < 6 and not (self.v.get_uri() == BASE + path and not self.v.is_loading() and self.js("return document.readyState==='complete'&&document.getElementById('main').childNodes.length>0;")): self.wait(0.08)
+        self.wait(0.25)
     def wait(self, s): GLib.timeout_add(int(s * 1000), loop.quit); loop.run()
     def js(self, code):
         out = {}
@@ -129,6 +136,30 @@ v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTO
 seen.clear(); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();[1,2].forEach(function(){i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}))});return 1;"); v.wait(0.8)
 t = sent("/touch"); check([x["phase"] for x in t] == ["down"] + ["move"] * 4 + ["up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and 100 < t[0]["y"] - t[-1]["y"] < 540, "the wheel scrolls with one swipe upwards %s" % [(x["phase"], round(x["y"])) for x in t])
 seen.clear(); v.js("localStorage.moc_wheel='0';var i=document.querySelector('.phone');i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,bubbles:true,cancelable:true}));return 1;"); v.wait(0.4); check(sent("/touch") == [], "the wheel can be turned off"); v.js("localStorage.removeItem('moc_wheel');return 1;")
+# the picture turned by quarters: it lies in the page, and a touch on it is counted back to the screen of the phone
+TAP = "var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};[['pointerdown',%s,%s],['pointerup',%s,%s]].forEach(function(a){i.dispatchEvent(new PointerEvent(a[0],{clientX:r.left+r.width*a[1],clientY:r.top+r.height*a[2],pointerId:1,bubbles:true}))});return 1;"
+BOX = "var r=document.querySelector('.phone').getBoundingClientRect(),m=document.getElementById('main').getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),inside:r.left>=m.left-1&&r.right<=m.right+1&&r.top>=0,sw:document.documentElement.scrollWidth,rot:localStorage.moc_rot||'',over:[].filter.call(document.querySelectorAll('.keys,.card'),function(e){var q=e.getBoundingClientRect();return q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left<r.right-1&&q.right>r.left+1}).length};"
+for turnto, tap, want in [(1, (.25, .5), (375, 1000)), (2, (.25, .25), (562, 1000)), (3, (.25, .5), (375, 333)), (0, (.25, .5), (187, 667))]:
+    seen.clear(); v.js(CLICK % "'Rotate right 90°'"); v.wait(0.3); b = v.js(BOX); check(b["inside"] and b["sw"] <= 1280 and not b["over"] and b["rot"] == (str(turnto) if turnto else "") and (b["w"] > b["h"]) == (turnto % 2 == 1), "turned %d: %s" % (turnto, b))
+    v.js(TAP % (tap[0], tap[1], tap[0], tap[1])); v.wait(0.4); t = sent("/touch"); check(len(t) == 2 and abs(t[0]["x"] - want[0]) < 6 and abs(t[0]["y"] - want[1]) < 6, "touch on the picture turned %d: %s, wanted %s" % (turnto, t, want)); v.shot("screen_turn%d" % turnto)
+seen.clear(); v.js(CLICK % "'Rotate left 90°'"); v.wait(0.3); v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect();i.dispatchEvent(new WheelEvent('wheel',{deltaY:60,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}));return 1;"); v.wait(0.8)
+t = sent("/touch"); check(len(t) == 6 and abs(t[0]["y"] - t[-1]["y"]) < 2 and abs(t[0]["x"] - t[-1]["x"]) > 50, "the wheel swipes along what is seen, also on a turned picture %s" % [(round(x["x"]), round(x["y"])) for x in t])
+v.load("/screen.html"); b = v.js(BOX); check(b["rot"] == "3" and b["w"] > b["h"] and b["inside"], "the turn is kept: %s" % b)
+VIEWS = {390: View(390, 800), 1280: View(1280, 800)}                    # two more windows for what follows; they never stay on a page that reads the log
+n = VIEWS[390]; n.load("/screen.html"); n.js("localStorage.moc_rot='1';return 1;"); n.load("/screen.html"); n.wait(0.3); b = n.js(BOX); check(b["inside"] and b["sw"] <= 390 and b["w"] > b["h"] and not b["over"], "turned on a phone: %s" % b); n.shot("screen_turn_390"); n.js("localStorage.removeItem('moc_rot');return 1;"); n.load("/about.html")
+# hardware mouse: the first click holds the pointer, then ways, buttons and the wheel are reports of a mouse, in the direction of the turned picture; no touch is sent
+LOCK = "var i=document.querySelector('.phone');i.setPointerCapture=function(){};i.requestPointerLock=function(){Object.defineProperty(document,'pointerLockElement',{configurable:true,get:function(){return window.__free?null:i}});document.dispatchEvent(new Event('pointerlockchange'))};document.exitPointerLock=function(){window.__free=1;document.dispatchEvent(new Event('pointerlockchange'))};"
+EV = "var i=document.querySelector('.phone');i.dispatchEvent(new PointerEvent('%s',{pointerType:'mouse',pointerId:1,buttons:%d,movementX:%d,movementY:%d,bubbles:true,cancelable:true}));return 1;"
+seen.clear(); v.js(LOCK + CLICK % "'Hardware mouse'"); v.wait(0.2); check("Esc" in v.js("return document.getElementById('main').textContent;") and v.js("return document.querySelector('.phone').classList.contains('mouse');"), "the mouse switch says what it does")
+v.js(EV % ("pointerdown", 1, 0, 0)); v.js(EV % ("pointerup", 0, 0, 0)); v.wait(0.2); check(sent("/api/mouse") == [] and v.js("return document.pointerLockElement===document.querySelector('.phone');"), "the first click only holds the pointer: %s" % sent("/api/mouse"))
+for ev in [("pointermove", 0, 10, 0), ("pointerdown", 1, 0, 0), ("pointermove", 1, 0, 6), ("pointerup", 0, 0, 0), ("pointerdown", 2, 0, 0), ("pointerup", 0, 0, 0)]: v.js(EV % ev); v.wait(0.2)
+v.js("var i=document.querySelector('.phone');i.dispatchEvent(new WheelEvent('wheel',{deltaY:80,bubbles:true,cancelable:true}));return 1;"); v.wait(0.2)
+t = sent("/api/mouse"); check(t == [{"dy": 10}, {"buttons": 1}, {"dx": -6}, {"buttons": 0}, {"buttons": 2}, {"buttons": 0}, {"wheel": -2}] and sent("/touch") == [], "mouse reports, turned as the picture (3 = to the left): %s" % t)
+seen.clear(); v.js(EV % ("pointerdown", 1, 0, 0)); v.wait(0.2); v.js("document.exitPointerLock();return 1;"); v.wait(0.2); check(sent("/api/mouse") == [{"buttons": 1}, {"buttons": 0}], "a pointer that is let go lifts its buttons: %s" % sent("/api/mouse"))
+seen.clear(); v.js(CLICK % "'Hardware mouse'"); v.wait(0.2); check(sent("/api/mouse") == [{"off": True}] and not v.js("return document.querySelector('.phone').classList.contains('mouse');"), "switched off, the device is given back: %s" % sent("/api/mouse"))
+seen.clear(); v.js(TAP % (.5, .5, .5, .5)); v.wait(0.3); check(len(sent("/touch")) == 2 and sent("/api/mouse") == [], "touches again"); CODES["/api/mouse"] = 1
+v.js(LOCK.replace("window.__free", "window.__free2") + CLICK % "'Hardware mouse'"); v.js(EV % ("pointerdown", 1, 0, 0)); v.js(EV % ("pointermove", 0, 5, 5)); v.wait(0.4); check(not v.js("return document.querySelector('.phone').classList.contains('mouse');") and "said by the phone" in v.js("return document.getElementById('toast').textContent;"), "a phone that gives no mouse: said, and the switch goes off")
+del CODES["/api/mouse"]; v.js("localStorage.removeItem('moc_rot');return 1;"); check(v.js("return __err;") == [], "no script error with mouse and turns: %s" % v.js("return __err;"))
 K = "function K(k){document.body.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}))}"
 seen.clear(); v.js(K + "K('a');return 1;"); v.wait(0.4); check(sent("/spawn") == [] and sent("/press") == [], "keys stay here while the switch is off")
 v.js(CLICK % "'Computer keyboard'"); v.js(K + "K('h');K('i');K('Enter');K('x');K('ArrowLeft');K('Tab');return 1;"); v.wait(0.8)
@@ -187,9 +218,29 @@ for want, what in [("a b c d e f g h i j", "first stream"), ("a b c d e f g h i 
     check(shown() == want, "%s: %s" % (what, shown()))
 v.v.get_settings().set_user_agent("")
 v.load("/xxtouch_auth.html"); check(v.js("return document.querySelectorAll('main b').length;") == 0 and "SERIAL1" in v.js("return document.getElementById('main').textContent;"), "device name is text")
-v.load("/startup_conf.html"); seen.clear(); v.js("var s=document.querySelectorAll('select')[4];s.value='main.lua';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_startup_conf") == [{"startup_script": "lua/scripts/main.lua"}], "start-up script %s" % sent("/set_startup_conf")); check("1 entries need" in v.js("return document.querySelector('details summary').textContent;"), "what does not work here is folded away")
-v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('select')[1];s.value='2';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_volume_action_conf") == [{"click_volume_down": 2}], "volume action %s" % sent("/set_volume_action_conf"))
+v.load("/startup_conf.html"); seen.clear(); v.js("var s=document.querySelectorAll('main select')[4];s.value='main.lua';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_startup_conf") == [{"startup_script": "lua/scripts/main.lua"}], "start-up script %s" % sent("/set_startup_conf")); check("1 entries need" in v.js("return document.querySelector('details summary').textContent;"), "what does not work here is folded away")
+v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('main select')[1];s.value='2';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_volume_action_conf") == [{"click_volume_down": 2}], "volume action %s" % sent("/set_volume_action_conf"))
 v.load("/applist.html"); check(v.js("return document.querySelectorAll('.app').length;") == 2, "applications of Apple are hidden first, those of TrollStore are not"); v.js(CLICK % "'Demo'"); v.js(CLICK % "'Open'"); v.wait(0.2); check(sent("/app_run") == [{"bid": "com.demo"}], "open application")
+# a licence key from the browser: sent once to the phone, forgotten by the page, shown masked
+KEY = "XTPR-2222-3333-4444-5555"; TYPE = "var c=document.querySelector('.lic input');c.value='%s';" + CLICK % "'Activate'"
+v.load("/xxtouch_auth.html"); seen.clear(); v.js(TYPE % KEY); v.wait(0.5); m = v.js("return [document.getElementById('main').textContent, document.querySelector('.lic input').value, document.querySelector('.lic input').disabled];")
+check(sent("/bind_code") == [{"code": KEY}] and "Activated: " + "\u2022" * 12 + "5555" in m[0] and KEY not in m[0] and m[1] == "" and m[2] is False and len(sent("/device_auth_info")) == 1, "licence key: %s %s" % (sent("/bind_code"), m))
+seen.clear(); v.js(TYPE % "  "); v.wait(0.3); check(sent("/bind_code") == [] and v.js("return document.getElementById('toast').textContent;") == "Enter a license key", "no key, no request")
+for code, word in [(1, "said by the phone"), (2, "Too many tries"), (3, "Open XtouchPR on the phone"), (8, "Enter a license key")]:
+    CODES["/bind_code"] = code; v.js(TYPE % KEY); v.wait(0.5); m = v.js("var p=document.querySelector('.lic+p');return [p.textContent,p.className,document.getElementById('main').textContent.indexOf('%s')];" % KEY); check(word in m[0] and "bad" in m[1] and m[2] < 0, "refused with code %d: %s" % (code, m))
+del CODES["/bind_code"]; check(v.js("return __err;") == [], "no script error with the licence: %s" % v.js("return __err;"))
 v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0.2); check(len(sent("/respring")) == 1 and v.js("return __say;") == "Restart SpringBoard?", "asks before a respring")
 gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
-print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.exit(bad != 0)
+# ---- the other languages (iOS/WebLang.swift): every page on a phone and on a PC, nothing wider than the window, no Vietnamese left in what the page itself says
+gate["open"] = True
+# every language on a phone; the three with the longest or widest words also on a PC
+for code in sorted(LANGS):
+    for w in [390] + ([1280] if code in ("de", "ru", "ja") else []):
+        v = VIEWS[w]; v.go("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
+        for p in PAGES:
+            v.go("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
+            r = v.js("var o=[],vi=/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i,left=[];document.querySelectorAll('header *,main *,nav *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect(),n=e.closest('nav');if(q.width&&q.right>(n?n.getBoundingClientRect().right:innerWidth)+1)o.push(e.tagName+'.'+e.className);"
+                     "if(e.closest('[translate=no],textarea,.logs,.row .n,#state,#sub'))return;[].forEach.call(e.childNodes,function(c){if(c.nodeType===3&&vi.test(c.nodeValue))left.push(c.nodeValue)});['placeholder','title','aria-label'].forEach(function(a){var t=e.getAttribute(a);if(t&&vi.test(t))left.push(t)})});"
+                     "return {err:__err,over:o.slice(0,4),left:left.slice(0,4),sw:document.documentElement.scrollWidth,lang:document.documentElement.lang,pick:document.querySelector('select.lang').value,main:document.getElementById('main').children.length};")
+            check(r.get("err") == [] and not r.get("over") and not r.get("left") and r.get("sw", 9e9) <= w and r.get("lang") == code and r.get("pick") == code and r.get("main"), "%s in %s @ %d: %s" % (p, code, w, r)); v.shot("lang_%s_%s_%d" % (code, p, w))
+print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.stdout.flush(); os._exit(bad != 0)            # not sys.exit: WebKitGTK may break while many windows are taken down, after the result is known

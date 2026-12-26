@@ -696,7 +696,347 @@ static int o_cascade(lua_State *L){
     box_free(found); lua_pushvalue(L,18); return 1;
 }
 
-static const luaL_Reg O[]={ {"cascade",o_cascade}, {"lsd",o_lsd}, {"grabcut",o_grabcut}, {"aruco_id",o_aruco_id}, {NULL,NULL} };
+/* ---------- histograms of oriented gradients (objdetect/src/hog.cpp: HOGDescriptor::compute and detectMultiScale without OpenCL) ----------
+   The library's arithmetic is single precision and its result depends on where a product and a sum are fused into one rounding. The original runs the arm64 build: the loops written with
+   v_float32x4 (four values at a time, the rest of a row by the plain loop) round every operation, v_muladd / v_fma are fused, and in the plain C++ loops clang fuses a * b + c written in one
+   expression (-ffp-contract=on). Every such place is written out here with fmaf and the compiler is told not to fuse anything else, so that the PC and the phone give the same bits.
+   tests/cvobj compares with OpenCV 3.4.20 built by clang with FMA and four-value vectors. */
+#include "../../third_party/opencv/hog_people_detector.h"
+typedef struct { int ww, wh, bw, bh, sx, sy, cw, ch, nbins, nlevels, gamma, sign; double sigma, thresh; } HogP;
+typedef struct { size_t grad, qangle; int hist[4]; float hw[4]; float gw; } HogPix;
+typedef struct { const HogP *p; int gw, gh, offx, offy, c1, c2, c4, nbx, nby, hsize, csx, csy, ccols, crows; float *grad, *cache; unsigned char *qangle, *flags; HogPix *pix; int *ymax; } Hog;
+/* hal::fastAtan32f times pi / 180. vec: the four-value code (v_atan_f32), otherwise the plain loop that runs when fewer than eight values are left, where 90 - poly * c is one fused operation */
+static float hog_atan(float y, float x, int vec){
+#pragma STDC FP_CONTRACT OFF
+    static const float p1=0.9997878412794807f*(float)(180/PI), p3=-0.3258083974640975f*(float)(180/PI), p5=0.1555786518463281f*(float)(180/PI), p7=-0.04432655554792128f*(float)(180/PI);
+    float ax=fabsf(x), ay=fabsf(y), a, c, c2, poly;
+    if(ax>=ay) c=ay/(ax+(float)DBL_EPSILON); else c=ax/(ay+(float)DBL_EPSILON);
+    c2=c*c; poly=fmaf(fmaf(fmaf(c2,p7,p5),c2,p3),c2,p1);
+    if(ax>=ay) a=poly*c; else if(vec){ a=poly*c; a=90.f-a; } else a=fmaf(-poly,c,90.f);
+    if(x<0) a=180.f-a;
+    if(y<0) a=360.f-a;
+    return a*(float)(PI/180);
+}
+/* HOGDescriptor::computeGradient: for every pixel of the picture with its margins the gradient's size shared between the two nearest directions, and those two directions.
+   maps: gw + gh + 4 ints, dbuf: 4 * gw floats */
+static void hog_gradient(const HogP *p, const unsigned char *img, int w, int h, int cn, int padx, int pady, int gw, int gh, float *grad, unsigned char *qangle, int *maps, float *dbuf){
+#pragma STDC FP_CONTRACT OFF
+    float lut[256]; for(int i=0;i<256;i++) lut[i]=p->gamma?sqrtf((float)i):(float)i;
+    int *xmap=maps+1, *ymap=xmap+gw+2, nbins=p->nbins, vend=gw&~3; size_t step=(size_t)w*(size_t)cn;
+    for(int x=-1;x<gw+1;x++) xmap[x]=reflect101(x-padx,w)*cn;
+    for(int y=-1;y<gh+1;y++) ymap[y]=reflect101(y-pady,h);
+    float angleScale=p->sign?(float)(nbins/(2.0*PI)):(float)(nbins/PI), *dx=dbuf, *dy=dbuf+gw, *mag=dbuf+2*(size_t)gw, *ang=dbuf+3*(size_t)gw;
+    for(int y=0;y<gh;y++){
+        const unsigned char *cur=img+step*(size_t)ymap[y], *prev=img+step*(size_t)ymap[y-1], *next=img+step*(size_t)ymap[y+1];
+        float *g=grad+(size_t)y*(size_t)gw*2; unsigned char *q=qangle+(size_t)y*(size_t)gw*2;
+        if(cn==1) for(int x=0;x<gw;x++){ int x1=xmap[x]; dx[x]=lut[cur[xmap[x+1]]]-lut[cur[xmap[x-1]]]; dy[x]=lut[next[x1]]-lut[prev[x1]]; }
+        else for(int x=0;x<gw;x++){                                             /* of the three colours the one with the largest gradient; which one wins a tie differs between the two loops */
+            int x1=xmap[x]; const unsigned char *p2=cur+xmap[x+1], *p0=cur+xmap[x-1]; float ex[3], ey[3], m[3];
+            for(int k=0;k<3;k++){ ex[k]=lut[p2[k]]-lut[p0[k]]; ey[k]=lut[next[x1+k]]-lut[prev[x1+k]]; }
+            if(x<vend){ for(int k=0;k<3;k++){ float a=ex[k]*ex[k], b=ey[k]*ey[k]; m[k]=a+b; }
+                int k=m[2]>m[1]?2:1; if(!((m[2]>m[1]?m[2]:m[1])>m[0])) k=0; dx[x]=ex[k]; dy[x]=ey[k]; }
+            else { for(int k=0;k<3;k++) m[k]=fmaf(ex[k],ex[k],ey[k]*ey[k]);
+                int k=2; if(m[k]<m[1]) k=1; if(m[k]<m[0]) k=0; dx[x]=ex[k]; dy[x]=ey[k]; }
+        }
+        /* cartToPolar takes 1024 values at a time; eight or more go through the vector code (the last ones again, from the end) */
+        for(int j=0;j<gw;j+=1024){ int len=gw-j<1024?gw-j:1024, vec=len>=8;
+            for(int i=j;i<j+len;i++){ mag[i]=sqrtf(fmaf(dx[i],dx[i],dy[i]*dy[i])); ang[i]=hog_atan(dy[i],dx[i],vec); } }
+        for(int x=0;x<gw;x++){
+            float m=mag[x], a; if(x<vend){ a=angleScale*ang[x]; a=a-0.5f; } else a=fmaf(ang[x],angleScale,-0.5f);
+            int hidx=(int)floorf(a); a-=(float)hidx; g[x*2]=m*(1.f-a); g[x*2+1]=m*a;
+            if(hidx<0) hidx+=nbins; else if(hidx>=nbins) hidx-=nbins;
+            if((unsigned)hidx>=(unsigned)nbins) hidx=0;                         /* cannot happen with finite numbers; the library stops there */
+            q[x*2]=(unsigned char)hidx; hidx++; if(hidx>=nbins) hidx=0; q[x*2+1]=(unsigned char)hidx;
+        }
+    }
+}
+/* HOGCache::init after the gradients: how every pixel of a block adds to the histograms of the block's cells (pixels that feed one, two and four cells, in that order) */
+static void hog_tables(Hog *c, float *weights, float *di){
+#pragma STDC FP_CONTRACT OFF
+    const HogP *p=c->p; int bw=p->bw, bh=p->bh, raw=bw*bh, nbins=p->nbins, ncx=bw/p->cw, ncy=bh/p->ch; float *dj=di+bh;
+    float sigma=(float)(p->sigma>0?p->sigma:(bw+bh)/8.), scale=1.f/(sigma*sigma*2), fbh=bh*0.5f, fbw=bw*0.5f;
+    for(int i=0;i<bh;i++){ di[i]=i-fbh; di[i]*=di[i]; }
+    for(int j=0;j<bw;j++){ dj[j]=j-fbw; dj[j]*=dj[j]; }
+    for(int i=0;i<bh;i++) for(int j=0;j<bw;j++) weights[i*bw+j]=expf(-(di[i]+dj[j])*scale);
+    int c1=0, c2=0, c4=0; HogPix *pix=c->pix;
+    for(int j=0;j<bw;j++) for(int i=0;i<bh;i++){
+        HogPix *d; float cellX=(j+0.5f)/p->cw-0.5f, cellY=(i+0.5f)/p->ch-0.5f; int x0=(int)floorf(cellX), y0=(int)floorf(cellY), x1=x0+1, y1=y0+1; cellX-=x0; cellY-=y0;
+        if((unsigned)x0<(unsigned)ncx && (unsigned)x1<(unsigned)ncx){
+            if((unsigned)y0<(unsigned)ncy && (unsigned)y1<(unsigned)ncy){ d=pix+raw*2+(c4++);
+                d->hist[0]=(x0*ncy+y0)*nbins; d->hw[0]=(1.f-cellX)*(1.f-cellY); d->hist[1]=(x1*ncy+y0)*nbins; d->hw[1]=cellX*(1.f-cellY);
+                d->hist[2]=(x0*ncy+y1)*nbins; d->hw[2]=(1.f-cellX)*cellY; d->hist[3]=(x1*ncy+y1)*nbins; d->hw[3]=cellX*cellY; }
+            else { d=pix+raw+(c2++); if((unsigned)y0<(unsigned)ncy){ y1=y0; cellY=1.f-cellY; }
+                d->hist[0]=(x0*ncy+y1)*nbins; d->hw[0]=(1.f-cellX)*cellY; d->hist[1]=(x1*ncy+y1)*nbins; d->hw[1]=cellX*cellY; d->hist[2]=d->hist[3]=0; d->hw[2]=d->hw[3]=0; }
+        } else {
+            if((unsigned)x0<(unsigned)ncx){ x1=x0; cellX=1.f-cellX; }
+            if((unsigned)y0<(unsigned)ncy && (unsigned)y1<(unsigned)ncy){ d=pix+raw+(c2++);
+                d->hist[0]=(x1*ncy+y0)*nbins; d->hw[0]=cellX*(1.f-cellY); d->hist[1]=(x1*ncy+y1)*nbins; d->hw[1]=cellX*cellY; d->hist[2]=d->hist[3]=0; d->hw[2]=d->hw[3]=0; }
+            else { d=pix+(c1++); if((unsigned)y0<(unsigned)ncy){ y1=y0; cellY=1.f-cellY; }
+                d->hist[0]=(x1*ncy+y1)*nbins; d->hw[0]=cellX*cellY; d->hist[1]=d->hist[2]=d->hist[3]=0; d->hw[1]=d->hw[2]=d->hw[3]=0; }
+        }
+        d->grad=((size_t)c->gw*(size_t)i+(size_t)j)*2; d->qangle=d->grad; d->gw=weights[i*bw+j];
+    }
+    for(int j=0;j<c2;j++) pix[j+c1]=pix[j+raw];
+    for(int j=0;j<c4;j++) pix[j+c1+c2]=pix[j+raw*2];
+    c->c1=c1; c->c2=c1+c2; c->c4=c1+c2+c4;
+}
+/* The limit of the second normalisation is a static of the library's vector loop: the first object that computes a block in the process sets it for all; the last values of a histogram whose
+   length is no multiple of four take their own object's limit. Kept so. */
+static float HOG_LIMIT; static int HOG_LIMIT_SET;
+static void hog_normalize(const Hog *c, float *hist){
+#pragma STDC FP_CONTRACT OFF
+    size_t i, sz=(size_t)c->hsize, vend=sz&~(size_t)3; float part[4]={0,0,0,0}, sum, t0, t1;
+    for(i=0;i<vend;i+=4) for(int k=0;k<4;k++){ float q=hist[i+k]*hist[i+k]; part[k]=i?part[k]+q:q; }
+    t0=part[0]+part[1]; t1=part[2]+part[3]; sum=t0+t1;
+    for(;i<sz;i++) sum=fmaf(hist[i],hist[i],sum);
+    float scale=1.f/fmaf((float)sz,0.1f,sqrtf(sum)), thresh=(float)c->p->thresh;
+    if(!HOG_LIMIT_SET){ HOG_LIMIT=thresh; HOG_LIMIT_SET=1; }
+    float limit=HOG_LIMIT;
+    for(i=0;i<vend;i+=4) for(int k=0;k<4;k++){ float v=scale*hist[i+k]; v=v<limit?v:limit; float q=v*v; part[k]=i?part[k]+q:q; hist[i+k]=v; }
+    t0=part[0]+part[1]; t1=part[2]+part[3]; sum=t0+t1;
+    for(;i<sz;i++){ float v=hist[i]*scale; hist[i]=v<thresh?v:thresh; sum=fmaf(hist[i],hist[i],sum); }
+    scale=1.f/(sqrtf(sum)+1e-3f);
+    for(i=0;i<sz;i++) hist[i]*=scale;
+}
+/* HOGCache::getBlock with the cache: the histograms of the block whose top left pixel is (x, y) of the picture */
+static const float *hog_block(Hog *c, int x, int y){
+#pragma STDC FP_CONTRACT OFF
+    x+=c->offx; y+=c->offy;
+    int cx=x/c->csx, cy=(y/c->csy)%c->crows;
+    if(y!=c->ymax[cy]){ memset(c->flags+(size_t)cy*(size_t)c->ccols,0,(size_t)c->ccols); c->ymax[cy]=y; }
+    float *hist=c->cache+((size_t)cy*(size_t)c->ccols+(size_t)cx)*(size_t)c->hsize; unsigned char *flag=c->flags+(size_t)cy*(size_t)c->ccols+(size_t)cx;
+    if(*flag) return hist;
+    *flag=1;
+    const float *g=c->grad+((size_t)y*(size_t)c->gw+(size_t)x)*2; const unsigned char *q=c->qangle+((size_t)y*(size_t)c->gw+(size_t)x)*2; const HogPix *pk=c->pix; int k=0;
+    memset(hist,0,sizeof(float)*(size_t)c->hsize);
+    for(;k<c->c1;k++,pk++){ const float *a=g+pk->grad; const unsigned char *hq=q+pk->qangle; int h0=hq[0], h1=hq[1]; float w=pk->gw*pk->hw[0], *hh=hist+pk->hist[0];
+        float t0=fmaf(a[0],w,hh[h0]), t1=fmaf(a[1],w,hh[h1]); hh[h0]=t0; hh[h1]=t1; }
+    for(;k<c->c4;k++,pk++){ const float *a=g+pk->grad; const unsigned char *hq=q+pk->qangle; int h0=hq[0], h1=hq[1], cells=k<c->c2?2:4;
+        for(int n=0;n<cells;n++){ float w=pk->gw*pk->hw[n], u0=a[0]*w, u1=a[1]*w, *hh=hist+pk->hist[n]; float t0=hh[h0]+u0, t1=hh[h1]+u1; hh[h0]=t0; hh[h1]=t1; } }
+    hog_normalize(c,hist);
+    return hist;
+}
+static int gcd_int(int a, int b){ if(a<b){ int t=a; a=b; b=t; } while(b>0){ int r=a%b; a=b; b=r; } return a; }
+/* the parameters as image_cv_obj.lua hands them (it has checked them): { window w, h, block w, h, block step x, y, cell w, h, directions, levels, gamma, signed }, sigma, limit */
+static void hog_params(lua_State *L, int i, HogP *p){
+    int v[12]; luaL_checktype(L,i,LUA_TTABLE); for(int k=0;k<12;k++){ lua_rawgeti(L,i,k+1); v[k]=(int)lua_tointeger(L,-1); lua_pop(L,1); }
+    p->ww=v[0]; p->wh=v[1]; p->bw=v[2]; p->bh=v[3]; p->sx=v[4]; p->sy=v[5]; p->cw=v[6]; p->ch=v[7]; p->nbins=v[8]; p->nlevels=v[9]; p->gamma=v[10]; p->sign=v[11]; p->sigma=luaL_checknumber(L,i+1); p->thresh=luaL_checknumber(L,i+2);
+    if(p->ww<1 || p->wh<1 || p->bw<1 || p->bh<1 || p->sx<1 || p->sy<1 || p->cw<1 || p->ch<1 || p->nbins<1 || p->nbins>127 || p->bw>p->ww || p->bh>p->wh || p->bw%p->cw || p->bh%p->ch || (p->ww-p->bw)%p->sx || (p->wh-p->bh)%p->sy
+        || p->ww>4096 || p->wh>4096 || p->bw>512 || p->bh>512 || (p->bw/p->cw)*(p->bh/p->ch)*p->nbins<4) luaL_error(L,"image.cv: invalid HOG parameters");
+}
+/* everything one picture size needs, taken once for the largest size (w x h with margins padx, pady on every side); wsx, wsy: the step of the windows */
+static void hog_open(lua_State *L, Hog *c, const HogP *p, int w, int h, int padx, int pady, int wsx, int wsy, int **maps, float **dbuf){
+    memset(c,0,sizeof *c); c->p=p; c->csx=gcd_int(wsx,p->sx); c->csy=gcd_int(wsy,p->sy); c->nbx=(p->ww-p->bw)/p->sx+1; c->nby=(p->wh-p->bh)/p->sy+1; c->hsize=(p->bw/p->cw)*(p->bh/p->ch)*p->nbins;
+    size_t gw=(size_t)w+2*(size_t)padx, gh=(size_t)h+2*(size_t)pady, ccols=(gw-(size_t)p->bw)/(size_t)c->csx+1, crows=(size_t)(p->wh/c->csy)+1;
+    c->grad=(float*)room(L,gw*gh*2*sizeof(float)); c->qangle=(unsigned char*)room(L,gw*gh*2); c->pix=(HogPix*)room(L,sizeof(HogPix)*(size_t)p->bw*(size_t)p->bh*3);
+    c->cache=(float*)room(L,ccols*crows*(size_t)c->hsize*sizeof(float)); c->flags=(unsigned char*)room(L,ccols*crows); c->ymax=(int*)room(L,crows*sizeof(int));
+    *maps=(int*)room(L,(gw+gh+4)*sizeof(int)); *dbuf=(float*)room(L,gw*4*sizeof(float));
+}
+/* HOGCache::init for one picture */
+static void hog_begin(lua_State *L, Hog *c, const unsigned char *img, int w, int h, int cn, int padx, int pady, int *maps, float *dbuf){
+    const HogP *p=c->p; c->gw=w+2*padx; c->gh=h+2*pady; c->offx=padx; c->offy=pady; c->ccols=(c->gw-p->bw)/c->csx+1; c->crows=p->wh/c->csy+1;
+    hog_gradient(p,img,w,h,cn,padx,pady,c->gw,c->gh,c->grad,c->qangle,maps,dbuf);
+    for(int i=0;i<c->crows;i++) c->ymax[i]=-1;
+    memset(c->flags,0,(size_t)c->ccols*(size_t)c->crows);
+    float *weights=(float*)room(L,sizeof(float)*((size_t)p->bw*(size_t)p->bh+(size_t)p->bw+(size_t)p->bh)); hog_tables(c,weights,weights+(size_t)p->bw*(size_t)p->bh); lua_pop(L,1);
+}
+static Mat *hog_picture(lua_State *L, int i){ Mat *m=mat(L,i); if(m->type!=U8 || (m->ch!=1 && m->ch!=3)) luaL_argerror(L,i,"one or three channels of bytes expected"); return m; }
+/* (picture, parameters, sigma, limit) -> n x 1 float32 (one column, as a std::vector<float> becomes a matrix): HOGDescriptor::compute with its defaults: a window at every cell step, no margin; window after window, in each the blocks column by column */
+static int o_hog_compute(lua_State *L){
+    Mat *m=hog_picture(L,1); HogP P; hog_params(L,2,&P); int w=m->cols, h=m->rows; if(w<P.ww || h<P.wh) return luaL_error(L,"image.cv: the picture is smaller than the HOG window");
+    luaL_checkstack(L,32,NULL);
+    int nwx=(w-P.ww)/P.cw+1, nwy=(h-P.wh)/P.ch+1; Hog c; int *maps; float *dbuf; hog_open(L,&c,&P,w,h,0,0,P.cw,P.ch,&maps,&dbuf);
+    size_t dsize=(size_t)c.nbx*(size_t)c.nby*(size_t)c.hsize, total=dsize*(size_t)nwx*(size_t)nwy; if(total>(size_t)INT_MAX) return luaL_error(L,"image.cv: out of memory");
+    Mat *o=mat_new(L,(int)total,1,1,F32); m=mat(L,1); float *out=(float*)(void*)o->data;
+    hog_begin(L,&c,m->data,w,h,m->ch,0,0,maps,dbuf);
+    for(int wy=0;wy<nwy;wy++){
+        if(moc_img_stop()) return moc_img_stop_error(L);
+        for(int wx=0;wx<nwx;wx++){ float *d=out+((size_t)wy*(size_t)nwx+(size_t)wx)*dsize;
+            for(int bx=0;bx<c.nbx;bx++) for(int by=0;by<c.nby;by++) memcpy(d+((size_t)bx*(size_t)c.nby+(size_t)by)*(size_t)c.hsize,hog_block(&c,wx*P.cw+bx*P.sx,wy*P.ch+by*P.sy),sizeof(float)*(size_t)c.hsize); }
+    }
+    return 1;
+}
+/* cv::resize with INTER_LINEAR_EXACT of bytes with cn channels */
+static void resize_exact_cn(const unsigned char *s, int sw, int sh, int cn, unsigned char *d, int w, int h, int *xa, int *xw, int *ya, int *yw){
+#pragma STDC FP_CONTRACT OFF
+    double fx=(double)w/(double)sw, fy=(double)h/(double)sh; exact_axis(1.0/fx,sw,w,xa,xw); exact_axis(1.0/fy,sh,h,ya,yw);
+    for(int y=0;y<h;y++){ const unsigned char *r0=s+(size_t)ya[y]*(size_t)sw*(size_t)cn, *r1=s+(size_t)(ya[y]+1<sh?ya[y]+1:ya[y])*(size_t)sw*(size_t)cn; unsigned char *o=d+(size_t)y*(size_t)w*(size_t)cn;
+        for(int x=0;x<w;x++){ int a=xa[x]*cn, b=(xa[x]+1<sw?xa[x]+1:xa[x])*cn; for(int k=0;k<cn;k++){
+            uint32_t u=(uint32_t)r0[a+k]*(uint32_t)(256-xw[x])+(uint32_t)r0[b+k]*(uint32_t)xw[x], v=(uint32_t)r1[a+k]*(uint32_t)(256-xw[x])+(uint32_t)r1[b+k]*(uint32_t)xw[x];
+            uint32_t q=(u*(uint32_t)(256-yw[y])+v*(uint32_t)yw[y]+32768)>>16; o[x*cn+k]=(unsigned char)(q>255?255:q); } } }
+}
+typedef struct { double *v; size_t n, cap; } Weights;
+static int weights_gc(lua_State *L){ Weights *w=(Weights*)lua_touserdata(L,1); free(w->v); w->v=NULL; return 0; }
+/* (picture, parameters, sigma, limit, classifier: floats in a string | true: the people detector | false: none, hit threshold, window step x, y, margin x, y, scale step, group threshold)
+   -> { x, y, w, h, ... }, { weight, ... }: HOGDescriptor::detectMultiScale without mean shift, the sizes one after the other as the library does with one thread */
+static int o_hog_detect(lua_State *L){
+#pragma STDC FP_CONTRACT OFF
+    Mat *m=hog_picture(L,1); HogP P; hog_params(L,2,&P); int w=m->cols, h=m->rows, cn=m->ch; if(w<P.ww || h<P.wh) return luaL_error(L,"image.cv: the picture is smaller than the HOG window");
+    luaL_checkstack(L,48,NULL);
+    const float *svm=NULL; size_t nsvm=0; if(lua_type(L,5)==LUA_TSTRING){ svm=(const float*)packed(L,5,&nsvm); nsvm/=sizeof(float); } else if(lua_toboolean(L,5)){ svm=MOC_HOG_PEOPLE; nsvm=sizeof MOC_HOG_PEOPLE/sizeof MOC_HOG_PEOPLE[0]; }
+    double hit=luaL_checknumber(L,6), scale0=luaL_checknumber(L,11), group=luaL_checknumber(L,12); int wsx=(int)luaL_checkinteger(L,7), wsy=(int)luaL_checkinteger(L,8), padx=(int)luaL_checkinteger(L,9), pady=(int)luaL_checkinteger(L,10);
+    if(wsx==0 && wsy==0){ wsx=P.sx; wsy=P.sy; }
+    if(wsx<1 || wsy<1 || padx<0 || pady<0 || padx>4096 || pady>4096 || P.nlevels<1) return luaL_error(L,"image.cv: invalid HOG arguments");
+    lua_settop(L,12); lua_newtable(L); lua_newtable(L); Boxes *found=box_list(L);                 /* 13: the rectangles, 14: the weights, 15, 16: the candidates */
+    Weights *fw=(Weights*)lua_newuserdatauv(L,sizeof *fw,0); memset(fw,0,sizeof *fw); lua_createtable(L,0,1); lua_pushcfunction(L,weights_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
+    Hog c; int *maps; float *dbuf; int csx=gcd_int(wsx,P.sx), csy=gcd_int(wsy,P.sy); padx=(padx+csx-1)/csx*csx; pady=(pady+csy-1)/csy*csy;
+    hog_open(L,&c,&P,w,h,padx,pady,wsx,wsy,&maps,&dbuf); size_t dsize=(size_t)c.nbx*(size_t)c.nby*(size_t)c.hsize;
+    if(nsvm!=0 && nsvm!=dsize && nsvm!=dsize+1) return luaL_error(L,"image.cv: invalid HOG arguments");
+    unsigned char *small=(unsigned char*)room(L,(size_t)w*(size_t)h*(size_t)cn); int *axes=(int*)room(L,sizeof(int)*(size_t)(2*w+2*h+4));
+    double scale=1., rho=nsvm>dsize?svm[dsize]:0; int levels=0, top=lua_gettop(L);
+    for(;nsvm && levels<P.nlevels;levels++,scale*=scale0){
+        int sw=cv_round(w/scale), sh=cv_round(h/scale); if(levels>0 && (sw<P.ww || sh<P.wh)) break;      /* the library drops the size at which it stops, unless it is the first */
+        if(moc_img_stop()) return moc_img_stop_error(L);
+        const unsigned char *img=m->data; if(sw!=w || sh!=h){ resize_exact_cn(m->data,w,h,cn,small,sw,sh,axes,axes+sw,axes+2*sw,axes+2*sw+sh); img=small; }
+        hog_begin(L,&c,img,sw,sh,cn,padx,pady,maps,dbuf); lua_settop(L,top);
+        int nwx=(sw+2*padx-P.ww)/wsx+1, nwy=(sh+2*pady-P.wh)/wsy+1, bwd=cv_round(P.ww*scale), bht=cv_round(P.wh*scale), vend=c.hsize&~3;
+        for(int wy=0;wy<nwy;wy++){
+            if(moc_img_stop()) return moc_img_stop_error(L);
+            for(int wx=0;wx<nwx;wx++){
+                int x0=wx*wsx-padx, y0=wy*wsy-pady; double s=rho; const float *sv=svm;
+                for(int bx=0;bx<c.nbx;bx++) for(int by=0;by<c.nby;by++,sv+=c.hsize){
+                    const float *vec=hog_block(&c,x0+bx*P.sx,y0+by*P.sy); float part[4]={0,0,0,0}; int k;
+                    for(k=0;k<vend;k+=4) for(int n=0;n<4;n++){ float q=vec[k+n]*sv[k+n]; part[n]=k?part[n]+q:q; }
+                    float f0=part[0]+part[1], f1=part[2]+part[3]; double t0=f0, t1=f1; s+=t0+t1;
+                    for(;k<c.hsize;k++){ float q=vec[k]*sv[k]; s+=(double)q; }
+                }
+                if(s>=hit){ box_add(L,found,cv_round(x0*scale),cv_round(y0*scale),bwd,bht);
+                    if(fw->n==fw->cap){ size_t cap=fw->cap?fw->cap*2:256; double *v=(double*)realloc(fw->v,cap*sizeof *v); if(!v) return luaL_error(L,"image.cv: out of memory"); fw->v=v; fw->cap=cap; }
+                    fw->v[fw->n++]=s; }
+            }
+        }
+        if(scale0<=1) break;
+    }
+    /* HOGDescriptor::groupRectangles: the mean rectangle of every class of similar ones with more than `group` members that is not inside a stronger class, with the largest weight of the class */
+    int n=(int)found->n, least=(int)group; lua_Integer out=0, wout=0;
+    if(least>0 && n>0){
+        int *labels=(int*)room(L,sizeof(int)*(size_t)n*3), classes=box_classes(found->v,n,labels,labels+n,0.2);
+        double *r=(double*)room(L,sizeof(double)*(size_t)classes*5); int *cnt=(int*)room(L,sizeof(int)*(size_t)classes); Box *b=(Box*)room(L,sizeof(Box)*(size_t)classes);
+        for(int i=0;i<classes;i++){ r[i*5]=r[i*5+1]=r[i*5+2]=r[i*5+3]=0; r[i*5+4]=-DBL_MAX; cnt[i]=0; }
+        for(int i=0;i<n;i++){ double *q=r+labels[i]*5; q[0]+=found->v[i].x; q[1]+=found->v[i].y; q[2]+=found->v[i].w; q[3]+=found->v[i].h; if(q[4]<fw->v[i]) q[4]=fw->v[i]; cnt[labels[i]]++; }
+        for(int i=0;i<classes;i++){ double s=1.0/cnt[i]; b[i].x=cv_round(r[i*5]*s); b[i].y=cv_round(r[i*5+1]*s); b[i].w=cv_round(r[i*5+2]*s); b[i].h=cv_round(r[i*5+3]*s); }
+        int kept=0;
+        for(int i=0;i<classes;i++){
+            Box r1=b[i]; int n1=cnt[i], j; if(n1<=least) continue;
+            for(j=0;j<classes;j++){ int n2=cnt[j]; if(j==i || n2<=least) continue; Box r2=b[j]; int dx=cv_round(r2.w*0.2), dy=cv_round(r2.h*0.2);
+                if(r1.x>=r2.x-dx && r1.y>=r2.y-dy && r1.x+r1.w<=r2.x+r2.w+dx && r1.y+r1.h<=r2.y+r2.h+dy && (n2>(3>n1?3:n1) || n1<3)) break; }
+            if(j==classes){ found->v[kept]=r1; fw->v[kept]=r[i*5+4]; kept++; }
+        }
+        n=kept;
+    }
+    for(int i=0;i<n;i++){ Box r=found->v[i]; int x0=r.x>0?r.x:0, y0=r.y>0?r.y:0, x1=r.x+r.w<w?r.x+r.w:w, y1=r.y+r.h<h?r.y+r.h:h; if(x1<=x0 || y1<=y0) continue;
+        lua_pushinteger(L,x0); lua_rawseti(L,13,++out); lua_pushinteger(L,y0); lua_rawseti(L,13,++out); lua_pushinteger(L,x1-x0); lua_rawseti(L,13,++out); lua_pushinteger(L,y1-y0); lua_rawseti(L,13,++out);
+        lua_pushnumber(L,fw->v[i]); lua_rawseti(L,14,++wout); }
+    box_free(found); free(fw->v); fw->v=NULL; lua_pushvalue(L,13); lua_pushvalue(L,14); return 2;
+}
+
+/* ---------- cascades in the old layout of haartraining (objdetect/src/haar.cpp: cvHaarDetectObjects without flags, as cv::CascadeClassifier runs a file with type_id "opencv-haar-classifier") ----------
+   The picture is not made smaller: the window grows by the scale factor and every feature's rectangles are scaled and rounded, their weights corrected. Sums are doubles; the products the library
+   computes in single precision are written so, and the one place where clang fuses a product on arm64 (the variance) is an fma. */
+typedef struct { CcRect r[3]; int tilted; float threshold; int left, right; } OcNode;
+typedef struct { float threshold; int count, parent, next, child; } OcStage;
+typedef struct { ptrdiff_t at[3][4]; float w[3]; int nr; } OcHid;
+/* (gray, window width, window height, stages, tree sizes, nodes, leaf values, scale factor, least neighbours, min w, min h, max w, max h) -> { x, y, w, h, ... }; image_cv_obj.lua has checked the
+   tables as icvReadHaarClassifier and icvCreateHidHaarClassifierCascade do. */
+static int o_cascade_old(lua_State *L){
+#pragma STDC FP_CONTRACT OFF
+    Mat *g=bytes1(L,1); int W=(int)luaL_checkinteger(L,2), H=(int)luaL_checkinteger(L,3); size_t ls, lt, ln, la; luaL_checkstack(L,64,NULL);
+    const OcStage *stages=(const OcStage*)packed(L,4,&ls); const int *trees=(const int*)packed(L,5,&lt); const OcNode *nodes=(const OcNode*)packed(L,6,&ln); const float *alphas=(const float*)packed(L,7,&la);
+    double factor0=luaL_checknumber(L,8); int least=(int)luaL_checkinteger(L,9), minw=(int)luaL_checkinteger(L,10), minh=(int)luaL_checkinteger(L,11), maxw=(int)luaL_checkinteger(L,12), maxh=(int)luaL_checkinteger(L,13);
+    int nstages=(int)(ls/sizeof *stages), ntrees=(int)(lt/sizeof *trees), nnodes=(int)(ln/sizeof *nodes), iw=g->cols, ih=g->rows, tilted=0, is_tree=0; (void)la;
+    if(!(factor0>1) || W<1 || H<1 || nstages<1) return luaL_error(L,"image.cv: invalid cascade arguments");
+    for(int i=0;i<nnodes;i++) if(nodes[i].tilted) tilted=1;
+    for(int i=0;i<nstages;i++) if(stages[i].next!=-1) is_tree=1;
+    lua_settop(L,13); lua_newtable(L); Boxes *found=box_list(L);                  /* 14: the result, 15: the candidates */
+    if(maxh==0 || maxw==0){ maxw=iw; maxh=ih; }
+    /* cvIntegral: sums (32 bits), sums of squares (doubles) and sums over tilted rectangles, (h + 1) x (w + 1) each, with PAD empty rows before and after: a scaled rectangle may reach past the table */
+    enum { PAD=8 }; size_t step=(size_t)iw+1, rows=(size_t)ih+1, total=step*(rows+2*PAD);
+    int32_t *sum0=(int32_t*)room(L,total*sizeof(int32_t)), *sum=sum0+step*PAD, *tsum=NULL; double *sq0=(double*)room(L,total*sizeof(double)), *sq=sq0+step*PAD;
+    memset(sum0,0,total*sizeof(int32_t)); memset(sq0,0,total*sizeof(double));
+    for(int y=0;y<ih;y++){ uint32_t a=0; double q=0; const unsigned char *s=g->data+(size_t)y*(size_t)iw; int32_t *o=sum+(size_t)(y+1)*step, *p=o-step; double *oq=sq+(size_t)(y+1)*step, *pq=oq-step;
+        for(int x=0;x<iw;x++){ uint32_t v=s[x]; a+=v; q+=(double)(v*v); o[x+1]=(int32_t)((uint32_t)p[x+1]+a); oq[x+1]=pq[x+1]+q; } }
+    if(tilted){                                                                /* as in o_cascade: with the columns outside the picture the recurrence needs, then the columns of the picture are kept */
+        int32_t *t0=(int32_t*)room(L,total*sizeof(int32_t)); memset(t0,0,total*sizeof(int32_t)); tsum=t0+step*PAD;
+        int ext=ih+2; size_t tw=step+2*(size_t)ext; int32_t *T=(int32_t*)room(L,tw*3*sizeof(int32_t)); memset(T,0,tw*3*sizeof(int32_t)); const unsigned char *s=g->data;
+#define PX(yy, xx) ((yy)>=0 && (xx)>=0 && (xx)<iw ? (int32_t)s[(size_t)(yy)*(size_t)iw+(size_t)(xx)] : 0)
+        for(int Y=1;Y<=ih;Y++){ int32_t *cur=T+tw*(size_t)(Y%3), *p1=T+tw*(size_t)((Y+2)%3), *p2=T+tw*(size_t)((Y+1)%3);
+            cur[0]=cur[tw-1]=0;
+            for(size_t c=1;c<tw-1;c++){ int X=(int)c-ext; int32_t v=(int32_t)((uint32_t)p1[c-1]+(uint32_t)p1[c+1]+(uint32_t)PX(Y-1,X-1)+(uint32_t)PX(Y-2,X-1)); if(Y>=2) v=(int32_t)((uint32_t)v-(uint32_t)p2[c]); cur[c]=v; }
+            memcpy(tsum+(size_t)Y*step,cur+ext,step*sizeof(int32_t)); }
+#undef PX
+    }
+    OcHid *hid=(OcHid*)room(L,sizeof(OcHid)*(size_t)(nnodes?nnodes:1)); float *sthr=(float*)room(L,sizeof(float)*(size_t)nstages);
+    for(int i=0;i<nstages;i++) sthr[i]=stages[i].threshold-0.0001f;
+    int *first=(int*)room(L,sizeof(int)*(size_t)(nstages+1)), *tnode=(int*)room(L,sizeof(int)*(size_t)(ntrees+1)), *talpha=(int*)room(L,sizeof(int)*(size_t)(ntrees+1));   /* where a stage's trees, a tree's nodes and leaves begin */
+    { int t=0, n=0, a=0; for(int i=0;i<nstages;i++){ first[i]=t; for(int j=0;j<stages[i].count;j++,t++){ tnode[t]=n; talpha[t]=a; n+=trees[t]; a+=trees[t]+1; } } first[nstages]=t; }
+    int n_factors=0; double factor=1;
+    for(;factor*W<iw-10 && factor*H<ih-10 && n_factors<4096;n_factors++,factor*=factor0);
+    factor=1;
+    for(;n_factors-->0;factor*=factor0){
+        const double ystep=factor>2.?factor:2.; int ww=cv_round(W*factor), wh=cv_round(H*factor), endX=cv_round((iw-ww)/ystep), endY=cv_round((ih-wh)/ystep);
+        if(ww<minw || wh<minh) continue;
+        if(ww>maxw || wh>maxh) break;
+        if(moc_img_stop()){ box_free(found); return moc_img_stop_error(L); }
+        /* cvSetImagesForHaarClassifierCascade */
+        int ex=cv_round(factor), ew=cv_round((W-2)*factor), eh=cv_round((H-2)*factor); double inv=1./(ew*eh);
+        ptrdiff_t e0=(ptrdiff_t)ex*(ptrdiff_t)step+ex, e1=e0+ew, e2=e0+(ptrdiff_t)eh*(ptrdiff_t)step, e3=e2+ew, lo=0, hi=e3;
+        for(int i=0;i<nnodes;i++){
+            const OcNode *nd=nodes+i; OcHid *hd=hid+i; double sum0w=0, area0=0;
+            hd->nr=(fabs(nd->r[2].weight)<DBL_EPSILON || nd->r[2].w==0 || nd->r[2].h==0)?2:3;
+            for(int k=0;k<hd->nr;k++){
+                int tx=cv_round(nd->r[k].x*factor), tw=cv_round(nd->r[k].w*factor), ty=cv_round(nd->r[k].y*factor), th=cv_round(nd->r[k].h*factor); double corr=inv*(!nd->tilted?1:0.5); ptrdiff_t st=(ptrdiff_t)step;
+                if(!nd->tilted){ hd->at[k][0]=ty*st+tx; hd->at[k][1]=ty*st+tx+tw; hd->at[k][2]=(ty+th)*st+tx; hd->at[k][3]=(ty+th)*st+tx+tw; }
+                else { hd->at[k][2]=(ty+tw)*st+tx+tw; hd->at[k][3]=(ty+tw+th)*st+tx+tw-th; hd->at[k][0]=ty*st+tx; hd->at[k][1]=(ty+th)*st+tx-th; }
+                for(int q=0;q<4;q++){ if(hd->at[k][q]<lo) lo=hd->at[k][q]; if(hd->at[k][q]>hi) hi=hd->at[k][q]; }
+                hd->w[k]=(float)(nd->r[k].weight*corr);
+                if(k==0) area0=tw*th; else { float f=hd->w[k]*tw; f=f*th; sum0w+=f; }
+            }
+            if(!(area0>0)){ box_free(found); return luaL_error(L,"image.cv: the cascade has an empty feature"); }
+            hd->w[0]=(float)(-sum0w/area0);
+        }
+        /* the last window starts below (ih - wh, iw - ww): every table index stays inside the padded tables */
+        if(lo<-(ptrdiff_t)(step*PAD) || hi+(ptrdiff_t)(ih-wh)*(ptrdiff_t)step+(iw-ww)>=(ptrdiff_t)(step*(rows+PAD))){ box_free(found); return luaL_error(L,"image.cv: the cascade has a feature outside its window"); }
+        for(int iy=0;iy<endY;iy++){
+            int y=cv_round(iy*ystep), ixstep=1;
+            if(!(iy&15) && moc_img_stop()){ box_free(found); return moc_img_stop_error(L); }
+            for(int ix=0;ix<endX;ix+=ixstep){
+                int x=cv_round(ix*ystep), result;
+                if(x<0 || y<0 || x+ww>=iw+1 || y+wh>=ih+1) result=-1;
+                else {
+                    ptrdiff_t po=(ptrdiff_t)y*(ptrdiff_t)step+x; const int32_t *ps=sum+po;
+                    double mean=(ps[e0]-ps[e1]-ps[e2]+ps[e3])*inv, vnf=sq[po+e0]-sq[po+e1]-sq[po+e2]+sq[po+e3];
+                    vnf=fma(vnf,inv,-(mean*mean)); if(vnf>=0.) vnf=sqrt(vnf); else vnf=1.;
+                    int st=0, steps=0; result=1;
+                    while(st>=0 && st<nstages){
+                        double stage_sum=0.0;
+                        for(int t=first[st];t<first[st+1];t++){
+                            int idx=0, base=tnode[t];
+                            do { const OcNode *nd=nodes+base+idx; const OcHid *hd=hid+base+idx; const int32_t *pt=nd->tilted?tsum+po:ps;
+                                double thr=nd->threshold*vnf; float f=(pt[hd->at[0][0]]-pt[hd->at[0][1]]-pt[hd->at[0][2]]+pt[hd->at[0][3]])*hd->w[0]; double s=f;
+                                f=(pt[hd->at[1][0]]-pt[hd->at[1][1]]-pt[hd->at[1][2]]+pt[hd->at[1][3]])*hd->w[1]; s+=f;
+                                if(hd->nr==3){ f=(pt[hd->at[2][0]]-pt[hd->at[2][1]]-pt[hd->at[2][2]]+pt[hd->at[2][3]])*hd->w[2]; s+=f; }
+                                idx=s<thr?nd->left:nd->right;
+                            } while(idx>0);
+                            stage_sum+=alphas[talpha[t]-idx];
+                        }
+                        if(!is_tree){ if(stage_sum<sthr[st]){ result=-st; break; } st++; }
+                        else if(stage_sum>=sthr[st]) st=stages[st].child;
+                        else { while(st>=0 && stages[st].next==-1) st=stages[st].parent; if(st<0){ result=0; break; } st=stages[st].next; }
+                        if(++steps>4*nstages+16){ box_free(found); return luaL_error(L,"image.cv: the cascade's stages go in a circle"); }
+                    }
+                }
+                if(result>0) box_add(L,found,x,y,ww,wh);
+                ixstep=result!=0?1:2;
+            }
+        }
+    }
+    int kept=least!=0?box_group(L,found,least>1?least:1,0.2,NULL):(int)found->n; lua_Integer out=0;
+    for(int i=0;i<kept;i++){ Box r=found->v[i]; int x0=r.x>0?r.x:0, y0=r.y>0?r.y:0, x1=r.x+r.w<iw?r.x+r.w:iw, y1=r.y+r.h<ih?r.y+r.h:ih; if(x1<=x0 || y1<=y0) continue;
+        lua_pushinteger(L,x0); lua_rawseti(L,14,++out); lua_pushinteger(L,y0); lua_rawseti(L,14,++out); lua_pushinteger(L,x1-x0); lua_rawseti(L,14,++out); lua_pushinteger(L,y1-y0); lua_rawseti(L,14,++out); }
+    box_free(found); lua_pushvalue(L,14); return 1;
+}
+
+static const luaL_Reg O[]={ {"cascade",o_cascade}, {"cascade_old",o_cascade_old}, {"hog_compute",o_hog_compute}, {"hog_detect",o_hog_detect}, {"lsd",o_lsd}, {"grabcut",o_grabcut}, {"aruco_id",o_aruco_id}, {NULL,NULL} };
 extern int moc_load_compat_image_cv_obj(lua_State *L);
 /* (E, P): called by image_cv.lua with its table (E.K: the kernels of image_cv.c) and what a script gets; the natives go to E.O, then image_cv_obj.lua adds the functions to P. */
 int moc_image_cv_obj(lua_State *L){

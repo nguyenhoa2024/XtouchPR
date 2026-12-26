@@ -43,7 +43,8 @@ local function flat(list, i, given)
   return o
 end
 local function points(f) local o = {} for i = 1, #f // 7 do local b = (i - 1) * 7 o[i] = { x = f[b + 1], y = f[b + 2], size = f[b + 3], angle = f[b + 4], response = f[b + 5], octave = f[b + 6], class_id = f[b + 7] } end return o end
-local function rows(bytes, n, width, kind) if not bytes or n == 0 then return F.empty(kind) end local m = K.new(n, width, 1, kind) F.put(m, bytes) return m end
+local function rows(bytes, n, width, kind) if is_mat(bytes) then return bytes end if not bytes or n == 0 then return F.empty(kind, kind == 'float32' and width or 0) end      -- ORB releases the matrix, SIFT gives one of 0 rows, 128 columns (both seen)
+  local m = K.new(n, width, 1, kind) F.put(m, bytes) return m end
 
 -- ---------- the objects ----------
 -- s.run(gray, mask | nil, keypoints | nil, descriptors wanted) -> flat keypoints, bytes | nil; s.width, s.kind: of a descriptor
@@ -59,9 +60,30 @@ f2.flann_matcher = entry(function(...)
   local kind = ... if kind == nil then kind = 'kdtree' else if type(kind) ~= 'string' and type(kind) ~= 'number' then bad(1, 'string expected, got ' .. got(kind, true)) end kind = tostring(kind) if not FLANN[kind] then bad(1, ("invalid option '%s'"):format(kind)) end end
   local lsh = kind == 'lsh' return share.matcher { norm = 'l2', cross = false, via = function(q, t, _, k) return F.nearest(q, t, k, lsh) end }
 end)
+-- SIFT (image_cv_sift.h). Options the original reads (seen 2026-12-26): max_features (0 = all), octave_layers (3), contrast_threshold (0.04), edge_threshold (10), sigma (1.6): the arguments of
+-- SIFT::create with its defaults. octave_layers outside 1 ... 250 is refused here (UNVERIFIED).
+local SIFT = { max_features = { 0, 'integer' }, octave_layers = { 3, 'integer' }, contrast_threshold = { 0.04, 'number' }, edge_threshold = { 10, 'number' }, sigma = { 1.6, 'number' } }
+f2.sift = entry(function(...)
+  local p = options((...), SIFT) if p.octave_layers < 1 or p.octave_layers > 250 then bad(-1, 'octave_layers out of range') end
+  return feature { width = 128, kind = 'float32', run = function(g, mask, list, want) return F.sift(g, mask, list, want, p.max_features, p.octave_layers, p.contrast_threshold, p.edge_threshold, p.sigma) end }
+end)
 -- ORB. Options the original reads: max_features (500), scale_factor (1.2), levels (8), fast_threshold (20); the rest is the library's default.
 local ORB = { max_features = { 500, 'integer' }, scale_factor = { 1.2, 'number' }, levels = { 8, 'integer' }, fast_threshold = { 20, 'integer' } }
 f2.orb = entry(function(...)
   local p = options((...), ORB)
   return feature { width = 32, kind = 'uint8', run = function(g, mask, list, want) return F.orb(g, mask, list, want, p.max_features, p.scale_factor, p.levels, p.fast_threshold) end }
+end)
+-- BRISK. Options: thresh (30), octaves (3), pattern_scale (1.0): the parameters of the library's BRISK::create, named in the style of orb's options. NOT verified against the original (its option
+-- names for brisk were never observed).
+local BRISK = { thresh = { 30, 'integer' }, octaves = { 3, 'integer' }, pattern_scale = { 1.0, 'number' } }
+f2.brisk = entry(function(...)
+  local p = options((...), BRISK)
+  return feature { width = F.brisk_width(p.pattern_scale), kind = 'uint8', run = function(g, mask, list, want) return F.brisk(g, mask, list, want, p.thresh, p.octaves, p.pattern_scale) end }
+end)
+-- AKAZE (image_cv_akaze.h). Options the original reads (asked one name at a time, 2026-12-26): threshold (0.001), octaves (4), octave_layers (4). NOT read there: descriptor_size, descriptor_channels,
+-- descriptor_type, diffusivity (and descriptor_bits, descriptor_kind, descriptor, max_features), so the descriptor is always MLDB with 3 channels, 486 bits in 61 uint8 columns, diffusivity PM g2.
+local AKAZE = { threshold = { 0.001, 'number' }, octaves = { 4, 'integer' }, octave_layers = { 4, 'integer' } }
+f2.akaze = entry(function(...)
+  local p = options((...), AKAZE)
+  return feature { width = 61, kind = 'uint8', run = function(g, mask, list, want) local f, d = F.akaze(g, mask, list, want, p.threshold, p.octaves, p.octave_layers, 0, 3, 5, 1) return f, d end }
 end)

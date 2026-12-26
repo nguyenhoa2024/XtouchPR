@@ -593,3 +593,5 @@ void moc_locsim_playback(void *m, MocSimPlayback *p, int fields){
     if(fields & MOC_LOCSIM_INTERVAL) stub_playback.interval = p->interval;
     if(fields & MOC_LOCSIM_SPEED) stub_playback.speed = p->speed;
 }
+
+#include "videohost.h"                                                    /* iOS/VideoHost.h over a raw container: image.cv.videoio with avc1 */

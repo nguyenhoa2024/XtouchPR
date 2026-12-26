@@ -18,6 +18,8 @@ fails, calls, uploads = [], [], {}
 def check(ok, msg):
     if not ok: fails.append(msg); print("FAIL:", msg)
 
+import re
+LANGS = dict(re.findall(r'(?ms)^"([\w-]+)": #"""\n(.*?)\n"""#', open(os.path.join(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "iOS"), "WebLang.swift"), encoding="utf-8").read()))      # GET /moc_lang/<code>.js, as iOS/WebLang.swift
 DEV = [{"id": "A", "ip": "192.168.1.5", "port": 46980, "name": "iPhone phòng khách", "model": "iPhone", "version": "0.3", "system": "15.8", "login": True, "state": "", "ok": True},
        {"id": "B", "ip": "192.168.1.6", "port": 46952, "name": "Máy gốc", "model": "iPhone8,1", "version": "1.3.8", "system": "13.5", "login": False, "state": "", "ok": True}]
 # Kịch bản mạng cho một đường dẫn: danh sách (trễ giây, mã HTTP, thân | None = trả lời thường), dùng lần lượt.
@@ -44,6 +46,7 @@ class H(http.server.BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         name = {"/": "control", "/matrix_dict": "matrix_dict", "/cc": "cc", "/upgrade": "upgrade"}.get(p)
         if name: return self.send(200, open(os.path.join(pages, name + ".html"), "rb").read(), "text/html; charset=utf-8")
+        if p.startswith("/moc_lang/"): return self.send(200, ("window.MOC_T=" + LANGS[p[10:-3]] + ";").encode(), "application/javascript; charset=utf-8") if p[10:-3] in LANGS else self.send(404, b"")
         if p != "/api/status": calls.append(("GET", self.path, b"", dict(self.headers)))
         if self.headers.get("Authorization") != "Bearer T": return self.send(401, {"error": "Cần đăng nhập"})
         if scripted(self, "GET " + p): return
@@ -78,7 +81,8 @@ class H(http.server.BaseHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:%d" % srv.server_port
 
-INIT = """window.__err = []; window.addEventListener('error', function (e) { window.__err.push(String(e.message)); });
+INIT = """try { Object.defineProperty(navigator, 'languages', { configurable: true, get: function () { var l = ''; try { l = localStorage.getItem('test_langs') || ''; } catch (e) {} return l ? l.split(',') : ['vi-VN']; } }); } catch (e) {}
+window.__err = []; window.addEventListener('error', function (e) { window.__err.push(String(e.message)); });
 window.addEventListener('unhandledrejection', function (e) { window.__err.push('promise: ' + e.reason); });
 try { sessionStorage.setItem('moc_token', 'T'); sessionStorage.setItem('moc_role', 'admin'); } catch (e) {}
 window.confirm = function () { return true; }; window.prompt = function (m, v) { window.__prompt = v; return window.__answer === undefined ? v : window.__answer; };
@@ -309,6 +313,27 @@ for path, title, act in [("/", "Web Control", "document.getElementById('runBtn')
     v.clean("English " + path); v.shot("english" + path.replace("/", "_"))
 check("192.168.1.5" in (v.load("/cc") or v.js("return document.body.textContent;")) and "iPhone phòng khách" in v.js("return document.body.textContent;"), "names of devices stay as they are")
 v.js("localStorage.removeItem('moc_lang'); return 1;"); v.load("/cc"); check("Quét mạng" in v.js("return document.body.textContent;"), "Vietnamese without the choice"); v.close()
+
+# ---- the other languages (iOS/WebLang.swift): chosen, or the one of the browser; nothing Vietnamese left, nothing wider than the window on a phone and on a PC
+ONLY_VI = "/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i"                                # letters of Vietnamese that French, Spanish and Portuguese do not have
+LEFT2 = LEFT.replace(LEFT[LEFT.index("vi=/") + 3:LEFT.index("/i;") + 2], ONLY_VI)
+OVER = """var over=[]; document.querySelectorAll('body *').forEach(function(e){ if(e.closest('.wrap')||e.closest('.code')||e.closest('#view')) return; var q=e.getBoundingClientRect(), n=e.closest('nav.moc');
+  if(q.width&&(n?q.right>n.getBoundingClientRect().right+1:q.right>innerWidth+1)) over.push(e.tagName+'#'+e.id+' '+Math.round(q.right)); });
+  return {sw:document.documentElement.scrollWidth, over:over.slice(0,5), lang:document.documentElement.lang, pick:(document.querySelector('nav.moc select.lang')||{}).value, n:(document.querySelector('nav.moc select.lang')||{options:[]}).options.length};"""
+for code in sorted(LANGS):
+    for w, h in [(390, 844), (1440, 900)]:
+        v = View(w, h); v.load("/cc"); v.js("localStorage.moc_lang='%s'; return 1;" % code)
+        for path in ["/", "/cc", "/matrix_dict", "/upgrade"]:
+            v.load(path); r = v.js(OVER); left = v.js(LEFT2); at = "%s %s @ %d" % (code, path, w)
+            check(r["lang"] == code and r["pick"] == code and r["n"] == 12, "%s: language %s" % (at, r)); check(left == [], "%s: left in Vietnamese %s" % (at, left[:6]))
+            check(r["sw"] <= w and not r["over"], "%s: wider than the window %s %s" % (at, r["sw"], r["over"])); v.clean(at); v.shot("lang_%s_%d%s" % (code, w, path.replace("/", "_")))
+        v.js("localStorage.removeItem('moc_lang'); return 1;"); v.close()
+v = View(1180, 900); v.load("/cc")
+for want, got in [("zh-TW,en", "zh-Hant"), ("zh-CN", "zh-Hans"), ("zh-Hant-HK", "zh-Hant"), ("th,fr-CA,en", "fr"), ("pt-PT", "pt-BR"), ("ar", "en"), ("ja-JP", "ja"), ("vi", "vi")]:
+    v.js("localStorage.removeItem('moc_lang'); localStorage.test_langs='%s'; return 1;" % want); v.load("/cc"); r = v.js(OVER); check(r["lang"] == got and r["pick"] == "", "browser %s gives %s, wanted %s" % (want, r, got))
+v.js("localStorage.moc_lang='de'; return 1;"); v.load("/upgrade"); check(v.js(OVER)["lang"] == "de", "the choice is kept against the browser")
+v.js("var p=document.querySelector('nav.moc select.lang'); p.value='ko'; p.dispatchEvent(new Event('change')); return 1;"); v.wait(0.8); check(v.js("return [localStorage.moc_lang, document.documentElement.lang];") == ["ko", "ko"], "the menu changes the language")
+v.js("localStorage.removeItem('moc_lang'); localStorage.removeItem('test_langs'); return 1;"); v.close()
 
 srv.shutdown()
 print("WEBKIT OK" if not fails else "WEBKIT FAIL (%d)" % len(fails)); sys.exit(1 if fails else 0)

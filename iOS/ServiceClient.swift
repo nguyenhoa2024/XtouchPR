@@ -162,6 +162,8 @@ import UserNotifications
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.calls.remove(id); answer(["rc": Int(rc), "text": String(cString: out), "error": String(cString: err)]) } }
             }
         case "scan_close": closeCodeScanner()
+        case "activate":                                                  // a licence key entered in Web Control: iOS/WebActivation.swift
+            WebActivation.inApp(m["key"] as? String ?? "") { o in answer(["there": o.there, "ok": o.ok, "text": o.message, "expires": o.expires]) }
         case "notify": UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in DispatchQueue.main.async { MainActor.assumeIsolated { answer(["ok": ok]) } } }
         case "system_alert":                                              // SpringBoard takes it only from an application, also from one in the background
             let texts = m["buttons"] as? [String] ?? [], fields = (m["fields"] as? [String] ?? []).map { (title: $0, value: "") }

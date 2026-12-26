@@ -1,0 +1,110 @@
+// require('zlib'): Node's zlib on the system's zlib (host.more.z_run of ffi_jsmore.c): the one-call functions, as *Sync and with a callback. XtouchPR's own code. Names as the original
+// lists them; answers checked against Node 20 on the PC, not verified against the original.
+// Not here: Brotli (no library in the build): its names are functions that throw ERR_FEATURE_UNAVAILABLE_ON_PLATFORM. The stream classes (createGzip, ...) give their output when the input ends.
+var host = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded, invalidType = internal.invalidType, nextTick = internal.process.nextTick;
+var zlib = exports;
+var constants = { BROTLI_MODE_FONT: 2, BROTLI_DEFAULT_WINDOW: 22, Z_PARTIAL_FLUSH: 1, Z_RLE: 3, BROTLI_MIN_QUALITY: 0, BROTLI_PARAM_LGBLOCK: 3, BROTLI_PARAM_SIZE_HINT: 5, Z_BEST_COMPRESSION: 9, BROTLI_MAX_INPUT_BLOCK_BITS: 24,
+  BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT: 3, Z_BLOCK: 5, Z_OK: 0, BROTLI_OPERATION_EMIT_METADATA: 3, BROTLI_PARAM_MODE: 0, BROTLI_MIN_WINDOW_BITS: 10, BROTLI_PARAM_LGWIN: 2, BROTLI_OPERATION_FLUSH: 1, Z_FIXED: 4,
+  BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING: 4, BROTLI_MAX_WINDOW_BITS: 24, BROTLI_PARAM_NPOSTFIX: 7, Z_BUF_ERROR: -5, BROTLI_OPERATION_FINISH: 2, BROTLI_MODE_TEXT: 1, Z_SYNC_FLUSH: 2, Z_DATA_ERROR: -3, Z_TREES: 6,
+  Z_MEM_ERROR: -4, Z_HUFFMAN_ONLY: 2, Z_STREAM_END: 1, Z_VERSION_ERROR: -6, BROTLI_MAX_QUALITY: 11, Z_ERRNO: -1, BROTLI_PARAM_QUALITY: 1, Z_FINISH: 4, Z_DEFAULT_STRATEGY: 0, Z_DEFAULT_COMPRESSION: -1, Z_BEST_SPEED: 1,
+  BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT: 2, Z_FILTERED: 1, BROTLI_PARAM_NDIRECT: 8, BROTLI_DEFAULT_QUALITY: 11, Z_STREAM_ERROR: -2, BROTLI_DECODER_RESULT_SUCCESS: 1, BROTLI_MODE_GENERIC: 0, Z_NO_COMPRESSION: 0,
+  Z_NO_FLUSH: 0, Z_NEED_DICT: 2, BROTLI_DECODER_RESULT_ERROR: 0, BROTLI_LARGE_MAX_WINDOW_BITS: 30, BROTLI_MIN_INPUT_BLOCK_BITS: 16, Z_FULL_FLUSH: 3, BROTLI_OPERATION_PROCESS: 0, Z_DEFAULT_WINDOWBITS: 15,
+  Z_DEFAULT_MEMLEVEL: 8, Z_MIN_WINDOWBITS: 8, Z_MAX_WINDOWBITS: 15, Z_MIN_CHUNK: 64, Z_MAX_CHUNK: Infinity, Z_MIN_MEMLEVEL: 1, Z_MAX_MEMLEVEL: 9, Z_MIN_LEVEL: -1, Z_MAX_LEVEL: 9 };
+zlib.constants = {};
+Object.keys(constants).forEach(function (k) { Object.defineProperty(zlib.constants, k, { value: constants[k], enumerable: true, writable: false, configurable: false }); });
+var codeNames = { '2': 'Z_NEED_DICT', '-1': 'Z_ERRNO', '-2': 'Z_STREAM_ERROR', '-3': 'Z_DATA_ERROR', '-4': 'Z_MEM_ERROR', '-5': 'Z_BUF_ERROR', '-6': 'Z_VERSION_ERROR' };
+var codeTexts = { '-1': 'file error', '-2': 'stream error', '-3': 'data error', '-4': 'insufficient memory', '-5': 'buffer error', '-6': 'incompatible version' };
+function range(o, key, min, max, def) {
+  var v = o[key];
+  if (v === undefined) return def;
+  if (typeof v !== 'number') throw invalidType('options.' + key, 'of type number', v);
+  if (!(v >= min && v <= max)) throw coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "options.' + key + '" is out of range. It must be >= ' + min + (max === Infinity ? '' : ' and <= ' + max) + '. Received ' + v);
+  return v;
+}
+function input(buffer) {
+  if (typeof buffer === 'string') return Buffer.from(buffer);
+  if (ArrayBuffer.isView(buffer)) return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+  if (buffer instanceof ArrayBuffer) return new Uint8Array(buffer);
+  throw invalidType('buffer', 'of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer', buffer);
+}
+function run(mode, buffer, options) {
+  var pack = mode === 1 || mode === 3 || mode === 5, o = options === undefined || options === null ? {} : options, data = input(buffer);
+  if (typeof o !== 'object') throw invalidType('options', 'of type object', o);
+  range(o, 'chunkSize', 64, Infinity, 16384); range(o, 'flush', 0, 5, 0);
+  var finish = range(o, 'finishFlush', 0, 5, 4), most = range(o, 'maxOutputLength', 1, 0x7fffffff, 0x7fffffff), bits = range(o, 'windowBits', 8, 15, 15), level = range(o, 'level', -1, 9, -1);
+  var mem = range(o, 'memLevel', 1, 9, 8), strategy = range(o, 'strategy', 0, 4, 0), dictionary = null;
+  if (o.dictionary !== undefined) {
+    if (ArrayBuffer.isView(o.dictionary)) dictionary = new Uint8Array(o.dictionary.buffer, o.dictionary.byteOffset, o.dictionary.byteLength);
+    else if (o.dictionary instanceof ArrayBuffer) dictionary = new Uint8Array(o.dictionary);
+    else throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "options.dictionary" property must be an instance of Buffer, TypedArray, DataView, or ArrayBuffer.' + internal.describe(o.dictionary));
+  }
+  if (!host.zlib) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
+  var r = host.z_run(mode, data, level, bits, mem, strategy, dictionary, most, pack ? 4 : finish);
+  if (typeof r !== 'number') {
+    if (r[1] === 'TOOBIG') throw coded(RangeError, 'ERR_BUFFER_TOO_LARGE', 'Cannot create a Buffer larger than ' + most + ' bytes');
+    var e = new Error(r[1] || codeTexts[r[0]] || 'zlib error');
+    e.errno = r[0]; e.code = codeNames[r[0]] || 'Z_ERRNO';
+    throw e;
+  }
+  var out = Buffer.allocUnsafe(r);
+  host.take(out);
+  return o.info ? { buffer: out, engine: {} } : out;
+}
+[['deflate', 1], ['inflate', 2], ['gzip', 3], ['gunzip', 4], ['deflateRaw', 5], ['inflateRaw', 6], ['unzip', 7]].forEach(function (d) {
+  var name = d[0], mode = d[1];
+  var sync = function (buffer, options) { return run(mode, buffer, options); };
+  var later = function (buffer, options, callback) {
+    if (typeof options === 'function') { callback = options; options = undefined; }
+    if (typeof callback !== 'function') throw invalidType('callback', 'of type function', callback);
+    if (typeof buffer !== 'string' && !ArrayBuffer.isView(buffer) && !(buffer instanceof ArrayBuffer)) throw invalidType('chunk', 'of type string or an instance of Buffer, TypedArray, or DataView', buffer);
+    var data = input(buffer), result;
+    try { result = run(mode, data, options); } catch (e) { if (e.code === 'ERR_INVALID_ARG_TYPE' || e.code === 'ERR_OUT_OF_RANGE') throw e; nextTick(callback, e); return; }
+    nextTick(callback, null, result);
+  };
+  Object.defineProperty(sync, 'name', { value: name + 'Sync' }); Object.defineProperty(later, 'name', { value: name });
+  zlib[name + 'Sync'] = sync; zlib[name] = later;
+});
+zlib.crc32 = function crc32(data, value) {
+  if (typeof data !== 'string' && !ArrayBuffer.isView(data)) throw invalidType('data', 'of type string or an instance of Buffer, TypedArray, or DataView', data);
+  if (value === undefined) value = 0; else if (typeof value !== 'number') throw invalidType('value', 'of type number', value);
+  var r = host.z_crc(input(data), value >>> 0);
+  if (r === undefined) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
+  return r >>> 0;
+};
+function missing(name, what) { var f = function () { throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', name + ' is unavailable: ' + what); }; Object.defineProperty(f, 'name', { value: name }); return f; }
+// The stream classes: Transforms that keep what is written and do the whole (de)compression when the input ends. The result is the same as Node's; it does not come out piece by piece,
+// so flush() in the middle gives nothing early and an endless input is not for them.
+var stream = internal.require('stream');
+[['Deflate', 1], ['Inflate', 2], ['Gzip', 3], ['Gunzip', 4], ['DeflateRaw', 5], ['InflateRaw', 6], ['Unzip', 7]].forEach(function (d) {
+  var name = d[0], mode = d[1];
+  var C = function (options) {
+    if (!(this instanceof C)) return new C(options);
+    if (options !== undefined && options !== null && typeof options !== 'object') throw invalidType('options', 'of type object', options);
+    if (!host.zlib) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
+    stream.Transform.call(this, options);
+    this._zOptions = options; this._zParts = []; this.bytesWritten = 0;
+  };
+  Object.setPrototypeOf(C.prototype, stream.Transform.prototype); Object.setPrototypeOf(C, stream.Transform);
+  C.prototype._transform = function (chunk, encoding, callback) { this._zParts.push(chunk); this.bytesWritten += chunk.length; callback(); };
+  C.prototype._flush = function (callback) {
+    var out, parts = this._zParts; this._zParts = [];
+    if (mode !== 1 && mode !== 3 && mode !== 5 && this.bytesWritten === 0) { callback(); return; }          // nothing came in: nothing comes out, as Node
+    try { out = run(mode, Buffer.concat(parts), this._zOptions); } catch (e) { callback(e); return; }
+    if (out.length) this.push(out);
+    callback();
+  };
+  C.prototype.flush = function (kind, callback) { if (typeof kind === 'function') callback = kind; if (typeof callback === 'function') nextTick(callback); };
+  C.prototype.params = function (level, strategy, callback) { this._zOptions = Object.assign({}, this._zOptions, { level: level, strategy: strategy }); if (typeof callback === 'function') nextTick(callback); };
+  C.prototype.reset = function () { this._zParts = []; };
+  C.prototype.close = function (callback) { if (typeof callback === 'function') stream.finished(this, callback); this.destroy(); };
+  Object.defineProperty(C, 'name', { value: name });
+  var create = function (options) { return new C(options); };
+  Object.defineProperty(create, 'name', { value: 'create' + name });
+  zlib[name] = C; zlib['create' + name] = create;
+});
+['brotliCompressSync', 'brotliDecompressSync', 'brotliCompress', 'brotliDecompress', 'createBrotliCompress', 'createBrotliDecompress', 'BrotliCompress', 'BrotliDecompress'].forEach(function (n) {
+  zlib[n] = missing(n, 'Brotli is not in this build');
+});
+Object.keys(constants).forEach(function (k) { Object.defineProperty(zlib, k, { value: constants[k], enumerable: true, writable: false, configurable: false }); });
+// `length` of each function as the original listed it (2026-12-26)
+'crc32/2 deflateSync/2 inflateSync/2 deflateRawSync/2 inflateRawSync/2 gzipSync/2 gunzipSync/2 unzipSync/2 deflate/3 inflate/3 deflateRaw/3 inflateRaw/3 gzip/3 gunzip/3 unzip/3 createDeflate/1 createInflate/1 createDeflateRaw/1 createInflateRaw/1 createGzip/1 createGunzip/1 createUnzip/1 Deflate/1 Inflate/1 DeflateRaw/1 InflateRaw/1 Gzip/1 Gunzip/1 Unzip/1 brotliCompressSync/2 brotliDecompressSync/2 brotliCompress/3 brotliDecompress/3 createBrotliCompress/1 createBrotliDecompress/1 BrotliCompress/1 BrotliDecompress/1'.split(' ').forEach(function (item) { var p = item.split('/'), f = zlib[p[0]]; if (typeof f === 'function' && f.length !== Number(p[1])) Object.defineProperty(f, 'length', { value: Number(p[1]), configurable: true }); });

@@ -29,6 +29,7 @@
 #endif
 
 extern void moc_host_log(const char *m);
+#include "HostPool.h"
 extern int moc_host_should_stop(void);
 extern char **environ;
 
@@ -58,9 +59,8 @@ static unsigned char *bytes(Ctx ctx, size_t count, const Val args[], size_t i, s
   *size = JSObjectGetTypedArrayByteLength(ctx, o, &error);
   if (error) return NULL;
   unsigned char *p = JSObjectGetTypedArrayBytesPtr(ctx, o, &error);
-  if (error || !p) return NULL;
-  size_t offset = JSObjectGetTypedArrayByteOffset ? JSObjectGetTypedArrayByteOffset(ctx, o, &error) : 0;      /* a view into a larger buffer (subarray, Buffer.from(arrayBuffer, offset)) */
-  return error ? NULL : p + offset;
+  if (p && !error && JSObjectGetTypedArrayByteOffset) p += JSObjectGetTypedArrayByteOffset(ctx, o, &error);      /* a view into a larger buffer (Buffer.slice, subarray) */
+  return error ? NULL : p;
 }
 
 NATIVE(n_log) { UNUSED; char *s = str(ctx, count, args, 0); if (s) { moc_host_log(s); free(s); } return JSValueMakeUndefined(ctx); }
@@ -342,6 +342,7 @@ Obj moc_jsnode_host(Ctx ctx) {
   put(ctx, host, "eisdir", number(ctx, EISDIR)); put(ctx, host, "enotdir", number(ctx, ENOTDIR)); put(ctx, host, "eexist", number(ctx, EEXIST)); put(ctx, host, "enoent", number(ctx, ENOENT));
   put(ctx, host, "bytes", JSValueMakeBoolean(ctx, JSObjectGetTypedArrayBytesPtr && JSObjectGetTypedArrayByteLength));
   moc_jsnet_host(ctx, host);                                             /* ffi_jsnet.c: host.net, the sockets */
+  moc_jsmore_host(ctx, host);                                           /* ffi_jsmore.c: host.more (crypto, zlib, processes, Lua modules) */
   JSValueUnprotect(ctx, host);
   return host;
 }

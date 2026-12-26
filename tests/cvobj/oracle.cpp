@@ -4,6 +4,8 @@
 #include <opencv2/objdetect.hpp>
 #include <opencv2/aruco.hpp>
 #include <cstdio>
+#include <cstring>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include <fstream>
@@ -36,9 +38,34 @@ int main(int argc, char **argv){
         return 0; }
     if(mode == "cc"){ // cc <cascade dir list file> : lines "cascade.xml image.pgm"
         std::ifstream f(argv[2]); std::string cx, im, last; CascadeClassifier cc;
-        while(f >> cx >> im){ if(cx != last){ last = cx; if(!cc.load(cx)){ printf("%s noload\n", cx.c_str()); last = ""; continue; } } Mat img = readpnm(im); std::vector<Rect> r; cc.detectMultiScale(img, r);
+        while(f >> cx >> im){ if(cx != last){ last = cx; bool ok = false; try { ok = cc.load(cx); } catch(Exception &e){ if(getenv("CCWHY")) printf("%s", e.what()); } if(!ok){ printf("%s noload\n", cx.c_str()); last = ""; continue; } } setUseOptimized(!cc.isOldFormatCascade());       // an old cascade: the plain C++ loops, as on arm64, not the SSE ones
+            Mat img = readpnm(im); std::vector<Rect> r; try { cc.detectMultiScale(img, r); } catch(Exception &e){ if(getenv("CCWHY")) printf("%s", e.what()); printf("%s noload\n", cx.c_str()); continue; }
             std::sort(r.begin(), r.end(), [](const Rect &a, const Rect &b){ return a.y != b.y ? a.y < b.y : a.x != b.x ? a.x < b.x : a.width < b.width; });
             printf("%s %s %d:", cx.substr(cx.rfind('/') + 1).c_str(), im.substr(im.rfind('/') + 1).c_str(), (int)r.size()); for(auto &q : r) printf(" %d,%d,%d,%d", q.x, q.y, q.width, q.height); printf("\n"); }
+        return 0; }
+    if(mode == "hoggen"){ std::string d = std::string(argv[2]) + "/"; RNG r(777);      // model files for the hog test
+        { HOGDescriptor h; h.setSVMDetector(HOGDescriptor::getDefaultPeopleDetector()); h.save(d + "hog_d.yml"); h.save(d + "hog_d.xml"); h.save(d + "hog_d.json");
+          std::vector<float> v = HOGDescriptor::getDefaultPeopleDetector(); v[3780] += 1.5f; h.setSVMDetector(v); h.save(d + "hog_easy.yml"); HOGDescriptor n; n.save(d + "hog_none.yml"); }
+        { HOGDescriptor h(Size(45, 60), Size(15, 15), Size(5, 5), Size(5, 5), 7, 1, 3.3, 0, 0.25, false, 5, true); std::vector<float> v(h.getDescriptorSize() + 1); for(auto &x : v) x = r.uniform(-0.1f, 0.1f); v.back() = 0.2f; h.setSVMDetector(v); h.save(d + "hog_odd.yml"); }
+        { HOGDescriptor h(Size(32, 64), Size(16, 16), Size(8, 8), Size(8, 8), 9); std::vector<float> v(h.getDescriptorSize()); for(auto &x : v) x = r.uniform(-0.05f, 0.08f); h.setSVMDetector(v); h.save(d + "hog_half.xml"); }
+        { HOGDescriptor h(Size(48, 96), Size(16, 16), Size(8, 8), Size(8, 8), 9, 1, -1, 0, 0.2, true, 3); h.setSVMDetector(HOGDescriptor::getDaimlerPeopleDetector()); h.save(d + "hog_daimler.yml"); }
+        return 0; }
+    if(mode == "hogerr"){ for(int i = 2; i < argc; i++){ HOGDescriptor h; std::string a = argv[i]; try { bool ok = h.load(a); printf("%s %s %d %d %d %d %d %d %d %d %d %d %d %d %.9g %.9g %d\n", a.substr(a.rfind('/') + 1).c_str(), ok ? "ok" : "false", h.winSize.width, h.winSize.height, h.blockSize.width, h.blockSize.height, h.blockStride.width, h.blockStride.height, h.cellSize.width, h.cellSize.height, h.nbins, h.nlevels, (int)h.gammaCorrection, (int)h.signedGradient, h.winSigma, h.L2HysThreshold, (int)h.svmDetector.size()); } catch(Exception &e){ std::string w = e.what(); size_t q = w.find("/modules/"); printf("%s error %s", a.substr(a.rfind('/') + 1).c_str(), q == std::string::npos ? w.c_str() : w.substr(q).c_str()); } } return 0; }
+    if(mode == "hogo"){ // hogo <list file>: lines "picture model|- hit_threshold stride_x stride_y scale group_threshold"
+        std::ifstream f(argv[2]); std::string im, mo; double hit, sc, gr; int sx, sy;
+        while(f >> im >> mo >> hit >> sx >> sy >> sc >> gr){ Mat img = readpnm(im); HOGDescriptor h; if(mo == "-") h.setSVMDetector(HOGDescriptor::getDefaultPeopleDetector()); else h.load(mo);
+            std::vector<Rect> r; std::vector<double> w; h.detectMultiScale(img, r, w, hit, Size(sx, sy), Size(), sc, gr);
+            printf("%s %s %.17g %d %d %.17g %.17g detect %d:", im.substr(im.rfind('/') + 1).c_str(), mo.substr(mo.rfind('/') + 1).c_str(), hit, sx, sy, sc, gr, (int)r.size()); for(size_t k = 0; k < r.size(); k++) printf(" %d,%d,%d,%d,%.17g", r[k].x, r[k].y, r[k].width, r[k].height, w[k]); printf("\n"); }
+        return 0; }
+    if(mode == "hog"){ // hog <list file>: lines "picture model|-"
+        std::ifstream f(argv[2]); std::string im, mo; bool dump = getenv("HOGDUMP") != NULL;
+        while(f >> im >> mo){ Mat img = readpnm(im); HOGDescriptor h; if(mo == "-") h.setSVMDetector(HOGDescriptor::getDefaultPeopleDetector()); else h.load(mo);
+            std::string name = im.substr(im.rfind('/') + 1) + " " + mo.substr(mo.rfind('/') + 1);
+            if(img.cols < h.winSize.width || img.rows < h.winSize.height){ printf("%s small\n", name.c_str()); continue; }
+            std::vector<float> d; h.compute(img, d); unsigned long long hash = 1469598103934665603ULL; for(float x : d){ unsigned u; memcpy(&u, &x, 4); hash = (hash ^ u) * 1099511628211ULL; }
+            printf("%s compute %d %016llx", name.c_str(), (int)d.size(), hash); for(size_t k = 0; k < d.size(); k += dump ? 1 : d.size() / 7 + 1) printf(" %.9g", d[k]); printf("\n");
+            std::vector<Rect> r; std::vector<double> w; h.detectMultiScale(img, r, w);
+            printf("%s detect %d:", name.c_str(), (int)r.size()); for(size_t k = 0; k < r.size(); k++) printf(" %d,%d,%d,%d,%.17g", r[k].x, r[k].y, r[k].width, r[k].height, w[k]); printf("\n"); }
         return 0; }
     if(mode == "gc"){ std::ifstream f(std::string(argv[2]) + "/gc.txt"); std::string name; int x, y, w, h, n;
         while(f >> name >> x >> y >> w >> h >> n){ Mat img = readpnm(std::string(argv[2]) + "/" + name + ".ppm"), mask, bm, fm;
