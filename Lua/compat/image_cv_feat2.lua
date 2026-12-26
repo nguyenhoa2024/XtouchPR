@@ -80,3 +80,15 @@ f2.brisk = entry(function(...)
   local p = options((...), BRISK)
   return feature { width = F.brisk_width(p.pattern_scale), kind = 'uint8', run = function(g, mask, list, want) return F.brisk(g, mask, list, want, p.thresh, p.octaves, p.pattern_scale) end }
 end)
+-- AKAZE (image_cv_akaze.h). The option names were NOT observed on the original (it went down before they could be asked): they are the parameters of AKAZE::create in the style of orb's names;
+-- defaults are the library's. descriptor_type: 2 KAZE upright, 3 KAZE (64 float32 columns), 4 MLDB upright, 5 MLDB (bits; 61 uint8 columns when descriptor_size is 0 and there are 3 channels);
+-- diffusivity: 0 PM g1, 1 PM g2, 2 Weickert, 3 Charbonnier.
+local AKAZE = { threshold = { 0.001, 'number' }, octaves = { 4, 'integer' }, octave_layers = { 4, 'integer' }, descriptor_size = { 0, 'integer' }, descriptor_channels = { 3, 'integer' }, descriptor_type = { 5, 'integer' }, diffusivity = { 1, 'integer' } }
+f2.akaze = entry(function(...)
+  local p = options((...), AKAZE)
+  local s s = { width = 61, kind = 'uint8', run = function(g, mask, list, want)
+    local f, d, width, real = F.akaze(g, mask, list, want, p.threshold, p.octaves, p.octave_layers, p.descriptor_size, p.descriptor_channels, p.descriptor_type, p.diffusivity)
+    s.width, s.kind = width, real and 'float32' or 'uint8' if width == 0 then d = nil end return f, d
+  end }
+  return feature(s)
+end)
