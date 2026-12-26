@@ -789,7 +789,7 @@ function finishMaybe(stream, state, sync) {
 function finish(stream, state) {
   state.pendingcb--; state.finished = true;
   var cbs = state[kOnFinished].splice(0);
-  for (var i = 0; i < cbs.length; i++) cbs[i]();
+  for (var i = 0; i < cbs.length; i++) cbs[i](null);
   stream.emit('finish');
   if (state.autoDestroy) { var r = stream._readableState; if (!r || (r.autoDestroy && (r.endEmitted || r.readable === false))) stream.destroy(); }
 }
