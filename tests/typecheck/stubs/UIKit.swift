@@ -599,3 +599,36 @@ open class CADisplayLink: NSObject { public init(target: Any, selector sel: Sele
 
 // Class side of NSObject that Foundation on Linux lacks.
 extension NSObject { public class func responds(to: Selector!) -> Bool { false }; @discardableResult public class func perform(_ s: Selector!) -> Unmanaged<AnyObject>! { nil }; public func responds(to: Selector!) -> Bool { false }; @discardableResult public func perform(_ s: Selector!) -> Unmanaged<AnyObject>! { nil } }
+
+// AVFoundation, CoreMedia, CoreVideo: reading and writing video files (iOS/VideoHost.swift).
+public struct CMTime { public var value: Int64 = 0, timescale: Int32 = 1; public init(value: Int64, timescale: Int32) {}; public init(seconds: Double, preferredTimescale: Int32) {}; public static let zero = CMTime(value: 0, timescale: 1), positiveInfinity = CMTime(value: 0, timescale: 0) }
+public func CMTimeGetSeconds(_ t: CMTime) -> Double { 0 }
+public struct CMTimeRange { public var start: CMTime, duration: CMTime; public init(start: CMTime, duration: CMTime) { self.start = start; self.duration = duration } }
+public final class CMFormatDescription {}
+public func CMFormatDescriptionGetMediaSubType(_ d: CMFormatDescription) -> UInt32 { 0 }
+public func CMSampleBufferGetPresentationTimeStamp(_ b: CMSampleBuffer) -> CMTime { .zero }
+public final class CFAllocator {}; public let kCFAllocatorDefault: CFAllocator? = nil
+public final class CVPixelBufferPool {}
+public func CVPixelBufferPoolCreatePixelBuffer(_ a: CFAllocator?, _ pool: CVPixelBufferPool, _ out: UnsafeMutablePointer<CVPixelBuffer?>) -> CVReturn { 0 }
+public let kCVPixelBufferPixelFormatTypeKey: CFString = "PixelFormatType" as CFString, kCVPixelBufferWidthKey: CFString = "Width" as CFString, kCVPixelBufferHeightKey: CFString = "Height" as CFString
+open class AVAsset: NSObject { public func tracks(withMediaType: AVMediaType) -> [AVAssetTrack] { [] } }
+public final class AVURLAsset: AVAsset { public init(url: URL) {} }
+public final class AVAssetTrack: NSObject { public var naturalSize: CGSize { .zero }; public var nominalFrameRate: Float { 0 }; public var timeRange: CMTimeRange { CMTimeRange(start: .zero, duration: .zero) }; public var formatDescriptions: [Any] { [] }; public var preferredTransform: CGAffineTransform { .identity } }
+open class AVAssetReaderOutput: NSObject { public var alwaysCopiesSampleData = true; public func copyNextSampleBuffer() -> CMSampleBuffer? { nil } }
+public final class AVAssetReaderTrackOutput: AVAssetReaderOutput { public init(track: AVAssetTrack, outputSettings: [String: Any]?) {} }
+public final class AVAssetReader: NSObject {
+    public enum Status: Int { case unknown, reading, completed, failed, cancelled }
+    public init(asset: AVAsset) throws {}; public var status: Status { .unknown }; public var error: Error? { nil }; public var timeRange = CMTimeRange(start: .zero, duration: .positiveInfinity)
+    public func canAdd(_ o: AVAssetReaderOutput) -> Bool { false }; public func add(_ o: AVAssetReaderOutput) {}; @discardableResult public func startReading() -> Bool { false }; public func cancelReading() {}
+}
+public struct AVFileType: Hashable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let mov = AVFileType(rawValue: "mov"), mp4 = AVFileType(rawValue: "mp4"), m4v = AVFileType(rawValue: "m4v") }
+public struct AVVideoCodecType: Hashable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let h264 = AVVideoCodecType(rawValue: "avc1"), hevc = AVVideoCodecType(rawValue: "hvc1"), jpeg = AVVideoCodecType(rawValue: "jpeg") }
+public let AVVideoCodecKey = "AVVideoCodecKey", AVVideoWidthKey = "AVVideoWidthKey", AVVideoHeightKey = "AVVideoHeightKey"
+public final class AVAssetWriterInput: NSObject { public init(mediaType: AVMediaType, outputSettings: [String: Any]?) {}; public var expectsMediaDataInRealTime = false; public var isReadyForMoreMediaData: Bool { false }; public func markAsFinished() {} }
+public final class AVAssetWriterInputPixelBufferAdaptor: NSObject { public init(assetWriterInput: AVAssetWriterInput, sourcePixelBufferAttributes: [String: Any]?) {}; public var pixelBufferPool: CVPixelBufferPool? { nil }; public func append(_ b: CVPixelBuffer, withPresentationTime t: CMTime) -> Bool { false } }
+public final class AVAssetWriter: NSObject {
+    public enum Status: Int { case unknown, writing, completed, failed, cancelled }
+    public init(outputURL: URL, fileType: AVFileType) throws {}; public var status: Status { .unknown }; public var error: Error? { nil }
+    public func canApply(outputSettings: [String: Any]?, forMediaType: AVMediaType) -> Bool { false }; public func canAdd(_ i: AVAssetWriterInput) -> Bool { false }; public func add(_ i: AVAssetWriterInput) {}
+    @discardableResult public func startWriting() -> Bool { false }; public func startSession(atSourceTime: CMTime) {}; public func endSession(atSourceTime: CMTime) {}; public func cancelWriting() {}; public func finishWriting(completionHandler: @escaping () -> Void) {}
+}
