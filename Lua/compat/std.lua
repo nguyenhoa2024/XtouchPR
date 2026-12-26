@@ -20,7 +20,7 @@ local function matches(kind, v)
     elseif type(v) == t then return true, v end
   end
 end
-local function got(kind, n, v) if n == 0 then return 'no value' end if kind:find('integer') and mtype(v) == 'float' then return 'float' end return type(v) end
+local function got(kind, n, v, fn) if n == 0 then return 'no value' end if kind:find('integer') and mtype(v) == 'float' then return 'float' end return fn == 'plist.write' and mtype(v) or type(v) end      -- plist.write alone tells an integer from a float (original, 2026-12-26)
 -- The function is named as the calling line names it ("field 'decode'", "local 'f'", "method 'pad_start'"), with its full name where there is no such line (pcall(f, …), return f(…)).
 local getinfo = debug.getinfo
 local function where(n, name, fn, level)
@@ -30,7 +30,7 @@ end
 local function check(n, name, fn, kind, ...)
   local v = (...) local ok, x = matches(kind, v) local count = select('#', ...)
   if ok and not (count == 0 and v == nil and not kind:find('opt', 1, true)) then return x end
-  error(where(n, name, fn, 2) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v) .. ')', 3)
+  error(where(n, name, fn, 2) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v, fn) .. ')', 3)
 end
 local function check_named(n, name, fn, kind, ...)                       -- from inside another function: the full name, no position
   local v = (...) local ok, x = matches(kind, v) local count = select('#', ...)

@@ -102,12 +102,8 @@ static int Liconv_open(lua_State *L)
         push_iconv_t(L, cd);    /* ok */
         return 1;
     } else {
-        lua_pushnil(L);         /* error */
-        if (errno == EINVAL)
-            lua_pushnumber(L, ERROR_INVALID);
-        else
-            lua_pushnumber(L, ERROR_UNKNOWN);
-        return 2;
+        lua_pushnil(L);         /* error; XtouchPR: nothing else, as the original answers */
+        return 1;
     };
 }
 
@@ -163,8 +159,7 @@ static int Liconv(lua_State *L)
 
     luaL_addlstring(&b, outbufs, CONV_BUF_SIZE - obleft);
     luaL_pushresult(&b);
-    lua_pushnil(L);
-    return 2;   /* Done */
+    return 1;   /* Done; XtouchPR: no second result, as the original answers */
 }
 
 

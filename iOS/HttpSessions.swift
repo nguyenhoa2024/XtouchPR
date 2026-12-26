@@ -31,6 +31,7 @@ final class HttpSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// After this the session belongs to the request until `ended`, then to the pool again.
     func start(_ q: URLRequest, _ r: HttpReceiver) {
         lock.lock()
+        if q.url?.user != nil { home.named() }
         receiver = r; request = q; answered = false; reused = false; cancelled = false
         // Servers close a kept connection after some seconds: do not run into that. What changes something on the server never takes a kept one: it could not be sent again (see below).
         if used && (!Self.repeatable(q) || ProcessInfo.processInfo.systemUptime - quiet > 3) { freshConnection() }
@@ -93,19 +94,29 @@ final class HttpSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
 }
 
+/// Names and passwords the system remembers from http://user:password@host requests: they belong to one script. The process that runs the scripts goes on, and the next script must not be logged in
+/// by the one before (in the original every script is a process of its own).
+enum ScriptCredentials {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var store = fresh()
+    private static func fresh() -> URLCredentialStorage? { URLSessionConfiguration.ephemeral.urlCredentialStorage }
+    static var current: URLCredentialStorage? { lock.lock(); defer { lock.unlock() }; return store }
+    static func forget() { lock.lock(); store = fresh(); lock.unlock() }
+}
+
 /// Sessions with the same settings: as many as requests run at the same time, few of them kept.
 final class HttpPool: @unchecked Sendable {
     /// Requests of scripts: cookies shared with the app and kept on disk, no cache (the original has none).
     static let standard = HttpPool {
         let c = URLSessionConfiguration.default
-        c.urlCache = nil
+        c.urlCache = nil; c.urlCredentialStorage = ScriptCredentials.current
         c.timeoutIntervalForResource = Double(Int32.max)                    // each request has its own limits
         return c
     }
     /// Streams of scripts (http.*_stream, http.sse): they neither send nor keep the shared cookies, as in the original.
     static let plain = HttpPool {
         let c = URLSessionConfiguration.default
-        c.urlCache = nil; c.httpCookieStorage = nil; c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never
+        c.urlCache = nil; c.urlCredentialStorage = ScriptCredentials.current; c.httpCookieStorage = nil; c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never
         c.timeoutIntervalForResource = Double(Int32.max)
         return c
     }
@@ -113,7 +124,7 @@ final class HttpPool: @unchecked Sendable {
     private(set) var made = 0                                               // for the tests, under lock
     private let lock = NSLock()
     fileprivate let make: () -> URLSessionConfiguration
-    private var idle: [HttpSession] = [], over = false
+    private var idle: [HttpSession] = [], over = false, login = false
     init(_ make: @escaping () -> URLSessionConfiguration) { self.make = make }
 
     func take() -> HttpSession {
@@ -124,6 +135,9 @@ final class HttpPool: @unchecked Sendable {
         lock.lock(); let keep = !over && idle.count < Self.most; if keep { idle.append(s) }; lock.unlock()
         if !keep { s.end() }
     }
+    fileprivate func named() { lock.lock(); login = true; lock.unlock() }
+    /// Whether a request carried a name in its address since the last question.
+    fileprivate func wasNamed() -> Bool { lock.lock(); defer { lock.unlock(); login = false }; return login }
     /// Keeps the last `n` for later.
     func rest(_ n: Int) {
         lock.lock(); let gone = idle.dropLast(n); idle = Array(idle.suffix(n)); lock.unlock()
@@ -135,4 +149,8 @@ final class HttpPool: @unchecked Sendable {
 
 /// A script has ended. One session stays: a script that is started every minute must not make one every minute.
 @_cdecl("moc_host_net_end")
-func moc_host_net_end() { HttpPool.standard.rest(1); HttpPool.plain.rest(0) }
+func moc_host_net_end() {
+    let named = [HttpPool.standard.wasNamed(), HttpPool.plain.wasNamed()].contains(true)
+    if named { ScriptCredentials.forget() }                                 // a kept session would still know them
+    HttpPool.standard.rest(named ? 0 : 1); HttpPool.plain.rest(0)
+}
