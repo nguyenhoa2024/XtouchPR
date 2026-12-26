@@ -34,7 +34,7 @@ struct LibraryCredits: View {
                 Section("lua-cjson 2.1.0.11") { Text(verbatim: Self.luacjson).textSelection(.enabled) }
                 Section("bit32 5.3.6") { Text(verbatim: Self.bit32).textSelection(.enabled) }
                 Section("LuaPanda 3.3.1") { Text(verbatim: Self.luapanda).textSelection(.enabled) }
-                Section("OpenCV 3.4.20 (video)") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
+                Section("opencv-video 3.4.20") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
             }
             Group {
             Section("OpenCV \(Self.opencvVersion)") { Text(verbatim: Self.opencv).textSelection(.enabled) }

@@ -195,7 +195,7 @@ enum WebControlPage {
     <li>minizip-ng 4.0.7 — Zlib</li>
     <li>quirc 1.2 — ISC</li>
     <li>ncnn 20260526 — BSD-3-Clause</li>
-    <li>OpenCV 3.4.20 (video, ported) — BSD-3-Clause</li>
+    <li>opencv-video 3.4.20 — BSD-3-Clause</li>
     <li>LuaSocket 3.1.0 — MIT</li>
     <li>lsqlite3 0.9.6 — MIT</li>
     <li>lua-iconv 7.1.0 — MIT</li>
