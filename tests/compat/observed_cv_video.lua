@@ -1,7 +1,7 @@
 -- image.cv groups video and videoio (Lua/compat/image_cv_video.lua, image_cv_video.c).
 -- Numbers: the table X holds what OpenCV 3.4.20 (the library the original 1.3.8-20261225 links), built on the PC, answers to the same calls on the same frames (tests/cvvideo: gen.lua, oracle.cpp); the
 -- frames are made by the formulas below. The lines marked "original" are the answers recorded from the original itself on 2026-12-25 (docs/ORIGINAL-20261225.md, "video", "videoio").
--- The option names of the tables are NOT yet confirmed on the original (it stopped answering on 2026-12-26): ~/xtouch-tools/agents/a_cvvideo/later_*.lua ask for them.
+-- The option names, the numbers they give and the lines marked "original" with a date were asked on 2026-12-26.
 local cv = require('image.cv')
 local v, vio = cv.video, cv.videoio
 local function eq(a, b, what) if a ~= b then error(('%s: got %s, want %s'):format(what or '?', tostring(a), tostring(b)), 2) end end
@@ -10,7 +10,6 @@ local function err(want, f, ...) local ok, e = pcall(f, ...) if ok or e ~= want 
 local X = {
   a_lk = { 40.2473, 7.12406, 1, 2.30882, 13.4996, 12.2509, 1, 0, 50.7498, 17.3751, 1, 0, 24, 22.4999, 1, 0, 74.4334, 25.4947, 0, 0, 34.4989, 32.7502, 1, 0, 7.74921, 37.973, 1, 10.0431, 45.185, 43.3553, 1, 10.8781, 18.0767, 59.1291, 0, 0, 56.5698, 3.02766, 1, 13.2827, 28.7479, 10.3751, 1, 0.544218, 65.0118, 11.3695, 1, 16.8125, -30, 5, 0, 0, 74.5169, 55.0252, 0, 0, 3.00107, 1.99966, 1, 24.8911 },
   a_lk9 = { 40.2504, 7.12641, 1, 0, 13.5003, 12.2501, 1, 0, 50.7507, 17.3754, 1, 0, 24.0002, 22.501, 1, 0, 68.4816, 28.298, 0, 0, 34.4996, 32.75, 1, 0, 7.74852, 37.8743, 1, 0, 45.0009, 42.999, 1, 0, 19.1982, 46.2286, 1, 1.82369, 55.5132, 5.2595, 1, 0.506559, 28.7503, 10.3747, 1, 0, 63.7446, 10.3202, 1, 8.15394, -30, 5, 0, 0, 61.8949, 13.4075, 1, 14.689, 3.00251, 1.99854, 1, 29.4024 },
-  a_lkr = { 40.2495, 7.12332, 1, 0.0190347, 13.5, 12.2497, 1, 0.0192716, 50.75, 17.3733, 1, 0.00631755, 24, 22.4996, 1, 0.0184415, 74.5039, 24.811, 0, 0.00506056, 34.4996, 32.7502, 1, 0.00750513, 7.74016, 37.8273, 1, 0.00441109, 42.0848, 55.0704, 0, 0.0124053, 18.7851, 48.5827, 1, 0.00242825, 55.5083, 5.2565, 1, 0.00421396, 28.7499, 10.375, 1, 0.0425281, 63.3987, 9.91108, 1, 0.00231095, -30, 5, 0, 0, 77.0763, 49.8954, 0, 0.00158387, 3.00009, 1.99888, 1, 0.000869876 },
   b_lk0 = { 40.25, 55.1254, 1, 0, 77.5002, 108.252, 1, 0, 114.748, 41.3704, 1, 0, 150.407, 97.5421, 1, 1.68651, 29.2512, 27.6224, 1, 0, 66.4988, 80.7496, 1, 0, 103.75, 13.8754, 1, 0, 141, 67.0014, 1, 0, 18.2003, 121.861, 1, 5.48788, 55.501, 53.2494, 1, 0, 92.7508, 106.375, 1, 0, 129.999, 39.4999, 1, 0, -30, 5, 0, 0, 162.521, 132.322, 0, 0, 3.00183, 2.001, 1, 17.0816 },
   a_ecc_affine = { 0.9994839, 0.9980206, -9.482796e-05, 3.089066, -0.0003172965, 1.000252, 1.982151 },
   a_ecc_translation = { 0.9992078, 1, 0, 3.019395, 0, 1, 2.000516 },
@@ -57,50 +56,70 @@ local function lk(a, b, pts, o, want, what, with_err)
   end
 end
 lk(a0, a1, pts_of(64, 48), nil, X.a_lk, 'lk') lk(a0, a1, pts_of(64, 48), {}, X.a_lk, 'lk {}')
-lk(a0, a1, pts_of(64, 48), { win_size = 9, max_level = 2, max_iters = 10, epsilon = 0.03 }, X.a_lk9, 'lk 9')
-lk(a0, a1, pts_of(64, 48), { win_size = { 15, 11 }, flags = 8 }, X.a_lkr, 'lk 15x11 eigen', true)
+lk(a0, a1, pts_of(64, 48), { window = 9, max_level = 2, max_iters = 10, epsilon = 0.03 }, X.a_lk9, 'lk 9')
 lk(b0, b1, pts_of(160, 120), { max_level = 0 }, X.b_lk0, 'lk level 0')
 do local p, st, er = v.calc_optical_flow_pyr_lk(a0, a1, {}) eq(#p, 0) eq(#st, 0) eq(#er, 0) end
-do -- points as pairs, a start given
+do -- points as pairs
   local p = v.calc_optical_flow_pyr_lk(a0, a1, { { 37.25, 5.125 } }) local q = v.calc_optical_flow_pyr_lk(a0, a1, { { x = 37.25, y = 5.125 } }) eq(p[1].x, q[1].x) eq(p[1].y, q[1].y)
-  local r, st = v.calc_optical_flow_pyr_lk(a0, a1, { { 20, 20 } }, { flags = 4, next_points = { { 23, 22 } }, max_level = 0 }) eq(st[1], true) near(r[1].x, 23, 'start x', 0.05) near(r[1].y, 22, 'start y', 0.05)
 end
 err("bad argument #1 to '?' (expected image_object or cv.mat)", v.calc_optical_flow_pyr_lk) err("bad argument #2 to '?' (expected image_object or cv.mat)", v.calc_optical_flow_pyr_lk, a0)
 err("bad argument #3 to '?' (table expected, got no value)", v.calc_optical_flow_pyr_lk, a0, a1) err("bad argument #3 to '?' (table expected, got number)", v.calc_optical_flow_pyr_lk, a0, a1, 5)
 err("bad argument #-1 to '?' (expected point {x,y})", v.calc_optical_flow_pyr_lk, a0, a1, { 5 }) err("bad argument #4 to '?' (table expected, got number)", v.calc_optical_flow_pyr_lk, a0, a1, {}, 5)
 err("bad argument #-1 to '?' (number expected, got string)", v.calc_optical_flow_pyr_lk, a0, a1, {}, { max_level = 'x' }) err("bad argument #-1 to '?' (number has no integer representation)", v.calc_optical_flow_pyr_lk, a0, a1, {}, { max_level = 1.5 })
-eq(pcall(v.calc_optical_flow_pyr_lk, a0, b0, {}), false) eq(pcall(v.calc_optical_flow_pyr_lk, a0:astype('float32'), a1:astype('float32'), {}), false) eq(pcall(v.calc_optical_flow_pyr_lk, a0, a1, {}, { win_size = 2 }), false)
+eq(pcall(v.calc_optical_flow_pyr_lk, a0, b0, {}), false) eq(pcall(v.calc_optical_flow_pyr_lk, a0:astype('float32'), a1:astype('float32'), {}), false) eq(pcall(v.calc_optical_flow_pyr_lk, a0, a1, {}, { window = 2000 }), false)
+local ASSERT = 'OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/%s: error: (-215:Assertion failed) %s in function \'%s\'\n'
+err(ASSERT:format('video/src/lkpyramid.cpp:1259', 'maxLevel >= 0 && winSize.width > 2 && winSize.height > 2', 'calc'), v.calc_optical_flow_pyr_lk, a0, a1, {}, { window = 2 })
+err("bad argument #2 to '?' (LK frames must have matching size, depth and channels)", v.calc_optical_flow_pyr_lk, a0, b0, {})
+do -- original, 2026-12-26: the names each function reads, in this order; every other name is ignored
+  local function reads(f) local seen = {} f(setmetatable({}, { __index = function(_, k) seen[#seen + 1] = tostring(k) end })) return table.concat(seen, ' ') end
+  eq(reads(function(o) v.calc_optical_flow_pyr_lk(a0, a1, {}, o) end), 'window max_level max_iters epsilon min_eigen_threshold') eq(reads(function(o) v.calc_optical_flow_farneback(a0, a1, o) end), 'pyr_scale levels window iterations poly_n poly_sigma gaussian')
+  eq(reads(function(o) v.find_transform_ecc(a0, a1, o) end), 'motion initial mask max_iters epsilon gauss_size')
+  eq(reads(v.background_subtractor_mog2), 'history var_threshold detect_shadows') eq(reads(v.background_subtractor_knn), 'history dist2_threshold detect_shadows')
+end
+do -- original, 2026-12-26: a colour picture is followed with all its channels (made grey the answer would be 31.99985 20.00062)
+  local function pic(dx) local i = image.new(64, 48) for y = 0, 47 do for x = 0, 63 do local p = x - dx i:set_color(x, y, ((p * 7) % 256) << 16 | ((y * 5) % 256) << 8 | ((p * 3 + y) % 256)) end end return i end
+  local i0, i1 = pic(0), pic(2) local p = v.calc_optical_flow_pyr_lk(i0, i1, { { x = 30, y = 20 } }) eq(('%.7g %.7g'):format(p[1].x, p[1].y), '32 20') i0:destroy() i1:destroy()
+end
 
 -- ---------- find_transform_ecc ----------
 local function ecc(a, b, o, want, what) local rho, w = v.find_transform_ecc(a, b, o) near(rho, want[1], what .. ' rho', 1e-5) local cols, rows = w:size() eq(cols, 3, what) eq(rows, (#want - 1) // 3, what) eq(tostring(w), ('cv.mat(3x%dx1 float32)'):format(rows))
   for i = 2, #want do near(w:get((i - 2) // 3, (i - 2) % 3), want[i], what .. ' ' .. i) end end
-ecc(a0, a1, nil, X.a_ecc_affine, 'ecc') ecc(a0, a1, {}, X.a_ecc_affine, 'ecc {}') ecc(a0, a1, { motion_type = 'affine' }, X.a_ecc_affine, 'ecc affine') ecc(a0, a1, { motion_type = 'translation' }, X.a_ecc_translation, 'ecc translation')
-ecc(a0, a1, { motion_type = 'euclidean' }, X.a_ecc_euclidean, 'ecc euclidean') ecc(a0, a1, { motion_type = 'homography' }, X.a_ecc_homography, 'ecc homography') ecc(b0, b1, nil, X.b_ecc_affine, 'ecc 160x120')
+ecc(a0, a1, nil, X.a_ecc_affine, 'ecc') ecc(a0, a1, {}, X.a_ecc_affine, 'ecc {}') ecc(a0, a1, { motion = 'affine' }, X.a_ecc_affine, 'ecc affine') ecc(a0, a1, { motion = 'translation' }, X.a_ecc_translation, 'ecc translation')
+ecc(a0, a1, { motion = 'euclidean' }, X.a_ecc_euclidean, 'ecc euclidean') ecc(a0, a1, { motion = 'homography' }, X.a_ecc_homography, 'ecc homography') ecc(b0, b1, nil, X.b_ecc_affine, 'ecc 160x120')
 ecc(a0:astype('float32'), a1:astype('float32'), nil, X.a_ecc_affine, 'ecc float32')
 do -- a start and a mask
-  local init = cv.mat.from_table(2, 3, 'float32', { 1, 0, 2.5, 0, 1, 1.5 }) local rho, w = v.find_transform_ecc(a0, a1, { motion_type = 'translation', warp_matrix = init }) near(w:get(0, 2), 3, 'ecc start x', 0.1) near(w:get(1, 2), 2, 'ecc start y', 0.1) eq(init:get(0, 2), 2.5)
-  local mask = cv.mat.ones(48, 64, 'uint8') rho, w = v.find_transform_ecc(a0, a1, { motion_type = 'translation', mask = mask }) near(w:get(0, 2), X.a_ecc_translation[4], 'ecc mask x') near(w:get(1, 2), X.a_ecc_translation[7], 'ecc mask y')
+  local init = cv.mat.from_table(2, 3, 'float32', { 1, 0, 2.5, 0, 1, 1.5 }) local rho, w = v.find_transform_ecc(a0, a1, { motion = 'translation', initial = init }) near(w:get(0, 2), 3, 'ecc start x', 0.1) near(w:get(1, 2), 2, 'ecc start y', 0.1) eq(init:get(0, 2), 2.5)
+  local mask = cv.mat.ones(48, 64, 'uint8') rho, w = v.find_transform_ecc(a0, a1, { motion = 'translation', mask = mask }) near(w:get(0, 2), X.a_ecc_translation[4], 'ecc mask x') near(w:get(1, 2), X.a_ecc_translation[7], 'ecc mask y')
 end
 do -- a picture without any structure: the library's own sentence
-  local flat = cv.mat.zeros(48, 64, 'uint8') local rho, why = v.find_transform_ecc(flat, flat) eq(rho, nil)
+  local flat = cv.mat.zeros(48, 64, 'uint8') local rho, why = pcall(v.find_transform_ecc, flat, flat) eq(rho, false)
   eq(why, "OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/video/src/ecc.cpp:574: error: (-7:Iterations do not converge) NaN encountered. in function 'findTransformECC'\n")
 end
 err("bad argument #1 to '?' (expected image_object or cv.mat)", v.find_transform_ecc) err("bad argument #2 to '?' (expected image_object or cv.mat)", v.find_transform_ecc, a0) err("bad argument #3 to '?' (table expected, got number)", v.find_transform_ecc, a0, a1, 5)
-err("bad argument #-1 to '?' (invalid option 'zzz')", v.find_transform_ecc, a0, a1, { motion_type = 'zzz' }) eq(pcall(v.find_transform_ecc, a0, a1, { gauss_filt_size = 4 }), false)
+err("bad argument #-1 to '?' (invalid option 'zzz')", v.find_transform_ecc, a0, a1, { motion = 'zzz' })
+err(ASSERT:format('imgproc/src/smooth.dispatch.cpp:294', 'ksize.width > 0 && ksize.width % 2 == 1 && ksize.height > 0 && ksize.height % 2 == 1', 'createGaussianKernels'), v.find_transform_ecc, a0, a1, { gauss_size = 4 })
+for i = 0, 3 do err(("bad argument #-1 to '?' (invalid option '%d')"):format(i), v.find_transform_ecc, a0, a1, { motion = i }) end err("bad argument #-1 to '?' (expected image_object or cv.mat)", v.find_transform_ecc, a0, a1, { mask = 5 })
+do -- original, 2026-12-26: { gauss_size = 1 } and { initial =, max_iters = 1 }
+  local function same(o, want) local rho, w = v.find_transform_ecc(a0, a1, o) near(rho, want[1], 'ecc rho', 1e-5) for i = 2, 7 do near(w:get((i - 2) // 3, (i - 2) % 3), want[i], 'ecc original ' .. i, 1e-4) end end
+  same({ gauss_size = 1 }, { 0.9999998, 1.000049, 1.020446e-05, 2.998606, -7.676596e-05, 0.9994439, 2.0157 }) same({ initial = cv.mat.from_table(2, 3, 'float32', { 1, 0, 2.5, 0, 1, 1.5 }), max_iters = 1 }, { 0.9941233, 1.001606, -0.002699097, 3.058062, 0.006571399, 0.9991791, 1.855798 })
+end
 
 -- ---------- calc_optical_flow_farneback ----------
 local function fb(a, b, o, want, mean, what)
   local f = v.calc_optical_flow_farneback(a, b, o) local w, h = f:size() eq(f:channels(), 2, what) eq(tostring(f), ('cv.mat(%dx%dx2 float32)'):format(w, h))
   for i = 1, #want, 4 do local d = f:get(want[i + 1], want[i]) near(d[1], want[i + 2], what .. ' dx ' .. i) near(d[2], want[i + 3], what .. ' dy ' .. i) end
+  if not mean then return f end
   local sx, sy = 0, 0 for y = 0, h - 1 do for x = 0, w - 1 do local d = f:get(y, x) sx, sy = sx + d[1], sy + d[2] end end near(sx / (w * h), mean[1], what .. ' mean dx') near(sy / (w * h), mean[2], what .. ' mean dy')
   return f
 end
 local flow = fb(a0, a1, nil, X.a_fb, X.a_fb_mean, 'farneback') fb(a0, a1, {}, X.a_fb, X.a_fb_mean, 'farneback {}')
-fb(a0, a1, { flags = 256, win_size = 9, levels = 2, iterations = 2, poly_n = 7, poly_sigma = 1.5, pyr_scale = 0.6 }, X.a_fbg, X.a_fbg_mean, 'farneback gaussian')
-fb(a0, a1, { levels = 0, win_size = 5, iterations = 1 }, X.a_fb1, X.a_fb1_mean, 'farneback one level') fb(b0, b1, nil, X.b_fb, X.b_fb_mean, 'farneback 160x120')
-do local again = v.calc_optical_flow_farneback(a0, a1, { flags = 4, flow = flow, levels = 0 }) local d = again:get(24, 32) near(d[1], 3, 'farneback start dx', 0.3) near(d[2], 2, 'farneback start dy', 0.3) near(flow:get(24, 32)[1], X.a_fb[7], 'the start is not changed') end
+fb(a0, a1, { gaussian = true, window = 9, levels = 2, iterations = 2, poly_n = 7, poly_sigma = 1.5, pyr_scale = 0.6 }, X.a_fbg, X.a_fbg_mean, 'farneback gaussian')
+fb(a0, a1, { levels = 0, window = 5, iterations = 1 }, X.a_fb1, X.a_fb1_mean, 'farneback one level') fb(b0, b1, nil, X.b_fb, X.b_fb_mean, 'farneback 160x120')
 err("bad argument #1 to '?' (expected image_object or cv.mat)", v.calc_optical_flow_farneback) err("bad argument #2 to '?' (expected image_object or cv.mat)", v.calc_optical_flow_farneback, a0)
-err("bad argument #3 to '?' (table expected, got number)", v.calc_optical_flow_farneback, a0, a1, 5) eq(pcall(v.calc_optical_flow_farneback, a0, b0), false) eq(pcall(v.calc_optical_flow_farneback, a0, a1, { pyr_scale = 1 }), false)
+err("bad argument #3 to '?' (table expected, got number)", v.calc_optical_flow_farneback, a0, a1, 5)
+for _, c in ipairs { { b0 }, { a1, { pyr_scale = 1 } } } do err(ASSERT:format('video/src/optflowgf.cpp:1116', 'prev0.size() == next0.size() && prev0.channels() == next0.channels() && prev0.channels() == 1 && pyrScale_ < 1', 'calc'), v.calc_optical_flow_farneback, a0, c[1], c[2]) end
+err("bad argument #-1 to '?' (boolean expected, got number)", v.calc_optical_flow_farneback, a0, a1, { gaussian = 1 })
+fb(a0, a1, { window = 9 }, { 10, 10, 2.95689, 1.97172, 32, 24, 2.9526, 1.97295, 50, 40, 2.96756, 1.97206, 3, 45, 1.00856, 0.26178, 60, 2, 1.08392, 1.01684 }, nil, 'farneback window, original')
 
 -- ---------- original: the picture of observed_cv_feat.lua moved by (3, 2) ----------
 local function big(w, h, dx, dy) local i = image.new(w, h) for yy = 0, h - 1 do for xx = 0, w - 1 do local x, y = xx - dx, yy - dy local c = 0x404040

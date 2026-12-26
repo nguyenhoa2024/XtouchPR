@@ -22,6 +22,7 @@ static void *room(lua_State *L, size_t n){ return lua_newuserdatauv(L,n?n:1,0); 
 extern int moc_img_stop(void);                                               /* the script was asked to stop */
 extern int moc_img_stop_error(lua_State *L);
 #define STOP_AT(L, i, mask) do { if(!((i)&(mask)) && moc_img_stop()) moc_img_stop_error(L); } while(0)
+#define SAYS(L, file, line, what, fn) (lua_pushliteral(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"), lua_error(L))      /* no position in front, as the original (2026-12-26) */
 static int cv_round(double v){ return (int)lrint(v); }                       /* cvRound: to the even number */
 static int reflect101(int p, int n){ if(n==1) return 0; while(p<0 || p>=n){ if(p<0) p=-p; else p=2*n-2-p; } return p; }
 
@@ -38,9 +39,9 @@ static float fast_atan2(float y, float x){
 
 /* ---------- bytes: Gaussian blur and resize as the library does them with whole numbers ---------- */
 /* cv::GaussianBlur of bytes (n x n, sigma > 0, the edge mirrored without repeating it): weights of 1/256 whose rounding errors are handed on, sums of 16.16 bits, the half goes up. */
-static void blur_bytes(const unsigned char *s, int w, int h, unsigned char *d, int n, double sigma, uint32_t *tmp){
+static void blur_bytes(const unsigned char *s, int w, int h, unsigned char *d, int n, double sigma, uint32_t *tmp, int *k, double *t){      /* k, t: room for n */
 #pragma STDC FP_CONTRACT OFF
-    int k[64], half=n/2, sum=0; double t[64], all=0, err=0, scale=-0.5/(sigma*sigma);
+    int half=n/2, sum=0; double all=0, err=0, scale=-0.5/(sigma*sigma);
     for(int i=0;i<n;i++){ double x=i-(n-1)*0.5; t[i]=exp(scale*x*x); all+=t[i]; }
     all=1.0/all;
     for(int i=0;i<half;i++){ double v=t[i]*all*256+err; int r=cv_round(v); err=v-r; k[i]=k[n-1-i]=r; sum+=r; }
@@ -63,7 +64,7 @@ static void resize_exact(const unsigned char *s, int sw, int sh, unsigned char *
             uint32_t q=(u*(uint32_t)(256-yw[y])+v*(uint32_t)yw[y]+32768)>>16; d[(size_t)y*(size_t)w+(size_t)x]=(unsigned char)(q>255?255:q); } }
 }
 
-/* ---------- line segments: cv::LineSegmentDetector with its defaults (LSD_REFINE_STD, scale 0.8, sigma scale 0.6, quant 2, angle 22.5, density 0.7, 1024 bins) ---------- */
+/* ---------- line segments: cv::LineSegmentDetector with its defaults (refine LSD_REFINE_STD and scale 0.8 can be given; sigma scale 0.6, quant 2, angle 22.5, density 0.7, 1024 bins) ---------- */
 #define LSD_NOTDEF (-1024.0)
 #define LSD_RADS (PI/180)
 typedef struct { double x1, y1, x2, y2, width, x, y, theta, dx, dy, prec, p; } LsdRect;
@@ -141,15 +142,62 @@ static int lsd_refine(Lsd *s, double reg_angle, double prec, double p, LsdRect *
     }
     return 1;
 }
-/* (one channel of bytes) -> { x1, y1, x2, y2, ... } of all segments, single precision */
+/* LSD_REFINE_ADV: how unlikely the rectangle is by chance (-log10 of the number of false alarms, asked to be above 0), and the attempts to make a poor one better */
+static double lsd_log_gamma(double x){
+    if(x>15.0) return 0.918938533204673+(x-0.5)*log(x)-x+0.5*x*log(x*sinh(1/x)+1/(810.0*pow(x,6.0)));
+    static const double q[7]={75122.6331530,80916.6278952,36308.2951477,8687.24529705,1168.92649479,83.8676043424,2.50662827511};
+    double a=(x+0.5)*log(x+5.5)-(x+5.5), b=0; for(int n=0;n<7;n++){ a-=log(x+(double)n); b+=q[n]*pow(x,(double)n); } return a+log(b);
+}
+static double lsd_nfa(int n, int k, double p, double log_nt){
+    if(n==0 || k==0) return -log_nt;
+    if(n==k) return -log_nt-(double)n*log10(p);
+    double p_term=p/(1-p), log1term=lsd_log_gamma((double)n+1)-lsd_log_gamma((double)k+1)-lsd_log_gamma((double)(n-k)+1)+(double)k*log(p)+(double)(n-k)*log(1.0-p), term=exp(log1term);
+    if(lsd_equal(term,0)) return k>n*p?-log1term/2.30258509299404568402-log_nt:-log_nt;
+    double bin_tail=term;
+    for(int i=k+1;i<=n;i++){ double bin_term=(double)(n-i+1)/(double)i, mult_term=bin_term*p_term; term*=mult_term; bin_tail+=term;
+        if(bin_term<1){ double err=term*((1-pow(mult_term,(double)(n-i+1)))/(1-mult_term)-1); if(err<0.1*fabs(-log10(bin_tail)-log_nt)*bin_tail) break; } }
+    return -log10(bin_tail)-log_nt;
+}
+typedef struct { double x, y; } LsdPoint;
+static double lsd_slope(LsdPoint a, LsdPoint b){ return (int)ceil(b.y)!=(int)ceil(a.y)?(b.x-a.x)/(b.y-a.y):0; }
+static double lsd_rect_nfa(const Lsd *s, const LsdRect *r, double log_nt){
+    double half=r->width/2.0, dyhw=r->dy*half, dxhw=r->dx*half; int total=0, good=0, first=0;
+    LsdPoint v[4]={{r->x1-dyhw,r->y1+dxhw},{r->x2-dyhw,r->y2+dxhw},{r->x2+dyhw,r->y2-dxhw},{r->x1+dyhw,r->y1-dxhw}}, o[4];
+    for(int i=1;i<4;i++) if(v[i].y==v[first].y?v[i].x<v[first].x:v[i].y<v[first].y) first=i;
+    for(int i=0;i<4;i++) o[i]=v[(i+first)%4];
+    double fl=lsd_slope(o[0],o[1]), sl=lsd_slope(o[1],o[2]), fr=lsd_slope(o[0],o[3]), sr=lsd_slope(o[3],o[2]);
+    for(int y=(int)ceil(o[0].y);y<=(int)ceil(o[2].y);y++){
+        if(y<0 || y>=s->h) continue;
+        double left=y<=(int)ceil(o[1].y)?o[0].x+(y-o[0].y)*fl:o[1].x+(y-o[1].y)*sl, right=y<(int)ceil(o[3].y)?o[0].x+(y-o[0].y)*fr:o[3].x+(y-o[3].y)*sr;
+        for(int x=(int)ceil(left);x<=(int)right;x++){ if(x<0 || x>=s->w) continue; ++total; if(lsd_aligned(s,x,y,r->theta,r->prec)) ++good; }
+    }
+    return lsd_nfa(total,good,r->p,log_nt);
+}
+static double lsd_improve(const Lsd *s, LsdRect *rec, double log_nt){
+    const double delta=0.5, delta_2=delta/2.0; double best=lsd_rect_nfa(s,rec,log_nt);
+    for(int step=0;step<5 && !(best>0);step++){                              /* finer precision, narrower, narrower from one side, from the other side, finer precision again */
+        LsdRect r=*rec;
+        for(int n=0;n<5;n++){
+            if(step>0 && !(r.width-delta>=0.5)) continue;
+            if(step==0 || step==4){ r.p/=2; r.prec=r.p*PI; } else r.width-=delta;
+            if(step==2){ r.x1+=-r.dy*delta_2; r.y1+=r.dx*delta_2; r.x2+=-r.dy*delta_2; r.y2+=r.dx*delta_2; }
+            if(step==3){ r.x1-=-r.dy*delta_2; r.y1-=r.dx*delta_2; r.x2-=-r.dy*delta_2; r.y2-=r.dx*delta_2; }
+            double q=lsd_rect_nfa(s,&r,log_nt); if(q>best){ *rec=r; best=q; }
+        }
+    }
+    return best;
+}
+/* (one channel of bytes, scale > 0, refine: 0 none, 1 standard, 2 advanced) -> { x1, y1, x2, y2, ... } of all segments, single precision */
 static int o_lsd(lua_State *L){
-    luaL_checkstack(L,40,NULL); Mat *m=bytes1(L,1); const double SCALE=0.8, prec=PI*22.5/180, p=22.5/180, rho=2.0/sin(prec), density_th=0.7; const int bins=1024;
-    int w=cv_round(m->cols*SCALE), h=cv_round(m->rows*SCALE); lua_newtable(L); if(w<1 || h<1) return 1;
+    luaL_checkstack(L,40,NULL); Mat *m=bytes1(L,1); const double SCALE=luaL_checknumber(L,2), prec=PI*22.5/180, p=22.5/180, rho=2.0/sin(prec), density_th=0.7; const int bins=1024;
+    const lua_Integer refine=luaL_checkinteger(L,3); double fw=m->cols*SCALE, fh=m->rows*SCALE; if(!(fw<32768 && fh<32768)) return luaL_error(L,"scale is too large for this image");
+    int w=cv_round(fw), h=cv_round(fh); lua_settop(L,1); lua_newtable(L); if(w<1 || h<1) return SAYS(L,"imgproc/src/resize.cpp",4054,"dsize.area() > 0 || (inv_scale_x > 0 && inv_scale_y > 0)","resize");
     size_t n=(size_t)w*(size_t)h, big=(size_t)m->cols*(size_t)m->rows;
     unsigned char *blur=(unsigned char*)room(L,big), *img=(unsigned char*)room(L,n); uint32_t *tmp=(uint32_t*)room(L,big*sizeof *tmp);
     int *xa=(int*)room(L,sizeof(int)*(size_t)(2*w+2*h));
-    { double sigma=0.6/SCALE; int half=(int)ceil(sigma*sqrt(2*3.0*log(10.0))); blur_bytes(m->data,m->cols,m->rows,blur,1+2*half,sigma,tmp); }
-    resize_exact(blur,m->cols,m->rows,img,w,h,1.0/SCALE,xa,xa+w,xa+2*w,xa+2*w+h);
+    if(SCALE==1) memcpy(img,m->data,n);
+    else { double sigma=SCALE<1?0.6/SCALE:0.6; int half=(int)ceil(sigma*sqrt(2*3.0*log(10.0))), size=1+2*half; double *t=(double*)room(L,(size_t)size*sizeof *t); int *k=(int*)room(L,(size_t)size*sizeof *k); blur_bytes(m->data,m->cols,m->rows,blur,size,sigma,tmp,k,t); lua_pop(L,2); }
+    if(SCALE!=1) resize_exact(blur,m->cols,m->rows,img,w,h,1.0/SCALE,xa,xa+w,xa+2*w,xa+2*w+h);
     Lsd s; s.w=w; s.h=h; s.n=0; s.ang=(double*)room(L,n*sizeof(double)); s.mod=(double*)room(L,n*sizeof(double)); s.used=(unsigned char*)room(L,n); s.reg=(int*)room(L,(n+1)*sizeof(int));
     int *order=(int*)room(L,(n+1)*sizeof(int)), *slot=(int*)room(L,(n+1)*sizeof(int)); int count[1025]={0};
     for(size_t i=0;i<n;i++){ s.mod[i]=0; s.ang[i]=LSD_NOTDEF; }               /* the last row and column have no gradient */
@@ -168,8 +216,9 @@ static int o_lsd(lua_State *L){
         STOP_AT(L,i,4095); int q=order[i]; if(s.used[q]!=0 || s.ang[q]==LSD_NOTDEF) continue;
         double reg_angle; lsd_grow(&s,q,&reg_angle,prec); if(s.n<min_reg) continue;
         LsdRect r; if(!lsd_rect(&s,reg_angle,prec,p,&r)) continue;
-        if(!lsd_refine(&s,reg_angle,prec,p,&r,density_th)) continue;
-        r.x1+=0.5; r.y1+=0.5; r.x2+=0.5; r.y2+=0.5; r.x1/=SCALE; r.y1/=SCALE; r.x2/=SCALE; r.y2/=SCALE;
+        if(refine>0 && !lsd_refine(&s,reg_angle,prec,p,&r,density_th)) continue;
+        if(refine>1 && !(lsd_improve(&s,&r,log_nt)>0)) continue;
+        r.x1+=0.5; r.y1+=0.5; r.x2+=0.5; r.y2+=0.5; if(SCALE!=1){ r.x1/=SCALE; r.y1/=SCALE; r.x2/=SCALE; r.y2/=SCALE; }
         lua_pushnumber(L,(float)r.x1); lua_rawseti(L,2,++out); lua_pushnumber(L,(float)r.y1); lua_rawseti(L,2,++out); lua_pushnumber(L,(float)r.x2); lua_rawseti(L,2,++out); lua_pushnumber(L,(float)r.y2); lua_rawseti(L,2,++out);
     }
     lua_settop(L,2); return 1;
@@ -184,7 +233,6 @@ static uint64_t *rng_of(lua_State *L){
 }
 static unsigned rng_next(uint64_t *s){ *s=(uint64_t)(unsigned)*s*4164903690u+(unsigned)(*s>>32); return (unsigned)*s; }
 static double rng_double(uint64_t *s){ unsigned t=rng_next(s); return (double)(((uint64_t)t<<32)|rng_next(s))*5.4210108624275221700372640043497e-20; }
-#define SAYS(L, file, line, what, fn) luaL_error(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n")
 
 /* ---------- cv::kmeans with KMEANS_PP_CENTERS, one attempt, at most `rounds` rounds (grabcut.cpp calls it so) ---------- */
 static float l2sqr(const float *a, const float *b, int n){ float d=0.f; for(int j=0;j<n;j++){ float t=a[j]-b[j]; d+=t*t; } return d; }
@@ -376,14 +424,16 @@ static int gc_flow(lua_State *L, GcGraph *g){
     }
     return 0;
 }
-/* (bytes of three channels, mask of bytes | false, x, y, width, height, rounds) -> mask, background model, foreground model (1 x 65 float64 each).
+/* (bytes of three channels, mask of bytes | false, x, y, width, height, rounds[, mode, background model, foreground model]) -> mask, background model, foreground model (1 x 65 float64 each).
    With a mask its values (0 background, 1 foreground, 2 and 3 probably so) start the search; without one everything outside the rectangle is background. */
 static int o_grabcut(lua_State *L){
     luaL_checkstack(L,40,NULL); Mat *img=mat(L,1); if(img->type!=U8 || img->ch!=3) return luaL_argerror(L,1,"three channels of bytes expected");
     int w=img->cols, h=img->rows, rounds=(int)luaL_checkinteger(L,7); size_t n=(size_t)w*(size_t)h; const unsigned char *px=img->data;
-    Mat *given=lua_toboolean(L,2)?bytes1(L,2):NULL; lua_settop(L,7);
+    Mat *given=lua_toboolean(L,2)?bytes1(L,2):NULL; double old[2][65]; int mode=(int)luaL_optinteger(L,8,given?1:0);      /* 2: go on with the models that are given; 3: the same, and leave them as they are */
+    if(mode>=2) for(int k=0;k<2;k++){ Mat *q=mat(L,9+k); if(q->type!=F64 || q->ch!=1 || q->rows!=1 || q->cols!=65) return SAYS(L,"imgproc/src/grabcut.cpp",100,"_model must have CV_64FC1 type, rows == 1 and cols == 13*componentsCount","GMM"); memcpy(old[k],q->data,sizeof old[k]); }
+    lua_settop(L,7);
     Mat *mask=mat_new(L,h,w,1,U8), *bm=mat_new(L,1,65,1,F64), *fm=mat_new(L,1,65,1,F64);       /* 8, 9, 10 */
-    memset(bm->data,0,65*sizeof(double)); memset(fm->data,0,65*sizeof(double));
+    if(mode>=2){ memcpy(bm->data,old[0],sizeof old[0]); memcpy(fm->data,old[1],sizeof old[1]); if(mode==3 && rounds>0) rounds=1; } else { memset(bm->data,0,65*sizeof(double)); memset(fm->data,0,65*sizeof(double)); }
     Gmm bgd, fgd; gmm_open(L,&bgd,(double*)(void*)bm->data); gmm_open(L,&fgd,(double*)(void*)fm->data);
     if(given){
         if(given->cols!=w || given->rows!=h) return luaL_argerror(L,2,"mask must have as many rows and cols as img");
@@ -395,7 +445,7 @@ static int o_grabcut(lua_State *L){
         for(lua_Integer y=ry;y<ry+rh;y++) for(lua_Integer x=rx;x<rx+rw;x++) mask->data[(size_t)y*(size_t)w+(size_t)x]=3;
     }
     int *comp=(int*)room(L,n*sizeof(int));
-    {   /* the two models start from k-means of the colours on each side */
+    if(mode<2){   /* the two models start from k-means of the colours on each side */
         float *bs=(float*)room(L,n*3*sizeof(float)), *fs=(float*)room(L,n*3*sizeof(float)), *work=(float*)room(L,n*3*sizeof(float)); int *bl=(int*)room(L,n*sizeof(int)), *fl=(int*)room(L,n*sizeof(int)); int nb=0, nf=0;
         for(size_t i=0;i<n;i++){ float *d; if(mask->data[i]==0 || mask->data[i]==2) d=bs+3*(size_t)nb++; else d=fs+3*(size_t)nf++; d[0]=px[3*i]; d[1]=px[3*i+1]; d[2]=px[3*i+2]; }
         if(!nb || !nf) return SAYS(L,"imgproc/src/grabcut.cpp",385,"!bgdSamples.empty() && !fgdSamples.empty()","initGMMs");
@@ -423,9 +473,9 @@ static int o_grabcut(lua_State *L){
         for(int it=0;it<rounds;it++){
             if(moc_img_stop()) return moc_img_stop_error(L);
             for(size_t i=0;i<n;i++){ double c[3]={px[3*i],px[3*i+1],px[3*i+2]}; comp[i]=mask->data[i]==0 || mask->data[i]==2?gmm_which(&bgd,c):gmm_which(&fgd,c); }
-            gmm_begin(&bgd); gmm_begin(&fgd);
+            if(mode!=3){ gmm_begin(&bgd); gmm_begin(&fgd);
             for(int ci=0;ci<GC_K;ci++) for(size_t i=0;i<n;i++) if(comp[i]==ci){ double c[3]={px[3*i],px[3*i+1],px[3*i+2]}; if(mask->data[i]==0 || mask->data[i]==2) gmm_add(&bgd,ci,c); else gmm_add(&fgd,ci,c); }
-            gmm_end(L,&bgd); gmm_end(L,&fgd);
+            gmm_end(L,&bgd); gmm_end(L,&fgd); }
             memset(g.v,0,n*sizeof(GcVtx)); g.nv=(int)n; g.ne=0; g.no=0; memset(g.e,0,2*sizeof(GcEdge));
             for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int vtx=y*w+x; double c[3]={px[3*(size_t)vtx],px[3*(size_t)vtx+1],px[3*(size_t)vtx+2]}, fromSource, toSink; unsigned char mv=mask->data[vtx];
                 if(mv==2 || mv==3){ fromSource=-log(gmm_all(&bgd,c)); toSink=-log(gmm_all(&fgd,c)); } else if(mv==0){ fromSource=0; toSink=lambda; } else { fromSource=lambda; toSink=0; }
@@ -451,7 +501,7 @@ static const ArucoDict ARUCO[]={
     AR("5x5_50",MOC_ARUCO_5X5_1000,5,50,3), AR("5x5_100",MOC_ARUCO_5X5_1000,5,100,3), AR("5x5_250",MOC_ARUCO_5X5_1000,5,250,2), AR("5x5_1000",MOC_ARUCO_5X5_1000,5,1000,2),
     AR("6x6_50",MOC_ARUCO_6X6_1000,6,50,6), AR("6x6_100",MOC_ARUCO_6X6_1000,6,100,5), AR("6x6_250",MOC_ARUCO_6X6_1000,6,250,5), AR("6x6_1000",MOC_ARUCO_6X6_1000,6,1000,4),
     AR("7x7_50",MOC_ARUCO_7X7_1000,7,50,9), AR("7x7_100",MOC_ARUCO_7X7_1000,7,100,8), AR("7x7_250",MOC_ARUCO_7X7_1000,7,250,8), AR("7x7_1000",MOC_ARUCO_7X7_1000,7,1000,6),
-    AR("aruco_original",MOC_ARUCO_ARUCO,5,1024,0), AR("apriltag_16h5",MOC_ARUCO_APRILTAG_16h5,4,30,0), AR("apriltag_36h11",MOC_ARUCO_APRILTAG_36h11,6,587,0) };
+    AR("aruco_original",MOC_ARUCO_ARUCO,5,1024,0), AR("apriltag_16h5",MOC_ARUCO_APRILTAG_16h5,4,30,0), AR("apriltag_25h9",MOC_ARUCO_APRILTAG_25h9,5,35,0), AR("apriltag_36h10",MOC_ARUCO_APRILTAG_36h10,6,2320,0), AR("apriltag_36h11",MOC_ARUCO_APRILTAG_36h11,6,587,0) };
 #undef AR
 static int bits64(uint64_t v){ int n=0; while(v){ v&=v-1; n++; } return n; }
 static uint64_t aruco_turn(uint64_t c, int n){ uint64_t o=0; for(int y=0;y<n;y++) for(int x=0;x<n;x++) o=o<<1|((c>>(n*n-1-(x*n+(n-1-y))))&1); return o; }      /* the next rotation of the tables: bit (y, x) <- bit (x, n - 1 - y) */

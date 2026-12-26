@@ -25,7 +25,7 @@ def bits_of(bytes_, n):                      # Dictionary::getBitsFromByteList f
     return bits
 def rot(bits, n):                            # one step: what the tables hold as the next rotation
     return [bits[x * n + (n - 1 - y)] for y in range(n) for x in range(n)]
-want = [('DICT_4X4_1000', 4, 1000), ('DICT_5X5_1000', 5, 1000), ('DICT_6X6_1000', 6, 1000), ('DICT_7X7_1000', 7, 1000), ('DICT_ARUCO', 5, 1024), ('DICT_APRILTAG_16h5', 4, 30), ('DICT_APRILTAG_36h11', 6, 587)]
+want = [('DICT_4X4_1000', 4, 1000), ('DICT_5X5_1000', 5, 1000), ('DICT_6X6_1000', 6, 1000), ('DICT_7X7_1000', 7, 1000), ('DICT_ARUCO', 5, 1024), ('DICT_APRILTAG_16h5', 4, 30), ('DICT_APRILTAG_25h9', 5, 35), ('DICT_APRILTAG_36h10', 6, 2320), ('DICT_APRILTAG_36h11', 6, 587)]
 o = []
 for name, n, count in want:
     nb, nums = A[name]; assert nb == (n * n + 7) // 8 and len(nums) == count * 4 * nb, (name, len(nums))
