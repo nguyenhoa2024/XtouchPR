@@ -93,8 +93,8 @@ local function read(im, o, bin, name, nth)
 end
 P.ocr_read = read                                                                      -- for screen.ocr_text
 -- `async`: the original works on while the script goes on and gives an object that answers is_done() and results(). Here the work is done when the object is made, so is_done() is true from the start.
-local function request(name)
-  local held, M = setmetatable({}, { __mode = 'k' }), {} local mt = { __index = M }
+local function request(name, global)
+  local held, M = setmetatable({}, { __mode = 'k' }), {} local mt = { __index = M } _G['___f___' .. global .. '___index'] = M      -- the original names the method table in a global (observed 1.3.8-20261225; "ocrm" is its spelling)
   local function live(self, fn) local r = held[self] if r then return r end error(("calling '%s' on bad self (%s)"):format(fn, r == false and 'the ' .. name .. ' has been destroyed' or name .. ' expected, got ' .. (self == nil and 'no value' or type(self))), 3) end
   function M.is_done(self) live(self, 'is_done') return true end
   function M.results(self) local r = live(self, 'results') return table.unpack(r, 1, r.n) end
@@ -102,7 +102,7 @@ local function request(name)
   function M.is(v) return held[v] ~= nil end
   return function(...) local r = N.object(mt) held[r] = table.pack(...) return r end
 end
-local ocr_request, rectangles_request = request 'apple_ocr_request_object', request 'detect_rectangles_request_object'
+local ocr_request, rectangles_request = request('apple_ocr_request_object', 'apple_ocrm_request'), request('detect_rectangles_request_object', 'detect_rectangles_request')
 local function waits(o) return type(o) == 'table' and (o.async == true or type(o.async) == 'number' and o.async ~= 0) end
 local function by_vision(self, o, bin) if waits(o) then return ocr_request(ocr(self, o, bin)) end return ocr(self, o, bin) end P.ocr_request, P.ocr_waits = ocr_request, waits      -- screen.ocr_text
 function IM.ocr_text(...) local self, o, bin = ... if not is(self) then error(("bad self to ':ocr_text' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end local v, rows = read(self, o, bin, ':ocr_text', 1) if v == nil then error(rows, 2) end if v then return v, rows end return by_vision(self, rows, bin) end

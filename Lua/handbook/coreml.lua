@@ -431,7 +431,7 @@ end
 
 -- ---------- bảng hàm và phương thức chung ----------
 local function build(ort)
-  local M, T = {}, {} local function safe(f) return N.safe(f, ort) end
+  local M, T = {}, not ort and E.index and E.index.multi_array or {} local function safe(f) return N.safe(f, ort) end
   local function first_type(v) local ty = N.info(v) return ty end
   local fresh = ort and function(t) return N.cast(t) end or function(t) return t end           -- ONNX: hàm đổi hình trả tensor độc lập; CoreML: view dùng chung dữ liệu
   T.shape = safe(shape_of) T[ort and 'type' or 'data_type'] = safe(first_type) T[ort and 'size' or 'count'] = safe(function(self) return (select(2, N.info(self))) end)
@@ -761,7 +761,7 @@ local function wait(job, e) if not job then fail('%s', tostring(e)) end if not j
 local function file_there(path) local f = io.open(path, 'rb') if f then f:close() end return f ~= nil end
 M.compile_model = safe(function(path) if type(path) == 'number' then path = tostring(path) end if type(path) ~= 'string' then arg(1, 'string expected, got ' .. got(path)) end local ok, r = pcall(wait, N.compile(path)) if not ok then fail('%s', file_there(path) and tostring(r) or 'invalid mlmodel path') end return r end)
 local UNITS = { all = 1, cpu_only = 1, cpu = 1, cpu_and_gpu = 1, gpu = 1, cpu_and_neural_engine = 1, ane = 1, neural_engine = 1 }
-local Request, Vision, state = {}, {}, setmetatable({}, { __mode = 'k' })
+local Request, Vision, state = E.index and E.index.model_request or {}, E.index and E.index.vision_request or {}, setmetatable({}, { __mode = 'k' })      -- E.index: the tables the globals ___f___coreml_*___index name
 local function kind(class, name) return { __index = class, __name = name, __tostring = function(o) return ('%s: %p'):format(name, o) end } end
 local REQUEST, VISION = kind(Request, 'coreml_model_request_object'), kind(Vision, 'coreml_vision_request_object')
 local function names_of(f) local n = {} for k in pairs(f) do n[#n + 1] = k end table.sort(n) return n end

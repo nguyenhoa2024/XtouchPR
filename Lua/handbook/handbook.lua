@@ -1447,18 +1447,23 @@ end)
 -- Chỉ nạp khi script chạm tới: đỡ bộ nhớ và thời gian khởi động cho script không dùng.
 do
   local json, msleep, load, regex, is_image, make, busy, ort = json, sys.msleep, P.coreml_load, P.regex, image.is, nil, false, nil
+  local index = { multi_array = {}, model_request = {}, vision_request = {} }
   coreml = {}
   local function ready(t)
     if make or busy then return end
     busy = true
-    local ok, r = pcall(load, { module = t, json = json, msleep = msleep, is_image = is_image, ort_loaded = function() return ort ~= nil end,
+    local ok, r = pcall(load, { module = t, index = index, json = json, msleep = msleep, is_image = is_image, ort_loaded = function() return ort ~= nil end,
       regex = function(p, s) local v, e = regex(p, s) if not v then return nil, e end return json.decode(v) end })
     busy = false
     if not ok then error(r, 0) end
-    make = r setmetatable(t, nil)
+    make = r setmetatable(t, nil) for _, m in pairs(index) do setmetatable(m, nil) end
   end
   local module = coreml
   local lazy = { __index = function(_, k) ready(module) return rawget(module, k) end, __pairs = function() ready(module) return next, module, nil end } P.shared[lazy] = true setmetatable(module, lazy)
+  -- The original keeps the method tables of its objects in globals: each is the very __index table of the metatable, a plain table a script may read and extend
+  -- (observed on 1.3.8-20261225). Ours fill at the first access, like the module.
+  for k, m in pairs(index) do local wait = { __index = function(_, n) ready(module) return rawget(m, n) end, __pairs = function() ready(module) return next, m, nil end } P.shared[wait] = true
+    _G['___f___coreml_' .. k .. '___index'] = setmetatable(m, wait) end
   package.preload['onnxruntime'] = function() ready(module) ort = make() return ort end
 end
 
