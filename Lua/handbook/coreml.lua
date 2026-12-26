@@ -8,7 +8,7 @@ local safe = N.safe
 local function arg(i, words) error('\1' .. i .. ':' .. words, 0) end
 local function got(v) return v == nil and 'no value' or type(v) end
 local function named(v) local m = type(v) == 'userdata' and getmetatable(v) local n = type(m) == 'table' and rawget(m, '__name') if n == 'onnxruntime_tensor' then n = 'onnxruntime.tensor' end return type(n) == 'string' and n or got(v) end
-local function table_arg(v, i) if type(v) ~= 'table' then arg(i, 'table expected, got ' .. got(v)) end return v end
+local function table_arg(v, i) if type(v) ~= 'table' then arg(i, 'table expected, got ' .. named(v)) end return v end
 local function number_arg(v, i) local n = tonumber(v) if not n then arg(i, 'number expected, got ' .. got(v)) end return n end
 local function options(o, i) if o == nil then return {} end return table_arg(o, i or 2) end
 local function string_arg(v, i) if type(v) ~= 'string' and type(v) ~= 'number' then arg(i, 'string expected, got ' .. got(v)) end return tostring(v) end
@@ -207,7 +207,7 @@ local function reshape_keypoints(p, count, dim)
 end
 local function point_rule(o, i, dim) o = options(o, i) local d, c = first(o, 'point_dim', 'keypoint_dim'), first(o, 'point_count', 'keypoint_count') if c ~= nil then c = integer(c) if c < 1 then c = nil end end if d ~= nil then d = integer(d) if d < 2 then fail('point_dim must be >= 2') end end return c, d or dim end
 local function flat_points(name, p, o, i, dim)                                                 -- [N, P*D] only
-  p = as_tensor(p) local count, d = point_rule(o, i, dim) if #shape_of(p) ~= 2 then local text = name .. ' expects tensor shape [N, P*D]' if N.kind(p) == 1 then fail(text) end arg(1, text) end
+  p = as_tensor(p) local count, d = point_rule(o, i, dim) if #shape_of(p) ~= 2 then if N.kind(p) == 1 then fail(name .. ' expects tensor shape [N, ' .. (dim == 3 and 'K' or 'P') .. '*D]') end arg(1, name .. ' expects tensor shape [N, P*D]') end
   return points_of(p, count, d, POINT, ''), d
 end
 local function scale_points(name, p, m, o, dim) local ort = N.kind(p) == 1 as_tensor(p) table_arg(m, 2) if ort and dim == 3 and type(o) ~= 'table' then table_arg(o, 3) end local t, d = flat_points(name, p, o, 3, dim) return columns(t, d, transform(m, false, false, true)) end
@@ -305,7 +305,7 @@ local function decode(out, o, r, has) ORT = N.kind(out) == 1 if r.task == 'class
 local function decode_yolo(out, o) o = options(o) return decode(out, o, schema_of {}, o.has_objectness) end
 local function decode_yolo_obb(out, o) o = options(o) return decode(out, o, schema_of { task = 'obb' }) end
 local function decode_dense(out, o)                                                             -- x, y, log w, log h[, objectness], classes on grids of the given strides, one after the other; no suppression
-  if type(o) ~= 'table' then fail('decode_dense_detection options must be a table') end if o.strides == nil then fail('decode_dense_detection requires strides') end if type(o.strides) ~= 'table' then fail(N.kind(out) == 1 and 'shape must be a table' or 'strides must be a table') end if #o.strides == 0 then fail('decode_dense_detection requires non-empty strides') end
+  if type(o) ~= 'table' then fail('decode_dense_detection options must be a table') end if N.kind(out) == 1 then local n = #shape_of(out) if n ~= 2 and n ~= 3 then fail('dense detection output must have shape [R, C] or [N, R, C]') end end if o.strides == nil then fail('decode_dense_detection requires strides') end if type(o.strides) ~= 'table' then fail(N.kind(out) == 1 and 'shape must be a table' or 'strides must be a table') end if #o.strides == 0 then fail('decode_dense_detection requires non-empty strides') end
   for _, k in ipairs { 'decode_width', 'decode_height' } do if o[k] == nil or integer(o[k]) < 1 then fail('decode_dense_detection requires decode_width and decode_height') end end if o.box_encoding ~= nil then string_arg(o.box_encoding, -1) end for _, k in ipairs { 'meta', 'image_meta' } do if o[k] ~= nil and type(o[k]) ~= 'table' then fail('meta must be a table') end end if (o.box_encoding or 'grid_center_log_wh') ~= 'grid_center_log_wh' then fail("decode_dense_detection currently supports only box_encoding='grid_center_log_wh'") end
   local W, H = integer(o.decode_width), integer(o.decode_height)
   local grid = {} for _, st in ipairs(o.strides) do st = integer(st) if st < 1 then fail('strides must be positive integers') end for y = 0, H // st - 1 do for x = 0, W // st - 1 do grid[#grid + 1] = { x, y, st } end end end
@@ -327,8 +327,8 @@ local function create_decoder(schema, ort) local r = schema_of(schema) local d =
 
 -- ---------- masks ----------
 -- A mask is a table: see tsr_mask in TensorCore.h.
-local function mask_of(m, i) if is_tensor(m) then return N.masks(m, 0.5)[1] end return table_arg(m, i) end
-local function mask_list(m) if is_tensor(m) then return N.masks(m, 0.5) end table_arg(m, 1) return m.bits and { m } or m end
+local function mask_of(m, i) if is_tensor(m) and N.kind(m) ~= 1 then return N.masks(m, 0.5)[1] end return table_arg(m, i) end
+local function mask_list(m) if is_tensor(m) and N.kind(m) ~= 1 then return N.masks(m, 0.5) end table_arg(m, 1) return m.bits and { m } or m end
 local function crop_masks(m, boxes) m = mask_list(m) boxes = as_tensor(boxes, 2) local s = expect('crop_masks_by_boxes', boxes, 4, 2) if s[1] ~= #m then arg(2, 'masks and boxes count must match') end local v, out = N.table(boxes), {} for i, one in ipairs(m) do out[i] = N.mask_crop(one, table.unpack(v, 4 * i - 3, 4 * i)) end return out end
 local function resize_masks(m, w, h, o)
   m = mask_list(m) w, h = number_arg(w, 2), number_arg(h, 3) o = options(o, 4) if o.interpolation ~= nil and o.interpolation ~= 'nearest' then arg(4, 'only nearest interpolation is supported') end if w < 1 or h < 1 then arg(2, 'resize target size must be positive') end
@@ -495,7 +495,7 @@ local function build(ort)
   M.decode_matrix_candidates = of('decode_matrix_candidates', function(out, schema, o) local r = schema_of(schema) if r.task == 'classify' then fail('decode_matrix_candidates requires detect or obb schema') end local c, _, t = candidates(out, options(o, 3), r) c.boxes, c.scores, c.angles = N.cast(c.boxes, 'float32'), N.cast(c.scores, 'float32'), c.angles and N.cast(c.angles, 'float32') c.selected_rows = N.cast(N.index(t, 1, c.keep_indices, true), 'float32') return c end)
   M.records_from_boxes, M.obb_records_from_rows, M.points_to_records = of('records_from_boxes', records_from_boxes), of('obb_records_from_rows', obb_records), of('points_to_records', points_to_records)
   M.threshold_masks = of('threshold_masks', function(m, th) return N.masks(as_tensor(m), number_arg(th, 2)) end)
-  M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(mask_iou), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = M.proto_masks
+  M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(mask_iou), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = of('project_masks', proto_masks)
   M.mask_to_polygon = safe(function(m, o) m = mask_of(m, 1) o = options(o) local e = number(o, 'epsilon', number(o, 'approx_epsilon', 0)) if not (e >= 0 and e < INF) then fail('epsilon must be finite and >= 0') end return N.mask_polygon(m, e) end)
   M.tracker, M.reshape_keypoints, M.scale_boxes, M.clip_boxes, M.clip_keypoints = safe(function(o) return tracker(o, ort) end), of('reshape_keypoints', reshape_keypoints), of('scale_boxes', scale_boxes), of('clip_boxes', clip_boxes), of('clip_keypoints', clip_keypoints)
   M.scale_points, M.scale_keypoints = of('scale_points', function(p, m, o) return scale_points('scale_points', p, m, o, 2) end), of('scale_keypoints', function(p, m, o) return scale_points('scale_keypoints', p, m, o, 3) end)
