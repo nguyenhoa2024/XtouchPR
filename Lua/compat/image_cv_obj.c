@@ -442,7 +442,97 @@ static int o_grabcut(lua_State *L){
     lua_settop(L,10); return 3;
 }
 
-static const luaL_Reg O[]={ {"lsd",o_lsd}, {"grabcut",o_grabcut}, {NULL,NULL} };
+/* ---------- aruco: what a candidate square holds (contrib aruco.cpp: _extractBits, _identifyOneCandidate; dictionary.cpp: identify) ---------- */
+#include "../../third_party/opencv/aruco_dictionaries.h"
+typedef struct { const char *name; const unsigned char *bytes; int nbytes, size, count, correction; } ArucoDict;
+#define AR(name, table, size, count, fix) { name, &table[0][0], (int)sizeof table[0], size, count, fix }
+static const ArucoDict ARUCO[]={
+    AR("4x4_50",MOC_ARUCO_4X4_1000,4,50,1), AR("4x4_100",MOC_ARUCO_4X4_1000,4,100,1), AR("4x4_250",MOC_ARUCO_4X4_1000,4,250,1), AR("4x4_1000",MOC_ARUCO_4X4_1000,4,1000,0),
+    AR("5x5_50",MOC_ARUCO_5X5_1000,5,50,3), AR("5x5_100",MOC_ARUCO_5X5_1000,5,100,3), AR("5x5_250",MOC_ARUCO_5X5_1000,5,250,2), AR("5x5_1000",MOC_ARUCO_5X5_1000,5,1000,2),
+    AR("6x6_50",MOC_ARUCO_6X6_1000,6,50,6), AR("6x6_100",MOC_ARUCO_6X6_1000,6,100,5), AR("6x6_250",MOC_ARUCO_6X6_1000,6,250,5), AR("6x6_1000",MOC_ARUCO_6X6_1000,6,1000,4),
+    AR("7x7_50",MOC_ARUCO_7X7_1000,7,50,9), AR("7x7_100",MOC_ARUCO_7X7_1000,7,100,8), AR("7x7_250",MOC_ARUCO_7X7_1000,7,250,8), AR("7x7_1000",MOC_ARUCO_7X7_1000,7,1000,6),
+    AR("aruco_original",MOC_ARUCO_ARUCO,5,1024,0), AR("apriltag_16h5",MOC_ARUCO_APRILTAG_16h5,4,30,0), AR("apriltag_36h11",MOC_ARUCO_APRILTAG_36h11,6,587,0) };
+#undef AR
+static int bits64(uint64_t v){ int n=0; while(v){ v&=v-1; n++; } return n; }
+static uint64_t aruco_turn(uint64_t c, int n){ uint64_t o=0; for(int y=0;y<n;y++) for(int x=0;x<n;x++) o=o<<1|((c>>(n*n-1-(x*n+(n-1-y))))&1); return o; }      /* the next rotation of the tables: bit (y, x) <- bit (x, n - 1 - y) */
+/* cv::getPerspectiveTransform (LU with the largest pivot) for src -> the square of side S, inverted as cv::invert does a 3 x 3 matrix: M maps the square back to the picture; 0 when there is none */
+static int aruco_map(const float *src, int S, double *M){
+    const float dst[8]={0,0,(float)S-1,0,(float)S-1,(float)S-1,0,(float)S-1}; double A[8][8], b[8], T[9];
+    for(int i=0;i<4;i++){
+        A[i][0]=A[i+4][3]=src[2*i]; A[i][1]=A[i+4][4]=src[2*i+1]; A[i][2]=A[i+4][5]=1; A[i][3]=A[i][4]=A[i][5]=A[i+4][0]=A[i+4][1]=A[i+4][2]=0;
+        A[i][6]=-src[2*i]*dst[2*i]; A[i][7]=-src[2*i+1]*dst[2*i]; A[i+4][6]=-src[2*i]*dst[2*i+1]; A[i+4][7]=-src[2*i+1]*dst[2*i+1]; b[i]=dst[2*i]; b[i+4]=dst[2*i+1];
+    }
+    for(int i=0;i<8;i++){
+        int k=i; for(int j=i+1;j<8;j++) if(fabs(A[j][i])>fabs(A[k][i])) k=j;
+        if(fabs(A[k][i])<DBL_EPSILON*100){ memset(b,0,sizeof b); break; }       /* no solution: the library goes on with zeros */
+        if(k!=i){ for(int j=i;j<8;j++){ double t=A[i][j]; A[i][j]=A[k][j]; A[k][j]=t; } double t=b[i]; b[i]=b[k]; b[k]=t; }
+        double d=-1/A[i][i];
+        for(int j=i+1;j<8;j++){ double alpha=A[j][i]*d; for(k=i+1;k<8;k++) A[j][k]+=alpha*A[i][k]; b[j]+=alpha*b[i]; }
+        if(i==7) for(int r=7;r>=0;r--){ double s=b[r]; for(k=r+1;k<8;k++) s-=A[r][k]*b[k]; b[r]=s/A[r][r]; }
+    }
+    memcpy(T,b,sizeof b); T[8]=1.;
+#define m(r, c) T[(r)*3+(c)]
+    double d=m(0,0)*(m(1,1)*m(2,2)-m(1,2)*m(2,1))-m(0,1)*(m(1,0)*m(2,2)-m(1,2)*m(2,0))+m(0,2)*(m(1,0)*m(2,1)-m(1,1)*m(2,0));
+    if(d==0.) return 0;
+    d=1./d;
+    M[0]=(m(1,1)*m(2,2)-m(1,2)*m(2,1))*d; M[1]=(m(0,2)*m(2,1)-m(0,1)*m(2,2))*d; M[2]=(m(0,1)*m(1,2)-m(0,2)*m(1,1))*d;
+    M[3]=(m(1,2)*m(2,0)-m(1,0)*m(2,2))*d; M[4]=(m(0,0)*m(2,2)-m(0,2)*m(2,0))*d; M[5]=(m(0,2)*m(1,0)-m(0,0)*m(1,2))*d;
+    M[6]=(m(1,0)*m(2,1)-m(1,1)*m(2,0))*d; M[7]=(m(0,1)*m(2,0)-m(0,0)*m(2,1))*d; M[8]=(m(0,0)*m(1,1)-m(0,1)*m(1,0))*d;
+#undef m
+    return 1;
+}
+static int clamp_int(double v){ return v<=(double)INT_MIN?INT_MIN:v>=(double)INT_MAX?INT_MAX:cv_round(v); }
+/* (gray, { x1, y1, ... x4, y4 }, dictionary) -> number of the marker from 0, rotation | nothing */
+static int o_aruco_id(lua_State *L){
+    enum { CELL=4 }; Mat *g=bytes1(L,1); luaL_checktype(L,2,LUA_TTABLE); const ArucoDict *D=NULL; const char *name=luaL_checkstring(L,3); float c[8];
+    for(size_t i=0;i<sizeof ARUCO/sizeof *ARUCO;i++) if(!strcmp(ARUCO[i].name,name)) D=ARUCO+i;
+    if(!D) return luaL_argerror(L,3,"unknown dictionary");
+    for(int i=0;i<8;i++){ lua_rawgeti(L,2,i+1); c[i]=(float)lua_tonumber(L,-1); lua_pop(L,1); }
+    int n=D->size, B=n+2, S=B*CELL; unsigned char img[36*36], bits[9*9]; double M[9]; memset(img,0,sizeof img);
+    if(aruco_map(c,S,M)){                                                      /* cv::warpPerspective with INTER_NEAREST, outside the picture 0; the library works on blocks of at most 16 rows */
+        int bh0=16<S?16:S;
+        for(int y=0;y<S;y+=bh0) for(int y1=0;y1<bh0 && y+y1<S;y1++){
+            int x=0; double X0=M[0]*x+M[1]*(y+y1)+M[2], Y0=M[3]*x+M[4]*(y+y1)+M[5], W0=M[6]*x+M[7]*(y+y1)+M[8];
+            for(int x1=0;x1<S;x1++){
+                double W=W0+M[6]*x1; W=W?1./W:0;
+                double fX=(X0+M[0]*x1)*W, fY=(Y0+M[3]*x1)*W; int X=clamp_int(fX), Y=clamp_int(fY);
+                X=X<SHRT_MIN?SHRT_MIN:X>SHRT_MAX?SHRT_MAX:X; Y=Y<SHRT_MIN?SHRT_MIN:Y>SHRT_MAX?SHRT_MAX:Y;
+                if(X>=0 && Y>=0 && X<g->cols && Y<g->rows) img[(y+y1)*S+x1]=g->data[(size_t)Y*(size_t)g->cols+(size_t)X];
+            }
+        }
+    }
+    {   /* a square without contrast is all dark or all light; otherwise Otsu's threshold and the majority of each cell */
+        int lo=CELL/2, hi=S-CELL/2, count=(hi-lo)*(hi-lo); long sum=0, sq=0; for(int y=lo;y<hi;y++) for(int x=lo;x<hi;x++){ int v=img[y*S+x]; sum+=v; sq+=v*v; }
+        double scale=1./count, mean=sum*scale, var=sq*scale-mean*mean, dev=sqrt(var>0.?var:0.);
+        if(dev<5.0) memset(bits,mean>127,sizeof bits);
+        else {
+            int h[256]={0}; for(int i=0;i<S*S;i++) h[img[i]]++;
+            double mu=0, sc=1./(S*S); for(int i=0;i<256;i++) mu+=i*(double)h[i];
+            mu*=sc; double mu1=0, q1=0, max_sigma=0, max_val=0;
+            for(int i=0;i<256;i++){
+                double p_i, q2, mu2, sigma; p_i=h[i]*sc; mu1*=q1; q1+=p_i; q2=1.-q1;
+                if((q1<q2?q1:q2)<FLT_EPSILON || (q1>q2?q1:q2)>1.-FLT_EPSILON) continue;
+                mu1=(mu1+i*p_i)/q1; mu2=(mu-q1*mu1)/q2; sigma=q1*q2*(mu1-mu2)*(mu1-mu2);
+                if(sigma>max_sigma){ max_sigma=sigma; max_val=i; }
+            }
+            int t=(int)max_val;
+            for(int y=0;y<B;y++) for(int x=0;x<B;x++){ int nz=0; for(int v=0;v<CELL;v++) for(int u=0;u<CELL;u++) nz+=img[(y*CELL+v)*S+x*CELL+u]>t; bits[y*B+x]=nz>CELL*CELL/2; }
+        }
+    }
+    int errors=0; for(int y=0;y<B;y++){ errors+=bits[y*B]!=0; errors+=bits[y*B+B-1]!=0; } for(int x=1;x<B-1;x++){ errors+=bits[x]!=0; errors+=bits[(B-1)*B+x]!=0; }
+    if(errors>(int)(n*n*0.35)) return 0;
+    uint64_t cand[4]; cand[0]=0; for(int y=0;y<n;y++) for(int x=0;x<n;x++) cand[0]=cand[0]<<1|bits[(y+1)*B+x+1];
+    cand[3]=aruco_turn(cand[0],n); cand[2]=aruco_turn(cand[3],n); cand[1]=aruco_turn(cand[2],n);   /* the distance to a marker turned r times = that of the candidate turned back r times */
+    int most=(int)((double)D->correction*0.6);
+    for(int m=0;m<D->count;m++){
+        const unsigned char *q=D->bytes+(size_t)m*(size_t)D->nbytes; uint64_t code=0; for(int k=0;k<D->nbytes;k++){ int cnt=8*(k+1)<=n*n?8:n*n-8*k; code=code<<cnt|q[k]; }
+        int best=n*n+1, rot=-1; for(int r=0;r<4;r++){ int d=bits64(code^cand[r]); if(d<best){ best=d; rot=r; } }
+        if(best<=most){ lua_pushinteger(L,m); lua_pushinteger(L,rot); return 2; }
+    }
+    return 0;
+}
+
+static const luaL_Reg O[]={ {"lsd",o_lsd}, {"grabcut",o_grabcut}, {"aruco_id",o_aruco_id}, {NULL,NULL} };
 extern int moc_load_compat_image_cv_obj(lua_State *L);
 /* (E, P): called by image_cv.lua with its table (E.K: the kernels of image_cv.c) and what a script gets; the natives go to E.O, then image_cv_obj.lua adds the functions to P. */
 int moc_image_cv_obj(lua_State *L){

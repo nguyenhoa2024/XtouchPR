@@ -65,3 +65,64 @@ P.imgproc.grab_cut = entry(function(...)
   local function whole(q) q = floor(q + 0.5) return q > 2147483647 and 2147483647 or q < -2147483648 and -2147483648 or tointeger(q) end
   return O.grabcut(m, false, whole(x), whole(y), whole(rw), whole(rh), rounds)
 end)
+
+-- ---------- aruco ----------
+-- detect_markers(picture[, dictionary = '4x4_50']) -> { { id =, corners = { 4 x { x =, y = } } }, ... }, { rejected squares: 4 x { x =, y = } each }: cv::aruco::detectMarkers with the default
+-- DetectorParameters (windows 3, 13, 23 of the adaptive threshold with constant 7, no corner refinement). The corners start at the marker's own top left and go clockwise.
+local DICT = {} for name in ([[4x4_50 4x4_100 4x4_250 4x4_1000 5x5_50 5x5_100 5x5_250 5x5_1000 6x6_50 6x6_100 6x6_250 6x6_1000 7x7_50 7x7_100 7x7_250 7x7_1000 aruco_original apriltag_16h5 apriltag_36h11]]):gmatch('%S+') do DICT[name] = true end
+-- cv::isContourConvex of whole points: every turn to the same side and none straight
+local function convex(p, n) local px, py, cx, cy = p[2 * n - 3], p[2 * n - 2], p[2 * n - 1], p[2 * n] local dx0, dy0, way = cx - px, cy - py, 0
+  for i = 1, n do px, py, cx, cy = cx, cy, p[2 * i - 1], p[2 * i] local dx, dy = cx - px, cy - py local a, b = dx * dy0, dy * dx0 way = way | (b > a and 1 or b < a and 2 or 3) if way == 3 then return false end dx0, dy0 = dx, dy end
+  return true
+end
+local function squares(g, w, h, found, sizes)
+  local most, least, top = floor(4 * (w > h and w or h)), floor(0.03 * (w > h and w or h)), (w > h and w or h) ^ 2
+  for win = 3, 23, 10 do
+    for _, c in ipairs((K.contours(raw.adaptive_threshold(g, 255, 'mean', 'binary_inv', win, 7), 1, false))) do repeat
+      local n = #c // 2 if n < least or n > most then break end
+      local keep = K.approx(c, n * 0.03, true) if #keep ~= 4 then break end
+      local q = {} for i, k in ipairs(keep) do q[2 * i - 1], q[2 * i] = c[2 * k - 1], c[2 * k] end if not convex(q, 4) then break end
+      local short = top for i = 0, 3 do local j = (i + 1) % 4 local d = (q[2 * i + 1] - q[2 * j + 1]) ^ 2 + (q[2 * i + 2] - q[2 * j + 2]) ^ 2 if d < short then short = d end end
+      if short < (n * 0.05) ^ 2 then break end
+      local near = false for i = 0, 3 do local x, y = q[2 * i + 1], q[2 * i + 2] if x < 3 or y < 3 or x > w - 1 - 3 or y > h - 1 - 3 then near = true end end if near then break end
+      if (q[3] - q[1]) * (q[6] - q[2]) - (q[4] - q[2]) * (q[5] - q[1]) < 0 then q[3], q[4], q[7], q[8] = q[7], q[8], q[3], q[4] end           -- clockwise
+      found[#found + 1], sizes[#sizes + 1] = q, n
+    until true end
+  end
+end
+-- squares that lie on one another (the mean square distance of their corners below 5 % of the shorter outline, at any of the four starts) make a group; the one with the longest outline stays
+local function largest(found, sizes)
+  local group, groups = {}, {}
+  for i = 1, #found do
+    local alone = true
+    for j = i + 1, #found do
+      local limit = (sizes[i] < sizes[j] and sizes[i] or sizes[j]) * 0.05 local a, b = found[i], found[j]
+      for fc = 0, 3 do
+        local d = 0 for c = 0, 3 do local m = (c + fc) % 4 d = d + (a[2 * m + 1] - b[2 * c + 1]) * (a[2 * m + 1] - b[2 * c + 1]) + (a[2 * m + 2] - b[2 * c + 2]) * (a[2 * m + 2] - b[2 * c + 2]) end d = d / 4
+        if d < limit * limit then
+          alone = false
+          if not group[i] and not group[j] then groups[#groups + 1] = { i, j } group[i], group[j] = #groups, #groups
+          elseif group[i] and not group[j] then group[j] = group[i] local t = groups[group[i]] t[#t + 1] = j
+          elseif group[j] and not group[i] then group[i] = group[j] local t = groups[group[j]] t[#t + 1] = i end
+        end
+      end
+    end
+    if alone and not group[i] then groups[#groups + 1] = { i, i } group[i] = #groups end
+  end
+  local out = {}
+  for _, t in ipairs(groups) do local big for k = 2, #t do if not big or sizes[t[k]] >= sizes[big] then big = t[k] end end out[#out + 1] = found[big] end
+  return out
+end
+local function quad(q) local o = {} for i = 1, 4 do o[i] = { x = single(q[2 * i - 1]), y = single(q[2 * i]) } end return o end
+P.aruco = { detect_markers = entry(function(...)
+  local n = select('#', ...) local v, name = ... local m = M_(v, 1)
+  if name == nil then name = '4x4_50' else if type(name) ~= 'string' and type(name) ~= 'number' then bad(2, 'string expected, got ' .. got(name, true)) end name = tostring(name) if not DICT[name] then bad(2, ("invalid option '%s'"):format(name)) end end
+  local g, fits = gray8(m) if not fits then bad(1, 'unsupported image depth for this operation') end
+  local h, w = K.info(g) local found, sizes = {}, {} squares(g, w, h, found, sizes)
+  local markers, rejected = {}, {}
+  for _, q in ipairs(largest(found, sizes)) do
+    local id, turn = O.aruco_id(g, q, name)
+    if id then local r = {} for i = 0, 3 do local k = (i + 4 - turn) % 4 r[2 * i + 1], r[2 * i + 2] = q[2 * k + 1], q[2 * k + 2] end markers[#markers + 1] = { id = id, corners = quad(r) } else rejected[#rejected + 1] = quad(q) end
+  end
+  return markers, rejected
+end) }
