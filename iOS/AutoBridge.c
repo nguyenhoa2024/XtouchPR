@@ -1832,9 +1832,8 @@ static int ctl_request(lua_State *L, int kind){
     ctl_escalate(L);
     return ctl_raise(L);
 }
-/* os.restart([đường dẫn]) — không tham số: chạy lại chính script. Có đường dẫn (tệp .lua hoặc gói .xpp): kết thúc script này rồi host chạy
-   mục đó. Dạng có tham số + trả `nil/false, lỗi` khi không bắt đầu được: thấy trong open-http-router.lua của gốc
-   (`local ok, err = os.restart(path)`); không có trang tài liệu -> chi tiết khác là UNVERIFIED. */
+/* os.restart([path]): without a path the script itself starts again; with one (a .lua file or an .xpp bundle) this script ends and the host runs that. What cannot be run: false and one text
+   (asked of the original 2026-12-26: missing file, .txt, syntax error, a table as the argument). */
 extern int (moc_host_program_check)(const char *path, char *err, size_t cap) __attribute__((weak));   /* 0 = chạy được */
 static char g_restart_target[PATH_MAX];            /* chỉ luồng engine đọc/ghi; host lấy ngay sau khi moc_auto_run* trả về (cùng luồng) */
 int moc_auto_restart_target(char *out, size_t cap){
@@ -1845,6 +1844,7 @@ int moc_auto_restart_target(char *out, size_t cap){
 }
 static int l_os_restart(lua_State *L){
     if(g_ctl_req || lua_isnoneornil(L,1) || (lua_type(L,1) == LUA_TSTRING && !lua_rawlen(L,1))) return ctl_request(L, 2);      /* bỏ trống hoặc "": chạy lại script này */
+    if(!lua_isstring(L,1)) return luaL_error(L, "bad argument #1(filename) to 'os.restart' (opt.string expected, got %s)", luaL_typename(L,1));
     size_t n; const char *path = luaL_checklstring(L,1,&n);
     char full[PATH_MAX]; struct stat st; const char *why = NULL;
     if(memchr(path,0,n) || !realpath(path, full) || stat(full,&st)) why = "không có tệp";
@@ -1860,7 +1860,7 @@ static int l_os_restart(lua_State *L){
     /* Kiểm đúng như lúc chạy (Info.lua, yêu cầu gói, tệp chạy, mã nguồn) TRƯỚC khi kết thúc script này. */
     char detail[1024]; detail[0] = 0;
     if(!why && moc_host_program_check && moc_host_program_check(full, detail, sizeof detail)) why = detail[0] ? detail : "không chạy được";
-    if(why){ lua_pushboolean(L,0); if(!detail[0] && !strcmp(why, "không có tệp")) lua_pushfstring(L,"error in `os.restart`: `Script damaged`(%s)", path); else lua_pushfstring(L,"os.restart: %s: %s", why, path); return 2; }
+    if(why){ lua_pushboolean(L,0); lua_pushfstring(L,"error in `os.restart`: `Script damaged`(%s)", path); return 2; }      /* the original's one answer for a missing file, another kind of file and a syntax error */
     snprintf(g_restart_target, sizeof g_restart_target, "%s", full);
     return ctl_request(L, 2);
 }
@@ -6214,15 +6214,16 @@ static const char *PRELUDE =
  "    src = src:gsub('^\\239\\187\\191', '') if src:byte() == 35 then src = src:gsub('^[^\\n]*', '', 1) end\n"
  "    local f, ce = load(src, '@'..p) if not f then error(\"error loading module '\"..name..\"' from file '\"..p..\"':\\n\\t\"..ce, 3) end return f, p end,\n"
  "  function() end, function() end }\n"
- "local _before_require = function() end function package._before(fn) _before_require = fn end\n"
+  /* The two hooks are for been_require of the handbook: true while a module's code runs, false again once the outermost require is over, whatever its outcome (seen on the original 2026-12-26). */
+ "local _before_require, _after_require, _require_depth = function() end, function() end, 0 function package._before(fn, after) _before_require, _after_require = fn, after or _after_require end\n"
  "function require(...)\n"
  "  local name = ... if type(name) == 'number' then name = tostring(name) elseif type(name) ~= 'string' then error(\"bad argument #1 to 'require' (string expected, got \"..(select('#', ...) == 0 and 'no value' or type(name))..\")\", 2) end\n"
- "  if package.loaded[name] then return package.loaded[name] end _before_require()\n"
+ "  if _require_depth == 0 then _after_require() end if package.loaded[name] then return package.loaded[name] end\n"
  "  local why = {}\n"
  "  for i, find in ipairs(package.searchers) do\n"
  "    local f, from = find(name)\n"
  "    if type(f) == 'function' then\n"
- "      local ok, m = pcall(f, name, from) if not ok then error(type(m) == 'string' and (m:gsub('^xtouchpr:%d+: ', '')) or m, 2) end return _req_done(name, m)\n"
+ "      _before_require() _require_depth = _require_depth + 1 local ok, m = pcall(f, name, from) _require_depth = _require_depth - 1 if _require_depth == 0 then _after_require() end if not ok then error(type(m) == 'string' and (m:gsub('^xtouchpr:%d+: ', '')) or m, 2) end return _req_done(name, m)\n"
  "    elseif type(f) == 'string' then why[#why+1] = f end\n"
  "  end\n"
  "  error(\"module '\"..tostring(name)..\"' not found:\"..table.concat(why), 2)\n"

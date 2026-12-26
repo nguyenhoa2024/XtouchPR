@@ -1,5 +1,5 @@
 -- Hàm có trong handbook công khai (https://xxtouch.app/docs/handbook/, đọc 2026-12-22) mà engine chưa có. Mã tự viết theo mô tả hàm; điểm tài liệu không nói rõ
--- ghi UNVERIFIED và liệt kê ở docs/HANDBOOK-PARITY.md. Nạp sau PRELUDE; `P` = các hàm native nội bộ (không lộ cho script).
+-- xem docs/HANDBOOK-PARITY.md. Nạp sau PRELUDE; `P` = các hàm native nội bộ (không lộ cho script).
 local P = ...
 -- Wrong arguments in the words of a C function: "bad argument #1 to 'date_to_format' (string expected, got nil)"; the full name when the caller is not a Lua line (pcall(f, …)).
 local getinfo = debug.getinfo
@@ -66,7 +66,7 @@ local function pad(s, n, ch, left, fn)
   s, n = str(s, 1, fn), int(n, 2, fn) ch = ch == nil and ' ' or str(ch, 3, fn)
   if ch == '' then error(fn .. ': ký tự đệm rỗng', 3) end
   local need = n - #s
-  if need <= 0 then return s end                                     -- đã đủ dài: giữ nguyên (UNVERIFIED: tài liệu không nói)
+  if need <= 0 then return s end                                     -- long enough: unchanged, as in the original
   if n > 64 * 1024 * 1024 then error(fn .. ': độ dài vượt 64 MiB', 3) end
   local fill = ch:rep(need // #ch + 1):sub(1, need)                  -- ví dụ của tài liệu: lpad('123', 6, 'xy') = 'xyx123'
   return left and fill .. s or s .. fill
@@ -79,7 +79,7 @@ add(string, 'hmac_sha256', function(data, key) return crypto.hmac('sha256', str(
 local percent = {} for i = 0, 255 do percent[string.char(i)] = ('%%%02X'):format(i) end
 add(string, 'encode_uri', function(s) return (str(s, 1, 'string.encode_uri'):gsub("[^%w%-_%.!~%*'%(%);/%?:@&=%+%$,#]", percent)) end)   -- giữ ký tự cấu trúc của URI, như encodeURI
 local function decode(s, keep) return (s:gsub('%%(%x%x)', function(h) local c = string.char(tonumber(h, 16)) if keep and keep:find(c, 1, true) then return nil end return c end)) end
-add(string, 'decode_uri', function(s) return decode(str(s, 1, 'string.decode_uri'), ';/?:@&=+$,#') end)                                   -- UNVERIFIED: %2F, %3F… giữ nguyên như decodeURI
+add(string, 'decode_uri', function(s) return decode(str(s, 1, 'string.decode_uri'), ';/?:@&=+$,#') end)                                   -- %2F, %3f … stay, as in the original
 add(string, 'decode_uri_component', function(s) return decode(str(s, 1, 'string.decode_uri_component')) end)
 
 function string.starts_with(s, p, pos) s, p = str(s, 1, 'string.starts_with'), str(p, 2, 'string.starts_with') pos = pos == nil and 1 or int(pos, 3, 'string.starts_with') if pos < 0 then pos = math.max(#s + pos + 1, 1) end return s:sub(pos, pos + #p - 1) == p end
@@ -292,7 +292,7 @@ function fs.merge(src, dst, over, move)
     if not k and kind(a) == 'directory' then local mode = link_info(a).permissions check(lfs.mkdir(b)) fs.merge(a, b, over, move) sys.lchmod(b, mode)          -- a folder of its own, with new dates, as in the original
     elseif not k then fs.put(a, b, move) elseif k == 'directory' and kind(a) == 'directory' then fs.merge(a, b, over, move) elseif over then fs.replace(a, b, move) end
   end
-  if move and #names(src) == 0 then check(P.unlink(src)) end             -- UNVERIFIED: chế độ "merge" giữ lại ở nguồn các tệp trùng tên không được chép, không xoá chúng
+  if move and #names(src) == 0 then check(P.unlink(src)) end             -- "merge": what the target already has stays in the source, as in the original
 end
 local MODES = { [''] = '', o = 'o', m = 'm', om = 'om', mo = 'om', overwrite = 'o', merge = 'm', ['overwrite-merge'] = 'om', ['merge-overwrite'] = 'om' }
 local NUMBERS = { ['Operation not permitted'] = 1, ['No such file or directory'] = 2, ['Permission denied'] = 13, ['File exists'] = 17, ['Not a directory'] = 20, ['Is a directory'] = 21 }
@@ -676,7 +676,7 @@ do
   end
   function sys.available_memory() local n = avail() if not n then return nil, 'sys.available_memory: không đọc được' end return n / MB end
   function sys.total_memory() local n = total() if not n then return nil, 'sys.total_memory: không đọc được' end return n / MB end
-  function sys.memory_info() local a, t = sys.available_memory(), sys.total_memory() return { available = a, total = t, used = a and t and t - a or nil } end   -- UNVERIFIED: tên các trường (tài liệu không ghi)
+  function sys.memory_info() local a, t = sys.available_memory(), sys.total_memory() return { available = a, total = t, used = a and t and t - a or nil } end 
   function app.used_memory(who)                                                                        -- MB; other processes: see below
     local n, e = used(who) if not n then return nil, e end return n / MB
   end
@@ -1140,26 +1140,39 @@ local function openstep_read(s)
   local v = value() space() if pos <= #s then fail('còn thừa nội dung') end
   return v
 end
+-- The text the original gives for "openstep" is the description Foundation prints of an object (asked of it 2026-12-26): an array or dictionary starts on its own indentation, also after "key = "; text is bare
+-- only when it is made of ASCII letters and digits; data as {length = 3, bytes = 0xfffe01}. Text with escapes and lists read back, data does not.
+local DESC = { ['"'] = '\\"', ['\\'] = '\\\\', ['\a'] = '\\a', ['\b'] = '\\b', ['\t'] = '\\t', ['\n'] = '\\n', ['\v'] = '\\v', ['\f'] = '\\f', ['\0'] = '' }
+local json_null = json.null
 local function openstep_write(v)
-  local out = {}
   local function text(s)
-    if s ~= '' and not s:find('[^%w_%.%-/]') and not s:find('//', 1, true) then return s end
-    if not utf8.len(s) then return '<' .. s:gsub('.', function(c) return ('%02x'):format(c:byte()) end) .. '>' end                -- không phải văn bản: dữ liệu
-    return '"' .. s:gsub('[\\"]', '\\%0'):gsub('\n', '\\n'):gsub('\t', '\\t'):gsub('\r', '\\r') .. '"'
+    if s ~= '' and not s:find('[^%w]') then return s end
+    s = s:gsub('[%z\a-\f"\\]', DESC)
+    if s:find('[\128-\255]') then s = s:gsub(utf8.charpattern, function(c) local n = #c > 1 and utf8.codepoint(c) if not n then return nil end if n < 0x10000 then return ('\\U%04x'):format(n) end n = n - 0x10000 return ('\\U%04x\\U%04x'):format(0xD800 + (n >> 10), 0xDC00 + (n & 0x3FF)) end) end
+    return '"' .. s .. '"'
   end
+  local function data(b)
+    if #b == 0 then return '""' end local h = b:gsub('.', function(c) return ('%02x'):format(c:byte()) end)
+    if #b > 24 then local function four(x) return (x:gsub('%x%x%x%x%x%x%x%x', '%0 ')) end h = four(h:sub(1, 32)) .. '... ' .. four(h:sub(-16)) end
+    return ('{length = %d, bytes = 0x%s}'):format(#b, h)
+  end
+  local function leaf(x, bare)                                                                      -- bare: the whole answer is this one value
+    if json_null ~= nil and x == json_null then x = '<null>' elseif type(x) == 'boolean' then return x and '1' or '0'
+    elseif type(x) == 'number' then x = math.type(x) == 'float' and (x ~= x and 'nan' or ('%.16g'):format(x)) or tostring(x)
+    elseif type(x) == 'table' then if x.tag == 'data' then return data(x.val) end x = x.tag == 'date' and P.openstep_date(x) or tostring(x.val) end
+    return bare and x or text(x)
+  end
+  local out = {}
   local function put(x, ind, depth)
-    if depth > 128 then error('lồng quá sâu', 0) end
-    if type(x) ~= 'table' then out[#out + 1] = text(type(x) == 'boolean' and (x and '1' or '0') or tostring(x)) return end
-    if plist.wrap_tag(x) == 'data' then out[#out + 1] = '<' .. utils.hex_encode(x.val) .. '>' return end                              -- UNVERIFIED: ngày và UID không có trong OpenStep, ghi thành chuỗi
-    if plist.is_wrapped(x) then return put(tostring(x.val), ind, depth) end
-    local pad2 = ind .. '    '
-    local n, m = 0, 0 for k in next, x do if math.type(k) == 'integer' then n = n + 1 elseif type(k) == 'string' then m = m + 1 else error('khoá phải là chuỗi', 0) end end
-    if n > 0 and m > 0 then error('bảng trộn mảng và từ điển', 0) end for i = 1, n do if rawget(x, i) == nil then error('mảng thưa', 0) end end                                    -- từ chối như bản XML và nhị phân, không bỏ sót mục nào
-    if n > 0 or (next(x) == nil and getmetatable(x) == plist.array_mt) then out[#out + 1] = '(\n' for i = 1, n do out[#out + 1] = pad2 put(rawget(x, i), pad2, depth + 1) out[#out + 1] = ',\n' end out[#out + 1] = ind .. ')' return end
-    local ks = {} for k in next, x do ks[#ks + 1] = k end table.sort(ks)
-    out[#out + 1] = '{\n' for _, k in ipairs(ks) do out[#out + 1] = pad2 .. text(k) .. ' = ' put(rawget(x, k), pad2, depth + 1) out[#out + 1] = ';\n' end out[#out + 1] = ind .. '}'
+    if depth > 128 then error('nested too deep', 0) end
+    local pad, list = ind .. '    ', getmetatable(x) == plist.array_mt out[#out + 1] = ind .. (list and '(\n' or '{\n')
+    local function item(y) if type(y) == 'table' and not plist.is_wrapped(y) then put(y, pad, depth + 1) else out[#out + 1] = leaf(y) end end
+    if list then for i = 1, #x do out[#out + 1] = pad item(x[i]) out[#out + 1] = i < #x and ',\n' or '\n' end
+    else local ks = {} for k in next, x do ks[#ks + 1] = k end table.sort(ks) for _, k in ipairs(ks) do out[#out + 1] = pad .. text(k) .. ' = ' item(x[k]) out[#out + 1] = ';\n' end end
+    out[#out + 1] = ind .. (list and ')' or '}')
   end
-  put(v, '', 1) return table.concat(out) .. '\n'
+  if type(v) == 'table' and not plist.is_wrapped(v) then put(v, '', 1) return table.concat(out) end
+  return leaf(v, true)
 end
 local function known(s) return s:sub(1, 8) == 'bplist00' or s:match('^%s*<[%?!%a]') or s:match('^\xEF\xBB\xBF%s*<[%?!%a]') end
 -- What the original gives and takes: a date is the string "Date<|:|>2024-01-02T03:04:05.000Z", data its bytes; a UID is left out. plist.data_convert keeps every type.
@@ -1179,16 +1192,17 @@ end
 -- 3.0 is an integer; text that is not UTF-8, or that XML cannot hold, is data.
 local function forwrite(v, seen)
   local k = type(v)
-  if k == 'string' then local d = v:match(DATE) if d then return plist.date(d .. 'Z') end if not utf8.len(v) or seen.xml and (v:find('[\1-\8\11\12\14-\31]') or v:find('\xEF\xBF[\xBE\xBF]')) then return plist.data(v) end return seen.xml and v:gsub('%z', '\u{F0000}') or cut(v) end      -- the mark becomes a NUL again below
+  if k == 'string' then local d = v:match(DATE) if d then return plist.date(d .. 'Z') end if not utf8.len(v) or seen.xml and (v:find('[\1-\8\11\12\14-\31]') or v:find('\xEF\xBF[\xBE\xBF]')) then return plist.data(v) end return seen.xml and v:gsub('%z', '\u{F0000}') or seen.text and v or cut(v) end      -- the mark becomes a NUL again below
   if k == 'number' then return math.type(v) == 'float' and math.tointeger(v) or v elseif k == 'boolean' then return v elseif k == 'function' or k == 'thread' or k == 'nil' then return nil end
-  if k ~= 'table' then error('plist: ' .. k, 0) end
+  if seen.text and k == 'userdata' then return v == json_null and v or nil end if k ~= 'table' then error('plist: ' .. k, 0) end
   if plist.is_wrapped(v) then return v end if seen[v] then error('plist: cycle', 0) end seen[v] = true
   local o, list = {}, next(v) ~= nil or getmetatable(v) == plist.array_mt or getmetatable(v) == json.array_mt
   for q in next, v do if math.type(q) ~= 'integer' or q < 1 then list = false break end end
   if list then for i = 1, #v do local x = forwrite(rawget(v, i), seen) if x ~= nil then o[#o + 1] = x end end setmetatable(o, plist.array_mt)
-  else for q, x in next, v do q = type(q) == 'boolean' and (q and '1' or '0') or tostring(q) if q:find('\0', 1, true) then q = seen.xml and q:gsub('%z', '\u{F0000}') or cut(q) end o[q] = forwrite(x, seen) end end
+  else for q, x in next, v do q = type(q) == 'boolean' and (q and '1' or '0') or tostring(q) if q:find('\0', 1, true) then q = seen.xml and q:gsub('%z', '\u{F0000}') or seen.text and q or cut(q) end o[q] = forwrite(x, seen) end end
   seen[v] = nil return o
 end
+function P.openstep_date(x) return (plain(x):gsub('^Date<|:|>(.-)T(.-)%.%d+Z$', '%1 %2 +0000')) end
 local function date_text(secs) return plain(plist.date(secs)) end
 local function plist_read(s, typed)
   if type(s) ~= 'string' then return nil end
@@ -1196,18 +1210,20 @@ local function plist_read(s, typed)
   local ok, v local bare = string.strip_utf8_bom(s) if known(s) then ok, v = pcall(plist.decode, bare, { typed = true }) else ok, v = pcall(openstep_read, bare) if not ok and bare:find('=.*;') then ok, v = pcall(openstep_read, '{' .. bare .. '}') end end          -- a = b; without braces: a strings file
   if not ok then return nil end if typed then return v end return plain(v)
 end
-local function plist_format(f, fn) if f ~= nil and type(f) ~= 'string' and type(f) ~= 'number' then bad(2, fn, 'string expected, got ' .. type(f), 3) end local o = tostring(f or 'xml'):lower() if o ~= 'xml' and o ~= 'binary' and o ~= 'openstep' then bad(2, fn, ("invalid option '%s'"):format(f), 3) end return o end
+local function plist_format(f, fn) if f ~= nil and type(f) ~= 'string' and type(f) ~= 'number' then bad(2, fn, 'string expected, got ' .. type(f), 3) end local o = tostring(f or 'xml') if o == 'XML' then o = 'xml' end if o ~= 'xml' and o ~= 'binary' and o ~= 'openstep' then bad(2, fn, ("invalid option '%s'"):format(f), 3) end return o end
 local function plist_write(v, f)
   local ok, s
   if f ~= 'openstep' and P.plist_dump then ok, s = pcall(P.plist_dump, v, f == 'binary', plist.array_mt, json.array_mt) if ok and s then return s end end
-  ok, v = pcall(forwrite, v, { xml = f == 'xml' }) if not ok then return nil end
+  ok, v = pcall(forwrite, v, { xml = f == 'xml', text = f == 'openstep' }) if not ok then return nil end
   if f == 'xml' then ok, s = pcall(plist.encode, v) if ok and type(s) == 'string' then s = s:gsub('\u{F0000}', '\0') end elseif f == 'binary' then ok, s = pcall(plist.encode_binary, v) else ok, s = pcall(openstep_write, v) end
   if ok and type(s) == 'string' then return s end return nil
 end
 do local strict = plist.write                                              -- the same rules as plist.dump; what cannot be written: nil, reason
   function plist.write(p, t, f)
     p = str(p, 1, 'plist.write') if type(t) ~= 'table' then bad(2, 'plist.write', 'table expected, got ' .. type(t), 2) end
-    local s = plist_write(t, plist_format(f, 'plist.write')) if not s then return strict(p, t, f) end
+    if f ~= nil and type(f) ~= 'boolean' and type(f) ~= 'string' and type(f) ~= 'number' then error("bad argument #3(with_binary|format) to 'plist.write' (opt.boolean.string expected, got " .. type(f) .. ')', 2) end
+    f = (f == true or f == 'binary') and 'binary' or 'xml'                                -- any other text writes XML, as in the original
+    local s = plist_write(t, f) if not s then return strict(p, t, f) end
     return file.write(p, s) == true                                                       -- true or false alone
   end
 end
@@ -1445,7 +1461,7 @@ local function outline(self, shapes)                                            
     for t = 0, n do local x, y = math.floor(a.x + (b.x - a.x) * t / n + 0.5), math.floor(a.y + (b.y - a.y) * t / n + 0.5) if x >= 0 and y >= 0 and x < w and y < h then v:set_color(x, y, 0xFFFFFF) end end end end
   return v
 end
--- UNVERIFIED: cách quy điểm của score_thresh; mọi detector đều dùng cùng một bộ đặc trưng (iOS/FeatureCore.h).
+-- The engine's own search (iOS/FeatureCore.h). Lua/compat/image.lua puts the original's ORB and SIFT in front of it; what comes here is detector = 2.
 im('cv_detect_templates', function(self, o)
   if type(o) ~= 'table' then error(("bad argument #1 to 'cv_detect_templates' (table expected, got %s)"):format(image.is(o) and 'image_object' or o == nil and 'no value' or type(o)), 2) end
   local d, t = opt(o, 'detector', 0), opt(o, 'score_thresh', 90) if d ~= 0 and d ~= 1 and d ~= 2 then error('cv_detect_templates: detector phải là 0, 1 hoặc 2', 2) end if t < 0 or t > 100 then error('cv_detect_templates: score_thresh phải trong 0..100', 2) end
@@ -1578,10 +1594,11 @@ end
 
 -- ---------- require ----------
 -- Như tài liệu "bảo vệ script": trước khi nạp module, trả các hàm chuẩn về trạng thái ban đầu và đặt been_require = true.
+-- been_require is false again when the outermost require is over, also after an error (seen on the original 2026-12-26); at the first line it is false here, as the handbook's guard needs it.
 do
   local saved = {}
   P.sealed(function() for _, n in ipairs { 'os', 'io', 'string', 'device', 'http', 'file', 'table' } do local t = {} for k, v in pairs(_G[n]) do if type(v) == 'function' then t[k] = v end end saved[n] = { _G[n], t } end end)      -- snapshot right before the script runs, when every function exists
-  package._before(function() for n, e in next, saved do for k, v in next, e[2] do rawset(e[1], k, v) end rawset(_G, n, e[1]) end been_require = true end)
+  package._before(function() for n, e in next, saved do for k, v in next, e[2] do rawset(e[1], k, v) end rawset(_G, n, e[1]) end been_require = true end, function() been_require = false end)
   package._before = nil
   package.loaded.json, package.loaded.plist = json, plist
 end

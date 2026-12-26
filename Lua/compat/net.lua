@@ -25,7 +25,9 @@ do
     return M
   end
 end
-for _, k in ipairs { 'yaml', 'zlib', 'zip', 'archive' } do preload[k] = preload[k] or function() return N.open(k) end end
+-- Version texts name the Lua that scripts see (_VERSION), as posix.version does (std_posix.lua).
+local function lua_name(m, k) if type(m) == 'table' and type(m[k]) == 'string' then m[k] = m[k]:gsub('for Lua 5%.%d', 'for ' .. _VERSION, 1) end return m end
+for _, k in ipairs { 'yaml', 'zlib', 'zip', 'archive' } do preload[k] = preload[k] or function() return lua_name(N.open(k), 'version') end end
 for _, k in ipairs { 'socket.unix', 'socket.serial' } do preload[k] = preload[k] or function() require 'socket.core' return N.open(k) end end      -- socket.core honours the switch in Settings
 if N.open('ssl.core', true) then                                                                    -- replaces the "no TLS" entries of Lua/extlibs
   for _, k in ipairs { 'ssl.core', 'ssl.context', 'ssl.x509', 'ssl.config' } do preload[k] = function() require 'socket.core' return N.open(k) end end
@@ -46,8 +48,9 @@ for _, k in ipairs { 'websocket.frame', 'websocket.tools' } do local open = prel
 for _, k in ipairs { 'websocket.client_gcd', 'websocket.server_gcd' } do preload[k] = preload[k] or function() return N.load('wsgcd')(k) end end
 -- LuaSocket's entries are put into package.preload after this part has run: they are wrapped as they arrive, then the watch is taken away again.
 do
-  local left = { ['socket.http'] = true, ['socket.tp'] = true, ['socket.url'] = true, ['copas.http'] = true } local n = 4
+  local left = { ['socket.http'] = true, ['socket.url'] = true } local n = 2
   local function wrap(k, open) return function(...) return N.load('sockext')(k, open(...)) end end
+  if preload['copas.http'] then preload['copas.http'] = wrap('copas.http', preload['copas.http']) end
   for k in pairs(left) do if preload[k] then preload[k] = wrap(k, preload[k]) left[k] = nil n = n - 1 end end
   if n > 0 and getmetatable(preload) == nil then
     setmetatable(preload, { __newindex = function(t, k, v)

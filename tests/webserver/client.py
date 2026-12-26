@@ -386,6 +386,48 @@ def test_mouse():
     check(calls() == [], "nothing is sent for a wrong request"); is_("/api/mouse", {"buttons": 2}, 0); is_("/api/mouse", {"off": True}, 0); check(calls() == ["mouse 2 0 0 0 0", "mouse 0 0 0 0 0", "device close"], "let go: buttons up, the device leaves")
     tell("mouseidle 250"); is_("/api/mouse", {"dx": 1, "buttons": 1}, 0); check(until(lambda: "device close" in tell("calls"), 2), "a mouse whose page is gone leaves"); tell("mouseidle 30000"); calls()
     tell("mouserefuse 1"); r = is_("/api/mouse", {"dx": 1}, 1); check("entitlement" in r.get("message", "") and calls() == [], "refused by iOS: said so, nothing pretended: %r" % r); tell("mouserefuse 0")
+def test_keyboard():
+    # the virtual keyboard of the live screen: states of the keys, one report for each that is new, nothing left down
+    tell("boardidle 30000 30000"); calls(); is_("/api/keyboard", {"keys": []}, 0); is_("/api/keyboard", {"keys": [[4], [], [225], [225, 5], []]}, 0); is_("/api/keyboard", {"keys": [[4, 5]]}, 0); is_("/api/keyboard", {"keys": [[5, 4]]}, 0); is_("/api/keyboard", {"keys": [[4, 5, 6, 7, 8, 9, 10, 224]]}, 0)
+    c = calls(); check(c == ["device open XXTouch Keyboard 5 65 05", "keys 00 00 4 0 0 0 0 0", "keys 00 00 0 0 0 0 0 0", "keys 02 00 0 0 0 0 0 0", "keys 02 00 5 0 0 0 0 0", "keys 00 00 0 0 0 0 0 0", "keys 00 00 4 5 0 0 0 0", "keys 01 00 1 1 1 1 1 1"], "keyboard reports: %s" % c)
+    for bad_ in ({}, {"keys": 4}, {"keys": [4]}, {"keys": [[3]]}, {"keys": [[232]]}, {"keys": [["a"]]}, {"keys": [[4.5]]}, {"keys": [[None]]}, {"keys": [[4]] * 65}, {"off": False}): is_("/api/keyboard", bad_, 8)
+    check(calls() == [], "nothing is sent for a wrong request"); is_("/api/keyboard", {"off": True}, 0); is_("/api/keyboard", {"off": True}, 0); check(calls() == ["keys 00 00 0 0 0 0 0 0", "keyboard close"], "let go: keys up, the device leaves, once")
+    tell("boardidle 700 200"); is_("/api/keyboard", {"keys": [[42]]}, 0); calls(); got = []
+    check(until(lambda: got.extend(calls()) or got[:1] == ["keys 00 00 0 0 0 0 0 0"], 2) and "keyboard close" not in got, "keys of a page that is gone go up first: %s" % got); check(until(lambda: got.extend(calls()) or "keyboard close" in got, 3), "then the keyboard leaves: %s" % got)
+    tell("boardidle 30000 30000"); is_("/api/keyboard", {"keys": [[4]]}, 0); is_("/api/mouse", {"dx": 1}, 0); is_("/api/keyboard", {"off": True}, 0); is_("/api/mouse", {"off": True}, 0); calls()
+    tell("mouserefuse 1"); r = is_("/api/keyboard", {"keys": [[4]]}, 1); check("entitlement" in r.get("message", "") and calls() == [], "refused by iOS: said so, nothing pretended: %r" % r); tell("mouserefuse 0")
+    tell("password admin right"); tell("password viewer look"); tell("set webOpenLan 0"); v = "Bearer %s" % post("/api/login", {"password": "look"}).j.get("token")
+    check(post("/api/keyboard", {"keys": [[4]]}).status == 401 and post("/api/keyboard", {"keys": [[4]]}, Authorization=v).status == 403 and post("/api/cc/picture", {"device": "x"}).status == 401 and post("/api/cc/picture", {"device": "x"}, Authorization=v).status == 403, "keyboard and pictures of other devices need the administrator")
+    tell("password admin"); tell("password viewer"); tell("set webOpenLan 1"); check(calls() == [], "nobody else typed")
+class Show:
+    """GET /api/screen/stream, picture by picture."""
+    def __init__(s, q="?compress=0.6&zoom=0.5", **more):
+        s.c = connect(); s.c.settimeout(10); s.c.sendall(("GET /api/screen/stream%s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n%s\r\n" % (q, PORT, "".join("%s: %s\r\n" % x for x in more.items()))).encode()); s.buf = b""
+        while b"\r\n\r\n" not in s.buf: s.more()
+        s.head, _, s.buf = s.buf.partition(b"\r\n\r\n"); s.status = int(s.head.split()[1])
+    def more(s):
+        d = s.c.recv(65536)
+        if not d: raise EOFError
+        s.buf += d
+    def next(s):                                        # b"" = still the same
+        while len(s.buf) < 4: s.more()
+        n = struct.unpack(">I", s.buf[:4])[0]
+        while len(s.buf) < 4 + n: s.more()
+        r, s.buf = s.buf[4:4 + n], s.buf[4 + n:]; return r
+    def ended(s):
+        try:
+            while True: s.next()
+        except (EOFError, ConnectionResetError): return True
+        except socket.timeout: return False
+def test_frames():
+    name = lambda b: b[:20].split(b"\0")[0].decode(); tell("screen 5"); a = Show(); check(a.status == 200 and b"octet-stream" in a.head and b"Content-Length" not in a.head, "head of the stream: %r" % a.head); check(name(a.next()) == "LIVE 0.6 4x8 5", "the first picture at once")
+    t = time.time(); tell("screen 6"); check(name(a.next()) == "LIVE 0.6 4x8 6" and time.time() - t < 1, "a change comes by itself"); b = Show("?ext=png&compress=0.6&zoom=0.5"); check(name(b.next()) == "LIVE 0.6 4x8 6", "a second watcher, always JPEG")
+    t = time.time(); check(a.next() == b"" and 3 < time.time() - t < 9, "a screen that stands still costs nothing but a sign of life: %.1f s" % (time.time() - t)); tell("screen 7"); check(name(a.next()).endswith("7") and until(lambda: name(b.next()).endswith("7"), 9), "both see the next change")
+    check(name(req("GET", "/snapshot?ext=jpg&compress=0.6&zoom=0.5").body).endswith("7"), "/snapshot beside it"); check(req("HEAD", "/api/screen/stream").body == b"" and req("POST", "/api/screen/stream", b"").status in (404, 405), "HEAD, POST")
+    others = [Show() for _ in range(2)]; check(all(x.status == 200 for x in others) and Show().status == 503, "four at a time"); [x.c.close() for x in others + [b]]; check(until(lambda: Show().status == 200, 5), "a browser that left makes room")
+    tell("showlife 300"); check(a.ended(), "ends after its time"); tell("showlife 1800000"); time.sleep(0.3)
+    tell("password viewer look"); tell("password admin right"); tell("set webOpenLan 0"); check(Show().status == 401, "not without signing in"); v = "Bearer %s" % post("/api/login", {"password": "look"}).j.get("token"); a = Show(Authorization=v); n = name(a.next()) if a.status == 200 else ""; check(n.endswith("7"), "a viewer may look: %s %r" % (a.status, n))
+    post("/api/logout", {}, Authorization=v); check(a.ended(), "signed out: the pictures stop"); check(Show(Authorization=v).status == 401, "and do not come back"); tell("password admin"); tell("password viewer"); tell("set webOpenLan 1"); tell("screen 1"); calls()
 def test_bind_code():
     # a licence key from the browser goes to the licence page of the application (played by main.swift: no server is asked); the key itself comes back nowhere
     KEY = "XTPR-2222-3333-4444-5555"; tell("activation app 50"); calls()

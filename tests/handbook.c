@@ -105,13 +105,14 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
         if(live && strstr(spec,"\"op\":\"close\"")) open_[id] = 0;
         *out = strdup("{\"ok\":true}"); return 0;
     }
+    if(!strcmp(kind,"input_springboard")){ FILE *f = fopen("ax_springboard.json", "rb"); char b[200] = ""; if(f){ size_t n = fread(b, 1, sizeof b - 1, f); b[n] = 0; fclose(f); } *out = strdup(f ? b : "{\"ok\":false,\"error\":\"none\"}"); return 0; }
     if(!strcmp(kind,"input_elements")){                                      /* a page with a title, a text field, a switch that is on, a slider at half, two equal buttons and one below the screen */
 #define WIFI "{\"text\":\"Wi-Fi\",\"value\":\"1\",\"x\":0,\"y\":240,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":280},\"traits\":9007199254740993,\"traitsDescription\":[\"Button\",\"Toggle\"],\"isVisible\":true}"
         static const char LIST[] = "{\"text\":\"Title\",\"x\":10,\"y\":40,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":70},\"traits\":65600,\"traitsDescription\":[\"StaticText\",\"Header\"],\"isVisible\":true,\"bundleId\":\"com.a\"},"
             "{\"text\":\"Search\",\"x\":10,\"y\":140,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":170},\"traits\":2359296,\"traitsDescription\":[\"TextEntry\",\"IsEditing\"],\"hasTextEntry\":true,\"isVisible\":true},"
             WIFI ","
             "{\"text\":\"Volume\",\"value\":\"50%%\",\"x\":0,\"y\":340,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":380},\"traits\":4096,\"traitsDescription\":[\"Adjustable\"],\"isVisible\":true},"
-            "{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":true,\"children\":[{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":50,\"height\":80,\"centerPoint\":{\"x\":25,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"]}]},"
+            "{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":true,\"children\":[{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":50,\"height\":80,\"centerPoint\":{\"x\":25,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":true}]},"
             "{\"text\":\"Below\",\"x\":0,\"y\":2440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":2480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":false}";
         if(strstr(spec,"\"pid\":1,") || strstr(spec,"\"pid\":1}")){ *out = strdup("{\"ok\":false,\"error\":\"none\"}"); return 0; }
         {   /* tests/compat/observed_uielem.lua feeds its own trees: ax_tree.json (the list of an application), ax_at.json (the element at a place); every question is noted in ax_asked.txt */

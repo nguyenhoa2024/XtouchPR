@@ -19,6 +19,9 @@ local _M = socket.tp
 -- Program constants
 -----------------------------------------------------------------------------
 _M.TIMEOUT = 60
+-- XtouchPR: limits of the original. A line of a reply, and all lines of one reply together (line ends not counted)
+_M.MAXLINE = 8192
+_M.MAXREPLY = 65536
 
 -----------------------------------------------------------------------------
 -- Implementation
@@ -26,17 +29,21 @@ _M.TIMEOUT = 60
 -- gets server reply (works for SMTP and FTP)
 local function get_reply(c)
     local code, current, sep
-    local line, err = c:receive()
+    local line, err = c:receive("*l", nil, base.math.min(_M.MAXLINE, _M.MAXREPLY))
+    local total = line and #line or 0
     local reply = line
     if err then return nil, err end
     code, sep = socket.skip(2, string.find(line, "^(%d%d%d)(.?)"))
     if not code then return nil, "invalid server reply" end
     if sep == "-" then -- reply is multiline
         repeat
-            line, err = c:receive()
+            local left = _M.MAXREPLY - total
+            if left <= 0 then return nil, "oversized" end
+            line, err = c:receive("*l", nil, base.math.min(_M.MAXLINE, left))
             if err then return nil, err end
             current, sep = socket.skip(2, string.find(line, "^(%d%d%d)(.?)"))
             reply = reply .. "\n" .. line
+            total = total + #line
         -- reply ends with same code
         until code == current and sep == " "
     end

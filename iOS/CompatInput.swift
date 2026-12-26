@@ -47,7 +47,7 @@ enum InputHost {
             let box = Unmanaged.passRetained(Box(stop)); defer { box.release() }
             var query = MocElementQuery()
             query.pid = pid; query.x = x; query.y = y; query.scale = scale
-            query.depth = Int32(number("depth") ?? 0); query.max = Int32(number("max") ?? 1000); query.children = flag("children")
+            query.depth = Int32(number("depth") ?? 0); query.max = Int32(number("max") ?? 1000); query.children = flag("children"); query.merge = flag("merge")
             query.sample = Int32(number("sample") ?? 0); query.spacing = number("spacing") ?? 40
             query.hits = flag("hits"); query.no_visible = flag("no_visible"); query.no_map = flag("no_map")
             query.stop = { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }; query.ctx = box.toOpaque()
@@ -59,6 +59,10 @@ enum InputHost {
             }
             guard let text = json else { throw NetFailure("ui_element: " + String(cString: why)) }
             return ["json": text]                                                   // passed on as it is: the script reads it
+        case "input_springboard":                                                   // ui_element.springboard_state
+            var alert: Int32 = -1, frontmost: Int32 = -1, focused: Int32 = -1, top: Int32 = -1
+            guard moc_cs_springboard(&alert, &frontmost, &focused, &top) == 0 else { throw NetFailure("springboard_state: SpringBoard does not answer") }
+            return ["alert": Int(alert), "frontmost": Int(frontmost), "focused": Int(focused), "top": Int(top)]
         case "input_elements_end": moc_input_elements_end(); return [:]
         case "input_observe":                                                       // ui_element.observe: iOS/CompatElements.c, "observers"
             func whole(_ key: String) -> Int { (spec[key] as? NSNumber)?.intValue ?? 0 }

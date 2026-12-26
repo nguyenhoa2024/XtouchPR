@@ -5,7 +5,7 @@
 #include "../../iOS/CompatSystem.h"
 int moc_hid_show_pose(int on);
 /* The virtual HID devices of iOS/CompatInput.h (WebMouse). mock_mouse_refuse: the next openings fail. */
-typedef struct { const char *key, *text; long long number; } MocInputProperty;
+typedef struct { const char *key, *text; long long number; int truth; } MocInputProperty;
 void *moc_input_device_open(const MocInputProperty *properties, int count, const unsigned char *descriptor, size_t length, char *err, size_t cap);
 int moc_input_device_report(void *device, const unsigned char *report, size_t length);
 void moc_input_device_close(void *device);

@@ -300,15 +300,18 @@ final class CentralControl {
         var headers: [String: String] = [:]
         var body = Data()
         var timeout: TimeInterval = 10
+        var limit = 4 << 20                          // of the answer
     }
     struct Reply { var status: Int; var body: Data }
     typealias Send = (LanDiscovery.Device, Call, @escaping (Reply?) -> Void) -> Void
 
     enum Action: Equatable {
         case spawn(script: Data, args: String?), stop, pause, resume, state, log(lines: Int)
+        case facts                                   // UDID and serial number
+        case picture                                 // the screen as PNG
         case file(name: String, data: Data)          // name: tương đối thư mục dữ liệu ("lua/scripts/a.lua")
     }
-    struct Outcome: Equatable { var ok: Bool; var text: String }
+    struct Outcome: Equatable { var ok: Bool; var text: String; var facts: [String: String] = [:]; var data: Data? = nil; var denied = false }       // denied: for want of the right password
 
     static let maxDevices = 256
     private let lock = NSLock()
@@ -356,6 +359,8 @@ final class CentralControl {
         case .resume: c = Call(method: "POST", path: native ? "/api/script/resume" : "/resume_script")
         case .state: c = native ? Call(method: "GET", path: "/api/status") : Call(method: "POST", path: "/is_running")
         case .log(let n): c = Call(method: "GET", path: "/api/system/log?last=\(n)")
+        case .facts: c = Call(method: "POST", path: "/deviceinfo")
+        case .picture: c = Call(method: "GET", path: "/snapshot?ext=png", timeout: 20, limit: 32 << 20)
         case .file(let name, let data):
             c = Call(method: "PUT", path: "/write_file?filename=" + HttpWire.percentEncode(name), headers: ["Content-Type": "application/octet-stream"], body: data, timeout: 60)
         }
@@ -368,8 +373,16 @@ final class CentralControl {
         guard let r else { return Outcome(ok: false, text: tr("Thiết bị không trả lời")) }
         let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any]
         let message = (o?["message"] as? String) ?? (o?["error"] as? String)
-        if r.status == 401 || r.status == 403 { return Outcome(ok: false, text: message ?? tr("Sai mật khẩu")) }
+        if r.status == 401 || r.status == 403 { return Outcome(ok: false, text: message ?? tr("Sai mật khẩu"), denied: true) }
         if case .log = a, r.status == 200 { return Outcome(ok: true, text: String(decoding: r.body.suffix(16_384), as: UTF8.self)) }
+        if case .picture = a, r.status == 200 {
+            let png = r.body.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])                // what a device calls a picture goes to the browser as one: nothing else may
+            return png ? Outcome(ok: true, text: tr("Thành công"), data: r.body) : Outcome(ok: false, text: message ?? tr("Không phải ảnh hợp lệ"))
+        }
+        if case .facts = a, r.status == 200, let d = o?["data"] as? [String: Any] {
+            let udid = d["deviceid"] as? String ?? "", serial = d["devsn"] as? String ?? ""
+            return udid.isEmpty && serial.isEmpty ? Outcome(ok: false, text: message ?? tr("Thất bại")) : Outcome(ok: true, text: [udid, serial].filter { !$0.isEmpty }.joined(separator: " · "), facts: ["udid": udid, "serial": serial])
+        }
         if case .state = a, r.status == 200, let o {
             if let run = o["engineRunning"] as? Bool { return Outcome(ok: true, text: run ? (o["enginePaused"] as? Bool == true ? tr("Tạm dừng") : tr("Đang chạy")) : tr("Sẵn sàng")) }
             if let code = o["code"] as? Int { return Outcome(ok: true, text: message ?? (code == 0 ? tr("Sẵn sàng") : tr("Đang chạy"))) }
@@ -394,7 +407,7 @@ final class CentralControl {
         let gate = NSLock()
 
         func finish(_ d: LanDiscovery.Device, _ o: Outcome) {
-            lock.lock(); states[d.id] = o; lock.unlock()
+            if case .picture = action {} else { lock.lock(); states[d.id] = Outcome(ok: o.ok, text: o.text); lock.unlock() }      // the picture is no news about the device
             gate.lock()
             results[d.id] = o
             left -= 1
@@ -410,7 +423,7 @@ final class CentralControl {
         }
         func attempt(_ d: LanDiscovery.Device, _ token: String?, retry: Bool) {
             send(d, Self.call(action, native: d.needsLogin, token: token)) { [self] r in
-                if r?.status == 401, token == nil, d.needsLogin { finish(d, Outcome(ok: false, text: password.isEmpty ? tr("Cần mật khẩu admin của thiết bị") : tr("Sai mật khẩu"))); return }
+                if r?.status == 401, token == nil, d.needsLogin { finish(d, Outcome(ok: false, text: password.isEmpty ? tr("Cần mật khẩu admin của thiết bị") : tr("Sai mật khẩu"), denied: true)); return }
                 if r?.status == 401, d.needsLogin, retry {              // phiên cũ hết hạn -> đăng nhập lại một lần
                     lock.lock(); tokens[d.id] = nil; lock.unlock()
                     start(d, retry: false)
@@ -442,11 +455,11 @@ final class CentralControl {
 
 // MARK: - yêu cầu của trang /cc
 
-/// POST /api/cc/run: {"devices":[id…], "action":"spawn|stop|pause|resume|state|log|file", "password":"…",
+/// POST /api/cc/run: {"devices":[id…], "action":"spawn|stop|pause|resume|state|facts|log|file", "password":"…",
 ///   spawn: "script":"mã Lua" hoặc "source":"lua/scripts/a.lua" (tệp trên máy này), "args":{…}|[…] tuỳ chọn;
 ///   file: "source":"đường dẫn trên máy này", "to":"thư mục đích" (mặc định lua/scripts); log: "lines":1…500}
 enum CentralRoutes {
-    static let all: Set<String> = ["/api/cc/devices", "/api/cc/scan", "/api/cc/run"]
+    static let all: Set<String> = ["/api/cc/devices", "/api/cc/scan", "/api/cc/run", "/api/cc/picture"]
 }
 
 struct CentralRequest {
@@ -468,6 +481,7 @@ struct CentralRequest {
         case "pause": action = .pause
         case "resume": action = .resume
         case "state": action = .state
+        case "facts": action = .facts
         case "log": action = .log(lines: min(500, max(1, o["lines"] as? Int ?? 50)))
         case "spawn":
             let code: Data

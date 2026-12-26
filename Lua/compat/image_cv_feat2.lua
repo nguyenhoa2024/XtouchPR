@@ -1,8 +1,8 @@
 -- image.cv: the feature detectors of the groups features2d and xfeatures2d the original has since 1.3.8-20261225 (natives: image_cv_feat2.c, ports of OpenCV 3.4.20's algorithms):
 --   cv.features2d.orb([options]) -> object "cv.vision.feature": detect(picture[, mask]) -> keypoints; compute(picture, keypoints) -> keypoints, descriptors;
 --   detect_and_compute(picture[, mask]) -> keypoints, descriptors; release(). A keypoint: { x, y, size, angle, response, octave, class_id }; descriptors: one row for each keypoint.
--- Arguments, results and messages as observed on the original on 2026-12-26 (docs/ORIGINAL-20261225.md, tests/compat/observed_cv_feat2.lua); what could not be asked before the original went down is marked
--- UNVERIFIED there. (E, P): as image_cv_feat.lua, which shares its objects through E.share.
+-- Arguments, results and messages as observed on the original on 2026-12-26 (docs/ORIGINAL-20261225.md, tests/compat/observed_cv_feat2.lua).
+-- (E, P): as image_cv_feat.lua, which shares its objects through E.share.
 local E, P = ...
 local K, F, raw, is_image, image, share = E.K, E.F2, E.raw, E.is, E.image, E.share
 local type, tonumber, tostring, select, getmetatable, error, pairs = type, tonumber, tostring, select, getmetatable, error, pairs
@@ -65,7 +65,8 @@ f2.flann_matcher = entry(function(...)
     return F.nearest(q, t, k, lsh) end }
 end)
 -- SIFT (image_cv_sift.h). Options the original reads (seen 2026-12-26): max_features (0 = all), octave_layers (3), contrast_threshold (0.04), edge_threshold (10), sigma (1.6): the arguments of
--- SIFT::create with its defaults. octave_layers outside 1 ... 250 is refused here (UNVERIFIED).
+-- SIFT::create with its defaults. octave_layers outside 1 ... 250 is refused here: a limit of our own against
+-- running out of memory (not asked on the original, where senseless values of a constructor may end the program).
 local SIFT = { max_features = { 0, 'integer' }, octave_layers = { 3, 'integer' }, contrast_threshold = { 0.04, 'number' }, edge_threshold = { 10, 'number' }, sigma = { 1.6, 'number' } }
 f2.sift = entry(function(...)
   local p = options((...), SIFT) if p.octave_layers < 1 or p.octave_layers > 250 then bad(-1, 'octave_layers out of range') end
