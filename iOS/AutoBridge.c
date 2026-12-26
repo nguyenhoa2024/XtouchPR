@@ -4322,6 +4322,7 @@ static int l_img_binaryzation(lua_State *L){
     lua_settop(L,1); return 1;
 }
 Img *moc_img_live(lua_State *L, int idx){ return img_live(L, idx); }
+unsigned char *moc_img_blank(lua_State *L, int w, int h){ if(w && h) return moc_img_create(L,w,h); return img_create(L,w,h); }
 unsigned char *moc_img_create(lua_State *L, int w, int h){ if(img_check_dims(L,w,h)){ lua_error(L); return NULL; } return img_create(L,w,h); }
 void moc_img_unmultiply(unsigned char *rgba, int w, int h){ px_unmultiply(rgba,w,h); }
 const unsigned char *moc_img_multiplied(lua_State *L, const Img *im){ int made; return img_blend(L,im,&made); }
@@ -7548,6 +7549,7 @@ static int l_hb_img_qr(lua_State *L){                                   /* -> v�
 }
 static int l_hb_img_binary(lua_State *L){                               /* đen trắng TẠI CHỖ; không có ngưỡng = Otsu. Sáng hơn ngưỡng -> trắng. */
     Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); if(th!=th) th=0; size_t n = (size_t)im->w * im->h, hist[256] = {0}; uint32_t *q = (uint32_t*)(void*)im->rgba;
+    if(!im->opaque && !px_opaque(im->rgba,n)) for(size_t i=0;i<n;i++){ unsigned char *p=im->rgba+4*i, c[3]; if(!(i&65535) && stop_now()) return stop_error(L); if(p[3]!=255){ img_shown(p,c); memcpy(p,c,3); p[3]=255; } }      /* observed: by the colour get_color returns, and the result has no transparent pixels */
     /* brightness = (299 r + 587 g + 114 b + 500) / 1000 */
 #define LIGHT(P) (((P)&255)*299u + ((P)>>8&255)*587u + ((P)>>16&255)*114u + 500u)
     if(otsu){ unsigned char row[4096]; for(size_t i=0;i<n;i+=sizeof row){ if(!(i&65535) && stop_now()) return stop_error(L); size_t z = n-i<sizeof row ? n-i : sizeof row; const uint32_t *p = q+i;
