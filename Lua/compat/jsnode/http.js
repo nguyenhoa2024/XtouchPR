@@ -692,9 +692,11 @@ ClientRequest.prototype._maybeFree = function () {
   socket._httpMessage = null;
   var self = this;
   if (this.shouldKeepAlive && this.agent && socket.writable && !socket.destroyed) {
-    socket.on('error', freeError); socket.once('close', function () { socket.removeListener('error', freeError); });
+    if (!socket._watching) {                                     // once per connection: while it waits for its next request an end, an error or stray bytes close it
+      socket._watching = true; socket.on('error', freeError);
+      socket.on('end', function () { if (socket._httpFree) socket.destroy(); }); socket.on('data', function () { if (socket._httpFree) socket.destroy(); });
+    }
     socket.resume(); socket.emit('free');
-    if (!socket._watching) { socket._watching = true; socket.on('end', function () { if (socket._httpFree) socket.destroy(); }); socket.on('data', function () { if (socket._httpFree) socket.destroy(); }); }
   } else socket.destroy();
   this._close();
 };

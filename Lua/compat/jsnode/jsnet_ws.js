@@ -323,6 +323,9 @@ function WebSocketServer(options, callback) {
   if (!options.clientTracking) Object.defineProperty(this, 'clients', { value: undefined, writable: true, configurable: true });
 }
 Object.setPrototypeOf(WebSocketServer.prototype, EE.prototype); Object.setPrototypeOf(WebSocketServer, EE);
+// The original's server object has these two names beside on()/off(); here they are the same listeners (what the original hands to such a listener is not known).
+WebSocketServer.prototype.addEventListener = function (type, listener) { if (typeof listener === 'function') this.on(type, listener); };
+WebSocketServer.prototype.removeEventListener = function (type, listener) { if (typeof listener === 'function') this.removeListener(type, listener); };
 WebSocketServer.prototype.address = function () {
   if (this.options.noServer) throw new Error('The server is operating in "noServer" mode');
   return this._server ? this._server.address() : null;

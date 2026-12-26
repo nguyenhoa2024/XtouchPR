@@ -1087,7 +1087,7 @@ function compose() {
 
 Stream.Stream = Stream; Stream.Readable = Readable; Stream.Writable = Writable; Stream.Duplex = Duplex; Stream.Transform = Transform; Stream.PassThrough = PassThrough;
 Stream.pipeline = pipeline; Stream.finished = eos; Stream.addAbortSignal = addAbortSignal; Stream.destroy = destroyer; Stream.compose = compose;
-Stream.isDisturbed = isDisturbed; Stream.isErrored = isErrored; Stream.isReadable = isReadable;
+Stream.isDisturbed = isDisturbed; Stream.isErrored = isErrored; Stream.isReadable = isReadable; Stream.isDestroyed = isDestroyed; Stream.isWritable = isWritable;
 Stream.getDefaultHighWaterMark = getDefaultHighWaterMark; Stream.setDefaultHighWaterMark = setDefaultHighWaterMark;
 Stream.promises = { pipeline: pipelinePromise, finished: finishedPromise };
 Stream._isUint8Array = isUint8; Stream._uint8ArrayToBuffer = toBuffer;

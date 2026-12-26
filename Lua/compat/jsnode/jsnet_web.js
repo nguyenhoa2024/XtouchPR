@@ -490,20 +490,20 @@ function XMLHttpRequest() {
   if (!(this instanceof XMLHttpRequest)) throw new TypeError("Failed to construct 'XMLHttpRequest': Please use the 'new' operator.");
   var self = this, st = { readyState: 0, status: 0, statusText: '', responseURL: '', responseType: '', timeout: 0, withCredentials: false, headers: [], method: 'GET', url: null, sendFlag: false, error: false, chunks: [], total: 0,
     responseHeaders: null, mime: null, req: null, timer: null, listeners: Object.create(null), handlers: Object.create(null), jar: undefined, cache: undefined, user: null, password: null };
-  function target(owner, names) {
+  function target(owner, names, self) {
     var listeners = Object.create(null), handlers = Object.create(null);
     owner.addEventListener = function (type, fn) { if (typeof fn !== 'function' && !(fn && typeof fn.handleEvent === 'function')) return; var l = listeners[type] = listeners[type] || []; if (l.indexOf(fn) < 0) l.push(fn); };
     owner.removeEventListener = function (type, fn) { var l = listeners[type], i = l ? l.indexOf(fn) : -1; if (i >= 0) l.splice(i, 1); };
     names.forEach(function (n) { Object.defineProperty(owner, 'on' + n, { get: function () { return handlers[n] || null; }, set: function (v) { handlers[n] = typeof v === 'function' ? v : null; }, enumerable: true, configurable: true }); });
     return function fire(type, extra) {
-      var ev = Object.assign({ type: type, target: owner, currentTarget: owner, bubbles: false, cancelable: false, lengthComputable: false, loaded: 0, total: 0, timeStamp: Date.now() }, extra), list = (listeners[type] || []).slice();
+      var who = self ? self() : owner, ev = Object.assign({ type: type, target: who, currentTarget: who, bubbles: false, cancelable: false, lengthComputable: false, loaded: 0, total: 0, timeStamp: Date.now() }, extra), list = (listeners[type] || []).slice();
       if (handlers[type]) list.unshift(handlers[type]);
-      list.forEach(function (fn) { try { if (typeof fn === 'function') fn.call(owner, ev); else fn.handleEvent(ev); } catch (e) { internal.report ? nextTick(function () { throw e; }) : null; } });
+      list.forEach(function (fn) { try { if (typeof fn === 'function') fn.call(who, ev); else fn.handleEvent(ev); } catch (e) { internal.report ? nextTick(function () { throw e; }) : null; } });
     };
   }
-  var proto = {}, upload = {};
+  var proto = {}, upload = {}, instance = null;
   Object.defineProperty(proto, 'constructor', { value: XMLHttpRequest, writable: true, configurable: true });
-  var fire = target(proto, ['readystatechange', 'load', 'error', 'timeout', 'abort', 'loadend', 'progress', 'loadstart']), fireUpload = target(upload, ['load', 'error', 'timeout', 'abort', 'loadend', 'progress', 'loadstart']);
+  var fire = target(proto, ['readystatechange', 'load', 'error', 'timeout', 'abort', 'loadend', 'progress', 'loadstart'], function () { return instance; }), fireUpload = target(upload, ['load', 'error', 'timeout', 'abort', 'loadend', 'progress', 'loadstart']);
   function state(n) { st.readyState = n; fire('readystatechange'); }
   function invalidState(what) { return new events.DOMException("Failed to " + what + " 'XMLHttpRequest': The object's state must be OPENED.", 'InvalidStateError'); }
   function bodyBytes() { return new Uint8Array(Buffer.concat(st.chunks)); }
@@ -610,11 +610,12 @@ function XMLHttpRequest() {
   proto.getResponseHeader = function (name) {
     if (arguments.length < 1) throw new TypeError("Failed to execute 'getResponseHeader' on 'XMLHttpRequest': 1 argument required, but only 0 present.");
     if (st.readyState < 2 || st.error || !st.responseHeaders) return null;
+    if (/^set-cookie2?$/i.test(String(name))) return null;          // never shown to a page's script
     try { return st.responseHeaders.get(String(name)); } catch (e) { return null; }
   };
   proto.getAllResponseHeaders = function () {
     if (st.readyState < 2 || st.error || !st.responseHeaders) return '';
-    return sorted(st.responseHeaders).map(function (e) { return e[0] + ': ' + e[1] + '\r\n'; }).join('');
+    return sorted(st.responseHeaders).filter(function (e) { return e[0] !== 'set-cookie' && e[0] !== 'set-cookie2'; }).map(function (e) { return e[0] + ': ' + e[1] + '\r\n'; }).join('');
   };
   function getter(name, get, set) { Object.defineProperty(proto, name, { get: get, set: set, enumerable: true, configurable: true }); }
   getter('readyState', function () { return st.readyState; });
@@ -648,7 +649,8 @@ function XMLHttpRequest() {
   });
   ['UNSENT', 'OPENED', 'HEADERS_RECEIVED', 'LOADING', 'DONE'].forEach(function (n, i) { Object.defineProperty(proto, n, { value: i, enumerable: true }); });
   Object.setPrototypeOf(proto, XMLHttpRequest.prototype);
-  return Object.create(proto);
+  instance = Object.create(proto);
+  return instance;
 }
 ['UNSENT', 'OPENED', 'HEADERS_RECEIVED', 'LOADING', 'DONE'].forEach(function (n, i) { Object.defineProperty(XMLHttpRequest, n, { value: i, enumerable: true }); });
 XMLHttpRequest.setDefaultCookieJar = function (jar) { defaultJar = jar === undefined ? null : jar; };
