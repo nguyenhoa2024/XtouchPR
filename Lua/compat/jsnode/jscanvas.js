@@ -408,7 +408,11 @@ call('clip', 0, function () {
   s.clip = { a: a, w: z[0], h: z[1] };
 });
 call('isPointInPath', 0, function () { var p = pathArgs(this, arguments), a = numbers(p[1], 2); return finite(a) && p[0].d.length > 0 && host.hit(new Float64Array(p[0].d), settings(st(this).s, false, p[1][2] === 'evenodd', true), a[0], a[1]); });
-call('isPointInStroke', 0, function () { var p = pathArgs(this, arguments), a = numbers(p[1], 2); return finite(a) && p[0].d.length > 0 && host.hit(new Float64Array(p[0].d), settings(st(this).s, true, false, true), a[0], a[1]); });
+call('isPointInStroke', 0, function (x, y) {                              // observed: the point is in the coordinates of the path, the transformation does not count
+  var a = Array.prototype.slice.call(arguments), t = a[0] instanceof Path2D ? states.get(a.shift()) : st(this).t, q = settings(st(this).s, true, false, true); a = numbers(a, 2);
+  for (var i = 0; i < 6; i++) q[9 + i] = UNIT[i];
+  return finite(a) && t.d.length > 0 && host.hit(new Float64Array(t.d), q, a[0], a[1]);
+});
 function box(x, args) { var p = numbers(args, 4), t = new Track(); if (!finite(p)) return null; t.rect(st(x).s.m, p[0], p[1], p[2], p[3]); return t; }
 call('fillRect', 0, function () { var t = box(this, arguments); if (t) draw(this, t, false, false); });
 call('strokeRect', 0, function () { var t = box(this, arguments); if (t) draw(this, t, true, false); });
@@ -556,12 +560,12 @@ function fromId(id) {                                                     // the
   if (!host.size(id)) return null;
   return new Canvas(secret, id, 'image').getContext('2d');
 }
-function forward(names, hidden, later, finish) {                         // "name=method of the image/length ..."; later: a promise, as in the original; finish(context, answer): what it gives
+function forward(names, hidden, later, finish) {                         // "name=method of the image/length ..."; later: a promise, as in the original (2: the work is done after the call has returned); finish(context, answer): what it gives
   names.split(' ').forEach(function (item) {
     var m = /^([^=\/]+)(?:=([^\/]+))?(?:\/(\d+))?$/.exec(item), lua = m[2] || m[1];
     call(m[1], Number(m[3] || 0), function () {
       var self = this, args = [this].concat(Array.prototype.slice.call(arguments)), run = function () { st(self); var r = xxt.call('$m', lua, args); return finish ? finish(self, r, args) : r; };
-      return later ? new Promise(function (resolve) { resolve(run()); }) : run();
+      return later === 2 ? Promise.resolve().then(run) : later ? new Promise(function (resolve) { resolve(run()); }) : run();
     }, hidden);
   });
 }
@@ -570,30 +574,61 @@ function nothing() {}
 function orNull(x, r) { return r === undefined ? null : r; }
 function point(x, r) { return Array.isArray(r) && r[0] >= 0 ? r : null; }                      // [x, y] or null
 function truth(x, r) { return r === true; }
+function bytes(x, r) { if (typeof r === 'string') r = Buffer.from(r); if (Buffer.isBuffer(r)) return r; throw new Error(Array.isArray(r) && r[1] ? String(r[1]) : 'Failed to encode the canvas'); }
 function guarded(names, hidden, finish, empty) {                          // a wrong or missing argument: the answer for "nothing found" instead of an error
   names.split(' ').forEach(function (item) {
     forward(item, hidden, true, finish); var name = item.split('=')[0], run = C2D[name];
     call(name, 0, function () { var x = this; return run.apply(x, arguments).catch(function (e) { if (/^bad argument/.test(e.message)) return empty; throw e; }); }, hidden);
   });
 }
-guarded('findColor=find_color', false, point, null); guarded('find_color', true, point, null);
+[['findColor', false], ['find_color', true]].forEach(function (p) {
+  guarded(p[0] + '=find_color', p[1], point, null); var run = C2D[p[0]];
+  call(p[0], 0, function (list, o) {                                      // (points[, similarity[, left, top, right, bottom]]) or (points, { similarity, left, top, right, bottom })
+    if (o === null || typeof o !== 'object') return run.apply(this, arguments);
+    var z = sizeOf(this.canvas), or = function (v, d) { return v === undefined ? d : v; };
+    return run.call(this, list, or(o.similarity, 100), or(o.left, 0), or(o.top, 0), or(o.right, z[0] - 1), or(o.bottom, z[1] - 1));
+  }, p[1]);
+});
 guarded('matchColors=is_colors', false, truth, false); guarded('is_colors is_color=is_colors', true, truth, false);
-call('getPixelColor', 0, function (x, y) {                                // 0xAARRGGBB with the colour as it was given, 0 outside
+call('getPixelColor', 0, function (x, y) {                                // 0xAARRGGBB with the colour multiplied by the alpha, 0 outside
   var d = new Uint8ClampedArray(4), p = [Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0];
   host.read(idOf(this), p[0], p[1], 1, 1, d);
-  return ((d[3] << 24 | d[0] << 16 | d[1] << 8 | d[2]) >>> 0);
+  var a = d[3], k = function (v) { return Math.round(v * a / 255); };
+  return ((a << 24 | k(d[0]) << 16 | k(d[1]) << 8 | k(d[2])) >>> 0);
 });
 call('setPixelColor', 0, function (x, y, c) { c = number(c); if (isFinite(c)) putData(idOf(this), { width: 1, height: 1, data: [c >>> 16 & 255, c >>> 8 & 255, c & 255, c >>> 24 & 255] }, Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0, 0, 0, 1, 1); });
 forward('replaceColor=replace_color binarize=binaryzation', false, true, nothing);
-forward('toMatrix=to_matrix qrDecode=qr_decode', false, true, orNull);
-forward('scanCode=qr_scan dmOCR=dm_ocr dmFindStr=dm_find_str appleOCR=apple_ocr', false, true);
-forward('apple_ocr find_image/6 ocr_text/2 copy crop/4 png_data jpeg_data/1 save_to_png_file/1 save_to_jpeg_file/2 resize_copy/2', true, true);
-forward('turn_left turn_right turn_upsidedown turn_upondown resize/2', true, true, self);
+guarded('toMatrix=to_matrix dmOCR=dm_ocr dmFindStr=dm_find_str', false, orNull, null);
+forward('qrDecode=qr_decode', false, true, orNull);
+forward('scanCode=qr_scan appleOCR=apple_ocr', false, true);
+forward('apple_ocr find_image/6 ocr_text/2 copy crop/4 save_to_png_file/1 save_to_jpeg_file/2', true, true);
+forward('png_data jpeg_data/1', true, true, bytes);
+forward('turn_left turn_right turn_upsidedown turn_upondown', true, 2, self);
 forward('size', true);
-forward('cv_binarize cv_binaryzation cv_binarization cv_resize', false, true, self);
-forward('cv_find_image_old cv_find_image cv_binarize_copy cv_binaryzation_copy cv_binarization_copy cv_resize_copy cv_find_polygon cv_compare_image cv_to_shapes cv_find_shapes cv_detect_templates', false, true);
+forward('cv_resize', false, 2, self);
+function flat(x) { var z = sizeOf(x.canvas), d = new Uint8ClampedArray(z[0] * z[1] * 4), i, a; host.read(idOf(x), 0, 0, z[0], z[1], d); for (i = 0; i < d.length; i += 4) { a = d[i + 3]; if (a === 255) continue; d[i] = d[i] * a / 255; d[i + 1] = d[i + 1] * a / 255; d[i + 2] = d[i + 2] * a / 255; d[i + 3] = 255; } host.write(idOf(x), d, z[0], z[1], 0, 0, 0, 0, z[0], z[1]); return x; }
+['cv_binarize', 'cv_binaryzation', 'cv_binarization'].forEach(function (n) {          // transparent pixels count as black and come out opaque
+  var run = function (x, args) { xxt.call('$m', n, [flat(x)].concat(Array.prototype.slice.call(args))); return x; };
+  call(n, 0, function () { var x = this, a = arguments; return Promise.resolve().then(function () { return run(x, a); }); });
+  call(n + '_copy', 0, function () { var a = arguments; return this.copy().then(function (c) { return run(c, a); }); });
+});
+function resized(x, w, h) {                                               // the picture in another size, drawn like drawImage does
+  var z = sizeOf(x.canvas), size = function (v) { v = Math.trunc(number(v)); if (!(v >= 1) || !isFinite(v)) throw new Error('resize: the size must be positive numbers'); return v; };
+  if (w !== null && typeof w === 'object') { h = w.height; w = w.width; }
+  var c = createCanvas(size(w), size(h)).getContext('2d'); c.drawImage(x, 0, 0, z[0], z[1], 0, 0, c.canvas.width, c.canvas.height);
+  return c;
+}
+call('resize_copy', 2, function (w, h) { var x = this; return new Promise(function (resolve) { resolve(resized(x, w, h)); }); }, true);
+call('resize', 2, function (w, h) {
+  var x = this;
+  return Promise.resolve().then(function () { var c = resized(x, w, h), z = sizeOf(c.canvas); xxt.call('$m', 'resize', [x, z[0], z[1]]); putData(idOf(x), c.getImageData(0, 0, z[0], z[1]), 0, 0, 0, 0, z[0], z[1]); c.canvas.dispose(); return x; });
+}, true);
+var findImage = C2D.find_image;
+call('find_image', 6, function (image) { return image === undefined || image === null ? Promise.reject(new Error("':find_image' need template image")) : findImage.apply(this, arguments); }, true);
+forward('cv_find_image_old cv_find_image cv_resize_copy cv_find_polygon cv_compare_image cv_to_shapes cv_find_shapes cv_detect_templates', false, true);
 forward('paddle_ocr paddleOcr=paddle_ocr paddleOCR=paddle_ocr tessOCR=tess_ocr tessOcr=tess_ocr tess_ocr', false, true);
-forward('find_polygon=cv_find_polygon compare_image=cv_compare_image to_shapes=cv_to_shapes find_shapes=cv_find_shapes detect_templates=cv_detect_templates', true, true);
+guarded('compare_image=cv_compare_image', true, orNull, null);
+forward('find_polygon=cv_find_polygon to_shapes=cv_to_shapes find_shapes=cv_find_shapes detect_templates=cv_detect_templates', true, true);
 var crop = C2D.crop;
 call('crop', 4, function () { return arguments.length ? crop.apply(this, arguments) : this.copy(); }, true);
 // Lua methods the original does not have on its contexts, kept for scripts written for an earlier version of this app (images were objects with the Lua methods).
@@ -602,6 +637,11 @@ forward('width height pixel set_pixel png get_color color_of_point set_color rep
 hide(C2D, '__handle', { get: function () { return idOf(this); }, configurable: true }); hide(C2D, '__type', { value: 'image_object', configurable: true });
 hide(C2D, '__get', { value: function (name) { return xxt.call('$g', String(name), [this]); }, configurable: true });
 hide(C2D, '__release', { value: function () { this.canvas.dispose(); }, configurable: true });
+
+var OWN = ['fillStyle', 'strokeStyle', 'lineWidth', 'globalAlpha', 'lineCap', 'lineJoin', 'miterLimit', 'globalCompositeOperation', 'textAlign', 'textBaseline', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'lineDashOffset',
+  'imageSmoothingEnabled', 'imageSmoothingQuality', 'font', 'canvas'];
+function listed(names) { return function toJSON() { var self = this, o = {}; names.forEach(function (n) { o[n] = self[n]; }); return o; }; }
+hide(C2D, 'toJSON', { value: listed(OWN), configurable: true }); hide(Canvas.prototype, 'toJSON', { value: listed(['width', 'height', 'type', 'stride']), configurable: true });
 
 function createCanvas(w, h, kind) {
   if (kind === 'pdf' || kind === 'svg') { if (kind === 'pdf') throw unsupported('a PDF canvas'); }
