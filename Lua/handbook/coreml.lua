@@ -8,7 +8,7 @@ local safe = N.safe
 local function arg(i, words) error('\1' .. i .. ':' .. words, 0) end
 local function got(v) return v == nil and 'no value' or type(v) end
 local function named(v) local m = type(v) == 'userdata' and getmetatable(v) local n = type(m) == 'table' and rawget(m, '__name') if n == 'onnxruntime_tensor' then n = 'onnxruntime.tensor' end return type(n) == 'string' and n or got(v) end
-local function table_arg(v, i) if type(v) ~= 'table' then arg(i, 'table expected, got ' .. got(v)) end return v end
+local function table_arg(v, i) if type(v) ~= 'table' then arg(i, 'table expected, got ' .. named(v)) end return v end
 local function number_arg(v, i) local n = tonumber(v) if not n then arg(i, 'number expected, got ' .. got(v)) end return n end
 local function options(o, i) if o == nil then return {} end return table_arg(o, i or 2) end
 local function string_arg(v, i) if type(v) ~= 'string' and type(v) ~= 'number' then arg(i, 'string expected, got ' .. got(v)) end return tostring(v) end
@@ -495,7 +495,7 @@ local function build(ort)
   M.decode_matrix_candidates = of('decode_matrix_candidates', function(out, schema, o) local r = schema_of(schema) if r.task == 'classify' then fail('decode_matrix_candidates requires detect or obb schema') end local c, _, t = candidates(out, options(o, 3), r) c.boxes, c.scores, c.angles = N.cast(c.boxes, 'float32'), N.cast(c.scores, 'float32'), c.angles and N.cast(c.angles, 'float32') c.selected_rows = N.cast(N.index(t, 1, c.keep_indices, true), 'float32') return c end)
   M.records_from_boxes, M.obb_records_from_rows, M.points_to_records = of('records_from_boxes', records_from_boxes), of('obb_records_from_rows', obb_records), of('points_to_records', points_to_records)
   M.threshold_masks = of('threshold_masks', function(m, th) return N.masks(as_tensor(m), number_arg(th, 2)) end)
-  M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(mask_iou), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = M.proto_masks
+  M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(mask_iou), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = of('project_masks', proto_masks)
   M.mask_to_polygon = safe(function(m, o) m = mask_of(m, 1) o = options(o) local e = number(o, 'epsilon', number(o, 'approx_epsilon', 0)) if not (e >= 0 and e < INF) then fail('epsilon must be finite and >= 0') end return N.mask_polygon(m, e) end)
   M.tracker, M.reshape_keypoints, M.scale_boxes, M.clip_boxes, M.clip_keypoints = safe(function(o) return tracker(o, ort) end), of('reshape_keypoints', reshape_keypoints), of('scale_boxes', scale_boxes), of('clip_boxes', clip_boxes), of('clip_keypoints', clip_keypoints)
   M.scale_points, M.scale_keypoints = of('scale_points', function(p, m, o) return scale_points('scale_points', p, m, o, 2) end), of('scale_keypoints', function(p, m, o) return scale_points('scale_keypoints', p, m, o, 3) end)

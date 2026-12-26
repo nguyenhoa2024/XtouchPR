@@ -147,7 +147,7 @@ function R.decode_classify_tensor(decoder, output, top_k, apply_softmax, class_n
   if class_names then for i = 1, #classes do label_of(classes[i], class_names) end end local best = classes[1] or {} return { class_id = best.class_id, score = best.score, label = best.label, classes = classes, logits = logits }
 end
 -- Heads without anchors that say "how far from the middle of the cell, log of the size" (YOLOX): (ops, class names, output, meta, profile, input width, input height) -> state { detections, bundle, scaled_boxes }
-function R.decode_anchor_grid_profile(ops, class_names, output, meta, profile, input_width, input_height)
+function R.decode_anchor_grid_profile(ops, class_names, output, meta, profile, input_width, input_height, _)      -- the last one is taken and not used
   local d, task = profile.decode or {}, profile.task if task == 'track' then task = profile.track and profile.track.base_task end if task ~= 'detect' then error('anchor_grid profile currently only supports detect task') end
   if d.anchors ~= nil then error("anchor_grid currently supports only anchor-free dense heads with box_encoding='grid_center_log_wh'; yolov5-style anchor-based raw heads are not supported") end
   if either(d.box_encoding, 'grid_center_log_wh') ~= 'grid_center_log_wh' then error("anchor_grid currently supports only box_encoding='grid_center_log_wh'; yolov5-style anchor-based raw heads are not supported") end
@@ -164,8 +164,8 @@ end
 -- ---------- objects ----------
 -- (object, function(output) -> what to show of it, deep_copy) -> what get_model_info() gives
 function R.build_public_model_info(self, output_mapper, deep_copy)
-  local info = {} for k, v in pairs(self.model_info or {}) do info[k] = R.deep_copy(v) end local shown = {} for i, out in ipairs(self.model_info and self.model_info.outputs or {}) do shown[i] = output_mapper(out) end
-  info.input_shape, info.outputs, info.input_width, info.input_height, info.class_count, info.task = self.model_info and self.model_info.input_shape or {}, shown, self.input_width, self.input_height, self.class_names and #self.class_names or nil, self.task
+  local info = {} for k, v in pairs(self.model_info or {}) do info[k] = v end local shown = {} for i, out in ipairs(self.model_info and self.model_info.outputs or {}) do shown[i] = output_mapper(out) end
+  info.input_shape, info.outputs, info.input_width, info.input_height, info.class_count, info.task = R.deep_copy(self.model_info and self.model_info.input_shape or {}), shown, self.input_width, self.input_height, self.class_names and #self.class_names or nil, self.task
   local schema, profile = self.decoder_schema, self.profile info.decoder_schema = schema and R.deep_copy(schema) or {} info.profile = profile and deep_copy(profile) or nil return info
 end
 -- (object, { before_close = function(object), fields = names of what it holds }): closes what it holds; an error of a field is not told
