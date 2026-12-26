@@ -18,7 +18,7 @@ end
 
 if c:eval("String(require('tls')._available)"):to_string() ~= 'true' then sys.log('SKIPPED: this build has no TLS (tests/jsnet-tls.sh builds one with mbedTLS)') return end
 assert(c:eval([[var PEM = @PEM@;]]))
-T([[tls names]], [[done([Object.keys(tls).filter(function (k) { return k[0] !== '_' && typeof tls[k] === 'function' }).sort().filter(function (k) { return ['connect', 'createServer', 'createSecureContext', 'TLSSocket', 'getCiphers', 'Server', 'checkServerIdentity', 'SecureContext', 'convertALPNProtocols'].indexOf(k) >= 0 }), tls.DEFAULT_MIN_VERSION, tls.DEFAULT_MAX_VERSION, tls.DEFAULT_ECDH_CURVE, typeof tls.DEFAULT_CIPHERS, Array.isArray(tls.rootCertificates), Array.isArray(tls.getCiphers()), tls.TLSSocket.prototype instanceof net.Socket, tls.Server.prototype instanceof net.Server]);]], [=[[["SecureContext","Server","TLSSocket","checkServerIdentity","connect","convertALPNProtocols","createSecureContext","createServer","getCiphers"],"TLSv1.2","TLSv1.3","auto","string",true,true,true,true]]=])
+T([[tls names]], [[done([Object.keys(tls).filter(function (k) { return k[0] !== '_' && typeof tls[k] === 'function' }).sort().filter(function (k) { return ['connect', 'createServer', 'createSecureContext', 'TLSSocket', 'getCiphers', 'Server', 'checkServerIdentity', 'SecureContext', 'convertALPNProtocols'].indexOf(k) >= 0 }), tls.DEFAULT_MIN_VERSION, tls.DEFAULT_MAX_VERSION, tls.DEFAULT_ECDH_CURVE, typeof tls.DEFAULT_CIPHERS, Array.isArray(tls.rootCertificates), Array.isArray(tls.getCiphers()), tls.TLSSocket.prototype instanceof net.Socket, tls.Server.prototype instanceof net.Server]);]], [=[[["SecureContext","Server","TLSSocket","checkServerIdentity","connect","convertALPNProtocols","createSecureContext","createServer","getCiphers"],"TLSv1.2","TLSv1.3","prime256v1:secp384r1:secp521r1","string",true,true,true,true]]=])
 T([[tls echo with ca]], [[var L = [], srv = tls.createServer({ key: PEM.key, cert: PEM.cert }, function (s) { L.push('srv secure:' + s.encrypted + ':' + s.authorized + ':' + (s instanceof tls.TLSSocket)); s.on('data', function (d) { s.write(String(d).toUpperCase()) }); s.on('end', function () { L.push('srv end'); s.end() }) });
 srv.listen(0, '127.0.0.1', function () {
   var c = tls.connect({ port: srv.address().port, host: '127.0.0.1', ca: PEM.ca, servername: 'localhost' }, function () {
@@ -44,14 +44,14 @@ srv.listen(0, '127.0.0.1', function () {
     var d = tls.connect({ port: srv.address().port, host: '127.0.0.1', servername: 'localhost', rejectUnauthorized: false }, function () { L.push('ok:' + d.authorized + ':' + d.authorizationError); d.resume(); });
     d.on('error', function (e) { L.push('err2 ' + e.code) }); d.on('close', function () { srv.close(function () { done(L) }) });
   });
-});]], [=[["DEPTH_ZERO_SELF_SIGNED_CERT","self-signed certificate","ok:false:DEPTH_ZERO_SELF_SIGNED_CERT"]]=])
+});]], [=[["CERTIFICATE_VERIFY_FAILED","Certificate verification failed","ok:false:CERTIFICATE_VERIFY_FAILED"]]=])
 T([[tls wrong ca]], [[var L = [], srv = tls.createServer({ key: PEM.key, cert: PEM.cert }, function (s) { s.on('error', function () {}); s.end('x') });
 srv.on('tlsClientError', function () {});
 srv.listen(0, '127.0.0.1', function () {
   var c = tls.connect({ port: srv.address().port, host: '127.0.0.1', servername: 'localhost', ca: PEM.selfCert });
   c.on('error', function (e) { L.push(e.code, e.message) });
   c.on('close', function () { srv.close(function () { done(L) }) });
-});]], [=[["UNABLE_TO_VERIFY_LEAF_SIGNATURE","unable to verify the first certificate"]]=])
+});]], [=[["CERTIFICATE_VERIFY_FAILED","Certificate verification failed"]]=])
 T([[tls hostname mismatch]], [[var L = [], srv = tls.createServer({ key: PEM.key, cert: PEM.cert }, function (s) { s.on('error', function () {}); s.end('x') });
 srv.on('tlsClientError', function () {});
 srv.listen(0, '127.0.0.1', function () {

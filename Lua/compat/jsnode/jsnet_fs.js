@@ -125,5 +125,28 @@ WriteStream.prototype.close = function (cb) {
 };
 WriteStream.prototype.destroySoon = WriteStream.prototype.end;
 Object.defineProperty(WriteStream.prototype, 'pending', { get: function () { return this.fd === null; }, configurable: true });
-module.exports = { ReadStream: ReadStream, WriteStream: WriteStream, createReadStream: function createReadStream(path, options) { return new ReadStream(path, options); },
+// ---- watch(path[, options][, listener]): 'change' events with the last part of the watched path, for a folder too (seen in the original: a new or removed entry is a 'change' of the folder).
+// Asked every tenth of a second: what is seen is the state (times, size, file number), so two changes in between are one event.
+function FSWatcher() { if (!(this instanceof FSWatcher)) return new FSWatcher(); internal.require('events').EventEmitter.call(this); this._timer = null; }
+Object.setPrototypeOf(FSWatcher.prototype, internal.require('events').EventEmitter.prototype);
+FSWatcher.prototype.close = function () { if (!this._timer) return; internal.timers.clearInterval(this._timer); this._timer = null; var self = this; nextTick(function () { self.emit('close'); }); };
+FSWatcher.prototype.ref = function () { if (this._timer && this._timer.ref) this._timer.ref(); return this; };
+FSWatcher.prototype.unref = function () { if (this._timer && this._timer.unref) this._timer.unref(); return this; };
+function watch(path, options, listener) {
+  if (path instanceof internal.require('url').URL) path = internal.require('url').fileURLToPath(path);
+  if (typeof path !== 'string') throw internal.coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'fs.watch: path must be a string');
+  if (typeof options === 'function') { listener = options; options = {}; }
+  var fs = internal.require('fs'), w = new FSWatcher(), name = internal.require('path').basename(path), last = stamp(fs.statSync(path));
+  function stamp(s) { return [s.ino, s.size, s.mtimeMs, s.ctimeMs, s.mode].join(); }
+  if (typeof listener === 'function') w.on('change', listener);
+  w._timer = internal.timers.setInterval(function () {
+    var now; try { now = stamp(fs.statSync(path)); } catch (e) { now = ''; }
+    if (now === last) return;
+    var kind = now === '' || last === '' ? 'rename' : 'change'; last = now;
+    w.emit('change', kind, name);
+  }, 100);
+  if (options && options.persistent === false) w.unref();
+  return w;
+}
+module.exports = { FSWatcher: FSWatcher, watch: watch, ReadStream: ReadStream, WriteStream: WriteStream, createReadStream: function createReadStream(path, options) { return new ReadStream(path, options); },
   createWriteStream: function createWriteStream(path, options) { return new WriteStream(path, options); } };

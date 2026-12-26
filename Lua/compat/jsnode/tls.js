@@ -13,7 +13,7 @@ function pem(v) {
   if (ArrayBuffer.isView(v)) return Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('latin1');
   throw invalidType('options.key', 'of type string or an instance of Buffer, TypedArray, or DataView', v);
 }
-function SecureContext(options) { this.context = Object.assign({}, options); }
+function SecureContext(options) { options = options || {}; this.cert = options.cert; this.key = options.key; this.ca = options.ca; this.passphrase = options.passphrase; Object.defineProperty(this, 'context', { value: Object.assign({}, options) }); }
 function createSecureContext(options) { return new SecureContext(options); }
 function month(m) { return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]; }
 function dateText(s) { var d = +s.slice(6, 8); return month(+s.slice(4, 6)) + ' ' + (d < 10 ? ' ' + d : d) + ' ' + s.slice(8, 10) + ':' + s.slice(10, 12) + ':' + s.slice(12, 14) + ' ' + s.slice(0, 4) + ' GMT'; }
@@ -142,6 +142,10 @@ function established(self) {
       err = check(host, self.getPeerCertificate(true)) || null;
     }
     self.authorized = !err; self.authorizationError = err ? err.code || err.message : null;
+    if (verify) {          // the original's one code for every chain that is not trusted; the exact reason is the cause
+      self.authorizationError = 'CERTIFICATE_VERIFY_FAILED';
+      err = Object.assign(Object.defineProperty(new Error('Certificate verification failed'), 'cause', { value: err, configurable: true, writable: true }), { code: 'CERTIFICATE_VERIFY_FAILED', syscall: 'connect', address: self.remoteAddress, port: self.remotePort });
+    }
     if (err && o.rejectUnauthorized !== false) { self.destroy(err); return; }
     self.emit('secureConnect');
   }
@@ -226,6 +230,7 @@ function connect() {
   else if (typeof args[0] === 'string' && +args[0] !== (+args[0] >>> 0)) { options = Object.assign({}, args[1]); options.path = args[0]; }
   else { var last = args[args.length - 1]; if (last !== null && typeof last === 'object') options = Object.assign({}, last); if (args[0] !== undefined) options.port = args[0]; if (typeof args[1] === 'string') options.host = args[1]; }
   if (options.rejectUnauthorized === undefined) options.rejectUnauthorized = true;
+  if (!options.socket) net._checkConnect(options, arguments.length);
   if (!available) throw unavailable();
   var socket;
   if (options.socket) socket = new TLSSocket(options.socket, options);
@@ -265,4 +270,4 @@ function convertALPNProtocols(protocols, out) {
 }
 module.exports = { connect: connect, createServer: createServer, createSecureContext: createSecureContext, TLSSocket: TLSSocket, Server: Server, SecureContext: SecureContext, checkServerIdentity: checkServerIdentity, getCiphers: getCiphers,
   convertALPNProtocols: convertALPNProtocols, rootCertificates: Object.freeze([]), CLIENT_RENEG_LIMIT: 3, CLIENT_RENEG_WINDOW: 600, DEFAULT_CIPHERS: getCiphers().join(':').toUpperCase(), DEFAULT_MIN_VERSION: 'TLSv1.2', DEFAULT_MAX_VERSION: 'TLSv1.3',
-  DEFAULT_ECDH_CURVE: 'auto', _available: available };
+  DEFAULT_ECDH_CURVE: 'prime256v1:secp384r1:secp521r1', _available: available };

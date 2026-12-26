@@ -247,7 +247,7 @@ class Request extends Body {
     if (input instanceof Request) { base = input; Object.keys(st).forEach(function (k) { if (k !== 'headers' && k !== 'signal') st[k] = input['_' + k] !== undefined ? input['_' + k] : st[k]; }); st.url = input._url; fillHeaders(st.headers, input.headers); }
     else {
       var parsed;
-      try { parsed = new URL(String(input)); } catch (e) { throw Object.assign(new TypeError('Failed to parse URL from ' + String(input)), { cause: e }); }
+      try { parsed = new URL(String(input)); } catch (e) { throw new TypeError('Invalid URL: ' + (input === undefined ? '' : String(input))); }
       if (parsed.username || parsed.password) throw new TypeError('Request cannot be constructed from a URL that includes credentials: ' + String(input));
       st.url = parsed.href;
     }
@@ -275,10 +275,11 @@ class Request extends Body {
     if (signal) { if (signal.aborted) own.abort(signal.reason); else signal.addEventListener('abort', function () { own.abort(signal.reason); }, { once: true }); }
     if (init.headers !== undefined) { st.headers = new Headers(); fillHeaders(st.headers, init.headers); }
     var bodyInit = init.body !== undefined && init.body !== null ? init.body : null;
-    if ((bodyInit !== null || (base && base._body)) && (st.method === 'GET' || st.method === 'HEAD')) throw new TypeError('Request with GET/HEAD method cannot have body.');
+    if ((bodyInit !== null || (base && base._body)) && (st.method === 'GET' || st.method === 'HEAD')) throw new TypeError('Body not allowed for GET or HEAD');
     var b = null;
     if (bodyInit !== null) {
       b = this._initBody(bodyInit);
+      if (b.type && (typeof bodyInit === 'string' || bodyInit instanceof URLSearchParams)) b.type = 'application/x-www-form-urlencoded';          // what the original sends for text without a type of its own (Node: text/plain)
       if (b.type && !st.headers.has('content-type')) st.headers.append('content-type', b.type);
       if (b.stream && !b.bytes && init.duplex === undefined) throw new TypeError('RequestInit: duplex option is required when sending a body.');
     } else if (base && base._body) {
@@ -398,14 +399,13 @@ function fetch(input, init) {
       var mod = internal.require(u.protocol === 'https:' ? 'https' : 'http'), out = [], compress = zlib();
       function def(name, value) { if (!headers.has(name)) out.push(name, value); }
       headers._map.forEach(function (e, k) { e.values.forEach(function (v) { out.push(k, v); }); });
-      out.unshift('host', u.host);
-      if (!headers.has('connection')) out.splice(2, 0, 'connection', method === 'HEAD' ? 'close' : 'keep-alive');          // undici closes after HEAD
-      def('accept', '*/*'); def('accept-language', '*'); def('sec-fetch-mode', request.mode); def('user-agent', 'node');
-      if (compress) def('accept-encoding', 'gzip, deflate');
+      out.unshift('Host', u.host);
+      if (!headers.has('connection')) out.splice(2, 0, 'Connection', method === 'HEAD' ? 'close' : 'keep-alive');          // undici closes after HEAD
+      def('Accept', '*/*'); def('Accept-Language', 'en-US,en;q=0.9'); if (compress) def('Accept-Encoding', 'gzip, deflate'); def('User-Agent', 'node');
       var bytes = bodySource && bodySource.bytes && (!bodySource.stream || bodySource.own) ? bodySource.bytes : null;
-      if (bytes) out.push('content-length', String(bytes.byteLength));
-      else if (!bodySource && (method === 'POST' || method === 'PUT' || method === 'PATCH')) out.push('content-length', '0');
-      else if (bodySource) out.push('transfer-encoding', 'chunked');
+      if (bytes) out.push('Content-Length', String(bytes.byteLength));
+      else if (!bodySource && (method === 'POST' || method === 'PUT' || method === 'PATCH')) out.push('Content-Length', '0');
+      else if (bodySource) out.push('Transfer-Encoding', 'chunked');
       var options = { protocol: u.protocol, hostname: u.hostname[0] === '[' ? u.hostname.slice(1, -1) : u.hostname, port: u.port || undefined, path: u.pathname + u.search, method: method, headers: out, setHost: false };
       if (dispatcher !== undefined) options.agent = dispatcher;
       var req;

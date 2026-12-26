@@ -1,0 +1,13 @@
+/* Brotli 1.2.0 (MIT, third_party/brotli), compiled here: the common part and the decoder. Used by zlib of the jscore runtime (ffi_jsrest.h). The files are spread over brotli_*.c because some of them use the same static names. */
+#include "../../third_party/brotli/c/common/constants.c"
+#include "../../third_party/brotli/c/common/context.c"
+#include "../../third_party/brotli/c/common/dictionary.c"
+#include "../../third_party/brotli/c/common/platform.c"
+#include "../../third_party/brotli/c/common/shared_dictionary.c"
+#include "../../third_party/brotli/c/common/transform.c"
+#include "../../third_party/brotli/c/dec/bit_reader.c"
+#include "../../third_party/brotli/c/dec/decode.c"
+#include "../../third_party/brotli/c/dec/huffman.c"
+#include "../../third_party/brotli/c/dec/prefix.c"
+#include "../../third_party/brotli/c/dec/state.c"
+#include "../../third_party/brotli/c/dec/static_init.c"

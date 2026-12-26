@@ -1,5 +1,5 @@
 // require('crypto'): Node's crypto on the OpenSSL the engine links (host.more of ffi_jsmore.c). XtouchPR's own code. Checked against Node 20 on the PC (tests/compat/jsmore_node.lua);
-// not verified against the original. Not here: classic Diffie-Hellman groups, primes, X509Certificate, Certificate (SPKAC), engines; Hash, Hmac, Cipheriv and Decipheriv are also Transform streams, Sign and Verify Writable streams (the stream part is set up at its first use).
+// not verified against the original. Diffie-Hellman groups, primes, X509Certificate: crypto_more.js. Not here: Certificate (SPKAC), engines; Hash, Hmac, Cipheriv and Decipheriv are also Transform streams, Sign and Verify Writable streams (the stream part is set up at its first use).
 var host = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded, invalidType = internal.invalidType, outOfRange = internal.outOfRange;
 var nextTick = internal.process.nextTick, kHandle = Symbol('kHandle'), kState = Symbol('kState'), stream = internal.require('stream');
 var crypto = exports;
@@ -748,9 +748,8 @@ crypto.ECDH = ECDH;
 
 // ---- not in this build: the functions are there and say so
 function missing(name) { var f = function () { throw coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', 'The ' + name + '() method is not implemented'); }; Object.defineProperty(f, 'name', { value: name }); return f; }
-['createDiffieHellman', 'createDiffieHellmanGroup', 'getDiffieHellman', 'checkPrime', 'checkPrimeSync', 'generatePrime', 'generatePrimeSync', 'setEngine', 'secureHeapUsed', 'setFips', 'DiffieHellman', 'DiffieHellmanGroup',
-  'X509Certificate', 'Certificate'].forEach(function (n) { crypto[n] = missing(n); });
-crypto.getFips = function getFips() { return 0; }; crypto.fips = 0;
+['setEngine', 'Certificate'].forEach(function (n) { crypto[n] = missing(n); });      // the original has neither
+crypto.getFips = function getFips() { return 0; }; crypto.fips = false;
 crypto.hash = function hash(algorithm, data, outputEncoding) { return new Hash(algorithm).update(data).digest(outputEncoding === undefined ? 'hex' : outputEncoding); };
 crypto.constants = Object.freeze(Object.assign(Object.create(null), paddings, { RSA_SSLV23_PADDING: 2, RSA_X931_PADDING: 5, RSA_PSS_SALTLEN_DIGEST: -1, RSA_PSS_SALTLEN_MAX_SIGN: -2, RSA_PSS_SALTLEN_AUTO: -2,
   POINT_CONVERSION_COMPRESSED: 2, POINT_CONVERSION_UNCOMPRESSED: 4, POINT_CONVERSION_HYBRID: 6,
@@ -766,6 +765,7 @@ crypto.constants = Object.freeze(Object.assign(Object.create(null), paddings, { 
 
 internal.crypto = { kHandle: kHandle, KeyObject: KeyObject, keyObject: keyObject, take: take, toJwk: toJwk, fromJwk: fromJwk, asymmetric: asymmetric, publicOf: publicOf, hashOnce: hashOnce, hmacOnce: hmacOnce, hkdfBytes: hkdfBytes,
   sigToP1363: sigToP1363, sigToDer: sigToDer, curveOf: curveOf, ecSpki: ecSpki, ecPoint: ecPoint, exportKey: exportKey, need: need, domError: domError, osslError: osslError };
+Object.assign(crypto, internal.builtin('crypto_more'));
 var web = null;
 function webcrypto() { return web || (web = internal.require('internal/webcrypto')); }
 Object.defineProperty(crypto, 'webcrypto', { get: function () { return webcrypto().crypto; }, enumerable: true, configurable: true });

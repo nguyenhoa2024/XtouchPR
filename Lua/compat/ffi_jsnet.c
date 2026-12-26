@@ -337,6 +337,10 @@ NATIVE(n_sendto) {
 }
 NATIVE(n_error) { STATE; FD; int e = 0; socklen_t len = sizeof e; if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &len)) return failed(ctx); return number(ctx, e); }
 NATIVE(n_shutdown) { STATE; FD; return done(ctx, shutdown(fd, (int)num(ctx, count, args, 1, 1) == 0 ? SHUT_RD : (int)num(ctx, count, args, 1, 1) == 2 ? SHUT_RDWR : SHUT_WR)); }
+NATIVE(n_adopt) {                                                         /* (fd) a pipe of child_process.js joins the watched descriptors; closed like a socket from now on */
+  STATE;
+  return done(ctx, own(st, (int)num(ctx, count, args, 0, -1)));
+}
 NATIVE(n_close) {
   STATE; FD; disown(st, fd);
 #if defined(__linux__)      /* the tests: Linux keeps a socket another thread is in poll() with, and a server went on taking connections after its close. iOS does not (6,400 tries on two phones). */
@@ -570,7 +574,7 @@ static void *classes[32];
 void moc_jsnet_host(Ctx ctx, Obj host) {
   static const struct { const char *name; CallFn fn; } fns[] = {
     {"socket", n_socket}, {"connect", n_connect}, {"bind", n_bind}, {"listen", n_listen}, {"accept", n_accept}, {"read", n_read}, {"write", n_write}, {"recvfrom", n_recvfrom}, {"sendto", n_sendto}, {"error", n_error},
-    {"shutdown", n_shutdown}, {"close", n_close}, {"name", n_name}, {"option", n_option}, {"watch", n_watch}, {"poll", n_poll}, {"lookup", n_lookup}, {"result", n_result}, {"servers", n_servers}, {"errname", n_errname}};
+    {"shutdown", n_shutdown}, {"close", n_close}, {"adopt", n_adopt}, {"name", n_name}, {"option", n_option}, {"watch", n_watch}, {"poll", n_poll}, {"lookup", n_lookup}, {"result", n_result}, {"servers", n_servers}, {"errname", n_errname}};
   State *st = calloc(1, sizeof *st);
   if (!st) return;
   st->ctx = ctx;
