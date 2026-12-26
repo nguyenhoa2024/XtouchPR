@@ -542,6 +542,7 @@ for group, names in pairs {
   local t = {} for name in names:gmatch '%S+' do local f = P[name] if f then t[name] = BODY[f] and entry(BODY[f]) or f end end P[group] = t
 end
 if E.feat then E.feat(E, P) end                                                                    -- the groups calib3d, features2d, objdetect: image_cv_feat.lua
+if E.feat2 then E.feat2(E, P) end                                                                  -- orb, brisk, akaze, sift, flann_matcher, xfeatures2d.surf: image_cv_feat2.lua
 -- A picture passes for a matrix.
 function P.is(v) return is_mat(v) or is_image(v) end function P.type(v) if is_mat(v) then return 'cv.mat' end return is_image(v) and 'image_object' or nil end
 -- What the original has inside its groups only (constructors of cv.mat, more of imgproc, imgcodecs, img_hash): image_cv_more.lua.

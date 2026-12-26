@@ -1,0 +1,61 @@
+-- image.cv: the feature detectors of the groups features2d and xfeatures2d the original has since 1.3.8-20261225 (natives: image_cv_feat2.c, ports of OpenCV 3.4.20's algorithms):
+--   cv.features2d.orb([options]) -> object "cv.vision.feature": detect(picture[, mask]) -> keypoints; compute(picture, keypoints) -> keypoints, descriptors;
+--   detect_and_compute(picture[, mask]) -> keypoints, descriptors; release(). A keypoint: { x, y, size, angle, response, octave, class_id }; descriptors: one row for each keypoint.
+-- Arguments, results and messages as observed on the original on 2026-12-26 (docs/ORIGINAL-20261225.md, tests/compat/observed_cv_feat2.lua); what could not be asked before the original went down is marked
+-- UNVERIFIED there. (E, P): as image_cv_feat.lua, which shares its objects through E.share.
+local E, P = ...
+local K, F, raw, is_image, image, share = E.K, E.F2, E.raw, E.is, E.image, E.share
+local type, tonumber, tostring, select, getmetatable, error, pairs = type, tonumber, tostring, select, getmetatable, error, pairs
+local tointeger = math.tointeger
+local entry, MAT = K.entry, K.methods
+local function is_mat(v) return type(v) == 'userdata' and getmetatable(v) == MAT end
+
+-- ---------- arguments (as image_cv_feat.lua words them; the frames of both files are skipped to find the script's line) ----------
+local getinfo, OWN, THEIRS = debug.getinfo, debug.getinfo(1, 'S').source, share.source
+local function outside() local l = 3 while true do local q = getinfo(l, 'S') if not q or (q.source ~= OWN and q.source ~= THEIRS) then return l end l = l + 1 end end
+local function bad(i, what)
+  local l = outside() - 1 local q = getinfo(l, 'n') or {} if q.namewhat == 'method' then i = i - 1 if i == 0 then error(("calling '%s' on bad self (%s)"):format(q.name, what), l + 1) end end
+  error(("bad argument #%d to '%s' (%s)"):format(i, q.name or '?', what), l + 1)
+end
+local function got(v, given) if v == nil then return given and 'nil' or 'no value' end local m = type(v) == 'userdata' and getmetatable(v) local n = type(m) == 'table' and m.__name return type(n) == 'string' and n or type(v) end
+local function M_(v, i) if is_mat(v) then return v end if is_image(v) and image.type(v) == 'image' then return K.from_image(v) end bad(i, 'expected image_object or cv.mat') end
+local function number(v, i, given) local n = type(v) ~= 'table' and tonumber(v) if not n then bad(i, 'number expected, got ' .. got(v, given)) end return n end
+local function integer(v, i, given) local n = number(v, i, given) return tointeger(n) or bad(i, 'number has no integer representation') end
+local function int32(v) if v > 2147483647 then return 2147483647 elseif v < -2147483648 then return -2147483648 end return v end
+local function gray8(v, i) local m = M_(v, i) local _, _, c = K.info(m) if c == 3 or c == 4 then m = raw.cvt_color(m, c == 4 and 'bgra2gray' or 'bgr2gray') end local _, _, n, d = K.info(m) if d ~= 'uint8' or n ~= 1 then bad(i, 'unsupported image depth for this operation') end return m end
+local function mask_of(v, i, g) if v == nil then return nil end local m = M_(v, i) local h, w = K.info(g) local mh, mw, mc, md = K.info(m) if not is_mat(v) or mh ~= h or mw ~= w or mc ~= 1 or md ~= 'uint8' then bad(i, 'expected matching uint8 mask') end return m end
+-- options: { name = { default, 'integer' | 'number' | 'boolean' } }
+local function options(o, spec)
+  if o ~= nil and type(o) ~= 'table' then bad(1, 'table expected, got ' .. got(o, true)) end
+  local p = {} for k, s in pairs(spec) do p[k] = s[1] end
+  if o then for k, s in pairs(spec) do local v = o[k] if v ~= nil then
+    if s[2] == 'boolean' then if type(v) ~= 'boolean' then bad(-1, 'boolean expected, got ' .. got(v, true)) end p[k] = v elseif s[2] == 'integer' then p[k] = int32(integer(v, -1, true)) else p[k] = number(v, -1, true) end
+  end end end
+  return p
+end
+-- keypoints of a script -> flat; from the natives -> tables
+local function flat(list, i, given)
+  if type(list) ~= 'table' then bad(i, 'table expected, got ' .. got(list, given)) end local o, n = {}, 0
+  for j = 1, #list do local p = list[j] if type(p) ~= 'table' then bad(-1, 'table expected, got ' .. got(p, true)) end
+    local x, y = tonumber(p.x), tonumber(p.y) if not x or not y then bad(-1, 'keypoint') end
+    o[n + 1], o[n + 2], o[n + 3], o[n + 4], o[n + 5], o[n + 6], o[n + 7] = x, y, tonumber(p.size) or 0, tonumber(p.angle) or -1, tonumber(p.response) or 0, int32(tointeger(tonumber(p.octave) or 0) or 0), int32(tointeger(tonumber(p.class_id) or -1) or -1) n = n + 7
+  end
+  return o
+end
+local function points(f) local o = {} for i = 1, #f // 7 do local b = (i - 1) * 7 o[i] = { x = f[b + 1], y = f[b + 2], size = f[b + 3], angle = f[b + 4], response = f[b + 5], octave = f[b + 6], class_id = f[b + 7] } end return o end
+local function rows(bytes, n, width, kind) if not bytes or n == 0 then return F.empty(kind) end local m = K.new(n, width, 1, kind) F.put(m, bytes) return m end
+
+-- ---------- the objects ----------
+-- s.run(gray, mask | nil, keypoints | nil, descriptors wanted) -> flat keypoints, bytes | nil; s.width, s.kind: of a descriptor
+local feature = share.class('cv.vision.feature', {
+  detect = function(s, n, v, mask) local g = gray8(v, 2) return points((s.run(g, mask_of(mask, 3, g), nil, false))) end,
+  compute = function(s, n, v, list) local g = gray8(v, 2) local f, d = s.run(g, nil, flat(list, 3, n >= 3), true) return points(f), rows(d, #f // 7, s.width, s.kind) end,
+  detect_and_compute = function(s, n, v, mask) local g = gray8(v, 2) local f, d = s.run(g, mask_of(mask, 3, g), nil, true) return points(f), rows(d, #f // 7, s.width, s.kind) end,
+})
+local f2 = P.features2d
+-- ORB. Options the original reads: max_features (500), scale_factor (1.2), levels (8), fast_threshold (20); the rest is the library's default.
+local ORB = { max_features = { 500, 'integer' }, scale_factor = { 1.2, 'number' }, levels = { 8, 'integer' }, fast_threshold = { 20, 'integer' } }
+f2.orb = entry(function(...)
+  local p = options((...), ORB)
+  return feature { width = 32, kind = 'uint8', run = function(g, mask, list, want) return F.orb(g, mask, list, want, p.max_features, p.scale_factor, p.levels, p.fast_threshold) end }
+end)

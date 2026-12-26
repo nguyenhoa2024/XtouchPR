@@ -1,0 +1,257 @@
+/* Natives of cv.features2d.orb / brisk / akaze / sift / flann_matcher and cv.xfeatures2d.surf (Lua side: image_cv_feat2.lua). The original answers with OpenCV 3.4.20, and keypoints and descriptors only
+   come out the same when every step is the library's: the same pyramids, the same fixed tables, the same order of the single precision sums. So these are ports to C of the algorithms of
+   modules/features2d of OpenCV 3.4.20 (BSD-3-Clause; licence and provenance in third_party/opencv-features2d), step by step in the order of that code, with the pieces of imgproc they stand on
+   (resize INTER_LINEAR_EXACT, the separable filters, FAST). The partial sort that decides which keypoints stay (std::nth_element) follows libc++ (Apache-2.0 with LLVM exception), because the
+   order it leaves is the order the original returns.
+   Arithmetic: the original is built by clang for arm64, which joins a multiplication and the addition that follows in one expression into one fused operation. Where the library's source has such
+   an expression, fmaf()/fma() is written out here; everything else must stay unfused, hence FP_CONTRACT OFF. */
+#include "compat.h"
+#include <float.h>
+#include <limits.h>
+#include <math.h>
+#include <setjmp.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#pragma STDC FP_CONTRACT OFF
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("fp-contract=off")
+#endif
+
+typedef unsigned char uchar;
+/* The matrix of image_cv.c, as it lays it out. */
+typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;
+enum { U8, S8, U16, S16, S32, F32, F64 };
+static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
+extern int moc_img_stop(void);                                               /* the script was asked to stop */
+
+/* ---------- memory of one call: everything is given back together, also when the call ends early ---------- */
+typedef struct { void **p; int n, cap; jmp_buf out; const char *why; } Pool;
+enum { NO_MEMORY=1, STOPPED, SAYS };
+static void pool_free(Pool *P){ for(int i=0;i<P->n;i++) free(P->p[i]); free(P->p); P->p=NULL; P->n=P->cap=0; }
+static void leave(Pool *P, int code){ longjmp(P->out,code); }
+static void *pool_get(Pool *P, size_t size){
+    if(P->n==P->cap){ int cap=P->cap?P->cap*2:32; void **q=(void**)realloc(P->p,sizeof(void*)*(size_t)cap); if(!q) leave(P,NO_MEMORY); P->p=q; P->cap=cap; }
+    void *m=calloc(size?size:1,1); if(!m) leave(P,NO_MEMORY); P->p[P->n++]=m; return m;
+}
+static void *pool_grow(Pool *P, void *old, size_t size){
+    if(!old) return pool_get(P,size);
+    for(int i=P->n-1;i>=0;i--) if(P->p[i]==old){ void *m=realloc(old,size?size:1); if(!m) leave(P,NO_MEMORY); P->p[i]=m; return m; }
+    leave(P,NO_MEMORY); return NULL;
+}
+static void pool_drop(Pool *P, void *old){ for(int i=P->n-1;i>=0;i--) if(P->p[i]==old){ free(old); P->p[i]=P->p[--P->n]; return; } }
+static void check_stop(Pool *P){ if(moc_img_stop()) leave(P,STOPPED); }
+/* the library's sentence for an assertion that failed */
+#define OPENCV_SAYS(P, file, line, what, fn) do { (P)->why="OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"; leave(P,SAYS); } while(0)
+
+/* ---------- keypoints ---------- */
+typedef struct { float x, y, size, angle, response; int octave, class_id; } KP;
+typedef struct { KP *v; int n, cap; } KPV;
+static void kp_room(Pool *P, KPV *k, int n){ if(n>k->cap){ int cap=k->cap?k->cap:64; while(cap<n) cap*=2; k->v=(KP*)pool_grow(P,k->v,sizeof(KP)*(size_t)cap); k->cap=cap; } }
+static void kp_push(Pool *P, KPV *k, float x, float y, float size, float angle, float response, int octave, int class_id){
+    kp_room(P,k,k->n+1); KP *p=k->v+k->n++; p->x=x; p->y=y; p->size=size; p->angle=angle; p->response=response; p->octave=octave; p->class_id=class_id;
+}
+static void kp_add(Pool *P, KPV *k, const KP *v, int n){ kp_room(P,k,k->n+n); if(n>0) memcpy(k->v+k->n,v,sizeof(KP)*(size_t)n); k->n+=n; }
+static inline int cv_round(double v){ return (int)lrint(v); }               /* halves go to the even neighbour */
+static inline int cv_roundf(float v){ return (int)lrintf(v); }
+static inline int cv_floor(double v){ return (int)floor(v); }
+static inline int cv_ceil(double v){ return (int)ceil(v); }
+
+/* std::nth_element of libc++ with "larger response first", then OpenCV's KeyPointsFilter::retainBest: the n best stay, and all that are as good as the last of them. */
+static inline int better(const KP *a, const KP *b){ return a->response>b->response; }
+static inline void kp_swap(KP *a, KP *b){ KP t=*a; *a=*b; *b=t; }
+static unsigned sort3(KP *x, KP *y, KP *z){
+    unsigned r=0;
+    if(!better(y,x)){ if(!better(z,y)) return r; kp_swap(y,z); r=1; if(better(y,x)){ kp_swap(x,y); r=2; } return r; }
+    if(better(z,y)){ kp_swap(x,z); return 1; }
+    kp_swap(x,y); r=1; if(better(z,y)){ kp_swap(y,z); r=2; } return r;
+}
+static void nth_element(KP *first, KP *nth, KP *last){
+    for(;;){
+        if(nth==last) return;
+        ptrdiff_t len=last-first;
+        if(len<=1) return;
+        if(len==2){ if(better(last-1,first)) kp_swap(first,last-1); return; }
+        if(len==3){ sort3(first,first+1,last-1); return; }
+        if(len<=7){ for(KP *a=first;a!=last-1;a++){ KP *m=a; for(KP *b=a+1;b!=last;b++) if(better(b,m)) m=b; if(m!=a) kp_swap(a,m); } return; }
+        KP *m=first+len/2, *lm1=last-1; unsigned swaps=sort3(first,m,lm1); KP *i=first, *j=lm1; int again=0;
+        if(!better(i,m)){
+            int guard=0; for(;;){ if(i==--j) break; if(better(j,m)){ guard=1; break; } }
+            if(guard){ kp_swap(i,j); swaps++; }
+            else {
+                ++i; j=last;
+                if(!better(first,--j)){ for(;;){ if(i==j) return; if(better(first,i)){ kp_swap(i,j); swaps++; ++i; break; } ++i; } }
+                if(i==j) return;
+                for(;;){ while(!better(first,i)) ++i; while(better(first,--j)){} if(i>=j) break; kp_swap(i,j); swaps++; ++i; }
+                if(nth<i) return;
+                first=i; again=1;
+            }
+        }
+        if(again) continue;
+        ++i;
+        if(i<j){ for(;;){ while(better(i,m)) ++i; while(!better(--j,m)){} if(i>=j) break; kp_swap(i,j); swaps++; if(m==i) m=j; ++i; } }
+        if(i!=m && better(m,i)){ kp_swap(i,m); swaps++; }
+        if(nth==i) return;
+        if(swaps==0){
+            int sorted=0;
+            if(nth<i){ j=m=first; for(;;){ if(++j==i){ sorted=1; break; } if(better(j,m)) break; m=j; } }
+            else { j=m=i; for(;;){ if(++j==last){ sorted=1; break; } if(better(j,m)) break; m=j; } }
+            if(sorted) return;
+        }
+        if(nth<i) last=i; else first=++i;
+    }
+}
+static void retain_best(KPV *k, int n){
+    if(n<0 || k->n<=n) return;
+    if(n==0){ k->n=0; return; }
+    nth_element(k->v,k->v+n-1,k->v+k->n); float edge=k->v[n-1].response; KP *first=k->v+n, *last=k->v+k->n;
+    for(;;){ for(;;){ if(first==last) goto done; if(!(first->response>=edge)) break; ++first; } do { if(first==--last) goto done; } while(!(last->response>=edge)); kp_swap(first,last); ++first; }
+done: k->n=(int)(first-k->v);
+}
+/* KeyPointsFilter::runByImageBorder: what lies nearer than `border` to an edge goes */
+static void keep_inside(KPV *k, int w, int h, int border){
+    if(border<=0) return;
+    if(h<=border*2 || w<=border*2){ k->n=0; return; }
+    int j=0; for(int i=0;i<k->n;i++){ const KP *p=k->v+i; if(p->x>=(float)border && p->y>=(float)border && p->x<(float)(w-border) && p->y<(float)(h-border)) k->v[j++]=*p; } k->n=j;
+}
+/* KeyPointsFilter::runByPixelsMask */
+static void keep_masked(KPV *k, const uchar *mask, int step){
+    if(!mask) return;
+    int j=0; for(int i=0;i<k->n;i++){ const KP *p=k->v+i; if(mask[(size_t)(int)(p->y+0.5f)*(size_t)step+(size_t)(int)(p->x+0.5f)]!=0) k->v[j++]=*p; } k->n=j;
+}
+
+/* ---------- imgproc: what the detectors stand on ---------- */
+static inline int reflect101(int p, int n){ if(n==1) return 0; while(p<0 || p>=n){ if(p<0) p=-p; else p=2*n-2-p; } return p; }
+/* copyMakeBorder with BORDER_REFLECT_101 (constant = 1: zeros around); dst has (w + 2b) x (h + 2b) */
+static void add_border(const uchar *src, int sstep, int w, int h, uchar *dst, int dstep, int b, int constant){
+    for(int y=-b;y<h+b;y++){ uchar *d=dst+(size_t)(y+b)*(size_t)dstep;
+        if(constant){ if(y<0 || y>=h) memset(d,0,(size_t)(w+2*b)); else { memset(d,0,(size_t)b); memcpy(d+b,src+(size_t)y*(size_t)sstep,(size_t)w); memset(d+b+w,0,(size_t)b); } continue; }
+        const uchar *s=src+(size_t)reflect101(y,h)*(size_t)sstep; for(int x=-b;x<0;x++) d[x+b]=s[reflect101(x,w)]; memcpy(d+b,s,(size_t)w); for(int x=w;x<w+b;x++) d[x+b]=s[reflect101(x,w)]; }
+}
+/* resize(..., INTER_LINEAR_EXACT) of one channel of bytes: weights with 8 fractional bits (resize.cpp, resize_bitExact) */
+static void exact_weights(int sn, int dn, int *ofs, uint16_t *w, int *lo, int *hi){
+    double scale=1.0/((double)dn/sn); int minofs=0, maxofs=dn;
+    for(int v=0;v<dn;v++){
+        double f=scale*((double)v+0.5); f=f-0.5; int iv=cv_floor(f); ofs[v]=0; w[2*v]=256; w[2*v+1]=0;
+        if(iv>=0 && sn>1){ if(iv<sn-1){ ofs[v]=iv; int c=cv_round((f-(double)iv)*256.0); w[2*v+1]=(uint16_t)c; w[2*v]=(uint16_t)(256-c); } else { ofs[v]=sn-1; if(v<maxofs) maxofs=v; } }
+        else if(v+1>minofs) minofs=v+1;
+    }
+    *lo=minofs; *hi=maxofs;
+}
+static void exact_row(const uchar *s, const int *ofs, const uint16_t *w, uint16_t *d, int lo, int hi, int dn, int sn){
+    int i=0; for(;i<lo;i++) d[i]=(uint16_t)(s[0]<<8);
+    for(;i<hi;i++){ const uchar *q=s+ofs[i]; d[i]=(uint16_t)(w[2*i]*q[0]+w[2*i+1]*q[1]); }
+    for(;i<dn;i++) d[i]=(uint16_t)(s[sn-1]<<8);
+}
+static void resize_exact(Pool *P, const uchar *src, int sstep, int sw, int sh, uchar *dst, int dstep, int dw, int dh){
+    int *xo=(int*)pool_get(P,sizeof(int)*(size_t)(dw+dh)), *yo=xo+dw, lox, hix, loy, hiy; uint16_t *xw=(uint16_t*)pool_get(P,sizeof(uint16_t)*(size_t)(4*dw+2*dh)), *yw=xw+2*dw, *l0=yw+2*dh, *l1=l0+dw;
+    exact_weights(sw,dw,xo,xw,&lox,&hix); exact_weights(sh,dh,yo,yw,&loy,&hiy); if(hiy<loy) hiy=loy;
+    for(int y=0;y<dh;y++){ uchar *d=dst+(size_t)y*(size_t)dstep;
+        if(y<loy || y>=hiy){ exact_row(src+(size_t)(y<loy?0:sh-1)*(size_t)sstep,xo,xw,l0,lox,hix,dw,sw); for(int x=0;x<dw;x++) d[x]=(uchar)((l0[x]+128)>>8); continue; }
+        exact_row(src+(size_t)yo[y]*(size_t)sstep,xo,xw,l0,lox,hix,dw,sw); exact_row(src+(size_t)(yo[y]+1)*(size_t)sstep,xo,xw,l1,lox,hix,dw,sw);
+        uint32_t a=yw[2*y], b=yw[2*y+1]; for(int x=0;x<dw;x++) d[x]=(uchar)((l0[x]*a+l1[x]*b+32768u)>>16);
+    }
+    pool_drop(P,xw); pool_drop(P,xo);
+}
+/* getGaussianKernel(n, sigma, CV_32F): the weights in double, then single */
+static void gauss_kernel(int n, double sigma, float *k){
+    double sx=sigma>0?sigma:fma((double)n,0.15,0.35), scale=-0.125/(sx*sx), v[64], sum=0; int n2=(n-1)/2;
+    for(int i=0,x=1-n;i<n2;i++,x+=2){ v[i]=exp((double)(x*x)*scale); sum+=v[i]; }
+    sum*=2; sum+=1; if(!(n&1)) sum+=1; double mul=1.0/sum;
+    for(int i=0;i<n2;i++){ k[i]=k[n-1-i]=(float)(v[i]*mul); } k[n2]=(float)mul; if(!(n&1)) k[n2+1]=k[n2];
+}
+static inline uchar to_u8(float v){ int r=cv_roundf(v); return (uchar)(r<0?0:r>255?255:r); }
+/* GaussianBlur of bytes through the single precision filter (sepFilter2D): src points at the picture inside a frame at least n / 2 wide, which supplies the edge; dst may not overlap src */
+static void blur_u8(Pool *P, const uchar *src, int sstep, int w, int h, uchar *dst, int dstep, const float *k, int n){
+    int r=n/2; float *rows=(float*)pool_get(P,sizeof(float)*(size_t)w*(size_t)(h+2*r));
+    for(int y=-r;y<h+r;y++){ const uchar *s=src+(ptrdiff_t)y*sstep-r; float *d=rows+(size_t)(y+r)*(size_t)w; for(int x=0;x<w;x++){ float a=0; for(int j=0;j<n;j++) a=fmaf((float)s[x+j],k[j],a); d[x]=a; } }
+    for(int y=0;y<h;y++){ const float *c=rows+(size_t)(y+r)*(size_t)w; uchar *d=dst+(size_t)y*(size_t)dstep;
+        for(int x=0;x<w;x++){ float a=fmaf(k[r],c[x],0.f); for(int j=1;j<=r;j++) a=fmaf(k[r+j],c[x+(ptrdiff_t)j*w]+c[x-(ptrdiff_t)j*w],a); d[x]=to_u8(a); } }
+    pool_drop(P,rows);
+}
+/* cv::fastAtan2: degrees, 0 ... 360 */
+static float fast_atan2(float y, float x){
+    static const float p1=0.9997878412794807f*(float)(180/3.1415926535897932384626433832795), p3=-0.3258083974640975f*(float)(180/3.1415926535897932384626433832795), p5=0.1555786518463281f*(float)(180/3.1415926535897932384626433832795), p7=-0.04432655554792128f*(float)(180/3.1415926535897932384626433832795);
+    float ax=fabsf(x), ay=fabsf(y), a, c, c2;
+    if(ax>=ay){ c=ay/(ax+(float)DBL_EPSILON); c2=c*c; a=fmaf(fmaf(fmaf(p7,c2,p5),c2,p3),c2,p1)*c; }
+    else { c=ax/(ay+(float)DBL_EPSILON); c2=c*c; a=fmaf(-fmaf(fmaf(fmaf(p7,c2,p5),c2,p3),c2,p1),c,90.f); }
+    if(x<0) a=180.f-a;
+    if(y<0) a=360.f-a;
+    return a;
+}
+
+/* ---------- FAST 9 of 16 with non-maximum suppression (fast.cpp, fast_score.cpp) ---------- */
+static int fast_score(const uchar *p, const int *px, int threshold){
+    int d[25], v=p[0]; for(int k=0;k<25;k++) d[k]=v-p[px[k]];
+    int a0=threshold;
+    for(int k=0;k<16;k+=2){ int a=d[k+1]<d[k+2]?d[k+1]:d[k+2]; if(d[k+3]<a) a=d[k+3]; if(a<=a0) continue; for(int j=4;j<=8;j++) if(d[k+j]<a) a=d[k+j]; int t=a<d[k]?a:d[k]; if(t>a0) a0=t; t=a<d[k+9]?a:d[k+9]; if(t>a0) a0=t; }
+    int b0=-a0;
+    for(int k=0;k<16;k+=2){ int b=d[k+1]>d[k+2]?d[k+1]:d[k+2]; for(int j=3;j<=5;j++) if(d[k+j]>b) b=d[k+j]; if(b>=b0) continue; for(int j=6;j<=8;j++) if(d[k+j]>b) b=d[k+j]; int t=b>d[k]?b:d[k]; if(t<b0) b0=t; t=b>d[k+9]?b:d[k+9]; if(t<b0) b0=t; }
+    return -b0-1;
+}
+static void fast_detect(Pool *P, const uchar *img, int step, int w, int h, int threshold, KPV *out){
+    static const int OFF[16][2]={{0,3},{1,3},{2,2},{3,1},{3,0},{3,-1},{2,-2},{1,-3},{0,-3},{-1,-3},{-2,-2},{-3,-1},{-3,0},{-3,1},{-2,2},{-1,3}};
+    int px[25]; for(int k=0;k<25;k++) px[k]=OFF[k%16][0]+OFF[k%16][1]*step;
+    threshold=threshold<0?0:threshold>255?255:threshold; out->n=0; if(w<7 || h<7) return;
+    uchar *score=(uchar*)pool_get(P,(size_t)w*(size_t)h*2), *corner=score+(size_t)w*(size_t)h;
+    for(int y=3;y<h-3;y++){ const uchar *row=img+(size_t)y*(size_t)step; uchar *s=score+(size_t)y*(size_t)w, *c=corner+(size_t)y*(size_t)w;
+        for(int x=3;x<w-3;x++){ const uchar *p=row+x; int v=p[0], lo=v-threshold, hi=v+threshold, found=0;
+            int a=p[px[0]], b=p[px[8]]; if(!((a<lo || a>hi) || (b<lo || b>hi))) continue;
+            int count=0; for(int k=0;k<25;k++){ if(p[px[k]]<lo){ if(++count>8){ found=1; break; } } else count=0; }
+            if(!found){ count=0; for(int k=0;k<25;k++){ if(p[px[k]]>hi){ if(++count>8){ found=1; break; } } else count=0; } }
+            if(found){ c[x]=1; s[x]=(uchar)fast_score(p,px,threshold); } } }
+    for(int y=3;y<h-3;y++){ const uchar *s=score+(size_t)y*(size_t)w, *c=corner+(size_t)y*(size_t)w;
+        for(int x=3;x<w-3;x++){ if(!c[x]) continue; int v=s[x]; if(v>s[x+1] && v>s[x-1] && v>s[x-w-1] && v>s[x-w] && v>s[x-w+1] && v>s[x+w-1] && v>s[x+w] && v>s[x+w+1]) kp_push(P,out,(float)x,(float)y,7.f,-1.f,(float)v,0,-1); } }
+    pool_drop(P,score);
+}
+
+#include "image_cv_orb.h"
+
+/* ---------- Lua ---------- */
+/* keypoints <-> a flat list of seven numbers each */
+static void kp_read(lua_State *L, int i, Pool *P, KPV *k){
+    lua_Integer n=(lua_Integer)lua_rawlen(L,i)/7; if(n>(1<<24)) n=1<<24;
+    for(lua_Integer j=0;j<n;j++){ double v[7]; for(int q=0;q<7;q++){ lua_rawgeti(L,i,j*7+q+1); v[q]=lua_tonumber(L,-1); lua_pop(L,1); } kp_push(P,k,(float)v[0],(float)v[1],(float)v[2],(float)v[3],(float)v[4],(int)v[5],(int)v[6]); }
+}
+static void kp_write(lua_State *L, const KPV *k){
+    lua_createtable(L,k->n*7,0);
+    for(int j=0;j<k->n;j++){ const KP *p=k->v+j; lua_Integer b=(lua_Integer)j*7;
+        lua_pushnumber(L,p->x); lua_rawseti(L,-2,b+1); lua_pushnumber(L,p->y); lua_rawseti(L,-2,b+2); lua_pushnumber(L,p->size); lua_rawseti(L,-2,b+3); lua_pushnumber(L,p->angle); lua_rawseti(L,-2,b+4);
+        lua_pushnumber(L,p->response); lua_rawseti(L,-2,b+5); lua_pushinteger(L,p->octave); lua_rawseti(L,-2,b+6); lua_pushinteger(L,p->class_id); lua_rawseti(L,-2,b+7); }
+}
+/* how a call ended early -> the Lua error */
+static int ended(lua_State *L, Pool *P, int code){
+    const char *why=P->why; pool_free(P);
+    if(code==SAYS){ lua_pushstring(L,why); return lua_error(L); }
+    return luaL_error(L,code==STOPPED?"stopped":"image.cv: out of memory");
+}
+/* a one-channel matrix of bytes, or nothing; -> its bytes */
+static const uchar *gray_arg(lua_State *L, int i, int *w, int *h, int optional){
+    if(optional && lua_isnoneornil(L,i)) return NULL;
+    Mat *m=mat(L,i); if(m->type!=U8 || m->ch!=1) luaL_argerror(L,i,"one channel of bytes expected"); *w=m->cols; *h=m->rows; return m->data;
+}
+/* (gray, mask | nil, keypoints | nil, descriptors wanted, max_features, scale_factor, levels, fast_threshold) -> keypoints, bytes of the descriptors (32 for each keypoint) | nil */
+static int f_orb(lua_State *L){
+    int w, h, mw=0, mh=0; const uchar *img=gray_arg(L,1,&w,&h,0), *mask=gray_arg(L,2,&mw,&mh,1); int given=!lua_isnoneornil(L,3), want=lua_toboolean(L,4);
+    OrbOptions o; o.nfeatures=(int)luaL_checkinteger(L,5); o.scale=(double)(float)luaL_checknumber(L,6); o.levels=(int)luaL_checkinteger(L,7); o.fast=(int)luaL_checkinteger(L,8);
+    if(mask && (mw!=w || mh!=h)) return luaL_argerror(L,2,"mask of another size");
+    if(given) luaL_checktype(L,3,LUA_TTABLE);
+    Pool P; memset(&P,0,sizeof P); KPV k={0}; uchar *desc=NULL; int code=setjmp(P.out); if(code) return ended(L,&P,code);
+    if(given) kp_read(L,3,&P,&k);
+    if(w>0 && h>0) orb_run(&P,img,w,h,mask,&k,given,want?&desc:NULL,&o); else k.n=0;
+    kp_write(L,&k); if(desc && k.n>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*32); else lua_pushnil(L);
+    pool_free(&P); return 2;
+}
+/* (matrix, bytes): the bytes become the content of the matrix */
+static int f_put(lua_State *L){
+    static const int SIZE[]={1,1,2,2,4,4,8}; Mat *m=mat(L,1); size_t n; const char *s=luaL_checklstring(L,2,&n);
+    if(n!=(size_t)m->rows*(size_t)m->cols*(size_t)m->ch*(size_t)SIZE[m->type]) return luaL_error(L,"image.cv: wrong number of bytes"); memcpy(m->data,s,n); return 0;
+}
+/* (kind) -> a matrix without rows: what the original gives for the descriptors of no keypoints, "cv.mat(0x0x1 uint8)" */
+static int f_empty(lua_State *L){
+    static const char *const KIND[]={"uint8","int8","uint16","int16","int32","float32","float64",NULL}; int type=luaL_checkoption(L,1,NULL,KIND);
+    Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); m->rows=m->cols=0; m->ch=1; m->type=type; m->data=NULL; luaL_setmetatable(L,"cv.mat");
+    if(!(m->data=(unsigned char*)calloc(1,64))) return luaL_error(L,"image.cv: out of memory"); return 1;
+}
+static const luaL_Reg F2[]={ {"orb",f_orb}, {"put",f_put}, {"empty",f_empty}, {NULL,NULL} };
+int moc_image_cv_feat2(lua_State *L){ luaL_newlib(L,F2); return 1; }

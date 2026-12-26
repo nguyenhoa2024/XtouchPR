@@ -72,8 +72,8 @@ P.calib3d = { find_homography = estimator('homography', 3, 0.995), estimate_affi
 local NORMS = { l1 = true, l2 = true, hamming = true, hamming2 = true }
 local function rows_of(found, flat) local o = {} for i, list in ipairs(found) do local r = {} for k, m in ipairs(list) do r[k] = { query_idx = i, train_idx = m[1], img_idx = 1, distance = m[2] } if flat then o[#o + 1] = r[k] end end if not flat then o[i] = r end end return o end
 local matcher = class('cv.vision.matcher', {
-  match = function(s, n, q, t) q = M_(q, 2) t = M_(t, 3) return rows_of(F.match(q, t, s.norm, 1, s.cross), true) end,
-  knn_match = function(s, n, q, t, k) q = M_(q, 2) t = M_(t, 3) k = integer(k, 4, n >= 4) if k <= 0 then bad(4, 'k must be positive') end return rows_of(F.match(q, t, s.norm, k < 2147483647 and k or 2147483647, s.cross), false) end,
+  match = function(s, n, q, t) q = M_(q, 2) t = M_(t, 3) return rows_of((s.via or F.match)(q, t, s.norm, 1, s.cross), true) end,
+  knn_match = function(s, n, q, t, k) q = M_(q, 2) t = M_(t, 3) k = integer(k, 4, n >= 4) if k <= 0 then bad(4, 'k must be positive') end return rows_of((s.via or F.match)(q, t, s.norm, k < 2147483647 and k or 2147483647, s.cross), false) end,
 })
 P.features2d = { bf_matcher = entry(function(...)
   local norm, cross = ... if norm == nil then norm = 'l2' else norm = word(norm, 1, NORMS, true) end
@@ -161,3 +161,5 @@ local qr = class('cv.vision.qr', {
   detect_and_decode = function(s, n, v) local g = qr_gray(v) local c = F.qr(g) if not c then return nil, {}, nil end local text, m = read_at(g, c) return text, corners(c), m end,
 })
 P.objdetect = { qr_code_detector = entry(function() return qr {} end) }
+-- for image_cv_feat2.lua (orb, brisk, akaze, sift, surf, flann_matcher): the objects are made the same way, and a flann matcher is a cv.vision.matcher
+E.share = { class = class, matcher = matcher, source = OWN }
