@@ -547,4 +547,5 @@ if E.feat2 then E.feat2(E, P) end                                               
 function P.is(v) return is_mat(v) or is_image(v) end function P.type(v) if is_mat(v) then return 'cv.mat' end return is_image(v) and 'image_object' or nil end
 -- What the original has inside its groups only (constructors of cv.mat, more of imgproc, imgcodecs, img_hash): image_cv_more.lua.
 if E.more then E.more { P = P, M = M, K = K, methods = methods, is_image = is_image, image = image, gray = gray, source = OWN } end
+if E.video then E.video(E, P) end                                                                  -- the groups video, videoio: image_cv_video.lua
 return P
