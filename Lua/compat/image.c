@@ -328,6 +328,7 @@ extern int moc_image_cv_feat2(lua_State *L);                                 /* 
 extern int moc_load_compat_image_cv_feat2(lua_State *L);
 extern int moc_image_cv_video(lua_State *L);                                 /* image_cv_video.c: natives of the groups video, videoio; their Lua part is called by image_cv.lua as E.video */
 extern int moc_load_compat_image_cv_video(lua_State *L);
+extern int moc_image_cv_obj(lua_State *L);                                   /* image_cv_obj.c: (E, P) adds line_segment_detector, grab_cut, aruco, hog_descriptor, cascade_classifier (image_cv_obj.lua) */
 extern int moc_lua_inside(lua_State *L);
 extern int moc_lua_entry(lua_State *L);                                       /* (function) -> the same as a C function: messages name it and give the line also after "return" */
 static int l_load_cv(lua_State *L){
@@ -339,6 +340,7 @@ static int l_load_cv(lua_State *L){
     moc_image_cv_feat(L); lua_setfield(L,1,"F"); if(moc_load_compat_image_cv_feat(L)) return lua_error(L); lua_setfield(L,1,"feat");
     moc_image_cv_feat2(L); lua_setfield(L,1,"F2"); if(moc_load_compat_image_cv_feat2(L)) return lua_error(L); lua_setfield(L,1,"feat2");
     moc_image_cv_video(L); lua_setfield(L,1,"V"); if(moc_load_compat_image_cv_video(L)) return lua_error(L); lua_setfield(L,1,"video");
+    lua_pushcfunction(L,moc_image_cv_obj); lua_setfield(L,1,"obj");
     if(moc_load_compat_image_cv(L)) return lua_error(L);
     lua_pushvalue(L,1); lua_call(L,1,1); return 1;
 }
