@@ -17,8 +17,8 @@ typedef struct {
 enum { MOC_WATCH_SCRIPT = 0, MOC_WATCH_OVERLAY = 1, MOC_WATCH_CATCH = 2, MOC_WATCH_PLACES = 3 };
 int moc_input_watch(int place, void (*seen)(const MocInputEvent *));
 
-/* Virtual HID device (needs com.apple.hid.manager.user-access-device). Properties: `text` or, when NULL, `number`. NULL = refused, reason in `err`. */
-typedef struct { const char *key, *text; long long number; } MocInputProperty;
+/* Virtual HID device (needs com.apple.hid.manager.user-access-device). Properties: `text` or, when NULL, `number`, a yes or no with `truth`. NULL = refused, reason in `err`. */
+typedef struct { const char *key, *text; long long number; int truth; } MocInputProperty;
 void *moc_input_device_open(const MocInputProperty *properties, int count, const unsigned char *descriptor, size_t length, char *err, size_t cap);
 int moc_input_device_report(void *device, const unsigned char *report, size_t length);      /* 0 = delivered */
 void moc_input_device_close(void *device);

@@ -16,7 +16,7 @@ enum WebMouse {
         let texts = [("Product", "XXTouch Mouse"), ("Manufacturer", "XXTouch"), ("Transport", "USB")].map { (strdup($0.0), strdup($0.1)) }
         let numbers = [("VendorID", 0x5858), ("ProductID", 6), ("VersionNumber", 1)].map { (strdup($0.0), Int64($0.1)) }
         defer { texts.forEach { free($0.0); free($0.1) }; numbers.forEach { free($0.0) } }
-        let p = texts.map { MocInputProperty(key: $0.0, text: $0.1, number: 0) } + numbers.map { MocInputProperty(key: $0.0, text: nil, number: $0.1) }
+        let p = texts.map { MocInputProperty(key: $0.0, text: $0.1, number: 0, truth: 0) } + numbers.map { MocInputProperty(key: $0.0, text: nil, number: $0.1, truth: 0) }
         var err = [CChar](repeating: 0, count: 256)
         device = moc_input_device_open(p, Int32(p.count), descriptor, descriptor.count, &err, err.count)
         guard device != nil else { return String(cString: err) }

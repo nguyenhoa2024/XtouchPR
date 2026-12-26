@@ -27,6 +27,7 @@ local function conflict(c, o) if o.exclude_hit_state and o.include_hit_state the
 -- ---------- reading ----------
 local function has(e, trait) for _, t in ipairs(e.traitsDescription or {}) do if t == trait then return true end end return false end
 local HIT = { 'canHit', 'hitVerified', 'hitTestPoint', 'hitTestPointLogical' }
+local further = setmetatable({}, { __mode = 'k' })                                          -- elements a snapshot has from the other lists
 local FIRST = 'app.explorerElements'                                                         -- the list every function reads; a snapshot also has the elements of other lists (iOS/CompatElements.c, merge)
 -- o: the options; o.x, o.y: only the element there. how.tree: the elements of the other lists too (snapshot). how.hits: with the hit state. how.source: every element says its list.
 -- A pid that is no number above 0 is the application in front. Results: list, reason, pid, facts about the lists.
@@ -45,7 +46,7 @@ local function fetch(o, how)
   local function shape(l, depth, from)
     local out = {}
     for _, v in ipairs(l) do if type(v) == 'table' and (how.tree or o.x or depth > 1 or v.source == nil or v.source == FIRST) and #out < most then
-      out[#out + 1] = v if depth > 1 then v.source = from elseif not o.x and v.source == nil then v.source = FIRST end local source = v.source if not how.source then v.source = nil end
+      out[#out + 1] = v if depth > 1 then v.source = from elseif not o.x and v.source == nil then v.source = FIRST end local source = v.source if from and from ~= FIRST .. '.children' or not from and source ~= FIRST and not o.x then further[v] = true end if not how.source then v.source = nil end
       -- what an element does not say, as the original puts it: no text is '', no trait is no list of names, no selection is 0, 0
       if v.text == nil then v.text = '' end if type(v.traitsDescription) == 'table' and #v.traitsDescription == 0 then v.traitsDescription = nil end if v.isVisible == nil and not o.exclude_visibility then v.isVisible = false end
       if v.windowDisplayId == nil then v.windowDisplayId = 0 end if v.selectedTextRange == nil then v.selectedTextRange = { location = 0, length = 0 } end
@@ -137,14 +138,18 @@ local function matches(e, s)
   if s.value_contains ~= nil and not part_of(e.value, s.value_contains) then return false end
   if s.identifier ~= nil and not same_text(e.identifier, s.identifier) then return false end
   for _, k in ipairs { 'bundle_id', 'bundleId', 'speakThisString', 'speechInputLabel' } do if s[k] ~= nil and not same_text(e[k == 'bundle_id' and 'bundleId' or k], s[k]) then return false end end
-  if s.role ~= nil and not role_of(e, s.role) then return false end
+  if s.role ~= nil and s.role ~= '' and type(s.role) ~= 'table' and not role_of(e, s.role) then return false end
   for _, k in ipairs { 'traits', 'traitsDescription' } do local t = s[k] if type(t) == 'string' then if not trait(e, t) then return false end elseif type(t) == 'table' then for _, name in ipairs(t) do if not trait(e, name) then return false end end end end
   if s.visible ~= nil and (e.isVisible ~= false) ~= truth(s.visible) then return false end if s.hittable ~= nil and reachable(e) ~= truth(s.hittable) then return false end
-  if s.checked ~= nil and checked(e) ~= truth(s.checked) then return false end if s.selected ~= nil and (e.isSelected == true or nil) ~= truth(s.selected) then return false end
+  if s.checked ~= nil and checked(e) ~= truth(s.checked) then return false end if s.is_checked ~= nil and checked(e) ~= truth(s.is_checked) then return false end if s.is_selected ~= nil and (e.isSelected == true or nil) ~= truth(s.is_selected) then return false end
+  if s.can_hit ~= nil and (e.canHit == true) ~= truth(s.can_hit) then return false end if s.selected ~= nil and (e.isSelected == true or nil) ~= truth(s.selected) then return false end
+  if s.depth ~= nil or s.node_id ~= nil or s.source ~= nil then return false end              -- fields of get_ui_snapshot_once: an element read here has none of them
+  if s.hint ~= nil and not same_text(e.hint, s.hint) then return false end
+  if s.userInputLabels ~= nil then local w, have = s.userInputLabels, {} for _, l in ipairs(e.userInputLabels or {}) do have[l] = true end for _, l in ipairs(type(w) == 'table' and w or { w }) do if not have[l] then return false end end end
   -- the fields of an element: a table that came out of an earlier answer finds its element again
   for _, k in ipairs(FLAGS) do if s[k] ~= nil and (k == 'isVisible' and e[k] ~= false or e[k] == true) ~= truth(s[k]) then return false end end
   for _, k in ipairs { 'x', 'y', 'width', 'height', 'windowContextId', 'windowDisplayId' } do if s[k] ~= nil and e[k] ~= tonumber(s[k]) then return false end end
-  for k, names in pairs { centerPoint = { 'x', 'y' }, selectedTextRange = { 'location', 'length' } } do local w = s[k] if w ~= nil then local h = e[k] if type(w) ~= 'table' or type(h) ~= 'table' then return false end for _, f in ipairs(names) do if h[f] ~= tonumber(w[f]) then return false end end end end
+  for k, names in pairs { centerPoint = { 'x', 'y' }, hitTestPoint = { 'x', 'y' }, hitTestPointLogical = { 'x', 'y' }, selectedTextRange = { 'location', 'length' } } do local w = s[k] if w ~= nil then local h = e[k] if type(w) ~= 'table' or type(h) ~= 'table' then return false end for _, f in ipairs(names) do if h[f] ~= tonumber(w[f]) then return false end end end end
   return true
 end
 local function search(list, s, out) for _, e in ipairs(list) do if matches(e, s) then out[#out + 1] = e end if e.children then search(e.children, s, out) end end return out end
@@ -160,10 +165,16 @@ local function listing(c, o, combo) conflict(c, o) o.x, o.y = nil, nil local lis
 local function reading(c, o, tree) conflict(c, o) o.x, o.y = nil, nil local list, e, pid = fetch(o, { tree = tree, hits = not o.exclude_hit_state }) if not list or #list == 0 then return no('cannot get app ui elements', e) end return dressed(list, true), nil, pid end
 local function snapshot(c, o) local list, e, why = reading(c, o, true) if not list then return no(e, why) end local s = setmetatable({ elements = list, count = #list }, SHOT) owner[s] = {} if wants(o, true) then retain_all(list, c.side, owner[s]) end return s end
 local function selector(c, i, v) if type(v) ~= 'table' then fail(c, i, 'selector table expected') end return v end
-local function find(c, ui, s, o) local list if ui then list = ui.elements else local e list, e = reading(c, o) if not list then return nil, e end end
-  local e = search(list, s, {})[place(s)] if not e then return nil, 'target not found' end if ui then return again_held(e) end return wants(o, true) and retain(e, c.side) or e end
-local function find_all(c, ui, s, o) local list if ui then list = ui.elements else list = reading(c, o) if not list then return {} end end
-  local found = search(list, s, {}) for i, e in ipairs(found) do if ui then found[i] = again_held(e) elseif wants(o, true) then retain(e, c.side) end end return found end
+-- A selector that asks for the visibility gets it, also where the options leave it out of the answer.
+local function reading_for(c, s, o)
+  local left_out = o.exclude_visibility if left_out and (s.visible ~= nil or s.isVisible ~= nil) then o.exclude_visibility = nil else left_out = nil end
+  local list, e = reading(c, o) if not list then return nil, e end return list, nil, left_out
+end
+local function bare(e, left_out) if left_out then e.isVisible = nil for _, k in ipairs(e.children or {}) do bare(k, true) end end return e end
+local function find(c, ui, s, o) local list, out if ui then list = ui.elements else local e list, e, out = reading_for(c, s, o) if not list then return nil, e end end
+  local e = search(list, s, {})[place(s)] if not e then return nil, 'target not found' end if ui then return again_held(e) end bare(e, out) return wants(o, true) and retain(e, c.side) or e end
+local function find_all(c, ui, s, o) local list, out if ui then list = ui.elements else local _ list, _, out = reading_for(c, s, o) if not list then return {} end end
+  local found = search(list, s, {}) for i, e in ipairs(found) do bare(e, out) if ui then found[i] = again_held(e) elseif wants(o, true) then retain(e, c.side) end end return found end
 local function numbers(c, n, x, y, strict)
   for i, q in ipairs { x or false, y or false } do
     if strict then if not (type(q) == 'number' or type(q) == 'string' and tonumber(q)) then fail(c, i, 'number expected, got ' .. plain(n, i, q or nil)) end if not integer(q) then fail(c, i, 'number has no integer representation') end
@@ -183,7 +194,10 @@ local function target(c, ui, v, o)
   if v.centerPoint or v.traits and v.width then return v end
   if point_only(v) then return { centerPoint = { x = num(v.x), y = num(v.y) } } end
   local list if ui then list = ui.elements else local e list, e = reading(c, o) if not list then return nil, e end end
-  local found, e = search(list, v, {}) if v.index ~= nil then e = found[place(v)] else if #found > 1 then local top = {} for _, x in ipairs(list) do if matches(x, v) then top[#top + 1] = x end end if #top ~= 1 then return nil, 'ambiguous target' end found = top end e = found[1] end      -- a slider and the knob inside it say the same: the outer one
+  local found, e = search(list, v, {}) if v.index ~= nil then e = found[place(v)] else if #found > 1 then
+    -- Not asked in the original (it would touch the screen). A cell and the container around it say the same: the one of the first list counts. In a reading of its own (no snapshot) the outer element does.
+    local best = {} for _, x in ipairs(ui and found or list) do if ui and not further[x] or not ui and matches(x, v) then best[#best + 1] = x end end if #best > 0 then found = best end
+    if #found > 1 then return nil, 'ambiguous target' end end e = found[1] end
   if not e then return nil, 'target not found' end if not e.centerPoint or not inside_screen(e) then return nil, 'target not hittable' end return e
 end
 local function xy(x, y) return screen.rotate_xy(x, y, screen.current_init_orien()) end                                  -- elements are in portrait pixels, touches in the script's orientation

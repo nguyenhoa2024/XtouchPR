@@ -33,6 +33,13 @@ do                                                                              
   err("bad argument #1(delta_x) to 'mouse:scroll' (integer expected, got no value)", m.scroll, m) err("bad argument #2(delta_y) to 'mouse:scroll' (integer expected, got no value)", m.scroll, m, 1) err("bad argument #1(delta_x) to 'mouse:scroll' (integer expected, got string)", m.scroll, m, 'x') err("bad argument #2(delta_y) to 'mouse:scroll' (integer expected, got string)", m.scroll, m, 1, 'x')
   err("bad argument #1(delta_x) to 'mouse:scroll' (integer in [-127, 127] expected, got 999)", m.scroll, m, 999, 1) eq(all(m:scroll(1, 1)), '2:false|hardware mouse is disconnected')
   -- the time a button stays down: the original names whoever called ("to global 'pcall'" through pcall) and gives the caller's place; the rest of the message is compared
+  do -- the function the call stands in, and the place where it was called (2026-12-26)
+    local function msg(f, ...) local ok, e = pcall(f, ...) assert(not ok) return (e:gsub('^%[?.-%]?:%d+: ', '@')) end local W, N1 = 'bad argument #2(press_delay_ms) to ', ' (number expected, got string)'
+    eq(msg(function() m:click('left', 'x') end), W .. "'mouse:click'" .. N1) local function named() local r = m:click('left', -1) return r end eq(msg(named), W .. "'mouse:click' (non-negative number expected, got -1)") eq(msg(function() local r = named() return r end), '@' .. W .. "upvalue 'named' (non-negative number expected, got -1)")
+    local T = { me = function() local r = m:click('left', 'x') return r end } eq(msg(function() local r = T.me() return r end), '@' .. W .. "field 'me'" .. N1) eq(msg(function() local r = T:me() return r end), '@' .. W .. "method 'me'" .. N1)
+    assert(raw(m.click, m, 'left', 0 / 0):find(' (number expected, got number)', 1, true)) assert(raw(m.click, m, 'left', 1 / 0):find(' (number expected, got number)', 1, true)) eq(p.HIDPointerResolution, 26214400) eq(p.HIDScrollResolution, 589824) eq(p.HIDVirtualDevice, false) eq(p.Authenticated, true)
+    local q = key.connect_keyboard({ Authenticated = false }) eq(q:get_properties().Authenticated, false) eq(q:get_properties().HIDVirtualDevice, false) eq(q:get_properties().HIDPointerResolution, nil) q:disconnect() q = gamepad.connect({ Authenticated = false }) eq(q:get_properties().Authenticated, true) q:disconnect()
+  end
   assert(raw(m.click, m, 'left', 'x'):find('bad argument #2(press_delay_ms) to ', 1, true)) assert(raw(m.click, m, 'left', 'x'):find(' (number expected, got string)', 1, true)) assert(raw(m.click, m, 'left', -1):find(' (non-negative number expected, got -1)', 1, true))
 end
 do                                                                                          -- gamepad
