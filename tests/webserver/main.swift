@@ -10,8 +10,10 @@ extension WebDoor {
     func change(_ s: State) { queue?.async { self.onState?(s) } }
     /// The system took the port away (sleep, network change).
     func breakDown() { queue?.async { if let s = self.source { shutdown(Int32(s.handle), Int32(SHUT_RDWR)) } } }
+    /// The same, over when this returns: whoever connects next meets the door that opens after it.
+    func breakNow() { queue?.sync { if let s = self.source { shutdown(Int32(s.handle), Int32(SHUT_RDWR)) } } }
 }
-extension PageServer { func breakDown() { lock.lock(); let d = door; lock.unlock(); d?.breakDown() } }
+extension PageServer { func breakDown() { lock.lock(); let d = door; lock.unlock(); d?.breakNow() } }
 /// Descriptors of this process that are a connection somebody has made to it.
 func connections() -> Int {
     ((try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd")) ?? []).compactMap { Int32($0) }.filter { fd in
