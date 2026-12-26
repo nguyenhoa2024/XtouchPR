@@ -13,6 +13,7 @@ local function list(t) return setmetatable(t, json.array_mt) end
 local function bad(fn, i, label, want, ...)
   error(("bad argument #%d%s to '%s' (%s expected, got %s)"):format(i, label and '(' .. label .. ')' or '', fn, want, select('#', ...) < i and 'no value' or type((select(i, ...)))), 3)
 end
+local function called(fn) local i = debug.getinfo(2, 'n') return i and i.name and i.namewhat ~= '' and i.name or fn end      -- a C function of the original: the name in the calling line, `fn` through pcall
 local function text(fn, i, label, ...)
   local v = select(i, ...) if type(v) == 'string' then return v end
   if type(v) == 'number' and not label then return tostring(v) end return bad(fn, i, label, 'string', ...)
@@ -41,7 +42,8 @@ local function ask(kind, spec)
   if not t.ok then return nil, t.error or kind .. ': refused' end t.ok = nil return t
 end
 local function missing(fn) return fn .. ': chỉ có trên iOS, hoặc hệ thống từ chối' end
-local function removed(fn) return function() error(fn .. ' has been removed for policy reasons', 2) end end
+local function gone(fn) return fn .. (sys.interface_language():sub(1, 2) == 'vi' and ' đã bị xóa vì lý do chính sách' or ' has been removed for policy reasons') end      -- in the language of the interface, as in the original
+local function removed(fn) return function() error(gone(fn), 2) end end
 
 -- ---------- app ----------
 do
@@ -154,7 +156,7 @@ do
   end
   -- Commands the original itself no longer has.
   for _, n in ipairs { 'inject', 'mem_base_address', 'mem_find', 'mem_read', 'mem_write', 'set_speed_add', 'set_orien', 'shake', 'views_info' } do app[n] = removed('app.' .. n) end
-  function app.eval(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'function' then bad('app.eval', 1, 'callinfo', 'table.function', ...) end error('app.eval has been removed for policy reasons', 2) end
+  function app.eval(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'function' then bad('app.eval', 1, 'callinfo', 'table.function', ...) end error(gone('app.eval'), 2) end
   function app.set_tcc(...) text('app.set_tcc', 1, nil, ...) return false, 'app.set_tcc: XtouchPR không đổi quyền riêng tư của ứng dụng; hãy đổi trong Cài đặt' end
   gps = gps or {} gps.fake, gps.clear = removed('gps.fake'), removed('gps.clear')
   add(_G, 'fakeGPS', gps.fake)
@@ -178,7 +180,8 @@ do
   for fn, name in pairs { reduce_motion_slide = 'slide', auto_brightness = 'auto_brightness', mute = 'mute' } do device[fn .. '_on'], device[fn .. '_off'] = put('device.' .. fn .. '_on', name, true), put('device.' .. fn .. '_off', name, false) end
   device.lock_orien, device.unlock_orien = put('device.lock_orien', 'rotation', true), put('device.unlock_orien', 'rotation', false)
   function device.front_orien() if N.front_orien then local v = N.front_orien() if v then return v end end return old.front_orien() end
-  function device.ifaddrs()
+  function device.ifaddrs(...)
+    local only = ... if only ~= nil and type(only) ~= 'string' and type(only) ~= 'number' then bad('device.ifaddrs', 1, nil, 'string', ...) end
     local t = old.ifaddrs() local mac = N.macs and N.macs() or {}
     for _, i in ipairs(t or {}) do i.name, i.ip, i.mac = i[1], i[2], mac[i[1]] end return t
   end
@@ -194,8 +197,8 @@ do
     local full, short, first = 'turn_' .. how .. '_' .. n, (n == 'airplane' and 'airplane_mode' or n) .. '_' .. how, old['turn_' .. how .. '_' .. n]
     device[full] = function() local ok, e = first() return done(or_root(ok, e, n, v)) end device[short] = device[full]
   end end
-  function device.set_brightness(...) local v = number('setBacklightLevel', 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return done(or_root(ok, e, 'brightness', math.max(0, math.min(1, v)))) end
-  function device.set_volume(...) return done(old.set_volume(number('setVolumeLevel', 1, nil, ...))) end
+  function device.set_brightness(...) local v = number(called('setBacklightLevel'), 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return done(or_root(ok, e, 'brightness', math.max(0, math.min(1, v)))) end
+  function device.set_volume(...) return done(old.set_volume(number(called('setVolumeLevel'), 1, nil, ...))) end
   function device.volume(...) if (...) == nil then return old.volume() end return N.volume and N.volume(text('device.volume', 1, nil, ...)) or old.volume() end      -- ([category]): "Ringtone"
   function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return done(or_root(ok, e, 'name', nil, s)) end
   function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return done(or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0)) end
@@ -352,15 +355,16 @@ do
   function pasteboard.dump() local t, e = items('dump') if not t then return nil, e end for _, i in ipairs(t) do i.data = utils.base64_decode(i.data or '') end return list(t) end
 
   local add_contacts, args, to_album = utils.add_contacts, utils.launch_args, utils.video_to_album
-  function utils.add_contacts(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'string' then bad('utils.add_contacts', 1, 'contacts', 'table', ...) end return add_contacts(...) end
+  function utils.add_contacts(...) local v = ... if type(v) == 'number' then error(("bad argument #1(contacts) to 'utils.add_contacts' (table expected, got %s)"):format(math.type(v)), 2) elseif type(v) ~= 'table' then bad('utils.add_contacts', 1, 'contacts', 'table', ...) end return add_contacts(v) end
   -- Assumed: the "_start" names do the same work in the background; the text is the list as JSON.
   function utils.add_contacts_start(...)
-    local t = json.decode(text('utils.add_contacts_start', 1, nil, ...)) if type(t) ~= 'table' then return false, 'utils.add_contacts_start: cần JSON danh sách liên hệ' end
+    local t = json.decode(text('utils.add_contacts_start', 1, nil, ...)) if type(t) ~= 'table' then return true end      -- a text that is no list adds nothing; the original answers true all the same
     thread.dispatch(function() add_contacts(t) end) return true
   end
   utils.clear_contacts = utils.remove_all_contacts
+  local scan = utils.open_code_scanner function utils.open_code_scanner(...) local v = ... if v ~= nil and type(v) ~= 'table' and type(v) ~= 'function' then return false end return scan(...) end      -- observed for 5, 'x' and true
   function utils.clear_contacts_start() thread.dispatch(utils.remove_all_contacts) return true end
-  function utils.video_to_album(...) local path = text('utils.video_to_album', 1, 'path', ...) local ok, e = to_album(path) if ok then return true end return false, e end
+  function utils.video_to_album(...) local path = ... if type(path) == 'number' then path = tostring(path) else path = text('utils.video_to_album', 1, 'path', ...) end local ok, e = to_album(path) if ok then return true end return false, e end
   function utils.launch_args() local t = args() if next(t) == nil then return { envp = {}, path = '', spawn_args = '', type = 'spawn' } end return t end
   -- The address the Internet sees: asked from public services when the script calls it. '' = none answered.
   function utils.net_ip()

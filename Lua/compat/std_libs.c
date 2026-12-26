@@ -168,7 +168,7 @@ static int lz_run(lua_State *L, int decode, int file) {          /* file: the .x
         size_t part = z->s.avail_in;
         r = LZ.code(&z->s, act); z->s.avail_in += in - part; len = cap - z->s.avail_out;
         if (r == LZ_END) break;
-        if (r != LZ_OK && !(r == 10 && !z->s.avail_out)) { if (r == 10 && act == LZ_RUN) { act = LZ_FINISH; continue; } lua_pushnil(L); lua_pushfstring(L, "%d;%d", r, act); if (!file) return 2; lua_pushlstring(L, z->buf, len); return 3; }
+        if (r != LZ_OK && !(r == 10 && !z->s.avail_out)) { if (r == 10 && act == LZ_RUN) { act = LZ_FINISH; continue; } lua_pushnil(L); if (file) lua_pushfstring(L, "%d;%d", r, act); else lua_pushliteral(L, ""); if (!file) return 2; lua_pushlstring(L, z->buf, len); return 3; }
         if (!z->s.avail_out) { if (cap > INFLATE_MAX * 2) { lua_pushnil(L); lua_pushliteral(L, "result too large"); return 2; } cap *= 2; }
         else if (!z->s.avail_in) act = LZ_FINISH;
         moc_lua_poll(L);

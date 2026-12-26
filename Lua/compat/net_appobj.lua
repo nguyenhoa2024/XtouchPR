@@ -8,9 +8,10 @@ local function is(v) return type(v) == 'table' and getmetatable(v) == OBJ end
 local function bid_of(o) return tostring(rawget(o, '__bid__meta')) end                               -- a missing field reads "nil", as there
 local function pid_of(o) local p = rawget(o, '__pid__meta') if type(p) ~= 'number' then return 0 end return p end
 -- f(object, …) -> f(conv(object), …); everything else goes on untouched, so the argument errors stay those of the function.
+local function pass(...) return ... end                                -- no tail call: the error of an argument still finds the name in the calling line (app.kill is app.close)
 local function accept(name, conv)
   local f = app[name]
-  app[name] = function(...) local v = ... if is(v) then return f(conv(v), select(2, ...)) end return f(...) end
+  app[name] = function(...) local v = ... if is(v) then return pass(f(conv(v), select(2, ...))) end return pass(f(...)) end
 end
 for _, name in ipairs { 'is_running', 'bundle_path', 'data_path', 'run' } do accept(name, bid_of) end
 do

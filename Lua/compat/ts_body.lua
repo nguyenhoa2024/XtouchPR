@@ -412,7 +412,7 @@ end
 
 -- ---------- tables, text, numbers ----------
 function I.jsonEncode(...)
-  if select('#', ...) == 0 then error("bad argument #1 to 'jsonEncode' (expected 1 argument)", 2) end return json.encode((...))
+  if select('#', ...) ~= 1 then error("bad argument #1 to 'jsonEncode' (expected 1 argument)", 2) end return json.encode((...))
 end
 function I.jsonDecode(...) local s = ... if type(s) ~= 'string' and type(s) ~= 'number' then named(1, 'json', 'json.decode', 'string', s, select('#', ...)) end return json.decode(s) end
 function I.strSplit(...)                                                     -- (text[, separator[, number of the first piece kept]]); the pieces before it move to 0, -1…
@@ -422,7 +422,9 @@ function I.strSplit(...)                                                     -- 
   local o, at, k = {}, 1, 1
   while true do local a, b = s:find(sep, at, true) local i = k - first + 1 if i >= 1 then o[i] = s:sub(at, (a or #s + 1) - 1) end if not a then return o end at, k = b + 1, k + 1 end
 end
-function I.getStrNum(...) local s = cstr('getStrNum', ..., select('#', ...)) return utf8.len(s) or #s end               -- number of characters
+function I.getStrNum(...)                                                -- utf8.len under another name, as observed: optional first and last byte, nil and the position for bytes that are no UTF-8
+  local ok, n, at = pcall(utf8.len, ...) if not ok then error((n:gsub("to '[^']*'", "to 'getStrNum'", 1)), 2) end if n then return n end return n, at
+end
 function I.getRndNum() return P.random32() & 0xffffffff end                  -- arguments are ignored
 function I.intToRgb(...) local c = ... c = num(1, c, select('#', ...)) return trunc(c / 65536), trunc(c / 256) % 256, c % 256 end
 function I.rgbToInt(...) local r, g, b = ... local n = select('#', ...) r, g, b = num(1, r, n), num(2, g, n), num(3, b, n) return r * 65536 + g * 256 + b end

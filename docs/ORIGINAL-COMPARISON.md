@@ -102,7 +102,7 @@ Clock and dates, front application, order of hashes in json and in request bodie
    engine ("en-US") counts as Apple (tabs between pieces). A region outside the screen gives "" and {text=""}.
 2. **find_image.** The original does not use correlation but 100 * (1 - 2 * D / sqrt(Et * Ei)) over red, green, blue AND alpha (squared difference, never below -100); with a mask 100 * C / sqrt(Et * Ei), any mask pixel
    other than 0 counts. That explains all the flat-colour cases and also moves the score of ordinary templates (85.2 against 65.3). find_all: best first, places overlapping more than 10 % (IoU) merge. A match may
-   reach one pixel over the right and lower side of the region. cv_find_image has the same score, always answers the best place.
+   reach one pixel over the right and lower side of the region. (The newest original, 1.3.8-20261225, no longer allows that pixel; XtouchPR follows it since 26 Dec 2026.) cv_find_image has the same score, always answers the best place.
 3. **Field names of touch/key objects**: nothing a script can notice (tostring, chaining, errors are equal). touchDown/Move/Up return the finger number.
 4. **Numbers of results**: equal, apart from our extra `true` / `nil, reason` where the original returns nothing (save_to_*, tap, send_text).
 

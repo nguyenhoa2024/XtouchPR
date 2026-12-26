@@ -79,10 +79,10 @@ string.inflate(string.deflate('hello')..'tail')	true | "hello"
 string.lzma('a', 99)	true | nil | ""
 string.lzma()	false | "c:1: bad argument #1 to 'lzma' (string expected, got no value)"
 string.unlzma(string.lzma('hello hello hello hello'))	true | "hello hello hello hello"
-string.unlzma('junk')	true | nil | "7;0"
-string.unlzma('')	true | nil | "10;3"
+string.unlzma('junk')	true | nil | ""
+string.unlzma('')	true | nil | ""
 string.unlzma()	false | "c:1: bad argument #1 to 'unlzma' (string expected, got no value)"
-string.unlzma(string.lzma('hello hello'):sub(1,-3))	true | nil | "10;3"
+string.unlzma(string.lzma('hello hello'):sub(1,-3))	true | nil | ""
 ~string.fromgbk('\xc4\xe3\xba\xc3')
 ~string.fromgbk('abc')
 ~string.fromgbk('\xff\xff')

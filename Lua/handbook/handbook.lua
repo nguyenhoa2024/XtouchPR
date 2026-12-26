@@ -6,7 +6,7 @@ local getinfo = debug.getinfo
 -- error() of the parts written in Lua. "bad argument #1(x) to 'screen.get_color' (…)" names the function as the calling line does: the functions the original wrote in Lua say "field 'get_color'",
 -- "global 'getColor'", "local 'f'", those it wrote in C (no name of the argument) only 'mkdir_p'. The full name stays where no line of Lua made the call: pcall(f, …).
 do
-  local raise, LUA = error, { ['sys.net_time'] = true, ['http.download'] = true, ['ftp.download'] = true, ['ftp.upload'] = true, ['ftp.cmd'] = true, ['table.deep_copy'] = true }      -- in Lua without a name
+  local raise, LUA = error, { ['sys.net_time'] = true, ['http.download'] = true, ['ftp.download'] = true, ['ftp.upload'] = true, ['ftp.cmd'] = true, ['table.deep_copy'] = true, ['thread.unregister_event'] = true }      -- in Lua without a name
   -- The level (as getinfo of the caller counts) of the function the script called: the outermost frame of our own parts, looked for from level `l` on.
   function P.outside(l) l = l + 1 while true do local q = getinfo(l + 1, 'S') if not q or q.source ~= '=xtouchpr' and not q.source:find('^=[%w_]+%.lua$') then return l - 1 end l = l + 1 end end
   function P.error(msg, level)
@@ -595,13 +595,13 @@ do
   function thread.timer_start(...)
     alive() local time, fn, onerr = ... local n = select('#', ...)
     if type(onerr) == 'boolean' then return start(time, fn, onerr) end
-    if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, n) end
+    if type(time) ~= 'number' then wrong(1, 'time', 'thread.timer_start', 'number', time, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, n) end
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.timer_start', 'function', onerr, 3) end
     local ms = tonumber(time) * 1000 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end
     local id = spawn(fn, onerr) local t = tasks[id] t.wake, t.timer = now() + ms, true return id      -- a task that begins later: thread.wait, thread.kill, set_daemon and current_id know its number, as in the original
   end
   function thread.timer_stop(id)                                                       -- a timer that has just fired answers true once (450 ms: the original looks at its finished tasks every 300 ms or so)
-    alive() if type(id) ~= 'number' then return thread.kill(id) end
+    alive() if id == nil then return thread.kill() elseif type(id) ~= 'number' then wrong(1, 'thread_id', 'thread.timer_stop', 'number', id, 1) end
     if tasks[id] or timers[id] then return thread.kill(id) end local at = fired[id] fired[id] = nil return at ~= nil and now() - at < 450
   end
   function thread.yield(...)                                                            -- the other tasks run once; no pause
@@ -1207,7 +1207,7 @@ local function plist_write(v, f)
 end
 do local strict = plist.write                                              -- the same rules as plist.dump; what cannot be written: nil, reason
   function plist.write(p, t, f)
-    p = str(p, 1, 'plist.write') if type(t) ~= 'table' then bad(2, 'plist.write', 'table expected, got ' .. type(t), 2) end
+    p = str(p, 1, 'plist.write') if type(t) ~= 'table' then bad(2, 'plist.write', 'table expected, got ' .. (math.type(t) or type(t)), 2) end
     if f ~= nil and type(f) ~= 'boolean' and type(f) ~= 'string' and type(f) ~= 'number' then error("bad argument #3(with_binary|format) to 'plist.write' (opt.boolean.string expected, got " .. type(f) .. ')', 2) end
     f = (f == true or f == 'binary') and 'binary' or 'xml'                                -- any other text writes XML, as in the original
     local s = plist_write(t, f) if not s then return strict(p, t, f) end
@@ -1267,16 +1267,20 @@ add(utils, 'date_from_format', function(f, s, o) f, s = str(f, 1, 'utils.date_fr
 -- ---------- utils: mã một lần (RFC 4226 / RFC 6238) ----------
 local B32 = {} for i = 1, 32 do B32[('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'):byte(i)] = i - 1 end
 local function base32(s)
-  s = s:upper():gsub('[%s%-]', ''):gsub('=+$', '') local acc, n, out = 0, 0, {}
+  s = s:upper():gsub('[ %-]', ''):gsub('=+$', '') local acc, n, out = 0, 0, {}
   for i = 1, #s do local v = B32[s:byte(i)] if not v then return nil end acc = ((acc << 5) | v) & 0xFFFFFFFF n = n + 5 if n >= 8 then n = n - 8 out[#out + 1] = string.char(acc >> n & 0xFF) end end
-  return #out > 0 and table.concat(out) or nil
+  return table.concat(out)                                               -- too short for one byte: an empty key, as in the original
 end
+-- An address the system takes: ASCII without spaces and "<>[\]^`{|}, every % with two hex digits; what follows # is no part of it.
+local function address(u) if u:find('[^%w%-%._~:/?#@!$&\'()*+,;=%%]') or u:gsub('%%%x%x', ''):find('%%') then return nil end if u:find('#.*#') then return nil end u = u:gsub('#.*', '')
+  local scheme, host, rest = u:match('^(%a+)://([^/?]*)(.*)$') if scheme and scheme:lower() == 'otpauth' then return string.decode_uri_component((host:gsub('^.*@', ''):gsub(':%d*$', ''))):lower(), rest end end
+local function decimal(s, default) return s and not s:find('[xX]') and math.tointeger(tonumber(s)) or default end
 local function otp(url, secret, kind)                                    -- wrong or missing digits: 6, unknown algorithm: SHA1
-  local q = {} local k = url:match('^[Oo][Tt][Pp][Aa][Uu][Tt][Hh]://(%a+)/') if not k or k:lower() ~= kind then return nil, 'invalid otpauth ' .. kind .. ' url' end
-  for a, b in (url:match('%?(.*)$') or ''):gmatch('([^&=]+)=([^&]*)') do q[string.decode_uri_component(a):lower()] = string.decode_uri_component(b) end
+  local q = {} local k, rest = address(url) if k ~= kind then return nil, 'invalid otpauth ' .. kind .. ' url' end
+  for a, b in (rest:match('%?(.*)$') or ''):gmatch('([^&=]+)=([^&]*)') do q[string.decode_uri_component(a):lower()] = string.decode_uri_component(b) end
   if secret == nil or secret == '' then secret = q.secret or '' end if secret == '' then return nil, 'missing secret' end
   local key = base32(secret) if not key then return nil, 'invalid base32 secret' end
-  local digits, algo = math.tointeger(tonumber(q.digits or 6)), (q.algorithm or 'SHA1'):lower()
+  local digits, algo = decimal(q.digits, 6), (q.algorithm or 'SHA1'):lower()
   if not digits or digits < 1 or digits > 10 then digits = 6 end if algo ~= 'sha256' and algo ~= 'sha512' then algo = 'sha1' end
   return key, digits, algo, q
 end
@@ -1288,7 +1292,7 @@ local function secret_arg(v, fn) if v == nil then return nil end if type(v) == '
 add(utils, 'totp_next', function(t, url, secret)
   t, url, secret = int(t, 1, 'utils.totp_next'), str(url, 2, 'utils.totp_next'), secret_arg(secret, 'utils.totp_next')
   local key, digits, algo, q = otp(url, secret, 'totp') if not key then return nil, digits end
-  local period = math.tointeger(tonumber(q.period or 30)) if not period or period < 1 then period = 30 end
+  local period = decimal(q.period, 30) if not period or period < 1 then period = 30 end
   if t < 0 then t = os.time() end return code(key, digits, algo, t // period)            -- negative: now
 end)
 add(utils, 'hotp_counter', function(counter, url, secret)
@@ -1340,8 +1344,9 @@ local function resource(path)
   return XXT_RES_PATH .. '/' .. path
 end
 
-function image.oper_merge(paths, dest, direction, quality)
-  local function bad(i, want, v) error(("bad argument #%d to 'image.oper_merge' (%s expected, got %s)"):format(i, want, image.is(v) and 'image_object' or v == nil and 'no value' or type(v)), 3) end
+function image.oper_merge(...)
+  local paths, dest, direction, quality = ... local n = select('#', ...)
+  local function bad(i, want, v) error(("bad argument #%d to 'image.oper_merge' (%s expected, got %s)"):format(i, want, image.is(v) and 'image_object' or i > n and 'no value' or type(v)), 3) end
   if type(paths) ~= 'table' then bad(1, 'table', paths) end if type(dest) ~= 'string' then bad(2, 'string', dest) end
   if not tonumber(direction) then bad(3, 'number', direction) end if not tonumber(quality) then bad(4, 'number', quality) end direction, quality = tonumber(direction), math.max(0.0, math.min(1.0, tonumber(quality)))
   if #paths == 0 then error("bad argument #1 to 'imageOperMerge' (no image)", 2) end
@@ -1573,6 +1578,7 @@ do
   local read, write, TEXT = pasteboard.read, pasteboard.write, { ['public.text'] = true, ['public.plain-text'] = true, ['public.utf8-plain-text'] = true }
   function pasteboard.write(data, kind_) if type(data) == 'table' then return pasteboard.write_items(data, kind_) end if type(data) ~= 'string' and type(data) ~= 'number' then error(("bad argument #1(data) to 'pasteboard.write' (string expected, got %s)"):format(data == nil and 'no value' or type(data)), 2) end return write(tostring(data), kind_) end
   function pasteboard.read(uti)
+    if uti ~= nil and type(uti) ~= 'string' and type(uti) ~= 'number' then error(("bad argument #1(uti) to 'pasteboard.read' (opt.string expected, got %s)"):format(type(uti)), 2) end
     if uti ~= nil then local s = read(str(uti, 1, 'pasteboard.read')) if s == '' and TEXT[uti] then s = read('public.utf8-plain-text') if s == '' then s = clipboard.get() or '' end end return s end
     for _, t in ipairs { 'public.utf8-plain-text', 'public.url', 'public.png', 'public.jpeg', 'public.rtf', 'public.html' } do local s = read(t) if s ~= '' then return s end end
     return clipboard.get() or ''

@@ -846,7 +846,7 @@ static int l_screen_keep(lua_State *L){                                     /* s
     gKeep = 1; return 0;
 }
 static int l_screen_orientation(lua_State *L){ lua_pushinteger(L, gOrien); return 1; }
-static int l_screen_rotate(lua_State *L){ return set_orien(L,scaled(luaL_checknumber(L,1),1)); }
+static int l_screen_rotate(lua_State *L){ double o=luaL_checknumber(L,1); if(o!=floor(o)) return luaL_argerror(L,1,"number has no integer representation"); return set_orien(L,scaled(luaL_checknumber(L,1),1)); }
 static int l_screen_set_scale(lua_State *L){
     double x = arg_number(L,1,"x_scale","screen.set_scale","number"), y = arg_number(L,2,"y_scale","screen.set_scale","number");
     if(!(x > 0)) x = 1;                                                      /* 0 and below count as 1, as observed */
@@ -1004,6 +1004,20 @@ static int point_fail(lua_State *L,int a,int j,int k,int fixed,int offsets){
     else lua_pushfstring(L,"index [%d] type error, expected table as {x:integer, y:integer, *color:integer*[, color_sim:integer]} got {%s, %s, *color:%s*[, color_sim:?]}",k,xy[0],xy[1],kind);
     return luaL_argerror(L,a,lua_tostring(L,-1));
 }
+/* img:is_colors: field k of point i (on top of the stack) is of the wrong type t. Fields before it are shown, those behind it are "?". */
+static void point_kind(lua_State *L,int a,int i,int k,int t){
+    static const char *const name[4]={"x","y","color","color_sim"}; const char *kind=lua_typename(L,t); int p=lua_gettop(L); luaL_Buffer b; char one[80];
+    luaL_buffinit(L,&b); snprintf(one,sizeof one,"index [%d] type error, table as {",i); luaL_addstring(&b,one);
+    for(int f=1;f<=4;f++){ const char *star=f==k?"*":""; snprintf(one,sizeof one,"%s%s%s:integer%s%s",f==4?"[, ":f>1?", ":"",star,name[f-1],star,f==4?"]":""); luaL_addstring(&b,one); }
+    luaL_addstring(&b,"} expected got {");
+    for(int f=1;f<=4;f++){
+        const char *open=f==4 && k<4?"[, ":f>1?", ":"", *shut=f==4 && k<4?"]":"";
+        if(f>k) snprintf(one,sizeof one,"%s%s:?%s",open,name[f-1],shut); else if(f==k) snprintf(one,sizeof one,"%s*%s:%s*",open,name[f-1],kind);
+        else { lua_rawgeti(L,p,f); if(f==3) snprintf(one,sizeof one,"%s0x%06x",open,(unsigned)lua_tointeger(L,-1)); else snprintf(one,sizeof one,"%s%d",open,(int)lua_tointeger(L,-1)); lua_pop(L,1); }
+        luaL_addstring(&b,one);
+    }
+    luaL_addchar(&b,'}'); luaL_pushresult(&b); luaL_argerror(L,a,lua_tostring(L,-1));
+}
 /* The table of points at index a -> rules in a userdata on the top of the stack. *offsets (find_color only): the points are {x, y, {colour, offset}}. */
 static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,int degree,int *offsets){
     size_t n=lua_rawlen(L,a); if(n>100000){ luaL_error(L,"bảng điểm quá lớn"); return NULL; }
@@ -1011,7 +1025,14 @@ static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,i
     CfRule *r=(CfRule*)lua_newuserdatauv(L,(n?n:1)*sizeof *r,0); memset(r,0,(n?n:1)*sizeof *r);
     for(size_t i=0;i<n;i++){
         if(!(i%4096) && stop_now()){ stop_error(L); return NULL; }
-        if(lua_rawgeti(L,a,(lua_Integer)i+1)!=LUA_TTABLE){ luaL_argerror(L,a,fixed?IS_USAGE:FIND_USAGE); return NULL; }
+        if(lua_rawgeti(L,a,(lua_Integer)i+1)!=LUA_TTABLE){
+            if(fixed) lua_pushfstring(L,"index [%d] type error, table as {x:integer, y:integer, color:integer[, color_sim:integer]} expected got %s",(int)i+1,luaL_typename(L,-1));
+            luaL_argerror(L,a,fixed?lua_tostring(L,-1):FIND_USAGE); return NULL; }
+        if(fixed && a!=1) for(int k=1;k<=4;k++){                            /* img:is_colors takes numbers only, no text; the fourth may be left out */
+            int t=lua_rawgeti(L,-1,k), whole=1; if(t==LUA_TNUMBER) lua_tointegerx(L,-1,&whole);
+            if(t!=LUA_TNUMBER && !(k==4 && t==LUA_TNIL)){ lua_pop(L,1); point_kind(L,a,(int)i+1,k,t); return NULL; }
+            if(!whole){ luaL_argerror(L,-1,"number has no integer representation"); return NULL; } lua_pop(L,1);
+        }
         int j=lua_gettop(L), kind=lua_rawgeti(L,j,3), okx, oky; lua_rawgeti(L,j,1); lua_rawgeti(L,j,2);
         double x=lua_tonumberx(L,-2,&okx), y=lua_tonumberx(L,-1,&oky); lua_pop(L,2);
         if(!i && !fixed){ if(kind!=LUA_TNUMBER && kind!=LUA_TTABLE){ luaL_argerror(L,a,FIND_USAGE); return NULL; } *offsets=kind==LUA_TTABLE; }
@@ -1023,7 +1044,11 @@ static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,i
             if(off>=0xff000000LL) cf_degree(r+i,(uint32_t)color,0,0,0); else cf_offset(r+i,(uint32_t)color,(uint32_t)off);
         } else {
             int ok; lua_Integer color=lua_tointegerx(L,-1,&ok); if(!ok){ point_fail(L,a,j,(int)i+1,fixed,0); return NULL; }
-            lua_rawgeti(L,j,4); double own=lua_tonumberx(L,-1,&ok); lua_pop(L,1); int s=ok && !(fixed && a==1)?scaled(own,1):degree;      /* screen.is_colors pays no attention to a fourth number */
+            lua_rawgeti(L,j,4); if(!fixed && a!=1 && !lua_isnil(L,-1) && lua_type(L,-1)!=LUA_TNUMBER){
+                const char *kind4=luaL_typename(L,-1); char c6[16]; snprintf(c6,sizeof c6,"0x%06x",(unsigned)color); lua_rawgeti(L,j,1); lua_rawgeti(L,j,2);
+                lua_pushfstring(L,"index [%d] type error, expected table as {x:integer, y:integer, color:integer[, *color_sim:integer*]} got {%s, %s, %s, *color_sim:%s*}",(int)i+1,luaL_tolstring(L,-2,NULL),luaL_tolstring(L,-2,NULL),c6,kind4);
+                return luaL_argerror(L,a,lua_tostring(L,-1)),NULL; }
+            double own=lua_tonumberx(L,-1,&ok); lua_pop(L,1); int s=ok && !(fixed && a==1)?scaled(own,1):degree;      /* screen.is_colors pays no attention to a fourth number */
             if(ok && fixed && a!=1 && own!=floor(own)) return luaL_argerror(L,-1,"number has no integer representation"),NULL;
             if(!fixed && ok) s=(signed char)(unsigned char)(s&255);            /* observed: one signed byte, 200 is -56 */
             if(fixed) cf_degree(r+i,(uint32_t)color,s,alg,0);                 /* a negative degree is just a low one here */
@@ -1056,7 +1081,7 @@ static int color_is(lua_State *L,int a){                                    /* s
     if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     if(a==1) screen_opt(L,2,"color_sim","screen.is_colors","opt.number");
     int miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), rad=a==1?color_whole(L,a,"xy_tolerance",100000):color_num(L,a,"xy_tolerance",0,0,100000);
-    lua_Integer d=luaL_optinteger(L,a+1,100); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
+    lua_Integer d=luaL_optinteger(L,a+1,a==1?100:90); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
     if(!im){
         int area[4]={INT_MAX,INT_MAX,0,0};
@@ -1077,7 +1102,7 @@ static int color_is(lua_State *L,int a){                                    /* s
         }
         bad+=!hit;
     }
-    lua_pushboolean(L,bad<=miss); return 1;
+    lua_pushboolean(L,bad<=miss && (im || d>=0)); return 1;                 /* screen.is_colors with a degree below 0 is never true, as observed */
 }
 /* {colour, offset} instead of points: the first pixel whose red, green and blue are each no further away than the offset's. Further numbers and options are ignored. */
 static CfRule *color_pair(lua_State *L,int a){
@@ -3845,7 +3870,7 @@ static void img_region(lua_State *L, int i, int w, int h, int fold, double kx, d
 }
 static int l_screen_image(lua_State *L){                                    /* screen.image([left, top, right, bottom]); 0,0,0,0 = everything */
     static const char *const side[] = {"left","top","right","bottom"};
-    int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k)){ if(!lua_isnumber(L,k)) return arg_fail(L,k,side[k-1],"screen.image","opt.integer"); if(lua_tonumber(L,k)!=0) all=0; }
+    int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k)){ if(!lua_isnumber(L,k)) return arg_fail(L,k,side[k-1],"screen.image","opt.integer"); double at=lua_tonumber(L,k); if(at!=floor(at)) return luaL_error(L,"bad argument #%d(%s) to %s (opt.integer expected, got float)",k,side[k-1],called_as(L,"screen.image")); if(at!=0) all=0; }
     if(all) lua_settop(L,0);
     int v[4], ready=0; double W=0, H=0;
     if(!all && !gKeep && !logical_size(&W,&H) && W>=1 && H>=1){ img_region(L,1,(int)W,(int)H,0,gScaleX,gScaleY,v); ready=area_frame(v[0],v[1],v[2],v[3]) && gFW==(int)W && gFH==(int)H; }
@@ -3948,7 +3973,7 @@ static int l_image_new_text(lua_State *L){
     lua_Integer rgb;
     if(lua_istable(L,2) || (lua_isnoneornil(L,2) && lua_gettop(L)<=2)){
         if(!lua_istable(L,2)){ lua_settop(L,1); lua_newtable(L); }
-        lua_getfield(L,2,"size"); size=luaL_optnumber(L,-1,20); lua_pop(L,1);
+        lua_getfield(L,2,"size"); if(!lua_isnil(L,-1) && !lua_isnumber(L,-1)) return luaL_argerror(L,2,"field `size` type error, number expected"); size=luaL_optnumber(L,-1,20); lua_pop(L,1);
         lua_getfield(L,2,"font"); named=!lua_isnil(L,-1); font=luaL_optstring(L,-1,"Arial");
         rgb=color_opt(L,2,"color",0xffffff,0,0xffffff);
         alpha=color_opt(L,2,"alpha",255,0,255);
@@ -4166,11 +4191,16 @@ static int l_img_set_color(lua_State *L){            /* img:set_color(x, y, colo
    pixel needs 0xff...... and a transparent one 0x00000000. `to` is a full value too: 0x00ff00 has alpha 0. */
 static int l_img_replace_color(lua_State *L){
     Img *im = img_live(L,1); int ok[2]; lua_Integer from=lua_tointegerx(L,2,ok), to=lua_tointegerx(L,3,ok+1), d;
-    if(!ok[0] || lua_type(L,2)!=LUA_TNUMBER) return luaL_argerror(L,2,"field `from` color type error, integer expected");
-    if(!ok[1] || lua_type(L,3)!=LUA_TNUMBER) return luaL_argerror(L,3,"field `to` color offset type error, integer expected");
+    if(lua_type(L,2)==LUA_TNUMBER && !ok[0]) return luaL_argerror(L,-1,"number has no integer representation");
+    if(lua_type(L,2)!=LUA_TNUMBER) return luaL_argerror(L,2,"field `from` color type error, integer expected");
+    if(lua_type(L,3)!=LUA_TNUMBER) return luaL_argerror(L,3,"field `to` color offset type error, integer expected");
+    if(!ok[1]) return luaL_argerror(L,-1,"number has no integer representation");
+    if(!lua_isnoneornil(L,4) && lua_type(L,4)!=LUA_TNUMBER) return luaL_argerror(L,4,"field `color_sim` type error, integer expected");
+    if(lua_type(L,4)==LUA_TNUMBER){ int whole; lua_tointegerx(L,4,&whole); if(!whole) return luaL_argerror(L,-1,"number has no integer representation"); }
+    int alg=0; if(!lua_isnoneornil(L,5)){ int whole; luaL_checknumber(L,5); lua_Integer v=lua_tointegerx(L,5,&whole); if(!whole) return luaL_argerror(L,5,"number has no integer representation"); alg=v==1||v==2?(int)v:0; }      /* the colour similarity algorithm, as csim_algorithm */
     d=scaled(luaL_optnumber(L,4,100),1); if(stop_now()) return stop_error(L);
     unsigned char v[4]; img_store(v,(uint32_t)to,(int)((uint32_t)to>>24)); if(v[3]!=255) im->opaque=0;
-    CfRule r; memset(&r,0,sizeof r); int same=d<0 || d>99; if(same) cf_offset(&r,(uint32_t)from,0); else cf_degree(&r,(uint32_t)from,(int)d,0,0);
+    CfRule r; memset(&r,0,sizeof r); int same=d<0 || d>99; if(same) cf_offset(&r,(uint32_t)from,0); else cf_degree(&r,(uint32_t)from,(int)d,alg,0);
     int alpha=(int)((uint32_t)from>>24); size_t n = (size_t)im->w*(size_t)im->h;
     uint32_t before=0, now; int known=0, hit=0; memcpy(&now,v,4);              /* neighbours are mostly equal: one test for a run of them */
     for(uint32_t *p=(uint32_t*)(void*)im->rgba;n--;p++){ if(!known || *p!=before){ unsigned char c[4], q[3]; memcpy(c,p,4); before=*p; known=1; hit=0; if(!same || c[3]==alpha){ img_shown(c,q); hit=cf_hit(&r,q); } } if(hit) *p=now; }
@@ -4227,30 +4257,31 @@ static int img_turn(lua_State *L, int dir){
 static int l_img_turn_left(lua_State *L){ return img_turn(L,1); }
 static int l_img_turn_right(lua_State *L){ return img_turn(L,2); }
 static int l_img_turn_upondown(lua_State *L){ return img_turn(L,3); }
-static int bin_hex24(const char *s, const char **end){   /* 1..6 chữ số hex -> 0..0xFFFFFF; -1 = sai */
-    int v = 0, n = 0; if(s[0]=='0' && (s[1]=='x' || s[1]=='X')) s+=2;
-    for(;; n++){
-        int c = (unsigned char)s[n], d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
-                                       : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-        if(d < 0) break;
-        if(n == 6) return -1;
-        v = v * 16 + d;
-    }
-    if(n == 0) return -1;
-    *end = s + n; return v;
+/* One side of "RRGGBB-OOOOOO": up to eight hex digits, blanks around them ignored; anything else counts as 0xffffffff there (white as the colour, every pixel as the offset). `0x` is ours. */
+static uint32_t bin_hex(const char *s, const char *stop){
+    while(s<stop && isspace((unsigned char)*s)) s++; while(stop>s && isspace((unsigned char)stop[-1])) stop--;
+    if(stop-s>2 && s[0]=='0' && (s[1]=='x' || s[1]=='X')) s+=2; if(s==stop || stop-s>8) return 0xffffffffu;
+    uint32_t v=0; for(;s<stop;s++){ int c=(unsigned char)*s; if(!isxdigit(c)) return 0xffffffffu; v=v<<4|(uint32_t)(c<='9'?c-'0':(c|32)-'a'+10); } return v;
 }
+/* t[k] when it is a number (no text), else `none`; *is tells which. */
+static uint32_t bin_field(lua_State *L,int t,int k,uint32_t none,int *is){
+    int kind=lua_rawgeti(L,t,k), whole=1; lua_Integer v=lua_tointegerx(L,-1,&whole); lua_pop(L,1); *is=kind==LUA_TNUMBER;
+    if(*is && !whole) luaL_error(L,"bad argument #-1 to 'imagem_binaryzation' (number has no integer representation)"); return *is?(uint32_t)v:none;
+}
+static int color_true(lua_State *L,int i,const char *key){ if(!lua_istable(L,i)) return 0; int v=lua_getfield(L,i,key)==LUA_TBOOLEAN && lua_toboolean(L,-1); lua_pop(L,1); return v; }      /* only `true` itself */
 static int l_hb_img_binary(lua_State *L);
 /* img:binaryzation(rules) -> img. rules: { {colour, offset or degree}, ..., white_background =, csim_mode =, csim_algorithm = } or "RRGGBB-OOOOOO,...". As in the original: a number is a
    brightness threshold, nothing at all means the best one (cv_binaryzation), and what is not a rule is skipped. */
 static int l_img_binaryzation(lua_State *L){
     img_live(L,1); lua_settop(L,2);
     if(lua_type(L,2)==LUA_TNUMBER || lua_isnil(L,2)) return l_hb_img_binary(L);
-    int white=color_flag(L,2,"white_background",0),sim=color_flag(L,2,"csim_mode",0),alg=sim?color_alg(L,2):0; size_t n=0; CfRule *r;
+    int white=color_true(L,2,"white_background"),sim=color_true(L,2,"csim_mode"),alg=sim?color_alg(L,2):0; size_t n=0; CfRule *r;
     if(lua_istable(L,2)){
         size_t len=lua_rawlen(L,2); if(len>100000) return luaL_error(L,"image:binaryzation: bảng màu quá lớn"); r=(CfRule*)lua_newuserdatauv(L,(len+1)*sizeof *r,0); memset(r,0,(len+1)*sizeof *r);
         for(size_t i=1;i<=len;i++){
             if(lua_rawgeti(L,2,(lua_Integer)i)==LUA_TTABLE){
-                uint32_t c=(uint32_t)color_at(L,-1,1,0); lua_Integer o=color_at(L,-1,2,sim?100:0);
+                int is, t=lua_gettop(L); uint32_t c=bin_field(L,t,1,0,&is); if(!is){ lua_pop(L,1); continue; }      /* no colour: skipped; no offset or degree: 0 */
+                int is2; uint32_t w=bin_field(L,t,2,0,&is2); lua_Integer o=sim?(int32_t)w:(lua_Integer)w;
                 if(sim) cf_degree(r+n++,c,o<0?0:o>101?101:(int)o,alg,0); else cf_offset(r+n++,c,(uint32_t)o);
             }
             lua_pop(L,1);
@@ -4259,11 +4290,10 @@ static int l_img_binaryzation(lua_State *L){
         if(lua_type(L,2) != LUA_TSTRING) return luaL_typeerror(L,2,"table or string");
         size_t sl, cap=1; const char *p = lua_tolstring(L,2,&sl), *stop = p+sl; for(size_t i=0;i<sl;i++) cap+=p[i]=='-' || p[i]==',' || p[i]=='|' || (unsigned char)p[i]<=' ';
         r=(CfRule*)lua_newuserdatauv(L,cap*sizeof *r,0); memset(r,0,cap*sizeof *r);
-        while(p<stop){
-            if((unsigned char)*p<=' ' || *p==',' || *p=='|'){ p++; continue; }
-            const char *e; int c=bin_hex24(p,&e), o=0; if(c>=0 && *e=='-') o=bin_hex24(e+1,&e);
-            if(c>=0 && o>=0 && (e==stop || (unsigned char)*e<=' ' || *e==',' || *e=='|')) cf_offset(r+n++,(uint32_t)c,(uint32_t)o); else { e=p; while(e<stop && (unsigned char)*e>' ' && *e!=',' && *e!='|') e++; }
-            p=e;
+        while(p<stop){                                                       /* pieces between , and | that are two texts around one "-" */
+            const char *e=p, *mid=NULL; int bars=0; while(e<stop && *e!=',' && *e!='|'){ if(*e=='-'){ mid=e; bars++; } e++; }
+            if(bars==1) cf_offset(r+n++,bin_hex(p,mid)&0xffffff,bin_hex(mid+1,e));
+            p=e<stop?e+1:e;
         }
     }
     Img *im=img_live(L,1); im->dark_fg=white; im->opaque=1;
@@ -5854,8 +5884,8 @@ static const char *SHARED_LUA =
  /* proc_dict_run (handbook proc/proc_dict_run): chạy đoạn mã như MỘT giao dịch trên kho proc_* — luồng khác không chen vào được.
     Trả chuỗi kết quả ('' nếu mã trả nil) | nil, lỗi. Môi trường chỉ có các hàm liệt kê trong tài liệu. */
  "if _proc_dict_call then local call, L = _proc_dict_call, load _proc_dict_call = nil\n"
- "  function proc_dict_run(code)\n"
- "    if type(code) ~= 'string' then error(\"bad argument #1 to 'proc_dict_run' (string expected, got \"..(code == nil and 'no value' or type(code))..')', 2) end\n"
+ "  function proc_dict_run(...)\n"
+ "    local code = ... if type(code) ~= 'string' then error(\"bad argument #1 to 'proc_dict_run' (string expected, got \"..(select('#', ...) == 0 and 'no value' or type(code))..')', 2) end\n"
  "    local env = {}\n"
  "    for _, k in ipairs{'assert','error','getmetatable','ipairs','next','pairs','pcall','rawequal','rawget','rawlen','rawset','select','setmetatable',\n"
  "      'tonumber','tostring','type','xpcall','_VERSION','print','collectgarbage','proc_put','proc_get','proc_take','proc_queue_push','proc_queue_pop','proc_queue_push_back',\n"
@@ -7507,7 +7537,7 @@ static int l_hb_img_qr(lua_State *L){                                   /* -> v�
     lua_pushstring(L,out); return 1;
 }
 static int l_hb_img_binary(lua_State *L){                               /* đen trắng TẠI CHỖ; không có ngưỡng = Otsu. Sáng hơn ngưỡng -> trắng. */
-    Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); size_t n = (size_t)im->w * im->h, hist[256] = {0}; uint32_t *q = (uint32_t*)(void*)im->rgba;
+    Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); if(th!=th) th=0; size_t n = (size_t)im->w * im->h, hist[256] = {0}; uint32_t *q = (uint32_t*)(void*)im->rgba;
     /* brightness = (299 r + 587 g + 114 b + 500) / 1000 */
 #define LIGHT(P) (((P)&255)*299u + ((P)>>8&255)*587u + ((P)>>16&255)*114u + 500u)
     if(otsu){ unsigned char row[4096]; for(size_t i=0;i<n;i+=sizeof row){ if(!(i&65535) && stop_now()) return stop_error(L); size_t z = n-i<sizeof row ? n-i : sizeof row; const uint32_t *p = q+i;
@@ -7563,8 +7593,8 @@ static int l_hb_img_find(lua_State *L){                                  /* (ima
     if(t>b){ lua_Integer z=t; t=b; b=z; }
     if(l<0) l=0;
     if(t<0) t=0;
-    if(r>=im->w-1) r=im->w-1; else r++;                  /* in the original a match may reach one pixel over the right and the lower side of the region */
-    if(b>=im->h-1) b=im->h-1; else b++;
+    if(r>im->w-1) r=im->w-1;                              /* a match lies inside the region (1.3.8-20260402 let it reach one pixel further, 20261225 does not) */
+    if(b>im->h-1) b=im->h-1;
     FimHit *hits=NULL; int n=0, rc=0; OwnBox *ob=ownbox_new(L), *copy=ownbox_new(L), *copy2=ownbox_new(L);
     if(l<=r && t<=b && threshold<=100 && !nothing){
         size_t in=(size_t)im->w*(size_t)im->h, tn=(size_t)sm->w*(size_t)sm->h; unsigned char *tmp, *small;

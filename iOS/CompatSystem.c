@@ -243,7 +243,7 @@ static int notifications_(lua_State *L){
     if(!s){ drop(gate); return 0; }
     lua_newtable(L);
     set(L, "appName", ask(s, "appName")); set(L, "displayName", ask(s, "displayName"));
-    lua_pushinteger(L, whole(s, "alertType")); lua_setfield(L, -2, "alertType"); lua_pushinteger(L, whole(s, "pushSettings")); lua_setfield(L, -2, "pushSettings");
+    lua_pushinteger(L, whole(s, "alertType")); lua_setfield(L, -2, "alertType"); lua_pushinteger(L, whole(s, "authorizationStatus")); lua_setfield(L, -2, "authorizationStatus"); lua_pushinteger(L, whole(s, "pushSettings")); lua_setfield(L, -2, "pushSettings");
     static const char *const flags[] = {"allowsNotifications","showsInLockScreen","showsInNotificationCenter","showsMessagePreview","showsOnExternalDevices",NULL};
     for(int i = 0; flags[i]; i++){ int v = flag(s, flags[i]); if(v >= 0){ lua_pushboolean(L, v); lua_setfield(L, -2, flags[i]); } }
     drop(gate); return 1;

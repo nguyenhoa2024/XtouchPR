@@ -22,7 +22,7 @@ local w, h = screen.size() eq(screen.init(1), 0) local w1, h1 = screen.size() eq
 -- key.press: one down and one up; more values than the key are ignored
 do
   local down, up, log = key.down, key.up, {} key.down = function(k) log[#log + 1] = '+' .. k return true end key.up = function(k) log[#log + 1] = '-' .. k return true end
-  local t = sys.mtime() key.press('A', 5000) key.press('B', 'x') eq(table.concat(log), '+7-7+7-7') assert(sys.mtime() - t < 1000) key.down, key.up = down, up
+  local t = sys.mtime() key.press('A', 5000) assert(not pcall(key.press, 'B', 'x')) key.press('B', 5) eq(table.concat(log), '+7-7+7-7') assert(sys.mtime() - t < 1000) key.down, key.up = down, up
 end
 
 -- files: mkdir_p over a regular file, a path with a NUL byte, sys.chown

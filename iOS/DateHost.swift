@@ -24,7 +24,7 @@ enum DateHost {
         f.locale = locale.isEmpty ? .current : Locale(identifier: locale)
         if tz.isEmpty { f.timeZone = .current }
         else if let z = TimeZone(identifier: tz) ?? TimeZone(abbreviation: tz) { f.timeZone = z }
-        else { throw Failure(message: "không có múi giờ \(tz)") }
+        else { f.timeZone = .current }                                  // a name nobody knows: the zone of the phone (observed on the original)
         f.dateFormat = format
         return f
     }

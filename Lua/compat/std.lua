@@ -71,10 +71,11 @@ do
   string.base64_encode, string.base64_decode = cfn('base64_encode', 1, function(s) return b64(s) end), cfn('base64_decode', 1, function(s) return unb64(s) end)
   string.base64 = cfn('base64', 1, function(s, decode) if decode then return unb64(s) end return b64(s) end)                 -- second argument: decode
   string.aes128 = cfn('aes128', 2, function(s, k, decrypt) return string[decrypt and 'aes128_decrypt' or 'aes128_encrypt'](s, k) end)          -- third argument: decrypt
+  local function said() local i = getinfo(2, 'n') return i and i.name and i.namewhat ~= '' and i.name or 'string.qr_encode' end
   local qr = utils.qr_encode string.qr_encode = function(...)
     local s, o = ... local n = select('#', ...) if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'utils.qr_encode', 'string', n, s) end
-    if s == '' or tostring(s):find('\0', 1, true) then error("bad argument #1 to 'utils.qr_encode' (length > 0 and zero terminated string expected)", 2) end
-    if o ~= nil and type(o) ~= 'table' then cbad(2, 'utils.qr_encode', 'table', n, o) end if o then for _, k in ipairs { 'size', 'fill_color', 'shadow_color' } do if math.type(o[k]) ~= 'integer' and (k == 'size' or o[k] ~= nil) then error(("bad argument #2 to 'string.qr_encode' (.%s integer expected)"):format(k), 2) end end end return qr(...)
+    if s == '' or tostring(s):find('\0', 1, true) then error(("bad argument #1 to '%s' (length > 0 and zero terminated string expected)"):format(said()), 2) end
+    if o ~= nil and type(o) ~= 'table' then cbad(2, 'utils.qr_encode', 'table', n, o) end if o then for _, k in ipairs { 'size', 'fill_color', 'shadow_color' } do if math.type(o[k]) ~= 'integer' and (k == 'size' or o[k] ~= nil) then error(("bad argument #2 to '%s' (.%s integer expected)"):format(said(), k), 2) end end end return qr(...)
   end
   utils.qr_encode = string.qr_encode
   local compare = string.compare_version string.compare_version = cfn('compare_version', 2, function(a, b) return compare(a, b) end)
@@ -201,7 +202,7 @@ do
   local comps, last, up, ext, normal = path.components, path.last_component, path.remove_last_component, path.extension, path.normalize
   local function squeeze(p) p = p:gsub('/+', '/') if #p > 1 then p = p:gsub('/$', '') end return p end
   local function home(p) if p == '~' or p:sub(1, 2) == '~/' then return '/var/root' .. p:sub(2) end return p end                      -- the home of root, whom the original runs as; HOME is /var/mobile
-  path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return {} end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return t end)
+  path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return setmetatable({}, json.array_mt) end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return setmetatable(t, json.array_mt) end)
   path_last_component = pfn('last_component', 'path_last_component', 1, function(p) return p == '' and '' or last(p) end)
   path_remove_last_component = pfn('remove_last_component', 'path_by_deleting_last_path_component', 1, function(p) return p == '' and '' or up(p) end)
   path_by_deleting_last_path_component = path_remove_last_component

@@ -363,7 +363,7 @@ int main(int argc, char **argv){
         OK("assert(vpnconf.select('Shadowrocket') == true)");
         setenv("VPN_REFUSED","1",1); OK("local on, what = device.is_vpn_on() assert(type(on) == 'boolean' and type(what) == 'string') local t, e = vpnconf.list() assert(t == nil and e:find 'refused') assert(vpnconf.status() == nil and vpnconf.connect() == false and device.turn_off_vpn() == false)"); unsetenv("VPN_REFUSED");
     }
-    OK("local ok, e = utils.add_contacts{{firstName = 'lỗi'}} assert(ok == false and e == 'đầy') ok, e = utils.remove_all_contacts() assert(ok == false and e == 'từ chối') assert(utils.add_contacts('Tên', '0900') == true and utils.add_contacts{} == false and not pcall(utils.add_contacts, {5}))");
+    OK("local ok, e = utils.add_contacts{{firstName = 'lỗi'}} assert(ok == false and e == 'đầy') ok, e = utils.remove_all_contacts() assert(ok == false and e == 'từ chối') assert(not pcall(utils.add_contacts, 'Tên', '0900') and utils.add_contacts{} == false and not pcall(utils.add_contacts, {5}))");
 #endif
     for(int i=0;i<files;i++){ int before = fails; system_natives = strstr(argv[i+2],"compat/system") != NULL; logn = 0; logs[0] = 0; run(0, lua[i], 0, NULL); if(strstr(argv[i+2],"thread.lua") && !strstr(logs,"NOT-THREAD xong")){ fails++; printf("FAIL: tác vụ cuối của thread.lua không chạy hết\n"); } if(strstr(argv[i+2],"regress56.lua") && !strstr(logs,"HẸN GIỜ xong")){ fails++; printf("FAIL: hẹn giờ một lần bị bỏ khi script kết thúc\n"); } if(fails != before) printf("  ^ %s\n", argv[i+2]); }
 #ifdef HB_ORT
