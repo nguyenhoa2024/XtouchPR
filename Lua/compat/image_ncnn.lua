@@ -21,7 +21,7 @@ local function wrap(t) local m = E.object(MAT) inner[m] = t return m end
 MAT.__tostring = function(m) local t = inner[m] if not t then return 'ncnn.mat{destroyed}' end return ('ncnn.mat{%s,%dD}'):format(t:type(), #t:shape()) end
 -- What a call gave: tensors become matrices, also inside one table (topk, sort, lists of results).
 local function out(v) if is_tensor(v) then return wrap(v) end if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do o[k] = is_tensor(x) and wrap(x) or x end return o end return v end
-local function words(e) local keep = tostring(e):match('^(.* expects tensor shape %[N, K%*D%])$') if keep then return keep end return (tostring(e):gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
+local function words(e) local keep = tostring(e):match('^(.* expects tensor shape %[N, K%*D%])$') or tostring(e):match('^keypoint_count is required when tensor width .*$') if keep then return keep end return (tostring(e):gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
 local function self_of(m) local t = inner[m] if t == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end if not t then bad(1, '?', 'ncnn.mat has been destroyed') end return t end
 -- (results of a pcall) -> the same for the script; an error keeps its words with the names of this module
 local function again(e) e = tostring(e) local i, w = e:match("^bad argument #(%-?%d+) to '[^']*' %((.*)%)$") error('\1' .. (i or 0) .. ':' .. words(w or e), 0) end
@@ -80,7 +80,7 @@ do local boxes, candidates, yolo, suppress = M.box_points, M.decode_matrix_candi
   function M.box_points(b, ...) if not is_mat(b) then bad(1, 'ncnn.box_points', 'ncnn.mat expected, got ' .. got(b, true)) end return boxes(b, ...) end
   function M.decode_matrix_candidates(...) local r, e = candidates(...) if type(r) == 'table' and is_mat(r.selected_rows) then r.column_count = r.selected_rows:shape()[2] end return only(r, e) end
   function M.decode_yolo(...) local r, e = yolo(...) return only(sides(r), e) end
-  function M.rotated_nms(...) if not is_mat((...)) then bad(1, 'ncnn.rotated_nms', 'ncnn.mat expected, got ' .. got((...), true)) end local r, e = suppress(...) if is_mat(r) then r = r:to('int32') end return only(r, e) end
+  function M.rotated_nms(...) if not is_mat((...)) then bad(1, 'ncnn.rotated_nms', 'ncnn.mat expected, got ' .. got((...), true)) end if not is_mat((select(2, ...))) then bad(2, 'ncnn.rotated_nms', 'ncnn.mat expected, got ' .. got((select(2, ...)), true)) end local r, e = suppress(...) if is_mat(r) then r = r:to('int32') end return only(r, e) end
 end
 for name, from in pairs { mat_from_images = 'tensor_from_images', mat_from_quad = 'tensor_from_quad', mat_from_quads = 'tensor_from_quads' } do M[name] = helper(name, from) end
 do local images, quad, quads = M.mat_from_images, M.mat_from_quad, M.mat_from_quads                      -- a list of pictures keeps its first axis, one quad has none
@@ -108,7 +108,7 @@ function Decoder.schema(d) return decoder_of(d):schema() end
 function Decoder.decode(d, m, o) local r = decoder_of(d) if not is_mat(m) then bad(2, '?', 'ncnn.mat expected, got ' .. got(m, true)) end local list, e = answer(pcall(r.decode, r, inner[m] or bad(2, '?', 'ncnn.mat has been destroyed'), o)) return only(sides(list), e) end
 function Decoder.is_released(d) if decoders[d] == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true)) end return not decoders[d] end
 function Decoder.release(d) if decoders[d] == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true)) end decoders[d] = false return true end
-function M.create_decoder(schema) local ok, r, e = pcall(ort().create_decoder, schema) if not ok then again(r) end if not r then return nil, words(e) end local d = E.object(DECODER) decoders[d] = r return d end
+function M.create_decoder(schema) if schema ~= nil and type(schema) ~= 'table' then return nil end local ok, r, e = pcall(ort().create_decoder, schema) if not ok then again(r) end if not r then return nil, words(e) end local d = E.object(DECODER) decoders[d] = r return d end
 
 -- ---------- net and extractor: ncnn itself (iOS/NcnnBridge.h through E.N) ----------
 -- Asked of the original on 26 Dec 2026: the messages of ncnn.net, run (both tables are needed), input and extract (each its own words), 'ncnn.net{open}' / '{closed}', 'ncnn.extractor{open}' / '{closed}', release/close -> true,

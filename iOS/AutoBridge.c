@@ -4108,8 +4108,8 @@ static int l_img_set_pixel(lua_State *L){ /* set_pixel(x,y,r,g,b[,a=255]) → tr
 }
 static int l_img_copy(lua_State *L){ /* copy() → ảnh mới sao chép toàn bộ pixel */
     Img *im = check_img(L,1);
-    im = img_live(L,1); if(!im->w || !im->h){ lua_pushnil(L); lua_pushstring(L,"image: kích thước phải > 0"); return 2; }
-    unsigned char *buf = img_create(L,im->w,im->h);
+    im = img_live(L,1);
+    unsigned char *buf = img_create(L,im->w,im->h);                          /* an empty picture has a copy too, as observed */
     if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
     if(!im->rgba || im->w!=check_img(L,-1)->w || im->h!=check_img(L,-1)->h) return luaL_error(L,"ảnh đã thay đổi");
     memcpy(buf, im->rgba, (size_t)im->w*(size_t)im->h*4u);
