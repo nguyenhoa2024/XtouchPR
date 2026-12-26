@@ -90,6 +90,10 @@ int main(void){
                       "assert(not select(2,sys.input_text('Xin chào', true))) assert(clipboard.get()=='Xin chào')", out, sizeof out);
     CHECK(rc==0, out);
     CHECK(strcmp(rec,"PASTE 1\nPASTE 0\nPASTE 1\nPASTE 0\nTXT \b\b\nPASTE 0\nPASTE 1\nPASTE 0\nTXT \n\n")==0, "input_text dán qua bộ nhớ tạm, \\b = xoá lùi");
+    /* The pauses of the original: 300 ms before Cmd+V (the application in front has to hear of the new pasteboard first) and after it, 400 ms more before Enter; only backspaces: none. */
+    rc = moc_auto_run("local function took(...) local t = sys.mtime() sys.input_text(...) return sys.mtime() - t end\n"
+                      "local a, b, c = took('abc'), took('abc', true), took('\\b\\b') assert(a >= 590 and a < 900 and b - a > 350 and c < 100, a .. ' ' .. b .. ' ' .. c)", out, sizeof out);
+    CHECK(rc==0, out);
     /* R6-04: phím cần gõ (kể cả RETURN của enter) đang được script giữ -> từ chối TRƯỚC khi gửi / đổi clipboard */
     rec[0]=0;
     rc = moc_auto_run("clipboard.set('giữ') assert(key.down('RETURN'))\n"

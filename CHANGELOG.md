@@ -2,6 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.44 (build 45) — chưa phát hành
+
+### Sửa lỗi
+- `sys.input_text` không còn rớt chữ: bản trước bấm Cmd+V quá sớm sau khi đặt bộ nhớ tạm, có lúc ứng dụng phía trước dán ra rỗng. Nay chờ như bản gốc (một lần gọi khoảng 0,65 giây, có Enter khoảng 1,1 giây).
+- Web Control, “Bàn phím máy tính”: gõ liên tục không còn mất chữ, Enter và các phím khác tới sau chữ đã gõ trước nó.
+
 ## 0.43 (build 44) — 2026-12-26
 
 ### Thêm (image.cv, theo bản gốc 1.3.8-20261225)

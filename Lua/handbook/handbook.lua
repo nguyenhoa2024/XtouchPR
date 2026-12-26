@@ -663,7 +663,7 @@ do
       if not a then break end
       ok, e = send(s:sub(a, b)) if not ok then return nil, e end pos = b + 1 if pos <= #s then sys.msleep(30) end
     end
-    if enter then return send('\n') end return true
+    if enter then sys.msleep(400) return send('\n') end return true                                          -- the pause of the original before the key
   end
 end
 

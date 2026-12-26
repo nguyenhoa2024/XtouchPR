@@ -200,6 +200,11 @@ K = "function K(k){document.body.dispatchEvent(new KeyboardEvent('keydown',{key:
 seen.clear(); v.js(K + "K('a');return 1;"); v.wait(0.4); check(sent("/spawn") == [] and sent("/press") == [], "keys stay here while the switch is off")
 v.js(CLICK % "'Computer keyboard'"); v.js(K + "K('h');K('i');K('Enter');K('x');K('ArrowLeft');K('Tab');return 1;"); v.wait(0.8)
 check(sent("/spawn") == ["sys.input_text([[hi]])", "sys.input_text([[x]])"] and sent("/press") == [{"key": "RETURN"}, {"key": "LEFTARROW"}] and [p.split("?")[0] for p, b in seen if p.split("?")[0] in ("/spawn", "/press")] == ["/spawn", "/press", "/spawn", "/press"], "typed keys reach the phone in order %s" % seen)
+# typing takes the phone most of a second: what follows waits for its end, and the letters typed meanwhile are one text
+CODES["/is_running"] = 3; seen.clear(); v.js(K + "K('a');return 1;"); v.wait(0.4)
+for k in "bc": v.js(K + "K('%s');return 1;" % k); v.wait(0.25)
+v.js(K + "K('Enter');K('d');return 1;"); v.wait(0.4); check(sent("/spawn") == ["sys.input_text([[a]])"] and sent("/press") == [], "nothing is sent while the phone still types: %s" % [p for p, b in seen])
+del CODES["/is_running"]; v.wait(1.0); check(sent("/spawn")[1:] == ["sys.input_text([[bc]])", "sys.input_text([[d]])"] and sent("/press") == [{"key": "RETURN"}] and [p.split("?")[0] for p, b in seen if p.split("?")[0] in ("/spawn", "/press")] == ["/spawn", "/spawn", "/press", "/spawn"], "then everything in its order: %s" % seen)
 seen.clear(); v.js(K + "K('Escape');K('z');return 1;"); v.wait(0.4); check(sent("/spawn") == [] and v.js("return [].filter.call(document.querySelectorAll('button'),function(b){return b.textContent==='Computer keyboard'})[0].getAttribute('aria-pressed');") == "false", "Escape gives the keyboard back")
 v.js("var a=document.querySelector('textarea[aria-label=\"Clipboard of the phone\"]');a.value='chép ạ';" + CLICK % "'Send to phone'"); v.wait(0.4); check(sent("/api/pasteboard/write") == [{"uti": "public.plain-text", "data": "chép ạ"}], "text for the clipboard of the phone %s" % sent("/api/pasteboard/write"))
 v.js(CLICK % "'Get from phone'"); v.wait(0.4); check(v.js("return document.querySelector('textarea[aria-label=\"Clipboard of the phone\"]').value;") == "from the phone", "text of the clipboard of the phone is shown")

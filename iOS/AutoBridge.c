@@ -768,6 +768,7 @@ static int l_key_send_text(lua_State *L){ size_t n; const char *s=luaL_checklstr
    Không nhường lượt giữa down/up (task bị kill không thể làm kẹt Cmd/V); từ chối khi đang giữ phím bổ trợ
    hoặc phím V (qua key.down) — không đổi trạng thái phím script đang giữ. */
 extern int moc_hid_paste(int dry_run) __attribute__((weak));
+static long nap_part(double ms);
 static int l_key_paste(lua_State *L){
     int dry = lua_toboolean(L,1), enter = lua_toboolean(L,2);   /* enter: kiểm thêm RETURN (#7:40) không bị giữ */
     if(gClosing){ lua_pushnil(L); lua_pushstring(L,"sys.input_text: script đang kết thúc"); return 2; }
@@ -779,6 +780,9 @@ static int l_key_paste(lua_State *L){
         if(enter && (!strcmp(gKDown[i],"#7:40") || !strcmp(gKDown[i],"RETURN") || !strcmp(gKDown[i],"ENTER"))){
             lua_pushnil(L); lua_pushstring(L,"sys.input_text: đang giữ phím RETURN (key.down) — nhả trước khi nhập"); return 2; }
     }
+    /* As the original does (measured): 300 ms between the new pasteboard and Cmd+V. The application in front hears of the new text through a notification; asked for it 15 ms later it pasted nothing
+       in one of three tries. No other thread of the script runs meanwhile, or it could change the pasteboard. */
+    if(!dry){ double end = run_clock() + 0.3, left; while((left = end - run_clock()) > 0){ if(stop_now()) return stop_error(L); moc_usleep(nap_part(left*1000)); } }
     int rc = moc_hid_paste(dry);
     if(rc == 3){ lua_pushnil(L); lua_pushstring(L,"sys.input_text: đang giữ phím bổ trợ (Shift/Ctrl/Alt/Cmd qua key.down) — nhả trước khi nhập"); return 2; }
     if(rc == 4){ lua_pushnil(L); lua_pushstring(L,"sys.input_text: gửi Cmd+V thất bại (đã nhả các phím vừa nhấn)"); return 2; }

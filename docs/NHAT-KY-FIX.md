@@ -8,7 +8,7 @@ Tệp này trả lời “làm tới đâu rồi”. Cập nhật mỗi lần s�
 
 ## 1. Đang làm và còn lại
 
-Cập nhật: 2026-12-26 15:05
+Cập nhật: 2026-12-26 20:03
 
 | Mã | Việc | Bản | Trạng thái | Ghi chú |
 |---|---|---|---|---|
@@ -71,7 +71,8 @@ Cập nhật: 2026-12-26 15:05
 | 43-17 | Bài thử `root` trên máy jailbreak trượt “list it”, “works on” từ 0.41: jailbreak ẩn `/var/root` nên bài tự tạo một thư mục, còn rỗng, rồi đòi danh sách không rỗng (lỗi bài thử) | `tests/device/root_check.lua` | ✅ | thử lại trên máy |
 | 43-18 | Bài thử `jsnet_net` “net connect refused” hỏng thỉnh thoảng: trên Linux socket còn nhận kết nối sau khi đóng vì luồng khác đang đợi nó. iPhone không bị: 6.437 lần trên hai máy không sai lần nào | `Lua/compat/ffi_jsnet.c` (chỉ dịch cho Linux) | ✅ | trước 7% lần hỏng, sau 1,36 triệu lần không hỏng |
 | 41-06 | Respring khi script đang chạy mãi không dừng: dịch vụ không dựng lại kết nối (đọc code, chưa thử được vì không được respring máy thử) | — | ⏳ | chưa đổi: sửa mà không thử được trên máy thì dễ sai hơn; thuộc nhóm T-01 |
-| 40-07 | Bài kiểm `input` mục “ô nhập của trang web”: trượt 2 lần trong 12 lượt trên máy jailbreak, cả hai đều ở lượt chạy cả chuỗi đầu tiên sau khi cài; chạy riêng, chạy lại, và máy không jailbreak đều đạt | 0.40 | 🟡 | chưa bắt được lúc lỗi; bài kiểm nay chờ tới 5 giây và ghi “hộp thoại còn/mất” khi trượt, lần sau có bằng chứng |
+| 40-07 | `sys.input_text` rớt chữ: Cmd+V được bấm khoảng 15 ms sau khi đặt bộ nhớ tạm, ứng dụng phía trước chưa nhận được chữ mới nên dán ra rỗng (hộp thoại hệ thống: 13 trên 36 lần; ô tìm kiếm của Cài đặt: 3 trên 30; bản gốc 0 trên 30). Đây là nguyên nhân bài kiểm “ô nhập của trang web” trượt thỉnh thoảng | 0.44 | 🟡 | theo nhịp đo được của bản gốc: chờ 300 ms trước Cmd+V, 300 ms sau, thêm 400 ms trước Enter. Nhịp mới thử bằng lệnh rời trên hai iPhone: 0 trên 144 lần rớt; chờ bản 0.44 để thử chính lệnh |
+| 44-01 | Web, “Bàn phím máy tính”: chữ gõ trong lúc máy còn đang nhập cụm trước bị từ chối (“đang chạy script”) và mất; Enter có thể tới trước chữ | 0.44 | 🟡 | `iOS/WebConsolePage.swift`: chờ cụm trước xong, gộp chữ gõ trong lúc chờ, giữ đúng thứ tự phím |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
