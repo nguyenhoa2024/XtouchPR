@@ -228,6 +228,7 @@ del CODES["/bind_code"]; check(v.js("return __err;") == [], "no script error wit
 v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0.2); check(len(sent("/respring")) == 1 and v.js("return __say;") == "Restart SpringBoard?", "asks before a respring")
 gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
 # ---- the other languages (iOS/WebLang.swift): every page on a phone and on a PC, nothing wider than the window, no Vietnamese left in what the page itself says
+gate["open"] = True
 for code in sorted(LANGS):
     for w, h in [(390, 800), (1280, 800)]:
         v = View(w, h); v.load("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)

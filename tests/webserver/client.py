@@ -372,6 +372,12 @@ def test_touch():
     tell("holdlimit 300"); is_("/touch", {"phase": "down", "x": 5, "y": 6}, 0); is_("/touch", {"phase": "move", "x": 7, "y": 8}, 0); check(until(lambda: "touch 2 9 7 8" in calls(), 2), "a finger whose page is gone is lifted"); is_("/touch", {"phase": "up", "x": 7, "y": 8}, 0); check(calls() == [], "late up")
     tell("holdlimit 30000"); is_("/touch", {"phase": "down", "x": 1, "y": 1}, 0); is_("/touch", {"phase": "down", "x": 2, "y": 2}, 0); check(calls() == ["touch 0 9 1 1", "touch 2 9 1 1", "touch 0 9 2 2"], "lost up"); is_("/touch", {"phase": "up", "x": 2, "y": 2}, 0)
     calls(); is_("/press", {"key": "HOMEBUTTON"}, 0); is_("/press", {"key": "NOPE"}, 8); check(calls() == ["key HOMEBUTTON 1", "key HOMEBUTTON 0"], "key")
+def test_languages():
+    # the texts of a language are a file of their own, readable like the pages themselves (before the session of the page exists)
+    tell("password admin right"); tell("set webOpenLan 0"); r = req("GET", "/moc_lang/ja.js"); check(r.status == 200 and r.body.startswith(b'window.MOC_T={"c":{') and r.body.rstrip().endswith(b"}};") and "javascript" in r.h.get("content-type", ""), "table of a language: %s %r" % (r.status, r.body[:30]))
+    check(json.loads(r.body.decode()[len("window.MOC_T="):-1])["c"]["Activate"] and all(req("GET", "/moc_lang/%s.js" % c).status == 200 for c in "zh-Hans zh-Hant ko es pt-BR ru fr de".split()), "every language is served")
+    check(all(req("GET", p).status == 404 for p in ("/moc_lang/vi.js", "/moc_lang/xx.js", "/moc_lang/", "/moc_lang/../ja.js", "/moc_lang/ja")) and req("POST", "/moc_lang/ja.js").status in (401, 404, 405), "nothing else there")
+    tell("password admin"); tell("set webOpenLan 1")
 def test_mouse():
     # the virtual mouse of the live screen: one device for many reports, steps the device can report, buttons as a mask, gone when the page is
     tell("mouseidle 30000"); calls(); is_("/api/mouse", {"dx": 3, "dy": -4}, 0); is_("/api/mouse", {"buttons": 1}, 0); is_("/api/mouse", {"dx": 5000, "dy": -10, "buttons": 1}, 0); is_("/api/mouse", {"buttons": 0, "wheel": -3, "pan": 2}, 0)
