@@ -1,0 +1,124 @@
+// The xxt modules of a jscore context: image, screen, touch, key, plist, sys, app, device, pasteboard (also require('xxt:<name>')), procDict, proc_*, alert/confirm/prompt. XtouchPR's own code.
+// Member names, typeof and length are the ones the original listed on 2026-12-26 (docs/ORIGINAL-20261225.md, "jscore"). What each member takes and answers was NOT verified against the original:
+// every member is the function of the same name of the script's Lua module, called through host.more.lua (Lua/compat/ffi_jsmore.lua). Arguments: numbers, strings, booleans, null, arrays, plain
+// objects (Lua tables), Buffers and typed arrays (Lua strings), objects of the script handed out before. Answers: nothing -> undefined, one value -> that value, several -> an array of them.
+// A Lua string that is not UTF-8 arrives as a Buffer; userdata and functions of the script (an image) arrive as an object whose methods call the Lua methods of the same name.
+var more = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded;
+var ids = new WeakMap(), registry = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(function (id) { try { more.lua('$f', '', '[' + id + ']'); } catch (e) { /* the script is over */ } }) : null;
+function pack(v, depth) {
+  if (v === undefined || v === null) return null;
+  var t = typeof v;
+  if (t === 'number' || t === 'string' || t === 'boolean') return v;
+  if (t === 'bigint') return Number(v);
+  if (ids.has(v)) return { $h: ids.get(v) };
+  if (t === 'function' || t === 'symbol') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'A ' + t + ' cannot be given to a function of the script');
+  if (depth > 64) throw new RangeError('The value is nested too deeply (or contains itself)');
+  if (ArrayBuffer.isView(v)) return { $b: Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('hex') };
+  if (v instanceof ArrayBuffer) return { $b: Buffer.from(v).toString('hex') };
+  if (Array.isArray(v)) return v.map(function (x) { return pack(x, depth + 1); });
+  var out = {};
+  Object.keys(v).forEach(function (k) { out[k] = pack(v[k], depth + 1); });
+  return out;
+}
+function handle(id, type) {
+  var methods = Object.create(null), own = { __handle: id, __type: type, toString: function () { return '[object ' + type + ']'; } }, proxy;
+  own.__get = function (name) { return call('$g', String(name), [proxy]); };
+  own.__release = function () { if (registry) registry.unregister(own); try { more.lua('$f', '', '[' + id + ']'); } catch (e) { /* the script is over */ } };
+  var traps = {
+    get: function (t, p) {
+      if (typeof p === 'symbol') return p === Symbol.toStringTag ? type : undefined;
+      if (p in own) return own[p];
+      if (p === 'then' || p === 'toJSON' || p === 'constructor' || p === 'inspect') return undefined;
+      return methods[p] || (methods[p] = function () { return call('$m', p, [proxy].concat(Array.prototype.slice.call(arguments))); });
+    },
+    has: function (t, p) { return p in own; }, ownKeys: function () { return []; }, set: function () { return false; }
+  };
+  if (type === 'function') traps.apply = function (t, self, args) { return call('$c', '', [proxy].concat(args)); };
+  proxy = new Proxy(type === 'function' ? function () {} : {}, traps);
+  ids.set(proxy, id);
+  if (registry) registry.register(proxy, id, own);
+  return proxy;
+}
+function unpack(v) {
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) v[i] = unpack(v[i]); return v; }
+  if (typeof v.$b === 'string') return Buffer.from(v.$b, 'hex');
+  if (typeof v.$h === 'number') return handle(v.$h, String(v.$t));
+  Object.keys(v).forEach(function (k) { v[k] = unpack(v[k]); });
+  return v;
+}
+function call(target, name, args) {
+  var text, list = [];
+  for (var i = 0; i < args.length; i++) list.push(pack(args[i], 0));
+  try { text = more.lua(target, name, JSON.stringify(list)); } catch (e) { throw typeof e === 'string' ? new Error(e) : e; }
+  var r = unpack(JSON.parse(text));
+  return r.length === 0 ? undefined : r.length === 1 ? (r[0] === null ? undefined : r[0]) : r;
+}
+function snake(name) { return name.replace(/[A-Z]/g, function (c) { return '_' + c.toLowerCase(); }); }
+function fn(name, length, run) { Object.defineProperty(run, 'name', { value: name }); Object.defineProperty(run, 'length', { value: length }); return run; }
+function bound(target, luaName, name, length) { return fn(name, length, function () { return call(target, luaName, Array.prototype.slice.call(arguments)); }); }
+// "name" or "name/length" ("name=luaName" when the Lua function has another name than the snake_case of `name`)
+function make(target, list, into) {
+  list.split(' ').forEach(function (item) {
+    var m = /^([^\/=]+)(?:=([^\/]+))?(?:\/(\d+))?$/.exec(item);
+    into[m[1]] = bound(target, m[2] || snake(m[1]), m[1], m[3] ? Number(m[3]) : 0);
+  });
+  return into;
+}
+function missing(name) { return fn(name, 0, function () { throw coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', 'The ' + name + ' method is not implemented'); }); }
+function later(sync) { return function () { var args = arguments, self = this; return new Promise(function (resolve) { resolve(sync.apply(self, args)); }); }; }
+
+exports.image = make('image', 'load_file/1 load_data/1', {});
+
+var screen = make('screen', 'init/1 init_home_on_bottom init_home_on_right init_home_on_left init_home_on_top', {});
+screen.ORIENTATION_HOME_ON_BOTTOM = 0; screen.ORIENTATION_HOME_ON_RIGHT = 1; screen.ORIENTATION_HOME_ON_LEFT = 2; screen.ORIENTATION_HOME_ON_TOP = 3;
+make('screen', 'orientation keep unkeep image ocr_text/6 find_image/6 find_color is_colors is_color', screen);
+screen.captureCanvas = missing('captureCanvas'); screen.captureCanvasSync = missing('captureCanvasSync');          // canvas is not part of this runtime
+make('screen', 'size', screen);
+Object.defineProperty(screen, 'orient', { get: function () { var v; try { v = call('screen', 'current_init_orien', []); } catch (e) { v = 0; } return typeof v === 'number' ? v : 0; }, enumerable: true, configurable: true });
+exports.screen = screen;
+
+exports.touch = make('touch', 'down move up setMode/1 setAccuracy/1 sendMulti/1 tap/4', {});
+exports.key = make('key', 'down/2 up/2 press/2', {});
+
+var plist = make('plist', 'readSync=read writeSync=write loadSync=load dumpSync=dump dataConvertSync=data_convert', {});
+['read', 'write', 'load', 'dump', 'dataConvert'].forEach(function (n) { plist[n] = fn(n, 0, later(plist[n + 'Sync'])); });
+exports.plist = plist;
+
+exports.sys = make('sys', 'log version xtversion cfversion mtime ctlbyname MGCopyAnswer=MGCopyAnswer mgcopyanswer toast msleep/1 port', {});
+
+exports.app = make('app', 'bundlePath bundle_path dataPath data_path groupInfo group_info pluginInfo plugin_info localizedName localized_name teamId team_id entitlements type idfv ' +
+  'iconData=png_data_for_bid icon_data=png_data_for_bid launch run kill close isRunning is_running quit pidForBid pid_for_bid bidForPid bid_for_pid infoForPid info_for_pid stateForPid state_for_pid ' +
+  'nowPlayingBid now_playing_bid usedMemory used_memory frontBid front_bid frontPid front_pid openUrl open_url bundles allProcs all_procs lsof setBadge set_badge popBanner pop_banner', {});
+
+var device = make('device', 'resetIdle reset_idle lockScreen lock_screen unlockScreen unlock_screen isScreenLocked is_screen_locked frontOrientation=front_orien front_orien lockOrientation=lock_orien lock_orien ' +
+  'unlockOrientation=unlock_orien unlock_orien isOrientationLocked=is_orien_locked is_orien_locked vibrate playSound play_sound stopSound stop_sound muteOn mute_on muteOff mute_off isMuteOn is_mute_on ' +
+  'pressHome=home_tap press_home=home_tap homeTap home_tap doublePressHome=home_double_tap double_press_home=home_double_tap homeDoubleTap home_double_tap type name setName set_name serialNumber serial_number ' +
+  'udid ecid chipid imei wifiMac wifi_mac bluetoothMac bluetooth_mac batteryLevel battery_level batteryState battery_state setBrightness set_brightness getBrightness=brightness brightness', {});
+device.setAutoBrightnessEnabled = fn('setAutoBrightnessEnabled', 0, function (on) { return call('device', on ? 'auto_brightness_on' : 'auto_brightness_off', []); });
+make('device', 'auto_brightness_on auto_brightness_off isAutoBrightnessEnabled=is_auto_brightness_on is_auto_brightness_on setVolume set_volume getVolume=volume volume wifiOn wifi_on wifiOff wifi_off isWifiOn is_wifi_on ' +
+  'bluetoothOn bluetooth_on bluetoothOff bluetooth_off isBluetoothOn is_bluetooth_on dataOn data_on dataOff data_off isDataOn is_data_on airplaneModeOn airplane_mode_on airplaneModeOff airplane_mode_off ' +
+  'isAirplaneModeOn=is_airplane_on is_airplane_mode_on=is_airplane_on vpnOn vpn_on vpnOff vpn_off vpnStatus vpn_status isVpnOn is_vpn_on startScanWifi start_scan_wifi listScannedWifi list_scanned_wifi ' +
+  'wifiOperationInfo wifi_operation_info startJoinWifi start_join_wifi disconnectWifi disconnect_wifi forgetWifi forget_wifi wifiInfo wifi_info reduceMotionOn reduce_motion_on reduceMotionOff reduce_motion_off ' +
+  'isReduceMotionOn is_reduce_motion_on reduceMotionSlideOn reduce_motion_slide_on reduceMotionSlideOff reduce_motion_slide_off isReduceMotionSlideOn is_reduce_motion_slide_on assistiveTouchOn assistive_touch_on ' +
+  'assistiveTouchOff assistive_touch_off isAssistiveTouchOn is_assistive_touch_on setAutolockTime set_autolock_time changeResolution change_resolution resetResolution reset_resolution ifaddrs ' +
+  'join_wifi/3 joinWifi/3 scan_wifi/1 scanWifi/1', device);
+exports.device = device;
+
+exports.pasteboard = make('pasteboard', 'write writeItems write_items read types dump clear', {});
+
+exports.procDict = make('_G', 'queuePushBack=proc_queue_push_back queuePush=proc_queue_push queuePushFront=proc_queue_push_front queuePopFront=proc_queue_pop_front queuePop=proc_queue_pop ' +
+  'queuePopBack=proc_queue_pop_back queuePopValue=proc_queue_pop_value queueCountValue=proc_queue_count_value queueClear=proc_queue_clear queueRead=proc_queue_read put=proc_put get=proc_get run=proc_dict_run', {});
+exports.globals = make('_G', 'proc_put proc_get proc_queue_push proc_queue_push_back proc_queue_push_front proc_queue_pop proc_queue_pop_front proc_queue_pop_back proc_queue_pop_value proc_queue_count_value ' +
+  'proc_queue_clear proc_queue_read proc_dict_run', {});
+// The dialogs of a browser on sys.alert and sys.input_box of the script: alert(text); confirm(text) -> true for OK; prompt(text, default) -> the text, null when cancelled.
+function show(v) { return v === undefined ? '' : String(v); }
+exports.globals.alert = fn('alert', 0, function (message) { call('sys', 'alert', [show(message)]); });
+exports.globals.confirm = fn('confirm', 0, function (message) { var r = call('sys', 'alert', [show(message), 0, '', 'Cancel', 'OK']); return (Array.isArray(r) ? r[0] : r) === 1; });
+exports.globals.prompt = fn('prompt', 0, function (message, value) {
+  var r = call('sys', 'input_box', ['', show(message), '', show(value), 'Cancel', 'OK']);
+  if (!Array.isArray(r)) return typeof r === 'string' ? r : null;
+  return r[1] === 1 && typeof r[0] === 'string' ? r[0] : null;
+});
+exports.value = function (name) { try { return call('_G', name, []); } catch (e) { return undefined; } };          // a global of the script that is not a function (the path constants)
+exports.call = call;

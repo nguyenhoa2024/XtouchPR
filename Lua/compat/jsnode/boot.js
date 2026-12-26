@@ -140,7 +140,8 @@
     module.loaded = true;
     return loaded[name] = module.exports;
   }
-  function builtinName(name) { if (name.slice(0, 5) === 'node:') name = name.slice(5); return builtinNames.indexOf(name) >= 0 ? name : null; }
+  var aliases = Object.create(null);                                      // other names of built-in modules ("xxt:image"): filled by more.js
+  function builtinName(name) { if (name.slice(0, 5) === 'node:') name = name.slice(5); else if (aliases[name]) name = aliases[name]; return builtinNames.indexOf(name) >= 0 ? name : null; }
   function isFile(p) { var st = host.stat(p, true); return typeof st !== 'number' && (st[1] & 0xf000) === 0x8000; }
   function isDir(p) { var st = host.stat(p, true); return typeof st !== 'number' && (st[1] & 0xf000) === 0x4000; }
   function resolveFile(name) {
@@ -212,6 +213,7 @@
   require.isBuiltin = function (name) { return builtinName(String(name)) !== null; };
   require.setBaseDir = function (dir) { baseDir = dir == null ? null : String(dir); };
   require.getBaseDir = function () { return baseDir !== null ? baseDir : host.cwd(); };
+  internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define };
   Object.defineProperty(require, 'main', { get: function () { return mainModule; }, enumerable: true, configurable: true });
   define('dofile', function dofile(file) {
     var path = builtin('path'), full = path.resolve(require.getBaseDir(), String(file));
@@ -335,5 +337,6 @@
   step.unhandled = function (promise, reason) {
     try { host.log('Uncaught (in promise) ' + (reason instanceof Error ? reason.name + ': ' + reason.message + (reason.stack ? '\n' + reason.stack : '') : builtin('util').inspect(reason))); } catch (e) { host.log('Uncaught (in promise)'); }
   };
+  builtin('more');                                                        // more.js: crypto, zlib, child_process, the xxt modules and their globals
   return step;
 })

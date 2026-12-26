@@ -5,13 +5,18 @@ var nextTick = internal.process.nextTick, kHandle = Symbol('kHandle'), kState = 
 var crypto = exports;
 
 function need() { if (!host.crypto) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'crypto is unavailable: the OpenSSL library is not in this build'); }
+var osslLibs = { 2: 'SYS', 3: 'BN', 4: 'RSA', 5: 'DH', 6: 'EVP', 7: 'BUF', 8: 'OBJ', 9: 'PEM', 10: 'DSA', 11: 'X509', 13: 'ASN1', 14: 'CONF', 15: 'CRYPTO', 16: 'EC', 32: 'BIO', 33: 'PKCS7', 34: 'X509V3', 35: 'PKCS12', 36: 'RAND',
+  37: 'DSO', 38: 'ENGINE', 39: 'OCSP', 40: 'UI', 41: 'COMP', 42: 'ECDSA', 43: 'ECDH', 44: 'OSSL_STORE', 45: 'FIPS', 46: 'CMS', 47: 'TS', 48: 'HMAC', 50: 'CT', 51: 'ASYNC', 52: 'KDF', 53: 'SM2', 128: 'USER' };
 function osslError(text, Base) {
-  var e = new (Base || Error)(text), m = /^error:[0-9A-Fa-f]+:[^:]*:[^:]*:([^:]*)$/.exec(text);
-  if (m && m[1]) { e.reason = m[1]; e.code = 'ERR_OSSL_' + m[1].toUpperCase().replace(/[^A-Z0-9]+/g, '_'); }
+  var e = new (Base || Error)(text), m = /^error:([0-9A-Fa-f]+):[^:]*:([^:]*):([^:]*)$/.exec(text);
+  if (m && m[3]) {                                                       // Node's code: ERR_OSSL_[library_]REASON; OpenSSL 3 writes no function name and packs the library number differently
+    var n = parseInt(m[1], 16), lib = osslLibs[m[2] === '' ? (n >>> 23) & 0xff : (n >>> 24) & 0xff];
+    e.reason = m[3]; e.code = 'ERR_OSSL_' + (lib ? lib + '_' : '') + m[3].toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+  }
   return e;
 }
 function take(r, Base) {
-  if (typeof r !== 'number') throw osslError(String(r), Base);
+  if (typeof r !== 'number') throw osslError(r === 'unsupported' ? 'error:1E08010C:DECODER routines::unsupported' : String(r), Base);      // no key in the data: OpenSSL 3 words it so, Node shows it
   var b = Buffer.allocUnsafe(r);
   host.take(b);
   return b;
@@ -104,15 +109,16 @@ crypto.getHashes = function getHashes() { need(); return hashNames.filter(functi
 // ---- random
 var kMaxLength = 0x7fffffff;
 crypto.randomBytes = function randomBytes(size, callback) {
-  int(size, 'size', 0, kMaxLength);
+  if (typeof size !== 'number') throw invalidType('size', 'of type number', size);
+  if (!(size >= 0 && size <= kMaxLength)) throw outOfRange('size', '>= 0 && <= ' + kMaxLength, size);
   if (callback !== undefined) func(callback);
-  var b = Buffer.alloc(size), r = host.random(b);
+  var b = Buffer.alloc(Math.floor(size)), r = host.random(b);
   if (typeof r === 'string') { var e = new Error(r); if (callback) { nextTick(callback, e); return; } throw e; }
   if (callback) { nextTick(callback, null, b); return; }
   return b;
 };
 function fillRange(buf, offset, size) {
-  if (!isBuf(buf)) throw invalidType('buf', 'an instance of ArrayBuffer, Buffer, TypedArray, or DataView', buf);
+  if (!isBuf(buf)) throw invalidType('buf', 'an instance of ArrayBuffer or ArrayBufferView', buf);
   var bytes = view(buf), elem = buf.BYTES_PER_ELEMENT || 1;
   if (offset === undefined) offset = 0; else { int(offset, 'offset', 0, bytes.length / elem); offset *= elem; }
   if (size === undefined) size = bytes.length - offset; else { int(size, 'size', 0, kMaxLength); size *= elem; }
@@ -156,8 +162,8 @@ crypto.getRandomValues = function getRandomValues(array) {
   return array;
 };
 crypto.timingSafeEqual = function timingSafeEqual(a, b) {
-  if (!isBuf(a)) throw invalidType('buf1', 'an instance of ArrayBuffer, Buffer, TypedArray, or DataView', a);
-  if (!isBuf(b)) throw invalidType('buf2', 'an instance of ArrayBuffer, Buffer, TypedArray, or DataView', b);
+  if (!isBuf(a)) throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "buf1" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView.');
+  if (!isBuf(b)) throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "buf2" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView.');
   a = view(a); b = view(b);
   if (a.length !== b.length) throw coded(RangeError, 'ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH', 'Input buffers must have the same byte length');
   var d = 0;
@@ -187,7 +193,7 @@ function scryptRun(password, salt, keylen, options) {
   int(keylen, 'keylen', 0, kMaxLength);
   var N = 16384, r = 8, p = 1, maxmem = 32 * 1024 * 1024, o = options || {};
   function pick(a, b, def) {
-    if (o[a] !== undefined && o[b] !== undefined) throw coded(TypeError, 'ERR_INCOMPATIBLE_OPTION_PAIR', 'Option "' + a + '" cannot be used in combination with option "' + b + '"');
+    if (o[a] !== undefined && o[b] !== undefined) throw coded(Error, 'ERR_CRYPTO_SCRYPT_INVALID_PARAMETER', 'Invalid scrypt parameter');
     var v = o[a] !== undefined ? o[a] : o[b];
     if (v === undefined) return def;
     int(v, o[a] !== undefined ? a : b, 0, 0xffffffff);
@@ -237,12 +243,12 @@ function CipherBase(self, encrypt, cipher, key, iv, options) {
   need();
   string(cipher, 'cipher');
   key = secretBytes(key, 'utf8', 'key');
-  if (iv !== null) iv = toBytes(iv, 'utf8', 'iv', 'of type string or an instance of Buffer, TypedArray, or DataView');
+  if (iv !== null) iv = toBytes(iv, 'utf8', 'iv', bufferLike);
   var info = cipherInfo(cipher), mode = info[3], aead = (info[4] & 0x200000) !== 0, tagLength = options && options.authTagLength, n = iv === null ? 0 : iv.length;
   var badIv = function () { return coded(TypeError, 'ERR_CRYPTO_INVALID_IV', 'Invalid initialization vector'); };
   if (iv === null ? info[1] !== 0 : aead ? (n < 1 || (mode === 0 && n > 12) || (mode === 7 && (n < 7 || n > 13)) || (mode === 0x10003 && n > 15)) : n !== info[1]) throw badIv();
   if (key.length !== info[0] && !(info[4] & 0x8)) throw coded(RangeError, 'ERR_CRYPTO_INVALID_KEYLEN', 'Invalid key length');
-  if (tagLength !== undefined) { if (typeof tagLength !== 'number' || tagLength < 0 || tagLength > 16 || (tagLength | 0) !== tagLength) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The property 'options.authTagLength' is invalid. Received " + internal.require('util').inspect(tagLength)); }
+  if (tagLength !== undefined) { if (typeof tagLength !== 'number' || tagLength < 0 || tagLength > 16 || (tagLength | 0) !== tagLength) throw coded(TypeError, 'ERR_CRYPTO_INVALID_AUTH_TAG', 'Invalid authentication tag length: ' + tagLength); }
   else if (mode === 7 || mode === 0x10003) throw coded(TypeError, 'ERR_CRYPTO_INVALID_AUTH_TAG', 'authTagLength required for ' + cipher);
   var h = host.cipher_new(cipher, encrypt, key, iv === null ? new Uint8Array(0) : iv, tagLength === undefined ? -1 : tagLength);
   if (typeof h === 'string') throw osslError(h);
@@ -254,7 +260,7 @@ function Decipheriv(cipher, key, iv, options) { if (!(this instanceof Decipheriv
 function invalidState(what) { return coded(Error, 'ERR_CRYPTO_INVALID_STATE', 'Invalid state for operation ' + what); }
 function cipherUpdate(data, inputEncoding, outputEncoding) {
   var s = this[kState];
-  if (s.done) throw invalidState('update');
+  if (s.done) throw new Error('Trying to add data in unsupported state');
   data = toBytes(data, inputEncoding, 'data', false);
   if (s.mode === 7) {                                                    // CCM: one message, its length first; decryption checks the tag here
     if (!s.encrypt && !s.tag) throw invalidState('update');
@@ -268,7 +274,7 @@ function cipherUpdate(data, inputEncoding, outputEncoding) {
 }
 function cipherFinal(outputEncoding) {
   var s = this[kState], r;
-  if (s.done) throw invalidState('final');
+  if (s.done) throw coded(Error, 'ERR_CRYPTO_INVALID_STATE', 'Invalid state');
   s.done = true;
   if (s.mode === 7 && !s.encrypt) {
     if (s.failed || !s.tag) throw new Error('Unsupported state or unable to authenticate data');
@@ -311,7 +317,7 @@ Decipheriv.prototype.setAuthTag = function setAuthTag(buffer, encoding) {
 };
 crypto.createCipheriv = function createCipheriv(cipher, key, iv, options) { return new Cipheriv(cipher, key, iv, options); };
 crypto.createDecipheriv = function createDecipheriv(cipher, key, iv, options) { return new Decipheriv(cipher, key, iv, options); };
-crypto.Cipheriv = Cipheriv; crypto.Decipheriv = Decipheriv;
+crypto.Cipheriv = Cipheriv; crypto.Decipheriv = Decipheriv; crypto.Cipher = Cipheriv; crypto.Decipher = Decipheriv;          // the original lists Cipher and Decipher
 var cipherNames = (function () {
   var list = ['chacha20', 'chacha20-poly1305', 'rc4', 'rc4-40', 'des-cbc', 'des-ecb', 'des-cfb', 'des-ofb', 'des-ede', 'des-ede-cbc', 'des-ede3', 'des-ede3-cbc', 'des-ede3-cfb', 'des-ede3-ofb', 'des3', 'bf-cbc', 'bf-ecb', 'bf-cfb', 'bf-ofb',
     'cast5-cbc', 'cast5-ecb', 'rc2-cbc', 'rc2-ecb', 'idea-cbc', 'idea-ecb', 'seed-cbc', 'seed-ecb', 'sm4-cbc', 'sm4-ecb', 'sm4-ctr', 'sm4-cfb', 'sm4-ofb', 'aes128', 'aes192', 'aes256', 'aes128-wrap', 'aes192-wrap', 'aes256-wrap',
@@ -335,7 +341,7 @@ crypto.getCipherInfo = function getCipherInfo(nameOrNid, options) {
   if (i[1]) o.ivLength = i[1];
   o.keyLength = i[0];
   if (options && options.keyLength !== undefined && options.keyLength !== i[0] && !(i[4] & 0x8)) return undefined;
-  if (options && options.ivLength !== undefined && options.ivLength !== i[1] && !(i[4] & 0x200000)) return undefined;
+  if (options && options.ivLength !== undefined) { if (i[4] & 0x200000) o.ivLength = options.ivLength; else if (options.ivLength !== i[1]) return undefined; }
   return o;
 };
 crypto.getCurves = function getCurves() { return ['prime256v1', 'secp224r1', 'secp256k1', 'secp384r1', 'secp521r1']; };
@@ -416,9 +422,9 @@ function toJwk(h) {
     return jwk;
   }
   if (/^(ed|x)(25519|448)$/.test(kind)) {
-    var o = { crv: kind[0] === 'e' ? 'Ed' + kind.slice(2) : 'X' + kind.slice(1), x: b64u(take(host.pk_getraw(h.der, priv, false))) };
+    var o = { crv: kind[0] === 'e' ? 'Ed' + kind.slice(2) : 'X' + kind.slice(1) };
     if (priv) o.d = b64u(take(host.pk_getraw(h.der, true, true)));
-    o.kty = 'OKP';
+    o.x = b64u(take(host.pk_getraw(h.der, priv, false))); o.kty = 'OKP';
     return o;
   }
   throw coded(Error, 'ERR_CRYPTO_JWK_UNSUPPORTED_KEY_TYPE', 'Unsupported JWK Key Type.');
@@ -498,8 +504,8 @@ function exportKey(h, options, name) {
   var priv = h.type === 'private', type = options.type, format = options.format, kind = h.info[0];
   if (format !== 'pem' && format !== 'der') throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The property '" + name + ".format' is invalid. Received " + internal.require('util').inspect(format));
   if ((priv ? ['pkcs1', 'pkcs8', 'sec1'] : ['pkcs1', 'spki']).indexOf(type) < 0) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The property '" + name + ".type' is invalid. Received " + internal.require('util').inspect(type));
-  if (type === 'pkcs1' && kind !== 'rsa') throw coded(TypeError, 'ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS', "The selected key encoding pkcs1 can only be used for RSA keys.");
-  if (type === 'sec1' && kind !== 'ec') throw coded(TypeError, 'ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS', "The selected key encoding sec1 can only be used for EC keys.");
+  if (type === 'pkcs1' && kind !== 'rsa') throw coded(Error, 'ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS', "The selected key encoding pkcs1 can only be used for RSA keys.");
+  if (type === 'sec1' && kind !== 'ec') throw coded(Error, 'ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS', "The selected key encoding sec1 can only be used for EC keys.");
   var cipher = null, pass = null;
   if (priv && (options.cipher !== undefined || options.passphrase !== undefined)) {
     if (typeof options.cipher !== 'string') throw invalidType(name + '.cipher', 'of type string', options.cipher);
@@ -522,7 +528,7 @@ KeyObject.from = function from(key) {
 };
 crypto.KeyObject = KeyObject;
 crypto.createSecretKey = function createSecretKey(key, encoding) {
-  var bytes = toBytes(key, encoding, 'key', 'of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView');
+  var bytes = toBytes(key, encoding, 'key', encoding === undefined && typeof key !== 'string' ? 'an instance of ArrayBuffer, Buffer, TypedArray, or DataView' : bufferLike);
   return keyObject({ type: 'secret', data: Buffer.from(bytes) });
 };
 function inputKey(key, wantPrivate) {
@@ -562,10 +568,11 @@ function verifyRun(algorithm, data, key, signature) {
   if (typeof r === 'string') throw osslError(r);
   return r;
 }
+function signDigest(name) { if (host.md_size(name) < 0) throw coded(TypeError, 'ERR_CRYPTO_INVALID_DIGEST', 'Invalid digest'); return name; }
 function Sign(algorithm, options) {
   if (!(this instanceof Sign)) return new Sign(algorithm, options);
   need(); string(algorithm, 'algorithm');
-  this[kState] = { name: digestName(algorithm), parts: [] };
+  this[kState] = { name: signDigest(algorithm), parts: [] };
 }
 Sign.prototype.update = function update(data, encoding) { this[kState].parts.push(Buffer.from(toBytes(data, encoding, 'data', false))); return this; };
 Sign.prototype.sign = function sign(privateKey, outputEncoding) {
@@ -576,7 +583,7 @@ Sign.prototype.sign = function sign(privateKey, outputEncoding) {
 function Verify(algorithm, options) {
   if (!(this instanceof Verify)) return new Verify(algorithm, options);
   need(); string(algorithm, 'algorithm');
-  this[kState] = { name: digestName(algorithm), parts: [] };
+  this[kState] = { name: signDigest(algorithm), parts: [] };
 }
 Verify.prototype.update = Sign.prototype.update;
 Verify.prototype.verify = function verify(object, signature, signatureEncoding) {
@@ -589,15 +596,15 @@ crypto.Sign = Sign; crypto.Verify = Verify;
 crypto.sign = function sign(algorithm, data, key, callback) {
   if (algorithm !== null && algorithm !== undefined) { string(algorithm, 'algorithm'); digestName(algorithm); }
   if (callback !== undefined) func(callback);
-  if (!isView(data)) throw invalidType('data', 'an instance of Buffer, TypedArray, or DataView', data);
+  data = toBytes(data, 'utf8', 'data', false);
   if (key === undefined || key === null) throw coded(Error, 'ERR_CRYPTO_SIGN_KEY_REQUIRED', 'No key provided to sign');
-  if (callback) return later(callback, function () { return signRun(algorithm, view(data), key); });
-  return signRun(algorithm, view(data), key);
+  if (callback) return later(callback, function () { return signRun(algorithm, data, key); });
+  return signRun(algorithm, data, key);
 };
 crypto.verify = function verify(algorithm, data, key, signature, callback) {
   if (algorithm !== null && algorithm !== undefined) { string(algorithm, 'algorithm'); digestName(algorithm); }
   if (callback !== undefined) func(callback);
-  if (!isView(data)) throw invalidType('data', 'an instance of Buffer, TypedArray, or DataView', data);
+  data = toBytes(data, 'utf8', 'data', false);
   if (!isView(signature)) throw invalidType('signature', 'an instance of Buffer, TypedArray, or DataView', signature);
   if (callback) return later(callback, function () { return verifyRun(algorithm, view(data), key, view(signature)); });
   return verifyRun(algorithm, view(data), key, view(signature));
@@ -609,7 +616,7 @@ function rsaCrypt(op, wantPrivate, defaultPadding) {
     need();
     var k = prepareKey(key, wantPrivate), o = k.options, padding = o.padding === undefined ? defaultPadding : o.padding, label = null;
     buffer = toBytes(buffer, o.encoding, 'buffer', 'of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView');
-    if (o.oaepHash !== undefined) { string(o.oaepHash, 'key.oaepHash'); digestName(o.oaepHash); }
+    if (o.oaepHash !== undefined) { string(o.oaepHash, 'key.oaepHash'); if (host.md_size(o.oaepHash) < 0) throw coded(Error, 'ERR_OSSL_EVP_INVALID_DIGEST', 'Invalid digest used'); }
     if (o.oaepLabel !== undefined) label = Buffer.from(toBytes(o.oaepLabel, o.encoding, 'key.oaepLabel', 'of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView')).toString('hex');
     return take(host.pk_crypt(op, k.h.der, wantPrivate, buffer, padding, o.oaepHash === undefined ? null : o.oaepHash, label));
   };
@@ -623,6 +630,7 @@ function generatePair(type, options) {
   string(type, 'type');
   var o = options || {}, r;
   if (options !== undefined && (options === null || typeof options !== 'object')) throw invalidType('options', 'of type object', options);
+  if ((type === 'rsa' || type === 'rsa-pss' || type === 'ec') && options === undefined) throw invalidType('options', 'of type object', options);
   if (type === 'rsa' || type === 'rsa-pss') {
     int(o.modulusLength, 'options.modulusLength', 0, 0xffffffff);
     if (o.publicExponent !== undefined) int(o.publicExponent, 'options.publicExponent', 0, 0xffffffff);
@@ -685,14 +693,16 @@ function pointFormat(point, format, size) {
 ECDH.prototype.generateKeys = function generateKeys(encoding, format) { var s = this[kState]; s.key = asymmetric('private', take(host.pk_generate('ec', 0, 0, s.curve.name))); return this.getPublicKey(encoding, format); };
 ECDH.prototype.getPublicKey = function getPublicKey(encoding, format) {
   var s = this[kState];
-  if (!s.key) throw coded(Error, 'ERR_CRYPTO_ECDH_INVALID_PUBLIC_KEY', 'Failed to get ECDH public key');
+  if (!s.key) throw coded(Error, 'ERR_CRYPTO_OPERATION_FAILED', 'Failed to get ECDH public key');
   return out(pointFormat(ecPoint(s.key), format, s.curve.size), encoding);
 };
 ECDH.prototype.getPrivateKey = function getPrivateKey(encoding) {
   var s = this[kState];
   if (!s.key) throw coded(Error, 'ERR_CRYPTO_OPERATION_FAILED', 'Failed to get ECDH private key');
   var raw = take(host.pk_export(s.key.der, true, 'sec1', false, null, null)), items = derItems(raw, derRead(raw, 0));
-  return out(Buffer.from(derBytes(raw, items[1])), encoding);
+  var d = derBytes(raw, items[1]), z = 0;
+  while (z < d.length - 1 && d[z] === 0) z++;
+  return out(Buffer.from(d.subarray(z)), encoding);
 };
 ECDH.prototype.setPrivateKey = function setPrivateKey(key, encoding) {
   var s = this[kState], d = toBytes(key, encoding, 'key', 'of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView'), r = host.pk_parse(ecSec1(s.curve, pad(d, s.curve.size), null), false, true, null, 'sec1');
@@ -714,7 +724,7 @@ crypto.ECDH = ECDH;
 function missing(name) { var f = function () { throw coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', 'The ' + name + '() method is not implemented'); }; Object.defineProperty(f, 'name', { value: name }); return f; }
 ['createDiffieHellman', 'createDiffieHellmanGroup', 'getDiffieHellman', 'checkPrime', 'checkPrimeSync', 'generatePrime', 'generatePrimeSync', 'setEngine', 'secureHeapUsed', 'setFips', 'DiffieHellman', 'DiffieHellmanGroup',
   'X509Certificate', 'Certificate'].forEach(function (n) { crypto[n] = missing(n); });
-crypto.getFips = function getFips() { return 0; };
+crypto.getFips = function getFips() { return 0; }; crypto.fips = 0;
 crypto.hash = function hash(algorithm, data, outputEncoding) { return new Hash(algorithm).update(data).digest(outputEncoding === undefined ? 'hex' : outputEncoding); };
 crypto.constants = Object.freeze(Object.assign(Object.create(null), paddings, { RSA_SSLV23_PADDING: 2, RSA_X931_PADDING: 5, RSA_PSS_SALTLEN_DIGEST: -1, RSA_PSS_SALTLEN_MAX_SIGN: -2, RSA_PSS_SALTLEN_AUTO: -2,
   POINT_CONVERSION_COMPRESSED: 2, POINT_CONVERSION_UNCOMPRESSED: 4, POINT_CONVERSION_HYBRID: 6, defaultCoreCipherList: '', defaultCipherList: '' }));

@@ -3,7 +3,7 @@
    length, take(array) copies it. A failure is a text (OpenSSL's or zlib's), never a made-up result.
      crypto (OpenSSL: the application links 1.1.1, the PC tests load the system's libcrypto.so.3; without it `crypto` is false and the module says so)
        random(array)  md_size(name)  hash_new(name) -> h  update(h, bytes)  hash_final(h, xof length)  hash_copy(h)  hmac_new(name, key) -> h  hmac_final(h)  pbkdf2  scrypt
-       cipher_info(name) -> [key, iv, block, mode, flags]  cipher_new(name, encrypt, key, iv, tag length) -> h  cipher_update  cipher_final  cipher_ctl(h, op, value)
+       cipher_info(name) -> [key, iv, block, mode, flags, nid, short name]  cipher_new(name, encrypt, key, iv, tag length) -> h  cipher_update  cipher_final  cipher_ctl(h, op, value)
        pk_parse  pk_info  pk_export  pk_sign  pk_verify  pk_crypt  pk_generate  pk_derive  pk_raw  pk_getraw  pk_params: keys travel as DER (PKCS#8 private, SubjectPublicKeyInfo public)
      zlib (the system's): z_run(mode, bytes, level, windowBits, memLevel, strategy, dictionary, max output, finish) -> length | [code, text]
      processes: cp_spawn(file, argv, env, cwd, stdio) -> [pid, in, out, err] | -errno  cp_read(fd, max)  cp_write(fd, bytes, offset)  cp_close(fd)  cp_wait(pid) -> [status, signal] | undefined  cp_kill(pid, signal)
@@ -91,7 +91,7 @@ typedef int (*PassFn)(char *, int, int, void *);
   X(int, EVP_CipherInit_ex, EVP_CipherInit_ex, (void *, const void *, void *, const unsigned char *, const unsigned char *, int)) X(int, EVP_CipherUpdate, EVP_CipherUpdate, (void *, unsigned char *, int *, const unsigned char *, int)) \
   X(int, EVP_CipherFinal_ex, EVP_CipherFinal_ex, (void *, unsigned char *, int *)) X(int, EVP_CIPHER_CTX_ctrl, EVP_CIPHER_CTX_ctrl, (void *, int, int, void *)) X(int, EVP_CIPHER_CTX_set_padding, EVP_CIPHER_CTX_set_padding, (void *, int)) \
   X(int, EVP_CIPHER_CTX_set_key_length, EVP_CIPHER_CTX_set_key_length, (void *, int)) X(int, EVP_CIPHER_key_length, EVP_CIPHER_get_key_length, (const void *)) X(int, EVP_CIPHER_iv_length, EVP_CIPHER_get_iv_length, (const void *)) \
-  X(int, EVP_CIPHER_block_size, EVP_CIPHER_get_block_size, (const void *)) X(unsigned long, EVP_CIPHER_flags, EVP_CIPHER_get_flags, (const void *)) \
+  X(int, EVP_CIPHER_block_size, EVP_CIPHER_get_block_size, (const void *)) X(unsigned long, EVP_CIPHER_flags, EVP_CIPHER_get_flags, (const void *)) X(int, EVP_CIPHER_nid, EVP_CIPHER_get_nid, (const void *)) \
   X(void *, BIO_new_mem_buf, BIO_new_mem_buf, (const void *, int)) X(void *, BIO_new, BIO_new, (const void *)) X(const void *, BIO_s_mem, BIO_s_mem, (void)) X(int, BIO_free, BIO_free, (void *)) X(long, BIO_ctrl, BIO_ctrl, (void *, int, long, void *)) \
   X(void *, PEM_read_bio_PrivateKey, PEM_read_bio_PrivateKey, (void *, void **, PassFn, void *)) X(void *, PEM_read_bio_PUBKEY, PEM_read_bio_PUBKEY, (void *, void **, PassFn, void *)) \
   X(void *, PEM_read_bio_RSAPublicKey, PEM_read_bio_RSAPublicKey, (void *, void **, PassFn, void *)) X(void *, PEM_read_bio_X509, PEM_read_bio_X509, (void *, void **, PassFn, void *)) \
@@ -143,10 +143,10 @@ static int ossl(void) {                                                  /* 1: t
 }
 static Val oerr(Ctx ctx, const char *fallback) {
   char text[256];
-  unsigned long e = 0, last = 0;
-  while ((e = o_ERR_get_error())) last = e;                              /* Node shows the newest one */
-  if (!last) return string(ctx, fallback);
-  o_ERR_error_string_n(last, text, sizeof text);
+  unsigned long first = o_ERR_get_error();                               /* Node shows the oldest one */
+  o_ERR_clear_error();
+  if (!first) return string(ctx, fallback);
+  o_ERR_error_string_n(first, text, sizeof text);
   return string(ctx, text);
 }
 
@@ -287,8 +287,10 @@ NATIVE(c_cipher_info) {
   free(name);
   if (!c) return undefined(ctx);
   unsigned long f = o_EVP_CIPHER_flags(c);
-  Val v[5] = {number(ctx, o_EVP_CIPHER_key_length(c)), number(ctx, o_EVP_CIPHER_iv_length(c)), number(ctx, o_EVP_CIPHER_block_size(c)), number(ctx, (double)(f & 0xF0007)), number(ctx, (double)f)};
-  return JSObjectMakeArray(ctx, 5, v, NULL);
+  int nid = o_EVP_CIPHER_nid(c);
+  Val v[7] = {number(ctx, o_EVP_CIPHER_key_length(c)), number(ctx, o_EVP_CIPHER_iv_length(c)), number(ctx, o_EVP_CIPHER_block_size(c)), number(ctx, (double)(f & 0xF0007)), number(ctx, (double)f), number(ctx, nid),
+              string(ctx, nid ? o_OBJ_nid2sn(nid) : "")};
+  return JSObjectMakeArray(ctx, 7, v, NULL);
 }
 NATIVE(c_cipher_new) {                                                   /* (name, encrypt, key, iv, tag length for CCM and OCB or -1) */
   UNUSED;
@@ -650,7 +652,7 @@ NATIVE(z_run) {
     uInt before = s.avail_out;
     r = pack ? zm_deflate(&s, finish) : zm_inflate(&s, finish == Z_FINISH ? Z_SYNC_FLUSH : finish);
     len += before - s.avail_out;
-    if (r == Z_NEED_DICT && dict && dn) { r = zm_inflateSetDictionary(&s, dict, (uInt)dn); if (r == Z_OK) continue; why = "Bad dictionary"; break; }
+    if (r == Z_NEED_DICT && dict && dn) { r = zm_inflateSetDictionary(&s, dict, (uInt)dn); if (r == Z_OK) continue; r = Z_NEED_DICT; why = "Bad dictionary"; break; }
     if (r == Z_NEED_DICT) { why = "Missing dictionary"; break; }
     if (r == Z_STREAM_END) {
       if (!pack && (mode == 4 || mode == 7) && s.avail_in > 0 && s.next_in[0] == 0x1f) { zm_inflateReset(&s); continue; }      /* another gzip member follows, as Node reads them */
@@ -801,13 +803,13 @@ NATIVE(cp_kill) {                                                        /* (pid
 /* lua(module, name, json of the arguments) -> json of the results: the function `name` of the Lua module or global table `module` of the running script, called by the dispatcher of
    Lua/compat/jsnode/xxt.js's Lua half (moc_jsmore_lua, below). The script's own coroutine makes the call, as for a Lua function given to JavaScript. */
 typedef struct { const char *module, *name, *json; char *out; int failed; } LuaCall;
-static const char moc_jsmore_lua[] = "return function(m, n, j) error('not yet') end";
+extern int moc_load_compat_ffi_jsmore(lua_State *L);                                /* ffi_jsmore_embed.c: the chunk of ffi_jsmore.lua */
 static const char k_dispatch = 0;
 static int lua_run(lua_State *L) {
   LuaCall *c = lua_touserdata(L, 1);
   if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_dispatch) != LUA_TFUNCTION) {
     lua_pop(L, 1);
-    if (luaL_loadbuffer(L, moc_jsmore_lua, strlen(moc_jsmore_lua), "=jsmore") || lua_pcall(L, 0, 1, 0)) { c->out = strdup(lua_tostring(L, -1) ? lua_tostring(L, -1) : "error"); c->failed = 1; return 0; }
+    if (moc_load_compat_ffi_jsmore(L) || lua_pcall(L, 0, 1, 0)) { c->out = strdup(lua_tostring(L, -1) ? lua_tostring(L, -1) : "error"); c->failed = 1; return 0; }
     lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_dispatch);
   }
   lua_pushstring(L, c->module); lua_pushstring(L, c->name); lua_pushstring(L, c->json);
