@@ -11,7 +11,7 @@ typedef struct { int w, h; float *d; } SiftImg;
 typedef struct { float *p; size_t cap; } SiftBuf;
 enum { SIFT_BORDER=5, SIFT_STEPS=5, SIFT_BINS=36, SIFT_D=4, SIFT_N=8, SIFT_WIDTH=SIFT_D*SIFT_D*SIFT_N, SIFT_KSIZE_MAX=30001 };
 
-static float *sift_new(Pool *P, int w, int h){ return (float*)pool_get(P,sizeof(float)*(size_t)w*(size_t)h); }
+static float *sift_new(Pool *P, int w, int h){ return (float*)pool_raw(P,sizeof(float)*(size_t)w*(size_t)h); }
 static float *sift_room(Pool *P, SiftBuf *b, size_t n){ if(n>b->cap){ if(b->p) pool_drop(P,b->p); b->p=NULL; b->cap=0; b->p=(float*)pool_get(P,sizeof(float)*n); b->cap=n; } return b->p; }
 /* cvRound of a single precision number as arm64 gives it (not a number -> 0, too large -> the nearest end), kept far enough from the ends of int for the sums that follow */
 static inline int sift_round(float v){ if(v!=v) return 0; if(v>=1e9f) return 1000000000; if(v<=-1e9f) return -1000000000; return (int)lrintf(v); }
@@ -43,6 +43,57 @@ static float *sift_kernel(Pool *P, int n, double sigma){
 /* the kernel size GaussianBlur derives from sigma for a single precision picture */
 static int sift_ksize(Pool *P, double sigma){ double v=sigma*4*2+1; if(!(v<SIFT_KSIZE_MAX)) leave(P,NO_MEMORY); return cv_round(v)|1; }
 
+/* RowFilter: d[x] = q[x] * k[0], then the products with k[1], k[2] ... are added one after the other, each fused. 32 numbers at a time stay in registers: the same sums as number by number. */
+#define SIFT_EIGHT(F) F(0) F(1) F(2) F(3) F(4) F(5) F(6) F(7)
+static void sift_row(const float *q, const float *k, int n, float *d, int w){
+    int x=0;
+    for(;x+32<=w;x+=32){ const float *p=q+x; V4 f=v4_all(k[0]);
+#define A(i) V4 a##i=v4_load(p+4*i)*f;
+        SIFT_EIGHT(A)
+#undef A
+        for(int j=1;j<n;j++){ p=q+x+j; f=v4_all(k[j]);
+#define A(i) a##i=v4_fma(v4_load(p+4*i),f,a##i);
+            SIFT_EIGHT(A)
+#undef A
+        }
+#define A(i) v4_store(d+x+4*i,a##i);
+        SIFT_EIGHT(A)
+#undef A
+    }
+    for(;x+4<=w;x+=4){ V4 a=v4_load(q+x)*v4_all(k[0]); for(int j=1;j<n;j++) a=v4_fma(v4_load(q+x+j),v4_all(k[j]),a); v4_store(d+x,a); }
+    for(;x<w;x++){ float a=q[x]*k[0]; for(int j=1;j<n;j++) a=fmaf(q[x+j],k[j],a); d[x]=a; }
+}
+/* SymmColumnFilter: at[-r ... r] the rows, k[0 ... r] the kernel from its middle on */
+static void sift_column(const float *const *at, const float *k, int r, float *d, int w){
+    int x=0; const V4 zero={0,0,0,0};
+    for(;x+32<=w;x+=32){ const float *p=at[0]+x, *q; V4 f=v4_all(k[0]);
+#define A(i) V4 a##i=v4_fma(v4_load(p+4*i),f,zero);
+        SIFT_EIGHT(A)
+#undef A
+        for(int j=1;j<=r;j++){ p=at[j]+x; q=at[-j]+x; f=v4_all(k[j]);
+#define A(i) a##i=v4_fma(v4_load(p+4*i)+v4_load(q+4*i),f,a##i);
+            SIFT_EIGHT(A)
+#undef A
+        }
+#define A(i) v4_store(d+x+4*i,a##i);
+        SIFT_EIGHT(A)
+#undef A
+    }
+    for(;x+4<=w;x+=4){ V4 a=v4_fma(v4_load(at[0]+x),v4_all(k[0]),zero); for(int j=1;j<=r;j++) a=v4_fma(v4_load(at[j]+x)+v4_load(at[-j]+x),v4_all(k[j]),a); v4_store(d+x,a); }
+    for(;x<w;x++){ float a=fmaf(at[0][x],k[0],0.f); for(int j=1;j<=r;j++) a=fmaf(at[j][x]+at[-j][x],k[j],a); d[x]=a; }
+}
+/* one row; S: room for it with rx more on both sides. Kernels of up to five numbers go through SymmRowSmallFilter (its last element of an odd row is summed in another order), longer ones through RowFilter */
+static void sift_blur_row(const float *s, float *d, int w, float *S, const float *kx, int kw, int rx){
+    if(kw==1){ memcpy(d,s,sizeof(float)*(size_t)w); return; }
+    memcpy(S,s,sizeof(float)*(size_t)w); for(int x=1;x<=rx;x++){ S[-x]=s[reflect101(-x,w)]; S[w-1+x]=s[reflect101(w-1+x,w)]; }
+    if(kw==3){ float k0=kx[1], k1=kx[2]; int even=w&~1;
+        for(int x=0;x<even;x++) d[x]=fmaf(S[x],k0,(S[x-1]+S[x+1])*k1);
+        if(even<w){ float a=k0*S[even]; d[even]=fmaf(k1,S[even+1]+S[even-1],a); } }
+    else if(kw==5){ float k0=kx[2], k1=kx[3], k2=kx[4]; int even=w&~1;
+        for(int x=0;x<even;x++) d[x]=fmaf(S[x+2]+S[x-2],k2,fmaf(S[x],k0,(S[x-1]+S[x+1])*k1));
+        if(even<w){ float a=k0*S[even]; a=fmaf(k1,S[even+1]+S[even-1],a); d[even]=fmaf(k2,S[even+2]+S[even-2],a); } }
+    else sift_row(S-rx,kx,kw,d,w);
+}
 /* ---------- GaussianBlur(src, dst, Size(), sigma, sigma) of a single precision picture, BORDER_REFLECT_101 ---------- */
 static void sift_blur(Pool *P, const SiftImg *src, SiftImg *dst, double sigma){
     int w=src->w, h=src->h, kw=0, kh=0; dst->w=w; dst->h=h; dst->d=sift_new(P,w,h);
@@ -53,42 +104,28 @@ static void sift_blur(Pool *P, const SiftImg *src, SiftImg *dst, double sigma){
     if(kh<=0 && sigma>0) kh=sift_ksize(P,sigma);
     if(!(kw>0 && kh>0)) OPENCV_SAYS(P,"imgproc/src/smooth.dispatch.cpp",294,"ksize.width > 0 && ksize.width % 2 == 1 && ksize.height > 0 && ksize.height % 2 == 1","createGaussianKernels");
     float *kx=sift_kernel(P,kw,sigma), *ky=kh==kw?kx:sift_kernel(P,kh,sigma); int rx=kw/2, ry=kh/2;
-    float *tmp=sift_new(P,w,h), *row=(float*)pool_get(P,sizeof(float)*(size_t)(w+2*rx)), *S=row+rx;
-    /* rows: kernels of up to five numbers go through SymmRowSmallFilter (its last element of an odd row is summed in another order), longer ones through RowFilter */
-    for(int y=0;y<h;y++){
-        const float *s=src->d+(size_t)y*(size_t)w; float *d=tmp+(size_t)y*(size_t)w;
-        if(!(y&31)) check_stop(P);
-        if(kw==1){ memcpy(d,s,sizeof(float)*(size_t)w); continue; }
-        memcpy(S,s,sizeof(float)*(size_t)w); for(int x=1;x<=rx;x++){ S[-x]=s[reflect101(-x,w)]; S[w-1+x]=s[reflect101(w-1+x,w)]; }
-        if(kw==3){ float k0=kx[1], k1=kx[2]; int even=w&~1;
-            for(int x=0;x<even;x++) d[x]=fmaf(S[x],k0,(S[x-1]+S[x+1])*k1);
-            if(even<w){ float a=k0*S[even]; d[even]=fmaf(k1,S[even+1]+S[even-1],a); } }
-        else if(kw==5){ float k0=kx[2], k1=kx[3], k2=kx[4]; int even=w&~1;
-            for(int x=0;x<even;x++) d[x]=fmaf(S[x+2]+S[x-2],k2,fmaf(S[x],k0,(S[x-1]+S[x+1])*k1));
-            if(even<w){ float a=k0*S[even]; a=fmaf(k1,S[even+1]+S[even-1],a); d[even]=fmaf(k2,S[even+2]+S[even-2],a); } }
-        else { const float *q=S-rx; float f=kx[0]; for(int x=0;x<w;x++) d[x]=q[x]*f;
-            for(int k=1;k<kw;k++){ q=S-rx+k; f=kx[k]; for(int x=0;x<w;x++) d[x]=fmaf(q[x],f,d[x]); } }
-    }
+    /* the rows a column needs are made just before it: `keep` of them at a time, row y in place y % keep */
+    int keep=2*ry+1<h?2*ry+1:h, made=0; float *tmp=sift_new(P,w,keep), *row=(float*)pool_get(P,sizeof(float)*(size_t)(w+2*rx)), *S=row+rx; const float **at=(const float**)pool_get(P,sizeof(float*)*(size_t)kh);
     /* columns: three numbers through SymmColumnSmallFilter, otherwise SymmColumnFilter */
     for(int y=0;y<h;y++){
-        const float *c=tmp+(size_t)y*(size_t)w; float *d=dst->d+(size_t)y*(size_t)w;
         if(!(y&31)) check_stop(P);
-        if(kh==3){ const float *a=tmp+(size_t)reflect101(y-1,h)*(size_t)w, *b=tmp+(size_t)reflect101(y+1,h)*(size_t)w; float k0=ky[1], k1=ky[2];
-            for(int x=0;x<w;x++) d[x]=fmaf(a[x]+b[x],k1,fmaf(c[x],k0,0.f)); }
-        else { float f=ky[ry]; for(int x=0;x<w;x++) d[x]=fmaf(c[x],f,0.f);
-            for(int k=1;k<=ry;k++){ const float *a=tmp+(size_t)reflect101(y+k,h)*(size_t)w, *b=tmp+(size_t)reflect101(y-k,h)*(size_t)w; f=ky[ry+k]; for(int x=0;x<w;x++) d[x]=fmaf(a[x]+b[x],f,d[x]); } }
+        for(;made<h && made<=y+ry;made++) sift_blur_row(src->d+(size_t)made*(size_t)w,tmp+(size_t)(made%keep)*(size_t)w,w,S,kx,kw,rx);
+        for(int k=-ry;k<=ry;k++) at[ry+k]=tmp+(size_t)(reflect101(y+k,h)%keep)*(size_t)w;
+        float *d=dst->d+(size_t)y*(size_t)w;
+        if(kh==3){ const float *a=at[0], *b=at[2], *c=at[1]; float k0=ky[1], k1=ky[2]; for(int x=0;x<w;x++) d[x]=fmaf(a[x]+b[x],k1,fmaf(c[x],k0,0.f)); }
+        else sift_column(at+ry,ky+ry,ry,d,w);
     }
+    pool_drop(P,at);
     pool_drop(P,row); pool_drop(P,tmp); if(ky!=kx) pool_drop(P,ky); pool_drop(P,kx);
 }
 /* resize(src, dst, twice the size, INTER_LINEAR): the weights are quarters and the pixels whole numbers up to 255, so every product and sum is exact */
 static void sift_twice(Pool *P, const float *src, int w, int h, SiftImg *dst){
     int W=2*w, H=2*h; dst->w=W; dst->h=H; dst->d=sift_new(P,W,H);
-    int *ofs=(int*)pool_get(P,sizeof(int)*(size_t)W); float *wt=(float*)pool_get(P,sizeof(float)*(size_t)W), *rows=(float*)pool_get(P,sizeof(float)*(size_t)W*(size_t)h);
-    for(int x=0;x<W;x++){ float f=(float)(((double)x+0.5)*0.5-0.5); int sx=(int)floorf(f); f-=(float)sx; if(sx<0){ f=0; sx=0; } if(sx>=w-1){ f=0; sx=w-1; } ofs[x]=sx; wt[x]=f; }
-    for(int y=0;y<h;y++){ const float *s=src+(size_t)y*(size_t)w; float *d=rows+(size_t)y*(size_t)W; for(int x=0;x<W;x++){ int sx=ofs[x], s1=sx+1<w?sx+1:sx; d[x]=s[sx]*(1.f-wt[x])+s[s1]*wt[x]; } }
-    for(int y=0;y<H;y++){ float f=(float)(((double)y+0.5)*0.5-0.5); int sy=(int)floorf(f); f-=(float)sy; int y0=sy<0?0:sy>h-1?h-1:sy, y1=sy+1<0?0:sy+1>h-1?h-1:sy+1;
-        const float *a=rows+(size_t)y0*(size_t)W, *b=rows+(size_t)y1*(size_t)W; float *d=dst->d+(size_t)y*(size_t)W, f0=1.f-f; for(int x=0;x<W;x++) d[x]=a[x]*f0+b[x]*f; }
-    pool_drop(P,rows); pool_drop(P,wt); pool_drop(P,ofs);
+    float *two=(float*)pool_raw(P,sizeof(float)*2*(size_t)W); int have[2]={-1,-1};                                 /* the two widened rows in use: row y in place y % 2 */
+    for(int y=0;y<H;y++){ int sy=(y+1)/2-1, y0=sy<0?0:sy, y1=sy+1>h-1?h-1:sy+1; const float f=y&1?0.25f:0.75f, f0=1.f-f;
+        for(int q=y0;q<=y1;q++) if(have[q&1]!=q){ have[q&1]=q; const float *s=src+(size_t)q*(size_t)w; float *restrict d=two+(size_t)(q&1)*(size_t)W; d[0]=s[0]; d[W-1]=s[w-1]; for(int x=0;x<w-1;x++){ float a=s[x], b=s[x+1]; d[2*x+1]=a*0.75f+b*0.25f; d[2*x+2]=a*0.25f+b*0.75f; } }
+        const float *a=two+(size_t)(y0&1)*(size_t)W, *b=two+(size_t)(y1&1)*(size_t)W; float *restrict d=dst->d+(size_t)y*(size_t)W; for(int x=0;x<W;x++) d[x]=a[x]*f0+b[x]*f; }
+    pool_drop(P,two);
 }
 /* resize(src, dst, half the size, INTER_NEAREST) */
 static void sift_half(Pool *P, const SiftImg *src, SiftImg *dst){
@@ -151,17 +188,21 @@ static float sift_orientations(Pool *P, SiftBuf *B, const SiftImg *img, int px, 
     return top;
 }
 
-/* ---------- adjustLocalExtrema: the extremum between the pixels and layers (Lowe, section 4); weak and edge-like ones are dropped. dog: the L + 2 difference pictures of one octave ---------- */
+/* ---------- adjustLocalExtrema: the extremum between the pixels and layers (Lowe, section 4); weak and edge-like ones are dropped. g: the L + 3 blurred pictures of one octave; the library keeps their
+   L + 2 differences as pictures of their own, here (five of them were as large as all the rest) each is taken where it is needed: layer l is g[l + 1] - g[l] ---------- */
 static inline float sift_cross(float a, float b, float c, float d){ return fmaf(a,b,-(c*d)); }                                        /* a*b - c*d */
 static inline float sift_three(float p, float a, float q, float b, float r, float c){ return fmaf(r,c,fmaf(p,a,-(q*b))); }        /* p*a - q*b + r*c */
-static int sift_adjust(const SiftImg *dog, KP *kpt, int octv, int *layer, int *r, int *c, int L, float contrast, float edge, float sigma){
+#define SIFT_PREV(o) (g1[o]-g0[o])
+#define SIFT_IMG(o) (g2[o]-g1[o])
+#define SIFT_NEXT(o) (g3[o]-g2[o])
+static int sift_adjust(const SiftImg *g, KP *kpt, int octv, int *layer, int *r, int *c, int L, float contrast, float edge, float sigma){
     const float img_scale=1.f/255, deriv=img_scale*0.5f, second=img_scale, cross=img_scale*0.25f;
-    float xi=0, xr=0, xc=0; int i=0, w=dog[0].w, h=dog[0].h;
+    float xi=0, xr=0, xc=0; int i=0, w=g[0].w, h=g[0].h;
     for(;i<SIFT_STEPS;i++){
-        size_t at=(size_t)*r*(size_t)w+(size_t)*c; const float *img=dog[*layer].d+at, *prev=dog[*layer-1].d+at, *next=dog[*layer+1].d+at;
-        float b0=(img[1]-img[-1])*deriv, b1=(img[w]-img[-w])*deriv, b2=(next[0]-prev[0])*deriv, v2=img[0]*2;
-        float dxx=(img[1]+img[-1]-v2)*second, dyy=(img[w]+img[-w]-v2)*second, dss=(next[0]+prev[0]-v2)*second;
-        float dxy=(img[w+1]-img[w-1]-img[-w+1]+img[-w-1])*cross, dxs=(next[1]-next[-1]-prev[1]+prev[-1])*cross, dys=(next[w]-next[-w]-prev[w]+prev[-w])*cross;
+        size_t at=(size_t)*r*(size_t)w+(size_t)*c; const float *g0=g[*layer-1].d+at, *g1=g[*layer].d+at, *g2=g[*layer+1].d+at, *g3=g[*layer+2].d+at;
+        float b0=(SIFT_IMG(1)-SIFT_IMG(-1))*deriv, b1=(SIFT_IMG(w)-SIFT_IMG(-w))*deriv, b2=(SIFT_NEXT(0)-SIFT_PREV(0))*deriv, v2=SIFT_IMG(0)*2;
+        float dxx=(SIFT_IMG(1)+SIFT_IMG(-1)-v2)*second, dyy=(SIFT_IMG(w)+SIFT_IMG(-w)-v2)*second, dss=(SIFT_NEXT(0)+SIFT_PREV(0)-v2)*second;
+        float dxy=(SIFT_IMG(w+1)-SIFT_IMG(w-1)-SIFT_IMG(-w+1)+SIFT_IMG(-w-1))*cross, dxs=(SIFT_NEXT(1)-SIFT_NEXT(-1)-SIFT_PREV(1)+SIFT_PREV(-1))*cross, dys=(SIFT_NEXT(w)-SIFT_NEXT(-w)-SIFT_PREV(w)+SIFT_PREV(-w))*cross;
         /* Matx33f(dxx, dxy, dxs, dxy, dyy, dys, dxs, dys, dss).solve(dD, DECOMP_LU): by determinants; zeros when it is singular */
         float x0=0, x1=0, x2=0, d=sift_three(dxx,sift_cross(dyy,dss,dys,dys),dxy,sift_cross(dxy,dss,dxs,dys),dxs,sift_cross(dxy,dys,dxs,dyy));
         if(d!=0){ d=1/d;
@@ -176,11 +217,11 @@ static int sift_adjust(const SiftImg *dog, KP *kpt, int octv, int *layer, int *r
         if(*layer<1 || *layer>L || *c<SIFT_BORDER || *c>=w-SIFT_BORDER || *r<SIFT_BORDER || *r>=h-SIFT_BORDER) return 0;
     }
     if(i>=SIFT_STEPS) return 0;
-    size_t at=(size_t)*r*(size_t)w+(size_t)*c; const float *img=dog[*layer].d+at, *prev=dog[*layer-1].d+at, *next=dog[*layer+1].d+at;
-    float b0=(img[1]-img[-1])*deriv, b1=(img[w]-img[-w])*deriv, b2=(next[0]-prev[0])*deriv;
-    float t=fmaf(b2,xi,fmaf(b1,xr,fmaf(b0,xc,0.f))), contr=fmaf(img[0],img_scale,t*0.5f);
+    size_t at=(size_t)*r*(size_t)w+(size_t)*c; const float *g0=g[*layer-1].d+at, *g1=g[*layer].d+at, *g2=g[*layer+1].d+at, *g3=g[*layer+2].d+at;
+    float b0=(SIFT_IMG(1)-SIFT_IMG(-1))*deriv, b1=(SIFT_IMG(w)-SIFT_IMG(-w))*deriv, b2=(SIFT_NEXT(0)-SIFT_PREV(0))*deriv;
+    float t=fmaf(b2,xi,fmaf(b1,xr,fmaf(b0,xc,0.f))), contr=fmaf(SIFT_IMG(0),img_scale,t*0.5f);
     if(fabsf(contr)*(float)L<contrast) return 0;
-    float v2=img[0]*2.f, dxx=(img[1]+img[-1]-v2)*second, dyy=(img[w]+img[-w]-v2)*second, dxy=(img[w+1]-img[w-1]-img[-w+1]+img[-w-1])*cross, tr=dxx+dyy, det=fmaf(dxx,dyy,-(dxy*dxy));
+    float v2=SIFT_IMG(0)*2.f, dxx=(SIFT_IMG(1)+SIFT_IMG(-1)-v2)*second, dyy=(SIFT_IMG(w)+SIFT_IMG(-w)-v2)*second, dxy=(SIFT_IMG(w+1)-SIFT_IMG(w-1)-SIFT_IMG(-w+1)+SIFT_IMG(-w-1))*cross, tr=dxx+dyy, det=fmaf(dxx,dyy,-(dxy*dxy));
     if(det<=0 || tr*tr*edge>=(edge+1)*(edge+1)*det) return 0;
     kpt->x=((float)*c+xc)*(float)(1<<octv); kpt->y=((float)*r+xr)*(float)(1<<octv);
     kpt->octave=octv+(*layer<<8)+(int)((unsigned)cv_round(((double)xi+0.5)*255)<<16);
@@ -188,22 +229,33 @@ static int sift_adjust(const SiftImg *dog, KP *kpt, int octv, int *layer, int *r
     kpt->response=fabsf(contr);
     return 1;
 }
-/* findScaleSpaceExtrema of one octave: g its L + 3 blurred pictures, dog its L + 2 differences */
-static void sift_extrema(Pool *P, SiftBuf *B, const SiftImg *g, const SiftImg *dog, int o, int threshold, const SiftOptions *opt, KPV *out){
-    const int n=SIFT_BINS, L=opt->layers; float hist[SIFT_BINS], thr=(float)threshold; int w=dog[0].w, h=dog[0].h;
-    for(int i=1;i<=L;i++){
-        const float *lay[3]={dog[i].d,dog[i-1].d,dog[i+1].d};
-        for(int r=SIFT_BORDER;r<h-SIFT_BORDER;r++){
-            if(!(r&15)) check_stop(P);
+#undef SIFT_PREV
+#undef SIFT_IMG
+#undef SIFT_NEXT
+/* findScaleSpaceExtrema of one octave: g its L + 3 blurred pictures. Three rows of every difference are at hand at a time; the order in which the points are found does not matter, sift_unique sorts them. */
+static void sift_extrema(Pool *P, SiftBuf *B, const SiftImg *g, int o, int threshold, const SiftOptions *opt, KPV *out){
+    const int n=SIFT_BINS, L=opt->layers; float hist[SIFT_BINS], thr=(float)threshold; int w=g[0].w, h=g[0].h; if(w<=2*SIFT_BORDER || h<=2*SIFT_BORDER) return;
+    float *dog=(float*)pool_get(P,sizeof(float)*3*(size_t)(L+2)*(size_t)w); const V4 least4=v4_all(thr);
+    for(int r=SIFT_BORDER,made=SIFT_BORDER-1;r<h-SIFT_BORDER;r++){
+        if(!(r&15)) check_stop(P);
+        for(;made<=r+1;made++) for(int l=0;l<L+2;l++){ const float *a=g[l+1].d+(size_t)made*(size_t)w, *b=g[l].d+(size_t)made*(size_t)w; float *restrict d=dog+(size_t)(3*l+made%3)*(size_t)w; int x=0;
+            for(;x+4<=w;x+=4) v4_store(d+x,v4_load(a+x)-v4_load(b+x));
+            for(;x<w;x++) d[x]=a[x]-b[x]; }
+        for(int i=1;i<=L;i++){
+            const float *lay[9]; for(int q=0;q<3;q++) for(int v=0;v<3;v++) lay[3*q+v]=dog+(size_t)(3*(q==0?i:q==1?i-1:i+1)+(r-1+v)%3)*(size_t)w;
+            const float *mid=lay[1];
             for(int c=SIFT_BORDER;c<w-SIFT_BORDER;c++){
-                size_t at=(size_t)r*(size_t)w+(size_t)c; float val=lay[0][at]; int ok=1;
+                /* four pixels none of which is far enough from 0 and at the same time no less (no more, below 0) than its two neighbours */
+                while(c+4<=w-SIFT_BORDER){ V4 v=v4_load(mid+c), p=v4_load(mid+c-1), q=v4_load(mid+c+1); if(v4_any(((v>least4)|(-v>least4))&(((v>0.f)&(v>=p)&(v>=q))|((v<0.f)&(v<=p)&(v<=q))))) break; c+=4; }
+                if(c>=w-SIFT_BORDER) break;
+                float val=mid[c]; int ok=1;
                 if(!(fabsf(val)>thr)) continue;
-                if(val>0){ for(int q=0;q<3 && ok;q++){ const float *p=lay[q]+at; ok=val>=p[-w-1] && val>=p[-w] && val>=p[-w+1] && val>=p[-1] && val>=p[0] && val>=p[1] && val>=p[w-1] && val>=p[w] && val>=p[w+1]; } }
-                else if(val<0){ for(int q=0;q<3 && ok;q++){ const float *p=lay[q]+at; ok=val<=p[-w-1] && val<=p[-w] && val<=p[-w+1] && val<=p[-1] && val<=p[0] && val<=p[1] && val<=p[w-1] && val<=p[w] && val<=p[w+1]; } }
+                if(val>0){ for(int q=0;q<9 && ok;q++){ const float *p=lay[q]+c; ok=val>=p[-1] && val>=p[0] && val>=p[1]; } }
+                else if(val<0){ for(int q=0;q<9 && ok;q++){ const float *p=lay[q]+c; ok=val<=p[-1] && val<=p[0] && val<=p[1]; } }
                 else continue;
                 if(!ok) continue;
                 KP kpt; memset(&kpt,0,sizeof kpt); kpt.angle=-1.f; kpt.class_id=-1; int r1=r, c1=c, layer=i;
-                if(!sift_adjust(dog,&kpt,o,&layer,&r1,&c1,L,(float)opt->contrast,(float)opt->edge,(float)opt->sigma)) continue;
+                if(!sift_adjust(g,&kpt,o,&layer,&r1,&c1,L,(float)opt->contrast,(float)opt->edge,(float)opt->sigma)) continue;
                 float scl=kpt.size*0.5f/(float)(1<<o), top=sift_orientations(P,B,g+layer,c1,r1,sift_round(4.5f*scl),1.5f*scl,hist), least=(float)(top*0.8f);
                 for(int j=0;j<n;j++){ int l=j>0?j-1:n-1, r2=j<n-1?j+1:0;
                     if(hist[j]>hist[l] && hist[j]>hist[r2] && hist[j]>=least){
@@ -213,6 +265,7 @@ static void sift_extrema(Pool *P, SiftBuf *B, const SiftImg *g, const SiftImg *d
             }
         }
     }
+    pool_drop(P,dog);
 }
 
 /* ---------- calcSIFTDescriptor: 4 x 4 histograms of 8 directions around a point of one picture of the pyramid -> 128 numbers, 0 ... 255 ---------- */
@@ -284,7 +337,7 @@ static void sift_run(Pool *P, const uchar *img, int w, int h, const uchar *mask,
     } else k->n=0;
     SiftImg base; sift_base(P,img,w,h,first<0,(float)opt->sigma,&base);
     int nOct=octaves>0?octaves:cv_round(log((double)(base.w<base.h?base.w:base.h))/log(2.)-2)-first; if(nOct<0) nOct=0;
-    SiftImg *g=(SiftImg*)pool_get(P,sizeof(SiftImg)*(size_t)(nOct?nOct:1)*(size_t)(L+3)), *dog=(SiftImg*)pool_get(P,sizeof(SiftImg)*(size_t)(L+2)); SiftBuf B={NULL,0};
+    SiftImg *g=(SiftImg*)pool_get(P,sizeof(SiftImg)*(size_t)(nOct?nOct:1)*(size_t)(L+3)); SiftBuf B={NULL,0};
     double *sig=(double*)pool_get(P,sizeof(double)*(size_t)(L+3)), kk=pow(2.,1./L); sig[0]=opt->sigma;
     for(int i=1;i<L+3;i++){ double prev=pow(kk,(double)(i-1))*opt->sigma, total=prev*kk; sig[i]=sqrt(fma(total,total,-(prev*prev))); }
     int threshold=cv_floor(0.5*opt->contrast/L*255*1);
@@ -295,9 +348,8 @@ static void sift_run(Pool *P, const uchar *img, int w, int h, const uchar *mask,
             if(o==0 && i==0) q[0]=base; else if(i==0) sift_half(P,q-3,q); else sift_blur(P,q+i-1,q+i,sig[i]);    /* a new octave starts from the picture with twice the sigma: layer L of the one before */
         }
         if(given) continue;
-        for(int i=0;i<L+2;i++){ dog[i].w=q->w; dog[i].h=q->h; dog[i].d=sift_new(P,q->w,q->h); const float *a=q[i+1].d, *b=q[i].d; float *d=dog[i].d; for(size_t x=0,n=(size_t)q->w*(size_t)q->h;x<n;x++) d[x]=a[x]-b[x]; }
-        sift_extrema(P,&B,q,dog,o,threshold,opt,k);
-        for(int i=L+1;i>=0;i--) pool_drop(P,dog[i].d);
+        sift_extrema(P,&B,q,o,threshold,opt,k);
+        for(int i=0;i<L+3;i++) if(i==0 || i>L){ pool_drop(P,q[i].d); q[i].d=NULL; }        /* points lie on the layers 1 ... L, and the next octave starts from L */
     }
     if(!given){
         sift_unique(k);

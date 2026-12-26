@@ -4003,11 +4003,10 @@ static int l_image_new_text(lua_State *L){
 }
 /* Điểm ảnh cho host: mọi bộ mã hoá và bộ nhớ tạm của iOS nhận màu ĐÃ nhân alpha. *tmp: bản tạm phải free (NULL = dùng thẳng ảnh). */
 static const unsigned char *img_multiplied(lua_State *L, const Img *im, unsigned char **tmp){
-    const unsigned char *px=im->rgba; size_t n=(size_t)im->w*(size_t)im->h*4u, i=3; *tmp=NULL;
-    while(i<n && px[i]==255) i+=4;
-    if(i>=n) return px;
+    const unsigned char *px=im->rgba; size_t n=(size_t)im->w*(size_t)im->h*4u, i; *tmp=NULL;
+    if(px_opaque(px,n/4)) return px;
     unsigned char *m=(unsigned char*)malloc(n); if(!m) luaL_error(L,"image: hết bộ nhớ");
-    for(i=0;i<n;i+=4){ unsigned a=px[i+3]; for(int c=0;c<3;c++) m[i+c]=(unsigned char)((px[i+c]*a+127)/255); m[i+3]=(unsigned char)a; }
+    for(i=0;i<n;i+=4){ unsigned a=px[i+3]; if(a==0 || a==255){ uint32_t v=0; if(a) memcpy(&v,px+i,4); memcpy(m+i,&v,4); continue; } for(int c=0;c<3;c++) m[i+c]=(unsigned char)((px[i+c]*a+127)/255); m[i+3]=(unsigned char)a; }
     return *tmp=m;
 }
 /* Source for interpolation: colour of transparent pixels must not bleed into edges. A slot on the stack owns the temporary copy; *made = 1 means the result needs px_unmultiply. */

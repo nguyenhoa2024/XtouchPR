@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "image_cv_v4.h"
 #pragma STDC FP_CONTRACT OFF
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC optimize("fp-contract=off")
@@ -30,10 +31,12 @@ typedef struct { void **p; int n, cap; jmp_buf out; const char *why; } Pool;
 enum { NO_MEMORY=1, STOPPED, SAYS };
 static void pool_free(Pool *P){ for(int i=0;i<P->n;i++) free(P->p[i]); free(P->p); P->p=NULL; P->n=P->cap=0; }
 static void leave(Pool *P, int code){ longjmp(P->out,code); }
-static void *pool_get(Pool *P, size_t size){
+static void *pool_take(Pool *P, size_t size, int zero){
     if(P->n==P->cap){ int cap=P->cap?P->cap*2:32; void **q=(void**)realloc(P->p,sizeof(void*)*(size_t)cap); if(!q) leave(P,NO_MEMORY); P->p=q; P->cap=cap; }
-    void *m=calloc(size?size:1,1); if(!m) leave(P,NO_MEMORY); P->p[P->n++]=m; return m;
+    void *m=zero?calloc(size?size:1,1):malloc(size?size:1); if(!m) leave(P,NO_MEMORY); P->p[P->n++]=m; return m;
 }
+static void *pool_get(Pool *P, size_t size){ return pool_take(P,size,1); }
+static void *pool_raw(Pool *P, size_t size){ return pool_take(P,size,0); }      /* not zeroed: for what is written whole before it is read */
 static void *pool_grow(Pool *P, void *old, size_t size){
     if(!old) return pool_get(P,size);
     for(int i=P->n-1;i>=0;i--) if(P->p[i]==old){ void *m=realloc(old,size?size:1); if(!m) leave(P,NO_MEMORY); P->p[i]=m; return m; }
@@ -163,10 +166,20 @@ static void gauss_kernel(int n, double sigma, float *k){
 static inline uchar to_u8(float v){ int r=cv_roundf(v); return (uchar)(r<0?0:r>255?255:r); }
 /* GaussianBlur of bytes through the single precision filter (sepFilter2D): src points at the picture inside a frame at least n / 2 wide, which supplies the edge; dst may not overlap src */
 static void blur_u8(Pool *P, const uchar *src, int sstep, int w, int h, uchar *dst, int dstep, const float *k, int n){
-    int r=n/2; float *rows=(float*)pool_get(P,sizeof(float)*(size_t)w*(size_t)(h+2*r));
-    for(int y=-r;y<h+r;y++){ const uchar *s=src+(ptrdiff_t)y*sstep-r; float *d=rows+(size_t)(y+r)*(size_t)w; for(int x=0;x<w;x++){ float a=0; for(int j=0;j<n;j++) a=fmaf((float)s[x+j],k[j],a); d[x]=a; } }
-    for(int y=0;y<h;y++){ const float *c=rows+(size_t)(y+r)*(size_t)w; uchar *d=dst+(size_t)y*(size_t)dstep;
-        for(int x=0;x<w;x++){ float a=fmaf(k[r],c[x],0.f); for(int j=1;j<=r;j++) a=fmaf(k[r+j],c[x+(ptrdiff_t)j*w]+c[x-(ptrdiff_t)j*w],a); d[x]=to_u8(a); } }
+    typedef unsigned char B4 __attribute__((vector_size(4))); const V4 zero={0,0,0,0}, top={255.f,255.f,255.f,255.f};
+    int r=n/2; float *rows=(float*)pool_raw(P,sizeof(float)*((size_t)w+(size_t)(w+2*r))*(size_t)n), *in=rows+(size_t)w*(size_t)n; const float *at[64];      /* n rows at a time, row y in place y % n */
+    for(int y=-r,made=-r;y<h+r;y++) if(y>=r){
+        for(;made<=y;made++){ const uchar *s=src+(ptrdiff_t)made*sstep-r; float *d=rows+(size_t)((made+n)%n)*(size_t)w; int x=0;
+            for(x=0;x+4<=w+2*r;x+=4){ B4 b; memcpy(&b,s+x,4); v4_store(in+x,__builtin_convertvector(b,V4)); }
+            for(;x<w+2*r;x++) in[x]=(float)s[x];
+            for(x=0;x+16<=w;x+=16){ V4 a0=zero, a1=zero, a2=zero, a3=zero; for(int j=0;j<n;j++){ const float *q=in+x+j; const V4 f=v4_all(k[j]); a0=v4_fma(v4_load(q),f,a0); a1=v4_fma(v4_load(q+4),f,a1); a2=v4_fma(v4_load(q+8),f,a2); a3=v4_fma(v4_load(q+12),f,a3); } v4_store(d+x,a0); v4_store(d+x+4,a1); v4_store(d+x+8,a2); v4_store(d+x+12,a3); }
+            for(;x<w;x++){ float a=0; for(int j=0;j<n;j++) a=fmaf(in[x+j],k[j],a); d[x]=a; } }
+        const int c=y-r; uchar *d=dst+(size_t)c*(size_t)dstep; int x=0; for(int j=-r;j<=r;j++) at[r+j]=rows+(size_t)((c+j+n)%n)*(size_t)w;
+        for(;x+16<=w;x+=16){ const float *q=at[r]+x; V4 f=v4_all(k[r]), a[4]={v4_fma(f,v4_load(q),zero),v4_fma(f,v4_load(q+4),zero),v4_fma(f,v4_load(q+8),zero),v4_fma(f,v4_load(q+12),zero)};
+            for(int j=1;j<=r;j++){ const float *u=at[r+j]+x, *v=at[r-j]+x; f=v4_all(k[r+j]); a[0]=v4_fma(f,v4_load(u)+v4_load(v),a[0]); a[1]=v4_fma(f,v4_load(u+4)+v4_load(v+4),a[1]); a[2]=v4_fma(f,v4_load(u+8)+v4_load(v+8),a[2]); a[3]=v4_fma(f,v4_load(u+12)+v4_load(v+12),a[3]); }
+            for(int q4=0;q4<4;q4++){ I4 m=a[q4]<top, v=v4_round((V4)(((I4)a[q4]&m)|((I4)top&~m))); for(int i=0;i<4;i++) d[x+4*q4+i]=(uchar)v[i]; } }      /* sums of bytes with positive weights: never below 0 */
+        for(;x<w;x++){ float a=fmaf(k[r],at[r][x],0.f); for(int j=1;j<=r;j++) a=fmaf(k[r+j],at[r+j][x]+at[r-j][x],a); d[x]=to_u8(a); }
+    }
     pool_drop(P,rows);
 }
 /* cv::fastAtan2: degrees, 0 ... 360 */
@@ -189,13 +202,26 @@ static int fast_score(const uchar *p, const int *px, int threshold){
     for(int k=0;k<16;k+=2){ int b=d[k+1]>d[k+2]?d[k+1]:d[k+2]; for(int j=3;j<=5;j++) if(d[k+j]>b) b=d[k+j]; if(b>=b0) continue; for(int j=6;j<=8;j++) if(d[k+j]>b) b=d[k+j]; int t=b>d[k]?b:d[k]; if(t<b0) b0=t; t=b>d[k+9]?b:d[k+9]; if(t<b0) b0=t; }
     return -b0-1;
 }
+/* 16 pixels: which of them can be a corner? Nine neighbours in a row of the sixteen hold at least one of any two that face each other, so one of each such pair must differ by more than the threshold. */
+typedef unsigned char B16 __attribute__((vector_size(16)));
+V4_INLINE B16 fast_far(B16 v, const uchar *p, B16 t){ B16 a; memcpy(&a,p,16); B16 m=(B16)(a<v), d=a-v; d=(d^m)-m; return (B16)(d>t); }
+V4_INLINE int fast_maybe(const uchar *p, const int *px, B16 t, uchar *lane){
+    B16 v; memcpy(&v,p,16); B16 m=fast_far(v,p+px[0],t)|fast_far(v,p+px[8],t); L2V any; memcpy(&any,&m,16); if(!(any[0]|any[1])) return 0;
+    for(int k=2;k<8;k+=2) m&=fast_far(v,p+px[k],t)|fast_far(v,p+px[k+8],t);
+    memcpy(&any,&m,16); if(!(any[0]|any[1])) return 0;
+    memcpy(lane,&m,16); return 1;
+}
 static void fast_detect(Pool *P, const uchar *img, int step, int w, int h, int threshold, KPV *out){
     static const int OFF[16][2]={{0,3},{1,3},{2,2},{3,1},{3,0},{3,-1},{2,-2},{1,-3},{0,-3},{-1,-3},{-2,-2},{-3,-1},{-3,0},{-3,1},{-2,2},{-1,3}};
     int px[25]; for(int k=0;k<25;k++) px[k]=OFF[k%16][0]+OFF[k%16][1]*step;
-    threshold=threshold<0?0:threshold>255?255:threshold; out->n=0; if(w<7 || h<7) return;
+    threshold=threshold<0?0:threshold>255?255:threshold; out->n=0; B16 far; memset(&far,threshold,16); if(w<7 || h<7) return;
     uchar *score=(uchar*)pool_get(P,(size_t)w*(size_t)h*2), *corner=score+(size_t)w*(size_t)h;
     for(int y=3;y<h-3;y++){ const uchar *row=img+(size_t)y*(size_t)step; uchar *s=score+(size_t)y*(size_t)w, *c=corner+(size_t)y*(size_t)w;
-        for(int x=3;x<w-3;x++){ const uchar *p=row+x; int v=p[0], lo=v-threshold, hi=v+threshold, found=0;
+        uchar lane[16]; int until=3;                                         /* the 16 pixels before `until` were looked at together (0: near the end of the row one by one) */
+        for(int x=3;x<w-3;x++){
+            if(x==until){ while(x+16<=w-3 && !fast_maybe(row+x,px,far,lane)) x+=16; if(x>=w-3) break; until=x+16<=w-3?x+16:0; }
+            if(until && !lane[x+16-until]) continue;
+            const uchar *p=row+x; int v=p[0], lo=v-threshold, hi=v+threshold, found=0;
             int a=p[px[0]], b=p[px[8]]; if(!((a<lo || a>hi) || (b<lo || b>hi))) continue;
             int count=0; for(int k=0;k<25;k++){ if(p[px[k]]<lo){ if(++count>8){ found=1; break; } } else count=0; }
             if(!found){ count=0; for(int k=0;k<25;k++){ if(p[px[k]]>hi){ if(++count>8){ found=1; break; } } else count=0; } }
