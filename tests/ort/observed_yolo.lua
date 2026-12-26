@@ -20,7 +20,7 @@ eq(raised(y.detect, y), 'image load failed: expected path, bytes, base64 or imag
 r = y:track(img) eq(keys(r[1]), 'box,class_id,cx,cy,height,row_index,score,track_age,track_hits,track_id,width,x1,x2,y1,y2') eq(r[1].row_index, 1) eq(r[2].row_index, 3) eq(r[1].track_id, 1) eq(r[2].track_id, 2) eq(r[1].track_hits, 1) eq(tostring(y.tracker), 'onnxruntime.tracker{2 tracks}')
 r = y:track(img, { conf = 0.5 }) eq(r[1].track_hits, 2) eq(r[2].track_id, 2)
 r = y:classify(img) eq(keys(r), 'class_id,classes,score') eq(r.class_id, 0) near(r.score, 0.9) eq(#r.classes, 2) eq(keys(r.classes[1]), 'box,class_id,score')
-eq(raised(y.pose, y, img), 'pose profile requires pose.keypoint_start and pose.keypoint_count')
+eq(raised(y.pose, y, img), 'pose profile requires pose.keypoint_start and pose.keypoint_count') eq(raised(y.segment, y, img), 'seg profile requires seg.coeff_start and seg.coeff_dim')
 eq(y:close(), nil) eq(y:close(), nil) eq(tostring(y), 'yolo_onnx{closed}') eq(raised(y.detect, y, img), 'object is closed')
 -- options of new
 local z = Y.new({ model_path = P, class_names = { 'cat', 'dog' }, conf = 0.3, iou = 0.5, confidence = 0.85, input_size = 32, tracker = { max_age = 2 } }) eq(z.confidence, 0.85) eq(z.iou, 0.5) eq(z.input_width, 64) eq(tostring(z.tracker), 'onnxruntime.tracker{0 tracks}') eq(table.concat(z.class_names, ','), 'cat,dog')
@@ -32,3 +32,7 @@ local c = Y.new({ model_path = P, task = 'classify' }) eq(keys(c.decoder_schema)
 r = c:classify(img) eq(r.class_id, 2) near(r.score, 1) eq(#r.classes, 5) eq(keys(r.classes[1]), 'class_id,score,value') eq(r.classes[1].value, 44.0) eq(r.classes[2].class_id, 1) eq(r.classes[3].class_id, 0) eq(c:predict(img).class_id, 2) eq(#c:classify(img, { topk = 1 }).classes, 1) eq(#c:classify(img, { top_k = 1 }).classes, 5)
 local b = Y.new({ model_path = P, task = 'obb' }) eq(keys(b.decoder_schema), 'angle_index,box_format,class_end,class_start,prediction_layout,score_mode,task') eq(b.decoder_schema.angle_index, -1) eq(b.decoder_schema.class_end, -1)
 r = b:predict(img) eq(#r, 1) eq(keys(r[1]), 'box,class_id,cx,cy,h,height,points,score,theta,w,width,x1,x2,y1,y2') near(r[1].theta, 0.05) eq(r[1].w, 16.0) near(r[1].x1, 11.6102) near(r[1].x2, 28.3898) near(r[1].width, 16.7797) near(r[1].points[1].x, 27.5902) near(r[1].points[1].y, 28.3898) near(r[1].points[2].y, 12.4098) near(r[1].points[4].x, 11.6102)
+-- keypoints and masks need a profile here: without one their numbers count as classes (original, 26 Dec 2026)
+do local big = image.new(640, 640) local k = Y.new({ model_path = D .. 'pose.onnx', task = 'pose' }) local r = k:predict(big) eq(r[1].class_id, 49) eq(r[1].score, 56.0) k:close()
+  k = Y.new({ model_path = D .. 'pose.onnx', profile = { task = 'pose', decode = { class_start = 4, class_end = 5 }, pose = { keypoint_start = 5, keypoint_count = 17, keypoint_dim = 3 } } }) r = k:predict(big) eq(#r, 2) eq(r[2].row_index, 3) eq(r[1].keypoints[2].x, 110.0) k:close()
+  k = Y.new({ model_path = D .. 'seg.onnx', profile = { task = 'seg', decode = { class_start = 4, class_end = 84 }, outputs = { det = 1, proto = 2 }, seg = { coeff_start = 84, coeff_dim = 32, threshold = 0.0 } } }) r = k:segment(big) eq(#r, 2) eq(r[1].mask.pixel_count, 8) eq(table.concat(r[2].mask.bounds, ','), '9,7,13,10') k:close() end

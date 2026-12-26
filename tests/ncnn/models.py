@@ -48,4 +48,17 @@ yrows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .8, .05], [44, 40, 10, 20, 
 fixed('det', [r[k] for k in range(6) for r in yrows], 8, 6)
 fixed('rec', [6.0 if k == i else 0.0 for i in [1, 1, 2, 0, 3, 0] for k in range(5)], 5, 6)
 fixed('ocrdet', [0.9 if (16 <= y < 32 and 8 <= xx < 40) else 0.0 for y in range(64) for xx in range(64)], 64, 64, 1)
+# keypoints and masks: the numbers of tests/ort/models.py `pose`, `seg`; the original was asked with them on 26 Dec 2026
+def fixed2(name, outs):
+    param = ['7767517', '', 'Input            in0      0 1 in0', 'Pooling          mean     1 1 in0 m 0=1 4=1']; blobs = 2; src = ['m']; data = []
+    if len(outs) > 1: param.append('Split            sp       1 2 m m1 m2'); src = ['m1', 'm2']; blobs = 4
+    for i, (v, shape) in enumerate(outs):
+        param += ['InnerProduct     answer%d  1 1 %s a%d 0=%d 1=1 2=%d' % (i, src[i], i, len(v), 3 * len(v)), 'Reshape          shape%d   1 1 a%d out%d %s' % (i, i, i, shape)]; blobs += 2; data += [(True, [0.0] * (3 * len(v))), (False, v)]
+    param[1] = '%d %d' % (len(param) - 2, blobs); save(name, param, data)
+heads = [[20, 20, 16, 16, .9], [21, 21, 16, 16, .8], [44, 40, 10, 20, .7], [5, 5, 2, 2, .01]]
+prows = [h + [x for k in range(17) for x in (10 * (a + 1) + k, 5 * (a + 1) + 2 * k, k / 20)] for a, h in enumerate(heads)]
+srows = [h + [0.0] * 79 + [1.0 if k == a else 0.0 for k in range(32)] for a, h in enumerate(heads)]
+turned = lambda rows: [r[k] for k in range(len(rows[0])) for r in rows]
+fixed2('pose', [(turned(prows), '0=4 1=56')])
+fixed2('seg', [(turned(srows), '0=4 1=116'), ([(5.0 if xx < 5 else -5.0) if c == 0 else (3.0 if y < 10 else -3.0) if c == 2 else 0.0 for c in range(32) for y in range(16) for xx in range(16)], '0=16 1=16 2=32')])
 open(os.path.join(out, 'broken.param'), 'w').write('7767517\n1 1\nNoSuchLayer x 0 1 in0\n')

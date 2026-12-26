@@ -36,6 +36,7 @@ struct LibraryCredits: View {
                 Section("LuaPanda 3.3.1") { Text(verbatim: Self.luapanda).textSelection(.enabled) }
             }
             Group {
+            Section("PaddleOCR PP-OCRv5") { Text(verbatim: Self.paddleocr).textSelection(.enabled) }
             Section("opencv-video 3.4.20") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
             Section("OpenCV \(Self.opencvVersion)") { Text(verbatim: Self.opencv).textSelection(.enabled) }
             if let v = moc_ort_version() {
@@ -209,6 +210,17 @@ loss of use, data, or profits; or business interruption) however caused
 and on any theory of liability, whether in contract, strict liability,
 or tort (including negligence or otherwise) arising in any way out of
 the use of this software, even if advised of the possibility of such damage.
+"""
+
+    private static let paddleocr = """
+PaddleOCR — https://github.com/PaddlePaddle/PaddleOCR
+
+Character dictionary ppocrv5_dict.txt, unmodified.
+Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 """
 
     private static let quirc = """

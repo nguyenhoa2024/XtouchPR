@@ -8,6 +8,12 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `sys.input_text` không còn rớt chữ: bản trước bấm Cmd+V quá sớm sau khi đặt bộ nhớ tạm, có lúc ứng dụng phía trước dán ra rỗng. Nay chờ như bản gốc (một lần gọi khoảng 0,65 giây, có Enter khoảng 1,1 giây).
 - Web Control, “Bàn phím máy tính”: gõ liên tục không còn mất chữ, Enter và các phím khác tới sau chữ đã gõ trước nó.
 
+### Nhận dạng ảnh (theo bản gốc 1.3.8-20261225)
+- `yolo_ncnn`: mô hình điểm khớp (`task = "pose"`) và mặt nạ (`task = "seg"`) cho kết quả đúng, có `keypoints` và `mask`. Trước đây các số này bị đọc nhầm thành lớp.
+- `yolo_ncnn`: cỡ ảnh vào mặc định 1024 cho `obb`, 224 cho `classify`. Trước là 640 cho mọi loại nên khung lệch.
+- `yolo_onnx`, `yolo_ncnn`: nhận `profile`, có `pose()` và `segment()`.
+- `paddleocr_ncnn` có sẵn từ điển PP-OCRv5 khi không đưa `dict_path`, nhận thêm `rec_bin_path`, `det_bin_path`.
+
 ### Đổi theo bản gốc (JavaScript trong `jscore`, hỏi trên 1.3.8-20261225)
 - `WebSocket`: tin dạng chữ tới dưới dạng chuỗi (trước là Buffer). `onmessage` nhận thẳng chuỗi hoặc Buffer, `onclose` nhận thẳng mã số và lý do. Script viết kiểu trình duyệt (`ev.data`, `ev.code`) vẫn chạy trong lúc hàm nhận đang chạy.
 - `dns.lookup('localhost')` trả 127.0.0.1 trước ::1.

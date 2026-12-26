@@ -4,6 +4,7 @@
 #include "MatrixDict.h"
 #include "TessBridge.h"
 #include "ColorFind.h"
+#include "extlibs/extlibs.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdint.h>
@@ -357,7 +358,9 @@ static int l_load_models(lua_State *L){                                     /* (
 extern int moc_load_compat_image_yolo(lua_State *L);
 extern int moc_load_compat_image_yolo_backends(lua_State *L);
 static int l_yolo_more(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_yolo_backends(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (parts of image_yolo.lua) -> image_yolo_backends.lua: { module name = module } */
-static int l_load_yolo(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushcfunction(L,l_yolo_more); lua_setfield(L,1,"more"); if(moc_load_compat_image_yolo(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_yolo.lua: { module name = module } */
+extern const MocLuaModule MOC_PPOCR_DICT[];                                   /* image_ppdict_embed.c: the characters of PP-OCRv5, one in a line */
+static int l_yolo_dictionary(lua_State *L){ lua_pushlstring(L,(const char*)MOC_PPOCR_DICT[0].data,MOC_PPOCR_DICT[0].size); return 1; }
+static int l_load_yolo(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushcfunction(L,l_yolo_more); lua_setfield(L,1,"more"); lua_pushcfunction(L,l_yolo_dictionary); lua_setfield(L,1,"dictionary"); if(moc_load_compat_image_yolo(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_yolo.lua: { module name = module } */
 static int l_object(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_newuserdatauv(L,0,0); lua_pushvalue(L,1); lua_setmetatable(L,-2); return 1; }      /* (metatable) -> an object without data */
 static const luaL_Reg FNS[] = {
     {"object",l_object}, {"compile",l_compile}, {"matcher_open",l_matcher_open},

@@ -47,7 +47,9 @@ srv.listen(0, '127.0.0.1', function () {
   req.end('hello');
 });]], [=[["POST /p HTTP/1.1\r\nContent-Type: text/plain\r\nHost: HOST\r\nConnection: keep-alive\r\nContent-Length: 5\r\n\r\nhello",{"content-length":"2","x-a":"1, 2","set-cookie":["a","b"]},{"content-length":["2"],"x-a":["1","2"],"set-cookie":["a","b"]},["Content-Length","2","X-A","1","X-A","2","Set-Cookie","a","Set-Cookie","b"]]]=])
 T([[http raw request texts]], [[var L = [], srv = net.createServer(function (s) { var t = ''; s.on('data', function (d) { t += d }); s.on('end', function () { L.push(t.replace(/127\.0\.0\.1:\d+/, 'HOST')); s.end() }); if (/\r\n\r\n/.test(t)) {} });
-srv.on('connection', function (s) { s.on('data', function (d) { if (/\r\n\r\n(0\r\n\r\n)?$|END$/.test(String(d))) s.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n') }) });
+// answers when the whole request is there, however the system has cut it into pieces
+srv.on('connection', function (s) { var all = '', said = false; s.on('data', function (d) { all += d; var at = all.indexOf('\r\n\r\n'); if (at < 0 || said) return; var len = /content-length: (\d+)/i.exec(all.slice(0, at)), body = all.slice(at + 4);
+  if (/transfer-encoding: chunked/i.test(all.slice(0, at)) ? !/0\r\n\r\n$/.test(body) : len && body.length < +len[1]) return; said = true; s.end('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n') }) });
 srv.listen(0, '127.0.0.1', function () {
   var port = srv.address().port, n = 0;
   function one(opts, body, next) { opts.port = port; opts.host = '127.0.0.1'; opts.agent = opts.agent === undefined ? false : opts.agent; var r = http.request(opts, function (res) { res.resume(); res.on('end', next) }); if (body === true) { r.write('x'); r.end('END') } else if (body) r.end(body); else r.end() }

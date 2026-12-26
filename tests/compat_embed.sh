@@ -33,6 +33,11 @@ python3 -I tests/gen_lua_pack.py MOC_COMPAT_OSS_LUA "third_party, unmodified" se
   mqtt.ngxsocket=$M/ngxsocket.lua mqtt.protocol=$M/protocol.lua mqtt.protocol4=$M/protocol4.lua mqtt.protocol5=$M/protocol5.lua mqtt.tools=$M/tools.lua mobdebug=third_party/mobdebug/mobdebug.lua > "$o.new" || exit 1
 if [ "$1" = check ]; then cmp -s "$o.new" "$o"; r=$?; rm -f "$o.new"; [ $r = 0 ] || { echo "FAIL: $o does not match third_party: run tests/compat_embed.sh"; exit 1; }
 else cmp -s "$o.new" "$o" && rm -f "$o.new" || mv "$o.new" "$o"; fi
+# The dictionary paddleocr_ncnn uses when it is given none.
+o=Lua/compat/image_ppdict_embed.c
+python3 -I tests/gen_lua_pack.py MOC_PPOCR_DICT "PaddleOCR, third_party/paddleocr" ppocrv5_dict=third_party/paddleocr/ppocrv5_dict.txt > "$o.new" || exit 1
+if [ "$1" = check ]; then cmp -s "$o.new" "$o"; r=$?; rm -f "$o.new"; [ $r = 0 ] || { echo "FAIL: $o does not match third_party/paddleocr: run tests/compat_embed.sh"; exit 1; }
+else cmp -s "$o.new" "$o" && rm -f "$o.new" || mv "$o.new" "$o"; fi
 # JavaScript of the jscore runtime (Lua/compat/jsnode/*.js, our own code).
 o=Lua/compat/jsnode_embed.c
 python3 -I tests/gen_js_embed.py Lua/compat/jsnode jsnet_webstreams_lib=third_party/web-streams-polyfill/ponyfill.js > "$o.new" || exit 1

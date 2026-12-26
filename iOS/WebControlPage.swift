@@ -194,6 +194,7 @@ enum WebControlPage {
     <li>LPegLabel 1.6.1 — MIT</li>
     <li>minizip-ng 4.0.7 — Zlib</li>
     <li>quirc 1.2 — ISC</li>
+    <li>PaddleOCR PP-OCRv5 — Apache-2.0</li>
     <li>ncnn 20260526 — BSD-3-Clause</li>
     <li>opencv-video 3.4.20 — BSD-3-Clause</li>
     <li>LuaSocket 3.1.0 — MIT</li>

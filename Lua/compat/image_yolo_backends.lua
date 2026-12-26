@@ -1,7 +1,7 @@
 -- yolo_ncnn, paddleocr_ncnn, yolo_coreml, yolo_profile_runtime: the other backends of the original's yolo and PP-OCR modules (1.3.8-20261225), on the objects of image_yolo.lua.
--- Seen on the original (docs/ORIGINAL-20261225.md): the names of the four modules, their versions, and the messages of `new` without a usable model. The original could not be reached when the
--- rest was written, so everything about an OPEN object here (options, fields, results) follows what the original answered for yolo_onnx and paddleocr_onnx and is UNVERIFIED for these backends.
--- P = parts of image_yolo.lua: { image, is, tracker, tasks, profile, schema, hidden, runner, there, copy, lines, picture, yolo = methods of a detector, ocr = methods of a reader }
+-- yolo_ncnn and paddleocr_ncnn: options, defaults, fields and results are what the original answered for small models on 26 Dec 2026 (docs/ORIGINAL-20261225.md).
+-- yolo_coreml: only its names, version and the messages of `new` without a usable model were seen; an OPEN object follows yolo_onnx and is UNVERIFIED.
+-- P = parts of image_yolo.lua: { image, is, tracker, tasks, profile, schema, hidden, runner, profiles, profile_of, schema_with, dictionary, there, copy, lines, words, picture, yolo = methods of a detector, ocr = methods of a reader }
 local P = ...
 local MODULES = {}
 local function ort() return require('onnxruntime') end
@@ -22,19 +22,20 @@ local function letterboxed(lib, self, im) return lib.tensor_from_image(im, { wid
 -- What every detector object has, whatever runs the model.
 local function detector(C, o, info)
   local asked = o.task == nil and 'detect' or tostring(o.task) local profile = P.profile[asked] or fail('unsupported profile task: ' .. asked) local task = profile == 'track' and 'detect' or profile
+  local own = P.profile_of(o.profile, C.profiled and (asked == 'segment' and 'seg' or asked) or nil) if own then profile, task = own.task, own.task end      -- profiled: the usual profile of the task is there without asking
   local names = o.class_names if type(names) == 'string' then if not P.there(names) then fail('class_names file not found: ' .. names) end names = P.lines(names) elseif type(names) ~= 'table' then names = nil end
-  local schema = P.schema[task]() local decoder, why = ort().create_decoder(schema) if not decoder then fail(tostring(why)) end
+  local schema = P.schema_with(P.schema[task == 'obb' and 'obb' or task == 'classify' and 'classify' or 'detect'](), own) local decoder, why = ort().create_decoder(schema) if not decoder then fail(tostring(why)) end
   local self = setmetatable({ closed = false, confidence = tonumber(o.confidence) or 0.25, iou = tonumber(o.iou) or 0.45, decoder = decoder, decoder_schema = schema, class_names = names, task = task, model_info = info }, C)
-  if type(o.tracker) == 'table' then self.tracker = P.tracker(o.tracker) end P.hidden[self] = profile return self
+  if type(o.tracker) == 'table' then self.tracker = P.tracker(o.tracker) end P.hidden[self], P.profiles[self] = profile, own return self
 end
 
--- ---------- ncnn models: one matrix in, the first one out ----------
--- (net, name of the input, name of the output) -> function(tensor {1, c, h, w}) -> tensor with a leading 1 | nil, reason
-local function forward_ncnn(net, input, output)
+-- ---------- ncnn models: one matrix in, the named ones out ----------
+-- (net, name of the input, names of the outputs) -> function(tensor {1, c, h, w}) -> { tensor with a leading 1, ... } | nil, reason
+local function forward_ncnn(net, input, names)
   return function(t)
     local s = t:shape() local m, e = ncnn().mat_from_bytes('float32', { s[2], s[3], s[4] }, t:bytes()) if not m then return nil, e end
-    local r, why = net:run({ [input] = m }, { output }) m:release() if not r then return nil, why end
-    local out = r[1] local shape = out:shape() table.insert(shape, 1, 1) local back, e2 = ort().tensor_from_bytes('float32', shape, out:bytes()) out:release() if not back then return nil, e2 end return back
+    local r, why = net:run({ [input] = m }, names) m:release() if not r then return nil, 'ncnn run failed: ' .. tostring(why) end
+    local all = {} for i = 1, #names do local out = r[i] local shape = out:shape() table.insert(shape, 1, 1) local back, e2 = ort().tensor_from_bytes('float32', shape, out:bytes()) out:release() if not back then return nil, e2 end all[i] = back end return all
   end
 end
 local function open_ncnn(param, model, o, input, output)
@@ -51,18 +52,23 @@ function YN.backend_version() return ncnn().version() end
 function YN.has_vulkan() return false end
 function YN.supported_tasks() return { table.unpack(P.tasks) } end
 local YNO = class('yolo_ncnn', P.yolo, function(self) if self.net then self.net:close() end end)
-YNO.__tostring = nil do local close = YNO.close function YNO:close() close(self) return true end end function YNO:get_model_info() local i = P.yolo.get_model_info(self) i.decoder_schema = {} return i end      -- a plain table whose close says true (original, 26 Dec 2026)
+YNO.__tostring = nil do local close = YNO.close function YNO:close() close(self) return true end end function YNO:get_model_info() local i = P.yolo.get_model_info(self) i.decoder_schema = {} for _, x in ipairs(i.outputs) do x.shape = x.shape or {} end return i end YNO.profiled = true
+-- the entries of a detector have their sides too
+function YNO:classify(v, o) local r = P.yolo.classify(self, v, o) for _, d in ipairs(r.classes) do local b = d.box if b then d.x1, d.y1, d.x2, d.y2, d.width, d.height = b[1], b[2], b[3], b[4], b[3] - b[1], b[4] - b[2] end end return r end      -- a plain table whose close says true (original, 26 Dec 2026)
 YN.new = function(o)
-  o = opts_of(o) local param, model = o.param_path, o.model_path
+  o = opts_of(o) local param, model = o.param_path, o.model_path if type(o.layout) == 'string' and o.layout ~= 'nchw' and o.layout ~= 'chw' then return nil, 'yolo_ncnn only supports CHW input; layout=' .. o.layout .. ' is invalid' end
   if type(param) ~= 'string' or model == nil then param, model = pair_in(o.model_dir, { 'model.ncnn', 'model', 'yolo' }) end      -- model.ncnn.*: the names Ultralytics writes
   if param == nil then fail('ncnn model not found: specify model_dir or param_path/model_path') end
   if not P.there(param) then fail('param file not found: ' .. param) end if not P.there(model) then fail('model file not found: ' .. tostring(model)) end
   local net, input, output = open_ncnn(param, model, o, o.input_name, o.output_name) if not net then fail(tostring(input)) end
   local ok, self = pcall(detector, YNO, o, { input_name = input, input_shape = {}, param_path = param, model_path = model, outputs = { { name = output } }, backend = 'ncnn' }) if not ok then net:close() error(self, 2) end
-  self.net, self.input_width, self.input_height, self.output_names = net, whole(o.input_width, 640), whole(o.input_height, 640), { output }      -- original, 26 Dec 2026: input_size and imgsz are not looked at here
-  self.input_name, self.param_path, self.model_path, self.use_vulkan_compute, self.decoder_schema = input, param, model, false, nil      -- it has class_agnostic and layout too, their values were not asked
-  local info = self.model_info info.input_shape, info.input_width, info.input_height, info.output_names, info.providers, info.use_vulkan_compute, info.task = { 3, self.input_height, self.input_width }, self.input_width, self.input_height, { output }, { 'cpu' }, false, self.task
-  local run = forward_ncnn(net, input, output)
+  local shown, size, names = P.profiles[self] and P.profiles[self].task or self.task, 640, { output } if shown == 'obb' then size = 1024 elseif shown == 'classify' then size = 224 end      -- the sizes these models are usually trained with; original, 26 Dec 2026
+  if shown == 'seg' then local more = net:output_names() names[2] = type(o.output_names) == 'table' and o.output_names[2] or more[2] or 'out1' end self.task = shown
+  self.net, self.input_width, self.input_height, self.output_names = net, whole(o.input_width, size), whole(o.input_height, size), names      -- input_size and imgsz are not looked at here
+  self.input_name, self.param_path, self.model_path, self.use_vulkan_compute, self.decoder_schema = input, param, model, false, nil self.class_agnostic, self.layout = o.class_agnostic and true or false, o.layout or 'nchw'
+  local info = self.model_info info.input_shape, info.input_width, info.input_height, info.output_names, info.providers, info.use_vulkan_compute, info.task = { 3, self.input_height, self.input_width }, self.input_width, self.input_height, P.copy(names), { 'cpu' }, false, self.task
+  info.outputs = {} for i, n in ipairs(names) do info.outputs[i] = { name = n, shape = {} } end
+  local run = forward_ncnn(net, input, names)
   P.runner[self] = function(me, im) local t, meta = letterboxed(ort(), me, im) if not t then return nil, meta end local out, e = run(t) if not out then return nil, e end return out, meta end
   return self
 end
@@ -77,20 +83,20 @@ PNO.__tostring = function(self) return self.closed and 'paddleocr_ncnn{closed}' 
 function PNO:close() if not self.closed then self.closed = true self.rec.net:close() local det = rawget(self, 'det') if det then det.net:close() end end return nil end
 local function ocr_model(kind, param, model, o)
   local net, input, output = open_ncnn(param, model, o, o[kind .. '_input_name'], o[kind .. '_output_name']) if not net then error(tostring(input), 3) end
-  return { net = net, input_name = input, output_names = { output }, param_path = param, model_path = model, forward = forward_ncnn(net, input, output),
+  local all = forward_ncnn(net, input, { output }) return { net = net, input_name = input, output_names = { output }, param_path = param, model_path = model, forward = function(t) local r, e = all(t) return r and r[1], e end, session = net,
     model_info = { input_name = input, input_shape = {}, kind = kind, param_path = param, model_path = model, outputs = { { name = output } }, backend = 'ncnn' } }
 end
 PN.new = function(o)
   o = opts_of(o) local dir = o.model_dir
-  local rp, rb = o.rec_param_path, o.rec_model_path if type(rp) ~= 'string' or type(rb) ~= 'string' then rp, rb = pair_in(dir, { 'rec', 'rec.ncnn' }) end
+  local rp, rb = o.rec_param_path or o.param_path, o.rec_bin_path or o.rec_model_path or o.model_path if type(rp) ~= 'string' or type(rb) ~= 'string' then rp, rb = pair_in(dir, { 'rec', 'rec.ncnn' }) end
   if rp == nil or not P.there(rp) or not P.there(rb) then fail('rec ncnn model not found') end
-  local dict = o.dict_path if dict == nil and is_dir(dir) then dict = dir .. '/dict.txt' end if dict == nil then fail('resource not found: dict.txt') end if not P.there(dict) then fail('resource not found: ' .. tostring(dict)) end
-  local dp, db = o.det_param_path, o.det_model_path if type(dp) ~= 'string' or type(db) ~= 'string' then dp, db = pair_in(dir, { 'det', 'det.ncnn' }) elseif not P.there(dp) or not P.there(db) then fail('det ncnn model not found') end
-  local charset = P.lines(dict) table.insert(charset, 1, '') charset[#charset + 1] = ' '
+  local dict = o.dict_path if dict == nil and is_dir(dir) then dict = dir .. '/dict.txt' end if dict ~= nil and not P.there(dict) then fail('resource not found: ' .. tostring(dict)) end
+  local dp, db = o.det_param_path, o.det_bin_path or o.det_model_path if type(dp) ~= 'string' or type(db) ~= 'string' then dp, db = pair_in(dir, { 'det', 'det.ncnn' }) elseif not P.there(dp) or not P.there(db) then fail('det ncnn model not found') end
+  local charset = dict and P.lines(dict) or P.words(P.dictionary()) table.insert(charset, 1, '') charset[#charset + 1] = ' '
   local self = setmetatable({ closed = false, charset = charset, det_config = { det_db_box_thresh = 0.5, det_db_thresh = 0.3, det_db_unclip_ratio = 1.6, det_db_use_dilate = false, det_use_polygon_score = true, max_side_len = 960 },
     rec_config = { apply_softmax = false, batch = false, batch_min_size = 3, batch_size = 8, bucket_width = true, bucket_width_stride = 16, values_are_probabilities = true } }, PNO)
   self.rec = ocr_model('rec', rp, rb, o) self.rec.dict_path = dict
-  if dp ~= nil then local ok, det = pcall(ocr_model, 'det', dp, db, o) if not ok then self.rec.net:close() error(det, 2) end self.det = det end
+  if dp ~= nil then local ok, det = pcall(ocr_model, 'det', dp, db, o) if not ok then self.rec.net:close() error(det, 2) end self.det, self.det_session = det, det end
   return self
 end
 PN.create, PN.open = PN.new, PN.new

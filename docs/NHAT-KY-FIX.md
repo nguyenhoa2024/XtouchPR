@@ -76,6 +76,10 @@ Cập nhật: 2026-12-26 20:03
 | 44-02 | `jscore` WebSocket: bản gốc đưa thẳng chuỗi/Buffer vào `onmessage`, thẳng mã số vào `onclose`; bản mình đưa đối tượng sự kiện, tin chữ là Buffer | 0.44 | 🟡 | `Lua/compat/jsnode/jsnet_ws.js`; `ev.data`, `ev.code` vẫn dùng được trong lúc hàm chạy |
 | 44-03 | `jscore` `dns.lookup('localhost')` ra `::1`, bản gốc ra `127.0.0.1` | 0.44 | 🟡 | `Lua/compat/jsnode/dns.js` |
 | 44-04 | `jscore` luồng `zlib` chỉ trả dữ liệu lúc kết thúc, `flush()` không ra gì | 0.44 | 🟡 | `ffi_jsmore.c` `z_new/z_step/z_params`, `zlib.js`; từng byte và từng đoạn giống bản gốc |
+| 44-05 | `yolo_ncnn` với mô hình `pose`/`seg` đọc nhầm điểm khớp và hệ số mặt nạ thành lớp; cỡ ảnh mặc định của `obb`, `classify` sai nên khung lệch | 0.44 | 🟡 | `Lua/compat/image_yolo.lua`, `image_yolo_backends.lua`; số trong bài kiểm là câu trả lời của bản gốc |
+| 44-06 | `paddleocr_ncnn.new` báo lỗi khi thiếu `dict_path` hoặc dùng `rec_bin_path` (bản gốc mở được) | 0.44 | 🟡 | từ điển PP-OCRv5 nhúng sẵn, `third_party/paddleocr` |
+| 44-07 | Bài kiểm `jsnet_http` “http raw request texts” trượt khi máy bận: máy chủ giả trả lời trước khi nhận đủ yêu cầu | 0.44 | ✅ | chỉ sửa bài kiểm |
+| 44-08 | Bài kiểm `jsmore_node` thỉnh thoảng trượt: khoá mới mỗi lượt, một mật khẩu sai có 1/256 khả năng qua được bước kiểm phần đệm | 0.44 | ✅ | chỉ sửa bài kiểm |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |

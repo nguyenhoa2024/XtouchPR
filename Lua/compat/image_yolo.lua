@@ -24,24 +24,41 @@ local SCHEMA = {
   classify = function() return { class_start = 0, prediction_layout = 'auto', task = 'classify' } end }
 local hidden = setmetatable({}, { __mode = 'k' })                                               -- the task asked for (track shows "detect")
 local runner = setmetatable({}, { __mode = 'k' })                                               -- object of another backend -> function(self, picture) -> first output as a tensor, how the picture lies in the input | nil, reason (image_yolo_backends.lua)
+local profiles = setmetatable({}, { __mode = 'k' })                                             -- object -> its profile: which output holds what, where the numbers of keypoints and masks stand (original, 26 Dec 2026)
+local DEFAULTS = {                                                                              -- as Ultralytics exports models trained on COCO
+  seg = { task = 'seg', decode = { class_start = 4, class_end = 84 }, outputs = { det = 1, proto = 2 }, seg = { coeff_start = 84, coeff_dim = 32, threshold = 0.0 } },
+  pose = { task = 'pose', decode = { class_start = 4, class_end = 5 }, outputs = { det = 1 }, pose = { keypoint_start = 5, keypoint_count = 17, keypoint_dim = 3 } },
+  track = { task = 'track', track = { base_task = 'detect' } } }
+local SAME = { detection = 'detect', segment = 'seg' }
 local function there(p) return type(p) == 'string' and file.exists(p) == 'file' end
 local function copy(v) if type(v) ~= 'table' then return v end local c = {} for k, x in pairs(v) do c[k] = copy(x) end return c end
-local function lines(path) local o = {} for l in ((file.reads(path) or ''):gsub('\r\n?', '\n') .. '\n'):gmatch('(.-)\n') do l = l:match('^%s*(.-)%s*$') if l ~= '' then o[#o + 1] = l end end return o end
+local function merged(a, b) for k, v in pairs(b) do if type(v) == 'table' and type(a[k]) == 'table' then merged(a[k], v) else a[k] = copy(v) end end return a end
+-- The profile the caller gives, laid on what is usual for its task; `task`: the usual one when none is given.
+local function profile_of(given, task)
+  if type(given) ~= 'table' then return task and copy(DEFAULTS[task]) or nil end
+  local t = tostring(given.task or task or 'detect') t = SAME[t] or t if not PROFILE[t] then error('unsupported profile task: ' .. t, 3) end
+  local p = merged(copy(DEFAULTS[t] or {}), given) p.task = t return p
+end
+-- The decoder's schema with the classes of the profile.
+local function schema_with(schema, p) if p and type(p.decode) == 'table' then for k, v in pairs(p.decode) do schema[k] = v end end return schema end
+local function words(s) s = tostring(s) local o = {} for l in (s:gsub('\r\n?', '\n') .. '\n'):gmatch('(.-)\n') do l = l:match('^%s*(.-)%s*$') if l ~= '' then o[#o + 1] = l end end return o end
+local function lines(path) return words(file.reads(path) or '') end
 
 local M = {} M.__index = M M.__tostring = function(self) return self.closed and 'yolo_onnx{closed}' or 'yolo_onnx{open}' end
 function Y.new(o)
   if type(o) ~= 'table' then o = {} end local path = o.model_path if path == nil then fail('model file not found: specify model_path') end if not there(path) then fail('model file not found: ' .. tostring(path)) end
   local asked = o.task == nil and 'detect' or tostring(o.task) local profile = PROFILE[asked] or fail('unsupported profile task: ' .. asked) local task = profile == 'track' and 'detect' or profile
+  local own = profile_of(o.profile) if own then profile, task = own.task, own.task end                  -- without a profile, keypoints and masks count as classes here, as in the original
   local names = o.class_names if type(names) == 'string' then if not there(names) then fail('class_names file not found: ' .. names) end names = lines(names) elseif type(names) ~= 'table' then names = nil end
   local providers = {} if type(o.providers) == 'table' then for i, p in ipairs(o.providers) do providers[i] = tostring(p):lower() end end if #providers == 0 then providers[1] = 'cpu' end
   local lib = ort() local session, e = lib.session(path, { providers = providers }) if not session then fail(tostring(e)) end
   local input = session:input_info(1) local shape = input.shape or {} local outputs, output_names = {}, session:output_names() for i, n in ipairs(output_names) do outputs[i] = { name = n, shape = session:output_info(i).shape } end
   local coreml = false for _, p in ipairs(providers) do coreml = coreml or p == 'coreml' end
-  local schema = SCHEMA[task]() local decoder, why = lib.create_decoder(schema) if not decoder then session:close() fail(tostring(why)) end
+  local schema = schema_with(SCHEMA[task == 'obb' and 'obb' or task == 'classify' and 'classify' or 'detect'](), own) local decoder, why = lib.create_decoder(schema) if not decoder then session:close() fail(tostring(why)) end
   local self = setmetatable({ closed = false, confidence = tonumber(o.confidence) or 0.25, iou = tonumber(o.iou) or 0.45, decoder = decoder, decoder_schema = schema, class_names = names,
     input_height = math.tointeger(shape[3]) or 640, input_width = math.tointeger(shape[4]) or 640, output_names = output_names, session = session, task = task,
     model_info = { input_name = input.name, input_shape = shape, model_path = path, outputs = outputs, providers = providers, used_coreml = coreml } }, M)
-  if type(o.tracker) == 'table' then self.tracker = tracker(o.tracker) end hidden[self] = profile return self
+  if type(o.tracker) == 'table' then self.tracker = tracker(o.tracker) end hidden[self], profiles[self] = profile, own return self
 end
 Y.create, Y.open = Y.new, Y.new
 
@@ -52,12 +69,13 @@ local function picture(v)
   elseif #v > 32 then local body = v:match('^data:[^,]*;base64,(.*)$') or v if not body:find('[^%w+/=%s]') then local ok, raw = pcall(utils.base64_decode, (body:gsub('%s', ''))) if ok and raw then im = image.load_data(raw) end end end
   if not is_image(im) then error('image load failed: unsupported path/raw/base64 input', 4) end return im
 end
--- The first output of the model for the picture, and how the picture lies in the input (letterbox in the middle).
+-- The output with the detections, how the picture lies in the input (letterbox in the middle), all outputs.
+local function main_output(self) local p = profiles[self] return p and type(p.outputs) == 'table' and math.tointeger(tonumber(p.outputs.det)) or 1 end
 local function infer(self, v)
   if self.closed then error('object is closed', 3) end local im = picture(v) local lib = ort()
-  local other = runner[self] if other then local out, meta = other(self, im) if not out then error(meta, 3) end return out, meta end
+  local other = runner[self] if other then local outs, meta = other(self, im) if not outs then error(meta, 3) end return outs[main_output(self)] or outs[1], meta, outs end
   local t, meta = lib.tensor_from_image(im, { width = self.input_width, height = self.input_height, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, resize_mode = 'letterbox', pad_color = 0x727272 }) if not t then error(meta, 3) end
-  local out, e = self.session:run({ t }) if not out then error(e, 3) end return out[1], meta
+  local out, e = self.session:run({ t }) if not out then error(e, 3) end return out[main_output(self)] or out[1], meta, out
 end
 local function limits(self, o)
   if type(o) == 'number' then o = { confidence = o } elseif type(o) ~= 'table' then o = {} end local set if type(o.class_ids) == 'table' then set = {} for _, c in ipairs(o.class_ids) do set[c] = true end end
@@ -69,23 +87,57 @@ local function decode(self, out, least, over, most, set)
   if set then local kept = {} for _, d in ipairs(list) do if set[d.class_id] then kept[#kept + 1] = d end end list = kept end
   if most > 0 then for i = #list, most + 1, -1 do list[i] = nil end end return list
 end
--- Rows of the model's output that the detections came from (counted from 1): the row with that score for that class.
-local function rows_of(out, list)
-  local s = out:shape() if #s == 3 then out = out:select(1, 1) s = out:shape() end if #s ~= 2 then return end local first = s[1] < s[2]
-  local cache = {} for _, d in ipairs(list) do
-    local col = cache[d.class_id] if col == nil then local at = 5 + d.class_id col = at <= (first and s[1] or s[2]) and out:select(first and 1 or 2, at):to_table() or false cache[d.class_id] = col end
-    if col then for i, v in ipairs(col) do if v == d.score then d.row_index = i break end end end
+-- One row or one column of numbers of the detections' output. -> function(row) -> its numbers, function(number of the column) -> the column | nil
+local function reader(out)
+  local s = out:shape() if #s == 3 then out = out:select(1, 1) s = out:shape() end if #s ~= 2 then return end
+  local first = s[2] < 5 or s[1] >= 5 and s[1] <= s[2] local wide = first and s[1] or s[2]                  -- first: the numbers of a row stand below each other (the rule of the decoder)
+  return function(row) return out:select(first and 2 or 1, row):to_table() end, function(at) return at <= wide and out:select(first and 1 or 2, at):to_table() or nil end
+end
+-- Rows of the model's output that the detections came from (counted from 1): the row with that score for that class, at that place.
+local function rows_of(out, list, start)
+  local _, column = reader(out) if not column or #list == 0 then return end start = math.tointeger(start) or 4
+  local cache, xs, ys = {}, column(1), column(2) for _, d in ipairs(list) do
+    local col = cache[d.class_id] if col == nil then col = column(start + 1 + d.class_id) or false cache[d.class_id] = col end local x, y = (d.box[1] + d.box[3]) / 2, (d.box[2] + d.box[4]) / 2
+    if col then for i, v in ipairs(col) do if v == d.score and (d.row_index == nil or math.abs(xs[i] - x) + math.abs(ys[i] - y) < 0.05) then local sure = math.abs(xs[i] - x) + math.abs(ys[i] - y) < 0.05 d.row_index = i if sure then break end end end end
   end
 end
-local function detections(self, v, o, with_rows)
-  local least, over, most, set = limits(self, o) local out, m = infer(self, v) local list = decode(self, out, least, over, most, set) if with_rows then rows_of(out, list) end
-  local w, h, names = m.src_width, m.src_height, self.class_names
+-- what a detector with a profile looks for beside the boxes: 'pose', 'seg' or nothing
+local function kind_of(self) local p = profiles[self] if not p then return end local t = p.task if t == 'track' then t = type(p.track) == 'table' and p.track.base_task or nil end return SAME[t] or t end
+local function add_keypoints(list, out, m, p)
+  local row = reader(out) if not row then return end local start, count, dim = math.tointeger(p.keypoint_start), math.tointeger(p.keypoint_count), math.tointeger(p.keypoint_dim) or 3
   for _, d in ipairs(list) do
-    local b = d.box if b == nil then error('detections need a box: this object decodes ' .. tostring(self.task), 3) end
+    local v, points = d.row_index and row(d.row_index), {} if v then if #v < start + count * dim then error('slice range out of range', 3) end
+      for k = 1, count do local at = start + (k - 1) * dim points[k] = { x = fit((v[at + 1] - m.offset_x) / m.scale_x, 0, m.src_width), y = fit((v[at + 2] - m.offset_y) / m.scale_y, 0, m.src_height), score = dim > 2 and v[at + 3] or nil } end
+      d.keypoints = points end
+  end
+end
+-- mask = { width, height: of the small picture that covers the whole input; bits = { [y * width + x + 1] = 1 }; bounds = { x1, y1, x2, y2 } without the last ones; pixel_count }, cut at the box
+local function add_masks(self, list, raw, out, proto, p)
+  if #list == 0 then return end if type(proto) ~= 'userdata' and type(proto) ~= 'table' then error('seg profile requires a proto output', 3) end
+  local s = proto:shape() if #s == 4 then proto = proto:select(1, 1) s = proto:shape() end local start, dim, C, H, W = math.tointeger(p.coeff_start), math.tointeger(p.coeff_dim), s[1], s[2], s[3]
+  if #s ~= 3 or C < dim then error('seg profile requires a proto output', 3) end if proto:type() ~= 'float32' then proto = proto:to('float32') end local b, row, least = proto:bytes(), reader(out), tonumber(p.threshold) or 0.0
+  for i, d in ipairs(list) do
+    local v, r = d.row_index and row(d.row_index), raw[i] if v then if #v < start + dim then error('slice range out of range', 3) end
+      local x1, y1 = fit(math.floor(r[1] * W / self.input_width), 0, W), fit(math.floor(r[2] * H / self.input_height), 0, H) local x2, y2 = fit(math.ceil(r[3] * W / self.input_width), 0, W), fit(math.ceil(r[4] * H / self.input_height), 0, H)
+      local n = math.tointeger(x2 - x1) local bits, count, bx1, by1, bx2, by2, sum, form = {}, 0, W, H, 0, 0, {}, n > 0 and '<' .. ('f'):rep(n)
+      if n > 0 and n <= 4000 then for y = math.tointeger(y1), math.tointeger(y2) - 1 do for x = 1, n do sum[x] = 0.0 end
+        for c = 1, dim do local k = v[start + c] if k ~= 0 then local part = { form:unpack(b, (((c - 1) * H + y) * W + math.tointeger(x1)) * 4 + 1) } for x = 1, n do sum[x] = sum[x] + k * part[x] end end end
+        for x = 1, n do if sum[x] > least then local X = math.tointeger(x1) + x - 1 bits[y * W + X + 1] = 1 count = count + 1 if X < bx1 then bx1 = X end if X >= bx2 then bx2 = X + 1 end if y < by1 then by1 = y end by2 = y + 1 end end end end
+      d.mask = { width = W, height = H, bits = bits, pixel_count = count, bounds = count > 0 and { bx1, by1, bx2, by2 } or nil } end
+  end
+end
+local function detections(self, v, o, with_rows, parts)
+  local least, over, most, set = limits(self, o) local out, m, outs = infer(self, v) local list = decode(self, out, least, over, most, set) local p = profiles[self]
+  if #list > 0 and list[1].box == nil then error('detections need a box: this object decodes ' .. tostring(self.task), 3) end
+  if with_rows or p then rows_of(out, list, p and type(p.decode) == 'table' and p.decode.class_start) end
+  local w, h, names, raw = m.src_width, m.src_height, self.class_names, {}
+  for i, d in ipairs(list) do
+    local b = d.box raw[i] = b
     local x1, y1, x2, y2 = fit((b[1] - m.offset_x) / m.scale_x, 0, w), fit((b[2] - m.offset_y) / m.scale_y, 0, h), fit((b[3] - m.offset_x) / m.scale_x, 0, w), fit((b[4] - m.offset_y) / m.scale_y, 0, h)
     d.box, d.x1, d.y1, d.x2, d.y2, d.width, d.height, d.cx, d.cy = { x1, y1, x2, y2 }, x1, y1, x2, y2, x2 - x1, y2 - y1, (x1 + x2) / 2, (y1 + y2) / 2
     if names then d.label = names[d.class_id + 1] end
   end
+  if parts == 'pose' then add_keypoints(list, out, m, p.pose) elseif parts == 'seg' then add_masks(self, list, raw, out, outs[type(p.outputs) == 'table' and math.tointeger(tonumber(p.outputs.proto)) or 2], p.seg) end
   return list
 end
 local function rotated(self, v, o)
@@ -102,21 +154,27 @@ local function rotated(self, v, o)
 end
 function M:detect(v, o) return detections(self, v, o) end
 function M:track(v, o)
-  local list = detections(self, v, o, true) if not self.tracker then self.tracker = tracker() end
+  local list = detections(self, v, o, true, kind_of(self)) if not self.tracker then self.tracker = tracker() end
   local r, e = self.tracker:update(list) if not r then error(e, 2) end return r
 end
-function M:obb(v, o) return rotated(self, v, o) end M.detect_obb = M.obb
+function M:obb(v, o) if self.task == 'detect' then return detections(self, v, o) end return rotated(self, v, o) end M.detect_obb = M.obb
 function M:classify(v, o)
   o = type(o) == 'table' and o or {} local classes
   if self.task == 'classify' then local out = infer(self, v) local e classes, e = self.decoder:decode(out, { top_k = math.tointeger(tonumber(o.topk) or 5) or 5 }) if not classes then error(e, 2) end
   else classes = {} for i, d in ipairs(detections(self, v, o)) do classes[i] = { box = d.box, class_id = d.class_id, score = d.score } end end
   local best = classes[1] or {} return { class_id = best.class_id, score = best.score, classes = classes }
 end
-function M:pose() if self.closed then error('object is closed', 2) end error('pose profile requires pose.keypoint_start and pose.keypoint_count', 2) end
-function M:segment() if self.closed then error('object is closed', 2) end error('segment: masks of yolo_onnx are not available in XtouchPR (not observed on the original)', 2) end
-function M:predict(v, o) local p = hidden[self] if p == 'track' then return self:track(v, o) elseif p == 'obb' then return rotated(self, v, o) elseif p == 'classify' then return self:classify(v, o) end return detections(self, v, o) end
+function M:pose(v, o)
+  if self.closed then error('object is closed', 2) end local p = profiles[self] p = p and p.pose
+  if type(p) ~= 'table' or not math.tointeger(p.keypoint_start) or not math.tointeger(p.keypoint_count) then error('pose profile requires pose.keypoint_start and pose.keypoint_count', 2) end return detections(self, v, o, true, 'pose')
+end
+function M:segment(v, o)
+  if self.closed then error('object is closed', 2) end local p = profiles[self] p = p and p.seg
+  if type(p) ~= 'table' or not math.tointeger(p.coeff_start) or not math.tointeger(p.coeff_dim) then error('seg profile requires seg.coeff_start and seg.coeff_dim', 2) end return detections(self, v, o, true, 'seg')
+end
+function M:predict(v, o) local p = hidden[self] if p == 'track' then return self:track(v, o) elseif p == 'obb' then return rotated(self, v, o) elseif p == 'classify' then return self:classify(v, o) elseif p == 'pose' and profiles[self] then return self:pose(v, o) elseif p == 'seg' and profiles[self] then return self:segment(v, o) end return detections(self, v, o) end
 M.run = M.predict
-function M:get_model_info() local i = copy(self.model_info) i.decoder_schema, i.input_height, i.input_width, i.task = copy(self.decoder_schema), self.input_height, self.input_width, self.task return i end
+function M:get_model_info() local i = copy(self.model_info) i.decoder_schema, i.input_height, i.input_width, i.task, i.profile = copy(self.decoder_schema), self.input_height, self.input_width, self.task, copy(profiles[self]) return i end
 function M:close() if not self.closed then self.closed = true if self.session then self.session:close() end if self.tracker then self.tracker:close() end if self.decoder then self.decoder:release() end end return nil end
 
 -- ---------- paddleocr_onnx ----------
@@ -183,5 +241,5 @@ function O:get_model_info() local det = rawget(self, 'det') return { det = det a
 function O:close() if not self.closed then self.closed = true self.rec.session:close() local det = rawget(self, 'det') if det then det.session:close() end end return nil end
 -- yolo_ncnn, paddleocr_ncnn, yolo_coreml, yolo_profile_runtime: image_yolo_backends.lua, on the parts above
 if E.more then for name, module in pairs(E.more { image = image, is = is_image, tracker = tracker, tasks = TASKS, profile = PROFILE, schema = SCHEMA, hidden = hidden, runner = runner, there = there, copy = copy, lines = lines, picture = picture,
-  yolo = M, ocr = O, limits = limits, decode = decode }) do MODULES[name] = module end end
+  profiles = profiles, profile_of = profile_of, schema_with = schema_with, dictionary = E.dictionary, words = words, yolo = M, ocr = O, limits = limits, decode = decode }) do MODULES[name] = module end end
 return MODULES

@@ -52,6 +52,15 @@ M['dd/slider'] = fixed([info('images', T(FLOAT, [1, 3, 640, 640]))], [info('outp
 # a detector with a fixed answer for yolo_onnx: 8 rows of x, y, w, h and two classes; the same file was given to the original
 yrows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .8, .05], [44, 40, 10, 20, .1, .7], [5, 5, 2, 2, .01, .01]] + [[9, 9, 2, 2, .01, .01]] * 4
 M['det'] = fixed([info('images', T(FLOAT, [1, 3, 64, 64]))], [info('output0', T(FLOAT, [1, 6, 8]))], [node('Identity', ['a'], ['output0'])], [init('a', FLOAT, [1, 6, 8], f(*[r[k] for k in range(6) for r in yrows]))])
+# the same for keypoints (one class, 17 points of three numbers) and masks (80 classes, 32 coefficients, 32 small pictures); the original was asked with these numbers on 26 Dec 2026
+heads = [[20, 20, 16, 16, .9], [21, 21, 16, 16, .8], [44, 40, 10, 20, .7], [5, 5, 2, 2, .01]]
+prows = [h + [x for k in range(17) for x in (10 * (a + 1) + k, 5 * (a + 1) + 2 * k, k / 20)] for a, h in enumerate(heads)]
+srows = [h + [0.0] * 79 + [1.0 if k == a else 0.0 for k in range(32)] for a, h in enumerate(heads)]
+proto = [(5.0 if x < 5 else -5.0) if c == 0 else (3.0 if y < 10 else -3.0) if c == 2 else 0.0 for c in range(32) for y in range(16) for x in range(16)]
+def turned(rows): return f(*[r[k] for k in range(len(rows[0])) for r in rows])
+IMAGES = [info('images', T(FLOAT, [1, 3, 64, 64]))]
+M['pose'] = fixed(IMAGES, [info('output0', T(FLOAT, [1, 56, 4]))], [node('Identity', ['a'], ['output0'])], [init('a', FLOAT, [1, 56, 4], turned(prows))])
+M['seg'] = fixed(IMAGES, [info('output0', T(FLOAT, [1, 116, 4])), info('output1', T(FLOAT, [1, 32, 16, 16]))], [node('Identity', ['a'], ['output0']), node('Identity', ['b'], ['output1'])], [init('a', FLOAT, [1, 116, 4], turned(srows)), init('b', FLOAT, [1, 32, 16, 16], f(*proto))])
 # PP-OCR shaped models with fixed answers for paddleocr_onnx (the same bytes were given to the original): a recogniser that always reads "abc", a detector with one bright rectangle
 M['pp_rec'] = fixed([info('x', T(FLOAT, [1, 3, 48, 'w']))], [info('y', T(FLOAT, [1, 6, 5]))], [node('Identity', ['k'], ['y'])], [init('k', FLOAT, [1, 6, 5], f(*hot([1, 1, 2, 0, 3, 0], 5)))])
 M['pp_det'] = fixed([info('x', T(FLOAT, [1, 3, 64, 64]))], [info('y', T(FLOAT, [1, 1, 64, 64]))], [node('Identity', ['k'], ['y'])], [init('k', FLOAT, [1, 1, 64, 64], f(*[0.9 if (16 <= y < 32 and 8 <= x < 40) else 0.0 for y in range(64) for x in range(64)]))])

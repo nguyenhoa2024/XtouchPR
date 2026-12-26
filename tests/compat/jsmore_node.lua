@@ -148,7 +148,8 @@ Q([[crypto.createPublicKey(K.rsa).export({type: 'spki', format: 'pem'}) === K.rs
 Q([[crypto.createPublicKey(crypto.createPrivateKey(K.rsa)).export({type: 'spki', format: 'pem'}) === K.rsa_pub]], [[true]])
 Q([[crypto.createPrivateKey(K.rsa_p1).export({type: 'pkcs8', format: 'pem'}) === K.rsa]], [[true]])
 Q([[crypto.createPrivateKey({key: K.rsa_enc, passphrase: 'pw'}).export({type: 'pkcs8', format: 'pem'}) === K.rsa]], [[true]])
-Q([[crypto.createPrivateKey({key: K.rsa_enc, passphrase: 'bad'})]], [=[THROW Error: error:1C800064:Provider routines::bad decrypt [ERR_OSSL_BAD_DECRYPT]]=])
+-- the key is new in every run and one wrong passphrase in 256 leaves a valid padding by chance: ask with several
+Q([[(function(){ var last; for (var i = 0; i < 8; i++) { try { return crypto.createPrivateKey({key: K.rsa_enc, passphrase: 'bad' + i}) } catch (e) { last = e; if (e.code === 'ERR_OSSL_BAD_DECRYPT') throw e } } throw last })()]], [=[THROW Error: error:1C800064:Provider routines::bad decrypt [ERR_OSSL_BAD_DECRYPT]]=])
 Q([[crypto.createPrivateKey('x')]], [=[THROW Error: error:1E08010C:DECODER routines::unsupported [ERR_OSSL_UNSUPPORTED]]=])
 Q([[crypto.createPrivateKey(K.rsa_pub)]], [=[THROW Error: error:1E08010C:DECODER routines::unsupported [ERR_OSSL_UNSUPPORTED]]=])
 Q([[crypto.createPrivateKey(5)]], [=[THROW TypeError: The "key" argument must be of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView. Received type number (5) [ERR_INVALID_ARG_TYPE]]=])
