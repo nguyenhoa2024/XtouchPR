@@ -17,6 +17,7 @@ DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("ma
     "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path=""), dict(name="Troll", bid="org.troll", type="System", version="", bundle_path="/t", data_path="")],
     "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0, serial="SERIAL1", udid="f" * 40), "/get_volume_action_conf": dict(enabled=True, click_volume_up="0", click_volume_down="1", hold_volume_up="2", hold_volume_down="2"),
     "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}
+LANGS = dict(re.findall(r'(?ms)^"([\w-]+)": #"""\n(.*?)\n"""#', open(os.path.join(os.path.dirname(src_file), "WebLang.swift"), encoding="utf-8").read()))      # GET /moc_lang/<code>.js, as iOS/WebLang.swift
 puts, STREAMS = [], []                                                  # what the next log streams bring, one after the other
 seen, state, gate, last = [], {"running": False}, {"open": True}, [0]
 class Device(http.server.BaseHTTPRequestHandler):
@@ -28,6 +29,7 @@ class Device(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p.endswith(".html"): return self.out(html.encode(), "text/html; charset=utf-8")
+        if p.startswith("/moc_lang/"): return self.out(("window.MOC_T=" + LANGS[p[10:-3]] + ";").encode(), "application/javascript; charset=utf-8") if p[10:-3] in LANGS else self.out(b"", c=404)
         if self.headers.get("Authorization") != "Bearer T": return self.out(b"{}", c=401)
         if p == "/snapshot": return self.out(FULL if "png" in self.path else WIDE if "0.6&t" in self.path.split("zoom=")[-1] else SMALL, "image/png")
         if p == "/app_icon": return self.out(SMALL, "image/png")
@@ -192,4 +194,15 @@ v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('select')[1];
 v.load("/applist.html"); check(v.js("return document.querySelectorAll('.app').length;") == 2, "applications of Apple are hidden first, those of TrollStore are not"); v.js(CLICK % "'Demo'"); v.js(CLICK % "'Open'"); v.wait(0.2); check(sent("/app_run") == [{"bid": "com.demo"}], "open application")
 v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0.2); check(len(sent("/respring")) == 1 and v.js("return __say;") == "Restart SpringBoard?", "asks before a respring")
 gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
+# ---- the other languages (iOS/WebLang.swift): every page on a phone and on a PC, nothing wider than the window, no Vietnamese left in what the page itself says
+for code in sorted(LANGS):
+    for w, h in [(390, 800), (1280, 800)]:
+        v = View(w, h); v.load("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
+        for p in PAGES:
+            v.load("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
+            r = v.js("var o=[],vi=/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i,left=[];document.querySelectorAll('header *,main *,nav *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect(),n=e.closest('nav');if(q.width&&q.right>(n?n.getBoundingClientRect().right:innerWidth)+1)o.push(e.tagName+'.'+e.className);"
+                     "if(e.closest('[translate=no],textarea,.logs,.row .n,#state,#sub'))return;[].forEach.call(e.childNodes,function(c){if(c.nodeType===3&&vi.test(c.nodeValue))left.push(c.nodeValue)});['placeholder','title','aria-label'].forEach(function(a){var t=e.getAttribute(a);if(t&&vi.test(t))left.push(t)})});"
+                     "return {err:__err,over:o.slice(0,4),left:left.slice(0,4),sw:document.documentElement.scrollWidth,lang:document.documentElement.lang,pick:document.querySelector('select.lang').value,main:document.getElementById('main').children.length};")
+            check(r.get("err") == [] and not r.get("over") and not r.get("left") and r.get("sw", 9e9) <= w and r.get("lang") == code and r.get("pick") == code and r.get("main"), "%s in %s @ %d: %s" % (p, code, w, r)); v.shot("lang_%s_%s_%d" % (code, p, w))
+        v.win.destroy()
 print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.exit(bad != 0)
