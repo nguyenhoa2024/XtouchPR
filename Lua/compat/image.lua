@@ -38,7 +38,7 @@ do
 end
 alias(IM, 'cv_binaryzation', 'cv_binarization', 'cv_binarize')
 alias(IM, 'cv_binaryzation_copy', 'cv_binarization_copy', 'cv_binarize_copy')
--- Shrinking averages, enlarging interpolates near the pixel borders: cv_resize gave exactly these pixels in the original. Its resize goes through Core Graphics and differs by a few levels.
+-- Shrinking averages, enlarging interpolates near the pixel borders: cv_resize gave exactly these pixels in the original. Its resize is another filter (resize_lanczos in image.c).
 local resized, take = N.resize, P.img_take
 for name, full in pairs { cv_resize = false, resize = false, resize_copy = false, cv_resize_copy = 'image.cv.resize_copy' } do
   local how, copy = name:match('^cv_') and 'cv_resize' or 'resize', name:find('copy') ~= nil
@@ -71,7 +71,7 @@ local function recognize(im, o, who, named, lang)
     if not told then told = true sys.log(who .. ': there is no ' .. lang .. '.traineddata in tessdata, Apple Vision reads instead') end return false, { engine = 'text', lang = known, white_list = text(o.white_list) }
   end
   if not file then return nil, (who == '' and '' or who .. ' ') .. tostring(rows) end if file == 'damaged' then sys.log(who .. ': ' .. lang .. '.traineddata: ' .. rows) end      -- or made for version 4: the message below does not say so
-  return nil, (who == '' and '' or who .. ' ') .. ('load `%s/tessdata/%s.traineddata` failed.'):format(tostring(XXT_HOME_PATH), lang)
+  return nil, (who == '' and '' or who .. ' ') .. ('load `%s/tessdata/%s.traineddata` failed.'):format(dir or tostring(XXT_HOME_PATH), lang)
 end
 local BIN = { number = true, string = true, table = true, boolean = true, ['nil'] = true }
 -- name: how the original calls the function in its messages, nth: place of the options among the arguments

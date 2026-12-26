@@ -570,6 +570,45 @@ utils.totp_next(0,'otpauth://totp/a?secret')	=> 2: nil | s"missing secret"
 utils.totp_next(0,'otpauth://totp/a?sec%72et=JBSWY3DP')	=> 1: s"050147"
 utils.totp_next(0,'otpauth://totp/a?secret=JB%0ASWY3DP')	=> 2: nil | s"invalid base32 secret"
 ]====])
+block('rs1', [====[
+function E1() local m=image.new(16,1) for x=0,15 do m:set_color(x,0,x==8 and 0xffffff or 0) end return m end
+function L(m) local w,h=m:size() local s={} for y=0,h-1 do for x=0,w-1 do s[#s+1]=('%02x'):format(m:get_color(x,y)&255) end end return table.concat(s) end
+function E2() local m=image.new(16,1) for x=0,15 do m:set_color(x,0,x>=8 and 0xffffff or 0) end return m end
+]====], [====[
+L(E1():resize(8,1))	=> 1: s"0001002372000400"
+L(E1():resize(12,1))	=> 1: s"000000000016ba0004000000"
+L(E1():resize(15,1))	=> 1: s"000000000006009b89000500000000"
+L(E1():resize(17,1))	=> 1: s"0000000002001500a0b400140002000000"
+L(E1():resize(24,1))	=> 1: s"0000000000000200080e0030f2a000001500000200000000"
+L(E1():resize(32,1))	=> 1: s"00000000000000010200000c1200004ae5e54a0000120c000002010000000000"
+L(E1():resize(64,1))	=> 1: s"000000000000000000000000000000010202000000000611150b000000002275c6f8f8c67522000000000b151106000000000202010000000000000000000000"
+L(E1():resize(3,1))	=> 1: s"002f04"
+L(E2():resize(8,1))	=> 1: s"0001000ef1fffeff"
+L(E2():resize(12,1))	=> 1: s"000000000008f7ffffffffff"
+L(E2():resize(32,1))	=> 1: s"0000000000000001020000080c000037c8fffff3f7fffffdfeffffffffffffff"
+L(E2():resize(5,1))	=> 1: s"040080fffb"
+L(E1():resize(16,2))	=> 1: s"0000000000000000ff000000000000000000000000000000ff00000000000000"
+L(E1():resize(32,2))	=> 1: s"00000000000000010200000c1200004ae5e54a0000120c00000201000000000000000000000000010200000c1200004ae5e54a0000120c000002010000000000"
+]====])
+block('rs3', [====[
+function L(m) local w,h=m:size() local s={} for y=0,h-1 do for x=0,w-1 do s[#s+1]=('%02x'):format(m:get_color(x,y)&255) end end return table.concat(s) end
+function V(n,h) local m=image.new(n,h) for y=0,h-1 do for x=0,n-1 do m:set_color(x,y,x==n//2 and 0xffffff or 0) end end return m end
+]====], [====[
+L(V(9,1):resize(6,2))	=> 1: s"0e006b6b000e0e006b6b000e"
+L(V(9,1):resize(6,1))	=> 1: s"040068680004"
+L(V(18,1):resize(12,2))	=> 1: s"00000005001fa2000900010000000005001fa20009000100"
+L(V(18,1):resize(12,1))	=> 1: s"00000001001da20004000000"
+L(V(9,1):resize(3,2))	=> 1: s"005500005500"
+L(V(9,1):resize(7,2))	=> 1: s"000001c7010000000001c7010000"
+L(V(9,1):resize(4,2))	=> 1: s"0047470000474700"
+L(V(10,1):resize(6,2))	=> 1: s"0600238f00090600238f0009"
+L(V(16,1):resize(8,2))	=> 1: s"00060025720009000006002572000900"
+L(V(27,1):resize(18,2))	=> 1: s"0000000001000e006b6b000e0001000000000000000001000e006b6b000e000100000000"
+L(V(30,1):resize(20,2))	=> 1: s"0000000000000005001fa20009000100000000000000000000000005001fa2000900010000000000"
+L(V(9,2):resize(6,2))	=> 1: s"040068680004040068680004"
+L(V(9,2):resize(6,3))	=> 1: s"0e006b6b000e0e006b6b000e0e006b6b000e"
+L(V(40,1):resize(30,1))	=> 1: s"000000000000000000000000000016ba0004000000000000000000000000"
+]====])
 block('thr2', [====[
 K='cb_behav2_k' L={} LOG=function(x) L[#L+1]=tostring(x) end
 ]====], [====[

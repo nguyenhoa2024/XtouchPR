@@ -1328,8 +1328,9 @@ local function resource(path)
   return XXT_RES_PATH .. '/' .. path
 end
 
-function image.oper_merge(paths, dest, direction, quality)
-  local function bad(i, want, v) error(("bad argument #%d to 'image.oper_merge' (%s expected, got %s)"):format(i, want, image.is(v) and 'image_object' or v == nil and 'no value' or type(v)), 3) end
+function image.oper_merge(...)
+  local paths, dest, direction, quality = ... local n = select('#', ...)
+  local function bad(i, want, v) error(("bad argument #%d to 'image.oper_merge' (%s expected, got %s)"):format(i, want, image.is(v) and 'image_object' or i > n and 'no value' or type(v)), 3) end
   if type(paths) ~= 'table' then bad(1, 'table', paths) end if type(dest) ~= 'string' then bad(2, 'string', dest) end
   if not tonumber(direction) then bad(3, 'number', direction) end if not tonumber(quality) then bad(4, 'number', quality) end direction, quality = tonumber(direction), math.max(0.0, math.min(1.0, tonumber(quality)))
   if #paths == 0 then error("bad argument #1 to 'imageOperMerge' (no image)", 2) end

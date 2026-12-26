@@ -3973,7 +3973,7 @@ static int l_image_new_text(lua_State *L){
     lua_Integer rgb;
     if(lua_istable(L,2) || (lua_isnoneornil(L,2) && lua_gettop(L)<=2)){
         if(!lua_istable(L,2)){ lua_settop(L,1); lua_newtable(L); }
-        lua_getfield(L,2,"size"); size=luaL_optnumber(L,-1,20); lua_pop(L,1);
+        lua_getfield(L,2,"size"); if(!lua_isnil(L,-1) && !lua_isnumber(L,-1)) return luaL_argerror(L,2,"field `size` type error, number expected"); size=luaL_optnumber(L,-1,20); lua_pop(L,1);
         lua_getfield(L,2,"font"); named=!lua_isnil(L,-1); font=luaL_optstring(L,-1,"Arial");
         rgb=color_opt(L,2,"color",0xffffff,0,0xffffff);
         alpha=color_opt(L,2,"alpha",255,0,255);
