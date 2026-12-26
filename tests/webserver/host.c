@@ -28,18 +28,19 @@ void moc_hid_touch(int phase, int finger, double x, double y){ CALL("touch %d %d
 int moc_hid_key_known(const char *name){ return !strcmp(name, "HOMEBUTTON") || !strcmp(name, "LOCK"); }
 int moc_hid_key2(const char *name, int down){ CALL("key %s %d", name, down); if(down) locked = !strcmp(name, "LOCK"); return 0; }
 int moc_hid_show_pose(int on){ CALL("pose %d", on); return 0; }
-static int mouse_refused, mouse_open;
+static int mouse_refused, mouse_open, board_open;
 void mock_mouse_refuse(int on){ mouse_refused = on; }
 void *moc_input_device_open(const MocInputProperty *p, int count, const unsigned char *descriptor, size_t length, char *err, size_t cap){
     if(mouse_refused){ snprintf(err, cap, "iOS refused the virtual device (entitlement com.apple.hid.manager.user-access-device)"); return NULL; }
     const char *product = ""; for(int i = 0; i < count; i++) if(!strcmp(p[i].key, "Product")) product = p[i].text;
-    CALL("device open %s %d %zu %02x", product, count, length, descriptor[0]); mouse_open = 1; return &mouse_open;
+    CALL("device open %s %d %zu %02x", product, count, length, descriptor[0]); if(strstr(product, "Keyboard")){ board_open = 1; return &board_open; } mouse_open = 1; return &mouse_open;
 }
 int moc_input_device_report(void *device, const unsigned char *r, size_t n){
+    if(device == &board_open && board_open && n == 8){ CALL("keys %02x %02x %d %d %d %d %d %d", r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]); return 0; }
     if(device != &mouse_open || !mouse_open || n != 10) return -1;
     CALL("mouse %u %d %d %d %d", (unsigned)(r[0] | r[1] << 8 | r[2] << 16 | (unsigned)r[3] << 24), (int16_t)(r[4] | r[5] << 8), (int16_t)(r[6] | r[7] << 8), (int8_t)r[8], (int8_t)r[9]); return 0;
 }
-void moc_input_device_close(void *device){ if(device == &mouse_open){ CALL("device close"); mouse_open = 0; } }
+void moc_input_device_close(void *device){ if(device == &mouse_open){ CALL("device close"); mouse_open = 0; } if(device == &board_open){ CALL("keyboard close"); board_open = 0; } }
 int moc_sys_open_app(const char *b){ CALL("open %s", b); return *b ? 0 : 2; }
 int moc_sys_pid(const char *b, const char *p){ (void)p; return !strcmp(b, "com.demo") ? 77 : 0; }
 int moc_sys_kill(int pid, int sig){ CALL("kill %d %d", pid, sig); return 0; }

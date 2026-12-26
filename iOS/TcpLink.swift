@@ -25,8 +25,10 @@ protocol WebLink: AnyObject {
     func forceCancel()
     /// The whole answer was handed over and the other side has not closed in time. As forceCancel, but not before the bytes that are still on their way have left.
     func release()
+    /// Bytes that were written and have not reached the other side yet, 0 = none or not known. On the queue given to `start`.
+    var afloat: Int { get }
 }
-extension WebLink { func release() { forceCancel() } }
+extension WebLink { func release() { forceCancel() }; var afloat: Int { 0 } }
 extension WebLink { var peerPort: Int { 0 }; func write(_ data: Data, _ done: @escaping (Error?) -> Void = { _ in }) { write(data, last: false, done) } }
 
 /// HTTPS.
@@ -67,6 +69,7 @@ final class PlainLink: WebLink {
         PosixSocket.tune(fd)
         PosixSocket.set(fd, Int32(IPPROTO_TCP), TCP_NODELAY, 1)
     }
+    var afloat: Int { over ? 0 : max(0, PosixSocket.unsent(fd)) }
     func onFailure(_ f: (() -> Void)?) {}                       // every failure reaches the read or the write that waits
     func start(queue: DispatchQueue) { own = DispatchQueue(label: "vn.moc.link", target: queue) }
 

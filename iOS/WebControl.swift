@@ -451,7 +451,11 @@ final class WebControlServer: ObservableObject {
             respond(conn, WebLang.file(p).map { HTTPResponse.data(Data($0.utf8), type: "application/javascript; charset=utf-8") } ?? HTTPResponse.status(404, tr("Không tìm thấy")))
         case ("GET", let p) where WebScripts.files[p] != nil: respond(conn, HTTPResponse.data(Data(WebScripts.files[p]!.utf8), type: "application/javascript"))      // pages of webview.show ask for them
         case (_, "/snapshot"):
-            requireRole(conn, req, gen: gen, min: .viewer) { _ in self.picture(conn, req.query, gen: gen) }
+            requireRole(conn, req, gen: gen, min: .viewer) { _ in
+                self.picture(conn, req.query, gen: gen) { shot in self.respond(conn, shot.map { HTTPResponse.data($0.data, type: $0.type) } ?? HTTPResponse.apiError(500, "screen not available")) }
+            }
+        case ("GET", "/api/screen/stream"):
+            requireRole(conn, req, gen: gen, min: .viewer) { _ in self.showScreen(conn, req, gen: gen) }
         case ("GET", "/app_icon"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in
                 WebApiCompat.readQueue.async {
@@ -462,7 +466,7 @@ final class WebControlServer: ObservableObject {
         case (_, let p) where WebConsoleApi.routes[p] != nil:
             requireRole(conn, req, gen: gen, min: WebConsoleApi.routes[p] ?? .admin) { _ in
                 LiveScreen.wake()
-                (p == "/touch" || p == "/press" || p == "/api/mouse" ? WebControlServer.touchQueue : WebApiCompat.readQueue).async {
+                (p == "/touch" || p == "/press" || p == "/api/mouse" || p == "/api/keyboard" ? WebControlServer.touchQueue : WebApiCompat.readQueue).async {
                     guard self.isCurrent(gen) else { self.finish(conn); return }
                     let r = WebConsoleApi.run(p, req.jsonBody ?? [:], req.body)
                     self.compatReply(conn, r.code, r.message, data: r.data)
@@ -570,18 +574,75 @@ final class WebControlServer: ObservableObject {
     }
 
     /// Requests that ask for the same picture while an older one is being taken share the next one.
-    private var watchers: [[String: String]: [WebLink]] = [:]          // under `lock`
-    private func picture(_ conn: WebLink, _ query: [String: String], gen: Int) {
+    private var watchers: [[String: String]: [(conn: WebLink, use: ((data: Data, type: String)?) -> Void)]] = [:]          // under `lock`
+    private func picture(_ conn: WebLink, _ query: [String: String], gen: Int, _ use: @escaping ((data: Data, type: String)?) -> Void) {
         var q = query; q["t"] = nil; q["_"] = nil                            // pages add the time against caches
-        lock.lock(); let first = watchers[q] == nil; watchers[q, default: []].append(conn); lock.unlock()
+        lock.lock(); let first = watchers[q] == nil; watchers[q, default: []].append((conn, use)); lock.unlock()
         guard first else { return }
         WebControlServer.screenQueue.async {
             if WebApiCompat.Shot(q).jpeg { LiveScreen.pace() }                 // whoever asks meanwhile gets this picture too
             self.lock.lock(); let all = self.watchers.removeValue(forKey: q) ?? []; self.lock.unlock()
-            guard self.isCurrent(gen) else { all.forEach(self.finish); return }
+            guard self.isCurrent(gen) else { all.forEach { self.finish($0.conn) }; return }
             let shot = autoreleasepool { WebConsoleApi.snapshot(q) }
-            for c in all { self.respond(c, shot.map { HTTPResponse.data($0.data, type: $0.type) } ?? HTTPResponse.apiError(500, "screen not available")) }
+            for w in all { w.use(shot) }
         }
+    }
+
+    /// GET /api/screen/stream: the pictures of /snapshot (same query, always JPEG) in one answer without end, for the live screen: no request and no connection for each. A picture is its length
+    /// (4 bytes, highest first) and its bytes; length 0: still the same, sent now and then. The next picture is taken when the last one has reached the browser, so a slow line shows fewer of
+    /// them and never old ones. The right to look is asked for again before every picture, as with the log. Everything below on `queue`.
+    private final class Show {
+        let conn: WebLink, req: HTTPRequest, query: [String: String], gen: Int, opened = ProcessInfo.processInfo.systemUptime
+        var sent = Data(), at = 0.0, over = false
+        init(_ c: WebLink, _ r: HTTPRequest, _ gen: Int) { conn = c; req = r; self.gen = gen; query = r.query.merging(["ext": "jpg"]) { _, jpg in jpg } }
+    }
+    private var shows: [ObjectIdentifier: Show] = [:]
+    private static let mostShows = 4, frameTime = 0.04
+    static var showLife = 1800.0                                             // shorter in the test
+    private func showScreen(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
+        let head = Data(WebApiCompat.responseHead(200, "OK", contentType: "application/octet-stream", bodyCount: nil, extra: ["X-Accel-Buffering": "no"], cors: Self.allowCORS).utf8)
+        if link(conn)?.headOnly == true { respond(conn, HTTPResponse(head: head, body: Data())); return }
+        queue.async {
+            guard self.shows.count < Self.mostShows else { self.respond(conn, HTTPResponse.apiError(503, "/api/screen/stream: too many streams")); return }
+            let s = Show(conn, req, gen)
+            self.shows[ObjectIdentifier(conn)] = s
+            self.listen(s)
+            conn.write(head) { [weak self] e in self?.queue.async { if e == nil { self?.show(s) } else { self?.endShow(s) } } }
+        }
+    }
+    /// The browser says nothing more; its end is ours.
+    private func listen(_ s: Show) {
+        s.conn.read(4096) { [weak self] _, complete, error in self?.queue.async { if complete || error != nil { self?.endShow(s, ended: complete) } else { self?.listen(s) } } }
+    }
+    private func endShow(_ s: Show, ended: Bool = false) {
+        guard !s.over else { return }
+        s.over = true; shows[ObjectIdentifier(s.conn)] = nil
+        finish(s.conn, ended: ended)
+    }
+    private func show(_ s: Show) {
+        guard !s.over else { return }
+        let start = ProcessInfo.processInfo.systemUptime
+        guard isCurrent(s.gen), start - s.opened < Self.showLife, role(s.conn, s.req, min: .viewer).refusal == nil else { endShow(s); return }
+        func again(_ wait: Double) { queue.asyncAfter(deadline: .now() + max(0.005, wait)) { [weak self] in self?.show(s) } }
+        if s.conn.afloat > 8192 {                                            // still on its way (the last bytes wait for a late acknowledgement); one that does not move for a minute has lost its browser
+            if start - s.at > 60 { endShow(s) } else { again(0.01) }
+            return
+        }
+        picture(s.conn, s.query, gen: s.gen) { [weak self] shot in self?.queue.async {
+            guard let self, !s.over else { return }
+            guard let shot else { self.endShow(s); return }                  // no picture to be had: the page asks /snapshot, which says why
+            let now = ProcessInfo.processInfo.systemUptime, same = shot.data == s.sent
+            if same, now - s.at < 5 { again(start + Self.frameTime - now); return }
+            var piece = Data(withUnsafeBytes(of: UInt32(same ? 0 : shot.data.count).bigEndian) { [UInt8]($0) })
+            if !same { piece.append(shot.data); s.sent = shot.data }
+            s.at = now
+            self.allow(s.conn, 60)
+            s.conn.write(piece) { [weak self] e in self?.queue.async {
+                guard let self else { return }
+                self.allow(s.conn, nil)
+                if e == nil { again(start + Self.frameTime - ProcessInfo.processInfo.systemUptime) } else { self.endShow(s) }
+            } }
+        } }
     }
 
     // MARK: - Xác thực / phân quyền
@@ -1050,18 +1111,31 @@ final class WebControlServer: ObservableObject {
                 switch parsed {
                 case .failure(let e): self.compatReply(conn, WebApiCompat.Code.badArgument, e.message)
                 case .success(let r):
-                    cc.run(r.action, on: r.devices, password: r.password, send: { d, call, done in
-                        Self.centralQueue.async {
-                            // Thiết bị bật HTTPS dùng chứng chỉ tự ký: chưa có cách xác thực đáng tin -> không gửi mật khẩu đi.
-                            done(d.tls ? .init(status: 501, body: Data(("{\"message\":\"" + tr("Thiết bị bật HTTPS: chưa hỗ trợ điều khiển tập trung") + "\"}").utf8))
-                                       : LanSocket.http(ip: d.ip, port: d.port, call))
-                        }
-                    }, done: { results in
-                        ok(["results": results.mapValues { ["ok": $0.ok, "text": $0.text] }, "devices": cc.snapshot()])
+                    cc.run(r.action, on: r.devices, password: r.password, send: Self.callDevice, done: { results in
+                        ok(["results": results.mapValues { ["ok": $0.ok, "text": $0.text].merging($0.facts) { own, _ in own } as [String: Any] }, "devices": cc.snapshot()])
                     })
                 }
             }
+        case ("POST", "/api/cc/picture"):
+            // The screen of one device of the list, for the colour picker: through this phone, as every call to the others. {"device": id, "password"}; a PNG, or {code, message}.
+            guard let id = req.jsonBody?["device"] as? String else { compatReply(conn, WebApiCompat.Code.badArgument, WebApiCompat.Say.argument); return }
+            let password = req.jsonBody?["password"] as? String ?? ""
+            Self.centralQueue.async {
+                cc.run(.picture, on: [id], password: password, send: Self.callDevice, done: { results in
+                    let r = results[id]
+                    guard r?.ok == true, let png = r?.data else { self.compatReply(conn, WebApiCompat.Code.failed, r?.text ?? WebApiCompat.Say.failed); return }
+                    self.respond(conn, HTTPResponse.data(png, type: "image/png"))
+                })
+            }
         default: respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(route, req.method)))
+        }
+    }
+
+    /// Calls to the devices of the list, for `central.run`.
+    private static func callDevice(_ d: LanDiscovery.Device, _ call: CentralControl.Call, _ done: @escaping (CentralControl.Reply?) -> Void) {
+        centralQueue.async {
+            // Thiết bị bật HTTPS dùng chứng chỉ tự ký: chưa có cách xác thực đáng tin -> không gửi mật khẩu đi.
+            done(d.tls ? .init(status: 501, body: Data(("{\"message\":\"" + tr("Thiết bị bật HTTPS: chưa hỗ trợ điều khiển tập trung") + "\"}").utf8)) : LanSocket.http(ip: d.ip, port: d.port, call, limit: call.limit))
         }
     }
 
