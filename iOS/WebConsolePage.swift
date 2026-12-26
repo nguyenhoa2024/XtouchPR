@@ -149,7 +149,7 @@ select.lang{display:block;box-sizing:border-box;width:calc(100% - 8px);margin:6p
 @media(max-width:760px){.lens{width:72px;height:72px}.mag{top:6px;right:6px;padding:5px 9px 5px 5px;gap:8px}.mag.other{left:6px}.mi{width:78px;gap:1px;font-size:12px}.mi b{font-size:13px}.mi>.m,.mi input{display:none}.pick{grid-template-columns:minmax(0,1fr)}.pcanvas{position:static;grid-row:auto}.pcode,.pdata{grid-column:1;grid-row:auto}.pwrap{height:62vh}.seg button{padding:6px 7px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .phone:not([src]){aspect-ratio:375/667;color:white}
-.turn{position:relative}.turn.side{width:100%;overflow:hidden}.live.side{max-width:min(100%,720px)}.phone.mouse{cursor:none}.keys .icon.q{width:44px;height:38px;opacity:1}.m.bad{color:var(--bad)}.lic{display:flex;gap:6px;margin-top:10px}.lic input{flex:1;min-width:0;font-family:ui-monospace,Menlo,monospace}
+.turn{position:relative}.turn.side{width:100%}.live.side{max-width:min(100%,720px)}.phone.mouse{cursor:none}.keys .icon.q{width:44px;height:38px;opacity:1}.m.bad{color:var(--bad)}.lic{display:flex;gap:6px;margin-top:10px}.lic input{flex:1;min-width:0;font-family:ui-monospace,Menlo,monospace}
 .stage{align-self:start}.stage .card{background:var(--card)}.picker .stack canvas{display:block;margin:auto;background:repeating-conic-gradient(var(--bg) 0 25%,var(--line) 0 50%) 0 0/18px 18px}.picker .stack .pad{text-align:center}.picker pre{text-align:left}
 .app .m{margin-right:24px;text-align:left}
 .app .n{font-weight:600}
@@ -240,7 +240,7 @@ function live(wide,keysOnly){
   call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=img.onerror=function(){if(old)URL.revokeObjectURL(old);old=u;if(rot&1&&img.naturalWidth/img.naturalHeight!==ratio)fit();setTimeout(next,wide?40:350)};img.src=u}).catch(function(){setTimeout(next,1500)})}
  // The picture turned by quarters (moc_rot: 1 = to the right, 3 = to the left). Sideways it lies in a box as wide as the column; a place on it is counted back to the screen as the phone holds it.
  var rot=wide?(+store.get("localStorage","moc_rot")||0)&3:0,ratio=0,wideNow=0,turn=el("div",{class:"turn"},img);
- function fit(){var odd=rot&1,a=img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:.5625;ratio=a;turn.classList.toggle("side",!!odd);if(turn.parentNode)turn.parentNode.classList.toggle("side",!!odd);
+ function fit(){var odd=rot&1,a=img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:.5625;ratio=a;turn.classList.toggle("side",!!odd);var host=turn.closest(".live");if(host)host.classList.toggle("side",!!odd);
   if(!odd){turn.style.height="";img.style.cssText=rot?"transform:rotate(180deg)":"";return}
   var w=Math.min(turn.clientWidth,Math.max(200,(innerHeight-190)/a));turn.style.height=Math.round(w*a)+"px";img.style.cssText="position:absolute;left:50%;top:50%;max-width:none;margin:0;width:"+Math.round(w*a)+"px;height:"+Math.round(w)+"px;transform:translate(-50%,-50%) rotate("+(rot===1?90:-90)+"deg)"}
  function turnBy(d){rot=rot+d&3;store.set("localStorage","moc_rot",rot?String(rot):"");fit()}
@@ -281,7 +281,7 @@ function live(wide,keysOnly){
  if(wide){if(window.ResizeObserver)new ResizeObserver(function(){var w=turn.clientWidth;if(rot&1&&w!==wideNow){wideNow=w;requestAnimationFrame(fit)}}).observe(turn);else addEventListener("resize",fit);addEventListener("pagehide",function(){setMouse(false)})}
  next();var api=el("div",{},turn,el("div",{class:"keys"},btn("Home",key("HOMEBUTTON")),btn(L("Khoá","Lock"),key("LOCK")),btn("Vol −",key("VOLUMEDOWN")),btn("Vol +",key("VOLUMEUP")),keysOnly?null:btn(L("Gõ chữ…","Type…"),task(function(){var t=prompt(L("Chữ gửi tới ô đang nhập","Text for the focused field"));if(t)return type_(t)})),
   wide?mini("rotl",L("Xoay trái 90°","Rotate left 90°"),function(){turnBy(-1)}):null,wide?mini("rotr",L("Xoay phải 90°","Rotate right 90°"),function(){turnBy(1)}):null));
- api.setMouse=setMouse;fit();return api}
+ api.setMouse=setMouse;if(rot)requestAnimationFrame(fit);return api}
 // --- log stream
 // JSON that a script logs as it came: its \\n, \\t, \\/ and \\u1ea1 are shown as what they mean. The file keeps the text.
 function readable(t){return /["{\[].*\\[nrtu\/]/.test(t)?t.replace(/\\u([\da-f]{4})/gi,function(a,h){return String.fromCharCode(parseInt(h,16))}).replace(/\\r\\n|\\n/g,"\n    ").replace(/\\t/g,"    ").replace(/\\\//g,"/"):t}
