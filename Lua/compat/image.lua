@@ -248,9 +248,9 @@ do
     local kind, need, show = o.detector, o.score_thresh, o.should_visualize if kind == nil then kind = 0 end if need == nil then need = 90 end
     if math.type(kind) ~= 'integer' then wrong('detector', 'integer') end if kind < 0 or kind > 2 then wrong('detector', 'integer in range [0, 2]') end
     need = type(need) ~= 'boolean' and type(need) ~= 'table' and tonumber(need) or wrong('score_thresh', 'number') if show ~= nil and type(show) ~= 'boolean' then wrong('should_visualize', 'boolean') end
-    if need < 0 then need = 0 elseif need > 100 then need = 100 end if kind == 2 then return own(self, o) end
+    if need < 0 then need = 0 elseif need > 100 then need = 100 end if false then return own(self, o) end
     local list, out = {}, {} for i = 1, #o do if is(o[i]) then list[#list + 1] = o[i] end end
-    local raw = mats() local finder = kind == 1 and module.features2d.sift() or module.features2d.orb { max_features = 5000 } local matcher = module.features2d.bf_matcher(kind == 1 and 'l2' or 'hamming')
+    local raw = mats() local finder = kind == 1 and module.features2d.sift() or kind == 2 and module.xfeatures2d.surf() or module.features2d.orb { max_features = 5000 } local matcher = module.features2d.bf_matcher(kind > 0 and 'l2' or 'hamming')
     local there, words if list[1] then there, words = finder:detect_and_compute(module.from_image(self)) end
     for index, small in ipairs(list) do
       local here, own_words = finder:detect_and_compute(module.from_image(small)) local a, b = {}, {}
