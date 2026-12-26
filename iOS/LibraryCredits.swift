@@ -20,7 +20,6 @@ struct LibraryCredits: View {
             Section("LPegLabel 1.6.1") { Text(verbatim: Self.lpeglabel).textSelection(.enabled) }
             Section("minizip-ng 4.0.7") { Text(verbatim: Self.minizip).textSelection(.enabled) }
             Section("quirc 1.2") { Text(verbatim: Self.quirc).textSelection(.enabled) }
-            Section("OpenCV 3.4.20 (video)") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
             Section("LuaSocket 3.1.0") { Text(verbatim: Self.luasocket).textSelection(.enabled) }
             Section("lsqlite3 0.9.6") { Text(verbatim: Self.lsqlite3).textSelection(.enabled) }
             Section("lua-iconv 7.1.0") { Text(verbatim: Self.luaiconv).textSelection(.enabled) }
@@ -35,6 +34,7 @@ struct LibraryCredits: View {
                 Section("lua-cjson 2.1.0.11") { Text(verbatim: Self.luacjson).textSelection(.enabled) }
                 Section("bit32 5.3.6") { Text(verbatim: Self.bit32).textSelection(.enabled) }
                 Section("LuaPanda 3.3.1") { Text(verbatim: Self.luapanda).textSelection(.enabled) }
+                Section("OpenCV 3.4.20 (video)") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
             }
             Group {
             Section("OpenCV \(Self.opencvVersion)") { Text(verbatim: Self.opencv).textSelection(.enabled) }
