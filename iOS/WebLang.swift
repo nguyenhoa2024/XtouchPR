@@ -168,7 +168,6 @@ enum WebLang {
 "Not activated":"未激活",
 "Expires":"到期时间",
 "Never":"永不",
-"Enter a new key in the app: More → License & Device.":"请在 App 中输入新密钥：更多 → 许可证与设备。",
 "Model":"型号",
 "Serial number":"序列号",
 "Address":"地址",
@@ -303,7 +302,9 @@ enum WebLang {
 "Activated: ":"已激活： ",
 "Enter a license key":"请输入许可证密钥",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"输入新密钥后按“激活”。密钥会发送到手机，由手机向许可证服务器验证。此页面不会保存密钥。",
-"Language":"语言"
+"Language":"语言",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"手机上的 App 没有响应。请在手机上打开 XtouchPR 后重试。",
+"Too many tries. Wait a minute and try again.":"尝试次数过多。请等一分钟后重试。"
 },"p":{
 "Màn hình":"屏幕",
 "Sẵn sàng":"就绪",
@@ -991,7 +992,6 @@ enum WebLang {
 "Not activated":"尚未啟用",
 "Expires":"到期日",
 "Never":"永不",
-"Enter a new key in the app: More → License & Device.":"請在 App 中輸入新的授權碼：更多 → 授權與裝置。",
 "Model":"型號",
 "Serial number":"序號",
 "Address":"位址",
@@ -1126,7 +1126,9 @@ enum WebLang {
 "Activated: ":"已啟用： ",
 "Enter a license key":"請輸入授權碼",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"輸入新的授權碼後按「啟用」。授權碼會傳送到手機，由手機向授權伺服器查驗。此頁面不會保留授權碼。",
-"Language":"語言"
+"Language":"語言",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"手機上的 App 沒有回應。請在手機上打開 XtouchPR 後再試一次。",
+"Too many tries. Wait a minute and try again.":"嘗試次數過多。請等一分鐘後再試。"
 },"p":{
 "Màn hình":"螢幕",
 "Sẵn sàng":"就緒",
@@ -1814,7 +1816,6 @@ enum WebLang {
 "Not activated":"未アクティベート",
 "Expires":"有効期限",
 "Never":"無期限",
-"Enter a new key in the app: More → License & Device.":"新しいキーはAppで入力してください: その他 → ライセンスとデバイス。",
 "Model":"機種",
 "Serial number":"シリアル番号",
 "Address":"アドレス",
@@ -1949,7 +1950,9 @@ enum WebLang {
 "Activated: ":"アクティベート済み: ",
 "Enter a license key":"ライセンスキーを入力してください",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"新しいキーを入力して「アクティベート」を押してください。キーはデバイスに送られ、デバイスがライセンスサーバーに問い合わせます。このページはキーを保存しません。",
-"Language":"言語"
+"Language":"言語",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"デバイス上のアプリから応答がありません。デバイスで XtouchPR を開いてから、もう一度お試しください。",
+"Too many tries. Wait a minute and try again.":"試行回数が多すぎます。1分待ってからもう一度お試しください。"
 },"p":{
 "Màn hình":"画面",
 "Sẵn sàng":"準備完了",
@@ -2637,7 +2640,6 @@ enum WebLang {
 "Not activated":"활성화 안 됨",
 "Expires":"만료일",
 "Never":"무기한",
-"Enter a new key in the app: More → License & Device.":"새 키는 앱에서 입력하세요: 더 보기 → 라이선스 및 기기.",
 "Model":"모델",
 "Serial number":"일련 번호",
 "Address":"주소",
@@ -2772,7 +2774,9 @@ enum WebLang {
 "Activated: ":"활성화됨: ",
 "Enter a license key":"라이선스 키를 입력하세요",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"새 키를 입력하고 활성화를 누르세요. 키는 기기로 전송되고 기기가 라이선스 서버에 확인합니다. 이 페이지는 키를 저장하지 않습니다.",
-"Language":"언어"
+"Language":"언어",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"기기의 앱이 응답하지 않습니다. 기기에서 XtouchPR을 연 다음 다시 시도하세요.",
+"Too many tries. Wait a minute and try again.":"시도 횟수가 너무 많습니다. 1분 후에 다시 시도하세요."
 },"p":{
 "Màn hình":"화면",
 "Sẵn sàng":"준비됨",
@@ -3460,7 +3464,6 @@ enum WebLang {
 "Not activated":"No activado",
 "Expires":"Caduca",
 "Never":"Nunca",
-"Enter a new key in the app: More → License & Device.":"Introduce una clave nueva en la app: Más → Licencia y dispositivo.",
 "Model":"Modelo",
 "Serial number":"Número de serie",
 "Address":"Dirección",
@@ -3595,7 +3598,9 @@ enum WebLang {
 "Activated: ":"Activado: ",
 "Enter a license key":"Introduce una clave de licencia",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"Introduce una clave nueva y pulsa Activar. La clave se envía al teléfono, que consulta al servidor de licencias. Esta página no la guarda.",
-"Language":"Idioma"
+"Language":"Idioma",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"La app del teléfono no respondió. Abre XtouchPR en el teléfono e inténtalo de nuevo.",
+"Too many tries. Wait a minute and try again.":"Demasiados intentos. Espera un minuto e inténtalo de nuevo."
 },"p":{
 "Màn hình":"Pantalla",
 "Sẵn sàng":"Listo",
@@ -4283,7 +4288,6 @@ enum WebLang {
 "Not activated":"Não ativado",
 "Expires":"Expira em",
 "Never":"Nunca",
-"Enter a new key in the app: More → License & Device.":"Digite uma nova chave no app: Mais → Licença e dispositivo.",
 "Model":"Modelo",
 "Serial number":"Número de série",
 "Address":"Endereço",
@@ -4418,7 +4422,9 @@ enum WebLang {
 "Activated: ":"Ativado: ",
 "Enter a license key":"Digite uma chave de licença",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"Digite uma nova chave e pressione Ativar. A chave vai para o telefone, que consulta o servidor de licenças. Esta página não a guarda.",
-"Language":"Idioma"
+"Language":"Idioma",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"O app no telefone não respondeu. Abra o XtouchPR no telefone e tente novamente.",
+"Too many tries. Wait a minute and try again.":"Tentativas demais. Aguarde um minuto e tente novamente."
 },"p":{
 "Màn hình":"Tela",
 "Sẵn sàng":"Pronto",
@@ -5106,7 +5112,6 @@ enum WebLang {
 "Not activated":"Не активировано",
 "Expires":"Истекает",
 "Never":"Бессрочно",
-"Enter a new key in the app: More → License & Device.":"Введите новый код в приложении: Ещё → Лицензия и устройство.",
 "Model":"Модель",
 "Serial number":"Серийный номер",
 "Address":"Адрес",
@@ -5241,7 +5246,9 @@ enum WebLang {
 "Activated: ":"Активировано: ",
 "Enter a license key":"Введите код лицензии",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"Введите новый код и нажмите «Активировать». Код передаётся на телефон, а тот обращается к серверу лицензий. Эта страница его не хранит.",
-"Language":"Язык"
+"Language":"Язык",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"Приложение на телефоне не ответило. Откройте XtouchPR на телефоне и повторите попытку.",
+"Too many tries. Wait a minute and try again.":"Слишком много попыток. Подождите минуту и повторите."
 },"p":{
 "Màn hình":"Экран",
 "Sẵn sàng":"Готов",
@@ -5929,7 +5936,6 @@ enum WebLang {
 "Not activated":"Non activé",
 "Expires":"Expire",
 "Never":"Jamais",
-"Enter a new key in the app: More → License & Device.":"Saisissez un nouveau code dans l’app : Plus → Licence et appareil.",
 "Model":"Modèle",
 "Serial number":"Numéro de série",
 "Address":"Adresse",
@@ -6064,7 +6070,9 @@ enum WebLang {
 "Activated: ":"Activé : ",
 "Enter a license key":"Saisissez un code de licence",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"Saisissez un nouveau code et appuyez sur Activer. Le code est envoyé au téléphone, qui interroge le serveur de licences. Cette page ne le conserve pas.",
-"Language":"Langue"
+"Language":"Langue",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"L’app sur le téléphone n’a pas répondu. Ouvrez XtouchPR sur le téléphone, puis réessayez.",
+"Too many tries. Wait a minute and try again.":"Trop de tentatives. Patientez une minute, puis réessayez."
 },"p":{
 "Màn hình":"Écran",
 "Sẵn sàng":"Prêt",
@@ -6752,7 +6760,6 @@ enum WebLang {
 "Not activated":"Nicht aktiviert",
 "Expires":"Läuft ab",
 "Never":"Nie",
-"Enter a new key in the app: More → License & Device.":"Neuen Code in der App eingeben: Mehr → Lizenz & Gerät.",
 "Model":"Modell",
 "Serial number":"Seriennummer",
 "Address":"Adresse",
@@ -6887,7 +6894,9 @@ enum WebLang {
 "Activated: ":"Aktiviert: ",
 "Enter a license key":"Lizenzcode eingeben",
 "Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.":"Neuen Code eingeben und Aktivieren drücken. Der Code geht an das Telefon, das den Lizenzserver fragt. Diese Seite speichert ihn nicht.",
-"Language":"Sprache"
+"Language":"Sprache",
+"The app on the phone did not answer. Open XtouchPR on the phone and try again.":"Die App auf dem Telefon hat nicht geantwortet. XtouchPR auf dem Telefon öffnen und erneut versuchen.",
+"Too many tries. Wait a minute and try again.":"Zu viele Versuche. Eine Minute warten und erneut versuchen."
 },"p":{
 "Màn hình":"Bildschirm",
 "Sẵn sàng":"Bereit",

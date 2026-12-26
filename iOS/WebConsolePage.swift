@@ -149,6 +149,7 @@ select.lang{display:block;box-sizing:border-box;width:calc(100% - 8px);margin:6p
 @media(max-width:760px){.lens{width:72px;height:72px}.mag{top:6px;right:6px;padding:5px 9px 5px 5px;gap:8px}.mag.other{left:6px}.mi{width:78px;gap:1px;font-size:12px}.mi b{font-size:13px}.mi>.m,.mi input{display:none}.pick{grid-template-columns:minmax(0,1fr)}.pcanvas{position:static;grid-row:auto}.pcode,.pdata{grid-column:1;grid-row:auto}.pwrap{height:62vh}.seg button{padding:6px 7px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .phone:not([src]){aspect-ratio:375/667;color:white}
+.turn{position:relative}.turn.side{width:100%;overflow:hidden}.live.side{max-width:min(100%,720px)}.phone.mouse{cursor:none}.keys .icon.q{width:44px;height:38px;opacity:1}.m.bad{color:var(--bad)}.lic{display:flex;gap:6px;margin-top:10px}.lic input{flex:1;min-width:0;font-family:ui-monospace,Menlo,monospace}
 .stage{align-self:start}.stage .card{background:var(--card)}.picker .stack canvas{display:block;margin:auto;background:repeating-conic-gradient(var(--bg) 0 25%,var(--line) 0 50%) 0 0/18px 18px}.picker .stack .pad{text-align:center}.picker pre{text-align:left}
 .app .m{margin-right:24px;text-align:left}
 .app .n{font-weight:600}
@@ -209,7 +210,7 @@ addEventListener("click",function(e){var p=$("pop");if(p&&!p.contains(e.target)&
 addEventListener("keydown",function(e){if(e.key==="Escape")close()});
 // --- menu
 var I={script:"M6 3h8l4 4v14H6zM14 3v4h4",edit:"M4 20h4L19 9l-4-4L4 16z",screen:"M7 2h10v20H7zM11 19h2",log:"M5 4h14v16H5zM8 9h8M8 13h8M8 17h5",apps:"M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",dev:"M12 3v8M6.5 7a8 8 0 1 0 11 0",key:"M14 10a4 4 0 1 0-3 3l2 2h2v2h2v2h3v-3l-6-6z",color:"M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z",dict:"M5 5h14M12 5v14M8 19h8",cc:"M3 5h12v9H3zM15 9h6v11h-6zM6 18h6",vol:"M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6",boot:"M12 2c4 3 5 7 5 11l2 3-4 1-3 4-3-4-4-1 2-3c0-4 1-8 5-11z",conf:"M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",up:"M12 16V4M7 9l5-5 5 5M4 20h16",info:"M12 11v6M12 7v.1M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"};
-Object.assign(I,{script:"M4 5h16v14H4zM7 9l3 3-3 3m6 0h4",dir:"M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z",lua:"M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",img:"M3 3h18v18H3zM3 17l6-6 5 5 3-3 4 4M15 8h1",xpp:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10",home:"M3 10l9-8 9 8v11h-7v-7h-4v7H3z",lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3",minus:I.vol+"M17 12h5",plus:I.vol+"M17 12h5m-2.5-2.5v5",type:"M2 5h20v14H2zM6 9h.2M10 9h.2M14 9h.2M18 9h.2M8 15h8",refresh:"M20 10a8 8 0 1 0 0 5M20 4v6h-6",menu:"M3 6h18M3 12h18M3 18h18",run:"M6 3l14 9-14 9z",pause:"M8 5v14M16 5v14",stop:"M5 5h14v14H5z",copy:"M8 8h12v12H8zM4 16V4h12"});
+Object.assign(I,{script:"M4 5h16v14H4zM7 9l3 3-3 3m6 0h4",dir:"M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z",lua:"M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",img:"M3 3h18v18H3zM3 17l6-6 5 5 3-3 4 4M15 8h1",xpp:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10",home:"M3 10l9-8 9 8v11h-7v-7h-4v7H3z",lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3",minus:I.vol+"M17 12h5",plus:I.vol+"M17 12h5m-2.5-2.5v5",type:"M2 5h20v14H2zM6 9h.2M10 9h.2M14 9h.2M18 9h.2M8 15h8",refresh:"M20 10a8 8 0 1 0 0 5M20 4v6h-6",menu:"M3 6h18M3 12h18M3 18h18",run:"M6 3l14 9-14 9z",pause:"M8 5v14M16 5v14",stop:"M5 5h14v14H5z",copy:"M8 8h12v12H8zM4 16V4h12",rotl:"M4 4v6h6M5 15a8 8 0 1 0 1-8l-2 3",rotr:"M20 4v6h-6M19 15a8 8 0 1 1-1-8l2 3"});
 function svg(k){var a=document.createElementNS("http://www.w3.org/2000/svg","svg");a.setAttribute("viewBox","0 0 24 24");a.setAttribute("class","ui");a.setAttribute("aria-hidden","true");var p=document.createElementNS(a.namespaceURI,"path");p.setAttribute("d",I[k]||I.log);a.append(p);return a}
 function symbol(b,k,t){b.title=t;b.setAttribute("aria-label",t);b.replaceChildren(svg(k));return b}
 symbol($("menu"),"menu",L("Danh mục","Menu"));
@@ -236,19 +237,51 @@ show();state().then(selected);setInterval(function(){if(!document.hidden)state()
 function live(wide,keysOnly){
  var img=el("img",{class:"phone",alt:L("Màn hình thiết bị","Device screen"),draggable:false}),on=true,scale=wide?.6:.4,old="",tail=Promise.resolve(),down=false,last=0;
  function next(){if(!on)return;if(document.hidden||!img.isConnected&&img.dataset.seen){setTimeout(next,600);return}img.dataset.seen=1;
-  call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=img.onerror=function(){if(old)URL.revokeObjectURL(old);old=u;setTimeout(next,wide?40:350)};img.src=u}).catch(function(){setTimeout(next,1500)})}
- function send(phase,e){var r=img.getBoundingClientRect(),w=img.naturalWidth/scale,h=img.naturalHeight/scale,x=(e.clientX-r.left)/r.width*w,y=(e.clientY-r.top)/r.height*h;if(!w)return;tail=tail.then(function(){return post("/touch",{phase:phase,x:Math.max(0,Math.min(w-1,x)),y:Math.max(0,Math.min(h-1,y))})}).catch(fail)}
- img.addEventListener("pointerdown",function(e){e.preventDefault();img.setPointerCapture(e.pointerId);down=true;send("down",e)});img.addEventListener("pointermove",function(e){if(down&&e.timeStamp-last>30){last=e.timeStamp;send("move",e)}});
- ["pointerup","pointercancel"].forEach(function(n){img.addEventListener(n,function(e){if(down){down=false;send("up",e)}})});img.addEventListener("contextmenu",function(e){e.preventDefault()});
+  call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=img.onerror=function(){if(old)URL.revokeObjectURL(old);old=u;if(rot&1)fit();setTimeout(next,wide?40:350)};img.src=u}).catch(function(){setTimeout(next,1500)})}
+ // The picture turned by quarters (moc_rot: 1 = to the right, 3 = to the left). Sideways it lies in a box as wide as the column; a place on it is counted back to the screen as the phone holds it.
+ var rot=wide?(+store.get("localStorage","moc_rot")||0)&3:0,turn=el("div",{class:"turn"},img);
+ function fit(){var odd=rot&1,a=img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:.5625;turn.classList.toggle("side",!!odd);if(turn.parentNode)turn.parentNode.classList.toggle("side",!!odd);
+  if(!odd){turn.style.height="";img.style.cssText=rot?"transform:rotate(180deg)":"";return}
+  var w=Math.min(turn.clientWidth,Math.max(200,(innerHeight-190)/a));turn.style.height=Math.round(w*a)+"px";img.style.cssText="position:absolute;left:50%;top:50%;max-width:none;margin:0;width:"+Math.round(w*a)+"px;height:"+Math.round(w)+"px;transform:translate(-50%,-50%) rotate("+(rot===1?90:-90)+"deg)"}
+ function turnBy(d){rot=rot+d&3;store.set("localStorage","moc_rot",rot?String(rot):"");fit()}
+ function at(cx,cy){var r=img.getBoundingClientRect(),w=img.naturalWidth/scale,h=img.naturalHeight/scale,u=(cx-r.left)/r.width,v=(cy-r.top)/r.height,f=rot===1?[v,1-u]:rot===2?[1-u,1-v]:rot===3?[1-v,u]:[u,v];
+  return w?{x:Math.max(0,Math.min(w-1,f[0]*w)),y:Math.max(0,Math.min(h-1,f[1]*h))}:null}
+ function send(phase,e){var p=at(e.clientX,e.clientY);if(!p)return;tail=tail.then(function(){return post("/touch",{phase:phase,x:p.x,y:p.y})}).catch(fail)}
+ // Hardware mouse: the mouse over the picture is a pointer device of the phone (/api/mouse). Ways and buttons wait in a row and go one request after the other; ways made meanwhile are added up.
+ var mouse=false,way=[0,0,0,0],clicks=[],going=false,held=0,seen=null,finger=null,turned2=[0,0];
+ function locked(){return document.pointerLockElement===img}
+ function pump(){if(going||!mouse)return;var b={};if(clicks.length)b.buttons=clicks.shift();["dx","dy","wheel","pan"].forEach(function(k,i){var n=Math.trunc(Math.max(-(i<2?4000:127),Math.min(i<2?4000:127,way[i])));if(n){b[k]=n;way[i]-=n}});
+  if(!Object.keys(b).length)return;going=true;post("/api/mouse",b).then(function(){going=false;pump()},function(e){going=false;setMouse(false);fail(e)})}
+ function moved(dx,dy){var d=rot===1?[dy,-dx]:rot===2?[-dx,-dy]:rot===3?[-dy,dx]:[dx,dy];way[0]+=d[0];way[1]+=d[1];pump()}
+ function button(m){m&=7;if(m!==held){held=m;clicks.push(m);pump()}}
+ function setMouse(v){if(mouse===!!v)return;if(!v){way=[0,0,0,0];clicks=[];held=0;if(locked())document.exitPointerLock();post("/api/mouse",{off:true}).catch(function(){})}mouse=!!v;img.classList.toggle("mouse",mouse);if(api.changed)api.changed(mouse)}
+ document.addEventListener("pointerlockchange",function(){if(mouse&&!locked())button(0)});
+ img.addEventListener("pointerdown",function(e){e.preventDefault();
+  if(mouse){if(e.pointerType!=="mouse"){img.setPointerCapture(e.pointerId);finger={x:e.clientX,y:e.clientY,t:e.timeStamp,far:0};return}
+   if(img.requestPointerLock&&!locked()){img.requestPointerLock();return}if(!locked())img.setPointerCapture(e.pointerId);button(e.buttons);return}
+  img.setPointerCapture(e.pointerId);down=true;send("down",e)});
+ img.addEventListener("pointermove",function(e){
+  if(mouse){if(finger){var fx=e.clientX-finger.x,fy=e.clientY-finger.y;finger.x=e.clientX;finger.y=e.clientY;finger.far+=Math.abs(fx)+Math.abs(fy);moved(fx*1.5,fy*1.5);return}if(e.pointerType!=="mouse")return;
+   if(locked())moved(e.movementX,e.movementY);else if(!img.requestPointerLock){if(seen)moved(e.clientX-seen[0],e.clientY-seen[1]);seen=[e.clientX,e.clientY]}return}
+  if(down&&e.timeStamp-last>30){last=e.timeStamp;send("move",e)}});
+ img.addEventListener("pointerleave",function(){seen=null});
+ ["pointerup","pointercancel"].forEach(function(n){img.addEventListener(n,function(e){
+  if(mouse){if(finger){var f=finger;finger=null;if(n==="pointerup"&&f.far<8&&e.timeStamp-f.t<350){clicks.push(1,0);pump()}}else if(e.pointerType==="mouse"&&(locked()||!img.requestPointerLock))button(e.buttons);return}
+  if(down){down=false;send("up",e)}})});img.addEventListener("contextmenu",function(e){e.preventDefault()});
  function key(name){return task(function(){return post("/press",{key:name})})}
- // The wheel over the picture: the steps of one turn become one swipe at that place. moc_wheel: "0" off, "n" the other direction.
+ // The wheel over the picture: the steps of one turn become one swipe at that place, or steps of the wheel of the hardware mouse. moc_wheel: "0" off, "n" the other direction.
  var turned=0,turnAt=null,turnTimer=0;
- img.addEventListener("wheel",function(e){var m=store.get("localStorage","moc_wheel");if(!wide||m==="0")return;e.preventDefault();turned+=(e.deltaMode?e.deltaY*40:e.deltaY)*(m==="n"?-1:1);turnAt=e;clearTimeout(turnTimer);
-  turnTimer=setTimeout(function(){var r=img.getBoundingClientRect(),w=img.naturalWidth/scale,h=img.naturalHeight/scale,d=turned;turned=0;if(!w||!d)return;
-   var x=Math.max(0,Math.min(w-1,(turnAt.clientX-r.left)/r.width*w)),y=Math.max(1,Math.min(h-2,(turnAt.clientY-r.top)/r.height*h)),y2=Math.max(1,Math.min(h-2,y-Math.max(-h*.4,Math.min(h*.4,d*h/r.height*1.5))));
-   function at(p,v){return function(){return post("/touch",{phase:p,x:x,y:v})}}
-   tail=tail.then(at("down",y));for(var i=1;i<=4;i++)tail=tail.then(at("move",y+(y2-y)*i/4));tail=tail.then(at("up",y2)).catch(fail)},90)},{passive:false});
- next();return el("div",{},img,el("div",{class:"keys"},btn("Home",key("HOMEBUTTON")),btn(L("Khoá","Lock"),key("LOCK")),btn("Vol −",key("VOLUMEDOWN")),btn("Vol +",key("VOLUMEUP")),keysOnly?null:btn(L("Gõ chữ…","Type…"),task(function(){var t=prompt(L("Chữ gửi tới ô đang nhập","Text for the focused field"));if(t)return type_(t)}))))}
+ img.addEventListener("wheel",function(e){var m=store.get("localStorage","moc_wheel");if(!wide||m==="0")return;e.preventDefault();var s=m==="n"?-1:1,k=e.deltaMode?1:1/40;
+  if(mouse){turned2[0]-=e.deltaY*k*s;turned2[1]+=e.deltaX*k*s;[0,1].forEach(function(i){var n=Math.trunc(turned2[i]);if(n){turned2[i]-=n;way[2+i]+=n}});pump();return}
+  turned+=(e.deltaMode?e.deltaY*40:e.deltaY)*s;turnAt=e;clearTimeout(turnTimer);
+  turnTimer=setTimeout(function(){var r=img.getBoundingClientRect(),d=turned;turned=0;if(!d)return;
+   var y=Math.max(r.top+1,Math.min(r.bottom-2,turnAt.clientY)),y2=Math.max(r.top+1,Math.min(r.bottom-2,y-Math.max(-r.height*.4,Math.min(r.height*.4,d*1.5)))),a=at(turnAt.clientX,y),b=at(turnAt.clientX,y2);if(!a||!b)return;
+   function go(p,i){return function(){return post("/touch",{phase:p,x:a.x+(b.x-a.x)*i/4,y:a.y+(b.y-a.y)*i/4})}}
+   tail=tail.then(go("down",0));for(var i=1;i<=4;i++)tail=tail.then(go("move",i));tail=tail.then(go("up",4)).catch(fail)},90)},{passive:false});
+ if(wide){if(window.ResizeObserver)new ResizeObserver(function(){if(rot&1)fit()}).observe(turn);else addEventListener("resize",fit);addEventListener("pagehide",function(){setMouse(false)})}
+ next();var api=el("div",{},turn,el("div",{class:"keys"},btn("Home",key("HOMEBUTTON")),btn(L("Khoá","Lock"),key("LOCK")),btn("Vol −",key("VOLUMEDOWN")),btn("Vol +",key("VOLUMEUP")),keysOnly?null:btn(L("Gõ chữ…","Type…"),task(function(){var t=prompt(L("Chữ gửi tới ô đang nhập","Text for the focused field"));if(t)return type_(t)})),
+  wide?mini("rotl",L("Xoay trái 90°","Rotate left 90°"),function(){turnBy(-1)}):null,wide?mini("rotr",L("Xoay phải 90°","Rotate right 90°"),function(){turnBy(1)}):null));
+ api.setMouse=setMouse;fit();return api}
 // --- log stream
 // JSON that a script logs as it came: its \\n, \\t, \\/ and \\u1ea1 are shown as what they mean. The file keeps the text.
 function readable(t){return /["{\[].*\\[nrtu\/]/.test(t)?t.replace(/\\u([\da-f]{4})/gi,function(a,h){return String.fromCharCode(parseInt(h,16))}).replace(/\\r\\n|\\n/g,"\n    ").replace(/\\t/g,"    ").replace(/\\\//g,"/"):t}
@@ -410,12 +443,14 @@ P.screen=function(){var t=el("textarea",{rows:2,spellcheck:false,placeholder:L("
   if(e.key==="Escape"){flush();kb.click();kb.focus();return}
   if(e.key.length===1){e.preventDefault();typed+=e.key;clearTimeout(typeTimer);typeTimer=setTimeout(flush,140);return}
   var k=KEYS[e.key];if(k){e.preventDefault();flush();line=line.then(function(){return post("/press",{key:k})}).catch(fail)}});
+ var ms=el("button",{type:"button",class:"tog","aria-pressed":"false",text:L("Chuột cứng","Hardware mouse"),on:{click:function(){view.setMouse(ms.getAttribute("aria-pressed")!=="true");ms.blur()}}}),msNote=el("p",{class:"m",role:"status"}),view=live(true,true);
+ view.changed=function(on){ms.setAttribute("aria-pressed",String(on));msNote.textContent=on?L("Đang bật: bấm vào hình để giữ con trỏ ở đó. Di chuột, bấm nút, kéo và con lăn được gửi tới máy như một con chuột thật. Esc để nhả.","On: click the picture to hold the pointer there. Moves, buttons, drags and the wheel go to the phone as a real mouse. Esc lets it go."):""};
  var wheel=el("select",{"aria-label":L("Con lăn chuột trên hình","Mouse wheel over the picture"),on:{change:function(){store.set("localStorage","moc_wheel",wheel.value)}}},[["",L("Con lăn: cuộn","Wheel: scrolls")],["n",L("Con lăn: cuộn ngược","Wheel: reversed")],["0",L("Con lăn: tắt","Wheel: off")]].map(function(o){return el("option",{value:o[0],text:o[1]})}));wheel.value=store.get("localStorage","moc_wheel");
  // The clipboard of the phone: text only on this page.
  var clip=el("textarea",{rows:2,spellcheck:false,"aria-label":L("Bộ nhớ tạm của máy","Clipboard of the phone"),placeholder:L("Chữ để đưa vào bộ nhớ tạm của máy, hoặc chữ lấy về từ máy","Text for the clipboard of the phone, or the text got from it")});
  var clipPut=btn(L("Đưa vào máy","Send to phone"),task(function(){return call("/api/pasteboard/write",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uti:"public.plain-text",data:clip.value})}).then(function(r){if(!r.ok)return r.json().catch(function(){return{}}).then(function(j){throw new Error(j.message||"HTTP "+r.status)})})},L("Đã đưa vào bộ nhớ tạm của máy","Put on the clipboard of the phone")),"p"),
   clipGet=btn(L("Lấy từ máy","Get from phone"),task(function(){return call("/api/pasteboard/read").then(function(r){var t=r.headers.get("Content-Type")||"";if(!r.ok)return r.json().catch(function(){return{}}).then(function(j){throw new Error(j.message||"HTTP "+r.status)});if(!/^text\//.test(t)){say(L("Bộ nhớ tạm của máy đang giữ ảnh, không phải chữ","The clipboard of the phone holds a picture, not text"),true);return}return r.text().then(function(x){clip.value=x;say(x?L("Đã lấy","Got it"):L("Bộ nhớ tạm của máy đang trống","The clipboard of the phone is empty"))})})}));
- main.append(el("div",{class:"split wide"},el("div",{class:"live"},live(true,true)),el("div",{class:"stack"},card(L("Gõ chữ","Type"),el("div",{class:"pad act"},t,el("div",{class:"qs"},btn(L("Gửi","Send"),send,"p"),btn("Enter",key_("RETURN")),btn(L("Xoá lùi","Backspace"),key_("BACKSPACE"))),el("div",{class:"qs"},kb,wheel),note)),
+ main.append(el("div",{class:"split wide"},el("div",{class:"live"},view),el("div",{class:"stack"},card(L("Gõ chữ","Type"),el("div",{class:"pad act"},t,el("div",{class:"qs"},btn(L("Gửi","Send"),send,"p"),btn("Enter",key_("RETURN")),btn(L("Xoá lùi","Backspace"),key_("BACKSPACE"))),el("div",{class:"qs"},kb,ms,wheel),note,msNote)),
   card(L("Bộ nhớ tạm","Clipboard"),el("div",{class:"pad act"},clip,el("div",{class:"qs"},clipPut,clipGet))),
   card(L("Ảnh màn hình","Picture"),el("div",{class:"pad qs"},btn(L("Tải ảnh PNG","Download PNG"),task(function(){return call("/snapshot?ext=png").then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var d=new Date(),a=el("a",{href:URL.createObjectURL(b),download:"screen_"+d.toISOString().slice(0,19).replace(/\D/g,"")+".png"});document.body.append(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000)})})),el("a",{class:"open",href:"/picker.html",text:L("Lấy màu, toạ độ","Colour picker")}))),
   card(L("Ghi thao tác chạm thành script","Record touches as a script"),el("div",{class:"pad qs"},rec,said)),
@@ -438,7 +473,17 @@ P.xxtouch_service=P.xxtouch_auth=P.about=function(){function b(t,p,q,c){return b
  main.append(el("div",{class:"grid"},card(L("Thiết bị","Device"),facts),el("div",{class:"stack"},card(L("Giấy phép","License"),key),card(L("Dịch vụ","Services"),el("div",{class:"pad qs"},b(L("Khởi động lại dịch vụ","Restart services"),"/restart"),b(L("Tắt truy cập từ xa","Turn off remote access"),"/close_remote_access",L("Tắt truy cập từ xa? Trang này sẽ mất kết nối.","Turn off remote access? This page will disconnect."),"d"),b(L("Xoá bộ nhớ đệm","Clear cache"),"/uicache"),b(L("Dọn bộ nhớ đệm và cookie của XtouchPR","Clear XtouchPR cache and cookies"),"/clear_all",L("Dọn dữ liệu tạm của XtouchPR?","Clear temporary data of XtouchPR?")))),
   card(L("Nguồn","Power"),el("div",{class:"pad qs"},b(L("Khởi động lại SpringBoard","Restart SpringBoard"),"/respring",L("Khởi động lại SpringBoard?","Restart SpringBoard?"),"d"),b(L("Khởi động lại máy","Restart device"),"/reboot2",L("Khởi động lại máy?","Restart the device?"),"d"),b(L("Tắt máy","Shut down"),"/halt",L("Tắt máy? Phải bật lại bằng tay.","Shut down? It must be turned on by hand."),"d"))),
   card(L("Giới thiệu","About"),el("div",{class:"pad"},el("a",{class:"open",href:"/panel.html#aboutBox",text:L("Thư viện mã nguồn mở và giấy phép của chúng","Open source libraries and their licenses")}))))));
- return post("/device_auth_info").then(function(d){key.append(kv([[L("Trạng thái","State"),d.active?L("Đã kích hoạt","Activated"):L("Chưa kích hoạt","Not activated")],[L("Hết hạn","Expires"),d.expires>0?new Date(d.expires*1000).toLocaleDateString(lang):d.expires===0?L("Không giới hạn","Never"):"—"]]),el("p",{class:"m",text:L("Nhập mã mới trong ứng dụng: Khác → Giấy phép & thiết bị.","Enter a new key in the app: More → License & Device.")}));
+ // The licence: what the phone knows, and a new key for it. The key goes to the application on the phone (POST /bind_code), which asks the licence server as it does for a key typed there;
+ // this page forgets it at once and shows only what comes back, the key masked.
+ var code=el("input",{type:"text",spellcheck:false,maxLength:256,placeholder:"XTPR-XXXX-XXXX-XXXX-XXXX","aria-label":L("Mã giấy phép","License key"),on:{keydown:function(e){if(e.key==="Enter"&&!e.isComposing)go.click()}}}),told=el("p",{class:"m",role:"status"}),
+  go=btn(L("Kích hoạt","Activate"),function(){var k=code.value.trim();if(!k){say(L("Nhập mã giấy phép","Enter a license key"),true);code.focus();return}code.value="";go.disabled=code.disabled=true;told.className="m";told.textContent=L("Đang kích hoạt…","Activating…");
+   call("/bind_code",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:k})}).then(function(r){k="";return r.json().catch(function(){return null}).then(function(j){
+     if(j&&j.code===0&&j.data){told.textContent=L("Đã kích hoạt: ","Activated: ")+j.data.key;return state_()}
+     throw new Error(!j?"HTTP "+r.status:j.code===8?L("Nhập mã giấy phép","Enter a license key"):j.code===2?L("Thử quá nhiều lần. Chờ một phút rồi thử lại.","Too many tries. Wait a minute and try again."):j.code===3?L("Ứng dụng trên máy không trả lời. Mở XtouchPR trên máy rồi thử lại.","The app on the phone did not answer. Open XtouchPR on the phone and try again."):j.message||"HTTP "+r.status)})})
+    .catch(function(e){told.className="m bad";told.textContent=e&&e.message||String(e)}).then(function(){go.disabled=code.disabled=false})},"p"),lic=el("div");
+ function state_(){return post("/device_auth_info").then(function(d){lic.replaceChildren(kv([[L("Trạng thái","State"),d.active?L("Đã kích hoạt","Activated"):L("Chưa kích hoạt","Not activated")],[L("Hết hạn","Expires"),d.expires>0?new Date(d.expires*1000).toLocaleDateString(lang):d.expires===0?L("Không giới hạn","Never"):"—"]]));return d})}
+ key.append(lic,el("div",{class:"lic"},code,go),told,el("p",{class:"m",text:L("Nhập mã mới rồi bấm Kích hoạt. Mã được gửi tới máy, máy hỏi máy chủ giấy phép. Trang này không giữ lại mã.","Enter a new key and press Activate. The key goes to the phone, which asks the license server. This page does not keep it.")}));
+ return state_().then(function(d){
   facts.append(kv([[L("Tên máy","Name"),d.name],[L("Kiểu máy","Model"),d.model],["iOS",d.system],["XtouchPR",d.version],[L("Số sê-ri","Serial number"),d.serial,1],["MAC",d.mac,1],["UDID",d.udid,1],[L("Địa chỉ","Address"),location.origin+"/",1]]))}).catch(fail)};
 // --- settings
 function toggle(t,s,v,off,fn){var c=el("input",{type:"checkbox",checked:v,disabled:off,on:{change:function(){Promise.resolve(fn(c.checked)).catch(function(e){c.checked=!c.checked;fail(e)})}}});return el("label",{class:"set"+(off?" off":"")},el("div",{},t,s?el("small",{text:s}):null),c)}
@@ -591,7 +636,7 @@ main.className=entry;
 P.encript=function(){main.append(card(L("Mã hoá script","Script encryption"),el("div",{class:"pad stack"},el("p",{text:L("XtouchPR không tạo được tệp .xxt: đó là định dạng mã hoá riêng của XXTouch. Lệnh /encript và /encript_file trả lỗi thay vì tạo một tệp giả.","XtouchPR cannot make .xxt files: that is the encrypted format of XXTouch alone. The commands /encript and /encript_file answer with an error instead of a made-up file.")}),
  el("p",{class:"m",text:L("Để giao script cho người khác, đóng gói thành .xpp trong ứng dụng hoặc gửi tệp .lua.","To hand a script to somebody else, pack it as .xpp in the app or send the .lua file.")}),el("a",{class:"open",href:"/script_choose.html",text:L("Về danh sách script","Back to the scripts")}))))};
 (P[page]||P.script_choose)();
-document.querySelectorAll(".keys button").forEach(function(b,i){symbol(b,["home","lock","minus","plus","type"][i],b.textContent)});
+document.querySelectorAll(".keys button:not(.icon)").forEach(function(b,i){symbol(b,["home","lock","minus","plus","type"][i],b.textContent)});
 addEventListener("keydown",function(e){if(e.key==="Escape")$("nav").classList.remove("open")});
 })();
 </script></body></html>
