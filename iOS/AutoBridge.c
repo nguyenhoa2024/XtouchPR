@@ -846,7 +846,7 @@ static int l_screen_keep(lua_State *L){                                     /* s
     gKeep = 1; return 0;
 }
 static int l_screen_orientation(lua_State *L){ lua_pushinteger(L, gOrien); return 1; }
-static int l_screen_rotate(lua_State *L){ return set_orien(L,scaled(luaL_checknumber(L,1),1)); }
+static int l_screen_rotate(lua_State *L){ double o=luaL_checknumber(L,1); if(o!=floor(o)) return luaL_argerror(L,1,"number has no integer representation"); return set_orien(L,scaled(luaL_checknumber(L,1),1)); }
 static int l_screen_set_scale(lua_State *L){
     double x = arg_number(L,1,"x_scale","screen.set_scale","number"), y = arg_number(L,2,"y_scale","screen.set_scale","number");
     if(!(x > 0)) x = 1;                                                      /* 0 and below count as 1, as observed */
@@ -1102,7 +1102,7 @@ static int color_is(lua_State *L,int a){                                    /* s
         }
         bad+=!hit;
     }
-    lua_pushboolean(L,bad<=miss); return 1;
+    lua_pushboolean(L,bad<=miss && (im || d>=0)); return 1;                 /* screen.is_colors with a degree below 0 is never true, as observed */
 }
 /* {colour, offset} instead of points: the first pixel whose red, green and blue are each no further away than the offset's. Further numbers and options are ignored. */
 static CfRule *color_pair(lua_State *L,int a){
@@ -3870,7 +3870,7 @@ static void img_region(lua_State *L, int i, int w, int h, int fold, double kx, d
 }
 static int l_screen_image(lua_State *L){                                    /* screen.image([left, top, right, bottom]); 0,0,0,0 = everything */
     static const char *const side[] = {"left","top","right","bottom"};
-    int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k)){ if(!lua_isnumber(L,k)) return arg_fail(L,k,side[k-1],"screen.image","opt.integer"); if(lua_tonumber(L,k)!=0) all=0; }
+    int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k)){ if(!lua_isnumber(L,k)) return arg_fail(L,k,side[k-1],"screen.image","opt.integer"); double at=lua_tonumber(L,k); if(at!=floor(at)) return luaL_error(L,"bad argument #%d(%s) to %s (opt.integer expected, got float)",k,side[k-1],called_as(L,"screen.image")); if(at!=0) all=0; }
     if(all) lua_settop(L,0);
     int v[4], ready=0; double W=0, H=0;
     if(!all && !gKeep && !logical_size(&W,&H) && W>=1 && H>=1){ img_region(L,1,(int)W,(int)H,0,gScaleX,gScaleY,v); ready=area_frame(v[0],v[1],v[2],v[3]) && gFW==(int)W && gFH==(int)H; }

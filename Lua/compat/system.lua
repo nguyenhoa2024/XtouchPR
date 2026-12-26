@@ -42,7 +42,8 @@ local function ask(kind, spec)
   if not t.ok then return nil, t.error or kind .. ': refused' end t.ok = nil return t
 end
 local function missing(fn) return fn .. ': chỉ có trên iOS, hoặc hệ thống từ chối' end
-local function removed(fn) return function() error(fn .. ' has been removed for policy reasons', 2) end end
+local function gone(fn) return fn .. (sys.interface_language():sub(1, 2) == 'vi' and ' đã bị xóa vì lý do chính sách' or ' has been removed for policy reasons') end      -- in the language of the interface, as in the original
+local function removed(fn) return function() error(gone(fn), 2) end end
 
 -- ---------- app ----------
 do
@@ -84,7 +85,7 @@ do
   end
   function app.used_memory(...) if select('#', ...) == 0 then return old.used_memory() end return old.used_memory(id_or_pid('app.used_memory', ...)) end      -- not running: 0.0
   -- Nothing comes back when it is done, as in the original; a reason stays.
-  function app.close(...) local ok, e = old.close(id_or_pid('app.close', ...)) if ok ~= true then return ok, e end end
+  function app.close(...) local ok, e = old.close(id_or_pid(called('app.close'), ...)) if ok ~= true then return ok, e end end
   function app.quit(...) local ok, e = old.quit(text('app.quit', 1, nil, ...)) if ok ~= true then return ok, e end end
   app.kill = app.close
   function app.open_url(...) if type((...)) == 'number' then return old.open_url(tostring((...))) end return old.open_url(text('app.open_url', 1, 'url or bid', ...)) end
@@ -155,7 +156,7 @@ do
   end
   -- Commands the original itself no longer has.
   for _, n in ipairs { 'inject', 'mem_base_address', 'mem_find', 'mem_read', 'mem_write', 'set_speed_add', 'set_orien', 'shake', 'views_info' } do app[n] = removed('app.' .. n) end
-  function app.eval(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'function' then bad('app.eval', 1, 'callinfo', 'table.function', ...) end error('app.eval has been removed for policy reasons', 2) end
+  function app.eval(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'function' then bad('app.eval', 1, 'callinfo', 'table.function', ...) end error(gone('app.eval'), 2) end
   function app.set_tcc(...) text('app.set_tcc', 1, nil, ...) return false, 'app.set_tcc: XtouchPR không đổi quyền riêng tư của ứng dụng; hãy đổi trong Cài đặt' end
   gps = gps or {} gps.fake, gps.clear = removed('gps.fake'), removed('gps.clear')
   add(_G, 'fakeGPS', gps.fake)
@@ -363,7 +364,7 @@ do
   utils.clear_contacts = utils.remove_all_contacts
   local scan = utils.open_code_scanner function utils.open_code_scanner(...) local v = ... if v ~= nil and type(v) ~= 'table' and type(v) ~= 'function' then return false end return scan(...) end      -- observed for 5, 'x' and true
   function utils.clear_contacts_start() thread.dispatch(utils.remove_all_contacts) return true end
-  function utils.video_to_album(...) local path = text('utils.video_to_album', 1, 'path', ...) local ok, e = to_album(path) if ok then return true end return false, e end
+  function utils.video_to_album(...) local path = ... if type(path) == 'number' then path = tostring(path) else path = text('utils.video_to_album', 1, 'path', ...) end local ok, e = to_album(path) if ok then return true end return false, e end
   function utils.launch_args() local t = args() if next(t) == nil then return { envp = {}, path = '', spawn_args = '', type = 'spawn' } end return t end
   -- The address the Internet sees: asked from public services when the script calls it. '' = none answered.
   function utils.net_ip()

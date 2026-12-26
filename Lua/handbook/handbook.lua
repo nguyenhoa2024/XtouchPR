@@ -1251,16 +1251,20 @@ add(utils, 'date_from_format', function(f, s, o) f, s = str(f, 1, 'utils.date_fr
 -- ---------- utils: mã một lần (RFC 4226 / RFC 6238) ----------
 local B32 = {} for i = 1, 32 do B32[('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'):byte(i)] = i - 1 end
 local function base32(s)
-  s = s:upper():gsub('[%s%-]', ''):gsub('=+$', '') local acc, n, out = 0, 0, {}
+  s = s:upper():gsub('[ %-]', ''):gsub('=+$', '') local acc, n, out = 0, 0, {}
   for i = 1, #s do local v = B32[s:byte(i)] if not v then return nil end acc = ((acc << 5) | v) & 0xFFFFFFFF n = n + 5 if n >= 8 then n = n - 8 out[#out + 1] = string.char(acc >> n & 0xFF) end end
-  return #out > 0 and table.concat(out) or nil
+  return table.concat(out)                                               -- too short for one byte: an empty key, as in the original
 end
+-- An address the system takes: ASCII without spaces and "<>[\]^`{|}, every % with two hex digits; what follows # is no part of it.
+local function address(u) if u:find('[^%w%-%._~:/?#@!$&\'()*+,;=%%]') or u:gsub('%%%x%x', ''):find('%%') then return nil end if u:find('#.*#') then return nil end u = u:gsub('#.*', '')
+  local scheme, host, rest = u:match('^(%a+)://([^/?]*)(.*)$') if scheme and scheme:lower() == 'otpauth' then return string.decode_uri_component((host:gsub('^.*@', ''):gsub(':%d*$', ''))):lower(), rest end end
+local function decimal(s, default) return s and not s:find('[xX]') and math.tointeger(tonumber(s)) or default end
 local function otp(url, secret, kind)                                    -- wrong or missing digits: 6, unknown algorithm: SHA1
-  local q = {} local k = url:match('^[Oo][Tt][Pp][Aa][Uu][Tt][Hh]://(%a+)/') if not k or k:lower() ~= kind then return nil, 'invalid otpauth ' .. kind .. ' url' end
-  for a, b in (url:match('%?(.*)$') or ''):gmatch('([^&=]+)=([^&]*)') do q[string.decode_uri_component(a):lower()] = string.decode_uri_component(b) end
+  local q = {} local k, rest = address(url) if k ~= kind then return nil, 'invalid otpauth ' .. kind .. ' url' end
+  for a, b in (rest:match('%?(.*)$') or ''):gmatch('([^&=]+)=([^&]*)') do q[string.decode_uri_component(a):lower()] = string.decode_uri_component(b) end
   if secret == nil or secret == '' then secret = q.secret or '' end if secret == '' then return nil, 'missing secret' end
   local key = base32(secret) if not key then return nil, 'invalid base32 secret' end
-  local digits, algo = math.tointeger(tonumber(q.digits or 6)), (q.algorithm or 'SHA1'):lower()
+  local digits, algo = decimal(q.digits, 6), (q.algorithm or 'SHA1'):lower()
   if not digits or digits < 1 or digits > 10 then digits = 6 end if algo ~= 'sha256' and algo ~= 'sha512' then algo = 'sha1' end
   return key, digits, algo, q
 end
@@ -1272,7 +1276,7 @@ local function secret_arg(v, fn) if v == nil then return nil end if type(v) == '
 add(utils, 'totp_next', function(t, url, secret)
   t, url, secret = int(t, 1, 'utils.totp_next'), str(url, 2, 'utils.totp_next'), secret_arg(secret, 'utils.totp_next')
   local key, digits, algo, q = otp(url, secret, 'totp') if not key then return nil, digits end
-  local period = math.tointeger(tonumber(q.period or 30)) if not period or period < 1 then period = 30 end
+  local period = decimal(q.period, 30) if not period or period < 1 then period = 30 end
   if t < 0 then t = os.time() end return code(key, digits, algo, t // period)            -- negative: now
 end)
 add(utils, 'hotp_counter', function(counter, url, secret)

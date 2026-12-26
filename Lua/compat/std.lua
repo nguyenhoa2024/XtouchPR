@@ -202,7 +202,7 @@ do
   local comps, last, up, ext, normal = path.components, path.last_component, path.remove_last_component, path.extension, path.normalize
   local function squeeze(p) p = p:gsub('/+', '/') if #p > 1 then p = p:gsub('/$', '') end return p end
   local function home(p) if p == '~' or p:sub(1, 2) == '~/' then return '/var/root' .. p:sub(2) end return p end                      -- the home of root, whom the original runs as; HOME is /var/mobile
-  path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return {} end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return t end)
+  path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return setmetatable({}, json.array_mt) end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return setmetatable(t, json.array_mt) end)
   path_last_component = pfn('last_component', 'path_last_component', 1, function(p) return p == '' and '' or last(p) end)
   path_remove_last_component = pfn('remove_last_component', 'path_by_deleting_last_path_component', 1, function(p) return p == '' and '' or up(p) end)
   path_by_deleting_last_path_component = path_remove_last_component
