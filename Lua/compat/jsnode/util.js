@@ -2,7 +2,6 @@
 var toStr = Object.prototype.toString, hasOwn = Object.prototype.hasOwnProperty;
 function tag(v) { return toStr.call(v).slice(8, -1); }
 var TypedArray = Object.getPrototypeOf(Uint8Array);
-var customSymbol = Symbol.for('nodejs.util.inspect.custom');
 
 // ---- inspect: the plain one-line form of XXTouch 1.3.8 (asked 2026-12-26), not Node's. Of the options only depth and maxArrayLength count; class names, symbols, extra keys of a list and custom printers are not shown.
 var defaults = { showHidden: false, depth: 2, colors: false, customInspect: true, showProxy: false, maxArrayLength: 100, maxStringLength: 10000, breakLength: 80, compact: 3, sorted: false, getters: false };
@@ -22,7 +21,6 @@ function formatValue(v, depth, ctx) {
   if (v instanceof Error) return '[' + v.name + ': ' + v.message + ']';
   if (v instanceof Promise) return 'Promise { <pending> }';      // also for a settled one
   if (v instanceof ArrayBuffer) return 'ArrayBuffer { byteLength: ' + v.byteLength + ' }';
-  if (typeof v[customSymbol] === 'function' && !hasOwn.call(v, customSymbol)) return v[customSymbol](ctx.depth - depth, undefined, inspect);      // our URL and URLSearchParams: XXTouch prints their private fields
   var list = Array.isArray(v), typed = v instanceof TypedArray, name = v instanceof Map ? 'Map' : v instanceof Set ? 'Set' : '';
   if (depth > ctx.depth && !typed && !name) return list ? '[Array]' : '[Object]';
   ctx.seen.push(v);
@@ -30,7 +28,7 @@ function formatValue(v, depth, ctx) {
     var out = [], sub = function (x) { return formatValue(x, depth + 1, ctx); };
     if (typed && v.length > ctx.max) return v.constructor.name + '(' + v.length + ') [ ... ]';
     if (list || typed) {
-      for (var i = 0; i < v.length && i < ctx.max; i++) out.push(sub(v[i]));
+      for (var i = 0; i < v.length && i < ctx.max; i++) out.push(typed ? String(v[i]) : sub(v[i]));
       if (v.length > ctx.max) out.push('... ' + (v.length - ctx.max) + ' more items');
       return (typed ? v.constructor.name + '(' + v.length + ') ' : '') + (typed || out.length ? '[ ' + out.join(', ') + ' ]' : '[]');
     }
@@ -46,7 +44,6 @@ function inspect(value, opts) {
   var o = opts !== null && typeof opts === 'object' ? opts : {}, d = inspect.defaultOptions;
   return formatValue(value, 0, { seen: [], depth: o.depth === undefined ? d.depth : o.depth, max: o.maxArrayLength === undefined ? d.maxArrayLength : +o.maxArrayLength });
 }
-inspect.custom = customSymbol;
 inspect.defaultOptions = Object.assign({}, defaults);
 
 // ---- format
@@ -54,20 +51,19 @@ function format(first) {
   var args = arguments, at = 0, out = '';
   if (typeof first === 'string') {
     at = 1;
-    if (args.length > 1) out = first.replace(/%[sdifjoO%]/g, function (m) {
+    out = first.replace(/%[sdifjoO%]/g, function (m) {
       if (m === '%%') return '%';
       if (at >= args.length) return m;
       var v = args[at++];
       switch (m[1]) {
         case 's': return String(v);
-        case 'd': return typeof v === 'object' && v !== null ? 'NaN' : String(Number(v));
-        case 'i': return typeof v === 'object' && v !== null ? 'NaN' : String(parseInt(v, 10));
+        case 'd': return typeof v === 'bigint' ? v + 'n' : typeof v === 'symbol' || (typeof v === 'object' && v !== null) ? 'NaN' : String(Number(v));
+        case 'i': return typeof v === 'bigint' ? v + 'n' : typeof v === 'symbol' || (typeof v === 'object' && v !== null) ? 'NaN' : String(parseInt(v, 10));
         case 'f': return String(parseFloat(v));
-        case 'j': try { return JSON.stringify(v); } catch (e) { return '[Circular]'; }
+        case 'j': return JSON.stringify(v);      // a cycle throws
         default: return inspect(v);
       }
     });
-    else out = first;
   }
   for (; at < args.length; at++) out += (at ? ' ' : '') + inspect(args[at]);
   return out;
@@ -96,9 +92,8 @@ function promisify(original) {
       original.apply(self, args);
     });
   }
-  Object.setPrototypeOf(wrapped, Object.getPrototypeOf(original));
   Object.defineProperty(wrapped, promisifyCustom, { value: wrapped, enumerable: false, writable: false, configurable: true });
-  return Object.defineProperties(wrapped, Object.getOwnPropertyDescriptors(original));
+  return Object.defineProperty(wrapped, 'name', { value: 'promisified', configurable: true });      // name and length 0 as the original's
 }
 promisify.custom = promisifyCustom;
 function callbackify(original) {
@@ -111,11 +106,6 @@ function callbackify(original) {
       internal.process.nextTick(cb.bind(self), e);
     });
   }
-  var d = Object.getOwnPropertyDescriptors(original);
-  if (typeof d.length.value === 'number') d.length.value++;
-  if (typeof d.name.value === 'string') d.name.value += 'Callbackified';
-  delete d.prototype;
-  Object.defineProperties(callbackified, d);
   return callbackified;
 }
 var warned = Object.create(null);
@@ -163,7 +153,7 @@ function deepEqual(a, b, strict, seen) {
       a.forEach(function (v) {
         if (!ok) return;
         var at = -1;
-        for (var j = 0; j < rest.length; j++) if (typeof v !== 'object' || v === null ? (strict ? sameValueZero(v, rest[j]) : v == rest[j]) : deepEqual(v, rest[j], strict, seen)) { at = j; break; }      // eslint-disable-line eqeqeq
+        for (var j = 0; j < rest.length; j++) if (strict || (typeof v === 'object' && v !== null) ? sameValueZero(v, rest[j]) : v == rest[j]) { at = j; break; }      // eslint-disable-line eqeqeq
         if (at < 0) ok = false; else rest.splice(at, 1);
       });
       if (!ok) return false;
@@ -181,7 +171,11 @@ function deepEqual(a, b, strict, seen) {
     var typed = ArrayBuffer.isView(a) && !(a instanceof DataView);
     var ka = Object.keys(a), kb = Object.keys(b);
     if (typed) { ka = ka.filter(function (k) { return !/^\d+$/.test(k); }); kb = kb.filter(function (k) { return !/^\d+$/.test(k); }); }
-    if (Array.isArray(a) && a.length !== b.length) return false;
+    if (Array.isArray(a)) {      // a hole counts as undefined, members of a Set are compared by identity (as the original, asked 2026-12-26)
+      if (a.length !== b.length) return false;
+      for (i = 0; i < a.length; i++) if (!deepEqual(a[i], b[i], strict, seen)) return false;
+      ka = ka.filter(function (k) { return !/^\d+$/.test(k); }); kb = kb.filter(function (k) { return !/^\d+$/.test(k); });
+    }
     if (ka.length !== kb.length) return false;
     for (i = 0; i < ka.length; i++) { if (!hasOwn.call(b, ka[i])) return false; if (!deepEqual(a[ka[i]], b[ka[i]], strict, seen)) return false; }
     if (strict) {
@@ -262,7 +256,7 @@ TextEncoder.prototype.encodeInto = function encodeInto(src, dest) {
     if (written + bytes.length > dest.length) break;
     dest.set(bytes, written); written += bytes.length; i += pair ? 2 : 1; read = i;
   }
-  return { read: read, written: written };
+  return { written: written, read: read };
 };
 var labels = { 'utf-8': 'utf-8', 'utf8': 'utf-8', 'unicode-1-1-utf-8': 'utf-8', 'utf-16le': 'utf-16le', 'utf-16': 'utf-16le', 'ucs-2': 'utf-16le', 'latin1': 'iso-8859-1', 'iso-8859-1': 'iso-8859-1', 'ascii': 'us-ascii', 'us-ascii': 'us-ascii', 'windows-1252': 'windows-1252' };
 function TextDecoder(label, options) {

@@ -56,24 +56,24 @@
   function callback(fn) { if (typeof fn !== 'function') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "callback" argument must be of type function. Received type ' + (fn === null ? 'null' : typeof fn)); }
   function delayOf(ms) { ms = +ms; return ms >= 1 && ms <= 2147483647 ? ms : 0; }      // seen: 0 ms runs at once, Node's "at least 1 ms" is not applied
   function Timeout(fn, args, ms, repeat) {
-    this._id = ++seq; this._fn = fn; this._args = args; this._ms = ms; this._repeat = repeat; this._ref = true; this._live = true; this._turn = 0;
+    this._id = ++seq; this._fn = fn; this._args = args; this._ms = ms; this._repeat = repeat; this._live = true; this._turn = 0;
     this.due = host.now() + ms;
     byId.set(this._id, this); insert(this); wake(ms);
   }
-  Timeout.prototype.ref = function () { this._ref = true; return this; };
-  Timeout.prototype.unref = function () { this._ref = false; return this; };
-  Timeout.prototype.hasRef = function () { return this._ref; };
-  Timeout.prototype.refresh = function () { if (this._live) { remove(this); this.due = host.now() + this._ms; insert(this); wake(this._ms); } return this; };
-  Timeout.prototype.close = function () { clearTimeout(this); return this; };
-  Timeout.prototype[Symbol.toPrimitive] = function () { return this._id; };
-  function Immediate(fn, args) { this._id = ++seq; this._fn = fn; this._args = args; this._ref = true; this._live = true; byId.set(this._id, this); immediates.push(this); wake(0); }
-  Immediate.prototype.ref = Timeout.prototype.ref; Immediate.prototype.unref = Timeout.prototype.unref; Immediate.prototype.hasRef = Timeout.prototype.hasRef;
-  Immediate.prototype[Symbol.toPrimitive] = Timeout.prototype[Symbol.toPrimitive];
+  function Immediate(fn, args) { this._id = ++seq; this._fn = fn; this._args = args; this._live = true; byId.set(this._id, this); immediates.push(this); wake(0); }
+  // What a script gets: the original's plain object with these members in this order (asked 2026-12-26). It counts as its number.
+  function handle(t) {
+    function valueOf() { return this._id; }
+    t.handle = { _id: t._id, refresh: function () { if (t._live && t._ms !== undefined) { remove(t); t.due = host.now() + t._ms; insert(t); wake(t._ms); } return this; }, _hasRef: true, ref: function () { this._hasRef = true; return this; },
+      unref: function () { this._hasRef = false; return this; }, hasRef: function () { return this._hasRef; }, valueOf: valueOf, toString: function () { return String(this._id); } };
+    [ 'refresh', 'ref', 'unref', 'hasRef', 'toString' ].forEach(function (k) { Object.defineProperty(t.handle[k], 'name', { value: '' }); });
+    return Object.defineProperty(t.handle, Symbol.toPrimitive, { value: valueOf });
+  }
   function rest(a, from) { var out = []; for (var i = from; i < a.length; i++) out.push(a[i]); return out; }
-  var setTimeout = (function () { return function () { var fn = arguments[0]; callback(fn); return new Timeout(fn, rest(arguments, 2), delayOf(arguments[1]), false); }; })();          // the original's has length 0 and no name
-  function setInterval(fn, ms) { callback(fn); return new Timeout(fn, rest(arguments, 2), delayOf(ms), true); }
-  function setImmediate(fn) { callback(fn); return new Immediate(fn, rest(arguments, 1)); }
-  function find(t) { return t !== null && typeof t === 'object' ? t : byId.get(+t); }
+  var setTimeout = (function () { return function () { var fn = arguments[0]; callback(fn); return handle(new Timeout(fn, rest(arguments, 2), delayOf(arguments[1]), false)); }; })();          // the original's has length 0 and no name
+  function setInterval(fn, ms) { callback(fn); return handle(new Timeout(fn, rest(arguments, 2), delayOf(ms), true)); }
+  function setImmediate(fn) { callback(fn); return handle(new Immediate(fn, rest(arguments, 1))); }
+  function find(t) { return typeof t === 'symbol' ? undefined : byId.get(t !== null && typeof t === 'object' ? t._id : +t); }
   function clearTimeout(t) {
     t = find(t);
     if (!(t instanceof Timeout) || !t._live) return;
@@ -109,7 +109,7 @@
     if (t && t.due <= turnTime && t._turn !== turnId) {
       timers.shift(); t._turn = turnId;
       if (t._repeat) { t.due = host.now() + t._ms; insert(t); } else { t._live = false; byId.delete(t._id); }
-      try { Reflect.apply(t._fn, t, t._args); } catch (e) { report(e); }
+      try { Reflect.apply(t._fn, t.handle, t._args); } catch (e) { report(e); }
       drain();
       return -2;
     }
@@ -212,12 +212,13 @@
   };
   require.cache = fileCache;
   require.builtinModules = builtinNames.slice();
+  require._isPreloaded = function () { return false; };
   require.isBuiltin = function (name) { return builtinName(String(name)) !== null; };
   require.setBaseDir = function (dir) { baseDir = dir == null ? null : String(dir); };
   require.getBaseDir = function () { return baseDir !== null ? baseDir : host.cwd(); };
   internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define };
   Object.defineProperty(require, 'main', { get: function () { return mainModule; }, enumerable: true, configurable: true });
-  define('dofile', function dofile(file) {
+  define('dofile', function dofile(file, unused) {
     var path = builtin('path'), full = path.resolve(require.getBaseDir(), String(file));
     if (!isFile(full)) throw new Error("dofile: Cannot find module '" + file + "'");
     delete fileCache[full];
@@ -256,7 +257,7 @@
   if (console !== global.console) define('console', console);
   function format(args) { var util = builtin('util'); return util.format.apply(util, args); }
   function print(args) { var s = format(args); host.log(indent ? indent + s.replace(/\n/g, '\n' + indent) : s); }
-  function method(name, fn) { Object.defineProperty(console, name, { value: fn, writable: true, enumerable: true, configurable: true }); }
+  function method(name, fn) { Object.defineProperty(fn, 'name', { value: '' }); Object.defineProperty(console, name, { value: fn, writable: true, enumerable: true, configurable: true }); }
   ['log', 'info', 'debug', 'warn', 'error', 'dirxml'].forEach(function (name) { var f = function () { print(arguments); }; Object.defineProperty(f, 'name', { value: name }); method(name, f); });
   method('trace', function trace() { var e = new Error(format(arguments)); e.name = 'Trace'; print([e.name + (e.message ? ': ' + e.message : '') + '\n' + String(e.stack || '').split('\n').slice(1).join('\n')]); });
   method('dir', function dir(v, options) { print([builtin('util').inspect(v, Object.assign({ customInspect: false }, options))]); });
@@ -301,11 +302,13 @@
   // ---- other globals
   define('self', global);
   var sleep = function (ms) { ms = +ms; if (ms > 0) host.sleep(ms); };
-  define('msleep', function msleep(ms) { sleep(ms); }); define('mSleep', function mSleep(ms) { sleep(ms); }); define('mSleepSync', function mSleepSync(ms) { sleep(ms); });
+  // One function under two names: a promise, nothing stops (asked 2026-12-26). Only mSleepSync waits.
+  var msleep = function msleep(ms) { return new Promise(function (resolve) { internal.timers.setTimeout(function () { resolve(); }, ms); }); };
+  define('msleep', msleep); define('mSleep', msleep); define('mSleepSync', (function () { return function () { sleep(arguments[0]); }; })());
   var b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   define('btoa', function btoa(data) {
     if (!arguments.length) throw coded(TypeError, 'ERR_MISSING_ARGS', 'The "data" argument must be specified');
-    var s = String(data), out = '', i;
+    var s = data === null ? '' : String(data), out = '', i;
     for (i = 0; i < s.length; i++) if (s.charCodeAt(i) > 255) throw new Error('The string to be encoded contains characters outside of the Latin1 range.');
     for (i = 0; i < s.length; i += 3) {
       var a = s.charCodeAt(i), b = s.charCodeAt(i + 1), c = s.charCodeAt(i + 2), n = (a << 16) | ((b || 0) << 8) | (c || 0);

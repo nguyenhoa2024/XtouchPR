@@ -198,5 +198,17 @@ eq(c:set('pos_msec', 200), true) eq(c:get('pos_frames'), 2) eq(c:get('pos_msec')
 -- The PC test build has no JPEG decoder (tests/handbook.c answers jpeg_data with a marker text), so a picture is checked on the phone only; the position moves all the same.
 local got = c:read() if got ~= nil then eq(tostring(got), 'cv.mat(32x24x3 uint8)') end eq(c:get('pos_frames'), 5) eq(c:get('pos_msec'), 320) c:read() eq(c:read(), nil) eq(c:get('pos_frames'), 6) eq(select('#', c:read()), 1) do local ms = c:get('pos_msec') eq(ms ~= ms, true, 'the time after the end is not a number') end
 c:release() c:release() err("bad argument #1 to '?' (object has been released)", c.read, c)
+-- read() on the PC gives nil only because this build cannot decode a JPEG: the reader hands over exactly the bytes of the frame, and with a picture this build does decode (PNG) it answers a matrix.
+do
+  local codecs = cv.imgcodecs local real, got = codecs.imdecode, nil codecs.imdecode = function(d, f) got = d return real(d, f) end
+  local r = vio.open_file(path) r:read() r:release() eq(got:sub(1, 10), 'JPEG 32x24')
+  local png = codecs.imencode('.png', cv.mat.zeros(24, 32, 'uint8C3')) local f = io.open(path, 'rb') local whole = f:read('a') f:close()
+  if type(png) == 'string' then
+    local at = whole:find('movi', 1, true) local movi = 'movi00dc' .. string.pack('<I4', #png) .. png .. (#png % 2 == 1 and '\0' or '') local body = whole:sub(9, at - 9) .. 'LIST' .. string.pack('<I4', #movi) .. movi
+    f = io.open(path, 'wb') f:write('RIFF', string.pack('<I4', #body), body) f:close()
+    r = vio.open_file(path) local m = r:read() eq(got, png) eq(tostring(m), 'cv.mat(32x24x3 uint8)') r:release()
+  end
+  codecs.imdecode = real
+end
 os.remove(path)
 print('observed_cv_video videoio ok')

@@ -3,7 +3,7 @@ var Buffer = internal.require('buffer').Buffer;
 var names = { 'utf8': 'utf8', 'utf-8': 'utf8', 'hex': 'hex', 'base64': 'base64', 'base64url': 'base64url', 'ascii': 'ascii', 'latin1': 'latin1', 'binary': 'latin1', 'ucs2': 'utf16le', 'ucs-2': 'utf16le', 'utf16le': 'utf16le', 'utf-16le': 'utf16le' };
 function StringDecoder(encoding) {
   var enc = encoding === undefined || encoding === null ? 'utf8' : names[String(encoding).toLowerCase()];
-  if (!enc) throw internal.coded(TypeError, 'ERR_UNKNOWN_ENCODING', 'Unknown encoding: ' + encoding);
+  if (!enc) throw new TypeError('Unknown encoding: ' + encoding);
   this.encoding = enc;
   Object.defineProperty(this, '_rest', { value: Buffer.alloc(0), writable: true });
 }

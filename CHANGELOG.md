@@ -31,6 +31,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - **Máy cài cả XXTouch: XXTouch sập rồi không mở lại được web của nó.** Dịch vụ tìm thiết bị của XtouchPR chiếm cổng UDP 46953 ngay khi cổng trống. Nay máy có cài XXTouch thì để nguyên cổng đó cho nó.
 - `dispatch_source_register_callback` đúng thứ tự tham số của bản gốc (tên loại, handle, mask, hàm); `set_config` khi từ chối trả `false` kèm câu lỗi.
 - Nhiều tuỳ chọn, giá trị mặc định và câu lỗi của `image.cv` và `jscore` sửa theo câu trả lời của bản gốc trên máy; khung của `cascade_classifier` là số thực.
+- **Đổi hành vi trong JavaScript:** `msleep` và `mSleep` trả về một promise và không dừng script, như bản gốc. Muốn chờ thì viết `await msleep(…)` hoặc dùng `mSleepSync`. `url`, `querystring`, `Buffer`, `assert` cũng trả lời như bản gốc (kể cả chỗ khác Node).
+- **Đổi hành vi của `yolo_ncnn`:** `input_size` và `imgsz` không có tác dụng, như bản gốc (luôn 640); mô hình cỡ khác thì đặt `input_width` và `input_height`.
 - JavaScript: mảng byte có vị trí đầu khác 0 không còn bị đọc và ghi sai chỗ.
 
 ## 0.42 (build 41) — 2026-12-26

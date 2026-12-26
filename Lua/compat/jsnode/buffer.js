@@ -57,7 +57,7 @@ function encode(s, enc) {
     case 'utf8': return internal.utf8Encode(s);
     case 'hex': {
       out = new Uint8Array(s.length >> 1);
-      for (i = 0; i < out.length; i++) { var hi = hexValue(s.charCodeAt(2 * i)), lo = hexValue(s.charCodeAt(2 * i + 1)); if (hi < 0 || lo < 0) return out.subarray(0, i); out[i] = (hi << 4) | lo; }
+      for (i = 0; i < out.length; i++) { var hi = hexValue(s.charCodeAt(2 * i)), lo = hexValue(s.charCodeAt(2 * i + 1)); if (hi < 0 || lo < 0) return new Uint8Array(0); out[i] = (hi << 4) | lo; }
       return out;
     }
     case 'base64': case 'base64url': return base64Decode(s);
@@ -97,9 +97,10 @@ Buffer.from = function from(value, encodingOrOffset, length) {
   if (typeof value === 'string') return wrap(encode(value, encodingOf(encodingOrOffset)));
   if (typeof value === 'object' && value !== null) {
     if (isAnyArrayBuffer(value)) {
-      var offset = encodingOrOffset === undefined ? 0 : +encodingOrOffset || 0, max = value.byteLength - offset;
-      if (max < 0) throw coded(RangeError, 'ERR_BUFFER_OUT_OF_BOUNDS', '"offset" is outside of buffer bounds');
-      if (length === undefined) length = max; else { length = +length; if (length > 0) { if (length > max) throw coded(RangeError, 'ERR_BUFFER_OUT_OF_BOUNDS', '"length" is outside of buffer bounds'); } else length = 0; }
+      // The bounds count as those of slice(): what is outside is cut, a negative offset counts from the end (asked 2026-12-26).
+      var size = value.byteLength, offset = Math.trunc(+encodingOrOffset) || 0;
+      if (offset < 0) offset = Math.max(0, size + offset); else if (offset > size) offset = size;
+      length = length === undefined ? size - offset : Math.max(0, Math.min(Math.trunc(+length) || 0, size - offset));
       return new FastBuffer(value, offset, length);
     }
     var prim = value.valueOf && value.valueOf();
@@ -109,7 +110,8 @@ Buffer.from = function from(value, encodingOrOffset, length) {
     if (value.type === 'Buffer' && Array.isArray(value.data)) return fromArrayLike(value.data);
     if (typeof value[Symbol.toPrimitive] === 'function') { var p = value[Symbol.toPrimitive]('string'); if (typeof p === 'string') return wrap(encode(p, encodingOf(encodingOrOffset))); }
   }
-  throw invalidType('first argument', 'of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object', value);
+  if (typeof value === 'number') throw invalidType('first argument', 'of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object', value);
+  return new FastBuffer(0);      // null, a function, true, a plain object: nothing, and no error
 };
 Buffer.of = function of() { return fromArrayLike(arguments); };
 Buffer.isBuffer = function isBuffer(b) { return b instanceof Buffer; };
@@ -117,7 +119,7 @@ Buffer.isEncoding = function isEncoding(enc) { return typeof enc === 'string' &&
 Buffer.byteLength = function byteLength(value, encoding) {
   if (typeof value !== 'string') {
     if (ArrayBuffer.isView(value) || isAnyArrayBuffer(value)) return value.byteLength;
-    throw invalidType('string', 'of type string or an instance of Buffer or ArrayBuffer', value);
+    return 0;
   }
   var enc = encodingOf(encoding, false) || 'utf8';
   switch (enc) {
@@ -129,14 +131,14 @@ Buffer.byteLength = function byteLength(value, encoding) {
   }
 };
 Buffer.concat = function concat(list, length) {
-  if (!Array.isArray(list)) throw invalidType('list', 'an instance of Array', list);
+  // Whatever is no Buffer goes through Buffer.from, a text as the list gives its characters (asked 2026-12-26).
+  list = Array.from(list === undefined || list === null ? [] : list, function (b) { return b instanceof Uint8Array ? b : Buffer.from(b); });
   var i;
   if (length === undefined) { length = 0; for (i = 0; i < list.length; i++) if (list[i] && list[i].length) length += list[i].length; }
   else { if (typeof length !== 'number') throw invalidType('length', 'of type number', length); if (!(length >= 0 && length <= kMaxLength) || length !== Math.floor(length)) throw outOfRange('length', '>= 0 && <= ' + kMaxLength, length); }
   var out = Buffer.alloc(length), at = 0;
   for (i = 0; i < list.length; i++) {
     var b = list[i];
-    if (!(b instanceof Uint8Array)) throw invalidType('list[' + i + ']', 'an instance of Buffer or Uint8Array', b);
     if (at + b.length > length) { out.set(b.subarray(0, length - at), at); at = length; break; }
     out.set(b, at); at += b.length;
   }
@@ -169,6 +171,7 @@ def('subarray', function subarray(start, end) { var s = clampIndex(start, this.l
 def('slice', function slice(start, end) { return Buffer.from(this.subarray(typeof start === 'number' ? start : 0, typeof end === 'number' ? end : undefined)); });
 def('toJSON', function toJSON() { var data = new Array(this.length); for (var i = 0; i < this.length; i++) data[i] = this[i]; return { type: 'Buffer', data: data }; });
 def('equals', function equals(other) {
+  if (typeof other === 'string') other = Buffer.from(other);
   return this === other || (other instanceof Uint8Array && this.byteLength === other.byteLength && compareBytes(this, other) === 0);
 });
 function checkRange(v, name, min, max) {
@@ -240,12 +243,11 @@ def('fill', function fill(value, offset, end, encoding) {
   return this;
 });
 function search(buf, value, byteOffset, encoding, forward) {
-  if (typeof byteOffset === 'string' && encodingOf(byteOffset, false)) { encoding = byteOffset; byteOffset = undefined; }
   var len = buf.length, i, j;
-  byteOffset = +byteOffset;
+  byteOffset = byteOffset === null ? NaN : +byteOffset;      // a text in this place is no encoding (asked 2026-12-26)
   if (byteOffset !== byteOffset) byteOffset = forward ? 0 : len;
   byteOffset = Math.trunc(byteOffset);
-  if (byteOffset < 0) byteOffset += len;
+  if (byteOffset < 0) byteOffset = Math.max(0, byteOffset + len);
   if (typeof value === 'number') {
     value &= 255;
     if (forward) { for (i = Math.max(0, byteOffset); i < len; i++) if (buf[i] === value) return i; }
@@ -256,7 +258,6 @@ function search(buf, value, byteOffset, encoding, forward) {
   if (typeof value === 'string') needle = encode(value, encodingOf(encoding));
   else if (value instanceof Uint8Array) needle = value;
   else return -1;
-  if (byteOffset < 0) { if (forward) byteOffset = 0; else return -1; }
   if (needle.length === 0) return -1;
   if (forward) {
     for (i = byteOffset; i + needle.length <= len; i++) { for (j = 0; j < needle.length && buf[i + j] === needle[j]; j++); if (j === needle.length) return i; }

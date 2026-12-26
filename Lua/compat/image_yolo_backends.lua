@@ -51,16 +51,17 @@ function YN.backend_version() return ncnn().version() end
 function YN.has_vulkan() return false end
 function YN.supported_tasks() return { table.unpack(P.tasks) } end
 local YNO = class('yolo_ncnn', P.yolo, function(self) if self.net then self.net:close() end end)
+YNO.__tostring = nil do local close = YNO.close function YNO:close() close(self) return true end end function YNO:get_model_info() local i = P.yolo.get_model_info(self) i.decoder_schema = {} return i end      -- a plain table whose close says true (original, 26 Dec 2026)
 YN.new = function(o)
   o = opts_of(o) local param, model = o.param_path, o.model_path
   if type(param) ~= 'string' or model == nil then param, model = pair_in(o.model_dir, { 'model.ncnn', 'model', 'yolo' }) end      -- model.ncnn.*: the names Ultralytics writes
   if param == nil then fail('ncnn model not found: specify model_dir or param_path/model_path') end
   if not P.there(param) then fail('param file not found: ' .. param) end if not P.there(model) then fail('model file not found: ' .. tostring(model)) end
   local net, input, output = open_ncnn(param, model, o, o.input_name, o.output_name) if not net then fail(tostring(input)) end
-  local size = whole(o.input_size or o.imgsz, 640)
   local ok, self = pcall(detector, YNO, o, { input_name = input, input_shape = {}, param_path = param, model_path = model, outputs = { { name = output } }, backend = 'ncnn' }) if not ok then net:close() error(self, 2) end
-  self.net, self.input_width, self.input_height, self.output_names = net, whole(o.input_width, size), whole(o.input_height, size), { output }
-  self.model_info.input_shape = { 3, self.input_height, self.input_width }
+  self.net, self.input_width, self.input_height, self.output_names = net, whole(o.input_width, 640), whole(o.input_height, 640), { output }      -- original, 26 Dec 2026: input_size and imgsz are not looked at here
+  self.input_name, self.param_path, self.model_path, self.use_vulkan_compute, self.decoder_schema = input, param, model, false, nil      -- it has class_agnostic and layout too, their values were not asked
+  local info = self.model_info info.input_shape, info.input_width, info.input_height, info.output_names, info.providers, info.use_vulkan_compute, info.task = { 3, self.input_height, self.input_width }, self.input_width, self.input_height, { output }, { 'cpu' }, false, self.task
   local run = forward_ncnn(net, input, output)
   P.runner[self] = function(me, im) local t, meta = letterboxed(ort(), me, im) if not t then return nil, meta end local out, e = run(t) if not out then return nil, e end return out, meta end
   return self

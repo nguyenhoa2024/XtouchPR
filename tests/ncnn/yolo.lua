@@ -8,8 +8,8 @@ local function brief(r) local o = {} for i, d in ipairs(r) do o[i] = ('%d:%.1f[%
 local function keys(t) local o = {} for k in pairs(t) do o[#o + 1] = tostring(k) end table.sort(o) return table.concat(o, ',') end
 local P, B, img, wide = D .. 'det.param', D .. 'det.bin', image.new(64, 64), image.new(128, 64)
 eq(Y.backend_version(), '1.0.20260526')
-local y = Y.new({ param_path = P, model_path = B, input_size = 64 }) eq(tostring(y), 'yolo_ncnn{open}') eq(getmetatable(y).__index, getmetatable(y))
-eq(keys(y), 'closed,confidence,decoder,decoder_schema,input_height,input_width,iou,model_info,net,output_names,task') eq(y.confidence, 0.25) eq(y.iou, 0.45) eq(y.input_width, 64) eq(y.input_height, 64) eq(y.task, 'detect') eq(tostring(y.net), 'ncnn.net{open}')
+local y = Y.new({ param_path = P, model_path = B, input_width = 64, input_height = 64 }) eq(tostring(y):match('^table: ') ~= nil, true) eq(getmetatable(y).__index, getmetatable(y))
+eq(keys(y), 'closed,confidence,decoder,input_height,input_name,input_width,iou,model_info,model_path,net,output_names,param_path,task,use_vulkan_compute') eq(y.confidence, 0.25) eq(y.iou, 0.45) eq(y.input_width, 64) eq(y.input_height, 64) eq(y.task, 'detect') eq(tostring(y.net), 'ncnn.net{open}')
 eq(y.model_info.input_name, 'in0') eq(y.model_info.outputs[1].name, 'out0') eq(y.model_info.param_path, P) eq(y.model_info.model_path, B) eq(y:get_model_info().task, 'detect')
 local r = y:detect(img) eq(brief(r), '0:0.9[12.0,12.0,28.0,28.0] 1:0.7[39.0,30.0,49.0,50.0]') eq(keys(r[1]), 'box,class_id,cx,cy,height,score,width,x1,x2,y1,y2') eq(brief(y:predict(img)), brief(r)) eq(brief(y:run(img)), brief(r))
 eq(#y:detect(img, { conf = 0.85 }), 1) eq(brief(y:detect(img, { class_ids = { 1 } })), '1:0.7[39.0,30.0,49.0,50.0]') eq(brief(y:detect(img, { iou = 0.99 })), '0:0.9[12.0,12.0,28.0,28.0] 0:0.8[13.0,13.0,29.0,29.0] 1:0.7[39.0,30.0,49.0,50.0]')
@@ -17,18 +17,19 @@ eq(brief(y:detect(wide)), '0:0.9[24.0,0,56.0,24.0] 1:0.7[78.0,28.0,98.0,64]')
 r = y:track(img) eq(r[1].row_index, 1) eq(r[2].row_index, 3) eq(r[1].track_id, 1) eq(r[2].track_id, 2)
 r = y:classify(img) eq(r.class_id, 0) near(r.score, 0.9) eq(#r.classes, 2)
 eq(raised(y.detect, y, 5), 'image load failed: expected path, bytes, base64 or image object')
-eq(y:close(), nil) eq(y:close(), nil) eq(tostring(y), 'yolo_ncnn{closed}') eq(tostring(y.net), 'ncnn.net{closed}') eq(raised(y.detect, y, img), 'object is closed')
+eq(y:close(), true) eq(y:close(), true) eq(y.closed, true) do local u = Y.new({ param_path = P, model_path = B, input_size = 64, imgsz = 32 }) eq(u.input_width, 640) eq(u.input_height, 640) u:close() end      -- original, 26 Dec 2026
+ eq(tostring(y.net), 'ncnn.net{closed}') eq(raised(y.detect, y, img), 'object is closed')
 local z = Y.new({ param_path = P, model_path = B, class_names = { 'cat', 'dog' }, confidence = 0.85, input_width = 64, input_height = 64, tracker = { max_age = 2 } }) eq(z.confidence, 0.85) r = z:detect(img, { confidence = 0.25 }) eq(r[1].label, 'cat') eq(r[2].label, 'dog') eq(#z:detect(img), 1) z:close()
-for t, shown in pairs { seg = 'detect', track = 'detect', obb = 'obb', classify = 'classify' } do local k = Y.new({ param_path = P, model_path = B, task = t, imgsz = 64 }) eq(k.task, shown, t) k:close() end
-local c = Y.new({ param_path = P, model_path = B, task = 'classify', input_size = 64 }) r = c:classify(img) eq(r.class_id, 2) eq(r.classes[1].value, 44.0) c:close()
-local b = Y.new({ param_path = P, model_path = B, task = 'obb', input_size = 64 }) r = b:predict(img) eq(#r, 1) near(r[1].theta, 0.05) eq(r[1].w, 16.0) near(r[1].x1, 11.6102) b:close()
+for t, shown in pairs { seg = 'detect', track = 'detect', obb = 'obb', classify = 'classify' } do local k = Y.new({ param_path = P, model_path = B, task = t, input_width = 64, input_height = 64 }) eq(k.task, shown, t) k:close() end
+local c = Y.new({ param_path = P, model_path = B, task = 'classify', input_width = 64, input_height = 64 }) r = c:classify(img) eq(r.class_id, 2) eq(r.classes[1].value, 44.0) c:close()
+local b = Y.new({ param_path = P, model_path = B, task = 'obb', input_width = 64, input_height = 64 }) r = b:predict(img) eq(#r, 1) near(r[1].theta, 0.05) eq(r[1].w, 16.0) near(r[1].x1, 11.6102) b:close()
 eq(raised(Y.new, { param_path = P, model_path = B, task = 'bad' }), 'unsupported profile task: bad') eq(raised(Y.new, { param_path = P, model_path = B, class_names = 'x' }), 'class_names file not found: x')
 eq(raised(Y.new, { param_path = D .. 'broken.param', model_path = B }), 'failed to load ncnn param') eq(raised(Y.new, { param_path = P, model_path = D .. 'none.bin' }), 'model file not found: ' .. D .. 'none.bin')
 -- a folder with the names Ultralytics writes
 local dir = D .. 'cb_dir' file.mkdir_p(dir) file.copy(P, dir .. '/model.ncnn.param') file.copy(B, dir .. '/model.ncnn.bin')
-local m = Y.new({ model_dir = dir, input_size = 64 }) eq(#m:detect(img), 2) m:close()
+local m = Y.new({ model_dir = dir, input_width = 64, input_height = 64 }) eq(#m:detect(img), 2) m:close()
 -- a model that needs another size of picture than it is given: the library's refusal comes back as an error, nothing ends
-local bad = Y.new({ param_path = D .. 'ocrdet.param', model_path = D .. 'ocrdet.bin', input_size = 32 }) local ok = pcall(bad.detect, bad, img) bad:close()
+local bad = Y.new({ param_path = D .. 'ocrdet.param', model_path = D .. 'ocrdet.bin', input_width = 32, input_height = 32 }) local ok = pcall(bad.detect, bad, img) bad:close()
 
 -- paddleocr_ncnn
 local DICT = D .. 'dict.txt' file.writes(DICT, 'a\nb\nc\nd\n')

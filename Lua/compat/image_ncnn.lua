@@ -92,22 +92,22 @@ function Decoder.release(d) if decoders[d] == nil then bad(1, '?', 'ncnn.decoder
 function M.create_decoder(schema) local ok, r, e = pcall(ort().create_decoder, schema) if not ok then error(words(r), 2) end if not r then return nil, words(e) end local d = E.object(DECODER) decoders[d] = r return d end
 
 -- ---------- net and extractor: ncnn itself (iOS/NcnnBridge.h through E.N) ----------
--- Seen on the original: the messages of ncnn.net, 'ncnn.net{open}', 'ncnn.extractor{open}', run -> { [1] = mat, [name] = mat }, 'ncnn input failed', 'ncnn extract failed', input -> true, extract -> mat,
--- release/close, is_released/is_closed, 'ncnn.net has active extractors'. UNVERIFIED (the original was not reachable when this was written, docs/ORIGINAL-20261225.md): the words after closing,
--- blob numbers (here: ncnn's own, from 0), matrices that are not float32 (here: converted), the options, the lists of names.
+-- Asked of the original on 26 Dec 2026: the messages of ncnn.net, run (both tables are needed), input and extract (each its own words), 'ncnn.net{open}' / '{closed}', 'ncnn.extractor{open}' / '{closed}', release/close -> true,
+-- is_released/is_closed, 'ncnn.net has active extractors'. UNVERIFIED: the words of a call after closing, blob numbers (here: ncnn's own, from 0), matrices that are not float32 (here: converted), the options.
+-- input_names and output_names are ours: the original's net has close, create_extractor, is_closed, is_released, release and run only.
 local N = E.N
 local nets, passes = setmetatable({}, { __mode = 'k' }), setmetatable({}, { __mode = 'k' })      -- object -> native handle, false once closed
 local Net, NET, Pass, PASS = {}, { __name = 'ncnn.net' }, {}, { __name = 'ncnn.extractor' } NET.__index, PASS.__index = Net, Pass
 NET.__tostring = function(n) return nets[n] and 'ncnn.net{open}' or 'ncnn.net{closed}' end
-PASS.__tostring = function(x) return passes[x] and 'ncnn.extractor{open}' or 'ncnn.extractor{released}' end
+PASS.__tostring = function(x) return passes[x] and 'ncnn.extractor{open}' or 'ncnn.extractor{closed}' end
 local function net_of(n, level) local h = nets[n] if h == nil then bad(1, '?', 'ncnn.net expected, got ' .. got(n, true), (level or 2) + 1) end if not h then bad(1, '?', 'ncnn.net has been closed', (level or 2) + 1) end return h end
 local function pass_of(x) local h = passes[x] if h == nil then bad(1, '?', 'ncnn.extractor expected, got ' .. got(x, true), 3) end if not h then bad(1, '?', 'ncnn.extractor has been released', 3) end return h end
 -- (extractor handle, blob, mat) -> true | nil; (extractor handle, blob) -> mat | nil
 local function feed(h, blob, m) local t = inner[m] if t:type() ~= 'float32' then t = t:to('float32') end return N.input(h, blob, t:bytes(), t:shape()) == 0 or nil end
 local function fetch(h, blob) local bytes, shape = N.extract(h, blob) if not bytes then return nil end local t = ort().tensor_from_bytes('float32', shape, bytes) return t and wrap(t) or nil end
-local function blob_arg(v, i) if type(v) ~= 'string' and math.type(v) ~= 'integer' then bad(i, '?', 'string expected, got ' .. got(v, true), 3) end return v end
-function Pass.input(x, blob, m) local h = pass_of(x) blob_arg(blob, 2) if not is_mat(m) then bad(3, '?', 'ncnn.mat expected, got ' .. got(m, true)) end if not inner[m] then bad(3, '?', 'ncnn.mat has been destroyed') end if feed(h, blob, m) then return true end return nil, 'ncnn input failed' end
-function Pass.extract(x, blob) local h = pass_of(x) blob_arg(blob, 2) local m = fetch(h, blob) if m then return m end return nil, 'ncnn extract failed' end
+local function blob_arg(v, i) if type(v) ~= 'string' and math.type(v) ~= 'integer' then bad(i, '?', 'expected blob name or index', 3) end return v end
+function Pass.input(x, blob, m) local h = pass_of(x) blob_arg(blob, 2) if not is_mat(m) then bad(3, '?', 'ncnn.mat expected, got ' .. got(m, true)) end if not inner[m] then bad(3, '?', 'ncnn.mat has been destroyed') end if feed(h, blob, m) then return true end return nil, 'ncnn extractor input failed' end
+function Pass.extract(x, blob) local h = pass_of(x) blob_arg(blob, 2) local m = fetch(h, blob) if m then return m end return nil, 'ncnn extractor extract failed' end
 function Pass.is_released(x) if passes[x] == nil then bad(1, '?', 'ncnn.extractor expected, got ' .. got(x, true)) end return not passes[x] end
 function Pass.release(x) local h = passes[x] if h == nil then bad(1, '?', 'ncnn.extractor expected, got ' .. got(x, true)) end if h then N.extractor_close(h) passes[x] = false end return true end
 Pass.close, Pass.is_closed = Pass.release, Pass.is_released
@@ -115,7 +115,7 @@ function Net.create_extractor(n, o) local h = net_of(n) local p = N.extractor(h,
 function Net.input_names(n) return N.names(net_of(n), false) end
 function Net.output_names(n) return N.names(net_of(n), true) end
 function Net.run(n, inputs, outputs, o)
-  local h = net_of(n) if type(inputs) ~= 'table' then bad(2, '?', 'table expected, got ' .. got(inputs, true)) end if outputs == nil then outputs = N.names(h, true) elseif type(outputs) == 'string' then outputs = { outputs } elseif type(outputs) ~= 'table' then bad(3, '?', 'table expected, got ' .. got(outputs, true)) end
+  local h = net_of(n) if type(inputs) ~= 'table' then bad(2, '?', 'table expected, got ' .. got(inputs, true)) end if type(outputs) ~= 'table' then bad(3, '?', 'table expected, got ' .. got(outputs, true)) end
   for _, m in pairs(inputs) do if not is_mat(m) then return nil, 'ncnn input failed' end if not inner[m] then bad(2, '?', 'ncnn.mat has been destroyed') end end
   local p = N.extractor(h, type(o) == 'table' and o or nil) if not p then return nil, 'failed to create ncnn extractor' end
   local r, why = {}, nil
