@@ -27,12 +27,12 @@ local function single(v) return (string.unpack('f', string.pack('f', v))) end
 local function gray8(m) local _, _, c = K.info(m) if c == 3 or c == 4 then m = raw.cvt_color(m, c == 4 and 'bgra2gray' or 'bgr2gray') end local _, _, n, d = K.info(m) return m, d == 'uint8' and n == 1 end
 
 -- ---------- objects ----------
--- A userdata whose metatable is its own __index and carries __name, as getmetatable shows on the original; release() takes its state away.
+-- A userdata whose metatable is its own __index and carries __name, as getmetatable shows on the original; release() takes its state away (plain: the class has no release).
 local STATE = setmetatable({}, { __mode = 'k' })
-local function class(name, methods) local mt = { __name = name, __gc = E.F.gc } mt.__index = mt
+local function class(name, methods, plain) local mt = { __name = name, __gc = E.F.gc } mt.__index = mt
   local function self(o) local s = STATE[o] if s == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, true)) end if s == false then bad(1, 'object has been released') end return s end
   for k, f in pairs(methods) do mt[k] = entry(function(o, ...) return f(self(o), select('#', ...) + 1, ...) end) end
-  mt.release = entry(function(o) if STATE[o] == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, true)) end STATE[o] = false end)
+  if not plain then mt.release = entry(function(o) if STATE[o] == nil or getmetatable(o) ~= mt then bad(1, name .. ' expected, got ' .. got(o, true)) end STATE[o] = false end) end
   return function(state) local o = E.F.object(mt) STATE[o] = state return o end
 end
 
@@ -203,4 +203,78 @@ P.objdetect.cascade_classifier = entry(function(...)
   local f = io.open(path, 'rb') local s = f and f:read('a') if f then f:close() end
   local ok, c = pcall(cascade_of, type(s) == 'string' and s or '') if not ok or not c then return nil, 'could not load cascade: ' .. path end
   return cascade(c)
+end)
+
+-- ---------- objdetect: histograms of oriented gradients ----------
+-- hog_descriptor([path]) -> object | nil, message. Without a path: cv::HOGDescriptor as it is constructed (window 64 x 128, blocks of 16 x 16 every 8 pixels, cells of 8 x 8, 9 directions, L2-Hys 0.2,
+-- gamma correction, 64 sizes) with OpenCV's default people detector set. With a path: HOGDescriptor::load of a file written by HOGDescriptor::save (XML, YAML or JSON as OpenCV writes them, not
+-- gzipped); its SVMDetector, if it has one, is the classifier. A file that cannot be read gives the library's own sentence, as the original showed for a wrong file.
+-- compute(picture) -> cv.mat of one column, float32: a window at every 8 pixels (the cell size), each 3780 values with the defaults. detect_multi_scale(picture[, options]) -> { { x =, y =, width =,
+-- height = }, ... }, { weight, ... }: HOGDescriptor::detectMultiScale with its defaults (hit threshold 0, window step = block step, no margin, scale 1.05, group threshold 2). The names of the
+-- options the original reads are not known: a table is taken and nothing is read from it. A picture of bytes with one or three channels is taken as it is, one with four loses its alpha.
+local function hog_says(line, what, fn) return ("OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/objdetect/src/hog.cpp:%d: error: (-215:Assertion failed) %s in function '%s'\n"):format(line, what, fn) end
+-- the first object of a cv::FileStorage text as name -> { numbers, seq = written as a sequence }
+local function storage_values(s)
+  local out = {}
+  if s:find('^<%?xml') then
+    local doc = xml_tree(s:gsub('<!%-%-.-%-%->', ''):gsub('<%?.-%?>', '')) local store = doc and child(doc, 'opencv_storage') local root = store and store[1] if not root then return nil end
+    for _, c in ipairs(root) do if not out[c.name] then local t = numbers_of(c) or {} t.seq = #t > 1 or #c > 0 out[c.name] = t end end
+    return out
+  end
+  local body, key
+  if s:find('^%%YAML') then local a, b = s:find('\n[%a_][%w_]*:[^\n]*') if not a then return nil end body = s:sub(b + 1):match('^(.-)\n%S') or s:sub(b + 1) key = '\n[ \t]+([%a_][%w_]*):[ \t]*()'
+  elseif s:find('^{') then local a, b = s:find('"[^"]*"%s*:%s*{') if not a then return nil end body = s:sub(b + 1) key = '"([%a_][%w_]*)"%s*:%s*()'
+  else return nil end
+  for name, at in body:gmatch(key) do if not out[name] then
+    local t = {} local list = body:match('^%b[]', at)
+    if list then t.seq = true for w in list:gmatch('[^%s,%[%]]+') do t[#t + 1] = tonumber(w) or 0 end else t[1] = tonumber((body:match('^[^,%s}]+', at))) end
+    out[name] = t end end
+  return out
+end
+local function hog_of(s)
+  if s:sub(1, 3) == '\239\187\191' then s = s:sub(4) end
+  local kind = s:sub(1, 5) == '%YAML' or s:sub(1, 5) == '<?xml' or s:sub(1, 1) == '{'                                -- cvOpenFileStorage looks at the first bytes
+  if not kind then return nil, ("OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/core/src/persistence_c.cpp:%d: error: (-49:Unknown error code -49) %s in function 'cvOpenFileStorage_'\n"):format(s == '' and 374 or 386, s == '' and "Can't read from input stream or input stream is empty" or 'Input file is empty') end
+  local v = storage_values(s) if not v or not v.winSize then return nil, hog_says(153, '!obj["winSize"].empty()', 'read') end
+  local function int(name, i) local t = v[name] local q = t and (t[i or 1] or (i == 2 and #t == 1 and t[1])) if q and math.type(q) ~= 'integer' then return 2147483647 end return q and int32(q) or 0 end       -- a number written as a real one is read as INT_MAX by the library, a missing second one as the first
+  local function real(name) local t = v[name] return t and t[1] or 0.0 end
+  local p = {} for i, name in ipairs { 'winSize', 'blockSize', 'blockStride', 'cellSize' } do local w, h = int(name, 1), int(name, 2) if w <= 0 or h <= 0 then return nil, hog_says(156 + 2 * i, '!' .. name .. '.empty()', 'read') end p[2 * i - 1], p[2 * i] = w, h end
+  p[9] = int('nbins') if p[9] <= 0 then return nil, hog_says(165, 'nbins > 0', 'read') end
+  p[10] = int('nlevels') if p[10] <= 0 then return nil, hog_says(171, 'nlevels > 0', 'read') end
+  p[11], p[12] = int('gammaCorrection') ~= 0 and 1 or 0, int('signedGradient') ~= 0 and 1 or 0
+  local o = { p = p, sigma = real('winSigma') + 0.0, thresh = real('L2HysThreshold') + 0.0, svm = false }
+  -- HOGDescriptor::getDescriptorSize's conditions (the library meets them in setSVMDetector, or else in the first compute), then what this implementation can run
+  if p[3] % p[7] ~= 0 or p[4] % p[8] ~= 0 then return nil, hog_says(96, 'blockSize.width % cellSize.width == 0 && blockSize.height % cellSize.height == 0', 'getDescriptorSize') end
+  if (p[1] - p[3]) % p[5] ~= 0 or (p[2] - p[4]) % p[6] ~= 0 then return nil, hog_says(98, '(winSize.width - blockSize.width) % blockStride.width == 0 && (winSize.height - blockSize.height) % blockStride.height == 0', 'getDescriptorSize') end
+  local hist = (p[3] // p[7]) * (p[4] // p[8]) * p[9]
+  if p[3] > p[1] or p[4] > p[2] or p[1] > 4096 or p[2] > 4096 or p[3] > 512 or p[4] > 512 or p[9] > 127 or hist < 4 then return nil, 'unsupported HOG parameters' end
+  local d = v.SVMDetector
+  if d and d.seq and #d > 0 then
+    local size = hist * ((p[1] - p[3]) // p[5] + 1) * ((p[2] - p[4]) // p[6] + 1) if #d ~= size and #d ~= size + 1 then return nil, hog_says(123, 'checkDetectorSize()', 'setSVMDetector') end
+    local t = {} for i = 1, #d do local x = d[i] t[i] = spack('<f', x ~= x and 0 or x > 3.4028234663852886e38 and math.huge or x < -3.4028234663852886e38 and -math.huge or x) end o.svm = table.concat(t)
+  end
+  return o
+end
+local function hog_picture(v, s)
+  local m = M_(v, 2) local h, w, c, d = K.info(m) if d ~= 'uint8' or (c ~= 1 and c ~= 3 and c ~= 4) then bad(2, 'unsupported image depth for this operation') end
+  if c == 4 then m = raw.cvt_color(m, 'bgra2bgr') end
+  if w < s.p[1] or h < s.p[2] then bad(2, 'image is smaller than the HOG window') end
+  return m
+end
+local hog = class('cv.vision.hog', {
+  compute = function(s, n, v) return O.hog_compute(hog_picture(v, s), s.p, s.sigma, s.thresh) end,
+  detect_multi_scale = function(s, n, v, o)
+    local m = hog_picture(v, s) if o ~= nil and type(o) ~= 'table' then bad(3, 'table expected, got ' .. got(o, true)) end
+    local list, weights = O.hog_detect(m, s.p, s.sigma, s.thresh, s.svm, 0.0, 0, 0, 0, 0, 1.05, 2.0) return boxes(list), weights
+  end,
+}, true)
+P.objdetect.hog_descriptor = entry(function(...)
+  local path = ...
+  if path == nil then return hog({ p = { 64, 128, 16, 16, 8, 8, 8, 8, 9, 64, 1, 0 }, sigma = -1.0, thresh = 0.2, svm = true }) end
+  if type(path) ~= 'string' then bad(1, 'string expected, got ' .. got(path, true)) end
+  local f = io.open(path, 'rb') local s = f and f:read('a') if f then f:close() end
+  if type(s) ~= 'string' then return nil, hog_says(153, '!obj["winSize"].empty()', 'read') end                       -- a file that cannot be opened is an empty storage
+  local ok, o, why = pcall(hog_of, s) if not ok then o, why = nil, hog_says(153, '!obj["winSize"].empty()', 'read') end
+  if not o then return nil, why end
+  return hog(o)
 end)
