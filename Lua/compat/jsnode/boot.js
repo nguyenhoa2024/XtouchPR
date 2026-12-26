@@ -23,19 +23,12 @@
     return coded(TypeError, 'ERR_INVALID_ARG_TYPE', kind + ' must be ' + expected + '.' + describe(actual));
   }
   function outOfRange(name, range, actual) { return coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "' + name + '" is out of range. It must be ' + range + '. Received ' + (typeof actual === 'string' ? "'" + actual + "'" : String(actual))); }
-  // A failed system call: -errno from the host. The texts are those of libuv, which Node shows (the system's own differ: "File exists").
-  var uvText = { EEXIST: 'file already exists', EISDIR: 'illegal operation on a directory', EACCES: 'permission denied', ENOTEMPTY: 'directory not empty', EPERM: 'operation not permitted', ENOENT: 'no such file or directory',
-    ENOTDIR: 'not a directory', EBADF: 'bad file descriptor', EINVAL: 'invalid argument', EMFILE: 'too many open files', ENOSPC: 'no space left on device', EROFS: 'read-only file system', EXDEV: 'cross-device link not permitted',
-    ELOOP: 'too many symbolic links encountered', ENAMETOOLONG: 'name too long', EBUSY: 'resource busy or locked', EAGAIN: 'resource temporarily unavailable', EPIPE: 'broken pipe', EIO: 'i/o error', ENOMEM: 'not enough memory',
-    EFBIG: 'file too large', ENOSYS: 'function not implemented', ENOTSUP: 'operation not supported on socket', ETIMEDOUT: 'connection timed out', ENXIO: 'no such device or address', ENODEV: 'no such device', ESPIPE: 'invalid seek',
-    EMLINK: 'too many links', ERANGE: 'result too large', ETXTBSY: 'text file is busy', ENFILE: 'file table overflow', EINTR: 'interrupted system call', ESRCH: 'no such process', E2BIG: 'argument list too long',
-    EFAULT: 'bad address in system call argument', EOVERFLOW: 'value too large for defined data type', ENOEXEC: 'exec format error', ENOTTY: 'inappropriate ioctl for device', ENOLCK: 'no locks available' };
+  // A failed system call: -errno from the host, with the system's own text (as XXTouch).
   function sysError(errno, syscall, path, dest) {
-    var info = host.errname(-errno), text = info[0] + ': ' + (uvText[info[0]] || info[1]) + ', ' + syscall;
+    var info = host.errname(-errno), text = info[0] + ': ' + info[1] + ', ' + syscall;
     if (path !== undefined) text += " '" + path + "'";
-    if (dest !== undefined) text += " -> '" + dest + "'";
     var e = new Error(text);
-    e.errno = errno; e.code = info[0]; e.syscall = syscall;
+    e.code = info[0]; e.syscall = syscall; e.errno = errno;
     if (path !== undefined) e.path = path;
     if (dest !== undefined) e.dest = dest;
     return e;

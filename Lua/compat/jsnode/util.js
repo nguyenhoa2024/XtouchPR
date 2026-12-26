@@ -19,30 +19,32 @@ function formatValue(v, depth, ctx) {
   if (ctx.seen.indexOf(v) >= 0) return '[Circular]';
   if (v instanceof Date) return isNaN(v.getTime()) ? 'Invalid Date' : v.toISOString();
   if (v instanceof RegExp) return String(v);
-  if (v instanceof Error) return '[' + String(v) + ']';
+  if (v instanceof Error) return '[' + v.name + ': ' + v.message + ']';
+  if (v instanceof Promise) return 'Promise { <pending> }';      // also for a settled one
   if (v instanceof ArrayBuffer) return 'ArrayBuffer { byteLength: ' + v.byteLength + ' }';
   if (typeof v[customSymbol] === 'function' && !hasOwn.call(v, customSymbol)) return v[customSymbol](ctx.depth - depth, undefined, inspect);      // our URL and URLSearchParams: XXTouch prints their private fields
   var list = Array.isArray(v), typed = v instanceof TypedArray, name = v instanceof Map ? 'Map' : v instanceof Set ? 'Set' : '';
-  if (depth > ctx.depth) return list ? '[Array]' : '[Object]';
+  if (depth > ctx.depth && !typed && !name) return list ? '[Array]' : '[Object]';
   ctx.seen.push(v);
   try {
     var out = [], sub = function (x) { return formatValue(x, depth + 1, ctx); };
+    if (typed && v.length > ctx.max) return v.constructor.name + '(' + v.length + ') [ ... ]';
     if (list || typed) {
       for (var i = 0; i < v.length && i < ctx.max; i++) out.push(sub(v[i]));
       if (v.length > ctx.max) out.push('... ' + (v.length - ctx.max) + ' more items');
       return (typed ? v.constructor.name + '(' + v.length + ') ' : '') + (typed || out.length ? '[ ' + out.join(', ') + ' ]' : '[]');
     }
     if (name) {
-      v.forEach(function (x, k) { out.push(name === 'Map' ? sub(k) + ' => ' + sub(x) : sub(x)); });
+      v.forEach(function (x, k) { if (out.length < ctx.max) out.push(name === 'Map' ? sub(k) + ' => ' + sub(x) : sub(x)); });
       return name + '(' + v.size + ') { ' + out.join(', ') + ' }';
     }
-    Object.keys(v).forEach(function (k) { out.push(k + ': ' + sub(v[k])); });
+    Object.keys(v).forEach(function (k) { var x, ok = false; try { x = v[k]; ok = true; } catch (e) { /* shown below */ } out.push(k + ': ' + (ok ? sub(x) : '[Error getting property]')); });
     return out.length ? '{ ' + out.join(', ') + ' }' : '{}';
   } finally { ctx.seen.pop(); }
 }
 function inspect(value, opts) {
   var o = opts !== null && typeof opts === 'object' ? opts : {}, d = inspect.defaultOptions;
-  return formatValue(value, 0, { seen: [], depth: o.depth === undefined ? d.depth : o.depth, max: o.maxArrayLength === undefined ? d.maxArrayLength : o.maxArrayLength === null ? Infinity : o.maxArrayLength });
+  return formatValue(value, 0, { seen: [], depth: o.depth === undefined ? d.depth : o.depth, max: o.maxArrayLength === undefined ? d.maxArrayLength : +o.maxArrayLength });
 }
 inspect.custom = customSymbol;
 inspect.defaultOptions = Object.assign({}, defaults);

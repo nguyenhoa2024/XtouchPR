@@ -98,10 +98,7 @@ NATIVE(n_errname) {
 #else
   const char *t = strerror_r(e, text, sizeof text);
 #endif
-  char lower[128];                                                       /* Node writes them as libuv does: "no such file or directory" */
-  snprintf(lower, sizeof lower, "%s", t);
-  if (lower[0] >= 'A' && lower[0] <= 'Z') lower[0] = (char)(lower[0] + 32);
-  Val v[2] = {string(ctx, name), string(ctx, lower)};
+  Val v[2] = {string(ctx, name), string(ctx, t)};                              /* the system's own text, as XXTouch shows it */
   return list(ctx, 2, v);
 }
 
