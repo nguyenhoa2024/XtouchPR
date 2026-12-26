@@ -21,8 +21,8 @@ end
 local function letterboxed(lib, self, im) return lib.tensor_from_image(im, { width = self.input_width, height = self.input_height, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, resize_mode = 'letterbox', pad_color = 0x727272 }) end
 -- What every detector object has, whatever runs the model.
 local function detector(C, o, info)
-  local asked = o.task == nil and 'detect' or tostring(o.task) local profile = P.profile[asked] or fail('unsupported profile task: ' .. asked) local task = profile == 'track' and 'detect' or profile
-  local own = P.profile_of(o.profile, C.profiled and (asked == 'segment' and 'seg' or asked) or nil) if own then profile, task = own.task, own.task end      -- profiled: the usual profile of the task is there without asking
+  local asked = o.task == nil and 'detect' or tostring(o.task) local profile = P.profile[asked:lower()] or fail('unsupported profile task: ' .. asked) local task = profile == 'track' and 'detect' or profile
+  local own = P.profile_of(o.profile, C.profiled and (P.same[asked:lower()] or asked:lower()) or nil) if own then profile, task = own.task, own.task end      -- profiled: the usual profile of the task is there without asking
   local names = o.class_names if type(names) == 'string' then if not P.there(names) then fail('class_names file not found: ' .. names) end names = P.lines(names) elseif type(names) ~= 'table' then names = nil end
   local schema = P.schema_with(P.schema[task == 'obb' and 'obb' or task == 'classify' and 'classify' or 'detect'](), own) local decoder, why = ort().create_decoder(schema) if not decoder then fail(tostring(why)) end
   local self = setmetatable({ closed = false, confidence = tonumber(o.confidence) or 0.25, iou = tonumber(o.iou) or 0.45, decoder = decoder, decoder_schema = schema, class_names = names, task = task, model_info = info }, C)

@@ -17,7 +17,7 @@ local TASKS = { 'detect', 'seg', 'pose', 'obb', 'track', 'classify' }
 function Y.supported_tasks() return { table.unpack(TASKS) } end
 Y.tracker = tracker
 -- what the object does for predict(), and the task it shows
-local PROFILE = { detect = 'detect', detection = 'detect', seg = 'detect', segment = 'detect', pose = 'detect', track = 'track', obb = 'obb', classify = 'classify' }
+local PROFILE = { detect = 'detect', detection = 'detect', seg = 'detect', segment = 'detect', pose = 'detect', track = 'track', obb = 'obb', classify = 'classify', segmentation = 'detect', tracking = 'track', cls = 'classify', classification = 'classify' }
 local SCHEMA = {
   detect = function() return { box_format = 'cxcywh', class_start = 4, prediction_layout = 'auto', score_mode = 'class_only', task = 'detect' } end,
   obb = function() return { angle_index = -1, box_format = 'cxcywh', class_end = -1, class_start = 4, prediction_layout = 'auto', score_mode = 'class_only', task = 'obb' } end,
@@ -29,14 +29,14 @@ local DEFAULTS = {                                                              
   seg = { task = 'seg', decode = { class_start = 4, class_end = 84 }, outputs = { det = 1, proto = 2 }, seg = { coeff_start = 84, coeff_dim = 32, threshold = 0.0 } },
   pose = { task = 'pose', decode = { class_start = 4, class_end = 5 }, outputs = { det = 1 }, pose = { keypoint_start = 5, keypoint_count = 17, keypoint_dim = 3 } },
   track = { task = 'track', track = { base_task = 'detect' } } }
-local SAME = { detection = 'detect', segment = 'seg' }
+local SAME = { detection = 'detect', segment = 'seg', segmentation = 'seg', tracking = 'track', cls = 'classify', classification = 'classify' }
 local function there(p) return type(p) == 'string' and file.exists(p) == 'file' end
 local function copy(v) if type(v) ~= 'table' then return v end local c = {} for k, x in pairs(v) do c[k] = copy(x) end return c end
 local function merged(a, b) for k, v in pairs(b) do if type(v) == 'table' and type(a[k]) == 'table' then merged(a[k], v) else a[k] = copy(v) end end return a end
 -- The profile the caller gives, laid on what is usual for its task; `task`: the usual one when none is given.
 local function profile_of(given, task)
   if type(given) ~= 'table' then return task and copy(DEFAULTS[task]) or nil end
-  local t = tostring(given.task or task or 'detect') t = SAME[t] or t if not PROFILE[t] then error('unsupported profile task: ' .. t, 3) end
+  local said = tostring(given.task or task or 'detect') local t = said:lower() t = SAME[t] or t if not PROFILE[t] then error('unsupported profile task: ' .. said, 3) end
   local p = merged(copy(DEFAULTS[t] or {}), given) p.task = t return p
 end
 -- The decoder's schema with the classes of the profile.
@@ -47,7 +47,7 @@ local function lines(path) return words(file.reads(path) or '') end
 local M = {} M.__index = M M.__tostring = function(self) return self.closed and 'yolo_onnx{closed}' or 'yolo_onnx{open}' end
 function Y.new(o)
   if type(o) ~= 'table' then o = {} end local path = o.model_path if path == nil then fail('model file not found: specify model_path') end if not there(path) then fail('model file not found: ' .. tostring(path)) end
-  local asked = o.task == nil and 'detect' or tostring(o.task) local profile = PROFILE[asked] or fail('unsupported profile task: ' .. asked) local task = profile == 'track' and 'detect' or profile
+  local asked = o.task == nil and 'detect' or tostring(o.task) local profile = PROFILE[asked:lower()] or fail('unsupported profile task: ' .. asked) local task = profile == 'track' and 'detect' or profile
   local own = profile_of(o.profile) if own then profile, task = own.task, own.task end                  -- without a profile, keypoints and masks count as classes here, as in the original
   local names = o.class_names if type(names) == 'string' then if not there(names) then fail('class_names file not found: ' .. names) end names = lines(names) elseif type(names) ~= 'table' then names = nil end
   local providers = {} if type(o.providers) == 'table' then for i, p in ipairs(o.providers) do providers[i] = tostring(p):lower() end end if #providers == 0 then providers[1] = 'cpu' end
@@ -241,5 +241,5 @@ function O:get_model_info() local det = rawget(self, 'det') return { det = det a
 function O:close() if not self.closed then self.closed = true self.rec.session:close() local det = rawget(self, 'det') if det then det.session:close() end end return nil end
 -- yolo_ncnn, paddleocr_ncnn, yolo_coreml, yolo_profile_runtime: image_yolo_backends.lua, on the parts above
 if E.more then for name, module in pairs(E.more { image = image, is = is_image, tracker = tracker, tasks = TASKS, profile = PROFILE, schema = SCHEMA, hidden = hidden, runner = runner, there = there, copy = copy, lines = lines, picture = picture,
-  profiles = profiles, profile_of = profile_of, schema_with = schema_with, dictionary = E.dictionary, profile_runtime = E.profile_runtime, words = words, yolo = M, ocr = O, limits = limits, decode = decode }) do MODULES[name] = module end end
+  profiles = profiles, profile_of = profile_of, schema_with = schema_with, same = SAME, dictionary = E.dictionary, profile_runtime = E.profile_runtime, words = words, yolo = M, ocr = O, limits = limits, decode = decode }) do MODULES[name] = module end end
 return MODULES

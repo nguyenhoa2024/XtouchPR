@@ -156,23 +156,37 @@ function R.decode_anchor_grid_profile(ops, class_names, output, meta, profile, i
     meta = { scale_x = meta.scale_x, scale_y = meta.scale_y, pad_left = meta.offset_x, pad_top = meta.offset_y, src_width = meta.src_width, src_height = meta.src_height, dst_width = meta.dst_width, dst_height = meta.dst_height } }))
   local keep = assert(ops.nms(dense.boxes, dense.scores, { class_ids = dense.labels, class_aware = post.class_aware ~= false, iou_threshold = either(post.iou, 0.45) }))
   local boxes, scores, class_ids = assert(dense.boxes:gather(1, keep)), assert(dense.scores:gather(1, keep)), assert(dense.labels:gather(1, keep))
-  local detections = assert(ops.records_from_boxes(boxes, scores, class_ids, keep)) for i = 1, #detections do local one = detections[i] local b = one.box one.class_id = (tonumber(one.class_id) or 1) - 1
-    one.x1, one.y1, one.x2, one.y2, one.width, one.height, one.cx, one.cy = b[1], b[2], b[3], b[4], b[3] - b[1], b[4] - b[2], (b[1] + b[3]) / 2, (b[2] + b[4]) / 2 label_of(one, class_names) end
+  local detections = assert(ops.records_from_boxes(boxes, scores, class_ids, keep)) for i = 1, #detections do local one = detections[i] one.class_id = (tonumber(one.class_id) or 1) - 1 one.x1, one.y1, one.x2, one.y2 = one.box[1], one.box[2], one.box[3], one.box[4] local b = one.box
+    one.width, one.height, one.cx, one.cy = b[3] - b[1], b[4] - b[2], (b[1] + b[3]) / 2, (b[2] + b[4]) / 2 label_of(one, class_names) end
   return { detections = R.filter_detections(detections, post.class_ids, post.max_det), scaled_boxes = boxes, bundle = { boxes = boxes, scaled_boxes = boxes, scores = scores, class_ids = class_ids, keep_indices = keep, selected_rows = output } }
 end
 
 -- ---------- objects ----------
 -- (object, function(output) -> what to show of it, deep_copy) -> what get_model_info() gives
-function R.build_public_model_info(self, output_mapper, copy)
-  local info = {} for k, v in pairs(self.model_info or {}) do info[k] = deep_copy(v) end local shown = {} for i, out in ipairs(self.model_info and self.model_info.outputs or {}) do shown[i] = output_mapper(out) end
-  info.input_shape, info.outputs, info.input_width, info.input_height, info.class_count, info.task = info.input_shape or {}, shown, self.input_width, self.input_height, self.class_names and #self.class_names or nil, self.task
-  local schema, profile = self.decoder_schema, self.profile info.decoder_schema = schema and deep_copy(schema) or {} info.profile = profile and copy(profile) or nil return info
+function R.build_public_model_info(self, output_mapper, deep_copy)
+  local info = {} for k, v in pairs(self.model_info or {}) do info[k] = R.deep_copy(v) end local shown = {} for i, out in ipairs(self.model_info and self.model_info.outputs or {}) do shown[i] = output_mapper(out) end
+  info.input_shape, info.outputs, info.input_width, info.input_height, info.class_count, info.task = self.model_info and self.model_info.input_shape or {}, shown, self.input_width, self.input_height, self.class_names and #self.class_names or nil, self.task
+  local schema, profile = self.decoder_schema, self.profile info.decoder_schema = schema and R.deep_copy(schema) or {} info.profile = profile and deep_copy(profile) or nil return info
 end
 -- (object, { before_close = function(object), fields = names of what it holds }): closes what it holds; an error of a field is not told
 function R.close_instance(self, opts)
-  opts = opts or {} if opts.before_close then opts.before_close(self) end self.closed = true local tr = self.tracker if tr and tr.close then tr:close() end
-  for i = 1, #(opts.fields or {}) do local name = opts.fields[i] local value = self[name] if value then if value.close then pcall(value.close, value) end self[name] = nil end end
+  opts = opts or {} if opts.before_close then opts.before_close(self) end self.closed = true if self.tracker and self.tracker.close then self.tracker:close() end
+  for i = 1, #(opts.fields or {}) do local name = opts.fields[i] local value = self[name] if value then if value.close then pcall(value.close, value) end end self[name] = nil end
   self.tracker, self.profile = nil, nil return nil
+end
+
+-- ---------- a call with a profile, from the picture to the result ----------
+-- hooks = functions of the backend: resolve_profile, resolve_runtime_task, resolve_image_object(picture), prepare_profile_input(self, image, profile, options) -> input, meta, run_outputs(self, input), classify_from_outputs(self, outputs, options, profile),
+-- decode_dense_matrix_profile(self, output, meta, profile, task) and decode_anchor_grid_profile(self, output, meta, profile) -> state { detections, bundle }, attach_segmentation_masks(self, state, outputs, profile, meta), attach_pose_keypoints(state, profile, meta),
+-- tracker_factory(options); backend_name. -> what the task gives | nil without a profile
+function R.run_backend_profile_task(self, picture, o, task, hooks)
+  local profile = hooks.resolve_profile(self, o, task) if not profile then return nil end local runtime_task, is_tracked = hooks.resolve_runtime_task(self, profile)
+  local input, meta = hooks.prepare_profile_input(self, hooks.resolve_image_object(picture), profile, o) local outputs = hooks.run_outputs(self, input) if runtime_task == 'classify' then return hooks.classify_from_outputs(self, outputs, o, profile) end
+  local output = assert(R.resolve_output_spec(outputs, self.output_names, profile.outputs and profile.outputs.det, 1)) local kind, state = profile.decode and profile.decode.kind, nil
+  if kind == 'anchor_grid' then state = hooks.decode_anchor_grid_profile(self, output, meta, profile) elseif kind == 'decoded_matrix' then state = hooks.decode_dense_matrix_profile(self, output, meta, profile, runtime_task)
+  else error(('unsupported decode.kind for %s profile: %s'):format(tostring(hooks.backend_name), tostring(kind))) end
+  local detections if runtime_task == 'seg' then detections = hooks.attach_segmentation_masks(self, state, outputs, profile, meta) elseif runtime_task == 'pose' then detections = hooks.attach_pose_keypoints(state, profile, meta) else detections = state.detections end
+  if not is_tracked then return detections end if not self.tracker then self.tracker = hooks.tracker_factory(o and o.tracker) end return self.tracker:update(detections, o and o.timestamp or os.time())
 end
 
 -- ---------- entries: what the methods of a detector do first ----------

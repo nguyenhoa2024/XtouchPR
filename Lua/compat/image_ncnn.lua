@@ -20,7 +20,7 @@ local function wrap(t) local m = E.object(MAT) inner[m] = t return m end
 MAT.__tostring = function(m) local t = inner[m] if not t then return 'ncnn.mat{destroyed}' end return ('ncnn.mat{%s,%dD}'):format(t:type(), #t:shape()) end
 -- What a call gave: tensors become matrices, also inside one table (topk, sort, lists of results).
 local function out(v) if is_tensor(v) then return wrap(v) end if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do o[k] = is_tensor(x) and wrap(x) or x end return o end return v end
-local function words(e) return (tostring(e):gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
+local function words(e) local keep = tostring(e):match('^(.* expects tensor shape %[N, K%*D%])$') if keep then return keep end return (tostring(e):gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
 local function self_of(m) local t = inner[m] if t == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true), 3) end if not t then bad(1, '?', 'ncnn.mat has been destroyed', 3) end return t end
 -- (results of a pcall) -> the same for the script; an error keeps its words with the names of this module
 local function answer(ok, ...) if not ok then error(words((...)), 3) end local r = table.pack(...) for i = 1, r.n do r[i] = out(r[i]) end if r[1] == nil and type(r[2]) == 'string' then r[2] = words(r[2]) end return table.unpack(r, 1, r.n) end
@@ -64,10 +64,17 @@ function M.mat_from_image(im, o)
   local told = tell(meta, 'chw') if type(told) == 'table' and told.letterbox_mode == nil then told.letterbox_mode = o.letterbox_mode or (told.resize_mode ~= 'letterbox' and told.resize_mode) or 'center' end      -- seen: 'stretch' with a stretched picture; the word for a letterbox is UNVERIFIED
   return wrap(t:squeeze(1)), told
 end
--- Helpers the tensors already have under the same name; matrices go in and come out. UNVERIFIED beyond the calls listed in docs/ORIGINAL-20261225.md.
+-- Helpers the tensors already have under the same name; matrices go in and come out. Each was asked of the original with one small matrix on 26 Dec 2026: only the differences below are ncnn's own.
+local function sides(list) if type(list) == 'table' then for _, d in ipairs(list) do local b = type(d) == 'table' and d.box if b then d.x1, d.y1, d.x2, d.y2, d.width, d.height = b[1], b[2], b[3], b[4], b[3] - b[1], b[4] - b[2] end end end return list end
 local function helper(name, from) return function(...) local a = table.pack(...) for i = 1, a.n do a[i] = plain(a[i], i, 'ncnn.' .. name) end return answer(pcall(ort()[from or name], table.unpack(a, 1, a.n))) end end
 for _, name in ipairs { 'box_points', 'clamp', 'clip_boxes', 'clip_keypoints', 'crop_masks_by_boxes', 'ctc_greedy_decode', 'db_postprocess', 'decode_dense_detection', 'decode_matrix_candidates', 'decode_yolo', 'decode_yolo_obb', 'exp', 'mask_iou', 'mask_to_polygon', 'matmul',
   'obb_records_from_rows', 'points_to_records', 'project_masks', 'proto_masks', 'records_from_boxes', 'reshape_keypoints', 'resize_masks', 'rotated_nms', 'scale_boxes', 'scale_keypoints', 'scale_points', 'sigmoid', 'threshold_masks', 'xywh_to_xyxy', 'xyxy_to_xywh' } do M[name] = helper(name) end
+do local boxes, candidates, yolo, suppress = M.box_points, M.decode_matrix_candidates, M.decode_yolo, M.rotated_nms
+  function M.box_points(b, ...) if not is_mat(b) then bad(1, 'ncnn.box_points', 'ncnn.mat expected, got ' .. got(b, true)) end return boxes(b, ...) end
+  function M.decode_matrix_candidates(...) local r, e = candidates(...) if type(r) == 'table' and is_mat(r.selected_rows) then r.column_count = r.selected_rows:shape()[2] end return r, e end
+  function M.decode_yolo(...) local r, e = yolo(...) return sides(r), e end
+  function M.rotated_nms(...) local r, e = suppress(...) if is_mat(r) then r = r:to('int32') end return r, e end
+end
 for name, from in pairs { mat_from_images = 'tensor_from_images', mat_from_quad = 'tensor_from_quad', mat_from_quads = 'tensor_from_quads' } do M[name] = helper(name, from) end
 local function listed(name, list, axis) if type(list) ~= 'table' then bad(1, name, 'table expected, got ' .. got(list, true), 2) end if type(axis) ~= 'number' then bad(2, name, 'number expected, got ' .. got(axis, true), 2) end if axis < 1 then return nil end
   local l = {} for i, v in ipairs(list) do if not is_mat(v) then bad(1, name, 'ncnn.mat expected, got ' .. got(v), 2) end l[i] = inner[v] or bad(1, name, 'ncnn.mat has been destroyed', 2) end return l end
@@ -86,7 +93,7 @@ DECODER.__tostring = function(d) local r = decoders[d] return r and ('ncnn.decod
 local function decoder_of(d) local r = decoders[d] if r == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true), 3) end if not r then bad(1, '?', 'ncnn.decoder has been released', 3) end return r end
 function Decoder.task(d) return decoder_of(d):task() end
 function Decoder.schema(d) return decoder_of(d):schema() end
-function Decoder.decode(d, m, o) local r = decoder_of(d) if not is_mat(m) then bad(2, '?', 'ncnn.mat expected, got ' .. got(m, true)) end return answer(pcall(r.decode, r, inner[m] or bad(2, '?', 'ncnn.mat has been destroyed'), o)) end
+function Decoder.decode(d, m, o) local r = decoder_of(d) if not is_mat(m) then bad(2, '?', 'ncnn.mat expected, got ' .. got(m, true)) end local list, e = answer(pcall(r.decode, r, inner[m] or bad(2, '?', 'ncnn.mat has been destroyed'), o)) return sides(list), e end
 function Decoder.is_released(d) if decoders[d] == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true)) end return not decoders[d] end
 function Decoder.release(d) if decoders[d] == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true)) end decoders[d] = false return true end
 function M.create_decoder(schema) local ok, r, e = pcall(ort().create_decoder, schema) if not ok then error(words(r), 2) end if not r then return nil, words(e) end local d = E.object(DECODER) decoders[d] = r return d end
