@@ -6,7 +6,7 @@ local getinfo = debug.getinfo
 -- error() of the parts written in Lua. "bad argument #1(x) to 'screen.get_color' (…)" names the function as the calling line does: the functions the original wrote in Lua say "field 'get_color'",
 -- "global 'getColor'", "local 'f'", those it wrote in C (no name of the argument) only 'mkdir_p'. The full name stays where no line of Lua made the call: pcall(f, …).
 do
-  local raise, LUA = error, { ['sys.net_time'] = true, ['http.download'] = true, ['ftp.download'] = true, ['ftp.upload'] = true, ['ftp.cmd'] = true, ['table.deep_copy'] = true }      -- in Lua without a name
+  local raise, LUA = error, { ['sys.net_time'] = true, ['http.download'] = true, ['ftp.download'] = true, ['ftp.upload'] = true, ['ftp.cmd'] = true, ['table.deep_copy'] = true, ['thread.unregister_event'] = true }      -- in Lua without a name
   -- The level (as getinfo of the caller counts) of the function the script called: the outermost frame of our own parts, looked for from level `l` on.
   function P.outside(l) l = l + 1 while true do local q = getinfo(l + 1, 'S') if not q or q.source ~= '=xtouchpr' and not q.source:find('^=[%w_]+%.lua$') then return l - 1 end l = l + 1 end end
   function P.error(msg, level)
@@ -595,13 +595,13 @@ do
   function thread.timer_start(...)
     alive() local time, fn, onerr = ... local n = select('#', ...)
     if type(onerr) == 'boolean' then return start(time, fn, onerr) end
-    if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, n) end
+    if type(time) ~= 'number' then wrong(1, 'time', 'thread.timer_start', 'number', time, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, n) end
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.timer_start', 'function', onerr, 3) end
     local ms = tonumber(time) * 1000 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end
     local id = spawn(fn, onerr) local t = tasks[id] t.wake, t.timer = now() + ms, true return id      -- a task that begins later: thread.wait, thread.kill, set_daemon and current_id know its number, as in the original
   end
   function thread.timer_stop(id)                                                       -- a timer that has just fired answers true once (450 ms: the original looks at its finished tasks every 300 ms or so)
-    alive() if type(id) ~= 'number' then return thread.kill(id) end
+    alive() if type(id) ~= 'number' then wrong(1, 'thread_id', 'thread.timer_stop', 'number', id, 1) end
     if tasks[id] or timers[id] then return thread.kill(id) end local at = fired[id] fired[id] = nil return at ~= nil and now() - at < 450
   end
   function thread.yield(...)                                                            -- the other tasks run once; no pause

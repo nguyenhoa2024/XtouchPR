@@ -85,7 +85,7 @@ do
   end
   function app.used_memory(...) if select('#', ...) == 0 then return old.used_memory() end return old.used_memory(id_or_pid('app.used_memory', ...)) end      -- not running: 0.0
   -- Nothing comes back when it is done, as in the original; a reason stays.
-  function app.close(...) local ok, e = old.close(id_or_pid(called('app.close'), ...)) if ok ~= true then return ok, e end end
+  function app.close(...) local ok, e = old.close(id_or_pid('app.close', ...)) if ok ~= true then return ok, e end end
   function app.quit(...) local ok, e = old.quit(text('app.quit', 1, nil, ...)) if ok ~= true then return ok, e end end
   app.kill = app.close
   function app.open_url(...) if type((...)) == 'number' then return old.open_url(tostring((...))) end return old.open_url(text('app.open_url', 1, 'url or bid', ...)) end

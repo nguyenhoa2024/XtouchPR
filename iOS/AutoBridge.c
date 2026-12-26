@@ -5884,8 +5884,8 @@ static const char *SHARED_LUA =
  /* proc_dict_run (handbook proc/proc_dict_run): chạy đoạn mã như MỘT giao dịch trên kho proc_* — luồng khác không chen vào được.
     Trả chuỗi kết quả ('' nếu mã trả nil) | nil, lỗi. Môi trường chỉ có các hàm liệt kê trong tài liệu. */
  "if _proc_dict_call then local call, L = _proc_dict_call, load _proc_dict_call = nil\n"
- "  function proc_dict_run(code)\n"
- "    if type(code) ~= 'string' then error(\"bad argument #1 to 'proc_dict_run' (string expected, got \"..(code == nil and 'no value' or type(code))..')', 2) end\n"
+ "  function proc_dict_run(...)\n"
+ "    local code = ... if type(code) ~= 'string' then error(\"bad argument #1 to 'proc_dict_run' (string expected, got \"..(select('#', ...) == 0 and 'no value' or type(code))..')', 2) end\n"
  "    local env = {}\n"
  "    for _, k in ipairs{'assert','error','getmetatable','ipairs','next','pairs','pcall','rawequal','rawget','rawlen','rawset','select','setmetatable',\n"
  "      'tonumber','tostring','type','xpcall','_VERSION','print','collectgarbage','proc_put','proc_get','proc_take','proc_queue_push','proc_queue_pop','proc_queue_push_back',\n"
