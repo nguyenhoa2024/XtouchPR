@@ -17,7 +17,7 @@ enum WebConsoleApi {
         "/set_no_nosim_alert_on": .admin, "/set_no_nosim_alert_off": .admin, "/set_no_low_power_alert_on": .admin, "/set_no_low_power_alert_off": .admin,
         "/set_no_need_pushid_alert_on": .admin, "/set_no_need_pushid_alert_off": .admin,
         "/set_device_name": .admin, "/set_volume": .admin, "/lock_screen": .admin, "/unlock_screen": .admin, "/open_remote_access": .admin,
-        "/bind_code": .admin, "/encript_file": .admin, "/api/check-xxt": .admin,
+        "/bind_code": .admin, "/encript_file": .admin, "/api/check-xxt": .admin, "/api/mouse": .admin,
     ]
     static let startupRun = "startupRun", startupScript = "startupScript"
     private static let volumeKeys = ["click_volume_up": VolumeKeys.pressUp, "click_volume_down": VolumeKeys.pressDown, "hold_volume_up": VolumeKeys.holdUp, "hold_volume_down": VolumeKeys.holdDown]
@@ -172,7 +172,8 @@ enum WebConsoleApi {
         case "/set_volume":
             guard let level = WebApiCompat.level(raw) else { return badArgument }
             return hostCommand("volume", ["value": level])
-        case "/bind_code": return bad(tr("Nhập khoá giấy phép trong ứng dụng trên máy."), 1)
+        case "/bind_code": return WebActivation.run(body, raw)
+        case "/api/mouse": return WebMouse.run(body)
         case "/encript_file": return bad(tr("XtouchPR không tạo được định dạng mã hoá của bản gốc."), 1)
         case "/api/check-xxt": return bad(tr("XtouchPR không đọc được định dạng mã hoá của bản gốc."), 4)
         default: return bad("unknown command", 1)

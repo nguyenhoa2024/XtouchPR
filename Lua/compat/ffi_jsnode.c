@@ -59,6 +59,7 @@ static unsigned char *bytes(Ctx ctx, size_t count, const Val args[], size_t i, s
   *size = JSObjectGetTypedArrayByteLength(ctx, o, &error);
   if (error) return NULL;
   unsigned char *p = JSObjectGetTypedArrayBytesPtr(ctx, o, &error);
+  if (p && !error && JSObjectGetTypedArrayByteOffset) p += JSObjectGetTypedArrayByteOffset(ctx, o, &error);      /* a view into a larger buffer (Buffer.slice, subarray) */
   return error ? NULL : p;
 }
 
@@ -337,6 +338,7 @@ Obj moc_jsnode_host(Ctx ctx) {
 #endif
   put(ctx, host, "eisdir", number(ctx, EISDIR)); put(ctx, host, "enotdir", number(ctx, ENOTDIR)); put(ctx, host, "eexist", number(ctx, EEXIST)); put(ctx, host, "enoent", number(ctx, ENOENT));
   put(ctx, host, "bytes", JSValueMakeBoolean(ctx, JSObjectGetTypedArrayBytesPtr && JSObjectGetTypedArrayByteLength));
+  moc_jsmore_host(ctx, host);                                           /* ffi_jsmore.c: host.more (crypto, zlib, processes, Lua modules) */
   JSValueUnprotect(ctx, host);
   return host;
 }

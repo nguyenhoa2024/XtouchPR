@@ -447,6 +447,8 @@ final class WebControlServer: ObservableObject {
         // Any method, as the original: 200 and a page that goes on to the scripts. Programs look here whether the phone answers and do not follow a redirection.
         case (_, "/"), (_, "/index.html"): respond(conn, HTTPResponse.html(WebApiCompat.frontPage))
         case (_, let p) where WebConsolePage.names.contains(p): respond(conn, HTTPResponse.html(WebConsolePage.html))
+        case ("GET", let p) where p.hasPrefix("/moc_lang/"):                        // the texts of one language, for the pages above; nothing of the device in them
+            respond(conn, WebLang.file(p).map { HTTPResponse.data(Data($0.utf8), type: "application/javascript; charset=utf-8") } ?? HTTPResponse.status(404, tr("Không tìm thấy")))
         case ("GET", let p) where WebScripts.files[p] != nil: respond(conn, HTTPResponse.data(Data(WebScripts.files[p]!.utf8), type: "application/javascript"))      // pages of webview.show ask for them
         case (_, "/snapshot"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in self.picture(conn, req.query, gen: gen) }
@@ -460,7 +462,7 @@ final class WebControlServer: ObservableObject {
         case (_, let p) where WebConsoleApi.routes[p] != nil:
             requireRole(conn, req, gen: gen, min: WebConsoleApi.routes[p] ?? .admin) { _ in
                 LiveScreen.wake()
-                (p == "/touch" || p == "/press" ? WebControlServer.touchQueue : WebApiCompat.readQueue).async {
+                (p == "/touch" || p == "/press" || p == "/api/mouse" ? WebControlServer.touchQueue : WebApiCompat.readQueue).async {
                     guard self.isCurrent(gen) else { self.finish(conn); return }
                     let r = WebConsoleApi.run(p, req.jsonBody ?? [:], req.body)
                     self.compatReply(conn, r.code, r.message, data: r.data)

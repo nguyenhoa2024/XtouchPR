@@ -515,7 +515,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-Parts taken from OpenCV 3.4 (shapes, drawing, circles, stroke fonts; line segments, GrabCut, cascade classifiers, ArUco markers and their dictionaries):
+Parts taken from OpenCV 3.4 (shapes, drawing, circles, stroke fonts; line segments, GrabCut, cascade classifiers, HOG descriptors and the default people detector, ArUco markers and their dictionaries):
 Copyright (C) 2000-2018, Intel Corporation, all rights reserved.
 Copyright (C) 2013, OpenCV Foundation, all rights reserved.
 Copyright (C) 2009-2011, Willow Garage Inc., all rights reserved.

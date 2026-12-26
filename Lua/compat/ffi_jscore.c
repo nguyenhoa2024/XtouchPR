@@ -10,7 +10,7 @@
    Ours only: a Lua function given to JavaScript becomes a function there (the original refuses it: "unsupported Lua value type").
    Every context starts the Node-like runtime of Lua/compat/jsnode/boot.js (console, timers, require, process, Buffer, fs, path, util, events, ...; host functions in ffi_jsnode.c). Its event loop
    is in JavaScript; here: settle() after every eval, call and dofile runs what is due, and moc_jscore_idle() does the same for every live context while the script sleeps in sys.msleep.
-   Not here: the original's net, http, crypto, zlib, streams, canvas, child_process and its sys, touch, screen, app, ... objects in JavaScript: see the docs section. */
+   crypto, zlib, child_process and the sys, touch, screen, app, ... objects in JavaScript: ffi_jsmore.c and jsnode/more.js. Not here: the original's net, http, streams, canvas: see the docs section. */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
@@ -28,6 +28,7 @@
 MOC_JSC_FUNCTIONS(DEFINE)
 void *(*JSObjectGetTypedArrayBytesPtr)(Ctx, Obj, Val *);
 size_t (*JSObjectGetTypedArrayByteLength)(Ctx, Obj, Val *);
+size_t (*JSObjectGetTypedArrayByteOffset)(Ctx, Obj, Val *);
 static void (*limit)(void *group, double seconds, _Bool (*ends)(Ctx, void *), void *arg);      /* JSContextGroupSetExecutionTimeLimit: exported, not in the public header */
 static void *lua_class, *box_class, *wake_class;
 static void (*on_unhandled)(Ctx, Obj function, Val *exception);          /* JSGlobalContextSetUnhandledRejectionCallback: not in the public header; without it a rejected promise nobody handles is silent */
@@ -752,6 +753,7 @@ int moc_jscore_open(lua_State *L) {
     *(void **)&on_unhandled = dlsym(h, "JSGlobalContextSetUnhandledRejectionCallback");
     *(void **)&JSObjectGetTypedArrayBytesPtr = dlsym(h, "JSObjectGetTypedArrayBytesPtr");
     *(void **)&JSObjectGetTypedArrayByteLength = dlsym(h, "JSObjectGetTypedArrayByteLength");
+    *(void **)&JSObjectGetTypedArrayByteOffset = dlsym(h, "JSObjectGetTypedArrayByteOffset");
     *(void **)&limit = dlsym(h, "JSContextGroupSetExecutionTimeLimit");
     ClassDef def = {.name = "LuaFunction", .call = incoming};
     lua_class = JSClassCreate(&def);
