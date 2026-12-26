@@ -34,8 +34,7 @@ def scripted(h, key):
     if not q: return False
     delay, code, data = q.pop(0); row = [key, code, time.monotonic(), None]; trace.append(row); delay.wait(60) if isinstance(delay, Held) else time.sleep(delay); row[3] = time.monotonic()
     if code is None: return False
-    try: h.send(code, data)
-    except OSError: pass
+    h.send(code, data)
     return True
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -45,8 +44,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if LATE: time.sleep(LATE)
         self.send_response(code); self.send_header("Content-Type", ctype)
         if code != 204: self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        if code != 204: self.wfile.write(data)
+        try:
+            self.end_headers()
+            if code != 204: self.wfile.write(data)
+        except OSError: pass                                             # the page gave the request up
     def ok(self, d): self.send(200, {"code": 0, "message": "ok", "data": d})
     def do_GET(self):
         p = self.path.split("?")[0]
