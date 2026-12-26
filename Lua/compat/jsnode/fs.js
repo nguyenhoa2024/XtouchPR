@@ -1,5 +1,5 @@
 // require('fs'): files through the native functions of ffi_jsnode.c. The synchronous functions are the real ones; the callback and promise forms run them in a later turn of the event loop.
-// Not here: streams (createReadStream, createWriteStream) and watch.
+// Streams (createReadStream, createWriteStream) are in jsnet_fs.js. Not here: watch.
 var host = internal.host, invalidType = internal.invalidType, coded = internal.coded, Buffer = internal.require('buffer').Buffer, pathModule = internal.require('path');
 var constants = Object.assign({}, host.constants, { COPYFILE_EXCL: 1, S_IFMT: 0xf000, S_IFREG: 0x8000, S_IFDIR: 0x4000, S_IFCHR: 0x2000, S_IFBLK: 0x6000, S_IFIFO: 0x1000, S_IFLNK: 0xa000, S_IFSOCK: 0xc000 });
 var O = host.constants;
@@ -344,4 +344,7 @@ var promises = {};
 promises.open = function open(path, flags, mode) { return soon(function () { return new FileHandle(fs.openSync(path, flags, mode)); }); };
 promises.constants = constants;
 fs.promises = promises;
+['createReadStream', 'ReadStream', 'createWriteStream', 'WriteStream'].forEach(function (name) {          // jsnet_fs.js
+  Object.defineProperty(fs, name, { enumerable: true, configurable: true, get: function () { return internal.require('jsnet_fs')[name]; }, set: function (v) { Object.defineProperty(fs, name, { value: v, writable: true, enumerable: true, configurable: true }); } });
+});
 module.exports = fs;

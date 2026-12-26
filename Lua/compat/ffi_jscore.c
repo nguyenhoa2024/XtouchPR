@@ -47,6 +47,7 @@ static const char k_shared = 0, k_preload = 0;
 static void drop(Shared *s) {
   if (!s || --s->refs) return;
   for (Shared **p = &all; *p; p = &(*p)->next) if (*p == s) { *p = s->next; moc_jscore_contexts--; break; }
+  moc_jsnet_release(s->ctx);
   JSGlobalContextRelease(s->ctx);
   free(s);
 }
@@ -264,13 +265,15 @@ static void settle(lua_State *L, Shared *s) {
 double moc_jscore_idle(lua_State *L);
 double moc_jscore_idle(lua_State *L) {
   double now = clock_ms(), next = HUGE_VAL;
+  int io = moc_jsnet_ready();                                            /* a socket of some context is ready: the event loops look */
   for (Shared *s = all, *n; s; s = n) {
     s->refs++;
-    if (s->step && !s->dead && s->due <= now) { settle(L, s); now = clock_ms(); }
+    if (s->step && !s->dead && (io || s->due <= now)) { settle(L, s); now = clock_ms(); }
     n = s->next;
     if (s->step && !s->dead && s->due < next) next = s->due;
     drop(s);
   }
+  if (moc_jsnet_watched() && next > now + 50) next = now + 50;           /* the watching thread ends the sleep earlier; this is the net below it */
   return next == HUGE_VAL ? -1 : next > now ? next - now : 0;
 }
 static _Bool ends(Ctx ctx, void *arg) {                                  /* asked once per limit: "go on" needs a new one */
