@@ -137,12 +137,12 @@ local function client()
     end
   end
   function self.connect(_, url, protocols)
-    local protocol, name, port, uri = tools.parse_url(url)
+    local protocol, name, port, uri, host_header = tools.parse_url(url)
     if self.state ~= 'CLOSED' then return nil, 'invalid state: ' .. tostring(self.state) end
     if protocol ~= 'ws' and protocol ~= 'wss' then return nil, 'bad protocol' end
     secure, host, key = protocol == 'wss', { name = name, port = port }, tools.generate_key()
     if type(protocols) == 'string' then protocols = { protocols } end
-    head = { request = handshake.upgrade_request { key = key, host = name, port = port, protocols = protocols or {}, uri = uri }, sent = 0 }
+    head = { request = handshake.upgrade_request { key = key, host = name, port = port, host_header = host_header, protocols = protocols or {}, uri = uri }, sent = 0 }
     self.state, phase = 'CONNECTING', 'connect'
     local e sock, e = socket.tcp() if not sock then self.state = 'CLOSED' return nil, e end
     sock:settimeout(0) sock:connect(name, port) watch(self)

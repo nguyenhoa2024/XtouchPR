@@ -16,7 +16,7 @@ tcp.c/.h udp.c/.h usocket.c/.h mime.c/.h socket.h pierror.h` — byte-nguyên up
 `moc_luasocket.h` và `moc_resolve.c` do XtouchPR viết.
 
 ## Tệp lấy từ upstream (`lua/`)
-`socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua` — byte-nguyên trừ `tp.lua` (giới hạn `MAXLINE`, `MAXREPLY` như bản gốc) và `http.lua` (qua https vẫn đi theo chuyển hướng không ghi giao thức, như bản gốc), nhúng vào binary bằng
+`socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua` — byte-nguyên trừ `tp.lua` (giới hạn `MAXLINE`, `MAXREPLY` như bản gốc) và `http.lua` (qua https vẫn đi theo chuyển hướng không ghi giao thức, như bản gốc; lỗi khi đọc dòng nối của tiêu đề được trả về), nhúng vào binary bằng
 `tests/gen_lua_pack.py` -> `Lua/extlibs/luasocket_embed.c` (regression sinh lại rồi so khớp).
 
 ## Sửa cục bộ (chỉ hai mục đích)

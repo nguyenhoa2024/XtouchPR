@@ -74,7 +74,13 @@ static uLong zp_crc32_combine(uLong a, uLong b, z_off_t n) { return ((__typeof__
 #define STAT_FUNC mp_stat
 #define LSTAT_FUNC mp_lstat
 #include "../../third_party/luafilesystem/lfs.c"
+/* its error texts carry __FILE__: the original says "lua-zlib/lua_zlib.c", not a folder of the machine that built the application */
+#pragma GCC diagnostic ignored "-Wbuiltin-macro-redefined"
+#undef __FILE__
+#define __FILE__ "lua-zlib/lua_zlib.c"
 #include "../../third_party/lua-zlib/lua_zlib.c"
+#undef __FILE__
+#define __FILE__ "std_libs.c"
 #pragma GCC diagnostic pop
 
 /* ---------- string.deflate / inflate: raw deflate streams, no header ---------- */

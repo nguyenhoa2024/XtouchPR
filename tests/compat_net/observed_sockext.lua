@@ -34,10 +34,10 @@ do
   over(many(700)) ok(many(600), 601)
   H.MAXHEADERLINE = 20 over('HTTP/1.1 200 OK\r\nX-A: ' .. ('a'):rep(30) .. END) H.MAXHEADERLINE = 8192
   H.MAXHEADERSIZE = 30 over('HTTP/1.1 200 OK\r\nX-A: aaaaaaaaaa\r\nX-B: aaaaaaaaaa\r\nX-C: aaaaaaaaaa' .. END) H.MAXHEADERSIZE = 65536
-  -- Without the limit of the connection only the sum of the header lines counts, the status line and line ends not (30 of 30 is fine, 31 is not); trailers are counted anew. copas.http is the same.
+  -- Without the limit of the connection only the sum of the header lines counts, the status line and line ends not (30 of 30 is fine, 31 is not); trailers are counted anew and join the headers (seen with a real server). copas.http is the same.
   for _, n in ipairs { 'socket.http', 'copas.http' } do local h = require(n) H0 = h eq(h.MAXHEADERLINE, 8192) eq(h.MAXHEADERSIZE, 65536)
     obey = false ok('HTTP/1.1 200 OK\r\nX-A: ' .. ('a'):rep(8193 - 5) .. END, 2) h.MAXHEADERSIZE = 30 ok('HTTP/1.1 200 OK\r\nX-A: ' .. ('a'):rep(8) .. END, 2) over('HTTP/1.1 200 OK\r\nX-A: ' .. ('a'):rep(9) .. END)
-    over('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2;ext=' .. ('q'):rep(50) .. '\r\nab\r\n0\r\nT-A: ' .. ('z'):rep(40) .. '\r\n\r\n') ok('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2;ext=' .. ('q'):rep(50) .. '\r\nab\r\n0\r\nT-A: z\r\n\r\n', 1)
+    over('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2;ext=' .. ('q'):rep(50) .. '\r\nab\r\n0\r\nT-A: ' .. ('z'):rep(40) .. '\r\n\r\n') ok('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2;ext=' .. ('q'):rep(50) .. '\r\nab\r\n0\r\nT-A: z\r\n\r\n', 2)
     h.MAXHEADERSIZE = 65536 obey = true over('HTTP/1.1 200 OK\r\nX-A: ' .. ('a'):rep(8193 - 5) .. END) end H0 = H
 end
 

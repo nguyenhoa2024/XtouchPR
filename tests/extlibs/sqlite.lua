@@ -72,3 +72,7 @@ do
   local seen, v0, n0 = {}, nil, nil assert(db:exec('SELECT 1 AS a, 2 AS b, 9 AS z; SELECT 3 AS c; SELECT 4 AS d, NULL AS e', function(_, n, v, k) v0, n0 = v0 or v, n0 or k assert(v0 == v and n0 == k) seen[#seen + 1] = n .. ':' .. table.concat(k, ',') .. ':' .. tostring(v[1]) .. ',' .. tostring(v[2]) .. ',' .. tostring(v[3]) .. ',' .. tostring(k[2]) return 0 end) == 0)
   assert(table.concat(seen, ' ') == '3:a,b,z:1,2,9,b 1:c:3,nil,nil,nil 2:d,e:4,nil,nil,e', table.concat(seen, ' ')) db:close()
 end
+do -- argument errors of open name the function, as the original's do (2026-12-26)
+  local s = require('lsqlite3') local function err(...) local ok, e = pcall(s.open, ...) assert(not ok) return e end
+  assert(err():find("^bad argument #1 to 'l?sqlite3%.open' %(string expected, got no value%)$"), err()) assert(err({}):find("^bad argument #1 to 'l?sqlite3%.open' %(string expected, got table%)$"), err({}))
+end

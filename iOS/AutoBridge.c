@@ -7027,6 +7027,16 @@ static int dbg_sethook(lua_State *L){
     pause_point(L);
     return 0;
 }
+/* The error on top of the stack, thrown again. LuaSocket was called from C, so its argument errors know neither the name nor the line of the call: they are given here, as luaL_argerror would. */
+static int dbg_sock_error(lua_State *L){
+    const char *m = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : NULL, *rest; char *end; lua_Debug ar;
+    if(!m || strncmp(m, "bad argument #", 14)) return lua_error(L);
+    long n = strtol(m + 14, &end, 10);
+    if(strncmp(end, " to '?' (", 9) || !lua_getstack(L, 0, &ar) || !lua_getinfo(L, "n", &ar) || !ar.name) return lua_error(L);
+    rest = end + 8;
+    if(!strcmp(ar.namewhat, "method") && --n == 0) return luaL_error(L, "calling '%s' on bad self %s", ar.name, rest);
+    return luaL_error(L, "bad argument #%d to '%s' %s", (int)n, ar.name, rest);
+}
 /* socket.core trong phiên gỡ lỗi: MỌI hàm module/phương thức (tcp/udp …) bọc qua dbg_sock_call — LuaSocket thôi chờ khi Dừng
    (lát <= 100 ms) rồi lời gọi NÉM "Đã dừng" ngay (như sys.msleep), không để script chạy tiếp với kết quả "closed".
    __gc/__tostring (trong metatable, không phải __index) KHÔNG bọc. */
@@ -7036,7 +7046,7 @@ static int dbg_sock_call(lua_State *L){
     lua_insert(L, 1);
     int st = lua_pcall(L, n, LUA_MULTRET, 0);     /* bắt cả lỗi LuaSocket ném khi bị Dừng (vd. select failed) */
     if(stop_now()) return stop_error(L);
-    if(st != LUA_OK) return lua_error(L);         /* lỗi thường: ném lại nguyên đối tượng lỗi */
+    if(st != LUA_OK) return dbg_sock_error(L);    /* lỗi thường: ném lại nguyên đối tượng lỗi */
     return lua_gettop(L);
 }
 static void dbg_sock_wrap(lua_State *L, int idx){

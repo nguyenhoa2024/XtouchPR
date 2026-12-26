@@ -174,7 +174,12 @@ local parse_url = function(url)
     port = DEFAULT_PORTS[protocol]
   end
   if not uri or uri == '' then uri = '/' end
-  return protocol, host, tonumber(port), uri
+  -- XtouchPR: as in the original, an IPv6 address comes without brackets and a fifth result is the text of the Host header
+  host = host:match('^%[(.*)%]$') or host
+  port = tonumber(port)
+  local host_header = host:find(':',1,true) and '['..host..']' or host
+  if port and port ~= DEFAULT_PORTS[protocol] then host_header = host_header..':'..port end
+  return protocol, host, port, uri, host_header
 end
 
 local generate_key = function()

@@ -53,8 +53,15 @@ local upgrade_request = function(req)
   if req.origin then
     tinsert(lines,string.format('Origin: %s',req.origin))
   end
-  if req.port and req.port ~= 80 then
-    lines[2] = format('Host: %s:%d',req.host,req.port)
+  -- XtouchPR: host_header as given by tools.parse_url; without it an IPv6 address gets its brackets here
+  local host = req.host
+  if type(host) == 'string' and host:find(':',1,true) and not host:find('^%[') then host = '['..host..']' end
+  if req.host_header then
+    lines[2] = 'Host: '..req.host_header
+  elseif req.port and req.port ~= 80 then
+    lines[2] = format('Host: %s:%d',host,req.port)
+  else
+    lines[2] = format('Host: %s',host)
   end
   tinsert(lines,'\r\n')
   return table.concat(lines,'\r\n')

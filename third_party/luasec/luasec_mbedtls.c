@@ -325,7 +325,7 @@ static int conn_handshake(lua_State *L) {
         lua_pop(L, 2);
     }
     for (;;) { int e = mbedtls_ssl_handshake(&c->ssl); if (!e) { c->state = CONNECTED; c->err = 0; return ok(L); } if ((r = settle(c, e, tm))) break; }
-    if (c->err == MBEDTLS_ERR_SSL_CONN_EOF) r = IO_CLOSED;
+    if (c->err == MBEDTLS_ERR_SSL_CONN_EOF) { lua_pushboolean(L, 0); lua_pushliteral(L, "System error"); return waited(L, 2); }      /* LuaSec with OpenSSL 1.1.1, the original: the peer hung up in the handshake */
 out: lua_pushboolean(L, 0); lua_pushstring(L, io_text(c, r)); return waited(L, 2);
 }
 static int core_setfd(lua_State *L) { Conn *c = CONN_CHECK(L); if (c->state != NEW) return luaL_argerror(L, 1, "invalid SSL object state"); c->sock = (t_socket)luaL_checkinteger(L, 2); socket_setnonblocking(&c->sock); return 0; }

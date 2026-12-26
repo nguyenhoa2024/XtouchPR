@@ -20,7 +20,7 @@ local function matches(kind, v)
     elseif type(v) == t then return true, v end
   end
 end
-local function got(kind, n, v) if n == 0 then return 'no value' end if kind:find('integer') and mtype(v) == 'float' then return 'float' end return type(v) end
+local function got(kind, n, v, fn) if n == 0 then return 'no value' end if kind:find('integer') and mtype(v) == 'float' then return 'float' end return fn == 'plist.write' and mtype(v) or type(v) end      -- plist.write alone tells an integer from a float (original, 2026-12-26)
 -- The function is named as the calling line names it ("field 'decode'", "local 'f'", "method 'pad_start'"), with its full name where there is no such line (pcall(f, …), return f(…)).
 local getinfo = debug.getinfo
 local function where(n, name, fn, level)
@@ -30,7 +30,7 @@ end
 local function check(n, name, fn, kind, ...)
   local v = (...) local ok, x = matches(kind, v) local count = select('#', ...)
   if ok and not (count == 0 and v == nil and not kind:find('opt', 1, true)) then return x end
-  error(where(n, name, fn, 2) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v) .. ')', 3)
+  error(where(n, name, fn, 2) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v, fn) .. ')', 3)
 end
 local function check_named(n, name, fn, kind, ...)                       -- from inside another function: the full name, no position
   local v = (...) local ok, x = matches(kind, v) local count = select('#', ...)
@@ -43,7 +43,8 @@ local function guard(fn, spec, f)
   return function(...)
     local x, y = ... if type(x) == one and (k == 1 or two and type(y) == two) then return f(...) end      -- the usual call: nothing to check
     local n, a = select('#', ...), { ... }
-    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') and not named_file(a[i]) then error(where(i, s[1], fn, 1) .. ' (string expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
+    if spec[1][3] then for i = n + 1, k do check(i, spec[i][1], fn, spec[i][2]) end end      -- file.unzip(5): the missing argument is reported before the wrong one
+    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') and not (type(a[i]) == 'table' and s[2] == 'string.table') and not named_file(a[i]) then error(where(i, s[1], fn, 1) .. ' (' .. (s[2]:find('table') and s[2] or 'string') .. ' expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
     return f(unpack(a, 1, n > k and n or k))
   end
 end
@@ -190,10 +191,10 @@ do
   def('attrs', { PATH }, attributes) def('lattrs', { PATH }, links)
   def('link', { { 'src_path', 'string' }, { 'dst_path', 'string' } }, function(a, b, symbolic) return link(a, b, symbolic and true or false) end)
   local copy, move, remove = file.copy, file.move, file.remove
-  for name, f in next, { copy = copy, move = move } do def(name, { { 'src_path', 'string' }, { 'dst_path', 'string' }, { 'mode', 'opt.string', true } }, f) end
+  for name, f in next, { copy = copy, move = move } do def(name, { { 'src_path', 'string', true }, { 'dst_path', 'string', true }, { 'mode', 'opt.string', true } }, f) end
   local make = file.mkdir_p
   def('remove', { PATH }, remove) def('mkdir_p', { PATH }, function(p, uid, gid, mode) if uid == nil and gid == nil and mode == nil then return sys.mkdir_p(p) end return make(p, uid, gid, mode) end) def('chdir', { PATH }, new.chdir)
-  def('zip', { { 'zip_path', 'string' }, { 'files_path', 'string.table' }, { 'password', 'opt.string', true } }, file.zip) def('unzip', { { 'zip_path', 'string' }, { 'dst_path', 'string' }, { 'password', 'opt.string', true } }, file.unzip)
+  def('zip', { { 'zip_path', 'string', true }, { 'files_path', 'string.table', true }, { 'password', 'opt.string', true } }, file.zip) def('unzip', { { 'zip_path', 'string', true }, { 'dst_path', 'string', true }, { 'password', 'opt.string', true } }, file.unzip)
   local path = file.path
   local function pfn(name, cname, k, f)                                  -- string functions with the C wording and the original's edge cases
     path[name] = function(...) local a = { ... } for i = 1, k do local v = a[i] if type(v) == 'number' then a[i] = tostring(v) elseif type(v) ~= 'string' then cbad(i, cname, 'string', select('#', ...), v) end end return f(a[1], a[2]) end

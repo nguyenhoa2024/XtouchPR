@@ -73,6 +73,7 @@ extern int moc_host_net_poll(void *h, size_t limit, int *status, char **headers,
 extern void moc_host_net_close(void *h) __attribute__((weak));
 extern void *moc_host_net_session(const char *spec) __attribute__((weak));
 extern void moc_host_net_session_free(void *h) __attribute__((weak));
+extern char *moc_host_net_mime(const char *ext) __attribute__((weak));
 extern char *moc_host_net_cookies(const char *url, int remove) __attribute__((weak));
 #include "HostPool.h"
 #define REQ_MT "async_http_request_object"      /* the name the original gives it; its methods: net_asyncreq.lua */
@@ -110,6 +111,12 @@ static int l_cookies(lua_State *L) {
     const char *url = luaL_checkstring(L, 1); char *s = moc_host_net_cookies ? moc_host_net_cookies(url, lua_toboolean(L, 2)) : NULL;
     push_free(L, s ? s : strdup("")); return 1;
 }
+/* "png" -> "image/png"; nil when the system knows no type for it */
+static int l_mime(lua_State *L) {
+    const char *ext = luaL_checkstring(L, 1); char *s = moc_host_net_mime ? moc_host_net_mime(ext) : NULL;
+    if (!s || !*s) { free(s); lua_pushnil(L); return 1; }
+    push_free(L, s); return 1;
+}
 static void http_types(lua_State *L) {                      /* leaves the metatable of proxy sessions in N.session_mt */
     static const luaL_Reg req[] = {{"poll", l_req_poll}, {"close", l_req_close}, {"__gc", l_req_close}, {"__close", l_req_close}, {NULL, NULL}};
     if (luaL_newmetatable(L, REQ_MT)) { luaL_setfuncs(L, req, 0); lua_pushvalue(L, -1); lua_setfield(L, -2, "__index"); lua_pushboolean(L, 0); lua_setfield(L, -2, "__metatable"); }
@@ -117,5 +124,5 @@ static void http_types(lua_State *L) {                      /* leaves the metata
     if (luaL_newmetatable(L, SESSION_MT)) { lua_pushcfunction(L, l_session_gc); lua_setfield(L, -2, "__gc"); }
     lua_setfield(L, -2, "session_mt");
 }
-static const luaL_Reg FNS[] = {{"preload", l_preload}, {"load", l_load}, {"open", l_open}, {"net_open", l_net_open}, {"net_session", l_session}, {"net_cookies", l_cookies}, {NULL, NULL}};
+static const luaL_Reg FNS[] = {{"preload", l_preload}, {"load", l_load}, {"open", l_open}, {"net_open", l_net_open}, {"net_session", l_session}, {"net_cookies", l_cookies}, {"net_mime", l_mime}, {NULL, NULL}};
 void moc_compat_net(lua_State *L) { luaL_setfuncs(L, FNS, 0); http_types(L); moc_compat_net_ev(L); }

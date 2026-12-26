@@ -121,15 +121,32 @@ local connect = function(self,ws_url,ws_protocol,ssl_params)
   if self.state ~= 'CLOSED' then
     return nil,'wrong state'
   end
-  local protocol,host,port,uri = tools.parse_url(ws_url)
+  local protocol,host,port,uri,host_header = tools.parse_url(ws_url)
   -- Preconnect (for SSL if needed)
   local _,err = self:sock_connect(host,port)
   if err then
     return nil,err
   end
-  if protocol == 'wss' then
-    self.sock = ssl.wrap(self.sock, ssl_params)
-    self.sock:dohandshake()
+  if protocol == 'wss' then                                              -- XtouchPR: a copy of the parameters; a handshake that fails ends the connect; the copas client has its own way to wait for it
+    local params = {}
+    for k,v in pairs(ssl_params or {}) do params[k] = v end
+    local wrapped,why = ssl.wrap(self.sock, params)
+    if not wrapped then
+      return nil,why
+    end
+    self.sock = wrapped
+    if self.sock.sni and not host:find(':',1,true) and not host:match('^%d+%.%d+%.%d+%.%d+$') then
+      self.sock:sni(host)                                                -- XtouchPR: many servers refuse a client that does not name them
+    end
+    local shaken
+    if self.sock_handshake then
+      shaken,why = self:sock_handshake()
+    else
+      shaken,why = self.sock:dohandshake()
+    end
+    if not shaken then
+      return nil,why
+    end
   elseif protocol ~= "ws" then
     return nil, 'bad protocol'
   end
@@ -145,6 +162,7 @@ local connect = function(self,ws_url,ws_protocol,ssl_params)
     key = key,
     host = host,
     port = port,
+    host_header = host_header,                                            -- XtouchPR: an IPv6 address in brackets, no port where it is the usual one
     protocols = ws_protocols_tbl,
     uri = uri
   }
