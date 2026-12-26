@@ -22,3 +22,4 @@ m.lazy('IS_TROLLSTORE_EDITION', function () { return xxt().value('XXT_IS_TROLLST
 m.lazy('ROOT_USR_BIN_PATH', function () { return root() + 'usr/bin'; });
 m.lazy('SHELL_EXE_PATH', function () { return root() + 'bin/sh'; });
 internal.builtin('jsrest_boot');
+internal.builtin('jscanvas_boot');                                       // canvas and its globals

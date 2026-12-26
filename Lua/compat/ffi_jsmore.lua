@@ -77,4 +77,4 @@ return function(target, name, j)
   local out = {}
   for i = 2, r.n do out[i - 1] = encode(r[i], {}) end
   return '[' .. table.concat(out, ',') .. ']'
-end
+end, handles

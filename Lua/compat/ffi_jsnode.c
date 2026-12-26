@@ -339,6 +339,7 @@ Obj moc_jsnode_host(Ctx ctx) {
   put(ctx, host, "eisdir", number(ctx, EISDIR)); put(ctx, host, "enotdir", number(ctx, ENOTDIR)); put(ctx, host, "eexist", number(ctx, EEXIST)); put(ctx, host, "enoent", number(ctx, ENOENT));
   put(ctx, host, "bytes", JSValueMakeBoolean(ctx, JSObjectGetTypedArrayBytesPtr && JSObjectGetTypedArrayByteLength));
   moc_jsnet_host(ctx, host);                                             /* ffi_jsnet.c: host.net, the sockets */
+  moc_jscanvas_host(ctx, host);                                         /* ffi_jscanvas.c: host.canvas */
   moc_jsmore_host(ctx, host);                                           /* ffi_jsmore.c: host.more (crypto, zlib, processes, Lua modules) */
   JSValueUnprotect(ctx, host);
   return host;
