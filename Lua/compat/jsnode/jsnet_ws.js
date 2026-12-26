@@ -250,7 +250,9 @@ function attach(ws, socket, head, maxPayload) {
   if (head && head.length) socket.unshift ? nextTick(function () { receiver.add(head); }) : receiver.add(head);
   socket.resume();
 }
-function failWith(ws, err) { ws.readyState = 2; ws.emit('error', err); ws.readyState = 3; ws.emit('close', 1006, EMPTY); }
+function failWith(ws, err, reason) { ws.readyState = 2; ws.emit('error', err); ws.readyState = 3; ws.emit('close', 1006, reason ? Buffer.from(reason) : EMPTY); }
+// A connection that was refused: the original's text, which is the reason of the 'close' event too.
+function noConnection(err) { if (err.code === 'ECONNREFUSED') { err.message = 'The operation couldn\u2019t be completed. Connection refused'; return err.message; } }
 function abortHandshake(ws, message) {
   var h = ws._ws, err = new Error(message);
   ws.readyState = 2;
@@ -283,7 +285,7 @@ function connectClient(ws, address, protocols, options) {
   var request = h.req = mod.request(req);
   function fail(message) { if (!h.req) return; h.req = null; request.destroy(); ws.readyState = 2; var e = message instanceof Error ? message : new Error(message); nextTick(failWith, ws, e); }
   if (options.handshakeTimeout) request.on('timeout', function () { fail('Opening handshake has timed out'); });
-  request.on('error', function (err) { if (h.req) { h.req = null; failWith(ws, err); } });
+  request.on('error', function (err) { if (h.req) { h.req = null; failWith(ws, err, noConnection(err)); } });
   request.on('response', function (res) {
     if (!h.req) return;
     if (ws.listenerCount('unexpected-response') > 0) { h.req = null; ws.emit('unexpected-response', request, res); return; }

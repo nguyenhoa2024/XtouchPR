@@ -193,6 +193,7 @@
   function missing(name) { return new Error("Cannot find module '" + name + "'"); }      // the original's has no `code`
   // Called by require (ffi_jscore.c) for a name that was not preloaded: an object with exports, or nothing.
   function lookup(name) {
+    if (name in givenModules) return { exports: givenModules[name] };
     if (modules.table && Object.prototype.hasOwnProperty.call(modules.table, name) && (modules.given[name] || !builtinName(name))) return { exports: modules.table[name] };      // put into _modules by a script
     var b = builtinName(name);
     if (b) return { exports: builtin(b) };
@@ -213,7 +214,17 @@
   };
   require.cache = fileCache;
   require.builtinModules = builtinNames.slice();
-  require._isPreloaded = function () { return false; };
+  // Modules a script gives itself: register(name, module) makes require(name) answer that value, preload(name, source) runs the source as a module now.
+  var givenModules = Object.create(null);
+  require.register = function register(name, module) { givenModules[String(name)] = module; };
+  require.preload = function preload(name, source) {
+    var module = { exports: {}, id: String(name), filename: String(name), loaded: false, children: [], paths: [] };
+    (0, eval)('(function (exports, require, module, __filename, __dirname) {' + source + '\n})\n//# sourceURL=' + name).call(module.exports, module.exports, require, module, String(name), baseDir !== null ? baseDir : host.cwd());
+    module.loaded = true; givenModules[String(name)] = module.exports;
+    return true;
+  };
+  require._load = function _load(name, parent) { return require(name); };
+  require._isPreloaded = function _isPreloaded(name) { return String(name) in givenModules; };
   require.isBuiltin = function (name) { return builtinName(String(name)) !== null; };
   require.setBaseDir = function (dir) { baseDir = dir == null ? null : String(dir); };
   require.getBaseDir = function () { return baseDir !== null ? baseDir : host.cwd(); };
@@ -222,6 +233,7 @@
     function inside(run) { return function (name) { dirs.push(dir); try { return run(name); } finally { dirs.pop(); } }; }
     var own = inside(function (name) { return require(name); });
     own.resolve = inside(function (name) { return require.resolve(name); }); own.cache = fileCache; own.main = mainModule;
+    ['builtinModules', 'isBuiltin', 'register', 'setBaseDir', 'getBaseDir'].forEach(function (k) { own[k] = require[k]; });
     return own;
   }
   var modules = internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define, requireFrom: requireFrom, table: null, given: Object.create(null) };

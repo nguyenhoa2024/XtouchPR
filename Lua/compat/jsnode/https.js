@@ -29,6 +29,8 @@ Agent.prototype.getName = function (options) {
   return name;
 };
 var globalAgent = new Agent({ keepAlive: true, scheduling: 'lifo', timeout: 5000 });
-function request(input, options, cb) { return new H.ClientRequest(input, options, cb, { agent: exports.globalAgent, protocol: 'https:', port: 443, connect: tls.connect }); }
+var client = H.clients['https:'] = { get agent() { return exports.globalAgent; }, protocol: 'https:', port: 443, connect: tls.connect };
+function request(input, options, cb) { return new H.ClientRequest(input, options, cb, client); }
 function get(input, options, cb) { var req = request(input, options, cb); req.end(); return req; }
 exports.request = request; exports.get = get; exports.createServer = createServer; exports.Server = Server; exports.Agent = Agent; exports.globalAgent = globalAgent;
+Object.defineProperty(exports, '_client', { value: client, enumerable: false });

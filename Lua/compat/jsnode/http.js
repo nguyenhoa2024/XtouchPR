@@ -167,21 +167,22 @@ function OutgoingMessage() {
 Object.setPrototypeOf(OutgoingMessage.prototype, stream.Writable.prototype); Object.setPrototypeOf(OutgoingMessage, stream.Writable);
 Object.defineProperty(OutgoingMessage.prototype, 'headersSent', { get: function () { return !!this._header; }, configurable: true, enumerable: true });
 Object.defineProperty(OutgoingMessage.prototype, 'connection', { get: function () { return this.socket; }, set: function (v) { this.socket = v; }, configurable: true });
+// Once the head is out, what would change it does nothing, as in the original (Node throws ERR_HTTP_HEADERS_SENT).
 OutgoingMessage.prototype.setHeader = function (name, value) {
-  if (this._header) throw coded(Error, 'ERR_HTTP_HEADERS_SENT', 'Cannot set headers after they are sent to the client');
+  if (this._header) return this;
   validateHeaderName(name); validateHeaderValue(name, value);
   this._hdr[name.toLowerCase()] = [name, value];
   return this;
 };
 OutgoingMessage.prototype.appendHeader = function (name, value) {
-  if (this._header) throw coded(Error, 'ERR_HTTP_HEADERS_SENT', 'Cannot append headers after they are sent to the client');
+  if (this._header) return this;
   validateHeaderName(name); validateHeaderValue(name, value);
   var k = name.toLowerCase(), old = this._hdr[k];
   if (!old) this._hdr[k] = [name, value]; else old[1] = (Array.isArray(old[1]) ? old[1] : [old[1]]).concat(value);
   return this;
 };
 OutgoingMessage.prototype.setHeaders = function (headers) {
-  if (this._header) throw coded(Error, 'ERR_HTTP_HEADERS_SENT', 'Cannot set headers after they are sent to the client');
+  if (this._header) return this;
   if (!headers || typeof headers !== 'object' || typeof headers.forEach !== 'function') throw invalidType('headers', 'an instance of Headers or Map', headers);
   var self = this; headers.forEach(function (v, k) { self.setHeader(k, v); });
   return this;
@@ -193,7 +194,7 @@ OutgoingMessage.prototype.getRawHeaderNames = function () { var self = this; ret
 OutgoingMessage.prototype.hasHeader = function (name) { if (typeof name !== 'string') throw invalidType('name', 'of type string', name); return name.toLowerCase() in this._hdr; };
 OutgoingMessage.prototype.removeHeader = function (name) {
   if (typeof name !== 'string') throw invalidType('name', 'of type string', name);
-  if (this._header) throw coded(Error, 'ERR_HTTP_HEADERS_SENT', 'Cannot remove headers after they are sent to the client');
+  if (this._header) return this;
   var k = name.toLowerCase(); delete this._hdr[k]; this._removed[k] = true;
 };
 OutgoingMessage.prototype.flushHeaders = function () { this._sendHead(); };
@@ -311,7 +312,7 @@ ServerResponse.prototype.writeEarlyHints = function (hints, cb) {
 };
 ServerResponse.prototype._writeRaw = function (text, cb) { this._send(Buffer.from(text, 'latin1'), cb); };
 ServerResponse.prototype.writeHead = function (statusCode, reason, obj) {
-  if (this._header) throw coded(Error, 'ERR_HTTP_HEADERS_SENT', 'Cannot write headers after they are sent to the client');
+  if (this._header) return this;
   var original = statusCode;
   statusCode |= 0;
   if (statusCode < 100 || statusCode > 999) throw coded(RangeError, 'ERR_HTTP_INVALID_STATUS_CODE', 'Invalid status code: ' + (typeof original === 'string' ? original : String(original)));
@@ -536,24 +537,40 @@ Agent.prototype.destroy = function () {
 var globalAgent = new Agent({ keepAlive: true, scheduling: 'lifo', timeout: 5000 });
 
 // ---- client: ClientRequest
-var invalidPathRe = /[\0-\x20]/;
+var invalidPathRe = /[\0-\x20]/, clients = { 'http:': null };
+function invalidURL() { return coded(TypeError, 'ERR_INVALID_URL', 'Invalid URL'); }
+function zlibOf() { try { var z = internal.require('zlib'); return z && typeof z.createGunzip === 'function' ? z : null; } catch (e) { return null; } }
+// No connection, no such host, a certificate that is not trusted: the words and numbers of the original's requests (those of the system's URL loading). What the socket said is the cause.
+function loadError(req, e) {
+  var o = req._options, to = null;
+  if (e.code === 'ECONNREFUSED') to = ['Could not connect to the server.', 'ECONNREFUSED', -1004, 'connect'];
+  else if (e.code === 'ENOTFOUND' && e.syscall === 'getaddrinfo') to = ['A server with the specified hostname could not be found.', 'ENOTFOUND', -1003, 'getaddrinfo'];
+  else if (e.code === 'CERTIFICATE_VERIFY_FAILED' || e.code === 'ERR_TLS_CERT_ALTNAME_INVALID')
+    to = ['The certificate for this server is invalid. You might be connecting to a server that is pretending to be \u201c' + req.host + '\u201d which could put your confidential information at risk.', 'EPROTO', -1202, 'connect'];
+  if (!to || o.socketPath) return e;
+  return Object.assign(Object.defineProperty(new Error(to[0]), 'cause', { value: e, configurable: true, writable: true }), { code: to[1], errno: to[2], syscall: to[3], address: req.host, port: +o.port });
+}
 function ClientRequest(input, options, cb, defaults) {
   if (!(this instanceof ClientRequest)) return new ClientRequest(input, options, cb, defaults);
   OutgoingMessage.call(this);
   defaults = defaults || { agent: exports.globalAgent, protocol: 'http:', port: 80 };
-  if (typeof input === 'string') input = urlToOptions(new urlModule.URL(input));
+  if (typeof input === 'string') { try { input = new urlModule.URL(input); } catch (e) { throw invalidURL(); } input = urlToOptions(input); }
   else if (input instanceof urlModule.URL) input = urlToOptions(input);
   else { cb = options; options = input; input = null; }
   if (typeof options === 'function') { cb = options; options = input || {}; } else options = Object.assign(input || {}, options);
+  if (options.protocol && options.protocol !== defaults.protocol) {          // http.get('https://...') and https.get('http://...') work, as in the original; Node refuses them
+    if (options.protocol !== 'http:' && options.protocol !== 'https:') throw invalidURL();
+    if (!options.agent || options.agent.protocol !== options.protocol) { defaults = clients[options.protocol] || internal.require('https')._client; if (options.agent && options.agent.protocol) options.agent = undefined; }
+  }
   var agent = options.agent, self = this;
   if (agent === false) agent = new defaults.agent.constructor();
   else if (agent === null || agent === undefined) { if (typeof options.createConnection !== 'function') agent = options._defaultAgent || defaults.agent; }
   else if (typeof agent.addRequest !== 'function') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "options.agent" property must be one of Agent-like Object, undefined, or false.' + internal.describe(agent));
   this.agent = agent;
   var protocol = options.protocol || (agent && agent.protocol) || defaults.protocol, expected = (agent && agent.protocol) || defaults.protocol;
-  if (options.path) { var path = String(options.path); if (invalidPathRe.test(path)) throw coded(TypeError, 'ERR_UNESCAPED_CHARACTERS', 'Request path contains unescaped characters'); }
+  if (options.path) { var path = String(options.path); if (invalidPathRe.test(path)) throw invalidURL(); }
   if (protocol !== expected) throw coded(TypeError, 'ERR_INVALID_PROTOCOL', 'Protocol "' + protocol + '" not supported. Expected "' + expected + '"');
-  var defaultPort = options.defaultPort || (agent && agent.defaultPort) || defaults.port, port = options.port = options.port || defaultPort, host = options.host = options.hostname || options.host || 'localhost';
+  var defaultPort = options.defaultPort || (agent && agent.defaultPort) || defaults.port, port = options.port = options.port || defaultPort, host = options.host = String(options.hostname || options.host || 'localhost');
   var setHost = options.setHost === undefined ? true : !!options.setHost;
   this.socketPath = options.socketPath; this.timeout = options.timeout;
   var method = options.method;
@@ -603,7 +620,14 @@ function urlToOptions(u) {
 }
 ClientRequest.prototype._makeHead = function () {
   if (this.method === 'CONNECT') this._hasBody = true;
-  return this._headLines(this.method + ' ' + this.path + ' HTTP/1.1', function () {});
+  var self = this, plain = !this._rawList && this.method !== 'CONNECT' && !this.hasHeader('upgrade'), own = this.hasHeader('accept-encoding') || this._removed['accept-encoding'];
+  this._decode = plain && !own ? zlibOf() : null;
+  // What the original's requests carry when the script names none (User-Agent: this runtime's own). Not for a flat list of headers, which goes out as it is.
+  return this._headLines(this.method + ' ' + this.path + ' HTTP/1.1', function (add) {
+    if (!plain) return;
+    if (self._hasBody && (self._wrote || self._contentLength > 0)) add('Content-Type', 'application/x-www-form-urlencoded');
+    add('Accept', '*/*'); add('Accept-Language', 'en-US,en;q=0.9'); if (self._decode) add('Accept-Encoding', 'gzip, deflate'); add('User-Agent', 'node');
+  });
 };
 ClientRequest.prototype._finished = function () { this._sentAll = true; this._maybeFree(); };
 ClientRequest.prototype.onSocket = function (socket, err) {
@@ -614,7 +638,7 @@ ClientRequest.prototype.onSocket = function (socket, err) {
       err = self._error || err;
       if (!self.aborted && !err) err = hangUp();
       self.destroyed = true; self._failed = true; self._closedOut = true;
-      if (err) self.emit('error', err);
+      if (err) self.emit('error', loadError(self, err));
       self.emit('close');
       return;
     }
@@ -622,7 +646,7 @@ ClientRequest.prototype.onSocket = function (socket, err) {
   });
 };
 ClientRequest.prototype._attach = function (socket) {
-  var self = this, parser = new Parser(false), res = null;
+  var self = this, parser = new Parser(false), res = null, decoder = null;
   this.socket = socket; this.parser = parser; socket._httpMessage = this; parser.connectSent = this.method === 'CONNECT';
   function onData(d) { var e = parser.execute(d); if (e) { detach(); socket.destroy(); self._fail(e); } }
   function onEnd() {
@@ -637,7 +661,7 @@ ClientRequest.prototype._attach = function (socket) {
     else if (!self._gotResponse) self._fail(self._error || hangUp());
     else self._close();
   }
-  function onError(e) { detach(); if (res && !res.complete) { res.destroy(e); self._close(); } else if (!self._gotResponse || !res) self._fail(e); }
+  function onError(e) { detach(); if (res && !res.complete) { res.destroy(e); self._close(); } else if (!self._gotResponse || !res) self._fail(loadError(self, e)); }
   function onTimeout() { self.emit('timeout'); }
   function detach() { socket.removeListener('data', onData); socket.removeListener('end', onEnd); socket.removeListener('close', onClose); socket.removeListener('error', onError); socket.removeListener('timeout', onTimeout); self._detach = null; }
   this._detach = detach;
@@ -652,17 +676,20 @@ ClientRequest.prototype._attach = function (socket) {
     parser._informational = false;
     res = new IncomingMessage(socket); fillMessage(res, info); res.req = self; self.res = res; self._gotResponse = true; res._keepAlive = info.keepAlive;
     if (info.upgrade) return false;
+    var coding = self._decode && self.method !== 'HEAD' && info.statusCode !== 204 && info.statusCode !== 304 ? String(info.headersLower['content-encoding'] || '').toLowerCase().trim() : '', z = self._decode;
+    decoder = coding === 'gzip' || coding === 'x-gzip' ? z.createGunzip({ flush: z.constants.Z_SYNC_FLUSH, finishFlush: z.constants.Z_SYNC_FLUSH }) : coding === 'deflate' ? z.createInflate() : null;
+    if (decoder) decodeInto(res, decoder, socket);
     var ka = info.headersLower['keep-alive'], m = ka && /timeout=(\d+)/.exec(ka);
     if (m) socket._keepAliveMs = Math.max(0, +m[1] * 1000 - 1000);
     if (!info.keepAlive) self.shouldKeepAlive = false;
     if (self.aborted || !self.emit('response', res)) res._dump();
     return self.method === 'HEAD';
   };
-  parser.onBody = function (chunk) { if (res && !res._dumped) { if (!res.push(chunk)) socket.pause(); } else if (res) res._consuming = true; };
+  parser.onBody = function (chunk) { if (decoder && res && !res._dumped) { if (decoder.write(chunk) === false) socket.pause(); } else if (res && !res._dumped) { if (!res.push(chunk)) socket.pause(); } else if (res) res._consuming = true; };
   parser.onTrailers = function (list) { if (res) res.rawTrailers = list; };
   parser.onEnd = function () {
     if (parser._informational) { parser._informational = false; return; }
-    res.complete = true; res._ended = true; res.push(null);
+    res.complete = true; res._ended = true; if (decoder && !res._dumped) decoder.end(); else res.push(null);
     self._responseDone = true;
     res.once('end', function () { self._resEnded = true; self._maybeFree(); });
     if (res.readableEnded) { self._resEnded = true; }
@@ -678,6 +705,16 @@ ClientRequest.prototype._attach = function (socket) {
   function start() { if (!self.destroyed) self._flush(); }
   if (socket.connecting) socket.once('connect', start); else start();
 };
+// The request asked for a packed body by itself (Accept-Encoding above): the script gets it unpacked, the headers stay as they came, both as in the original.
+function decodeInto(res, decoder, socket) {
+  var read = res._read;
+  res._read = function () { read.call(res); if (decoder.isPaused()) decoder.resume(); };
+  decoder.on('data', function (d) { if (!res.destroyed && !res.push(d)) decoder.pause(); });
+  decoder.on('drain', function () { if (!socket.destroyed) socket.resume(); });
+  decoder.on('end', function () { if (!res.destroyed) res.push(null); });
+  decoder.on('error', function (e) { if (!res.destroyed) res.destroy(e); });
+  res.on('close', function () { if (!decoder.destroyed) decoder.destroy(); });
+}
 function hangUp() { return Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }); }
 ClientRequest.prototype._fail = function (e) { if (this._failed || this._closedOut) return; this._failed = true; this._gotResponse = true; if (!this.destroyed) { this.destroyed = true; } this.emit('error', e); this._close(); };
 ClientRequest.prototype._close = function () { if (this._closedOut) return; this._closedOut = true; this.destroyed = true; var self = this; nextTick(function () { nextTick(function () { self.emit('close'); }); }); };
@@ -726,7 +763,8 @@ ClientRequest.prototype.getRawHeaderNames = OutgoingMessage.prototype.getRawHead
 function request(url, options, cb) { return new ClientRequest(url, options, cb); }
 function get(url, options, cb) { var req = request(url, options, cb); req.end(); return req; }
 
+clients['http:'] = { get agent() { return exports.globalAgent; }, protocol: 'http:', port: 80 };
 exports.METHODS = METHODS.slice(); exports.STATUS_CODES = STATUS_CODES; exports.Agent = Agent; exports.ClientRequest = ClientRequest; exports.IncomingMessage = IncomingMessage; exports.OutgoingMessage = OutgoingMessage;
 exports.Server = Server; exports.ServerResponse = ServerResponse; exports.createServer = createServer; exports.validateHeaderName = function (name) { validateHeaderName(name); }; exports.validateHeaderValue = validateHeaderValue;
 exports.get = get; exports.request = request; exports.setMaxIdleHTTPParsers = function () {}; exports.maxHeaderSize = maxHeaderSize; exports.globalAgent = globalAgent;
-Object.defineProperty(exports, '_https', { value: { setupServer: setupServer, serverMethods: serverMethods, ClientRequest: ClientRequest, Agent: Agent, urlToOptions: urlToOptions }, enumerable: false });
+Object.defineProperty(exports, '_https', { value: { setupServer: setupServer, serverMethods: serverMethods, ClientRequest: ClientRequest, Agent: Agent, urlToOptions: urlToOptions, clients: clients }, enumerable: false });

@@ -116,17 +116,19 @@ function X509Certificate(buffer) {
   if (typeof buffer === 'string') buffer = Buffer.from(buffer);
   if (!ArrayBuffer.isView(buffer)) throw invalidType('buffer', 'of type string or an instance of Buffer, TypedArray, or DataView', buffer);
   var der = take(host.x5_parse(u8(buffer))), info = host.x5_info(der);
-  if (!Array.isArray(info)) throw C.osslError(info);
+  if (!Array.isArray(info)) throw Object.assign(C.osslError(info), { message: 'Invalid X.509 certificate' });
   Object.defineProperty(this, kCert, { value: { der: der, info: info } });
 }
 var X = X509Certificate.prototype;
 function field(name, get) { Object.defineProperty(X, name, { get: function () { return get.call(this, this[kCert].der, this[kCert].info); }, enumerable: true, configurable: true }); }
 function print(der, name) { return C.hashOnce(name, der).toString('hex').toUpperCase().replace(/..(?!$)/g, '$&:'); }
-field('subject', function (d, i) { return i[0] || undefined; }); field('issuer', function (d, i) { return i[1] || undefined; });
-field('subjectAltName', function (d, i) { return i[2] || undefined; }); field('infoAccess', function (d, i) { return i[3] || undefined; });
+// The original's form of a name: the last part first, commas between them (Node: one line per part, the first first).
+function oneLine(text) { return text ? text.split('\n').reverse().join(',') : undefined; }
+field('subject', function (d, i) { return oneLine(i[0]); }); field('issuer', function (d, i) { return oneLine(i[1]); });
+field('subjectAltName', function (d, i) { return i[2] || undefined; }); field('infoAccess', function (d, i) { return i[3] || ''; });
 field('validFrom', function (d, i) { return i[4]; }); field('validTo', function (d, i) { return i[5]; }); field('serialNumber', function (d, i) { return i[6].replace(/\\\n/g, ''); });
 field('validFromDate', function (d, i) { return new Date(i[4]); }); field('validToDate', function (d, i) { return new Date(i[5]); });
-field('ca', function (d, i) { return i[7] === 1; }); field('keyUsage', function (d, i) { return i[8] ? i[8].split(' ') : undefined; });
+field('ca', function (d, i) { return i[7] === 1; }); field('keyUsage', function (d, i) { return i[8] ? i[8].split(' ') : []; });
 field('fingerprint', function (d) { return print(d, 'sha1'); }); field('fingerprint256', function (d) { return print(d, 'sha256'); }); field('fingerprint512', function (d) { return print(d, 'sha512'); });
 field('raw', function (d) { return Buffer.from(d); }); field('publicKey', function () { return internal.require('crypto').createPublicKey(this.toString()); });
 X.toString = function toString() { return '-----BEGIN CERTIFICATE-----\n' + this[kCert].der.toString('base64').replace(/.{1,64}/g, '$&\n') + '-----END CERTIFICATE-----\n'; };

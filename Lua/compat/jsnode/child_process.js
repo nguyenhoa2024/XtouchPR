@@ -187,7 +187,8 @@ function spawnSync(file, args, options) {
     for (var i = 1; i < 3; i++) while (open[i]) {
       var got = more.cp_read(fds[i], 65536);
       if (got > 0) {
-        var b = Buffer.allocUnsafe(got); more.take(b); chunks[i].push(b); sizes[i] += got; busy = true;
+        var b = Buffer.allocUnsafe(got); more.take(b); sizes[i] += got; busy = true;
+        chunks[i].push(sizes[i] > maxBuffer ? b.subarray(0, Math.max(0, got - (sizes[i] - maxBuffer))) : b);          // exactly maxBuffer bytes, however the pipe was read (Node: what the last read brought)
         if (sizes[i] > maxBuffer && !killed) { killed = true; more.cp_kill(result.pid, killSignal); result.error = internal.sysError(-105, 'spawnSync ' + n.file); result.error.code = 'ENOBUFS'; result.error.message = 'spawnSync ' + n.file + ' ENOBUFS'; for (var q = 1; q < 3; q++) if (open[q]) { more.cp_close(fds[q]); open[q] = false; } }
         continue;
       }
@@ -209,7 +210,7 @@ function spawnSync(file, args, options) {
   result.output = [null, result.stdout, result.stderr];
   return result;
 }
-function checkSync(ret, n, command) {
+function checkSync(ret, n, command, textOut) {
   if (ret.error) { ret.error.spawnargs = n.args.slice(1); Object.assign(ret.error, { status: ret.status, signal: ret.signal, output: ret.output, pid: ret.pid, stdout: ret.stdout, stderr: ret.stderr }); throw ret.error; }
   if (ret.status !== 0) {
     var msg = 'Command failed: ' + command, err;
@@ -218,12 +219,14 @@ function checkSync(ret, n, command) {
     Object.assign(err, { status: ret.status, signal: ret.signal, output: ret.output, pid: ret.pid, stdout: ret.stdout, stderr: ret.stderr });
     throw err;
   }
-  return ret.stdout;
+  return textOut && Buffer.isBuffer(ret.stdout) ? ret.stdout.toString() : ret.stdout;
 }
+// Without an encoding the output is text, as the original's (Node: a Buffer); { encoding: 'buffer' } gives the bytes.
+function wantsText(o) { return !o || typeof o !== 'object' || o.encoding !== 'buffer'; }
 function execFileSync(file, args, options) {
   if (file === undefined || file === null) throw new Error('spawnSync: command required');
   var n = normalize(file, args, options);
-  return checkSync(spawnSync(file, args, options), n, n.args.join(' '));
+  return checkSync(spawnSync(file, args, options), n, n.args.join(' '), wantsText(n.options));
 }
 function execOptions(name, command, options) {
   if (command === undefined || command === null) throw new TypeError(name + ': command required');
@@ -234,7 +237,7 @@ function execOptions(name, command, options) {
 }
 function execSync(command, options) {
   var o = execOptions('execSync', command, options), ret = spawnSync(command, [], o);
-  return checkSync(ret, { args: [0] }, command);
+  return checkSync(ret, { args: [0] }, command, wantsText(o));
 }
 
 // ---- collecting the output of a child for a callback

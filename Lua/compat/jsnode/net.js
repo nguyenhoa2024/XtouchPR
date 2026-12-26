@@ -12,6 +12,21 @@ function badPort(p, name) {
   var text = typeof p === 'string' ? "type string ('" + p + "')" : typeof p === 'number' ? 'type number (' + p + ')' : internal.describe(p).replace(/^ Received /, '');
   return coded(RangeError, 'ERR_SOCKET_BAD_PORT', (name || 'Port') + ' should be >= 0 and < 65536. Received ' + text + '.');
 }
+// The original's texts: connect() ends without a full stop, listen() with one and names the call.
+function connectPort(p) { var n = toPort(p); if (n < 0) throw coded(RangeError, 'ERR_SOCKET_BAD_PORT', 'Port should be >= 0 and < 65536. Received ' + String(p)); return n; }
+function listenPort(p) { var n = toPort(p); if (n < 0) throw Object.assign(coded(RangeError, 'ERR_SOCKET_BAD_PORT', 'Port should be >= 0 and < 65536. Received ' + String(p) + '.'), { syscall: 'listen' }); return n; }
+// What connect() needs before anything is done; count: how many arguments the caller gave.
+function checkConnect(options, count) {
+  if (options.path !== undefined && options.path !== null) { if (typeof options.path !== 'string') throw invalidType('options.path', 'of type string', options.path); return -1; }
+  if (options.port === undefined || options.port === null) throw coded(TypeError, 'ERR_MISSING_ARGS', count ? 'The "port" argument must be specified' : 'The "options" or "port" argument must be specified');
+  var port = connectPort(options.port);
+  if (options.host !== undefined && options.host !== null && typeof options.host !== 'string') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "options.host" argument must be of type string. Received type ' + typeof options.host);
+  return port;
+}
+// The system's own words (strerror of iOS), which are the messages of the original; code, errno, address and port stay as Node has them. Seen there: refused, in use. The others follow the same rule.
+var systemText = { ECONNREFUSED: 'Connection refused', EADDRINUSE: 'Address already in use', EADDRNOTAVAIL: "Can't assign requested address", ETIMEDOUT: 'Operation timed out', ENETUNREACH: 'Network is unreachable', ENETDOWN: 'Network is down', EHOSTUNREACH: 'No route to host',
+  EHOSTDOWN: 'Host is down', EACCES: 'Permission denied', ENOENT: 'No such file or directory', ECONNRESET: 'Connection reset by peer' };
+function worded(e) { if (systemText[e.code]) e.message = systemText[e.code]; return e; }
 function checkPort(p, name) { if ((typeof p !== 'number' && typeof p !== 'string') || toPort(p) < 0) throw badPort(p, name); return toPort(p); }
 // connect(options[, cb]) / connect(port[, host][, cb]) / connect(path[, cb]) -> [options, cb]
 function normalizeArgs(args) {
@@ -216,10 +231,7 @@ Socket.prototype.connect = function () {
     nextTick(function () { if (self.connecting) tryConnect(self, [{ address: path, family: 1, port: -1 }], 0, []); });
     return this;
   }
-  if (options.port === undefined || options.port === null) throw coded(TypeError, 'ERR_MISSING_ARGS', 'The "options" or "port" or "path" argument must be specified');
-  if (typeof options.port !== 'number' && typeof options.port !== 'string') throw invalidType('options.port', 'one of type number or string', options.port);
-  var port = toPort(options.port);
-  if (port < 0) throw badPort(options.port);
+  var port = checkConnect(options, normalized._count === undefined ? arguments.length : normalized._count);
   var host = options.host || 'localhost', family = options.family | 0, localAddress = options.localAddress, localPort = options.localPort;
   if (localAddress && !sock.isIP(localAddress)) throw coded(TypeError, 'ERR_INVALID_IP_ADDRESS', 'Invalid IP address: ' + localAddress);
   if (localPort !== undefined && typeof localPort !== 'number') throw invalidType('options.localPort', 'of type number', localPort);
@@ -248,14 +260,12 @@ Socket.prototype.connect = function () {
 function tryConnect(self, list, index, errors) {
   var target = list[index], fd = N.socket(target.family, 1);
   function fail(errno) {
-    var e = target.family === 1 ? sock.hostPortError(errno, 'connect', target.address) : sock.hostPortError(errno, 'connect', target.address, target.port);
+    var e = target.family === 1 ? worded(sock.hostPortError(errno, 'connect', target.address)) : worded(sock.hostPortError(errno, 'connect', target.address, target.port));
     if (self._handle) { self._handle.close(); self._handle = null; }
     errors.push(e);
     if (index + 1 < list.length) { tryConnect(self, list, index + 1, errors); return; }
-    if (errors.length === 1) { self.destroy(e); return; }
-    var agg = new AggregateError(errors, '');
-    agg.code = errors[0].code;
-    self.destroy(agg);
+    if (errors.length > 1) Object.defineProperty(errors[0], 'errors', { value: errors, configurable: true, writable: true });          // one plain error, the first, as the original; Node wraps them in an AggregateError
+    self.destroy(errors[0]);
   }
   self._fail = fail; self._target = target;
   if (fd < 0) { fail(fd); return; }
@@ -309,7 +319,7 @@ Server.prototype.listen = function () {
   if (typeof backlog !== 'number') backlog = 511;
   if (arguments.length === 0 || typeof arguments[0] === 'function' || (options.port === undefined && 'port' in options && !options.path) || options.port === null) { listenOn(this, null, 0, backlog, options); return this; }
   if (typeof options.port === 'number' || typeof options.port === 'string') {
-    var port = checkPort(options.port, 'options.port');
+    var port = listenPort(options.port);
     if (options.host && !sock.isIP(options.host)) {
       this._handle = true;          // taken: the name is being looked up
       internal.require('dns').lookup(options.host, function (err, address) {
@@ -334,7 +344,7 @@ function listenOn(self, address, port, backlog, options) {
   if (r >= 0) r = N.listen(fd, backlog);
   if (r < 0) {
     if (fd >= 0) N.close(fd);
-    var e = sock.uvHostPortError(r, 'listen', tried, port);
+    var e = worded(sock.uvHostPortError(r, 'listen', tried, port));
     nextTick(function () { self.emit('error', e); });
     return;
   }
@@ -399,7 +409,7 @@ Object.defineProperty(Server.prototype, 'connections', { configurable: true, get
 function createServer(options, connectionListener) { return new Server(options, connectionListener); }
 function connect() {
   var normalized = normalizeArgs(arguments), options = normalized[0];
-  normalized._normalized = true;
+  normalized._normalized = true; normalized._count = arguments.length;
   var socket = new Socket(options);
   if (options.timeout) socket.setTimeout(options.timeout);
   return socket.connect(normalized);
@@ -466,4 +476,4 @@ module.exports = { createServer: createServer, connect: connect, createConnectio
   setDefaultAutoSelectFamily: function setDefaultAutoSelectFamily(v) { if (typeof v !== 'boolean') throw invalidType('value', 'of type boolean', v); autoSelect = v; },
   getDefaultAutoSelectFamilyAttemptTimeout: function getDefaultAutoSelectFamilyAttemptTimeout() { return autoSelectTimeout; },
   setDefaultAutoSelectFamilyAttemptTimeout: function setDefaultAutoSelectFamilyAttemptTimeout(v) { if (typeof v !== 'number') throw invalidType('value', 'of type number', v); if (!Number.isInteger(v) || v < 1) throw internal.outOfRange('value', '>= 1 && <= 2147483647', v); autoSelectTimeout = v < 10 ? 10 : v; },
-  _normalizeArgs: normalizeArgs, _toPort: toPort, _badPort: badPort };
+  _normalizeArgs: normalizeArgs, _toPort: toPort, _badPort: badPort, _checkConnect: checkConnect };

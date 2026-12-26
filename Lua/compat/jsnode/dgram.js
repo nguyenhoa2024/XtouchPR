@@ -13,7 +13,7 @@ function Socket(type, listener) {
   EE.call(this);
   var options = null, self = this;
   if (type !== null && typeof type === 'object') { options = type; type = options.type; }
-  if (type !== 'udp4' && type !== 'udp6') throw coded(TypeError, 'ERR_SOCKET_BAD_TYPE', 'Bad socket type specified. Valid types are: udp4, udp6');
+  if (type !== 'udp4' && type !== 'udp6') throw Object.assign(coded(TypeError, 'ERR_SOCKET_BAD_TYPE', 'Bad socket type. Must be udp4 or udp6'), { syscall: 'createSocket' });
   if (options && options.lookup !== undefined && typeof options.lookup !== 'function') throw invalidType('lookup', 'of type function', options.lookup);
   this.type = type; this._family = type === 'udp6' ? 6 : 4; this._bindState = UNBOUND; this._connectState = DISCONNECTED; this._reuseAddr = !!(options && options.reuseAddr);
   this._ipv6Only = !!(options && options.ipv6Only); this._recvBufferSize = options && options.recvBufferSize; this._sendBufferSize = options && options.sendBufferSize; this._lookup = options && options.lookup;
@@ -138,7 +138,7 @@ Socket.prototype.send = function (buffer, offset, length, port, address, callbac
     list = buffer.map(fixBuffer);
     if (list.some(function (b) { return b === null; })) throw invalidType('buffer list arguments', 'of type string or an instance of Buffer, TypedArray, or DataView', buffer);
   }
-  if (!connected) { if (toPort(port) <= 0) throw badPort(port, false); port = toPort(port); }
+  if (!connected) { if (toPort(port) <= 0) throw Object.assign(coded(RangeError, 'ERR_SOCKET_BAD_PORT', 'Port should be a number between 0 and 65535'), { syscall: 'send' }); port = toPort(port); }
   if (typeof callback !== 'function') callback = undefined;
   if (typeof address === 'function') { callback = address; address = undefined; }
   else if (address != null && typeof address !== 'string') throw invalidType('address', 'of type string', address);

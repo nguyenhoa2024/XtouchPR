@@ -67,11 +67,12 @@ function replaceHostInOptions(options, address) {
   if (o.host) { var port = /:(\d+)$/.exec(String(o.host)); o.host = address + (port ? ':' + port[1] : ''); }
   return o;
 }
-// f(nativeRequest, target, options, callback): the request with options.lookup asked first.
-function wrapRequest(prepare) {
-  return function (nativeRequest, target, options) {
-    var self = this, args = Array.prototype.slice.call(arguments, 1), at = target && typeof target === 'object' && !(target instanceof global.URL) ? target : options, host = getHostname(target);
-    if (!host || !at || typeof at.lookup !== 'function' || isIP(host)) return nativeRequest.apply(self, args);
+// wrapRequest({ request, context }) -> f(target, options, callback): the request with options.lookup asked first.
+function wrapRequest(setup) {
+  var nativeRequest = setup.request, self = setup.context;
+  return function (target, options) {
+    var args = Array.prototype.slice.call(arguments), at = target && typeof target === 'object' && !(target instanceof global.URL) ? target : options, host = getHostname(target);
+    if (!host || !at || typeof at.lookup !== 'function' || isIP(host)) return nativeRequest.call.apply(nativeRequest, [self].concat(args));
     resolveHost(host, at, function (e, address) {
       if (e) { var cb = args[args.length - 1]; if (typeof cb === 'function') cb(e); return; }
       args[0] = typeof target === 'string' ? replaceHostInUrl(target, address) : replaceHostInOptions(target, address);
