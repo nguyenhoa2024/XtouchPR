@@ -10,7 +10,7 @@
    Ours only: a Lua function given to JavaScript becomes a function there (the original refuses it: "unsupported Lua value type").
    Every context starts the Node-like runtime of Lua/compat/jsnode/boot.js (console, timers, require, process, Buffer, fs, path, util, events, ...; host functions in ffi_jsnode.c). Its event loop
    is in JavaScript; here: settle() after every eval, call and dofile runs what is due, and moc_jscore_idle() does the same for every live context while the script sleeps in sys.msleep.
-   crypto, zlib, child_process and the sys, touch, screen, app, ... objects in JavaScript: ffi_jsmore.c and jsnode/more.js. Not here: the original's net, http, streams, canvas: see the docs section. */
+   crypto, zlib, child_process and the sys, touch, screen, app, ... objects in JavaScript: ffi_jsmore.c and jsnode/more.js. Streams, sockets, dns, tls, http, fetch, WebSocket: ffi_jsnet.c, ffi_jstls.c and jsnode/jsnet_boot.js. Not here: the original's canvas: see the docs section. */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif

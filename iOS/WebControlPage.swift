@@ -218,6 +218,7 @@ enum WebControlPage {
     <li>lua-path 0.3.1 — MIT</li>
     <li>luamqtt 3.4.3 — MIT</li>
     <li>MobDebug 0.805 — MIT</li>
+    <li>web-streams-polyfill 4.5.1 — MIT</li>
     <li>date 2.2.1 — MIT</li>
     <li>lua-websockets 2.2 — MIT</li>
     <li>lyaml 6.2.9 — MIT</li>

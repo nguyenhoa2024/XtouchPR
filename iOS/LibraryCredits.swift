@@ -591,6 +591,9 @@ private struct NetLibraryCredits: View {
             Section("luamqtt 3.4.3") { Text(verbatim: Self.mit("Copyright (c) 2018 Alexander Kiranov.")).textSelection(.enabled) }
             Section("MobDebug 0.805") { Text(verbatim: Self.mit("Copyright (C) 2011-2018 Paul Kulchenko.")).textSelection(.enabled) }
         }
+        Group {                                                             // JavaScript run inside jscore contexts (Lua/compat/jsnode_embed.c)
+            Section("web-streams-polyfill 4.5.1") { Text(verbatim: Self.mit("Copyright (c) 2026 Mattias Buelens\nCopyright (c) 2016 Diwank Singh Tomer")).textSelection(.enabled) }
+        }
     }
     private static func mit(_ owner: String) -> String { owner + "\n\n" + mitText }
     private static let mitText = """
