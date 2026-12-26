@@ -76,7 +76,7 @@ var path = {
   },
   parse: function parse(p) {
     check(p, 'path');
-    var out = { root: '', dir: '', base: '', ext: '', name: '' };
+    var out = { dir: '', ext: '', root: '', base: '', name: '' };      // the order of the original's
     if (!p.length) return out;
     var absolute = p[0] === '/', end = p.length;
     if (absolute) out.root = '/';

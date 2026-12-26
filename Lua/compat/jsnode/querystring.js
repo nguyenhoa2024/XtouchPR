@@ -1,20 +1,6 @@
-// require('querystring'), as Node's.
+// require('querystring') as XXTouch 1.3.8 answers (asked 2026-12-26).
 internal.require('util');      // the UTF-8 helpers
-var hex = []; for (var hi = 0; hi < 256; hi++) hex.push('%' + (hi < 16 ? '0' : '') + hi.toString(16).toUpperCase());
-function escape(s) {
-  if (typeof s !== 'string') s = typeof s === 'object' ? String(s) : s + '';
-  var out = '', bytes;
-  for (var i = 0; i < s.length; i++) {
-    var c = s.charCodeAt(i);
-    if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 33 || c === 39 || c === 40 || c === 41 || c === 42 || c === 45 || c === 46 || c === 95 || c === 126) { out += s[i]; continue; }
-    if (c >= 0xd800 && c <= 0xdfff) {
-      if (c > 0xdbff || i + 1 >= s.length || s.charCodeAt(i + 1) < 0xdc00 || s.charCodeAt(i + 1) > 0xdfff) { var e = new URIError('URI malformed'); e.code = 'ERR_INVALID_URI'; throw e; }
-      bytes = internal.utf8Encode(s.slice(i, i + 2)); i++;
-    } else bytes = internal.utf8Encode(s[i]);
-    for (var k = 0; k < bytes.length; k++) out += hex[bytes[k]];
-  }
-  return out;
-}
+function escape(str) { return encodeURIComponent(str); }
 function unescapeBuffer(s) {
   var out = [], B = internal.require('buffer').Buffer;
   for (var i = 0; i < s.length; i++) {
@@ -25,10 +11,11 @@ function unescapeBuffer(s) {
   }
   return B.from(out);
 }
-function unescape(s) { try { return decodeURIComponent(s); } catch (e) { return unescapeBuffer(s).toString(); } }
+function unescape(s, decodeSpaces) { s = String(s); try { return decodeURIComponent(s); } catch (e) { return unescapeBuffer(s).toString(); } }
 function primitive(v) { return typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? '' + v : typeof v === 'bigint' ? '' + v : typeof v === 'boolean' ? (v ? 'true' : 'false') : ''; }
 function stringify(obj, sep, eq, options) {
-  sep = sep || '&'; eq = eq || '=';
+  if (sep === undefined || sep === null) sep = '&';
+  if (eq === undefined || eq === null) eq = '=';
   var encode = options && typeof options.encodeURIComponent === 'function' ? options.encodeURIComponent : escape;
   if (obj === null || typeof obj !== 'object') return '';
   var keys = Object.keys(obj), fields = [];
@@ -42,7 +29,7 @@ function stringify(obj, sep, eq, options) {
 function parse(qs, sep, eq, options) {
   var obj = Object.create(null);
   if (typeof qs !== 'string' || qs.length === 0) return obj;
-  sep = sep ? String(sep) : '&'; eq = eq ? String(eq) : '=';
+  sep = sep === undefined || sep === null ? '&' : String(sep); eq = eq === undefined || eq === null ? '=' : String(eq);
   var max = options && typeof options.maxKeys === 'number' ? options.maxKeys : 1000, decode = options && typeof options.decodeURIComponent === 'function' ? options.decodeURIComponent : unescape;
   var parts = qs.split(sep);
   if (max > 0 && parts.length > max) parts = parts.slice(0, max);
@@ -57,4 +44,4 @@ function parse(qs, sep, eq, options) {
   }
   return obj;
 }
-module.exports = { unescapeBuffer: unescapeBuffer, unescape: unescape, escape: escape, stringify: stringify, encode: stringify, parse: parse, decode: parse };
+module.exports = { escape: escape, unescape: unescape, parse: parse, stringify: stringify, decode: parse, encode: stringify };
