@@ -2,7 +2,27 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.44 (build 45) — chưa phát hành
+## 0.45 (build 46) — chưa phát hành
+
+### Đổi cách chạy theo bản gốc, script cũ của XtouchPR có thể phải sửa
+- `utils.add_contacts` chỉ nhận bảng; `webview.show` cần đủ đối số; `thread.timer_start` không nhận số giây dạng chữ. Gọi sai thì báo lỗi như bản gốc, không làm bừa.
+- `yolo_coreml.new` cần `compiled_model_path`; `compile_model_cached` nhận đường dẫn dạng chữ.
+- `image:cv_detect_templates`: `confidence` tính như bản gốc nên thấp hơn trước nhiều. Mức mặc định 90 thường không ra kết quả, thử `score_thresh` khoảng 50.
+- `image:resize` dùng bộ lọc Lanczos như bản gốc; `is_colors` không có mức giống thì là 90; `find_image` chỉ nhận ảnh nằm trọn trong vùng tìm.
+
+### Sửa lỗi
+- `http` gửi tệp kiểu multipart: bảng `{ path =, data =, filename =, type = }` nay gửi đúng nội dung tệp, trước đây gửi chữ `table: 0x…`.
+- Script sau không còn dùng lại tên và mật khẩu mà script trước ghi trong địa chỉ web.
+- `wss://` nối được với máy chủ cần tên máy chủ (SNI), kể cả qua `copas`.
+- `ui_element`: đọc đủ ô chứa và thanh trạng thái như bản gốc; `hitVerified` đúng khi script chạy nền; `springboard_state` biết có cảnh báo hệ thống đang hiện hay không.
+- Chạm và phím tự xin lại quyền gửi khi iOS từ chối một lần.
+
+### Thêm
+- `image.cv`: `cv.xfeatures2d.surf`. `yolo_profile_runtime`: đủ 30 hàm.
+- `jscore`: `child_process` có luồng vào ra trong lúc chạy, Brotli, Diffie-Hellman, `X509Certificate`, `fs.watch`, `require.register`.
+- Web Control: bàn phím máy tính gõ như bàn phím thật, luồng hình liên tục, chỉnh con lăn chuột, lấy màu từ màn hình máy khác, lật ảnh khi tạo font, chép danh sách UDID và số sê-ri.
+
+## 0.44 (build 45) — 2026-12-26
 
 ### Sửa lỗi
 - `sys.input_text` không còn rớt chữ: bản trước bấm Cmd+V quá sớm sau khi đặt bộ nhớ tạm, có lúc ứng dụng phía trước dán ra rỗng. Nay chờ như bản gốc (một lần gọi khoảng 0,65 giây, có Enter khoảng 1,1 giây).
