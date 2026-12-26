@@ -131,13 +131,12 @@ var UNIT = [1, 0, 0, 1, 0, 0];
 function CanvasGradient(key, kind, at) { if (key !== secret) throw new TypeError('Illegal constructor'); states.set(this, { kind: kind, at: at, stops: [] }); }
 hide(CanvasGradient, 'length', { value: 0, configurable: true });
 CanvasGradient.prototype.addColorStop = function addColorStop(offset, text) {
-  var o = number(offset), c = color(String(text)), s = states.get(this).stops, i = s.length;
-  if (!(o >= 0 && o <= 1)) throw range('Offset must be between 0.0 and 1.0');
-  if (!c) throw range('Failed to parse color');
+  if (offset === undefined) throw new TypeError('offset required');
+  var o = clamp(number(offset) || 0, 0, 1), c = color(String(text)), s = states.get(this).stops, i = s.length;
+  if (!c) throw new TypeError('parse color failed');
   while (i && s[i - 1][0] > o) i--;
   s.splice(i, 0, [o].concat(c));
 };
-function range(message) { return coded(RangeError, 'ERR_OUT_OF_RANGE', message); }
 function CanvasPattern(key, id, w, h, repeat, keep) { if (key !== secret) throw new TypeError('Illegal constructor'); states.set(this, { id: id, w: w, h: h, x: /^(repeat|repeat-x)$/.test(repeat), y: /^(repeat|repeat-y)$/.test(repeat), m: UNIT, keep: keep }); }
 hide(CanvasPattern, 'length', { value: 0, configurable: true });
 CanvasPattern.prototype.setTransform = function setTransform(m) { states.get(this).m = m === undefined ? UNIT : matrixOf(arguments); };
@@ -190,8 +189,8 @@ function pathCalls(into, get, names) {
     lineTo: function (t, m, a) { var p = numbers(a, 2); if (finite(p)) t.line(m, p[0], p[1]); },
     closePath: function (t) { t.close(); },
     rect: function (t, m, a) { var p = numbers(a, 4); if (finite(p)) t.rect(m, p[0], p[1], p[2], p[3]); },
-    arc: function (t, m, a) { var p = numbers(a, 5); if (!finite(p)) return; if (p[2] < 0) throw negative(p[2]); t.ellipse(m, p[0], p[1], p[2], p[2], 0, p[3], p[4], !!a[5]); },
-    ellipse: function (t, m, a) { var p = numbers(a, 7); if (!finite(p)) return; if (p[2] < 0 || p[3] < 0) throw negative(p[2] < 0 ? p[2] : p[3]); t.ellipse(m, p[0], p[1], p[2], p[3], p[4], p[5], p[6], !!a[7]); },
+    arc: function (t, m, a) { var p = numbers(a, 5); if (!finite(p)) return; if (p[2] >= 0) t.ellipse(m, p[0], p[1], p[2], p[2], 0, p[3], p[4], !!a[5]); },
+    ellipse: function (t, m, a) { var p = numbers(a, 7); if (!finite(p)) return; if (p[2] >= 0 && p[3] >= 0) t.ellipse(m, p[0], p[1], p[2], p[3], p[4], p[5], p[6], !!a[7]); },
     arcTo: function (t, m, a) { var p = numbers(a, 5); if (!finite(p)) return; if (p[4] < 0) throw negative(p[4]); t.arcTo(m, p[0], p[1], p[2], p[3], p[4]); },
     quadraticCurveTo: function (t, m, a) { var p = numbers(a, 4); if (finite(p)) t.quad(m, p[0], p[1], p[2], p[3]); },
     bezierCurveTo: function (t, m, a) { var p = numbers(a, 6); if (finite(p)) t.curve(m, p[0], p[1], p[2], p[3], p[4], p[5]); }
@@ -268,9 +267,8 @@ function encode(canvas, type, options) {
   if (type === undefined || type === null) type = 'image/png';
   if (type === 'raw') { var z = sizeOf(canvas), d = new Uint8ClampedArray(z[0] * z[1] * 4); if (d.length) host.read(o.id, 0, 0, z[0], z[1], d); return rawBytes(d); }
   var r;
-  if (type === 'image/png') r = xxt.call('$m', 'png_data', [canvas]);
-  else if (type === 'image/jpeg' || type === 'image/jpg') r = xxt.call('$m', 'jpeg_data', quality === undefined ? [canvas] : [canvas, clamp(number(quality), 0, 1)]);
-  else throw new TypeError('Unsupported MIME type: ' + type);
+  if (type !== 'image/jpeg' && type !== 'image/jpg') r = xxt.call('$m', 'png_data', [canvas]);          // observed: any other type is PNG
+  else r = xxt.call('$m', 'jpeg_data', quality === undefined ? [canvas] : [canvas, clamp(number(quality), 0, 1)]);
   if (typeof r === 'string') r = Buffer.from(r);
   if (!Buffer.isBuffer(r)) throw new Error(Array.isArray(r) && r[1] ? String(r[1]) : 'Failed to encode the canvas');
   return r;
@@ -301,7 +299,7 @@ var OPS = { 'source-over': 0, copy: 1, 'source-in': 2, 'source-out': 3, 'source-
 function state() {
   return { m: UNIT, fill: [0, 0, 0, 1], stroke: [0, 0, 0, 1], lineWidth: 1, globalAlpha: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, op: 'source-over', textAlign: 'start', textBaseline: 'alphabetic', shadow: [0, 0, 0, 0],
     shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0, dash: [], imageSmoothingEnabled: true, imageSmoothingQuality: 'medium', font: '10px sans-serif', face: { size: 10, weight: 400, italic: false, families: ['sans-serif'] },
-    antialias: 'default', patternQuality: 'good', quality: 'good', textDrawingMode: 'path', direction: 'inherit', lang: '', clip: null };
+    antialias: 'default', patternQuality: 'good', quality: 'good', textDrawingMode: 'path', direction: 'inherit', lang: '', pixelFormat: 'RGBA32', clip: null };
 }
 function CanvasRenderingContext2D(key, canvas) {
   if (key !== secret) throw new TypeError('Illegal constructor');
@@ -328,25 +326,23 @@ function paintSetting(name, key) {
 }
 paintSetting('fillStyle', 'fill'); paintSetting('strokeStyle', 'stroke');
 setting('lineWidth', real(function (n) { return n > 0; }));
-setting('globalAlpha', real(function (n) { return n >= 0 && n <= 1; }));
+setting('globalAlpha', function (v) { v = number(v); return isNaN(v) ? undefined : clamp(v, 0, 1); });
 setting('lineCap', oneOf(['butt', 'round', 'square'])); setting('lineJoin', oneOf(['miter', 'round', 'bevel']));
 setting('miterLimit', real(function (n) { return n > 0; }));
-setting('globalCompositeOperation', function (v) { return Object.prototype.hasOwnProperty.call(OPS, v) ? v : undefined; }, 'op');
+setting('globalCompositeOperation', function (v) { return v !== 'clear' && Object.prototype.hasOwnProperty.call(OPS, v) ? v : undefined; }, 'op');          // 'clear' is only for clearRect
 setting('textAlign', oneOf(['start', 'end', 'left', 'right', 'center'])); setting('textBaseline', oneOf(['alphabetic', 'top', 'hanging', 'middle', 'ideographic', 'bottom']));
 getter(C2D, 'shadowColor', function () { return colorText(st(this).s.shadow); }, function (v) { var c = typeof v === 'string' ? color(v) : null; if (c) st(this).s.shadow = c; });
 setting('shadowBlur', real(function (n) { return n >= 0; }));
 setting('shadowOffsetX', real(anyNumber)); setting('shadowOffsetY', real(anyNumber)); setting('lineDashOffset', real(anyNumber));
 setting('imageSmoothingEnabled', function (v) { return !!v; }); setting('imageSmoothingQuality', oneOf(['low', 'medium', 'high']));
-setting('font', function (v) { return undefined; });
-hide(C2D, 'font', { get: function () { return st(this).s.font; }, set: function (v) { var f = fontOf(String(v)); if (f) { st(this).s.face = f; st(this).s.font = f.text; } }, enumerable: true, configurable: true });
-setting('antialias', oneOf(['default', 'none', 'gray', 'subpixel'])); setting('patternQuality', oneOf(['fast', 'good', 'best', 'nearest', 'bilinear'])); setting('quality', oneOf(['fast', 'good', 'best', 'nearest', 'bilinear']));
-setting('textDrawingMode', oneOf(['path', 'glyph'])); setting('direction', oneOf(['ltr', 'rtl', 'inherit'])); setting('lang', function (v) { return String(v); });
-getter(C2D, 'pixelFormat', function () { return 'RGBA32'; });
+hide(C2D, 'font', { get: function () { return st(this).s.font; }, set: function (v) { var f = fontOf(String(v)); if (f) st(this).s.face = f; st(this).s.font = String(v); }, enumerable: true, configurable: true });
+['antialias', 'patternQuality', 'quality', 'textDrawingMode', 'direction', 'lang', 'pixelFormat'].forEach(function (n) { setting(n, function (v) { return String(v); }); });          // any text is kept; antialias 'none' and direction 'rtl' have an effect here
 getter(C2D, 'currentTransform', function () { return matrixObject(st(this).s.m); }, function (v) { if (v !== null && typeof v === 'object') st(this).s.m = matrixOf([v]); });
 call('setLineDash', 0, function (list) {
-  if (!Array.isArray(list) && !ArrayBuffer.isView(list)) return;
+  if (!Array.isArray(list) && !ArrayBuffer.isView(list)) throw new TypeError("Failed to execute 'setLineDash': 1 argument required.");
   var d = Array.prototype.map.call(list, number);
-  if (!finite(d) || d.some(function (v) { return v < 0; })) return;
+  if (d.some(function (v) { return v < 0; })) throw new RangeError("Failed to execute 'setLineDash': The provided float value is negative.");
+  if (!finite(d)) return;
   st(this).s.dash = d.length % 2 ? d.concat(d) : d;
 });
 call('getLineDash', 0, function () { return st(this).s.dash.slice(); });
@@ -374,9 +370,9 @@ function settings(s, stroke, evenodd, noShadow) {
     c[0], c[1], c[2], on ? c[3] : 0, s.shadowBlur, s.shadowOffsetX, -s.shadowOffsetY,          // the original's shadow moves up for a positive y
      s.lineDashOffset, d.length].concat(d));
 }
-function paintOf(style, m) {                                              // null: nothing to draw
+function paintOf(style, m, high) {                                        // null: nothing to draw
   if (Array.isArray(style)) return new Float64Array([0].concat(style));
-  var p = states.get(style), back = inverse(style instanceof CanvasPattern ? times(m, p.m) : m), list;
+  var p = states.get(style), back = inverse(style instanceof CanvasPattern ? times([1, 0, 0, -1, 0, high], p.m) : m), list;          // observed: a pattern starts at the lower left corner of the canvas, upside down, and the transformation of the context does not count
   if (!back) return null;
   if (style instanceof CanvasPattern) return new Float64Array([4, p.id, 0, 0, p.w, p.h].concat(back, [p.x ? 1 : 0, p.y ? 1 : 0, 1]));
   list = p.stops;
@@ -391,7 +387,7 @@ function clipOf(x, s) {
 }
 function draw(x, track, stroke, evenodd, paint) {
   var s = st(x).s;
-  paint = paint || paintOf(stroke ? s.stroke : s.fill, s.m);
+  paint = paint || paintOf(stroke ? s.stroke : s.fill, s.m, sizeOf(x.canvas)[1]);
   if (!paint || !track.d.length) return;
   host.draw(idOf(x), new Float64Array(track.d), settings(s, stroke, evenodd), paint, clipOf(x, s));
 }
@@ -423,28 +419,29 @@ call('clearRect', 0, function () {
   host.draw(idOf(this), new Float64Array(t.d), q, new Float64Array([0, 0, 0, 0, 1]), clipOf(this, s));
 });
 
-function fixed(name, args, n) { var p = numbers(args, n); if (!finite(p)) throw new TypeError(name + ': the arguments must be finite numbers'); return p; }
-call('createLinearGradient', 0, function () { return new CanvasGradient(secret, 1, fixed('createLinearGradient', arguments, 4)); });
-call('createRadialGradient', 0, function () { var p = fixed('createRadialGradient', arguments, 6); if (p[2] < 0 || p[5] < 0) throw negative(p[2] < 0 ? p[2] : p[5]); return new CanvasGradient(secret, 2, p); });
+function fixed(args, n) { return numbers(args, n).map(function (v) { return isFinite(v) ? v : 0; }); }
+call('createLinearGradient', 0, function () { return new CanvasGradient(secret, 1, fixed(arguments, 4)); });
+call('createRadialGradient', 0, function () { var p = fixed(arguments, 6); if (p[2] < 0 || p[5] < 0) throw new RangeError('Radius must be non-negative'); return new CanvasGradient(secret, 2, p); });
 
+function mismatch() { var e = new Error('Image or Canvas expected'); e.name = 'TypeMismatchError'; e.code = 17; return e; }
 // The picture behind an argument: { id, w, h, keep }; keep holds the owner so that the pixels stay.
 function source(v) {
   if (v instanceof CanvasRenderingContext2D) v = v.canvas;
   if (v instanceof Canvas) { var z = sizeOf(v); return z[0] ? { id: own(v).id, w: z[0], h: z[1], keep: v } : null; }
   if (v instanceof Image) { var i = states.get(v); return i.canvas ? source(i.canvas) : null; }
-  if (v !== null && typeof v === 'object' && v.data && v.width > 0 && v.height > 0) { var c = createCanvas(v.width, v.height); putData(own(c).id, v, 0, 0, 0, 0, v.width, v.height); return source(c); }
   return null;
 }
 call('createPattern', 0, function (image, repeat) {
   var s = source(image), kind = repeat === undefined || repeat === null || repeat === '' ? 'repeat' : String(repeat);
-  if (!s) throw new TypeError('Image or Canvas expected');
+  if (!s) throw new TypeError('Image or Canvas required');
   if (!/^(repeat|repeat-x|repeat-y|no-repeat)$/.test(kind)) throw new SyntaxError('The provided type (' + kind + ") is not one of 'repeat', 'no-repeat', 'repeat-x', or 'repeat-y'.");
   if (s.keep instanceof Canvas) { var copy = createCanvas(s.w, s.h), x = copy.getContext('2d'); x.drawImage(s.keep, 0, 0); s = source(copy); }          // later drawing on the source does not change the pattern
   return new CanvasPattern(secret, s.id, s.w, s.h, kind, s.keep);
 });
 call('drawImage', 0, function (image) {
   var s = source(image), p = numbers(Array.prototype.slice.call(arguments, 1), arguments.length > 5 ? 8 : arguments.length > 3 ? 4 : 2), o = st(this);
-  if (!s) throw new TypeError('Image or Canvas expected');
+  if (arguments.length < 3) throw new TypeError('Invalid arguments');
+  if (!s) throw mismatch();
   if (!finite(p)) return;
   if (p.length === 2) p = [0, 0, s.w, s.h, p[0], p[1], s.w, s.h]; else if (p.length === 4) p = [0, 0, s.w, s.h].concat(p);
   var kx = p[6] / p[2], ky = p[7] / p[3];
@@ -486,7 +483,7 @@ call('putImageData', 0, function (d, x, y) {
 
 // ---- text: glyph outlines of the system (Core Text), filled like every other path
 var FAMILY = { 'sans-serif': 'Helvetica', serif: 'Times New Roman', monospace: 'Courier', cursive: 'Snell Roundhand', fantasy: 'Papyrus', 'system-ui': '.SF UI Text' }, UNITS = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 9.6 / 2.54, q: 2.4 / 2.54, em: 10, rem: 16, '%': 0.1 };
-var REGISTERED = {};
+var REGISTERED = Object.create(null);
 function fontOf(text) {
   var m = /^\s*((?:(?:normal|italic|oblique|small-caps|bold|bolder|lighter|[1-9]00|(?:ultra-|extra-|semi-)?(?:condensed|expanded))\s+)*)(\d+\.?\d*|\.\d+)(px|pt|pc|in|cm|mm|q|em|rem|%)(?:\s*\/\s*[\w.%]+)?\s+(.+?)\s*$/i.exec(text), weight = 400, italic = false;
   if (!m) return null;
@@ -495,7 +492,7 @@ function fontOf(text) {
   return names.length ? { size: size, weight: weight, italic: italic, families: names, text: text } : null;
 }
 function layout(x, text) {
-  var s = st(x).s, f = s.face, names = f.families.map(function (n) { return FAMILY[n.toLowerCase()] || n; }).join('\n');
+  var s = st(x).s, f = s.face, names = f.families.map(function (n) { n = n.toLowerCase(); return REGISTERED[n] ? REGISTERED[n].name : FAMILY[n] || n; }).join('\n');
   var r = host.text(String(text).replace(/[\t\n\f\r\v]/g, ' '), names, f.size, f.weight, f.italic);
   if (!r) throw unsupported('text drawing on this system');
   var width = r[0], right = s.textAlign === 'right' || (s.textAlign === 'end' && s.direction !== 'rtl') || (s.textAlign === 'start' && s.direction === 'rtl');
@@ -522,7 +519,11 @@ call('measureText', 0, function (text) {
 ['addPage', 'beginTag', 'endTag'].forEach(function (n) { call(n, 0, function () { throw new Error('only PDF canvases support ' + n); }); });
 
 // ---- Image, loadImage, fonts
-function Image() { if (!(this instanceof Image)) throw new TypeError("Class constructor Image cannot be invoked without 'new'"); states.set(this, { src: '', canvas: null, mode: 1 }); this.onload = null; this.onerror = null; }
+function Image() {
+  if (!(this instanceof Image)) throw new TypeError("Class constructor Image cannot be invoked without 'new'");
+  states.set(this, { src: '', canvas: null, mode: 1, turn: 0 }); shown(this, null); this.onload = null; this.onerror = null;
+}
+function shown(img, canvas) { var z = canvas ? sizeOf(canvas) : [0, 0]; states.get(img).canvas = canvas; img.width = img.naturalWidth = z[0]; img.height = img.naturalHeight = z[1]; img.complete = !!canvas; }
 hide(Image, 'MODE_IMAGE', { value: 1, enumerable: true, configurable: true }); hide(Image, 'MODE_MIME', { value: 2, enumerable: true, configurable: true });
 function decode(v) {                                                      // Buffer, bytes, data: URL or path -> a canvas; null: no picture
   var r;
@@ -536,24 +537,31 @@ function decode(v) {                                                      // Buf
   if (Array.isArray(r)) r = r[0];
   return r instanceof CanvasRenderingContext2D ? r.canvas : null;
 }
-function take(img, v) { var s = states.get(img); s.src = v; try { s.canvas = decode(v); } catch (e) { s.canvas = null; } return s.canvas; }
-hide(Image.prototype, 'src', { get: function () { return states.get(this).src; }, set: function (v) {
-  if (take(this, v)) { if (typeof this.onload === 'function') this.onload(); } else if (v !== '' && typeof this.onerror === 'function') this.onerror(new Error('Failed to load image'));
+hide(Image.prototype, 'src', { get: function () { return states.get(this).src; }, set: function (v) {          // observed: the picture is there only later; onload or onerror tells when
+  var self = this, s = states.get(this), turn = ++s.turn; s.src = v; shown(this, null);
+  if (v === '' || v === undefined || v === null) return;
+  loadImage(v).then(function (i) { if (s.turn !== turn) return; shown(self, i instanceof Canvas ? i : states.get(i).canvas); if (typeof self.onload === 'function') self.onload(); },
+    function (e) { if (s.turn === turn && typeof self.onerror === 'function') self.onerror(e); });
 }, configurable: true });
 getter(Image.prototype, 'dataMode', function () { return states.get(this).mode; }, function (v) { if (v === 1 || v === 2) states.get(this).mode = v; });
-[['width', 0], ['height', 1], ['naturalWidth', 0], ['naturalHeight', 1]].forEach(function (p) { hide(Image.prototype, p[0], { get: function () { var c = states.get(this).canvas; return c ? sizeOf(c)[p[1]] : 0; }, configurable: true }); });
-hide(Image.prototype, 'complete', { get: function () { return true; }, configurable: true });
 function loadImage(src) {
   return new Promise(function (resolve, reject) {
     if (src instanceof Image || src instanceof Canvas) return resolve(src);
-    var done = function (v) { var i = new Image(); if (take(i, v)) resolve(i); else reject(new Error('Failed to load image')); };
+    var bad = function () { return new Error(typeof src === 'string' && !/^data:/i.test(src) ? 'Failed to load image: ' + src : 'Failed to load image'); };
+    var done = function (v) { var c, i; try { c = decode(v); } catch (e) { c = null; } if (!c) return reject(bad()); i = new Image(); states.get(i).src = src; shown(i, c); resolve(i); };
     if (src && typeof src === 'object' && typeof src.href === 'string') src = src.href;
+    if (typeof src !== 'string' && !ArrayBuffer.isView(src) && !(src instanceof ArrayBuffer)) return reject(new Error('Invalid image source'));
     if (typeof src === 'string' && /^https?:/i.test(src)) { internal.global.fetch(src).then(function (r) { if (!r.ok) throw new Error('Server responded with ' + r.status); return r.arrayBuffer(); }).then(function (b) { done(Buffer.from(b)); }).catch(reject); return; }
     done(src);
   });
 }
-function registerFont() { throw unsupported('registerFont'); }
-function deregisterAllFonts() {}
+function registerFont(path, face) {                                       // a font file for this process, under its own family name and under face.family
+  if (typeof path !== 'string' || !path) throw new TypeError('Invalid font path');
+  var name = host.font(path.replace(/^file:\/\//, ''));
+  if (!name) throw new Error('Failed to register font: ' + path);
+  REGISTERED[(face && typeof face.family === 'string' ? face.family : name).toLowerCase()] = { name: name, path: path.replace(/^file:\/\//, '') };
+}
+function deregisterAllFonts() { Object.keys(REGISTERED).forEach(function (k) { host.font(REGISTERED[k].path, 1); delete REGISTERED[k]; }); }
 
 // ---- what the script's image functions do, under the names of the original
 function fromId(id) {                                                     // the context of an image object handed over by the script
@@ -597,20 +605,24 @@ call('getPixelColor', 0, function (x, y) {                                // 0xA
   return ((a << 24 | k(d[0]) << 16 | k(d[1]) << 8 | k(d[2])) >>> 0);
 });
 call('setPixelColor', 0, function (x, y, c) { c = number(c); if (isFinite(c)) putData(idOf(this), { width: 1, height: 1, data: [c >>> 16 & 255, c >>> 8 & 255, c & 255, c >>> 24 & 255] }, Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0, 0, 0, 1, 1); });
-forward('replaceColor=replace_color binarize=binaryzation', false, true, nothing);
+call('replaceColor', 0, function (from, to) {                             // observed: only pixels of exactly this colour, a similarity changes nothing; without alpha the colours are opaque
+  var x = this, solid = function (c) { c = number(c); return isFinite(c) ? (c >>> 24 ? c >>> 0 : (c | 0xff000000) >>> 0) : null; }, a = solid(from), b = solid(to);
+  return new Promise(function (resolve) { st(x); if (a !== null && b !== null) xxt.call('$m', 'replace_color', [x, a, b]); resolve(); });
+});
+forward('binarize=binaryzation', false, true, nothing);
 guarded('toMatrix=to_matrix dmOCR=dm_ocr dmFindStr=dm_find_str', false, orNull, null);
 forward('qrDecode=qr_decode', false, true, orNull);
 forward('scanCode=qr_scan appleOCR=apple_ocr', false, true);
 forward('apple_ocr find_image/6 ocr_text/2 copy crop/4 save_to_png_file/1 save_to_jpeg_file/2', true, true);
 forward('png_data jpeg_data/1', true, true, bytes);
-forward('turn_left turn_right turn_upsidedown turn_upondown', true, 2, self);
+forward('turn_left turn_right turn_upsidedown turn_upondown', true, true, self);
 forward('size', true);
 forward('cv_resize', false, 2, self);
 function flat(x) { var z = sizeOf(x.canvas), d = new Uint8ClampedArray(z[0] * z[1] * 4), i, a; host.read(idOf(x), 0, 0, z[0], z[1], d); for (i = 0; i < d.length; i += 4) { a = d[i + 3]; if (a === 255) continue; d[i] = d[i] * a / 255; d[i + 1] = d[i + 1] * a / 255; d[i + 2] = d[i + 2] * a / 255; d[i + 3] = 255; } host.write(idOf(x), d, z[0], z[1], 0, 0, 0, 0, z[0], z[1]); return x; }
 ['cv_binarize', 'cv_binaryzation', 'cv_binarization'].forEach(function (n) {          // transparent pixels count as black and come out opaque
   var run = function (x, args) { xxt.call('$m', n, [flat(x)].concat(Array.prototype.slice.call(args))); return x; };
   call(n, 0, function () { var x = this, a = arguments; return Promise.resolve().then(function () { return run(x, a); }); });
-  call(n + '_copy', 0, function () { var a = arguments; return this.copy().then(function (c) { return run(c, a); }); });
+  call(n + '_copy', 0, function () { var a = arguments; return this.copy().then(function (c) { return run(c, a).canvas; }); });          // observed: the copies are canvases, not contexts
 });
 function resized(x, w, h) {                                               // the picture in another size, drawn like drawImage does
   var z = sizeOf(x.canvas), size = function (v) { v = Math.trunc(number(v)); if (!(v >= 1) || !isFinite(v)) throw new Error('resize: the size must be positive numbers'); return v; };
@@ -621,11 +633,12 @@ function resized(x, w, h) {                                               // the
 call('resize_copy', 2, function (w, h) { var x = this; return new Promise(function (resolve) { resolve(resized(x, w, h)); }); }, true);
 call('resize', 2, function (w, h) {
   var x = this;
-  return Promise.resolve().then(function () { var c = resized(x, w, h), z = sizeOf(c.canvas); xxt.call('$m', 'resize', [x, z[0], z[1]]); putData(idOf(x), c.getImageData(0, 0, z[0], z[1]), 0, 0, 0, 0, z[0], z[1]); c.canvas.dispose(); return x; });
+  return Promise.resolve().then(function () { var c = resized(x, w, h), z = sizeOf(c.canvas); xxt.call('$m', 'resize', [x, z[0], z[1]]); putData(idOf(x), c.getImageData(0, 0, z[0], z[1]), 0, 0, 0, 0, z[0], z[1]); c.canvas.dispose(); reset(x); return x; });          // observed: the settings start again
 }, true);
 var findImage = C2D.find_image;
 call('find_image', 6, function (image) { return image === undefined || image === null ? Promise.reject(new Error("':find_image' need template image")) : findImage.apply(this, arguments); }, true);
-forward('cv_find_image_old cv_find_image cv_resize_copy cv_find_polygon cv_compare_image cv_to_shapes cv_find_shapes cv_detect_templates', false, true);
+forward('cv_resize_copy', false, true, function (x, r) { return r instanceof CanvasRenderingContext2D ? r.canvas : r; });
+forward('cv_find_image_old cv_find_image cv_find_polygon cv_compare_image cv_to_shapes cv_find_shapes cv_detect_templates', false, true);
 forward('paddle_ocr paddleOcr=paddle_ocr paddleOCR=paddle_ocr tessOCR=tess_ocr tessOcr=tess_ocr tess_ocr', false, true);
 guarded('compare_image=cv_compare_image', true, orNull, null);
 forward('find_polygon=cv_find_polygon to_shapes=cv_to_shapes find_shapes=cv_find_shapes detect_templates=cv_detect_templates', true, true);

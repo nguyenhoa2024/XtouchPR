@@ -330,14 +330,21 @@ static void texel(const Img *im, int x, int y, float *o) {
   o[3] = a;
 }
 static int fold(int v, int n, int repeat) { if (repeat) { v %= n; return v < 0 ? v + n : v; } return v < 0 ? 0 : v >= n ? n - 1 : v; }
+/* How the original enlarges a picture: only near the border of two source pixels are they mixed, in steps of 1/8 of a pixel. *first: the left pixel; the answer is the share of the one after it. */
+static float near_edge(double u, double *first) {
+  static const float share[9] = {0, 0.0625f, 0.125f, 0.25f, 0.5f, 0.75f, 0.875f, 0.9375f, 1};
+  double e = floor(u + 0.5);
+  int k = (int)floor((u - e) * 8 + 0.5 + 1e-6);
+  *first = e - 1;
+  return share[(k < -4 ? -4 : k > 4 ? 4 : k) + 4];
+}
 static void paint_at(const Paint *p, double x, double y, float *o) {
   const double *d = p->d;
   if (d[0] == 0) { for (int c = 0; c < 3; c++) o[c] = (float)(d[c + 1] * d[4]); o[3] = (float)(d[4] * 255); return; }
   if (d[0] == 1) {
     const double *m = d + 5;
     double u = m[0] * x + m[2] * y + m[4], v = m[1] * x + m[3] * y + m[5], dx = d[3] - d[1], dy = d[4] - d[2], l = dx * dx + dy * dy;
-    if (!(l > 0)) { o[0] = o[1] = o[2] = o[3] = 0; return; }
-    stop_color(d + 12, (size_t)d[11], ((u - d[1]) * dx + (v - d[2]) * dy) / l, o);
+    stop_color(d + 12, (size_t)d[11], l > 0 ? ((u - d[1]) * dx + (v - d[2]) * dy) / l : u < d[1] ? 0 : 1, o);
     return;
   }
   if (d[0] == 2) {
@@ -357,12 +364,13 @@ static void paint_at(const Paint *p, double x, double y, float *o) {
   int sx = (int)d[2], sy = (int)d[3], sw = (int)d[4], sh = (int)d[5], rx = d[12] != 0, ry = d[13] != 0;
   if (d[0] == 4 && ((!rx && (u < 0 || u >= sw)) || (!ry && (v < 0 || v >= sh)))) { o[0] = o[1] = o[2] = o[3] = 0; return; }       /* a pattern that does not repeat ends */
   if (!d[14]) { texel(p->im, sx + fold((int)floor(u), sw, rx), sy + fold((int)floor(v), sh, ry), o); return; }
-  u -= 0.5; v -= 0.5;
-  double fu = floor(u), fv = floor(v);
-  float a = (float)(u - fu), b = (float)(v - fv), q[4][4];
-  if (a < 1e-4f && b < 1e-4f) { texel(p->im, sx + fold((int)fu, sw, rx), sy + fold((int)fv, sh, ry), o); return; }
+  double fu, fv;
+  float a = near_edge(u, &fu), b = near_edge(v, &fv), q[4][4];
   for (int i = 0; i < 4; i++) texel(p->im, sx + fold((int)fu + (i & 1), sw, rx), sy + fold((int)fv + (i >> 1), sh, ry), q[i]);
-  for (int c = 0; c < 4; c++) o[c] = (q[0][c] * (1 - a) + q[1][c] * a) * (1 - b) + (q[2][c] * (1 - a) + q[3][c] * a) * b;
+  for (int c = 0; c < 4; c++) {
+    o[c] = (q[0][c] * (1 - a) + q[1][c] * a) * (1 - b) + (q[2][c] * (1 - a) + q[3][c] * a) * b;
+    if (a > 0 && a < 1 && b > 0 && b < 1) o[c] = floorf(o[c] + 1e-3f);          /* observed: mixed along both axes, the value is cut; along one, rounded (by the caller) */
+  }
 }
 
 /* ---------- mixing ---------- */
@@ -446,16 +454,15 @@ static void store(unsigned char *p, const int *v) {
 typedef struct { const double *path, *q, *paint; size_t npath, nq, npaint; const unsigned char *clip; } Job;
 /* Mean of the source over blocks of fx * fy pixels, for pictures drawn much smaller; NULL: not needed or no memory (then plain interpolation). */
 static Img *shrunk(const Img *im, double *d) {
-  double kx = hypot(d[6], d[7]), ky = hypot(d[8], d[9]);                     /* source pixels per canvas pixel along x and along y */
   double m0 = d[6] * d[6] + d[8] * d[8], m1 = d[7] * d[7] + d[9] * d[9];
-  double sx = fmax(1, sqrt(m0)), sy = fmax(1, sqrt(m1));
-  (void)kx; (void)ky;
+  double sx = fmax(1, sqrt(m0)), sy = fmax(1, sqrt(m1));                      /* source pixels per canvas pixel along the two axes of the picture */
   if (!d[14] || d[0] == 4 || (sx <= 1.0001 && sy <= 1.0001)) return NULL;
   int X = (int)d[2], Y = (int)d[3], W = (int)d[4], H = (int)d[5], w = (int)fmax(1, floor(W / sx + 0.5)), h = (int)fmax(1, floor(H / sy + 0.5));
   Img *o = calloc(1, sizeof *o);
-  float *line = o ? malloc((size_t)w * 4 * sizeof *line) : NULL;
-  if (!o || !line || !(o->rgba = malloc((size_t)w * (size_t)h * 4))) { free(line); free(o); return NULL; }
+  float *line = o ? malloc((size_t)w * 4 * sizeof *line) : NULL, *across = o ? malloc((size_t)w * 4 * sizeof *across) : NULL;
+  if (!o || !line || !across || !(o->rgba = malloc((size_t)w * (size_t)h * 4))) { free(across); free(line); free(o); return NULL; }
   o->w = w; o->h = h;
+  int last = -1;
   double fx = (double)W / w, fy = (double)H / h;
   for (int y = 0; y < h; y++) {
     double y0 = y * fy, y1 = (y + 1) * fy;
@@ -463,20 +470,25 @@ static Img *shrunk(const Img *im, double *d) {
     for (int v = (int)y0; v < H && v < y1; v++) {
       double hv = fmin(y1, v + 1) - fmax(y0, v);
       if (hv <= 1e-9) continue;
-      for (int x = 0; x < w; x++) {
-        double x0 = x * fx, x1 = (x + 1) * fx;
-        for (int u = (int)x0; u < W && u < x1; u++) {
-          double k = (fmin(x1, u + 1) - fmax(x0, u)) * hv;
-          float t[4];
-          if (k <= 1e-9) continue;
-          texel(im, X + u, Y + v, t);
-          for (int c = 0; c < 4; c++) line[x * 4 + c] += (float)(t[c] * k);
+      if (v != last) {                                                       /* a source line made narrower: whole numbers, as in the original */
+        memset(across, 0, (size_t)w * 4 * sizeof *across); last = v;
+        for (int x = 0; x < w; x++) {
+          double x0 = x * fx, x1 = (x + 1) * fx;
+          for (int u = (int)x0; u < W && u < x1; u++) {
+            double k = fmin(x1, u + 1) - fmax(x0, u);
+            float t[4];
+            if (k <= 1e-9) continue;
+            texel(im, X + u, Y + v, t);
+            for (int c = 0; c < 4; c++) across[x * 4 + c] += (float)(t[c] * k);
+          }
+          for (int c = 0; c < 4; c++) across[x * 4 + c] = floorf(across[x * 4 + c] / (float)fx + 0.5f);
         }
       }
+      for (int x = 0; x < w * 4; x++) line[x] += across[x] * (float)hv;
     }
-    for (int x = 0; x < w; x++) { float t[4]; int q[4]; for (int c = 0; c < 4; c++) { t[c] = (float)(line[x * 4 + c] / (fx * fy)); q[c] = (int)(t[c] + 0.5f); } store(o->rgba + ((size_t)y * (size_t)w + (size_t)x) * 4, q); }
+    for (int x = 0; x < w; x++) { int q[4]; for (int c = 0; c < 4; c++) q[c] = (int)(line[x * 4 + c] / (float)fy + 0.5f); store(o->rgba + ((size_t)y * (size_t)w + (size_t)x) * 4, q); }
   }
-  free(line);
+  free(line); free(across);
   d[2] = d[3] = 0; d[4] = w; d[5] = h;
   for (int i = 6; i < 11; i += 2) { d[i] /= fx; d[i + 1] /= fy; }
   return o;
@@ -826,8 +838,50 @@ NATIVE(n_text) {
   return v;
 }
 
+/* (path[, 1: forget it]) -> the family name of the font file, made known to this process; undefined: no such file, no font or no Core Text */
+NATIVE(n_font) {
+  UNUSED;
+  static const void *(*descriptors)(const void *), *(*attribute)(const void *, const void *), *(*file_url)(const void *, const unsigned char *, long, unsigned char), *(*item)(const void *, long);
+  static _Bool (*add)(const void *, uint32_t, void *), (*forget)(const void *, uint32_t, void *);
+  static long (*size)(const void *);
+  static _Bool (*text)(const void *, char *, long, uint32_t);
+  static void (*release)(const void *);
+  static const void **family;
+  static int state;
+  if (!state) {
+    void *lib = dlopen("/System/Library/Frameworks/CoreText.framework/CoreText", RTLD_LAZY);
+    *(void **)&descriptors = lib ? dlsym(lib, "CTFontManagerCreateFontDescriptorsFromURL") : NULL; *(void **)&attribute = lib ? dlsym(lib, "CTFontDescriptorCopyAttribute") : NULL;
+    *(void **)&add = lib ? dlsym(lib, "CTFontManagerRegisterFontsForURL") : NULL; *(void **)&forget = lib ? dlsym(lib, "CTFontManagerUnregisterFontsForURL") : NULL;
+    *(void **)&file_url = lib ? dlsym(lib, "CFURLCreateFromFileSystemRepresentation") : NULL; *(void **)&item = lib ? dlsym(lib, "CFArrayGetValueAtIndex") : NULL; *(void **)&size = lib ? dlsym(lib, "CFArrayGetCount") : NULL;
+    *(void **)&text = lib ? dlsym(lib, "CFStringGetCString") : NULL; *(void **)&release = lib ? dlsym(lib, "CFRelease") : NULL; family = lib ? dlsym(lib, "kCTFontFamilyNameAttribute") : NULL;
+    state = descriptors && attribute && add && forget && file_url && item && size && text && release && family ? 1 : -1;
+  }
+  if (state < 0 || count < 1) return undefined(ctx);
+  Str s = JSValueToStringCopy(ctx, args[0], NULL);
+  size_t n = s ? JSStringGetMaximumUTF8CStringSize(s) : 0;
+  char *path = n ? malloc(n) : NULL, name[512] = "";
+  if (path) JSStringGetUTF8CString(s, path, n);
+  if (s) JSStringRelease(s);
+  const void *url = path && path[0] ? file_url(NULL, (const unsigned char *)path, (long)strlen(path), 0) : NULL;
+  free(path);
+  if (url && num(ctx, count, args, 1) != 0) forget(url, 1, NULL);
+  else if (url) {
+    const void *list = descriptors(url), *f = list && size(list) > 0 ? attribute(item(list, 0), *family) : NULL;
+    if (f && !text(f, name, sizeof name, 0x08000100)) name[0] = 0;
+    if (name[0]) add(url, 1, NULL);                                          /* 1: kCTFontManagerScopeProcess; a second time it fails, which does not matter */
+    if (f) release(f);
+    if (list) release(list);
+  }
+  if (url) release(url);
+  if (!name[0]) return undefined(ctx);
+  s = JSStringCreateWithUTF8CString(name);
+  Val v = JSValueMakeString(ctx, s);
+  JSStringRelease(s);
+  return v;
+}
+
 void moc_jscanvas_host(Ctx ctx, Obj host) {
-  static const struct { const char *name; CallFn fn; } fns[] = {{"size", n_size}, {"read", n_read}, {"write", n_write}, {"draw", n_draw}, {"clip", n_clip}, {"hit", n_hit}, {"text", n_text}};
+  static const struct { const char *name; CallFn fn; } fns[] = {{"size", n_size}, {"read", n_read}, {"write", n_write}, {"draw", n_draw}, {"clip", n_clip}, {"hit", n_hit}, {"text", n_text}, {"font", n_font}};
   Obj o = JSObjectMake(ctx, NULL, NULL);
   Str s = JSStringCreateWithUTF8CString("canvas");
   JSObjectSetProperty(ctx, host, s, o, 0, NULL);
