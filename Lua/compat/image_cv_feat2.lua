@@ -43,7 +43,8 @@ local function flat(list, i, given)
   return o
 end
 local function points(f) local o = {} for i = 1, #f // 7 do local b = (i - 1) * 7 o[i] = { x = f[b + 1], y = f[b + 2], size = f[b + 3], angle = f[b + 4], response = f[b + 5], octave = f[b + 6], class_id = f[b + 7] } end return o end
-local function rows(bytes, n, width, kind) if not bytes or n == 0 then return F.empty(kind) end local m = K.new(n, width, 1, kind) F.put(m, bytes) return m end
+local function rows(bytes, n, width, kind) if not bytes or n == 0 then return F.empty(kind, kind == 'float32' and width or 0) end      -- ORB releases the matrix (seen); the library's SIFT makes one of 0 rows, 128 columns (UNVERIFIED on the original)
+  local m = K.new(n, width, 1, kind) F.put(m, bytes) return m end
 
 -- ---------- the objects ----------
 -- s.run(gray, mask | nil, keypoints | nil, descriptors wanted) -> flat keypoints, bytes | nil; s.width, s.kind: of a descriptor

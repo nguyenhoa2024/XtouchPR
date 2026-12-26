@@ -234,12 +234,13 @@ static void sift_descriptor(Pool *P, SiftBuf *B, const SiftImg *img, float fx, f
         rbin-=(float)r0; cbin-=(float)c0; obin-=(float)o0;
         if(o0<0) o0+=n;
         if(o0>=n) o0-=n;
-        if(o0<0 || o0>=n) o0=0;                                              /* a direction that is no angle: the library writes outside its histogram here */
         float v_r1=mag*rbin, v_r0=mag-v_r1, v_rc11=v_r1*cbin, v_rc10=v_r1-v_rc11, v_rc01=v_r0*cbin, v_rc00=v_r0-v_rc01;
         float v_rco111=v_rc11*obin, v_rco110=v_rc11-v_rco111, v_rco101=v_rc10*obin, v_rco100=v_rc10-v_rco101, v_rco011=v_rc01*obin, v_rco010=v_rc01-v_rco011, v_rco001=v_rc00*obin, v_rco000=v_rc00-v_rco001;
-        int idx=((r0+1)*(d+2)+c0+1)*(n+2)+o0;
-        hist[idx]+=v_rco000; hist[idx+1]+=v_rco001; hist[idx+(n+2)]+=v_rco010; hist[idx+(n+3)]+=v_rco011;
-        hist[idx+(d+2)*(n+2)]+=v_rco100; hist[idx+(d+2)*(n+2)+1]+=v_rco101; hist[idx+(d+3)*(n+2)]+=v_rco110; hist[idx+(d+3)*(n+2)+1]+=v_rco111;
+        /* an angle outside 0 ... 360 (a keypoint of the script: -1 when it gives none) leaves o0 outside 0 ... n - 1; the library then adds to the neighbouring cells, and outside its histogram
+           where there is none: those additions are left out here */
+        int idx=((r0+1)*(d+2)+c0+1)*(n+2)+o0; const float add[8]={v_rco000,v_rco001,v_rco010,v_rco011,v_rco100,v_rco101,v_rco110,v_rco111};
+        static const int at[8]={0,1,SIFT_N+2,SIFT_N+3,(SIFT_D+2)*(SIFT_N+2),(SIFT_D+2)*(SIFT_N+2)+1,(SIFT_D+3)*(SIFT_N+2),(SIFT_D+3)*(SIFT_N+2)+1};
+        for(int q=0;q<8;q++){ int e=idx+at[q]; if(e>=0 && e<(SIFT_D+2)*(SIFT_D+2)*(SIFT_N+2)) hist[e]+=add[q]; }
     }
     for(int i=0;i<d;i++) for(int j=0;j<d;j++){ int idx=((i+1)*(d+2)+(j+1))*(n+2); hist[idx]+=hist[idx+n]; hist[idx+1]+=hist[idx+n+1]; for(k=0;k<n;k++) raw[(i*d+j)*n+k]=hist[idx+k]; }
     float acc[4]={0,0,0,0}; for(k=0;k<SIFT_WIDTH;k+=4) for(int q=0;q<4;q++) acc[q]=fmaf(raw[k+q],raw[k+q],acc[q]);

@@ -281,10 +281,10 @@ static int f_put(lua_State *L){
     static const int SIZE[]={1,1,2,2,4,4,8}; Mat *m=mat(L,1); size_t n; const char *s=luaL_checklstring(L,2,&n);
     if(n!=(size_t)m->rows*(size_t)m->cols*(size_t)m->ch*(size_t)SIZE[m->type]) return luaL_error(L,"image.cv: wrong number of bytes"); memcpy(m->data,s,n); return 0;
 }
-/* (kind) -> a matrix without rows: what the original gives for the descriptors of no keypoints, "cv.mat(0x0x1 uint8)" */
+/* (kind[, columns]) -> a matrix without rows: what the original gives for the descriptors of no keypoints, "cv.mat(0x0x1 uint8)" */
 static int f_empty(lua_State *L){
-    static const char *const KIND[]={"uint8","int8","uint16","int16","int32","float32","float64",NULL}; int type=luaL_checkoption(L,1,NULL,KIND);
-    Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); m->rows=m->cols=0; m->ch=1; m->type=type; m->data=NULL; luaL_setmetatable(L,"cv.mat");
+    static const char *const KIND[]={"uint8","int8","uint16","int16","int32","float32","float64",NULL}; int type=luaL_checkoption(L,1,NULL,KIND), cols=(int)luaL_optinteger(L,2,0);
+    Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); m->rows=0; m->cols=cols; m->ch=1; m->type=type; m->data=NULL; luaL_setmetatable(L,"cv.mat");
     if(!(m->data=(unsigned char*)calloc(1,64))) return luaL_error(L,"image.cv: out of memory"); return 1;
 }
 #include "image_cv_brisk.h"
