@@ -108,6 +108,23 @@
     },
     {
       "type": "library",
+      "name": "Brotli",
+      "version": "1.2.0",
+      "description": "Brotli compression and decompression behind zlib.brotli* of jscore contexts. Compiled through Lua/compat/brotli_dec.c and brotli_enc1.c to brotli_enc3.c. Source in third_party/brotli/.",
+      "purl": "pkg:github/google/brotli@v1.2.0",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "hashes": [{ "alg": "SHA-256", "content": "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec" }],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/google/brotli" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "source tarball (tag v1.2.0)" },
+        { "name": "local_patch", "value": "include lines rewritten to relative paths; c/enc/static_init_lazy.cc left out" }
+      ]
+    },
+    {
+      "type": "library",
       "name": "ncnn",
       "version": "20260526",
       "description": "Neural network inference (processor only, one thread, ARMv8.0 NEON; no Vulkan, no OpenMP) behind require('ncnn'), yolo_ncnn and paddleocr_ncnn. The part of src/ that such a build reads, in third_party/ncnn/; static library MocNcnn.",
