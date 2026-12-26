@@ -42,7 +42,7 @@ static unsigned long count_of(id list){ return answers(list,"count") ? SEND(unsi
 static id item(id list, unsigned long i){ return SEND(id, unsigned long)(list, sel_registerName("objectAtIndex:"), i); }
 
 /* ---------- AXRuntime ---------- */
-enum { TIMEOUT = 2, E_GONE = -25202 /* no such element (any more) */, E_OURS = 1 /* not asked: something of ours is on the screen */ };
+enum { TIMEOUT = 2, E_GONE = -25202 /* no such element (any more) */, E_OURS = 1 /* not asked: something of ours is on the screen */, E_BUSY = 2 /* our main thread did not get to it in time */ };
 /* Properties a list does not bring along, in the order of the question. */
 enum { SELECTION, CONTAINER, VISIBLE, SPOKEN, DISPLAY, AREAS, INPUTS, BUNDLE, ASKED };
 static const int NUMBER[ASKED] = {2005, 2012, 2025, 2085, 2123, 2145, 2186, 3003};
@@ -106,31 +106,40 @@ static const char *utf8(id v){
 static void words(Text *t, const char *key, id v){ const char *s = utf8(v); if(s && *s){ name(t, key); quoted(t, s); } }
 
 /* ---------- one element ---------- */
-/* In the order the original names them, as far as it was seen (2026-12-25/26: StaticText, Header, Image, NotEnabled and AllowsLayoutChangeInStatusBar before Scrollable; then Button, Selected,
-   TabButton; Scrollable, Adjustable, UpdatesFrequently, StatusBarElement); the rest by bit. Bits 23 and 58 were only seen together: 23 is taken as the status bar element, 58 as the other. */
+/* Bits: the constants kAX...Trait of AXRuntime on iOS 15.8 (read on a phone 2026-12-26); bit 34 is not among them, the original calls it Spacer. Order: as the original names them, as far as it
+   was seen (all but the last of the first group before Scrollable; then Button, Selected, TabButton, BackButton, Toggle, TextOperationsAvailable; Adjustable, UpdatesFrequently, StatusBarElement); the rest by bit. */
 static const struct { unsigned long long bit; const char *name; } TRAITS[] = {
     {1ULL<<1,"Link"},{1ULL<<2,"Image"},{1ULL<<4,"PlaysSound"},{1ULL<<5,"KeyboardKey"},{1ULL<<6,"StaticText"},{1ULL<<7,"SummaryElement"},{1ULL<<8,"NotEnabled"},
     {1ULL<<10,"SearchField"},{1ULL<<11,"StartsMediaSession"},{1ULL<<13,"AllowsDirectInteraction"},{1ULL<<14,"CausesPageTurn"},{1ULL<<15,"TabBar"},{1ULL<<16,"Header"},{1ULL<<17,"WebContent"},
-    {1ULL<<18,"TextEntry"},{1ULL<<21,"IsEditing"},{1ULL<<58,"AllowsLayoutChangeInStatusBar"},{1ULL<<33,"Scrollable"},{1ULL,"Button"},{1ULL<<3,"Selected"},{1ULL<<28,"TabButton"},
-    {1ULL<<12,"Adjustable"},{1ULL<<9,"UpdatesFrequently"},{1ULL<<23,"StatusBarElement"},{1ULL<<53,"Toggle"}};
+    {1ULL<<18,"TextEntry"},{1ULL<<19,"PickerElement"},{1ULL<<20,"RadioButton"},{1ULL<<21,"IsEditing"},{1ULL<<22,"LaunchIcon"},{1ULL<<34,"Spacer"},{1ULL<<58,"AllowsLayoutChangeInStatusBar"},
+    {1ULL<<33,"Scrollable"},{1ULL,"Button"},{1ULL<<3,"Selected"},{1ULL<<28,"TabButton"},{1ULL<<27,"BackButton"},{1ULL<<53,"Toggle"},{1ULL<<37,"TextOperationsAvailable"},
+    {1ULL<<12,"Adjustable"},{1ULL<<9,"UpdatesFrequently"},{1ULL<<23,"StatusBarElement"},
+    {1ULL<<24,"SecureTextField"},{1ULL<<25,"Inactive"},{1ULL<<26,"Footer"},{1ULL<<29,"AutoCorrectCandidate"},{1ULL<<30,"DeleteKey"},{1ULL<<31,"SelectionDismissesItem"},{1ULL<<32,"Visited"},
+    {1ULL<<35,"TableIndex"},{1ULL<<36,"Map"},{1ULL<<38,"Draggable"},{1ULL<<39,"GesturePracticeRegion"},{1ULL<<40,"PopupButton"},{1ULL<<41,"AllowsNativeSliding"},{1ULL<<42,"MathEquation"},
+    {1ULL<<43,"ContainedByTable"},{1ULL<<44,"ContainedByList"},{1ULL<<45,"TouchContainer"},{1ULL<<46,"SupportsZoom"},{1ULL<<47,"TextArea"},{1ULL<<48,"BookContent"},{1ULL<<49,"ContainedByLandmark"},
+    {1ULL<<50,"FolderIcon"},{1ULL<<52,"MenuItem"},{1ULL<<54,"IgnoreItemChooser"},{1ULL<<55,"SupportsTrackingDetail"},{1ULL<<56,"Alert"},{1ULL<<59,"WebInteractiveVideo"}};
 enum { MOST = 5000 };                                                                           /* elements in one answer, children included */
+typedef struct { void **p; int n, cap; } Set;                                                   /* elements, retained */
 typedef struct {
     Text out; const MocElementQuery *q; int left, shown, hung;
     double w, h;                                                                                /* screen in points */
     id container; unsigned long long traits; int map, known;                                    /* the element before: neighbours in the same container are asked once whether they lie on a map */
-    void **seen; int seen_n, seen_cap;                                                          /* elements of the answer, retained */
+    Set seen, tried;                                                                            /* elements of the top level; elements whose centre was tried */
+    int blind;                                                                                  /* the main thread is busy: no further centre is tried in this answer */
+    int late;                                                                                   /* a further list took too long: the answer has the first list and what came before */
 } Walk;
 static int stopped(const Walk *w){ return w->hung || (w->q->stop && w->q->stop(w->q->ctx)); }
 static double seconds(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
 const char *moc_input_trait(int i, unsigned long long *bit){ if(i < 0 || i >= (int)(sizeof TRAITS / sizeof *TRAITS)) return NULL; *bit = TRAITS[i].bit; return TRAITS[i].name; }
 /* 1 = new. SpringBoard names the elements of widgets twice. */
-static int fresh(Walk *w, void *ref){
+static int fresh(Set *w, void *ref){
     if(!ref) return 1;
-    for(int i = 0; i < w->seen_n; i++) if(CFEqual(w->seen[i], ref)) return 0;
-    if(w->seen_n == w->seen_cap){ int cap = w->seen_cap ? w->seen_cap * 2 : 64; void **p = realloc(w->seen, (size_t)cap * sizeof *p); if(!p) return 1; w->seen = p; w->seen_cap = cap; }
-    CFRetain(ref); w->seen[w->seen_n++] = ref;
+    for(int i = 0; i < w->n; i++) if(CFEqual(w->p[i], ref)) return 0;
+    if(w->n == w->cap){ int cap = w->cap ? w->cap * 2 : 64; void **p = realloc(w->p, (size_t)cap * sizeof *p); if(!p) return 1; w->p = p; w->cap = cap; }
+    CFRetain(ref); w->p[w->n++] = ref;
     return 1;
 }
+static void set_free(Set *w){ for(int i = 0; i < w->n; i++) CFRelease(w->p[i]); free(w->p); w->p = NULL; w->n = w->cap = 0; }
 static int on_map(Walk *w, id e, unsigned long long traits, id container, id areas){
     if(w->known && container && !count_of(areas) && traits == w->traits && SEND(signed char, id)(container, sel_registerName("isEqual:"), w->container)) return w->map;
     int map = answers(e,"isMap") && SEND(_Bool)(e, sel_registerName("isMap"));
@@ -149,10 +158,10 @@ static void element(Walk *w, id e, int depth){
     if(count_of(values) == ASKED) for(int i = 0; i < ASKED; i++) v[i] = item(values, (unsigned long)i);
     unsigned long long traits = answers(e,"traits") ? SEND(unsigned long long)(e, sel_registerName("traits")) : 0;
     add(t, "{", 1);
-    words(t, "text", ask(e,"label")); { const char *val = utf8(ask(e,"value")); if(val){ name(t, "value"); quoted(t, val); } }    /* an empty value is a value (cells of a list in the original) */ words(t, "identifier", ask(e,"identifier")); words(t, "hint", ask(e,"hint")); words(t, "bundleId", v[BUNDLE]); words(t, "speakThisString", v[SPOKEN]);
+    words(t, "text", ask(e,"label")); { const char *val = utf8(ask(e,"value")); if(val){ name(t, "value"); quoted(t, val); } }    /* an empty value is a value (cells of a list in the original) */ words(t, "identifier", ask(e,"identifier")); words(t, "hint", ask(e,"hint")); words(t, "bundleId", v[BUNDLE]); { const char *say = utf8(v[SPOKEN]); if(say){ name(t, "speakThisString"); quoted(t, say); } }
     unsigned long inputs = count_of(v[INPUTS]);
-    if(inputs){
-        int some = 0; words(t, "speechInputLabel", item(v[INPUTS], 0)); name(t, "userInputLabels"); add(t, "[", 1);
+    if(answers(v[INPUTS],"objectAtIndex:")){                                                    /* an empty list is an answer too */
+        int some = 0; if(inputs) words(t, "speechInputLabel", item(v[INPUTS], 0)); name(t, "userInputLabels"); add(t, "[", 1);
         for(unsigned long i = 0; i < inputs; i++){ const char *s = utf8(item(v[INPUTS], i)); if(s){ if(some++) add(t, ",", 1); quoted(t, s); } }
         add(t, "]", 1);
     }
@@ -167,7 +176,7 @@ static void element(Walk *w, id e, int depth){
     char b[24]; int some = 0; snprintf(b, sizeof b, "%lld", (long long)traits); name(t, "traits"); word(t, b); name(t, "traitsDescription"); add(t, "[", 1);
     for(size_t i = 0; i < sizeof TRAITS / sizeof *TRAITS; i++) if(traits & TRAITS[i].bit){ if(some++) add(t, ",", 1); quoted(t, TRAITS[i].name); }
     add(t, "]", 1);
-    static const char *const FLAGS[] = {"hasTextEntry","hasWebContent","isMathEquation","isKeyboardKey","isAccessibleElement"};
+    static const char *const FLAGS[] = {"hasTextEntry","hasWebContent","isMathEquation","isKeyboardKey","isAccessibleElement","isComboBox"};
     for(size_t i = 0; i < sizeof FLAGS / sizeof *FLAGS; i++) if(answers(e,FLAGS[i])) truth(t, FLAGS[i], SEND(_Bool)(e, sel_registerName(FLAGS[i])));
     if(!q->no_visible && answers(v[VISIBLE],"boolValue")) truth(t, "isVisible", SEND(_Bool)(v[VISIBLE], sel_registerName("boolValue")));
     if(!q->no_map) truth(t, "isMap", on_map(w, e, traits, v[CONTAINER], v[AREAS]));
@@ -178,11 +187,13 @@ static void element(Walk *w, id e, int depth){
         name(t, "selectedTextRange"); add(t, "{", 1); number(t, "location", r.location < 0 || r.location > INT_MAX ? INT_MAX : (double)r.location); number(t, "length", r.length < 0 || r.length > INT_MAX ? 0 : (double)r.length); add(t, "}", 1);
     }
     if(q->hits){                                                                                /* is it what a finger on its centre would meet? */
-        int inside = c.x >= 0 && c.y >= 0 && c.x < w->w && c.y < w->h, code = 0; void *top = inside ? hit_anything(q, c.x, c.y, &code) : NULL, *me = ref_of(e);
+        int inside = c.x >= 0 && c.y >= 0 && c.x < w->w && c.y < w->h, code = 0; void *top = inside && !w->blind ? hit_anything(q, c.x, c.y, &code) : NULL, *me = ref_of(e);
+        if(code == E_BUSY) w->blind = 1;
         int asked = !inside || top || code == E_GONE;
         truth(t, "canHit", asked ? top && me && CFEqual(top, me) : answers(v[VISIBLE],"boolValue") && SEND(_Bool)(v[VISIBLE], sel_registerName("boolValue"))); truth(t, "hitVerified", asked);
         Point pixel = {c.x * q->scale, c.y * q->scale}; place(t, "hitTestPoint", pixel); place(t, "hitTestPointLogical", c);
         if(top) CFRelease(top);
+        if(asked && q->merge) (void)fresh(&w->tried, me);
     }
     if(depth > 0){
         id children = ask(e,"children"); unsigned long n = count_of(children); some = 0;
@@ -195,16 +206,21 @@ static void element(Walk *w, id e, int depth){
     add(t, "}", 1);
     objc_autoreleasePoolPop(pool);
 }
-static void show(Walk *w, id e, int depth){
+/* `source`: which list of the application it is from, NULL = the only one. */
+static int show(Walk *w, id e, int depth, const char *source){
     void *ref = ref_of(e);
-    if(!e || w->left <= 0 || w->shown >= w->q->max || !fresh(w, ref) || pid_of(ref) == getpid()) return;
+    if(!e || w->left <= 0 || w->shown >= w->q->max || !fresh(&w->seen, ref) || pid_of(ref) == getpid()) return 0;
     add(&w->out, w->shown++ ? "," : "[", 1); element(w, e, depth);
+    if(source && !w->out.failed && w->out.s[w->out.n - 1] == '}'){ w->out.s[--w->out.n] = 0; name(&w->out, "source"); quoted(&w->out, source); add(&w->out, "}", 1); }
+    return 1;
 }
 
-/* Main thread. A question to the whole system could end in our own process. */
+/* Main thread. A question to the whole system could end in our own process. The background engine is a process without an application object: it has nothing on the screen but the contexts it
+   shows itself (until 0.44 it counted as ours, and no element read from a script there had a tried centre: hitVerified was false everywhere). */
 static int ours_on_screen(void){
     id app = ask(kind("UIApplication"), "sharedApplication");
-    return moc_input_contexts_shown() || !answers(app,"applicationState") || SEND(long)(app, sel_registerName("applicationState")) != 2 /* background */;
+    if(moc_input_contexts_shown()) return 1;
+    return app && (!answers(app,"applicationState") || SEND(long)(app, sel_registerName("applicationState")) != 2 /* background */);
 }
 
 /* ---------- one query ---------- */
@@ -217,11 +233,37 @@ static void sample(Walk *w, void *root){
         void *pool = objc_autoreleasePoolPush(), *found = NULL;
         if(!ax.hit(root, (float)x, (float)y, &found) && found && pid_of(found) != getpid()){
             id e = element_of(found);
-            if(utf8(ask(e,"label")) || utf8(ask(e,"value")) || utf8(ask(e,"identifier"))) show(w, e, w->q->depth);
+            if(utf8(ask(e,"label")) || utf8(ask(e,"value")) || utf8(ask(e,"identifier"))) show(w, e, w->q->depth, NULL);
         }
         if(found) CFRelease(found);
         objc_autoreleasePoolPop(pool);
     }
+}
+/* What the original adds to the first list in a snapshot (its `source` fields and `sourceCounts`, compared on the home screen and in Settings on 2026-12-26): the elements the application can give
+   the keyboard focus to, which are the cells and windows with their `children`, then what is visible in every window of the application (the status bar of SpringBoard). The windows themselves
+   are only counted. The answer ends with an item { "sources": { list = number }, "partial": … }. A list that takes more than a second ends this part, not the answer. */
+static id further(Walk *w, id e, const char *list){
+    if(w->late || stopped(w)) return NULL;
+    double start = seconds(); id l = ask(e, list); if(seconds() - start > 1) w->late = 1;
+    return l;
+}
+static void merge(Walk *w, id app, int first, int depth){
+    static const char FOCUS[] = "app.numeric.nativeFocusableElements", WINDOWS[] = "app.numeric.privateChildren", IN_WINDOW[] = "window.numeric.visibleElements";
+    int inside = 0; id focus = further(w, app, "nativeFocusableElements"), windows = NULL; unsigned long nf = count_of(focus), nw;
+    for(unsigned long i = 0; i < nf && w->shown < w->q->max && !stopped(w); i++) show(w, item(focus, i), depth, FOCUS);
+    windows = further(w, app, "children"); nw = count_of(windows);
+    for(unsigned long i = 0; i < nw && w->shown < w->q->max && !w->late && !stopped(w); i++){
+        void *pool = objc_autoreleasePoolPush(); id win = item(windows, i), l = NULL; void *ref = ref_of(win);
+        if(ref && pid_of(ref) != getpid()){ ax.timeout(ref, TIMEOUT); l = further(w, win, "visibleElements"); }
+        for(unsigned long k = 0, n = count_of(l); k < n && w->shown < w->q->max && !stopped(w); k++) inside += show(w, item(l, k), depth, IN_WINDOW);
+        objc_autoreleasePoolPop(pool);
+    }
+    Text *t = &w->out; add(t, ",{\"sources\":{", 13); number(t, "app.explorerElements", first);
+    if(nf) number(t, FOCUS, (double)nf);
+    if(nw) number(t, WINDOWS, (double)nw);
+    if(inside) number(t, IN_WINDOW, inside);
+    if(w->q->hits) number(t, "hitTest.center", w->tried.n);
+    add(t, "}", 1); truth(t, "partial", w->late); add(t, "}", 1);
 }
 static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap){
     Walk w; memset(&w, 0, sizeof w); w.q = q; w.left = MOST;
@@ -236,7 +278,7 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
         if(q->x >= 0){
             void *found = NULL; if(!root && ours_on_screen()){ code = E_OURS; objc_autoreleasePoolPop(pool); break; }
             code = ax.hit(root ? root : ax.system, (float)(q->x / q->scale), (float)(q->y / q->scale), &found);
-            if(found && pid_of(found) != getpid()) show(&w, element_of(found), depth);
+            if(found && pid_of(found) != getpid()) show(&w, element_of(found), depth, NULL);
             if(found) CFRelease(found);
         } else if(q->sample == 2) sample(&w, root);
         else {
@@ -245,7 +287,8 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
             for(int i = 0; i < (q->children && last ? 3 : 2) && !count_of(list) && !stopped(&w); i++) list = ask(e, FROM[i]);
             code = count_of(list) ? 0 : ax.error();
             unsigned long n = count_of(list);
-            for(unsigned long i = 0; i < n && w.shown < q->max && !stopped(&w); i++) show(&w, item(list, i), depth);
+            for(unsigned long i = 0; i < n && w.shown < q->max && !stopped(&w); i++) show(&w, item(list, i), depth, q->merge ? "app.explorerElements" : NULL);
+            if(w.shown && q->merge && !stopped(&w)) merge(&w, e, (int)n, depth);
             if(!w.shown && q->sample && last) sample(&w, root);
         }
         objc_autoreleasePoolPop(pool);
@@ -253,8 +296,7 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
     }
     if(root) CFRelease(root);
     if(w.container) SEND(void)(w.container, sel_registerName("release"));
-    for(int i = 0; i < w.seen_n; i++) CFRelease(w.seen[i]);
-    free(w.seen);
+    set_free(&w.seen); set_free(&w.tried);
     if(w.shown) add(&w.out, "]", 1);
     if(w.hung) why(reason, cap, "ứng dụng ngừng trả lời giữa chừng");
     else if(stopped(&w)) why(reason, cap, "đã dừng");
@@ -296,7 +338,7 @@ static void *hit_anything(const MocElementQuery *q, double x, double y, int *cod
     if(pthread_main_np()){ *code = ours_on_screen() ? E_OURS : ax.hit(ax.system, (float)x, (float)y, &found); return found; }
     Job *j = job(); if(!j) return NULL;
     j->point = 1; j->x = x; j->y = y;
-    if(job_wait(j, q)){ found = j->found; *code = j->code; j->found = NULL; }
+    if(job_wait(j, q)){ found = j->found; *code = j->code; j->found = NULL; } else *code = E_BUSY;
     job_drop(j); return found;
 }
 

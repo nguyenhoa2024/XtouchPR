@@ -111,8 +111,8 @@ local function say(text) pcall(print, '[ui_elerthelper] ' .. text) end
 local function alert_up() local _ = sys.dismiss_alerts local f = package.loaded['moc.alert_shown'] if not f then return nil end local ok, v = pcall(f) if ok then return v end return nil end
 local function look()
   local pid = select(2, pcall(app.pid_for_bid, 'com.apple.springboard')) if not tonumber(pid) or tonumber(pid) <= 0 then return nil, 'SpringBoard not found' end
-  local ui, e = S.elements.snapshot { pid = pid, max_level = 4, include_hit_state = true, fallback_hit_test = true } if not ui then return nil, e end
-  local info, hold = describe(ui.elements) info.bundleIdentifier, info.processName = info.bundleIdentifier or 'com.apple.springboard', 'SpringBoard' return info, hold
+  local list, e = S.elements.list_text_elements { pid = pid, max_level = 4, include_hit_state = true, fallback_hit_test = true } if not list then return nil, e end      -- not a snapshot: that has the status bar and the windows behind the alert too
+  local info, hold = describe(list) info.bundleIdentifier, info.processName = info.bundleIdentifier or 'com.apple.springboard', 'SpringBoard' return info, hold
 end
 local function carry_out(entry, info, hold)
   local rule, done = entry.rule, 0 if tonumber(rule.wait) and tonumber(rule.wait) > 0 then sys.msleep(tonumber(rule.wait)) end

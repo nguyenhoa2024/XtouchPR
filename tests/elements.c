@@ -65,8 +65,12 @@ void dispatch_release(void *o){ struct Sem *s = o; pthread_mutex_lock(&s->m); pt
 static Node PAGE[] = {{"Title \"a\"\n", NULL, "0", {16,68,112,52.5}, 0x200010000, 100, 0, NULL, 0, NULL}, {"Airplane", "0", "x", {16,238,343,49}, 0x20002200000040, 100, 0, NULL, 0, NULL}, {"Map", NULL, NULL, {0,300,375,100}, 1, 100, 1, NULL, 0, NULL}, {"Below", NULL, NULL, {0,700,100,40}, 1, 100, 0, NULL, 0, NULL}, {"Last", NULL, NULL, {0,740,100,40}, 1, 100, 0, NULL, 0, NULL}};
 static Node HOME[] = {{"Clock", NULL, NULL, {43,46,116,116}, 0x40, 61, 0, NULL, 0, NULL}, {"Mail", NULL, NULL, {20,204,74,88}, 0x200400200, 60, 0, NULL, 0, NULL}, {"Clock", NULL, NULL, {43,46,116,116}, 0x40, 61, 0, NULL, 0, NULL}};
 static Node LEAF[] = {{"Leaf", NULL, NULL, {5,5,10,10}, 1, 80, 0, NULL, 0, NULL}}, WINDOW[] = {{NULL, NULL, NULL, {0,0,375,667}, 0, 80, 0, LEAF, 1, NULL}}, OURS[] = {{"Run", NULL, NULL, {10,10,50,50}, 1, 0, 0, NULL, 0, NULL}};
-static Node APPS[] = {{"A",0,0,{0,0,0,0},0,100,0,PAGE,5,NULL}, {"S",0,0,{0,0,0,0},0,60,0,HOME,3,NULL}, {"H",0,0,{0,0,0,0},0,70,0,NULL,0,NULL}, {"C",0,0,{0,0,0,0},0,80,0,WINDOW,1,NULL}, {"E",0,0,{0,0,0,0},0,90,0,NULL,0,NULL}, {"O",0,0,{0,0,0,0},0,0,0,OURS,1,NULL}};
-static Ref *refs[400]; static int nrefs; static int questions, maps, slow, hang_ms = 500, switched = 1, kept_on, on_top; static int stop_now;
+/* 110: two cells in the first list; the focusable elements are a cell again and a container around it; three windows: one shows the cells, one a status item, one is ours */
+static Node CELLS[] = {{"One", "", NULL, {0,100,375,50}, 0x200000001, 110, 0, NULL, 0, NULL}, {"Two", "", NULL, {0,150,375,50}, 0x200000001, 110, 0, NULL, 0, NULL}};
+static Node INNER[] = {{"Two", "", NULL, {0,150,375,50}, 0x200000001, 110, 0, NULL, 0, NULL}}, FOCUS_[] = {{"One", "", NULL, {0,100,375,50}, 0x200000001, 110, 0, NULL, 0, NULL}, {"Row", NULL, NULL, {0,150,375,50}, 0x200000001, 110, 0, INNER, 1, NULL}};
+static Node STATUS[] = {{"Clock 9", NULL, NULL, {170,3,31,14}, 0x400000000800240, 110, 0, NULL, 0, NULL}}, FRONT[] = {{"W1", NULL, NULL, {0,0,375,667}, 0, 110, 0, CELLS, 2, NULL}, {"W2", NULL, NULL, {0,0,375,667}, 0, 110, 0, STATUS, 1, NULL}, {"W3", NULL, NULL, {0,0,375,667}, 0, 0, 0, OURS, 1, NULL}};
+static Node APPS[] = {{"T",0,0,{0,0,0,0},0,110,0,CELLS,2,NULL}, {"A",0,0,{0,0,0,0},0,100,0,PAGE,5,NULL}, {"S",0,0,{0,0,0,0},0,60,0,HOME,3,NULL}, {"H",0,0,{0,0,0,0},0,70,0,NULL,0,NULL}, {"C",0,0,{0,0,0,0},0,80,0,WINDOW,1,NULL}, {"E",0,0,{0,0,0,0},0,90,0,NULL,0,NULL}, {"O",0,0,{0,0,0,0},0,0,0,OURS,1,NULL}};
+static Ref *refs[400]; static int nrefs; static int questions, maps, slow, slow_focus, no_app, hang_ms = 500, switched = 1, kept_on, on_top; static int stop_now;
 static void not_ours(int pid){ if(pid == getpid()){ printf("AXRuntime was asked about our own process\n"); abort(); } }
 static Ref *ref(Node *n, int all){ Ref *r = calloc(1, sizeof *r); r->isa = objc_getClass("AXUIElementRef"); r->refs = 1; r->node = n; r->all = all; pthread_mutex_lock(&lock); refs[nrefs++] = r; pthread_mutex_unlock(&lock); return r; }
 static Ref *borrowed(Node *n){ if(!n->ref){ n->ref = ref(n, 0); } return n->ref; }
@@ -77,7 +81,7 @@ int AXUIElementSetMessagingTimeout(void *e, float s){ (void)e; return s > 0 ? 0 
 unsigned long AXValueGetTypeID(void){ return 77; } int AXValueGetType(const void *v){ return ((const Obj*)v)->type; }
 unsigned char AXValueGetValue(const void *v, int type, void *out){ const Obj *o = v; if(o->type != type) return 0; long r[2] = {(long)o->d[0], (long)o->d[1]}; memcpy(out, type == 4 ? (void*)r : (void*)o->d, 16); return 1; }
 int AXUIElementCopyElementAtPosition(void *e, float x, float y, void **found){
-    Ref *r = e; Node *apps[] = {&APPS[on_top], NULL}; Node *a = r->all ? apps[0] : r->node; if(a->pid == 70){ usleep((unsigned)hang_ms * 1000); return -25204; }
+    Ref *r = e; Node *apps[] = {&APPS[on_top + 1], NULL}; Node *a = r->all ? apps[0] : r->node; if(a->pid == 70){ usleep((unsigned)hang_ms * 1000); return -25204; }
     not_ours(a->pid); for(int i = 0; i < a->n; i++){ Rect q = a->children[i].r; if(x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h){ *found = ref(&a->children[i], 0); return 0; } } return E_GONE;
 }
 int _AXSApplicationAccessibilityEnabled(void){ return switched | 0x100; } void _AXSApplicationAccessibilitySetEnabled(int on){ switched = on; } int _AXSAssistiveTouchEnabled(void){ return kept_on; }
@@ -87,7 +91,10 @@ static Obj *m_self(Obj *o){ return o; } static Obj *m_ui(Obj *o){ Obj *u = obj("
 static Obj *m_label(Obj *o){ return str(o->node->label); } static Obj *m_value(Obj *o){ return str(o->node->value); } static Obj *m_identifier(Obj *o){ return str(o->node->identifier); } static unsigned long long m_traits(Obj *o){ return o->node->traits; }
 static Rect m_frame(Obj *o){ return o->node->r; } static Point m_center(Obj *o){ Rect r = o->node->r; Point p = {r.x + r.w / 2, r.y + r.h / 2}; return p; } static _Bool m_no(Obj *o){ (void)o; return 0; } static _Bool m_yes(Obj *o){ (void)o; return 1; } static _Bool m_map(Obj *o){ maps++; return o->node->map; } static unsigned m_context(Obj *o){ (void)o; return 1800658500u; }
 static Obj *m_children(Obj *o){ not_ours(o->node->pid); Obj *a = array(0); for(int i = 0; i < o->node->n; i++) a->list[a->n++] = wrap(&o->node->children[i]); return a; }
-static Obj *m_explorer(Obj *o){ not_ours(o->node->pid); if(o->node->pid == 70){ usleep((unsigned)hang_ms * 1000); return NULL; } return o->node->pid == 80 ? NULL : m_children(o); } static Obj *m_visible(Obj *o){ (void)o; return NULL; }
+static Obj *m_explorer(Obj *o){ not_ours(o->node->pid); if(o->node->pid == 70){ usleep((unsigned)hang_ms * 1000); return NULL; } return o->node->pid == 80 ? NULL : m_children(o); }
+static Obj *listed(Node *l, int n){ Obj *a = array(0); for(int i = 0; i < n; i++){ Obj *o = obj("AXElement"); o->node = &l[i]; a->list[a->n++] = o; } return a; }
+static Obj *m_visible(Obj *o){ not_ours(o->node->pid); return o->node->label[0] == 'W' ? listed(o->node->children, o->node->n) : NULL; } static Obj *m_focus(Obj *o){ if(slow_focus) usleep(1100000); return o->node->pid == 110 ? listed(FOCUS_, 2) : NULL; }
+static Obj *m_windows(Obj *o){ return o->node == &APPS[0] ? listed(FRONT, 3) : m_children(o); } static Obj *m_shared(id c){ (void)c; if(no_app) return NULL; return obj("UIApplication"); }
 static Obj *m_question(Obj *u, SEL s, Obj *ids){                                                /* a map is a container of its own; container, areas and names as iOS gives them; an error code where there is nothing */
     (void)s; questions++; if(slow){ usleep((unsigned)hang_ms * 1000); return NULL; } static Obj *table[2]; Node *n = u->node; for(int i = 0; i < 2; i++) if(!table[i]){ table[i] = obj("AXUIElement"); table[i]->node = &PAGE[i]; } not_ours(n->pid); Obj *a = array(ids->n);
     for(int i = 0; i < ids->n; i++) switch(ids->list[i]->number){ case 2005: a->list[i] = box(4, 2147483647, 0, 0, 0); break; case 2012: a->list[i] = table[n->map]; break; case 2025: a->list[i] = num(n->r.y < 667); break; case 2085: a->list[i] = str(n->label ? n->label : ""); break;
@@ -102,9 +109,9 @@ static void setup(void){
     c = class_("NSArray"); can(c,"count",m_count); can(c,"objectAtIndex:",m_at); c = class_("NSMutableArray"); can(c,"init",m_self); can(c,"addObject:",m_add); can(c,"count",m_count); can(c,"objectAtIndex:",m_at); class_("__NSCFType"); class_("AXUIElementRef");
     c = class_("AXUIElement"); can(c,"valueArrayWithAXAttributes:",m_question); can(c,"isEqual:",m_equal); can(c,"retain",m_self); can(c,"release",m_nothing);
     c = class_("AXElement"); can(c,"uiElement",m_ui); can(c,"elementRef",m_ref); can(c,"label",m_label); can(c,"value",m_value); can(c,"identifier",m_identifier); can(c,"traits",m_traits); can(c,"frame",m_frame); can(c,"centerPoint",m_center); can(c,"hasTextEntry",m_no); can(c,"isAccessibleElement",m_yes);
-    can(c,"isMap",m_map); can(c,"windowContextId",m_context); can(c,"children",m_children); can(c,"explorerElements",m_explorer); can(c,"visibleElements",m_visible);
-    can(&META,"elementWithAXUIElement:",m_element); can(&META,"sharedApplication",m_alloc); can(class_("UIApplication"),"applicationState",m_state); can(&META,"alloc",m_alloc); can(&META,"numberWithInt:",m_number);
-    APPS[5].pid = OURS[0].pid = getpid(); pthread_create(&main_thread, NULL, main_loop, NULL);
+    can(c,"isMap",m_map); can(c,"windowContextId",m_context); can(c,"children",m_windows); can(c,"nativeFocusableElements",m_focus); can(c,"explorerElements",m_explorer); can(c,"visibleElements",m_visible);
+    can(&META,"elementWithAXUIElement:",m_element); can(&META,"sharedApplication",m_shared); can(class_("UIApplication"),"applicationState",m_state); can(&META,"alloc",m_alloc); can(&META,"numberWithInt:",m_number);
+    APPS[6].pid = OURS[0].pid = FRONT[2].pid = getpid(); pthread_create(&main_thread, NULL, main_loop, NULL);
 }
 
 /* ---- checks ---- */
@@ -140,7 +147,19 @@ int main(int argc, char **argv){
     s = run((MocElementQuery){.pid = getpid()}); CHECK(!s && strstr(why_,"UIKit")); on_top = 5; state = 0; s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && strstr(why_,"XtouchPR"));
     s = run((MocElementQuery){.pid = 100, .hits = 1}); CHECK(times(s,"\"hitVerified\":true") == 2 && times(s,"\"canHit\":true") == 3); free(s); state = 2; contexts = 1; s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s);
     s = run((MocElementQuery){.pid = 60}); CHECK(times(s,"\"text\"") == 2); free(s); contexts = on_top = 0;
-    unsigned long long bit; int names_ = 0; while(moc_input_trait(names_, &bit)) names_++; CHECK(names_ == 25 && !strcmp(moc_input_trait(0,&bit),"Link") && bit == 2 && !strcmp(moc_input_trait(20,&bit),"TabButton") && bit == (1ULL << 28) && !moc_input_trait(-1,&bit));
+    /* a snapshot: the further lists, each element once, its list with it, and the numbers of the lists */
+    s = run((MocElementQuery){.pid = 110}); CHECK(s && !strstr(s,"source")); free(s);
+    s = run((MocElementQuery){.pid = 110, .merge = 1, .depth = 1, .hits = 1}); if(argc > 2) printf("%s\n", s);
+    CHECK(s && times(s,"\"source\":\"app.explorerElements\"") == 2 && times(s,"\"source\":\"app.numeric.nativeFocusableElements\"") == 1 && times(s,"\"source\":\"window.numeric.visibleElements\"") == 1 && times(s,"\"children\":[{\"text\":\"Two\"") == 1);
+    CHECK(s && strstr(s,"},{\"sources\":{\"app.explorerElements\":2,\"app.numeric.nativeFocusableElements\":2,\"app.numeric.privateChildren\":3,\"window.numeric.visibleElements\":1,\"hitTest.center\":4},\"partial\":false}]")); free(s);
+    s = run((MocElementQuery){.pid = 110, .merge = 1, .max = 1}); CHECK(s && times(s,"\"text\"") == 1 && strstr(s,"\"partial\":false}]")); free(s);
+    slow_focus = 1; t = now(); s = run((MocElementQuery){.pid = 110, .merge = 1}); CHECK(s && now() - t < 1500 && times(s,"app.explorerElements\"}") == 2 && !strstr(s,"window.numeric") && strstr(s,"\"partial\":true}]")); free(s); slow_focus = 0;
+    balanced(__LINE__);
+    /* the background engine has no application object: nothing of ours is on the screen */
+    state = 0; s = run((MocElementQuery){.pid = 110, .hits = 1}); CHECK(times(s,"\"hitVerified\":false") == 2); free(s); no_app = 1; on_top = -1; s = run((MocElementQuery){.pid = 110, .hits = 1}); CHECK(times(s,"\"hitVerified\":true") == 2 && times(s,"\"canHit\":true") == 2); free(s); no_app = on_top = 0; state = 2;
+    /* a main thread that does not come: one wait of three seconds, not one for every element */
+    main_busy = 1; t = now(); s = run((MocElementQuery){.pid = 110, .hits = 1}); CHECK(times(s,"\"hitVerified\":false") == 2 && now() - t < 3500); free(s); pthread_mutex_lock(&qm); main_busy = 0; pthread_cond_signal(&qc); pthread_mutex_unlock(&qm); usleep(100000);
+    unsigned long long bit; int names_ = 0; while(moc_input_trait(names_, &bit)) names_++; CHECK(names_ == 58 && !strcmp(moc_input_trait(0,&bit),"Link") && bit == 2 && !strcmp(moc_input_trait(24,&bit),"TabButton") && bit == (1ULL << 28) && !moc_input_trait(-1,&bit));
     balanced(__LINE__);
     /* stop: at once when the main thread is the one that waits, after the running question otherwise */
     on_top = 2; hang_ms = 600; stop_after(60); t = now(); s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && now() - t < 200); on_top = 0; stop_now = 0; usleep(700000);
