@@ -2,6 +2,7 @@
    Sinh lại: python3 -I tests/gen_lua_embed.py Lua/luapanda/LuaPanda.lua luapanda_lua luaopen_LuaPanda "LuaPanda 3.3.1, Tencent, BSD-3-Clause; upstream commit e3ac3d33; connectTimeoutSec 0.1". KHÔNG sửa tay. */
 #include "lua.h"
 #include "lauxlib.h"
+extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c */
 static const unsigned char luapanda_lua[] = {
   45,45,32,84,101,110,99,101,110,116,32,105,115,32,112,108,101,97,115,101,
   100,32,116,111,32,115,117,112,112,111,114,116,32,116,104,101,32,111,112,101,
@@ -7543,7 +7544,7 @@ static const unsigned char luapanda_lua[] = {
   105,115,59,10,
 };
 int luaopen_LuaPanda(lua_State *L){
-  if(luaL_loadbuffer(L,(const char*)luapanda_lua,sizeof(luapanda_lua),"@LuaPanda.lua")) return lua_error(L);
+  if(moc_chunk_load(L,(const char*)luapanda_lua,sizeof(luapanda_lua),"@LuaPanda.lua")) return lua_error(L);
   lua_call(L,0,1);
   return 1;
 }
