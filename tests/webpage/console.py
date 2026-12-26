@@ -66,6 +66,10 @@ class View:
             up = self.v.get_uri() == BASE + path and self.js("return document.readyState==='complete'&&(document.getElementById('main')||{childNodes:[]}).childNodes.length>0&&(!document.querySelector('.files')||!!document.querySelector('.files .row'));")
             if (up or not gate["open"]) and not self.v.is_loading() and time.monotonic() - last[0] > rest: break
             self.wait(0.08)
+    def go(self, path):                                    # short: until the page stands, however busy the device is kept by it (live screen, log)
+        self.v.load_uri(BASE + path); start = time.monotonic(); self.wait(0.15)
+        while time.monotonic() - start < 6 and not (self.v.get_uri() == BASE + path and not self.v.is_loading() and self.js("return document.readyState==='complete'&&document.getElementById('main').childNodes.length>0;")): self.wait(0.08)
+        self.wait(0.25)
     def wait(self, s): GLib.timeout_add(int(s * 1000), loop.quit); loop.run()
     def js(self, code):
         out = {}
@@ -232,9 +236,9 @@ gate["open"] = True
 VIEWS = {390: View(390, 800), 1280: View(1280, 800)}                    # every language on a phone; the three with the longest or widest words also on a PC
 for code in sorted(LANGS):
     for w in [390] + ([1280] if code in ("de", "ru", "ja") else []):
-        v = VIEWS[w]; v.load("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
+        v = VIEWS[w]; v.go("/about.html"); v.js("localStorage.moc_lang='%s';return 1;" % code)
         for p in PAGES:
-            v.load("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
+            v.go("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
             r = v.js("var o=[],vi=/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i,left=[];document.querySelectorAll('header *,main *,nav *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect(),n=e.closest('nav');if(q.width&&q.right>(n?n.getBoundingClientRect().right:innerWidth)+1)o.push(e.tagName+'.'+e.className);"
                      "if(e.closest('[translate=no],textarea,.logs,.row .n,#state,#sub'))return;[].forEach.call(e.childNodes,function(c){if(c.nodeType===3&&vi.test(c.nodeValue))left.push(c.nodeValue)});['placeholder','title','aria-label'].forEach(function(a){var t=e.getAttribute(a);if(t&&vi.test(t))left.push(t)})});"
                      "return {err:__err,over:o.slice(0,4),left:left.slice(0,4),sw:document.documentElement.scrollWidth,lang:document.documentElement.lang,pick:document.querySelector('select.lang').value,main:document.getElementById('main').children.length};")
