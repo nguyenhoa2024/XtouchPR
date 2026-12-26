@@ -431,5 +431,5 @@ function urlToHttpOptions(url) {
   return o;
 }
 module.exports = { URL: URL, URLSearchParams: URLSearchParams, Url: Url, parse: legacyParse, format: format, resolve: resolve, resolveObject: function resolveObject(from, to) { return legacyParse(resolve(from, to)); },
-  fileURLToPath: fileURLToPath, pathToFileURL: pathToFileURL, urlToHttpOptions: urlToHttpOptions,
+  fileURLToPath: fileURLToPath, fileURLToPathBuffer: function fileURLToPathBuffer(url) { return internal.require('buffer').Buffer.from(fileURLToPath(url)); }, pathToFileURL: pathToFileURL, urlToHttpOptions: urlToHttpOptions,
   domainToASCII: function domainToASCII(d) { var h = parseHost(String(d), true); return h === null ? '' : h; }, domainToUnicode: function domainToUnicode(d) { var h = parseHost(String(d), true); return h === null ? '' : punycode.toUnicode(h); } };

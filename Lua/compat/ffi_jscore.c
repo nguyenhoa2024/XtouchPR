@@ -28,6 +28,7 @@ void *(*JSObjectGetTypedArrayBytesPtr)(Ctx, Obj, Val *);
 size_t (*JSObjectGetTypedArrayByteLength)(Ctx, Obj, Val *);
 static void (*limit)(void *group, double seconds, _Bool (*ends)(Ctx, void *), void *arg);      /* JSContextGroupSetExecutionTimeLimit: exported, not in the public header */
 static void *lua_class, *box_class, *wake_class;
+static void (*on_unhandled)(Ctx, Obj function, Val *exception);          /* JSGlobalContextSetUnhandledRejectionCallback: not in the public header; without it a rejected promise nobody handles is silent */
 extern int moc_host_should_stop(void);
 extern void moc_lua_poll(lua_State *L);
 int moc_jscore_open(lua_State *L);
@@ -348,7 +349,7 @@ static const char modules[] =
   "  var module = { exports: {}, id: name, filename: name, loaded: false }; cache[name] = module;\n"
   "  try { sources[name].call(module.exports, module.exports, require, module, name, '') } catch (e) { delete cache[name]; throw e }\n"
   "  module.loaded = true; return module.exports }\n"
-  "Object.defineProperty(g, 'require', { value: require, writable: true, configurable: true });\n"
+  "Object.defineProperty(g, 'require', { value: require, writable: true, enumerable: true, configurable: true });\n"
   "Object.defineProperty(g, '__moc_define', { value: function (name, body, run) { if (name === null) { lookup = body; return require }\n"
   "  if (!run) { sources[name] = body; return }\n"
   "  var module = { exports: {}, id: name, filename: name, loaded: false }, at = name.lastIndexOf('/');\n"
@@ -669,6 +670,8 @@ static void create(lua_State *L) {
       Val step = JSObjectCallAsFunction(s->ctx, (Obj)(uintptr_t)f, NULL, 2, args, &error);
       JSValueUnprotect(s->ctx, args[0]); JSValueUnprotect(s->ctx, f);
       if (step && !error && JSValueGetType(s->ctx, step) == 5) { s->step = (Obj)(uintptr_t)step; JSValueProtect(s->ctx, step); }      /* released with the context */
+      Val report = s->step && on_unhandled ? property(s->ctx, s->step, "unhandled", NULL) : NULL;
+      if (report && JSValueGetType(s->ctx, report) == 5) on_unhandled(s->ctx, (Obj)(uintptr_t)report, NULL);
     }
     if (error) { push_error(L, s->ctx, error); luaL_error(L, "jscore: the runtime did not start: %s", lua_tostring(L, -1)); }
   }
@@ -741,6 +744,7 @@ int moc_jscore_open(lua_State *L) {
     if (!h) return luaL_error(L, "jscore: JavaScriptCore is not available");
 #define LOAD(ret, name, args) if (!(name = (ret (*) args)(uintptr_t)dlsym(h, #name))) return luaL_error(L, "jscore: %s is missing", #name);
     MOC_JSC_FUNCTIONS(LOAD)
+    *(void **)&on_unhandled = dlsym(h, "JSGlobalContextSetUnhandledRejectionCallback");
     *(void **)&JSObjectGetTypedArrayBytesPtr = dlsym(h, "JSObjectGetTypedArrayBytesPtr");
     *(void **)&JSObjectGetTypedArrayByteLength = dlsym(h, "JSObjectGetTypedArrayByteLength");
     *(void **)&limit = dlsym(h, "JSContextGroupSetExecutionTimeLimit");

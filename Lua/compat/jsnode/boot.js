@@ -51,7 +51,7 @@
   function drain() {
     while (ticks.length || micro.length) {
       var list = ticks.length ? ticks : micro, job = list.shift();
-      try { job.fn.apply(undefined, job.args); } catch (e) { report(e); }
+      try { Reflect.apply(job.fn, undefined, job.args); } catch (e) { report(e); }
     }
   }
   function insert(t) {
@@ -77,7 +77,7 @@
   Immediate.prototype.ref = Timeout.prototype.ref; Immediate.prototype.unref = Timeout.prototype.unref; Immediate.prototype.hasRef = Timeout.prototype.hasRef;
   Immediate.prototype[Symbol.toPrimitive] = Timeout.prototype[Symbol.toPrimitive];
   function rest(a, from) { var out = []; for (var i = from; i < a.length; i++) out.push(a[i]); return out; }
-  function setTimeout(fn, ms) { callback(fn); return new Timeout(fn, rest(arguments, 2), delayOf(ms), false); }
+  var setTimeout = (function () { return function () { var fn = arguments[0]; callback(fn); return new Timeout(fn, rest(arguments, 2), delayOf(arguments[1]), false); }; })();          // the original's has length 0 and no name
   function setInterval(fn, ms) { callback(fn); return new Timeout(fn, rest(arguments, 2), delayOf(ms), true); }
   function setImmediate(fn) { callback(fn); return new Immediate(fn, rest(arguments, 1)); }
   function find(t) { return t !== null && typeof t === 'object' ? t : byId.get(+t); }
@@ -101,7 +101,7 @@
     var t;
     if (turn.length) {
       t = turn.shift(); t._live = false; byId.delete(t._id);
-      try { t._fn.apply(undefined, t._args); } catch (e) { report(e); }
+      try { Reflect.apply(t._fn, undefined, t._args); } catch (e) { report(e); }
       drain();
       return -2;
     }
@@ -109,7 +109,7 @@
     if (t && t.due <= turnTime && t._turn !== turnId) {
       timers.shift(); t._turn = turnId;
       if (t._repeat) { t.due = host.now() + t._ms; insert(t); } else { t._live = false; byId.delete(t._id); }
-      try { t._fn.apply(t, t._args); } catch (e) { report(e); }
+      try { Reflect.apply(t._fn, t, t._args); } catch (e) { report(e); }
       drain();
       return -2;
     }
@@ -144,7 +144,15 @@
   function isFile(p) { var st = host.stat(p, true); return typeof st !== 'number' && (st[1] & 0xf000) === 0x8000; }
   function isDir(p) { var st = host.stat(p, true); return typeof st !== 'number' && (st[1] & 0xf000) === 0x4000; }
   function resolveFile(name) {
-    var path = builtin('path'), from = dirs.length ? dirs[dirs.length - 1] : baseDir !== null ? baseDir : host.cwd(), full = path.resolve(from, name);
+    var path = builtin('path'), from = dirs.length ? dirs[dirs.length - 1] : baseDir !== null ? baseDir : host.cwd();
+    if (isPath(name)) return resolveAt(path.resolve(from, name));
+    for (var dir = path.resolve(from); ; dir = path.dirname(dir)) {          // a bare name: node_modules of this folder and of each one above, as Node does
+      if (path.basename(dir) !== 'node_modules') { var found = resolveAt(path.join(dir, 'node_modules', name)); if (found) return found; }
+      if (dir === '/') return null;
+    }
+  }
+  function resolveAt(full) {
+    var path = builtin('path');
     var tries = [full, full + '.js', full + '.json', full + '.cjs'];
     for (var i = 0; i < tries.length; i++) if (isFile(tries[i])) return tries[i];
     if (isDir(full)) {
@@ -159,7 +167,11 @@
   function loadFile(file) {
     if (file in fileCache) return fileCache[file];
     var path = builtin('path'), module = { exports: {}, id: file, filename: file, loaded: false, children: [], paths: [], path: path.dirname(file) }, text = readText(file);
-    module.require = require;
+    // Its own require: names relative to this file also when it is called later, from a callback.
+    var own = function (name) { dirs.push(module.path); try { return require(name); } finally { dirs.pop(); } };
+    own.resolve = function (name) { dirs.push(module.path); try { return require.resolve(name); } finally { dirs.pop(); } };
+    own.cache = fileCache; own.main = mainModule || module;
+    module.require = own;
     fileCache[file] = module;
     if (!mainModule) mainModule = module;
     dirs.push(module.path);
@@ -168,7 +180,7 @@
       else {
         if (text.slice(0, 2) === '#!') text = '//' + text;
         var body = (0, eval)('(function (exports, require, module, __filename, __dirname) {' + text + '\n})\n//# sourceURL=' + file);
-        body.call(module.exports, module.exports, require, module, file, module.path);
+        body.call(module.exports, module.exports, own, module, file, module.path);
       }
     } catch (e) { delete fileCache[file]; throw e; } finally { dirs.pop(); }
     module.loaded = true;
@@ -180,9 +192,8 @@
   function lookup(name) {
     var b = builtinName(name);
     if (b) return { exports: builtin(b) };
-    if (!isPath(name)) return undefined;
     var file = resolveFile(name);
-    if (!file) throw missing(name);
+    if (!file) { if (isPath(name)) throw missing(name); return undefined; }          // a bare name that is nowhere: the answer of require for an unknown module
     return loadFile(file);
   }
   var require = global.__moc_define(null, lookup);
@@ -192,7 +203,7 @@
     name = String(name);
     var b = builtinName(name);
     if (b) return name;
-    var file = isPath(name) ? resolveFile(name) : null;
+    var file = resolveFile(name);
     if (!file) throw missing(name);
     return file;
   };
@@ -320,5 +331,9 @@
   lazy('AbortError', fromModule('events', 'AbortError'));
   lazy('timersPromises', fromModule('timers', 'promises'));
   ['events', 'util', 'assert', 'timers', 'url', 'querystring', 'string_decoder', 'punycode', 'os', 'fs', 'path'].forEach(function (name) { lazy(name, function () { return builtin(name); }); });
+  // Called by JavaScriptCore (where the library has the hook) for a rejected promise that nobody handled when its turn ended.
+  step.unhandled = function (promise, reason) {
+    try { host.log('Uncaught (in promise) ' + (reason instanceof Error ? reason.name + ': ' + reason.message + (reason.stack ? '\n' + reason.stack : '') : builtin('util').inspect(reason))); } catch (e) { host.log('Uncaught (in promise)'); }
+  };
   return step;
 })
