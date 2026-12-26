@@ -337,7 +337,13 @@ NATIVE(n_sendto) {
 }
 NATIVE(n_error) { STATE; FD; int e = 0; socklen_t len = sizeof e; if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &len)) return failed(ctx); return number(ctx, e); }
 NATIVE(n_shutdown) { STATE; FD; return done(ctx, shutdown(fd, (int)num(ctx, count, args, 1, 1) == 0 ? SHUT_RD : (int)num(ctx, count, args, 1, 1) == 2 ? SHUT_RDWR : SHUT_WR)); }
-NATIVE(n_close) { STATE; FD; disown(st, fd); return done(ctx, close(fd)); }
+NATIVE(n_close) {
+  STATE; FD; disown(st, fd);
+#if defined(__linux__)      /* the tests: Linux keeps a socket another thread is in poll() with, and a server went on taking connections after its close. iOS does not (6,400 tries on two phones). */
+  { int on = 0; socklen_t n = sizeof on; if (!getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &on, &n) && on) shutdown(fd, SHUT_RDWR); }
+#endif
+  return done(ctx, close(fd));
+}
 NATIVE(n_name) {
   STATE; FD;
   Addr a;
