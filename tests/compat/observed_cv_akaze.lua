@@ -93,4 +93,6 @@ err(P .. "features2d/src/kaze/AKAZEFeatures.cpp:436: error: (-215:Assertion fail
 err(P .. "core/src/matrix.cpp:250: error: (-215:Assertion failed) s >= 0 in function 'setSize'\n", o.detect, o, cv.mat.zeros(1, 200, 'uint8'))
 do local k1 = f.akaze { octaves = 1, octave_layers = 1 }:detect(cv.mat.zeros(1, 200, 'uint8')) eq(#k1, 0) eq(#o:detect(cv.mat.zeros(200, 2, 'uint8')), 0) end
 eq(select('#', o:release()), 0) err("bad argument #1 to '?' (object has been released)", o.detect, o, g)
+-- the names asked of the options table (the original, one call with a table that notes them: octaves, octave_layers, threshold in that order; here the same three, the order is not kept)
+do local seen = {} f.akaze(setmetatable({}, { __index = function(_, k) seen[#seen + 1] = k end })) table.sort(seen) eq(table.concat(seen, ' '), 'octave_layers octaves threshold') end
 print('observed_cv_akaze ok')
