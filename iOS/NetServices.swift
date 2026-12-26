@@ -191,6 +191,8 @@ final class NetServices: ObservableObject {
     }
 
     private func startDiscovery(port: Int) {
+        // XXTouch on the same phone answers on this port and does not start its web server without it. Waiting for a busy port would take it in the moment XXTouch restarts: the port stays its own.
+        if port == NetPorts().udp, moc_sys_has_app("com.xxtouch.XXTExplorer") != 0 { fail(.discovery, tr("Cổng này để dành cho XXTouch đã cài trên máy.")); return }
         // Ảnh chụp thông tin thiết bị trên main (UIDevice) — luồng UDP chỉ dùng bản sao; địa chỉ đọc lại mỗi lần trả lời (đổi mạng Wi-Fi).
         let me = Self.thisDevice(ip: "0.0.0.0")
         func answer() -> Data {

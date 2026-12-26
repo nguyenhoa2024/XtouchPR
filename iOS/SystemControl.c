@@ -76,6 +76,16 @@ static unsigned long count_of(id o){ return answers(o,"count") ? ((unsigned long
 static id at(id list, unsigned long i){ return ((id(*)(id,SEL,unsigned long))objc_msgSend)(list, sel_registerName("objectAtIndex:"), i); }
 static void drop(id o){ if(o) ((void(*)(id,SEL))objc_msgSend)(o, sel_registerName("release")); }
 
+extern void *objc_autoreleasePoolPush(void);
+extern void objc_autoreleasePoolPop(void *);
+int moc_sys_has_app(const char *bundle){
+    moc_library("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices");
+    void *pool = objc_autoreleasePoolPush();
+    id kind = (id)objc_getClass("LSApplicationProxy"), app = answers(kind,"applicationProxyForIdentifier:") ? ((id(*)(id,SEL,id))objc_msgSend)(kind, sel_registerName("applicationProxyForIdentifier:"), text(bundle)) : NULL;
+    const char *path = utf8(ask(ask(app,"bundleURL"),"path"));                  /* unknown identifiers get a proxy too, without a folder */
+    int there = path && !access(path, F_OK);
+    objc_autoreleasePoolPop(pool); return there;
+}
 char *moc_sys_apps(void){
     static const char *const fields[] = {"applicationIdentifier","localizedName","shortVersionString","applicationType"};
     moc_library("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices");
@@ -133,8 +143,6 @@ int moc_sys_uninstall(const char *bundle){
 
 /* SpringBoard names the application in front only to applications. The service, and scripts in processes of their own, read the layout of the display instead: one element for each application on
    it, none on the home screen. The monitor follows the changes by itself; its first answer takes a moment. NULL: cannot tell. */
-extern void *objc_autoreleasePoolPush(void);
-extern void objc_autoreleasePoolPop(void *);
 static id g_layout;
 static void layout_begin(void){
     moc_library("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices");

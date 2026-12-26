@@ -91,6 +91,7 @@
 "Không kết nối được" = "无法连接";
 "Không lưu được mật khẩu." = "无法保存密码。";
 "Không mở được cổng (có thể đang bận)." = "无法打开端口（可能正被占用）。";
+"Cổng này để dành cho XXTouch đã cài trên máy." = "此端口留给本机已安装的 XXTouch 使用。";
 "Không mở được cổng UDP %@ — tiện ích không tự tìm thấy máy này." = "无法打开 UDP 端口 %@——扩展无法自动找到此设备。";
 "Không thấy" = "未找到";
 "Không thể mở ảnh." = "无法打开图片。";

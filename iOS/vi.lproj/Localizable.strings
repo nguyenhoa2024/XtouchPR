@@ -91,6 +91,7 @@
 "Không kết nối được" = "Không kết nối được";
 "Không lưu được mật khẩu." = "Không lưu được mật khẩu.";
 "Không mở được cổng (có thể đang bận)." = "Không mở được cổng (có thể đang bận).";
+"Cổng này để dành cho XXTouch đã cài trên máy." = "Cổng này để dành cho XXTouch đã cài trên máy.";
 "Không mở được cổng UDP %@ — tiện ích không tự tìm thấy máy này." = "Không mở được cổng UDP %@ — tiện ích không tự tìm thấy máy này.";
 "Không thấy" = "Không thấy";
 "Không thể mở ảnh." = "Không thể mở ảnh.";

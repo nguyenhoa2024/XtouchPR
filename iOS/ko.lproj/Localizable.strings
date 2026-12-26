@@ -91,6 +91,7 @@
 "Không kết nối được" = "연결할 수 없음";
 "Không lưu được mật khẩu." = "암호를 저장할 수 없습니다.";
 "Không mở được cổng (có thể đang bận)." = "포트를 열 수 없습니다(사용 중일 수 있음).";
+"Cổng này để dành cho XXTouch đã cài trên máy." = "이 포트는 이 기기에 설치된 XXTouch를 위해 비워 둡니다.";
 "Không mở được cổng UDP %@ — tiện ích không tự tìm thấy máy này." = "UDP 포트 %@을(를) 열 수 없습니다 — 확장 프로그램이 이 기기를 자동으로 찾지 못합니다.";
 "Không thấy" = "찾을 수 없음";
 "Không thể mở ảnh." = "이미지를 열 수 없습니다.";

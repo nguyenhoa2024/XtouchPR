@@ -8,6 +8,7 @@ void *moc_library(const char *path);
 void *moc_symbol(const char *library, const char *name);
 /* One line per application: identifier, name, version, type ("User", "System"…), bundle path, data path, groups as "id=path;", separated by tabs. NULL: the system does not answer. Caller frees. */
 char *moc_sys_apps(void);
+int moc_sys_has_app(const char *bundle);            /* 1 = installed: known to the system and its folder is there */
 /* 0 = asked, 1 = not available on this iOS, 2 = refused. */
 int moc_sys_open_app(const char *bundle);
 int moc_sys_wake_app(const char *bundle);           /* started, or woken, behind the application in front */

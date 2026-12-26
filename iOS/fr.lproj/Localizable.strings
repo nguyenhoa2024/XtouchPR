@@ -91,6 +91,7 @@
 "Không kết nối được" = "Connexion impossible";
 "Không lưu được mật khẩu." = "Impossible d’enregistrer le mot de passe.";
 "Không mở được cổng (có thể đang bận)." = "Impossible d’ouvrir le port (il est peut-être déjà utilisé).";
+"Cổng này để dành cho XXTouch đã cài trên máy." = "Ce port est réservé à XXTouch, installé sur cet appareil.";
 "Không mở được cổng UDP %@ — tiện ích không tự tìm thấy máy này." = "Impossible d’ouvrir le port UDP %@ — l’extension ne trouvera pas cet appareil automatiquement.";
 "Không thấy" = "Introuvable";
 "Không thể mở ảnh." = "Impossible d’ouvrir l’image.";

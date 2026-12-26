@@ -91,6 +91,7 @@
 "Không kết nối được" = "Cannot connect";
 "Không lưu được mật khẩu." = "Could not save password.";
 "Không mở được cổng (có thể đang bận)." = "Could not open port (it may be in use).";
+"Cổng này để dành cho XXTouch đã cài trên máy." = "This port is left to XXTouch, which is installed on this device.";
 "Không mở được cổng UDP %@ — tiện ích không tự tìm thấy máy này." = "Could not open UDP port %@ — the extension will not find this device automatically.";
 "Không thấy" = "Not found";
 "Không thể mở ảnh." = "Unable to open image.";
