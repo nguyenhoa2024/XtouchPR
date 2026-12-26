@@ -193,6 +193,7 @@
   function missing(name) { return new Error("Cannot find module '" + name + "'"); }      // the original's has no `code`
   // Called by require (ffi_jscore.c) for a name that was not preloaded: an object with exports, or nothing.
   function lookup(name) {
+    if (modules.table && Object.prototype.hasOwnProperty.call(modules.table, name) && (modules.given[name] || !builtinName(name))) return { exports: modules.table[name] };      // put into _modules by a script
     var b = builtinName(name);
     if (b) return { exports: builtin(b) };
     var file = resolveFile(name);
@@ -216,7 +217,14 @@
   require.isBuiltin = function (name) { return builtinName(String(name)) !== null; };
   require.setBaseDir = function (dir) { baseDir = dir == null ? null : String(dir); };
   require.getBaseDir = function () { return baseDir !== null ? baseDir : host.cwd(); };
-  internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define };
+  // require of a file in the folder dir (module.createRequire)
+  function requireFrom(dir) {
+    function inside(run) { return function (name) { dirs.push(dir); try { return run(name); } finally { dirs.pop(); } }; }
+    var own = inside(function (name) { return require(name); });
+    own.resolve = inside(function (name) { return require.resolve(name); }); own.cache = fileCache; own.main = mainModule;
+    return own;
+  }
+  var modules = internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define, requireFrom: requireFrom, table: null, given: Object.create(null) };
   Object.defineProperty(require, 'main', { get: function () { return mainModule; }, enumerable: true, configurable: true });
   define('dofile', function dofile(file, unused) {
     var path = builtin('path'), full = path.resolve(require.getBaseDir(), String(file));

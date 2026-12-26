@@ -21,3 +21,4 @@ function root() { var r = global.JB_ROOT_DIR; return r.slice(-1) === '/' ? r : r
 m.lazy('IS_TROLLSTORE_EDITION', function () { return xxt().value('XXT_IS_TROLLSTORE_EDITION') === true; });
 m.lazy('ROOT_USR_BIN_PATH', function () { return root() + 'usr/bin'; });
 m.lazy('SHELL_EXE_PATH', function () { return root() + 'bin/sh'; });
+internal.builtin('jsrest_boot');

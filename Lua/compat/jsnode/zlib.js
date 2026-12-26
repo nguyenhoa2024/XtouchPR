@@ -1,6 +1,7 @@
 // require('zlib'): Node's zlib on the system's zlib (host.more.z_run of ffi_jsmore.c): the one-call functions, as *Sync and with a callback. XtouchPR's own code. Names as the original
 // lists them; answers checked against Node 20 on the PC, not verified against the original.
-// Not here: Brotli (no library in the build): its names are functions that throw ERR_FEATURE_UNAVAILABLE_ON_PLATFORM.
+// Brotli 1.2.0 (third_party/brotli, host.br_* of ffi_jsrest.h): bytes and texts of errors as the original's (asked 2026-12-26); its stream classes are Transform streams with flush(), the original's collect
+// everything until end() and are no streams.
 var host = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded, invalidType = internal.invalidType, nextTick = internal.process.nextTick;
 var zlib = exports;
 var constants = { BROTLI_MODE_FONT: 2, BROTLI_DEFAULT_WINDOW: 22, Z_PARTIAL_FLUSH: 1, Z_RLE: 3, BROTLI_MIN_QUALITY: 0, BROTLI_PARAM_LGBLOCK: 3, BROTLI_PARAM_SIZE_HINT: 5, Z_BEST_COMPRESSION: 9, BROTLI_MAX_INPUT_BLOCK_BITS: 24,
@@ -80,7 +81,6 @@ zlib.crc32 = function crc32(data, value) {
   if (r === undefined) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
   return r >>> 0;
 };
-function missing(name, what) { var f = function () { throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', name + ' is unavailable: ' + what); }; Object.defineProperty(f, 'name', { value: name }); return f; }
 // The stream classes: every write gives what zlib has ready, flush() the rest of what was written so far, as Node and the original do.
 var stream = internal.require('stream'), EMPTY = Buffer.alloc(0);
 [['Deflate', 1], ['Inflate', 2], ['Gzip', 3], ['Gunzip', 4], ['DeflateRaw', 5], ['InflateRaw', 6], ['Unzip', 7]].forEach(function (d) {
@@ -131,8 +131,70 @@ var stream = internal.require('stream'), EMPTY = Buffer.alloc(0);
   Object.defineProperty(create, 'name', { value: 'create' + name });
   zlib[name] = C; zlib['create' + name] = create;
 });
-['brotliCompressSync', 'brotliDecompressSync', 'brotliCompress', 'brotliDecompress', 'createBrotliCompress', 'createBrotliDecompress', 'BrotliCompress', 'BrotliDecompress'].forEach(function (n) {
-  zlib[n] = missing(n, 'Brotli is not in this build');
+// ---- Brotli
+function brInput(buffer) {
+  if (typeof buffer === 'string') return Buffer.from(buffer);
+  if (ArrayBuffer.isView(buffer)) return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+  if (buffer instanceof ArrayBuffer) return new Uint8Array(buffer);
+  throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "buffer" argument must be of type string or an instance of Buffer, ArrayBuffer, TypedArray, or DataView.' + (buffer === undefined ? ' Received undefined' : ''));
+}
+function brOpen(pack, options, size) {
+  var o = options === undefined || options === null ? {} : options, list = [];
+  if (typeof o !== 'object') throw invalidType('options', 'of type object', o);
+  range(o, 'chunkSize', 64, Infinity, 16384);
+  if (o.params !== undefined && o.params !== null) Object.keys(o.params).forEach(function (k) {
+    var key = Number(k), v = o.params[k];
+    if (!(key >= 0 && key <= (pack ? 9 : 1))) throw coded(RangeError, 'ERR_BROTLI_INVALID_PARAM', k + ' is not a valid Brotli parameter');
+    if (typeof v !== 'number' && typeof v !== 'boolean') throw invalidType('options.params[key]', 'of type number', v);
+    list.push(k, String(Number(v)));
+  });
+  if (pack && size !== undefined && !(o.params && 5 in o.params)) list.push('5', String(size));       // the size is known: BROTLI_PARAM_SIZE_HINT
+  var h = host.br_new(pack ? 1 : 0, list);
+  if (Array.isArray(h) || typeof h === 'string') throw coded(Error, 'ERR_ZLIB_INITIALIZATION_FAILED', 'Initialization failed');
+  return { h: h, most: range(o, 'maxOutputLength', 1, 0x7fffffff, 0x7fffffff) };
+}
+function brStep(s, pack, bytes, op) {
+  var r = host.br_step(s.h, bytes, op, s.most);
+  if (typeof r !== 'number') {
+    if (r[1] === 'TOOBIG') throw coded(RangeError, 'ERR_BUFFER_TOO_LARGE', 'Cannot create a Buffer larger than ' + s.most + ' bytes');
+    throw coded(Error, pack ? 'ERR_BROTLI_COMPRESSION_FAILED' : 'ERR_BROTLI_DECOMPRESSION_FAILED', pack ? 'Brotli compression failed' : r[1] === 'incomplete' ? 'Brotli decompression incomplete' : 'Brotli decompression failed: ' + r[1]);
+  }
+  var out = Buffer.allocUnsafe(r); host.take(out);
+  return out;
+}
+[['brotliCompress', 'BrotliCompress', true], ['brotliDecompress', 'BrotliDecompress', false]].forEach(function (d) {
+  var pack = d[2];
+  function run(buffer, options) { var data = brInput(buffer), s = brOpen(pack, options, data.length), out = pack && !data.length ? Buffer.from([6]) : brStep(s, pack, data, 2); return options && options.info ? { buffer: out, engine: {} } : out; }
+  var sync = function (buffer, options) { return run(buffer, options); };
+  var later = function (buffer, options, callback) {
+    if (typeof options === 'function') { callback = options; options = undefined; }
+    if (typeof callback !== 'function') throw new Error('Callback required');
+    var data = Buffer.from(brInput(buffer)), result;
+    try { result = run(data, options); } catch (e) { if (e.code === 'ERR_INVALID_ARG_TYPE' || e.code === 'ERR_OUT_OF_RANGE') throw e; nextTick(callback, e); return; }
+    nextTick(callback, null, result);
+  };
+  var C = function (options) {
+    if (!(this instanceof C)) return new C(options);
+    var s = brOpen(pack, options);
+    stream.Transform.call(this, options);
+    Object.defineProperty(this, '_br', { value: s }); this.bytesWritten = 0;
+  };
+  Object.setPrototypeOf(C.prototype, stream.Transform.prototype); Object.setPrototypeOf(C, stream.Transform);
+  function step(self, bytes, op, callback) { try { var out = brStep(self._br, pack, bytes, op); if (out.length) self.push(out); } catch (e) { callback(e); return; } callback(); }
+  C.prototype._transform = function (chunk, encoding, callback) { if (chunk._zlib) { chunk._zlib(callback); return; } this.bytesWritten += chunk.length; step(this, chunk, 0, callback); };
+  C.prototype._flush = function (callback) { step(this, EMPTY, 2, callback); };
+  C.prototype._destroy = function (err, callback) { this._br.h = null; callback(err); };
+  C.prototype.flush = function (kind, callback) {
+    var self = this;
+    if (typeof kind === 'function') callback = kind;
+    if (this.destroyed || this.writableEnded) { if (typeof callback === 'function') nextTick(callback); return; }
+    var mark = Buffer.alloc(0); Object.defineProperty(mark, '_zlib', { value: function (next) { step(self, EMPTY, pack ? 1 : 0, next); } });
+    this.write(mark, typeof callback === 'function' ? function (e) { callback(e || undefined); } : undefined);
+  };
+  C.prototype.close = function (callback) { if (typeof callback === 'function') stream.finished(this, callback); this.destroy(); };
+  C.prototype.reset = function () { throw coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', 'The reset() method is not implemented'); };
+  var create = function (options) { return new C(options); };
+  [[sync, d[0] + 'Sync'], [later, d[0]], [C, d[1]], [create, 'create' + d[1]]].forEach(function (p) { Object.defineProperty(p[0], 'name', { value: p[1] }); zlib[p[1]] = p[0]; });
 });
 Object.keys(constants).forEach(function (k) { Object.defineProperty(zlib, k, { value: constants[k], enumerable: true, writable: false, configurable: false }); });
 // `length` of each function as the original listed it (2026-12-26)

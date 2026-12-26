@@ -304,3 +304,4 @@ module.exports = {
   isPrimitive: function (v) { return v === null || (typeof v !== 'object' && typeof v !== 'function'); }, isBuffer: function (v) { return v instanceof Uint8Array && v._isBuffer === true; },
   TextEncoder: TextEncoder, TextDecoder: TextDecoder
 };
+exports.createProxyObject = function createProxyObject(target, handler) { return new Proxy(target, handler); };      // the original's name for it
