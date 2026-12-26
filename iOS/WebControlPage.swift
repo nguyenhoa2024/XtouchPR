@@ -197,6 +197,7 @@ enum WebControlPage {
     <li>PaddleOCR PP-OCRv5 — Apache-2.0</li>
     <li>ncnn 20260526 — BSD-3-Clause</li>
     <li>opencv-video 3.4.20 — BSD-3-Clause</li>
+    <li>opencv-xfeatures2d 3.4.20 — BSD-3-Clause</li>
     <li>LuaSocket 3.1.0 — MIT</li>
     <li>lsqlite3 0.9.6 — MIT</li>
     <li>lua-iconv 7.1.0 — MIT</li>

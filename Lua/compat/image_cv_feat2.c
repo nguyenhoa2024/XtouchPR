@@ -1,6 +1,6 @@
 /* Natives of cv.features2d.orb / brisk / akaze / sift / flann_matcher and cv.xfeatures2d.surf (Lua side: image_cv_feat2.lua). The original answers with OpenCV 3.4.20, and keypoints and descriptors only
    come out the same when every step is the library's: the same pyramids, the same fixed tables, the same order of the single precision sums. So these are ports to C of the algorithms of
-   modules/features2d of OpenCV 3.4.20 (BSD-3-Clause; licence and provenance in third_party/opencv-features2d), step by step in the order of that code, with the pieces of imgproc they stand on
+   modules/features2d of OpenCV 3.4.20 (BSD-3-Clause; licence and provenance in third_party/opencv-features2d; SURF: opencv_contrib, third_party/opencv-xfeatures2d), step by step in the order of that code, with the pieces of imgproc they stand on
    (resize INTER_LINEAR_EXACT, the separable filters, FAST). The partial sort that decides which keypoints stay (std::nth_element) follows libc++ (Apache-2.0 with LLVM exception), because the
    order it leaves is the order the original returns.
    Arithmetic: the original is built by clang for arm64, which joins a multiplication and the addition that follows in one expression into one fused operation. Where the library's source has such
