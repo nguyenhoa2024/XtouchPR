@@ -2,6 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.42 (build 41) — 2026-12-26
+
+### Thêm
+- **Quyền giả lập vị trí:** `Entitlements.plist` khai báo `com.apple.locationd.simulation`; `require('simulated_location')` (`set`, `append`, `reset`) trả `true` trên máy thử như bản gốc mới nhất thay vì câu báo thiếu quyền.
+
 ## 0.41 (build 40) — 2026-12-25
 
 ### Thêm (Web Control, so với bản gốc 1.3.8-20261225)
