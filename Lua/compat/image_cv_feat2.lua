@@ -53,6 +53,12 @@ local feature = share.class('cv.vision.feature', {
   detect_and_compute = function(s, n, v, mask) local g = gray8(v, 2) local f, d = s.run(g, mask_of(mask, 3, g), nil, true) return points(f), rows(d, #f // 7, s.width, s.kind) end,
 })
 local f2 = P.features2d
+-- flann_matcher(["kdtree" | "lsh"]) -> a cv.vision.matcher as bf_matcher gives (match, knn_match, release). "kdtree": rows of float32, Euclidean distance; "lsh": rows of uint8, differing bits.
+local FLANN = { kdtree = true, lsh = true }
+f2.flann_matcher = entry(function(...)
+  local kind = ... if kind == nil then kind = 'kdtree' else if type(kind) ~= 'string' and type(kind) ~= 'number' then bad(1, 'string expected, got ' .. got(kind, true)) end kind = tostring(kind) if not FLANN[kind] then bad(1, ("invalid option '%s'"):format(kind)) end end
+  local lsh = kind == 'lsh' return share.matcher { norm = 'l2', cross = false, via = function(q, t, _, k) return F.nearest(q, t, k, lsh) end }
+end)
 -- ORB. Options the original reads: max_features (500), scale_factor (1.2), levels (8), fast_threshold (20); the rest is the library's default.
 local ORB = { max_features = { 500, 'integer' }, scale_factor = { 1.2, 'number' }, levels = { 8, 'integer' }, fast_threshold = { 20, 'integer' } }
 f2.orb = entry(function(...)

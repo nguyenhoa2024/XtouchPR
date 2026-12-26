@@ -242,6 +242,40 @@ static int f_orb(lua_State *L){
     kp_write(L,&k); if(desc && k.n>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*32); else lua_pushnil(L);
     pool_free(&P); return 2;
 }
+/* ---------- cv::FlannBasedMatcher ---------- */
+/* The library's index answers approximately and draws from rand(), so the original itself gives other pairs from one call to the next (observed 2026-12-25). Here every row of the query gets its true
+   nearest rows, in FLANN's arithmetic: "kdtree" squared differences of single precision numbers summed four at a time, then the root; "lsh" the number of differing bits of bytes.
+   (query, train, k, lsh) -> for each row of the query a list of { row of train from 1, distance }, nearest first; the library's sentence when the matrices do not fit. */
+static float flann_l2(const float *a, const float *b, int n){
+    float r=0; int j=0;
+    for(;j<=n-4;j+=4){ float d0=a[j]-b[j], d1=a[j+1]-b[j+1], d2=a[j+2]-b[j+2], d3=a[j+3]-b[j+3]; r+=fmaf(d3,d3,fmaf(d2,d2,fmaf(d0,d0,d1*d1))); }
+    for(;j<n;j++){ float d=a[j]-b[j]; r=fmaf(d,d,r); }
+    return r;
+}
+static int f_nearest(lua_State *L){
+    Mat *q=mat(L,1), *t=mat(L,2); int K=(int)luaL_checkinteger(L,3), lsh=lua_toboolean(L,4), want=lsh?U8:F32;
+#define FLANN_SAYS(file, line, what, fn) do { lua_pushliteral(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/flann/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"); return lua_error(L); } while(0)
+    if(q->rows==0) return lua_createtable(L,0,0), 1;
+    if(t->rows==0 || t->type!=want || t->ch!=1){ lua_pushfstring(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/flann/src/miniflann.cpp:315: error: (-210:Unsupported format or combination of formats) in function 'buildIndex_'\n> type=%d\n> \n",t->rows==0?0:t->type+(t->ch-1)*8); return lua_error(L); }
+    if(K>t->rows) FLANN_SAYS("src/miniflann.cpp",494,"(size_t)knn <= index_->size()","runKnnSearch_");
+    if(q->type!=want || q->ch!=1) FLANN_SAYS("src/miniflann.cpp",495,"query.type() == type && indices.type() == CV_32S && dists.type() == dtype","runKnnSearch_");
+    if(q->cols!=t->cols) FLANN_SAYS("include/opencv2/flann/nn_index.h",71,"queries.cols == veclen()","knnSearch");
+#undef FLANN_SAYS
+    static unsigned char bits[256]; if(!bits[1]) for(int i=1;i<256;i++) bits[i]=(unsigned char)(bits[i>>1]+(i&1));
+    lua_createtable(L,q->rows,0); float *near=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)K,0); int *at=(int*)(void*)(near+K); size_t w=(size_t)q->cols;
+    for(int i=0;i<q->rows;i++){
+        if(!(i&15) && moc_img_stop()) return luaL_error(L,"stopped");
+        int have=0;
+        for(int j=0;j<t->rows;j++){
+            float d; if(lsh){ const uchar *a=q->data+w*(size_t)i, *b=t->data+w*(size_t)j; int s=0; for(int c=0;c<q->cols;c++) s+=bits[a[c]^b[c]]; d=(float)s; }
+            else d=flann_l2((const float*)(const void*)q->data+w*(size_t)i,(const float*)(const void*)t->data+w*(size_t)j,q->cols);
+            if(have==K && !(d<near[K-1])) continue; int k=have<K?have++:K-1; while(k>0 && near[k-1]>d){ near[k]=near[k-1]; at[k]=at[k-1]; k--; } near[k]=d; at[k]=j;
+        }
+        lua_createtable(L,have,0); for(int k=0;k<have;k++){ lua_createtable(L,2,0); lua_pushinteger(L,at[k]+1); lua_rawseti(L,-2,1); lua_pushnumber(L,lsh?near[k]:sqrtf(near[k])); lua_rawseti(L,-2,2); lua_rawseti(L,-2,k+1); } lua_rawseti(L,-3,i+1);
+    }
+    lua_pop(L,1); return 1;
+}
+
 /* (matrix, bytes): the bytes become the content of the matrix */
 static int f_put(lua_State *L){
     static const int SIZE[]={1,1,2,2,4,4,8}; Mat *m=mat(L,1); size_t n; const char *s=luaL_checklstring(L,2,&n);
@@ -253,5 +287,5 @@ static int f_empty(lua_State *L){
     Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); m->rows=m->cols=0; m->ch=1; m->type=type; m->data=NULL; luaL_setmetatable(L,"cv.mat");
     if(!(m->data=(unsigned char*)calloc(1,64))) return luaL_error(L,"image.cv: out of memory"); return 1;
 }
-static const luaL_Reg F2[]={ {"orb",f_orb}, {"put",f_put}, {"empty",f_empty}, {NULL,NULL} };
+static const luaL_Reg F2[]={ {"orb",f_orb}, {"nearest",f_nearest}, {"put",f_put}, {"empty",f_empty}, {NULL,NULL} };
 int moc_image_cv_feat2(lua_State *L){ luaL_newlib(L,F2); return 1; }
