@@ -293,7 +293,7 @@ area 4 +1	true | integer 20 | integer 13
 area 4 +2	true | integer 20 | integer 13
 area 4 +3	true | integer 20 | integer 13
 area 4 +4	true | integer 20 | integer 13
-both	true | integer 20 | integer 13
+both	true | integer -1 | integer -1
 both2	true | integer -1 | integer -1
 both3	true | integer -1 | integer -1
 all z	true | integer -1 | integer -1

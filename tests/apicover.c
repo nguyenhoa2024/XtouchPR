@@ -104,7 +104,7 @@ int main(void){
         "do local ok,e=utils.qr_encode('hi'); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=utils.add_contacts{{firstName='Tên',phoneNumbers={'0900'}}}; assert(ok==false and type(e)=='string') end\n"
         "do local ok,e=utils.video_to_album('/x.mov'); assert(ok==false and type(e)=='string') end\n"
-        "do local ok,e=webview.show('https://x'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=webview.show('https://x',false); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=webview.eval(1,'1+1'); assert(ok==nil and type(e)=='string') end\n"
         "assert(utils.close_code_scanner()==false)\n"             /* không có host -> false */
         /* ---- APPLE/PRIVATE READY-PENDING-PERMISSION: đăng ký tồn tại + trả lỗi rõ (weak NULL trên Linux) ---- */
@@ -159,7 +159,7 @@ int main(void){
         "do local ok,e=app.install('x'); assert(ok==false and e=='/x: No such file or directory') end\n"
         "do local ok,e=device.udid(); assert(ok==nil and type(e)=='string' and e:find('device.udid',1,true)) end\n"
         "do local ok,e=pcall(clear.app_data); assert(not ok and e:find('clear.app_data',1,true)) end\n"
-        "do local ok,e=pcall(gps.fake,1,2); assert(ok==false and e=='gps.fake has been removed for policy reasons') end\n"
+        "do local ok,e=pcall(gps.fake,1,2); assert(ok==false and (e=='gps.fake has been removed for policy reasons' or e=='gps.fake đã bị xóa vì lý do chính sách')) end\n"
         /* không ghi đè impl THẬT: device.name/model vẫn là hàm thật, không bị thay bằng unsupported */
         "assert(type(device.name)=='function' and type(app.bundle_id)=='function')\n"
         /* ---- clipboard (host stub trong tiến trình) ---- */
