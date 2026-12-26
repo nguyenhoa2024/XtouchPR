@@ -39,6 +39,7 @@ struct LibraryCredits: View {
             Section("PaddleOCR PP-OCRv5") { Text(verbatim: Self.paddleocr).textSelection(.enabled) }
             Section("Brotli 1.2.0") { Text(verbatim: Self.brotli).textSelection(.enabled) }
             Section("opencv-video 3.4.20") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
+            Section("opencv-xfeatures2d 3.4.20") { Text(verbatim: Self.opencvSurf).textSelection(.enabled) }
             Section("OpenCV \(Self.opencvVersion)") { Text(verbatim: Self.opencv).textSelection(.enabled) }
             if let v = moc_ort_version() {
                 Section("onnxruntime \(String(cString: v))") {
@@ -211,6 +212,87 @@ loss of use, data, or profits; or business interruption) however caused
 and on any theory of liability, whether in contract, strict liability,
 or tort (including negligence or otherwise) arising in any way out of
 the use of this software, even if advised of the possibility of such damage.
+"""
+
+    private static let opencvSurf = """
+OpenCV contrib — https://github.com/opencv/opencv_contrib (SURF of the module xfeatures2d, ported to C)
+
+Copyright (C) 2000-2021, Intel Corporation, all rights reserved.
+Copyright (C) 2009-2011, Willow Garage Inc., all rights reserved.
+Copyright (C) 2009-2015, NVIDIA Corporation, all rights reserved.
+Copyright (C) 2010-2013, Advanced Micro Devices, Inc., all rights reserved.
+Copyright (C) 2015-2021, OpenCV Foundation, all rights reserved.
+Copyright (C) 2015-2016, Itseez Inc., all rights reserved.
+Third party copyrights are property of their respective owners.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+  * Neither the names of the copyright holders nor the names of the contributors
+    may be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+This software is provided by the copyright holders and contributors "as is" and
+any express or implied warranties, including, but not limited to, the implied
+warranties of merchantability and fitness for a particular purpose are disclaimed.
+In no event shall copyright holders or contributors be liable for any direct,
+indirect, incidental, special, exemplary, or consequential damages
+(including, but not limited to, procurement of substitute goods or services;
+loss of use, data, or profits; or business interruption) however caused
+and on any theory of liability, whether in contract, strict liability,
+or tort (including negligence or otherwise) arising in any way out of
+the use of this software, even if advised of the possibility of such damage.
+
+Original code has been submitted by Liu Liu. Here is the copyright.
+----------------------------------------------------------------------------------
+An OpenCV Implementation of SURF
+Further Information Refer to "SURF: Speed-Up Robust Feature"
+Author: Liu Liu
+liuliu.1987+opencv@gmail.com
+
+There are still serveral lacks for this experimental implementation:
+1.The interpolation of sub-pixel mentioned in article was not implemented yet;
+2.A comparison with original libSurf.so shows that the hessian detector is not a 100% match to their implementation;
+3.Due to above reasons, I recommanded the original one for study and reuse;
+
+However, the speed of this implementation is something comparable to original one.
+
+Copyright© 2008, Liu Liu All rights reserved.
+
+Redistribution and use in source and binary forms, with or
+without modification, are permitted provided that the following
+conditions are met:
+ Redistributions of source code must retain the above
+ copyright notice, this list of conditions and the following
+ disclaimer.
+ Redistributions in binary form must reproduce the above
+ copyright notice, this list of conditions and the following
+ disclaimer in the documentation and/or other materials
+ provided with the distribution.
+ The name of Contributor may not be used to endorse or
+ promote products derived from this software without
+ specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE CONTRIBUTORS BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,
+OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
+OF SUCH DAMAGE.
 """
 
     private static let paddleocr = """

@@ -1,6 +1,6 @@
 /* Natives of cv.features2d.orb / brisk / akaze / sift / flann_matcher and cv.xfeatures2d.surf (Lua side: image_cv_feat2.lua). The original answers with OpenCV 3.4.20, and keypoints and descriptors only
    come out the same when every step is the library's: the same pyramids, the same fixed tables, the same order of the single precision sums. So these are ports to C of the algorithms of
-   modules/features2d of OpenCV 3.4.20 (BSD-3-Clause; licence and provenance in third_party/opencv-features2d), step by step in the order of that code, with the pieces of imgproc they stand on
+   modules/features2d of OpenCV 3.4.20 (BSD-3-Clause; licence and provenance in third_party/opencv-features2d; SURF: opencv_contrib, third_party/opencv-xfeatures2d), step by step in the order of that code, with the pieces of imgproc they stand on
    (resize INTER_LINEAR_EXACT, the separable filters, FAST). The partial sort that decides which keypoints stay (std::nth_element) follows libc++ (Apache-2.0 with LLVM exception), because the
    order it leaves is the order the original returns.
    Arithmetic: the original is built by clang for arm64, which joins a multiplication and the addition that follows in one expression into one fused operation. Where the library's source has such
@@ -290,5 +290,6 @@ static int f_empty(lua_State *L){
 #include "image_cv_brisk.h"
 #include "image_cv_sift.h"
 #include "image_cv_akaze.h"
-static const luaL_Reg F2[]={ {"orb",f_orb}, {"brisk",f_brisk}, {"brisk_width",f_brisk_width}, {"nearest",f_nearest}, {"put",f_put}, {"empty",f_empty}, {"sift",f_sift}, {"akaze",f_akaze}, {NULL,NULL} };
+#include "image_cv_surf.h"
+static const luaL_Reg F2[]={ {"orb",f_orb}, {"brisk",f_brisk}, {"brisk_width",f_brisk_width}, {"nearest",f_nearest}, {"put",f_put}, {"empty",f_empty}, {"sift",f_sift}, {"akaze",f_akaze}, {"surf",f_surf}, {NULL,NULL} };
 int moc_image_cv_feat2(lua_State *L){ luaL_newlib(L,F2); return 1; }

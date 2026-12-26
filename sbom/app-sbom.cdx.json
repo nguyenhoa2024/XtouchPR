@@ -163,6 +163,26 @@
     },
     {
       "type": "library",
+      "name": "opencv-xfeatures2d",
+      "version": "3.4.20",
+      "description": "SURF of opencv_contrib (modules/xfeatures2d/src/surf.cpp), ported to C in Lua/compat/image_cv_surf.h behind image.cv xfeatures2d.surf. No OpenCV file is stored or compiled; licences, provenance and patent note in third_party/opencv-xfeatures2d/.",
+      "purl": "pkg:github/opencv/opencv_contrib@3.4.20",
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "hashes": [
+        { "alg": "SHA-256", "content": "b0bb3fa7ae4ac00926b83d4d95c6500c2f7af542f8ec78d0f01b2961a690d5dc" }
+      ],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/opencv/opencv_contrib/archive/refs/tags/3.4.20.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/opencv/opencv_contrib" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "source tarball (tag 3.4.20)" },
+        { "name": "local_patch", "value": "port to C of the CPU path; not the upstream file" },
+        { "name": "patent_note", "value": "US 8,165,401 B2 describes the method; the licence of the code does not cover it" }
+      ]
+    },
+    {
+      "type": "library",
       "name": "luasocket",
       "version": "3.1.0",
       "description": "LuaSocket: socket.core + mime.core (C) and socket/ltn12/mime/url/headers/tp/http/smtp/ftp (Lua, embedded). Sockets are available to scripts only when the user enables the setting (default off); remote-debug sessions (/api/script/<p>/debug) use socket.core for LuaPanda. Source in third_party/luasocket/.",
