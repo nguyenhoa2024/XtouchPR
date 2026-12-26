@@ -65,3 +65,10 @@ f2.orb = entry(function(...)
   local p = options((...), ORB)
   return feature { width = 32, kind = 'uint8', run = function(g, mask, list, want) return F.orb(g, mask, list, want, p.max_features, p.scale_factor, p.levels, p.fast_threshold) end }
 end)
+-- BRISK. Options: thresh (30), octaves (3), pattern_scale (1.0): the parameters of the library's BRISK::create, named in the style of orb's options. NOT verified against the original (its option
+-- names for brisk were never observed).
+local BRISK = { thresh = { 30, 'integer' }, octaves = { 3, 'integer' }, pattern_scale = { 1.0, 'number' } }
+f2.brisk = entry(function(...)
+  local p = options((...), BRISK)
+  return feature { width = F.brisk_width(p.pattern_scale), kind = 'uint8', run = function(g, mask, list, want) return F.brisk(g, mask, list, want, p.thresh, p.octaves, p.pattern_scale) end }
+end)
