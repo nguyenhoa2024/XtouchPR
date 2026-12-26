@@ -34,9 +34,9 @@ struct LibraryCredits: View {
                 Section("lua-cjson 2.1.0.11") { Text(verbatim: Self.luacjson).textSelection(.enabled) }
                 Section("bit32 5.3.6") { Text(verbatim: Self.bit32).textSelection(.enabled) }
                 Section("LuaPanda 3.3.1") { Text(verbatim: Self.luapanda).textSelection(.enabled) }
-                Section("opencv-video 3.4.20") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
             }
             Group {
+            Section("opencv-video 3.4.20") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
             Section("OpenCV \(Self.opencvVersion)") { Text(verbatim: Self.opencv).textSelection(.enabled) }
             if let v = moc_ort_version() {
                 Section("onnxruntime \(String(cString: v))") {
@@ -171,6 +171,8 @@ Permission is granted to anyone to use this software for any purpose, including 
 1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
+"""
+
     private static let opencvVideo = """
 OpenCV — https://github.com/opencv/opencv (algorithms of the module video, ported to C)
 
