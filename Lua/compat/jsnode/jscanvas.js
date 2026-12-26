@@ -130,16 +130,16 @@ var UNIT = [1, 0, 0, 1, 0, 0];
 // ---- gradients, patterns, Path2D, Image, ImageData
 function CanvasGradient(key, kind, at) { if (key !== secret) throw new TypeError('Illegal constructor'); states.set(this, { kind: kind, at: at, stops: [] }); }
 hide(CanvasGradient, 'length', { value: 0, configurable: true });
-CanvasGradient.prototype.addColorStop = function addColorStop(offset, text) {
+method(CanvasGradient.prototype, 'addColorStop', 2, function (offset, text) {
   if (offset === undefined) throw new TypeError('offset required');
   var o = clamp(number(offset) || 0, 0, 1), c = color(String(text)), s = states.get(this).stops, i = s.length;
   if (!c) throw new TypeError('parse color failed');
   while (i && s[i - 1][0] > o) i--;
   s.splice(i, 0, [o].concat(c));
-};
+}, true);
 function CanvasPattern(key, id, w, h, repeat, keep) { if (key !== secret) throw new TypeError('Illegal constructor'); states.set(this, { id: id, w: w, h: h, x: /^(repeat|repeat-x)$/.test(repeat), y: /^(repeat|repeat-y)$/.test(repeat), m: UNIT, keep: keep }); }
 hide(CanvasPattern, 'length', { value: 0, configurable: true });
-CanvasPattern.prototype.setTransform = function setTransform(m) { states.get(this).m = m === undefined ? UNIT : matrixOf(arguments); };
+method(CanvasPattern.prototype, 'setTransform', 1, function (m) { states.get(this).m = m === undefined ? UNIT : matrixOf(arguments); }, true);
 
 function svgPath(t, text) {                                               // the path data of SVG
   var i = 0, NUM = /[\s,]*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/y, CMD = /[\s,]*([MmLlHhVvCcSsQqTtAaZz])/y, FLAG = /[\s,]*([01])/y, last = '', cx = 0, cy = 0;
@@ -183,7 +183,7 @@ function Path2D(from) {
   if (from instanceof Path2D) t.append(UNIT, states.get(from)); else if (typeof from === 'string') svgPath(t, from);
 }
 // The path calls a context and a Path2D share: get(this) answers [track, matrix].
-function pathCalls(into, get, names) {
+function pathCalls(into, get, names, hidden) {
   var calls = {
     moveTo: function (t, m, a) { var p = numbers(a, 2); if (finite(p)) t.move(m, p[0], p[1]); },
     lineTo: function (t, m, a) { var p = numbers(a, 2); if (finite(p)) t.line(m, p[0], p[1]); },
@@ -195,16 +195,16 @@ function pathCalls(into, get, names) {
     quadraticCurveTo: function (t, m, a) { var p = numbers(a, 4); if (finite(p)) t.quad(m, p[0], p[1], p[2], p[3]); },
     bezierCurveTo: function (t, m, a) { var p = numbers(a, 6); if (finite(p)) t.curve(m, p[0], p[1], p[2], p[3], p[4], p[5]); }
   };
-  names.forEach(function (n) { method(into, n, 0, function () { var o = get(this); calls[n](o[0], o[1], arguments); }); });
+  names.forEach(function (n) { method(into, n, 0, function () { var o = get(this); calls[n](o[0], o[1], arguments); }, hidden); });
 }
 function negative(r) { return new RangeError('The radius provided (' + r + ') is negative.'); }
 function method(into, name, length, run, hidden) { hide(run, 'name', { value: name, configurable: true }); hide(run, 'length', { value: length, configurable: true }); hide(into, name, { value: run, writable: true, configurable: true, enumerable: !hidden }); }
-pathCalls(Path2D.prototype, function (self) { return [states.get(self), UNIT]; }, ['moveTo', 'lineTo', 'closePath', 'rect', 'arc', 'ellipse', 'arcTo', 'quadraticCurveTo', 'bezierCurveTo']);
-Path2D.prototype.addPath = function addPath(path, m) {
+pathCalls(Path2D.prototype, function (self) { return [states.get(self), UNIT]; }, ['moveTo', 'lineTo', 'closePath', 'rect', 'arc', 'ellipse', 'arcTo', 'quadraticCurveTo', 'bezierCurveTo'], true);
+method(Path2D.prototype, 'addPath', 0, function (path, m) {
   if (!(path instanceof Path2D)) throw new TypeError('The "path" argument must be an instance of Path2D');
   states.get(this).append(m === undefined ? UNIT : matrixOf([m]), states.get(path));
-};
-Path2D.prototype.roundRect = function roundRect(x, y, w, h, r) { round(states.get(this), UNIT, x, y, w, h, r); };
+}, true);
+method(Path2D.prototype, 'roundRect', 5, function (x, y, w, h, r) { round(states.get(this), UNIT, x, y, w, h, r); }, true);
 function round(t, m, x, y, w, h, radii) {
   var p = numbers([x, y, w, h], 4), list = radii === undefined ? [0] : Array.isArray(radii) ? radii : [radii];
   if (!finite(p)) return;
@@ -289,9 +289,9 @@ method(Canvas.prototype, 'toDataURL', 3, function (type, quality, done) {
 });
 method(Canvas.prototype, 'toDataURLPromise', 0, function (type, quality) { var self = this; return new Promise(function (resolve) { resolve(dataURL(self, type, quality)); }); });
 ['createPNGStream', 'createJPEGStream'].forEach(function (name, i) {
-  method(Canvas.prototype, name, 1, function (options) { var self = this; return new (internal.builtin('stream').Readable)({ read: function () { try { this.push(encode(self, i ? 'image/jpeg' : 'image/png', options)); this.push(null); } catch (e) { this.destroy(e); } } }); }, true);
+  method(Canvas.prototype, name, 1, function (options) { var self = this; return new (internal.builtin('stream').Readable)({ read: function () { try { this.push(encode(self, i ? 'image/jpeg' : 'image/png', options)); this.push(null); } catch (e) { this.destroy(e); } } }); });
 });
-method(Canvas.prototype, 'createPDFStream', 1, function () { throw unsupported('createPDFStream'); }, true);
+method(Canvas.prototype, 'createPDFStream', 1, function () { throw unsupported('createPDFStream'); });
 
 // ---- the context
 var OPS = { 'source-over': 0, copy: 1, 'source-in': 2, 'source-out': 3, 'source-atop': 4, 'destination-over': 5, 'destination-in': 6, 'destination-out': 7, 'destination-atop': 8, xor: 9, lighter: 10, multiply: 11, screen: 12,
@@ -403,12 +403,13 @@ call('clip', 0, function () {
   host.clip(z[0], z[1], new Float64Array(p[0].d), settings(s, false, p[1][0] === 'evenodd', true), old, a);
   s.clip = { a: a, w: z[0], h: z[1] };
 });
-call('isPointInPath', 0, function () { var p = pathArgs(this, arguments), a = numbers(p[1], 2); return finite(a) && p[0].d.length > 0 && host.hit(new Float64Array(p[0].d), settings(st(this).s, false, p[1][2] === 'evenodd', true), a[0], a[1]); });
-call('isPointInStroke', 0, function (x, y) {                              // observed: the point is in the coordinates of the path, the transformation does not count
-  var a = Array.prototype.slice.call(arguments), t = a[0] instanceof Path2D ? states.get(a.shift()) : st(this).t, q = settings(st(this).s, true, false, true); a = numbers(a, 2);
+function hit(x, args, stroke) {                                             // observed: the point is in the coordinates of the path, the transformation does not count
+  var a = Array.prototype.slice.call(args), t = a[0] instanceof Path2D ? states.get(a.shift()) : st(x).t, p = numbers(a, 2), q = settings(st(x).s, stroke, !stroke && a[2] === 'evenodd', true);
   for (var i = 0; i < 6; i++) q[9 + i] = UNIT[i];
-  return finite(a) && t.d.length > 0 && host.hit(new Float64Array(t.d), q, a[0], a[1]);
-});
+  return finite(p) && t.d.length > 0 && host.hit(new Float64Array(t.d), q, p[0], p[1]);
+}
+call('isPointInPath', 0, function () { return hit(this, arguments, false); });
+call('isPointInStroke', 0, function () { return hit(this, arguments, true); });
 function box(x, args) { var p = numbers(args, 4), t = new Track(); if (!finite(p)) return null; t.rect(st(x).s.m, p[0], p[1], p[2], p[3]); return t; }
 call('fillRect', 0, function () { var t = box(this, arguments); if (t) draw(this, t, false, false); });
 call('strokeRect', 0, function () { var t = box(this, arguments); if (t) draw(this, t, true, false); });
@@ -482,7 +483,7 @@ call('putImageData', 0, function (d, x, y) {
 });
 
 // ---- text: glyph outlines of the system (Core Text), filled like every other path
-var FAMILY = { 'sans-serif': 'Helvetica', serif: 'Times New Roman', monospace: 'Courier', cursive: 'Snell Roundhand', fantasy: 'Papyrus', 'system-ui': '.SF UI Text' }, UNITS = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 9.6 / 2.54, q: 2.4 / 2.54, em: 10, rem: 16, '%': 0.1 };
+var FAMILY = { 'sans-serif': 'Helvetica', serif: 'Helvetica', monospace: 'Helvetica', cursive: 'Helvetica', fantasy: 'Helvetica', 'system-ui': 'Helvetica' }, UNITS = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 9.6 / 2.54, q: 2.4 / 2.54, em: 10, rem: 16, '%': 0.1 };
 var REGISTERED = Object.create(null);
 function fontOf(text) {
   var m = /^\s*((?:(?:normal|italic|oblique|small-caps|bold|bolder|lighter|[1-9]00|(?:ultra-|extra-|semi-)?(?:condensed|expanded))\s+)*)(\d+\.?\d*|\.\d+)(px|pt|pc|in|cm|mm|q|em|rem|%)(?:\s*\/\s*[\w.%]+)?\s+(.+?)\s*$/i.exec(text), weight = 400, italic = false;
@@ -493,20 +494,19 @@ function fontOf(text) {
 }
 function layout(x, text) {
   var s = st(x).s, f = s.face, names = f.families.map(function (n) { n = n.toLowerCase(); return REGISTERED[n] ? REGISTERED[n].name : FAMILY[n] || n; }).join('\n');
-  var r = host.text(String(text).replace(/[\t\n\f\r\v]/g, ' '), names, f.size, f.weight, f.italic);
+  var r = host.text(String(text), names, f.size, f.weight, f.italic);
   if (!r) throw unsupported('text drawing on this system');
-  var width = r[0], right = s.textAlign === 'right' || (s.textAlign === 'end' && s.direction !== 'rtl') || (s.textAlign === 'start' && s.direction === 'rtl');
+  var width = r[0], right = s.textAlign === 'right' || s.textAlign === 'end';          // observed: the direction changes nothing
   return { width: width, up: r[1], down: r[2], box: r.slice(3, 7), path: r.slice(7), dx: s.textAlign === 'center' ? -width / 2 : right ? -width : 0,
     dy: { alphabetic: 0, top: r[1], hanging: r[1] * 0.8, middle: (r[1] - r[2]) / 2, bottom: -r[2], ideographic: -r[2] }[s.textBaseline] };
 }
 function writeText(x, args, stroke) {
-  var p = numbers(Array.prototype.slice.call(args, 1), 2), limit = args[3] === undefined ? Infinity : number(args[3]), s = st(x).s;
-  if (!args.length || args[0] === undefined) throw new TypeError('text is required');
-  if (!finite(p) || !(limit > 0) || String(args[0]) === '') return;
-  var l = layout(x, args[0]), t = new Track(), k = l.width > limit ? limit / l.width : 1, glyphs = new Track();
+  var p = numbers(Array.prototype.slice.call(args, 1), 2), s = st(x).s;   // observed: a maximal width changes nothing
+  if (args[0] === undefined || !finite(p) || String(args[0]) === '') return;
+  var l = layout(x, args[0]), t = new Track(), glyphs = new Track();
   if (!l.path.length) return;
   glyphs.d = l.path; glyphs.some = true;
-  t.append(times(s.m, [k, 0, 0, 1, p[0] + l.dx * k, p[1] + l.dy]), glyphs);
+  t.append(times(s.m, [1, 0, 0, 1, p[0] + l.dx, Math.ceil(p[1] + l.dy - 1e-6)]), glyphs);          // observed: the baseline is on a whole number
   draw(x, t, stroke, false);
 }
 call('fillText', 0, function () { writeText(this, arguments, false); });
@@ -514,7 +514,8 @@ call('strokeText', 0, function () { writeText(this, arguments, true); });
 call('measureText', 0, function (text) {
   var l = layout(this, text === undefined ? '' : text);
   return { width: l.width, actualBoundingBoxLeft: l.box[0] - l.dx, actualBoundingBoxRight: l.box[1] + l.dx, actualBoundingBoxAscent: l.box[2] - l.dy, actualBoundingBoxDescent: l.box[3] + l.dy,
-    emHeightAscent: l.up - l.dy, emHeightDescent: l.down + l.dy, fontBoundingBoxAscent: l.up - l.dy, fontBoundingBoxDescent: l.down + l.dy, alphabeticBaseline: -l.dy };
+    emHeightAscent: l.up - l.dy, emHeightDescent: l.down + l.dy, fontBoundingBoxAscent: l.up - l.dy, fontBoundingBoxDescent: l.down + l.dy,
+    alphabeticBaseline: l.dy - l.up, hangingBaseline: l.dy - l.up * 0.8, ideographicBaseline: l.down + l.dy };
 });
 ['addPage', 'beginTag', 'endTag'].forEach(function (n) { call(n, 0, function () { throw new Error('only PDF canvases support ' + n); }); });
 
@@ -558,7 +559,7 @@ function loadImage(src) {
 function registerFont(path, face) {                                       // a font file for this process, under its own family name and under face.family
   if (typeof path !== 'string' || !path) throw new TypeError('Invalid font path');
   var name = host.font(path.replace(/^file:\/\//, ''));
-  if (!name) throw new Error('Failed to register font: ' + path);
+  if (!name) throw new TypeError('Invalid font path');
   REGISTERED[(face && typeof face.family === 'string' ? face.family : name).toLowerCase()] = { name: name, path: path.replace(/^file:\/\//, '') };
 }
 function deregisterAllFonts() { Object.keys(REGISTERED).forEach(function (k) { host.font(REGISTERED[k].path, 1); delete REGISTERED[k]; }); }
