@@ -121,12 +121,13 @@ int main(void) {
         "do\n"
         "  local ib = image.new(2, 1, string.rep(string.char(16,32,48,255), 2))\n"
         "  local function at(spec) return ib:copy():binaryzation(spec):get_color(0, 0) end\n"       /* what is not a pair is skipped, no error: observed on the original */
-        "  for _, bad in ipairs({ '1020304-101010', '102030-1010101', '+102030-101010', '102030-', '-101010', '', ',', 'zz', '102030-1010g0', 'FF-00|', '|', '  ' }) do assert(at(bad) == 0, bad) end\n"
+        "  for _, bad in ipairs({ '1020304-101010', '-101010', '', ',', 'zz', 'FF-00|', '|', '  ' }) do assert(at(bad) == 0, bad) end\n"
+        "  for _, odd in ipairs({ '102030-1010101', '+102030-101010', 'FF102030-101010', '102030-', '102030-1010g0' }) do assert(at(odd) == 0xFFFFFF, odd) end\n"
         "  assert(at({{0x1000000, 0}}) == 0 and at({{0x1102030, 0}}) == 0xFFFFFF and at({{-1, 0}}) == 0 and at({5, 'x'}) == 0)\n"
         "  assert(at(10) == 0xFFFFFF and at(200) == 0 and at('zz,102030-0') == 0xFFFFFF and at('0x102030-0x101010') == 0xFFFFFF)\n"      /* a number: brightness threshold */
-        "  assert(ib:copy():binaryzation('102030'):get_color(0, 0) == 0xFFFFFF, 'thiếu lệch = 0')\n"
+        "  assert(ib:copy():binaryzation('102030'):get_color(0, 0) == 0, 'no offset: not a pair, as in the original')\n"
         "  assert(ib:copy():binaryzation(' 102030-0 | FFFFFF-0 , 000000-0\\t'):get_color(0, 0) == 0xFFFFFF, 'khoảng trắng quanh cặp/phân cách hợp lệ')\n"
-        "  assert(ib:copy():binaryzation('FFFFFF-0 102030-0'):get_color(0, 0) == 0xFFFFFF, 'phân cách bằng khoảng trắng hợp lệ')\n"
+        "  assert(ib:copy():binaryzation('FFFFFF-0 102030-0'):get_color(0, 0) == 0, 'a blank does not separate pairs, as in the original')\n"
         "  assert(ib:copy():binaryzation(string.rep('000000-0,', 300)..'102030-0'):get_color(0, 0) == 0xFFFFFF, '301 cặp: cặp cuối vẫn dùng')\n"
         "  assert(ib:copy():binaryzation('f-f'):get_color(0, 0) == 0 and ib:copy():binaryzation('102030-0'):get_color(0, 0) == 0xFFFFFF, '1 chữ số hex = 0x00000F')\n"
         "end\n"

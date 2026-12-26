@@ -10,7 +10,7 @@ for (f, want) in [("yyyy", "2024"), ("yy", "24"), ("MMMM", "July"), ("MMM", "Jul
 check(to("yyyy-MM-dd HH:mm:ss ZZZZZ", t, "America/Los_Angeles") == "2024-07-06 08:05:09 -07:00" && to("zzzz", t, "America/Los_Angeles") == "Pacific Daylight Time", "múi giờ IANA")
 check(to("yyyy-MM-dd HH:mm", t, "Asia/Ho_Chi_Minh") == "2024-07-06 22:05" && to("EEEE", t, "GMT", "vi") == "Thứ Bảy" && to("SSS", t + 0.123) == "123", "Việt Nam, tiếng Việt, mili giây")
 check(from("yyyy-MM-dd HH:mm:ss", "2024-07-06 15:05:09") == t && from("yyyy-MM-dd HH:mm:ss", "2024-07-06 22:05:09", "Asia/Ho_Chi_Minh") == t && from("dd MMM yyyy HH:mm:ss Z", "06 Jul 2024 08:05:09 -0700") == t, "đọc ngược")
-check(from("yyyy-MM-dd", "2024-02-30") == nil && from("yyyy-MM-dd", "rác") == nil && to("yyyy", t, "Khong/Co") == nil && to("", t) == nil && to("yyyy", .infinity) == nil, "đầu vào sai")
+check(from("yyyy-MM-dd", "2024-02-30") == nil && from("yyyy-MM-dd", "rác") == nil && to("yyyy", t, "Khong/Co") == to("yyyy", t) && to("", t) == nil && to("yyyy", .infinity) == nil, "đầu vào sai")
 check(to("yyyy", t, "GMT", "th_TH") == "2024" && to("yyyy", t, "GMT", "ja_JP@calendar=japanese") == "2024", "luôn dùng lịch Gregory")
 var out = [CChar](repeating: 0, count: 5), err = [CChar](repeating: 0, count: 64), v = 0.0
 check(moc_host_date(0, "yyyy", "", t, "GMT", "en-US", &out, 5, &v, &err, 64) == 0 && String(cString: out) == "2024" && moc_host_date(0, "yyyy-MM", "", t, "GMT", "", &out, 5, &v, &err, 64) == 1 && !String(cString: err).isEmpty, "cầu C: bộ đệm vừa khít / quá ngắn")

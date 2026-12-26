@@ -4259,14 +4259,18 @@ static int l_img_turn_right(lua_State *L){ return img_turn(L,2); }
 static int l_img_turn_upondown(lua_State *L){ return img_turn(L,3); }
 /* One side of "RRGGBB-OOOOOO": up to eight hex digits, blanks around them ignored; anything else counts as 0xffffffff there (white as the colour, every pixel as the offset). `0x` is ours. */
 static uint32_t bin_hex(const char *s, const char *stop){
-    while(s<stop && isspace((unsigned char)*s)) s++; while(stop>s && isspace((unsigned char)stop[-1])) stop--;
-    if(stop-s>2 && s[0]=='0' && (s[1]=='x' || s[1]=='X')) s+=2; if(s==stop || stop-s>8) return 0xffffffffu;
+    while(s<stop && isspace((unsigned char)*s)) s++;
+    while(stop>s && isspace((unsigned char)stop[-1])) stop--;
+    if(s<stop && *s=='+') s++;
+    if(stop-s>2 && s[0]=='0' && (s[1]=='x' || s[1]=='X')) s+=2;
+    if(s==stop || stop-s>8) return 0xffffffffu;
     uint32_t v=0; for(;s<stop;s++){ int c=(unsigned char)*s; if(!isxdigit(c)) return 0xffffffffu; v=v<<4|(uint32_t)(c<='9'?c-'0':(c|32)-'a'+10); } return v;
 }
 /* t[k] when it is a number (no text), else `none`; *is tells which. */
 static uint32_t bin_field(lua_State *L,int t,int k,uint32_t none,int *is){
     int kind=lua_rawgeti(L,t,k), whole=1; lua_Integer v=lua_tointegerx(L,-1,&whole); lua_pop(L,1); *is=kind==LUA_TNUMBER;
-    if(*is && !whole) luaL_error(L,"bad argument #-1 to 'imagem_binaryzation' (number has no integer representation)"); return *is?(uint32_t)v:none;
+    if(*is && !whole) luaL_error(L,"bad argument #-1 to 'imagem_binaryzation' (number has no integer representation)");
+    return *is?(uint32_t)v:none;
 }
 static int color_true(lua_State *L,int i,const char *key){ if(!lua_istable(L,i)) return 0; int v=lua_getfield(L,i,key)==LUA_TBOOLEAN && lua_toboolean(L,-1); lua_pop(L,1); return v; }      /* only `true` itself */
 static int l_hb_img_binary(lua_State *L);

@@ -10,7 +10,8 @@ local function check(method, n, want, boxes, ...)
   local o, t = {}, {} for k, v in ipairs(r[3]) do o[k] = ('%d,%d,%d,%d,%.9g,%s'):format(v.x, v.y, v.w, v.h, v.confidence, v.text) t[k] = v.text assert(math.type(v.x) == 'integer' and math.type(v.confidence) == 'float') end
   if table.concat(o, ' ') ~= boxes then return fail(n, 'letters', boxes, table.concat(o, ' ')) end if r[3].text ~= table.concat(t) then return fail(n, 'text field', table.concat(t), r[3].text) end good, letters = good + 1, letters + #o
 end
-local function raises(method, n, want, ...) want = want:gsub('%%s', (XXT_HOME_PATH:gsub('%%', '%%%%'))) local i = pic(n) local ok, e = pcall(i[method], i, ...) i:destroy() if ok or e ~= want then return fail(n, 'message', want, e) end good = good + 1 end
+local function raises(method, n, want, ...) local o = ... local dir = type(o) == 'table' and type(o.data_path) == 'string' and o.data_path or XXT_HOME_PATH want = want:gsub('%%s', (dir:gsub('%%', '%%%%')))      -- the newest original (26 Dec 2026) names data_path here, the older one always its own folder
+  local i = pic(n) local ok, e = pcall(i[method], i, ...) i:destroy() if ok or e ~= want then return fail(n, 'message', want, e) end good = good + 1 end
 -- the last one or two arguments are the expected answer
 local function T(method) return function(n, ...) local a = table.pack(...) check(method, n, a[a.n - 1], a[a.n], table.unpack(a, 1, a.n - 2)) end end
 local function E(method) return function(n, ...) local a = table.pack(...) raises(method, n, a[a.n], table.unpack(a, 1, a.n - 1)) end end

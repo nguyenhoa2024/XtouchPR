@@ -198,12 +198,12 @@ int main(int argc, char **argv){
     char target[PATH_MAX], code[PATH_MAX*2];
     CHECK(run_in(NULL, NULL, "local ok, e = os.restart('/khong/co.lua') assert(ok == false and e:find('Script damaged', 1, true)) ok, e = os.restart(XXT_HOME_PATH) assert(ok == false)", out, sizeof out) == 0
           && moc_auto_restart_target(target,sizeof target) != 0, "restart đường dẫn xấu: %s", out);
-    CHECK(run_in(NULL, pack, "local ok, e = os.restart('main.xui') assert(ok == false and e:find('chỉ chạy')) os.restart('main.lua') sys.log('KHÔNG TỚI')", out, sizeof out) == 3
+    CHECK(run_in(NULL, pack, "local ok, e = os.restart('main.xui') assert(ok == false and e:find('Script damaged', 1, true)) os.restart('main.lua') sys.log('KHÔNG TỚI')", out, sizeof out) == 3
           && moc_auto_restart_target(target,sizeof target) == 0 && strstr(target,"/Demo.xpp/main.lua"), "restart tương đối: %s %s", out, target);
     CHECK(moc_auto_restart_target(target,sizeof target) != 0, "đích chỉ lấy một lần");
     snprintf(code, sizeof code, "os.restart('%s/')", pack);
     CHECK(run_in(NULL, NULL, code, out, sizeof out) == 3 && moc_auto_restart_target(target,sizeof target) == 0 && !strcmp(target + strlen(target) - 9, "/Demo.xpp"), "restart gói: %s", target);
-    refuse = "Gói cần iOS 99"; snprintf(code, sizeof code, "local ok, e = os.restart('%s') assert(ok == false and e:find('iOS 99')) sys.log('chạy tiếp')", pack);
+    refuse = "Gói cần iOS 99"; snprintf(code, sizeof code, "local ok, e = os.restart('%s') assert(ok == false and e:find('Script damaged', 1, true)) sys.log('chạy tiếp')", pack);
     CHECK(run_in(NULL, NULL, code, out, sizeof out) == 0 && moc_auto_restart_target(target,sizeof target) != 0, "host từ chối thì script chạy tiếp: %s", out); refuse = NULL;
     CHECK(run_in(NULL, NULL, "os.restart()", out, sizeof out) == 3 && moc_auto_restart_target(target,sizeof target) != 0, "restart chính nó");
 

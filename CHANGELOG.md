@@ -20,6 +20,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ### Thêm
 - `image.cv`: `cv.xfeatures2d.surf`. `yolo_profile_runtime`: đủ 30 hàm.
 - `jscore`: `child_process` có luồng vào ra trong lúc chạy, Brotli, Diffie-Hellman, `X509Certificate`, `fs.watch`, `require.register`.
+- `jscore`: `require('canvas')` (vẽ hình, chữ, ảnh, `toBuffer`). Ảnh trong JavaScript là context canvas như bản gốc, nên `copy`, `crop`, `resize`, `find_color` của nó trả về Promise.
 - Web Control: bàn phím máy tính gõ như bàn phím thật, luồng hình liên tục, chỉnh con lăn chuột, lấy màu từ màn hình máy khác, lật ảnh khi tạo font, chép danh sách UDID và số sê-ri.
 
 ## 0.44 (build 45) — 2026-12-26
