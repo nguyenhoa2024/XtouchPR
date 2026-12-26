@@ -136,6 +136,7 @@ static void cap_at(Pen *p, Pt c, Pt u) {                                      /*
 static void stroke_part(Pen *p, const Pt *in, size_t n, int closed) {
   Pt *q = malloc((n + 1) * 2 * sizeof *q), *u;
   if (!q) { p->out->bad = 1; return; }
+  int cap = p->cap;
   size_t m = 0;
   for (size_t i = 0; i < n; i++) if (!m || in[i].x != q[m - 1].x || in[i].y != q[m - 1].y) q[m++] = in[i];
   if (closed) while (m > 1 && q[0].x == q[m - 1].x && q[0].y == q[m - 1].y) m--;
@@ -148,6 +149,7 @@ static void stroke_part(Pen *p, const Pt *in, size_t n, int closed) {
   if (closed && m < 3) closed = 0;
   size_t segments = closed ? m : m - 1;
   for (size_t i = 0; i < segments; i++) { Pt a = q[i], b = q[(i + 1) % m]; double l = hypot(b.x - a.x, b.y - a.y); u[i].x = (b.x - a.x) / l; u[i].y = (b.y - a.y) / l; }
+  if (p->thin && cap == 1) p->cap = 2;                                        /* too thin for a round end: a square one, as in the original */
   if (p->thin) {                                                              /* a line of at most one pixel: every piece by itself, without corners, as in the original */
     for (size_t i = 0; i < segments; i++) {
       Pt a = q[i], b = q[(i + 1) % m], back = {-u[i].x, -u[i].y};
@@ -157,6 +159,7 @@ static void stroke_part(Pen *p, const Pt *in, size_t n, int closed) {
       side(p, b, back, back, 1, 0); side(p, a, back, back, 0, 1);
       if (!closed && i == 0) cap_at(p, a, back);
     }
+    p->cap = cap;
     free(q);
     return;
   }
@@ -377,61 +380,67 @@ static void set_sat(float *c, float s) {
   float lo = fminf(c[0], fminf(c[1], c[2])), hi = fmaxf(c[0], fmaxf(c[1], c[2]));
   for (int i = 0; i < 3; i++) c[i] = hi > lo ? (c[i] - lo) * s / (hi - lo) : 0;
 }
-static float blend(int op, float s, float d) {                               /* B(backdrop d, source s), both 0..1 and not multiplied */
+/* The channels are whole numbers 0..255 multiplied by alpha. As the original answers: one product is rounded up, a sum of products rounded down. */
+static int up(int a, int b) { return (a * b + 254) / 255; }
+static int down(int a, int b, int c, int d) { return (a * b + c * d) / 255; }
+static float blend(int op, float s, float d, float sa, float da) {           /* sa * da * B(backdrop, source) of the multiplied values */
   switch (op) {
     case MULTIPLY: return s * d;
-    case SCREEN: return s + d - s * d;
-    case OVERLAY: return d <= 0.5f ? 2 * s * d : 1 - 2 * (1 - s) * (1 - d);
-    case DARKEN: return fminf(s, d);
-    case LIGHTEN: return fmaxf(s, d);
-    case DODGE: return d <= 0 ? 0 : s >= 1 ? 1 : fminf(1, d / (1 - s));
-    case BURN: return d >= 1 ? 1 : s <= 0 ? 0 : 1 - fminf(1, (1 - d) / s);
-    case HARD: return s <= 0.5f ? 2 * s * d : 1 - 2 * (1 - s) * (1 - d);
-    case SOFT: { float g = d <= 0.25f ? ((16 * d - 12) * d + 4) * d : sqrtf(d); return s <= 0.5f ? d - (1 - 2 * s) * d * (1 - d) : d + (2 * s - 1) * (g - d); }
-    case DIFFERENCE: return fabsf(s - d);
-    case EXCLUSION: return s + d - 2 * s * d;
-    default: return s;
+    case SCREEN: return s * da + d * sa - s * d;
+    case OVERLAY: return 2 * d <= da ? 2 * s * d : sa * da - 2 * (da - d) * (sa - s);
+    case DARKEN: return fminf(s * da, d * sa);
+    case LIGHTEN: return fmaxf(s * da, d * sa);
+    case DODGE: return d <= 0 ? 0 : s >= sa ? 255 * 255 : d * sa * sa / (sa - s);                 /* not cut at 1 here: only the sum below is */
+    case BURN: return d >= da ? sa * da : s <= 0 ? -255 * 255 : sa * da - (da - d) * sa * sa / s;
+    case HARD: return 2 * s <= sa ? 2 * s * d : sa * da - 2 * (da - d) * (sa - s);
+    case SOFT: return da > 0 ? (sa - 2 * s) * d * d / da + 2 * s * d : 0;
+    case DIFFERENCE: return fabsf(s * da - d * sa);
+    case EXCLUSION: return s * da + d * sa - 2 * s * d;
+    default: return s * da;
   }
 }
-static void mix(int op, const float *s, const float *d, float *o) {          /* 0..255, multiplied by alpha */
-  float sa = s[3] / 255, da = d[3] / 255, fs, fd;
-  switch (op) {
-    case OVER: fs = 1; fd = 1 - sa; break;
-    case COPY: fs = 1; fd = 0; break;
-    case IN: fs = da; fd = 0; break;
-    case OUT: fs = 1 - da; fd = 0; break;
-    case ATOP: fs = da; fd = 1 - sa; break;
-    case DEST_OVER: fs = 1 - da; fd = 1; break;
-    case DEST_IN: fs = 0; fd = sa; break;
-    case DEST_OUT: fs = 0; fd = 1 - sa; break;
-    case DEST_ATOP: fs = 1 - da; fd = sa; break;
-    case XOR: fs = 1 - da; fd = 1 - sa; break;
-    case LIGHTER: for (int c = 0; c < 4; c++) o[c] = fminf(255, s[c] + d[c]); return;
-    case CLEAR: fs = fd = 0; break;
-    case DARKER: { float a = fminf(1, sa + da); for (int c = 0; c < 3; c++) o[c] = fmaxf(0, s[c] + d[c] + 255 * (a - sa - da)); o[3] = a * 255; return; }
-    default: {
-      float cs[3], cd[3], b[3];
-      for (int c = 0; c < 3; c++) { cs[c] = sa > 0 ? s[c] / s[3] : 0; cd[c] = da > 0 ? d[c] / d[3] : 0; }
-      if (op == HUE) { memcpy(b, cs, sizeof b); set_sat(b, sat(cd)); set_lum(b, lum(cd)); }
-      else if (op == SATURATION) { memcpy(b, cd, sizeof b); set_sat(b, sat(cs)); set_lum(b, lum(cd)); }
-      else if (op == COLOR) { memcpy(b, cs, sizeof b); set_lum(b, lum(cd)); }
-      else if (op == LUMINOSITY) { memcpy(b, cd, sizeof b); set_lum(b, lum(cs)); }
-      else for (int c = 0; c < 3; c++) b[c] = blend(op, cs[c], cd[c]);
-      for (int c = 0; c < 3; c++) o[c] = s[c] * (1 - da) + d[c] * (1 - sa) + 255 * sa * da * b[c];
-      o[3] = s[3] + d[3] * (1 - sa);
-      return;
-    }
+static void mix(int op, const int *s, const int *d, int *o) {
+  int sa = s[3], da = d[3], na = 255 - sa, nd = 255 - da;
+  for (int c = 0; c < 4; c++) switch (op) {
+    case OVER: o[c] = s[c] + d[c] * na / 255; break;
+    case COPY: o[c] = s[c]; break;
+    case IN: o[c] = up(s[c], da); break;
+    case OUT: o[c] = up(s[c], nd); break;
+    case ATOP: o[c] = down(s[c], da, d[c], na); break;
+    case DEST_OVER: o[c] = d[c] + s[c] * nd / 255; break;
+    case DEST_IN: o[c] = up(d[c], sa); break;
+    case DEST_OUT: o[c] = up(d[c], na); break;
+    case DEST_ATOP: o[c] = down(s[c], nd, d[c], sa); break;
+    case XOR: o[c] = down(s[c], nd, d[c], na); break;
+    case LIGHTER: o[c] = s[c] + d[c] > 255 ? 255 : s[c] + d[c]; break;
+    default: o[c] = 0;
   }
-  for (int c = 0; c < 4; c++) o[c] = s[c] * fs + d[c] * fd;
+  if (op < MULTIPLY || op == CLEAR) return;
+  if (op >= HUE) {
+    float cs[3], cd[3], b[3];
+    for (int c = 0; c < 3; c++) { cs[c] = sa ? (float)s[c] / (float)sa : 0; cd[c] = da ? (float)d[c] / (float)da : 0; }
+    if (op == HUE) { memcpy(b, cs, sizeof b); set_sat(b, sat(cd)); set_lum(b, lum(cd)); }
+    else if (op == SATURATION) { memcpy(b, cd, sizeof b); set_sat(b, sat(cs)); set_lum(b, lum(cd)); }
+    else if (op == COLOR) { memcpy(b, cs, sizeof b); set_lum(b, lum(cd)); }
+    else { memcpy(b, cd, sizeof b); set_lum(b, lum(cs)); }
+    o[3] = sa + up(da, na);
+    for (int c = 0; c < 3; c++) o[c] = (int)(((float)(s[c] * nd + d[c] * na) + b[c] * (float)(sa * da)) / 255 + 1e-3f);
+    return;
+  }
+  o[3] = sa + da * na / 255;
+  for (int c = 0; c < 3; c++) {
+    float v = ((float)(s[c] * nd + d[c] * na) + blend(op, (float)s[c], (float)d[c], (float)sa, (float)da)) / 255 + 1e-3f;
+    o[c] = v < 0 ? 0 : v > (float)o[3] ? o[3] : (int)v;
+  }
 }
 
 /* The straight bytes of an image hold the multiplied value exactly: rounding (p * 255 / a) and back gives p again. */
-static void load(const unsigned char *p, float *o) { unsigned a = p[3]; for (int c = 0; c < 3; c++) o[c] = a == 255 ? p[c] : (float)((p[c] * a + 127) / 255); o[3] = (float)a; }
-static void store(unsigned char *p, const float *v) {
-  int a = (int)(v[3] + 0.5f);
+static void load(const unsigned char *p, int *o) { int a = p[3]; for (int c = 0; c < 3; c++) o[c] = a == 255 ? p[c] : (p[c] * a + 127) / 255; o[3] = a; }
+static void store(unsigned char *p, const int *v) {
+  int a = v[3];
   if (a <= 0) { memset(p, 0, 4); return; }
   if (a > 255) a = 255;
-  for (int c = 0; c < 3; c++) { int s = (int)(v[c] + 0.5f); if (s < 0) s = 0; if (s > a) s = a; p[c] = (unsigned char)(a == 255 ? s : (s * 255 + a / 2) / a); }
+  for (int c = 0; c < 3; c++) { int s = v[c] < 0 ? 0 : v[c] > a ? a : v[c]; p[c] = (unsigned char)(a == 255 ? s : (s * 255 + a / 2) / a); }
   p[3] = (unsigned char)a;
 }
 typedef struct { const double *path, *q, *paint; size_t npath, nq, npaint; const unsigned char *clip; } Job;
@@ -465,7 +474,7 @@ static Img *shrunk(const Img *im, double *d) {
         }
       }
     }
-    for (int x = 0; x < w; x++) { float t[4]; for (int c = 0; c < 4; c++) t[c] = (float)(line[x * 4 + c] / (fx * fy)); store(o->rgba + ((size_t)y * (size_t)w + (size_t)x) * 4, t); }
+    for (int x = 0; x < w; x++) { float t[4]; int q[4]; for (int c = 0; c < 4; c++) { t[c] = (float)(line[x * 4 + c] / (fx * fy)); q[c] = (int)(t[c] + 0.5f); } store(o->rgba + ((size_t)y * (size_t)w + (size_t)x) * 4, q); }
   }
   free(line);
   d[2] = d[3] = 0; d[4] = w; d[5] = h;
@@ -481,7 +490,7 @@ static void blur_line(float *p, size_t n, size_t step, const float *k, int r, fl
   }
 }
 static int blur(float *a, int w, int h, double sigma) {
-  int r = (int)ceil(sigma * 3);
+  int r = (int)ceil(sigma * 2 - 1e-9);                                       /* the original's kernel ends at twice sigma */
   float *k = malloc((size_t)(2 * r + 1) * sizeof *k), *t = malloc((size_t)(w > h ? w : h) * sizeof *t);
   double sum = 0;
   if (!k || !t) { free(k); free(t); return 0; }
@@ -492,14 +501,15 @@ static int blur(float *a, int w, int h, double sigma) {
   free(k); free(t);
   return 1;
 }
-static void put(Img *im, int x, int y, const float *s, float k, int op) {    /* source colour s, coverage k 0..255 */
+static void put(Img *im, int x, int y, const int *s, int k, int op) {        /* source colour s, coverage k 0..255 */
   unsigned char *p = im->rgba + ((size_t)y * (size_t)im->w + (size_t)x) * 4;
-  float d[4], o[4], t[4];
+  int d[4], o[4], t[4];
   if (k <= 0) return;
   load(p, d);
-  k /= 255;
-  if (op == OVER || op == DEST_OVER || op == LIGHTER || op == ATOP || op == XOR || op == DEST_OUT) { for (int c = 0; c < 4; c++) t[c] = k < 1 ? floorf(s[c] * k + 1e-3f) : s[c]; mix(op, t, d, o); }
-  else { mix(op, s, d, o); if (k < 1) for (int c = 0; c < 4; c++) o[c] = d[c] + (o[c] - d[c]) * k; }
+  if (op == CLEAR) for (int c = 0; c < 4; c++) o[c] = up(d[c], 255 - k);
+  else if (k >= 255) mix(op, s, d, o);
+  else if ((op == OVER && s[3] < 255) || op == DEST_OVER || op == LIGHTER || op == ATOP || op == XOR || op == DEST_OUT) { for (int c = 0; c < 4; c++) t[c] = up(s[c], k); mix(op, t, d, o); }
+  else { mix(op, s, d, o); for (int c = 0; c < 4; c++) o[c] = down(o[c], k, d[c], 255 - k); }
   store(p, o);
 }
 static const char *paint_all(Img *im, const Job *j, const Img *source) {
@@ -515,7 +525,7 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
   if (p.d[0] >= 3 && (own = malloc(j->npaint * sizeof *own))) { memcpy(own, p.d, j->npaint * sizeof *own); if ((small = shrunk(source, own))) { p.d = own; p.im = small; } }
   if (q[P_SA] > 0 && (q[P_SBLUR] > 0 || q[P_SX] != 0 || q[P_SY] != 0)) {
     double sigma = q[P_SBLUR] / 2;
-    int m = (int)ceil(fmin(sigma * 3, 3000)) + 1;
+    int m = (int)ceil(fmin(sigma * 2, 3000)) + 1;
     Cover c;
     for (size_t i = 0; i < l.n; i++) { l.p[i].x += q[P_SX] + m; l.p[i].y += q[P_SY] + m; }
     if (!cover(&l, q[P_EVENODD] != 0, q[P_HARD] != 0, im->w + 2 * m, im->h + 2 * m, &c)) error = "not enough memory";
@@ -531,13 +541,13 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
           a[(size_t)(y + m) * (size_t)w + (size_t)(x + m)] = k / 255 * s[3] / 255 * alpha;
         }
         if (sigma > 0 && !blur(a, w, h, sigma)) error = "not enough memory";
-        float s[4] = {(float)(q[P_SR] * q[P_SA]), (float)(q[P_SG] * q[P_SA]), (float)(q[P_SB] * q[P_SA]), (float)(255 * q[P_SA])};
+        int s[4] = {(int)(q[P_SR] * q[P_SA] + 0.5), (int)(q[P_SG] * q[P_SA] + 0.5), (int)(q[P_SB] * q[P_SA] + 0.5), (int)(255 * q[P_SA] + 0.5)};
         for (int y = 0; y < h && !error; y++) for (int x = 0; x < w; x++) {
           int tx = c.x + x - 2 * m, ty = c.y + y - 2 * m;
           if (tx < 0 || ty < 0 || tx >= im->w || ty >= im->h) continue;
           float k = a[(size_t)y * (size_t)w + (size_t)x];
           if (j->clip) k = k * j->clip[(size_t)ty * (size_t)im->w + (size_t)tx] / 255;
-          put(im, tx, ty, s, k * 255, op == COPY ? OVER : op);
+          put(im, tx, ty, s, (int)(k * 255 + 0.5f), op == COPY ? OVER : op);
         }
         free(a);
       }
@@ -548,13 +558,14 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
   Cover c;
   if (!error && !cover(&l, q[P_EVENODD] != 0, q[P_HARD] != 0, im->w, im->h, &c)) error = "not enough memory";
   if (!error && c.a) {
-    float s[4];
-    if (p.d[0] == 0) { paint_at(&p, 0, 0, s); for (int i = 0; i < 4; i++) s[i] = floorf(s[i] * alpha + 0.5f); }
+    float t[4];
+    int s[4], whole = (int)(alpha * 255 + 0.5f);
+    if (p.d[0] == 0) { paint_at(&p, 0, 0, t); for (int i = 0; i < 4; i++) s[i] = (int)(t[i] * alpha + 0.5f); }
     for (int y = 0; y < c.h; y++) for (int x = 0; x < c.w; x++) {
-      float k = c.a[(size_t)y * (size_t)c.w + (size_t)x];
+      int k = (int)c.a[(size_t)y * (size_t)c.w + (size_t)x];
       if (j->clip) k = k * j->clip[(size_t)(c.y + y) * (size_t)im->w + (size_t)(c.x + x)] / 255;
       if (k <= 0) continue;
-      if (p.d[0] != 0) { paint_at(&p, c.x + x + 0.5, c.y + y + 0.5, s); for (int i = 0; i < 4; i++) s[i] *= alpha; }
+      if (p.d[0] != 0) { paint_at(&p, c.x + x + 0.5, c.y + y + 0.5, t); for (int i = 0; i < 4; i++) s[i] = up((int)(t[i] + 0.5f), whole); }
       put(im, c.x + x, c.y + y, s, k, op);
     }
     free(c.a);
@@ -592,7 +603,7 @@ static int run(lua_State *L) {
     for (int y = v[5]; y < v[5] + v[7]; y++) for (int x = v[4]; x < v[4] + v[6]; x++) {
       long tx = (long)v[2] + x, ty = (long)v[3] + y;
       if (tx < 0 || ty < 0 || tx >= im->w || ty >= im->h) continue;
-      float d[4];
+      int d[4];
       load(c->bytes + ((size_t)y * (size_t)v[0] + (size_t)x) * 4, d);
       store(im->rgba + ((size_t)ty * (size_t)im->w + (size_t)tx) * 4, d);
     }

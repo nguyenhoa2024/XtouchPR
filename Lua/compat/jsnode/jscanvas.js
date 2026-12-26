@@ -71,7 +71,8 @@ function matrixOf(args) {                                                 // six
 }
 function matrixObject(m) { return { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] }; }
 
-// ---- paths: numbers for ffi_jscanvas.c: 0 x y | 1 x y | 2 x1 y1 x2 y2 x y | 3 | 4 x1 y1 x y, in the coordinates the matrix leads to
+// ---- paths: numbers for ffi_jscanvas.c: 0 x y | 1 x y | 2 x1 y1 x2 y2 x y | 3 | 4 x1 y1 x y, in the coordinates the matrix leads to. The path of a context is kept as it was given: the original turns it by
+// the transformation of the moment it is drawn (rect(1, 1, 2, 2), scale(2, 2), fill() fills 2..6).
 function Track() { this.d = []; this.x = this.y = this.mx = this.my = 0; this.some = false; }
 Track.prototype = {
   add: function (m, op, p) { this.d.push(op); for (var i = 0; i < p.length; i += 2) this.d.push(m[0] * p[i] + m[2] * p[i + 1] + m[4], m[1] * p[i] + m[3] * p[i + 1] + m[5]); },
@@ -223,7 +224,7 @@ function ImageData(data, width, height) {
   var w, h;
   if (typeof data === 'number' || data === undefined) { w = data === undefined ? 1 : Math.max(1, Math.floor(data)); h = width === undefined ? 1 : Math.max(1, Math.floor(number(width) || 1)); data = new Uint8ClampedArray(w * h * 4); }
   else { if (!(data instanceof Uint8ClampedArray)) data = new Uint8ClampedArray(data); w = Math.max(1, Math.floor(number(width) || 1)); h = height === undefined ? Math.max(1, Math.floor(data.length / 4 / w)) : Math.floor(number(height)); }
-  this.width = w; this.height = h; this.data = data;
+  this.data = data; this.width = w; this.height = h;
 }
 
 // ---- the canvas
@@ -362,15 +363,16 @@ call('resetTransform', 0, function () { st(this).s.m = UNIT; });
 call('getTransform', 0, function () { return matrixObject(st(this).s.m); });
 
 call('beginPath', 0, function () { st(this).t = new Track(); });
-pathCalls(C2D, function (x) { var o = st(x); return [o.t, o.s.m]; }, ['closePath', 'moveTo', 'lineTo', 'rect', 'arc', 'ellipse', 'arcTo', 'quadraticCurveTo', 'bezierCurveTo']);
-call('roundRect', 5, function (x, y, w, h, r) { var o = st(this); round(o.t, o.s.m, x, y, w, h, r); });
+pathCalls(C2D, function (x) { return [st(x).t, UNIT]; }, ['closePath', 'moveTo', 'lineTo', 'rect', 'arc', 'ellipse', 'arcTo', 'quadraticCurveTo', 'bezierCurveTo']);
+call('roundRect', 5, function (x, y, w, h, r) { round(st(this).t, UNIT, x, y, w, h, r); });
 
 var CAPS = { butt: 0, round: 1, square: 2 }, JOINS = { miter: 0, round: 1, bevel: 2 };
 function settings(s, stroke, evenodd, noShadow) {
   var m = s.m, c = s.shadow, on = !noShadow && c[3] > 0 && (s.shadowBlur > 0 || s.shadowOffsetX || s.shadowOffsetY), d = stroke ? s.dash : [], sum = d.reduce(function (a, b) { return a + b; }, 0);
   if (!(sum > 0)) d = [];
   return new Float64Array([stroke ? 1 : 0, evenodd ? 1 : 0, s.globalAlpha, OPS[s.op], s.antialias === 'none' ? 1 : 0, s.lineWidth, CAPS[s.lineCap], JOINS[s.lineJoin], s.miterLimit, m[0], m[1], m[2], m[3], m[4], m[5],
-    c[0], c[1], c[2], on ? c[3] : 0, s.shadowBlur, s.shadowOffsetX, s.shadowOffsetY, s.lineDashOffset, d.length].concat(d));
+    c[0], c[1], c[2], on ? c[3] : 0, s.shadowBlur, s.shadowOffsetX, -s.shadowOffsetY,          // the original's shadow moves up for a positive y
+     s.lineDashOffset, d.length].concat(d));
 }
 function paintOf(style, m) {                                              // null: nothing to draw
   if (Array.isArray(style)) return new Float64Array([0].concat(style));
@@ -394,8 +396,8 @@ function draw(x, track, stroke, evenodd, paint) {
   host.draw(idOf(x), new Float64Array(track.d), settings(s, stroke, evenodd), paint, clipOf(x, s));
 }
 function pathArgs(x, args) {                                              // ([path][, rule]) -> [track in canvas pixels, evenodd, the rest]
-  var o = st(x), a = Array.prototype.slice.call(args), t = o.t;
-  if (a[0] instanceof Path2D) { t = new Track(); t.append(o.s.m, states.get(a.shift())); }
+  var o = st(x), a = Array.prototype.slice.call(args), t = new Track();
+  t.append(o.s.m, a[0] instanceof Path2D ? states.get(a.shift()) : o.t);
   return [t, a];
 }
 call('fill', 0, function () { var p = pathArgs(this, arguments); draw(this, p[0], false, p[1][0] === 'evenodd'); });
@@ -465,7 +467,8 @@ call('getImageData', 0, function () {
   if (p[3] < 0) { p[1] += p[3]; p[3] = -p[3]; }
   var d = new Uint8ClampedArray(p[2] * p[3] * 4);
   host.read(idOf(this), p[0], p[1], p[2], p[3], d);
-  return new ImageData(d, p[2], p[3]);
+  var out = Object.create(ImageData.prototype); out.width = p[2]; out.height = p[3]; out.data = d;
+  return out;
 });
 function putData(id, d, x, y, sx, sy, sw, sh) { host.write(id, d.data instanceof Uint8ClampedArray || d.data instanceof Uint8Array ? d.data : new Uint8ClampedArray(d.data), d.width, d.height, x, y, sx, sy, sw, sh); }
 call('putImageData', 0, function (d, x, y) {
@@ -553,23 +556,49 @@ function fromId(id) {                                                     // the
   if (!host.size(id)) return null;
   return new Canvas(secret, id, 'image').getContext('2d');
 }
-function forward(names, promise, hidden) {
+function forward(names, hidden, later, finish) {                         // "name=method of the image/length ..."; later: a promise, as in the original; finish(context, answer): what it gives
   names.split(' ').forEach(function (item) {
     var m = /^([^=\/]+)(?:=([^\/]+))?(?:\/(\d+))?$/.exec(item), lua = m[2] || m[1];
     call(m[1], Number(m[3] || 0), function () {
-      var self = this, args = [this].concat(Array.prototype.slice.call(arguments)), run = function () { st(self); return xxt.call('$m', lua, args); };
-      return promise ? new Promise(function (resolve) { resolve(run()); }) : run();
+      var self = this, args = [this].concat(Array.prototype.slice.call(arguments)), run = function () { st(self); var r = xxt.call('$m', lua, args); return finish ? finish(self, r, args) : r; };
+      return later ? new Promise(function (resolve) { resolve(run()); }) : run();
     }, hidden);
   });
 }
-forward('getPixelColor=get_color setPixelColor=set_color replaceColor=replace_color binarize=binaryzation toMatrix=to_matrix qrDecode=qr_decode scanCode=qr_scan dmOCR=dm_ocr dmFindStr=dm_find_str findColor=find_color matchColors=is_colors appleOCR=apple_ocr');
-forward('find_color is_colors is_color apple_ocr find_image/6 ocr_text/2 copy crop/4 turn_left turn_right turn_upsidedown turn_upondown png_data jpeg_data/1 save_to_png_file/1 save_to_jpeg_file/2 resize/2 resize_copy/2 size', false, true);
-forward('cv_find_image_old cv_find_image cv_binarize cv_binarize_copy cv_binaryzation cv_binaryzation_copy cv_binarization cv_binarization_copy cv_resize cv_resize_copy cv_find_polygon cv_compare_image cv_to_shapes cv_find_shapes');
-forward('paddle_ocr paddleOcr=paddle_ocr paddleOCR=paddle_ocr tessOCR=tess_ocr tessOcr=tess_ocr tess_ocr');
-forward('find_polygon=cv_find_polygon compare_image=cv_compare_image to_shapes=cv_to_shapes find_shapes=cv_find_shapes', false, true);
+function self(x) { return x; }
+function nothing() {}
+function orNull(x, r) { return r === undefined ? null : r; }
+function point(x, r) { return Array.isArray(r) && r[0] >= 0 ? r : null; }                      // [x, y] or null
+function truth(x, r) { return r === true; }
+function guarded(names, hidden, finish, empty) {                          // a wrong or missing argument: the answer for "nothing found" instead of an error
+  names.split(' ').forEach(function (item) {
+    forward(item, hidden, true, finish); var name = item.split('=')[0], run = C2D[name];
+    call(name, 0, function () { var x = this; return run.apply(x, arguments).catch(function (e) { if (/^bad argument/.test(e.message)) return empty; throw e; }); }, hidden);
+  });
+}
+guarded('findColor=find_color', false, point, null); guarded('find_color', true, point, null);
+guarded('matchColors=is_colors', false, truth, false); guarded('is_colors is_color=is_colors', true, truth, false);
+call('getPixelColor', 0, function (x, y) {                                // 0xAARRGGBB with the colour as it was given, 0 outside
+  var d = new Uint8ClampedArray(4), p = [Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0];
+  host.read(idOf(this), p[0], p[1], 1, 1, d);
+  return ((d[3] << 24 | d[0] << 16 | d[1] << 8 | d[2]) >>> 0);
+});
+call('setPixelColor', 0, function (x, y, c) { c = number(c); if (isFinite(c)) putData(idOf(this), { width: 1, height: 1, data: [c >>> 16 & 255, c >>> 8 & 255, c & 255, c >>> 24 & 255] }, Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0, 0, 0, 1, 1); });
+forward('replaceColor=replace_color binarize=binaryzation', false, true, nothing);
+forward('toMatrix=to_matrix qrDecode=qr_decode', false, true, orNull);
+forward('scanCode=qr_scan dmOCR=dm_ocr dmFindStr=dm_find_str appleOCR=apple_ocr', false, true);
+forward('apple_ocr find_image/6 ocr_text/2 copy crop/4 png_data jpeg_data/1 save_to_png_file/1 save_to_jpeg_file/2 resize_copy/2', true, true);
+forward('turn_left turn_right turn_upsidedown turn_upondown resize/2', true, true, self);
+forward('size', true);
+forward('cv_binarize cv_binaryzation cv_binarization cv_resize', false, true, self);
+forward('cv_find_image_old cv_find_image cv_binarize_copy cv_binaryzation_copy cv_binarization_copy cv_resize_copy cv_find_polygon cv_compare_image cv_to_shapes cv_find_shapes cv_detect_templates', false, true);
+forward('paddle_ocr paddleOcr=paddle_ocr paddleOCR=paddle_ocr tessOCR=tess_ocr tessOcr=tess_ocr tess_ocr', false, true);
+forward('find_polygon=cv_find_polygon compare_image=cv_compare_image to_shapes=cv_to_shapes find_shapes=cv_find_shapes detect_templates=cv_detect_templates', true, true);
+var crop = C2D.crop;
+call('crop', 4, function () { return arguments.length ? crop.apply(this, arguments) : this.copy(); }, true);
 // Lua methods the original does not have on its contexts, kept for scripts written for an earlier version of this app (images were objects with the Lua methods).
 forward('width height pixel set_pixel png get_color color_of_point set_color replace_color draw_image is_destroyed to_matrix merge compare binaryzation binarization dm_ocr dm_find_str qr_decode qr_scan cv_to_mat save_to_album save_to_album_safe ' +
-  'new_cgimage new_uiimage detect_rectangles apple_register_translation destroy', false, true);
+  'new_cgimage new_uiimage detect_rectangles apple_register_translation destroy', true);
 hide(C2D, '__handle', { get: function () { return idOf(this); }, configurable: true }); hide(C2D, '__type', { value: 'image_object', configurable: true });
 hide(C2D, '__get', { value: function (name) { return xxt.call('$g', String(name), [this]); }, configurable: true });
 hide(C2D, '__release', { value: function () { this.canvas.dispose(); }, configurable: true });
