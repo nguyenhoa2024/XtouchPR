@@ -59,6 +59,21 @@ local s = 0 while n < 500 do s = s + 1 local t = {} for k = 1, 30 do t[k] = { k 
 -- timer source
 n = 0 local src = dispatch_source_register_callback('tick', DISPATCH_SOURCE_TYPE_TIMER, 10, 10, q, function(data) n = n + data end) eq(type(src), 'userdata', 'source') sys.msleep(120) assert(n >= 5, 'ticks: ' .. n)
 eq(dispatch_source_register_callback('tick'), true, 'cancelled') local was = n sys.msleep(60) assert(n - was <= 1, 'no ticks after cancelling')
+-- the handle: a userdata named _LuaDispatchSourceCallback with the seven methods of the original's metatable
+do
+  local reg = debug.getregistry()._LuaDispatchSourceCallback eq(type(reg), 'table', 'metatable in the registry') local names = {} for k in pairs(reg.__index) do names[#names + 1] = k end table.sort(names)
+  eq(table.concat(names, ' '), 'get_data get_handle get_mask merge_data release resume suspend', 'methods') eq(getmetatable(src), reg, 'metatable of the handle')
+  eq(src:get_data(), nil, 'cancelled by name: no source') eq(select('#', src:release()), 0, 'release twice')
+  local sum, calls, h, m = 0, 0 local add = dispatch_source_register_callback('adder', DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q, function(data, handle, mask) sum = sum + data calls = calls + 1 h, m = handle, mask end)
+  eq(add:get_handle(), 0, 'handle') eq(add:get_mask(), 0, 'mask') eq(select('#', add:merge_data(5)), 0, 'merge_data gives nothing') sys.msleep(40) eq(sum, 5, 'merged') eq(h, 0) eq(m, 0)
+  eq(select('#', add:suspend()), 0) add:merge_data(2) add:merge_data(3) sys.msleep(40) eq(sum, 5, 'suspended: nothing arrives') eq(select('#', add:resume()), 0) add:resume() sys.msleep(40) eq(sum, 10, 'resumed: the merged data at once') eq(calls, 2, 'one call')
+  add:suspend() add:suspend() eq(select('#', add:release()), 0, 'release while suspended') add:merge_data(1) add:suspend() add:resume() eq(add:get_data(), nil) eq(add:get_mask(), nil) sys.msleep(30) eq(sum, 10, 'released')
+  eq(dispatch_source_register_callback('adder'), false, 'release frees the name')
+  fails("bad argument #1 to '?' (_LuaDispatchSourceCallback expected, got number)", add.get_data, 5) fails("bad argument #2 to '?' (number expected, got no value)", add.merge_data, add)
+  local t1 = dispatch_source_register_callback('twice', DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q, function() sum = sum + 1000 end) local t2 = dispatch_source_register_callback('twice', DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q, function(d) sum = sum + d end)
+  t1:merge_data(1) t2:merge_data(7) sys.msleep(40) eq(sum, 17, 'the same name replaces the source') t2 = nil collectgarbage() collectgarbage() eq(dispatch_source_register_callback('twice'), true, 'a dropped handle keeps its source')
+  dispatch_source_register_callback('left', DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, q, function() end):suspend()      -- still suspended when the script ends
+end
 -- work that is still waiting when the script ends must not run in the next one (tests/ffi/run.c runs another script afterwards)
 dispatch_after(50, glob, function() error('LATE CALLBACK') end) dispatch_after(50, main, function() error('LATE CALLBACK') end)
 dispatch_async(glob, function() while true do sys.msleep(10) end end) dispatch_async(glob, function() while true do end end) sys.msleep(5)

@@ -392,16 +392,49 @@ static int sync_on(lua_State *L, int barrier) {
 static int l_sync(lua_State *L) { return sync_on(L, 0); }
 static int l_barrier_sync(lua_State *L) { return sync_on(L, 1); }
 
-/* dispatch_source_register_callback(name, type, handle, mask, queue, function) -> source. The function gets (data, handle, mask). Timer sources: handle = first fire in ms, mask = interval in ms (0: once).
-   The same name again replaces the source; (name) or (name, nil) cancels it. */
+/* dispatch_source_register_callback(name, type, handle, mask, queue, function) -> handle. The function gets (data, handle, mask). Timer sources: handle = first fire in ms, mask = interval in ms (0: once).
+   The same name again replaces the source; (name) or (name, nil) cancels it.
+   The handle is a userdata with the metatable _LuaDispatchSourceCallback and the seven methods the original's metatable of that name has (read from its registry, 2026-12-25): get_data, get_handle,
+   get_mask, merge_data, suspend, resume, release. What they answer was not observed (the original was not reachable): the getters give the numbers of libdispatch, the others give nothing; after
+   release the getters give nil. A handle that is dropped keeps its source: the original's metatable has no __gc name either. */
+#define SOURCE_HANDLE "_LuaDispatchSourceCallback"
 static const char k_sources = 0;
-static void cancel_dispatch_source(void *s) { dispatch_source_cancel((dispatch_source_t)s); dispatch_release((dispatch_source_t)s); }
+typedef struct { dispatch_source_t source; int suspended, holders; } Source;      /* held by the handle and by the registration; touched with the script lock held */
+static void source_drop(Source *x) { if (!--x->holders) free(x); }
+static void cancel_dispatch_source(void *p) {
+  Source *x = p; dispatch_source_t s = x->source;
+  x->source = NULL;
+  if (s) { while (x->suspended > 0) { dispatch_resume(s); x->suspended--; } dispatch_source_cancel(s); dispatch_release(s); }      /* libdispatch stops the process when a suspended source is let go */
+  source_drop(x);
+}
 typedef struct { dispatch_source_t source; } SourceEvent;
 static int push_source(lua_State *L, void *arg) {
   SourceEvent *e = arg;
   lua_pushinteger(L, (lua_Integer)dispatch_source_get_data(e->source)); lua_pushinteger(L, (lua_Integer)dispatch_source_get_handle(e->source)); lua_pushinteger(L, (lua_Integer)dispatch_source_get_mask(e->source));
   return 3;
 }
+static Source *source_arg(lua_State *L) { Source **h = luaL_checkudata(L, 1, SOURCE_HANDLE); return *h; }
+static int source_number(lua_State *L, unsigned long (*get)(dispatch_source_t)) { Source *x = source_arg(L); if (!x->source) return 0; lua_pushinteger(L, (lua_Integer)get(x->source)); return 1; }
+static unsigned long data_of(dispatch_source_t s) { return (unsigned long)dispatch_source_get_data(s); }
+static unsigned long handle_of(dispatch_source_t s) { return (unsigned long)dispatch_source_get_handle(s); }
+static unsigned long mask_of(dispatch_source_t s) { return (unsigned long)dispatch_source_get_mask(s); }
+static int l_src_data(lua_State *L) { return source_number(L, data_of); }
+static int l_src_handle(lua_State *L) { return source_number(L, handle_of); }
+static int l_src_mask(lua_State *L) { return source_number(L, mask_of); }
+static int l_src_merge(lua_State *L) { Source *x = source_arg(L); lua_Integer v = luaL_checkinteger(L, 2); if (x->source) dispatch_source_merge_data(x->source, (unsigned long)v); return 0; }
+static int l_src_suspend(lua_State *L) { Source *x = source_arg(L); if (x->source) { dispatch_suspend(x->source); x->suspended++; } return 0; }
+static int l_src_resume(lua_State *L) { Source *x = source_arg(L); if (x->source && x->suspended > 0) { x->suspended--; dispatch_resume(x->source); } return 0; }      /* one resume too many stops the process in libdispatch: ignored */
+static int l_src_release(lua_State *L) {
+  Source *x = source_arg(L);
+  if (!x->source) return 0;
+  if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_sources) == LUA_TTABLE) {     /* its name is free again */
+    int t = lua_gettop(L);
+    for (lua_pushnil(L); lua_next(L, t); lua_pop(L, 1)) if (lua_rawequal(L, -1, 1)) { lua_pushvalue(L, -2); lua_pushnil(L); lua_rawset(L, t); lua_pop(L, 2); break; }
+  }
+  moc_cancel_registration(x);
+  return 0;
+}
+static int l_src_gc(lua_State *L) { Source **h = lua_touserdata(L, 1); if (*h) { source_drop(*h); *h = NULL; } return 0; }      /* the memory only: the source lives until release, a new one of its name, or the end of the script */
 static int l_source_register(lua_State *L) {
   luaL_checkstring(L, 1);
   int remove = lua_isnoneornil(L, 2);
@@ -412,20 +445,31 @@ static int l_source_register(lua_State *L) {
   if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_sources) != LUA_TTABLE) { lua_pop(L, 1); lua_newtable(L); lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_sources); }
   int t = lua_gettop(L);
   lua_pushvalue(L, 1);
-  int had = lua_rawget(L, t) == LUA_TLIGHTUSERDATA;
-  if (had) { moc_cancel_registration(lua_touserdata(L, -1)); lua_pushvalue(L, 1); lua_pushnil(L); lua_rawset(L, t); }
+  int had = lua_rawget(L, t) == LUA_TUSERDATA;
+  if (had) { Source *old = *(Source **)lua_touserdata(L, -1); if (old->source) moc_cancel_registration(old); lua_pushvalue(L, 1); lua_pushnil(L); lua_rawset(L, t); }
   if (remove) { lua_pushboolean(L, had); return 1; }
   int timer = type == (void *)DISPATCH_SOURCE_TYPE_TIMER;
   dispatch_queue_t q = queue ? (dispatch_queue_t)queue : dispatch_get_global_queue(0, 0);
+  Source **h = lua_newuserdata(L, sizeof *h);
+  *h = NULL;
+  if (luaL_newmetatable(L, SOURCE_HANDLE)) {
+    static const luaL_Reg M[] = {{"get_data", l_src_data}, {"get_handle", l_src_handle}, {"get_mask", l_src_mask}, {"merge_data", l_src_merge}, {"release", l_src_release}, {"resume", l_src_resume}, {"suspend", l_src_suspend}, {NULL, NULL}};
+    luaL_newlib(L, M); lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, l_src_gc); lua_setfield(L, -2, "__gc");
+  }
+  lua_setmetatable(L, -2);
+  Source *x = calloc(1, sizeof *x);
+  if (!x) return luaL_error(L, "not enough memory");
+  x->holders = 1; *h = x;                                                /* the handle's; from here __gc frees it */
   dispatch_source_t s = dispatch_source_create((dispatch_source_type_t)type, timer ? 0 : (uintptr_t)(intptr_t)handle, timer ? 0 : (unsigned long)mask, q);
   if (!s) { lua_pushnil(L); lua_pushliteral(L, "cannot create the source"); return 2; }
   MocKept *k = moc_keep(L, 6);
   if (timer) dispatch_source_set_timer(s, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(handle * 1e6)), mask > 0 ? (uint64_t)(mask * 1e6) : DISPATCH_TIME_FOREVER, 1000000);
   dispatch_source_set_event_handler(s, ^{ SourceEvent e = {s}; MocKeptCall c = {k, push_source, NULL, 0, &e}; moc_kept_run(&c, moc_lock_on_main() ? MAIN_WAIT : -1); });
-  moc_push_registration(L, cancel_dispatch_source, (void *)s);
+  x->source = s; x->holders = 2;
+  moc_push_registration(L, cancel_dispatch_source, x);
   dispatch_resume(s);
-  lua_pushvalue(L, 1); lua_pushlightuserdata(L, (void *)s); lua_rawset(L, t);
-  lua_pushlightuserdata(L, (void *)s);
+  lua_pushvalue(L, 1); lua_pushvalue(L, -2); lua_rawset(L, t);
   return 1;
 }
 
