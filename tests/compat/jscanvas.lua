@@ -1055,9 +1055,29 @@ registerFont(5, { family: 'Zed' })
 => THROW TypeError: Invalid font path
 [deregisterAllFonts(), deregisterAllFonts.length]
 => [null,0]
+(c => { c.font = '12px Helvetica'; c.fillText(5, 1, 10); c.strokeText(5, 1, 10); c.fillText(null, 1, 10); var d = c.getImageData(0, 0, 14, 14).data, n = 0; for (var i = 3; i < d.length; i += 4) if (d[i]) n++; return n })(C(14, 14))
+=> 0
+registerFont(5)
+=> THROW TypeError: Invalid options
+registerFont('/etc/hosts')
+=> THROW TypeError: Invalid options
+typeof createCanvas(4, 4, 'pdf').toDataURL(() => 0)
+=> undefined
+(c => [c.measureText(5).width, c.measureText(null).width, c.measureText().width])(C(1, 1))
+=> [0,0,0]
+(c => { var x = c.getContext('2d'); c.dispose(); return S([x.getPixelColor(0, 0), x.isPointInPath(0, 0)]) + S(x.canvas === c) + S(x.size()) })(createCanvas(4, 4))
+=> [0,false]true[0,0]
+~ (c => { c.dispose(); return c.toDataURLPromise() })(createCanvas(4, 4))
+=> THROW Error: Failed to encode image
+~ (c => { c.dispose(); return c.toDataURLPromise('image/jpeg') })(createCanvas(4, 4, 'pdf'))
+=> null
+(c => { c.height = 50; return S([c.width, c.height, c.type]) })(createCanvas(40, 30, 'pdf'))
+=> [40,50,"pdf"]
+~ (c => { c.dispose(); return new Promise(y => c.toBuffer((e, b) => y([String(e), S(b)]))) })(createCanvas(4, 4))
+=> ["Error: Failed to encode image","undefined"]
 ]===]
 local list = {} for q, a in observed:gmatch('([^\n]+)\n=> ([^\n]*)') do list[#list + 1] = {q, a} end
-eq(#list, 522, 'number of observed answers')
+eq(#list, 532, 'number of observed answers')
 local c, wrong = js.context(), {}
 local function ev(code) local v, e = c:eval(code, 'canvas.js') if not v then return 'ERR ' .. tostring(e) end return tostring(v:to_string()) end
 ev(pre .. '\nglobalThis.R = {}; 0')
@@ -1094,7 +1114,7 @@ own([[(p => D(4, 1, c => { var q = new Path2D(); q.addPath(p, { a: 1, b: 0, c: 0
 -- getTransform: the matrix that was set (there: other signs)
 own([[(c => { c.translate(1, 2); c.scale(2, 3); var m = c.getTransform(); c.resetTransform(); c.setTransform(m); return c.getTransform() })(C(1, 1))]], '{"a":2,"b":0,"c":0,"d":3,"e":1,"f":2}')
 own([[(c => { c.beginPath(); c.rect(0, 0, 1, 2); c.clip(); c.save(); c.beginPath(); c.rect(0, 0, 2, 1); c.clip(); c.fillStyle = 'red'; c.fillRect(0, 0, 2, 2); c.restore(); c.fillStyle = 'blue'; c.fillRect(0, 1, 2, 1); return P(c) })(C(2, 2))]], 'ff0000ff 00000000 | 0000ffff 00000000')
-own([[registerFont('/nonexistent.ttf')]], 'THROW TypeError: Invalid font path')
+own([[registerFont('/nonexistent.ttf', { family: 'x' })]], 'THROW TypeError: Invalid font path')
 own([[C(2, 2).addPage()]], 'undefined')
 if ev 'typeof process === "object" && process.platform' == 'ios' then c:release() return end
 -- From here on the Core Text, Core Graphics and ImageIO of tests/jspdf_cg.h: a PDF is the list of the calls. The calls stand for what the original's documents hold (docs/ORIGINAL-20261225.md, "Canvas trong context").
@@ -1116,6 +1136,7 @@ own([[OPS(x => { x.shadowColor = 'red'; x.shadowBlur = 2; x.shadowOffsetX = 3; x
 own([[OPS(x => { x.imageSmoothingEnabled = false; x.drawImage(C(4, 4, c => { c.fillStyle = 'red'; c.fillRect(0, 0, 4, 4) }).canvas, 1, 1, 2, 3, 5, 6, 10, 9) })]], 'page 40 30 q 1 0 0 -1 0 30 cm q 1 0 0 1 0 0 cm smooth 1 1 0 0 1 5 15 cm 1 0 0 -1 0 0 cm image 2 3 ff0000ff in 0 0 10 9 Q Q end')
 own([[OPS(x => { x.fillStyle = x.createPattern(C(3, 2, c => { c.fillStyle = 'red'; c.fillRect(0, 0, 1, 2) }).canvas, 'repeat-y'); x.fillRect(1.2, 1, 10.5, 7) })]], 'page 40 30 q 1 0 0 -1 0 30 cm q 1 0 0 1 0 0 cm 1.2 1 m 11.7 1 l 11.7 8 l 1.2 8 l h 1 -0 -0 1 0 0 cm W n /Pattern cs tile 3 2 step 14.5 2 kind 2 matrix 1 0 0 1 0 0 { 1 0 0 1 0 2 cm 1 0 0 -1 0 0 cm image 3 2 ff0000ff in 0 0 3 2 } 1.2 1 10.5 7 re f Q Q end')
 own([[OPS(x => { x.font = 'bold 12px Helvetica'; x.fillStyle = 'red'; x.textAlign = 'center'; x.fillText('Hi', 20, 15); x.font = 'italic 12px Courier'; x.strokeText('H', 3, 15) })]], 'page 40 30 q 1 0 0 -1 0 30 cm 1 0 0 1 sc 0 Tr q 1 0 0 1 0 0 cm 1 0 0 1 14 15 cm 1 0 0 -1 0 0 cm (Hi) Helvetica 12 bold Tj Q 0 0 0 1 SC 1 w 0 J 0 j 10 M 1 Tr q 1 0 0 1 0 0 cm 1 0 0 1 0 15 cm 1 0 0 -1 0 0 cm (H) Courier 12 italic Tj Q Q end')
+own([[OPS(x => { x.beginPath(); x.rect(1, 1, 5, 5); x.addPage(); x.fill() })]], 'page 40 30 q 1 0 0 -1 0 30 cm Q end page 40 30 q 1 0 0 -1 0 30 cm Q end')
 own([[INFO()]], '') own([[INFO(null, {})]], '7 0 obj << /CreationDate (NOW) >> endobj')
 own([[INFO(null, { title: 'a(b)c\\d\n', author: 'Vi\u1ec7t', subject: 5, keywords: 'k', creator: '', creationDate: new Date(0), modDate: new Date(1e12), nonsense: 1 })]], ev [[INFO(null, { modDate: new Date(1e12), creationDate: new Date(0), creator: '', keywords: 'k', subject: '5', author: 'Vi\u1ec7t', title: 'a(b)c\\d\n' })]])
 own([[INFO(null, { title: 'Ti', author: 'Vi\u1ec7t', creationDate: new Date(0) })]], '7 0 obj << /Title (Ti) /Author <5669E1BB8774> /CreationDate (D:19700101000000Z) >> endobj')

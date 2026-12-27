@@ -323,9 +323,10 @@ listed(MADE, 'toDataURL', 3, function (type, quality, done) {
   var self = this;
   if (typeof type === 'function') { done = type; type = undefined; } else if (typeof quality === 'function') { done = quality; quality = undefined; }
   if (typeof done !== 'function') return dataURL(this, type, quality);
+  if (own(this).pdf) return;                                              // observed: never called for a PDF
   internal.timers.setImmediate(function () { var u, e = null; try { u = dataURL(self, type, quality); } catch (x) { e = x; } if (e) done(e); else done(null, u); });
 });
-listed(MADE, 'toDataURLPromise', 0, function (type, quality) { var self = this; return new Promise(function (resolve) { resolve(dataURL(self, type, quality)); }); });
+listed(MADE, 'toDataURLPromise', 0, function (type, quality) { var self = this; return new Promise(function (resolve) { if (own(self).pdf) return resolve(null); var u = dataURL(self, type, quality); if (u === 'data:,') throw new Error('Failed to encode image'); resolve(u); }); });          // observed: null for a PDF
 FOUND = Object.assign({}, MADE);
 ['getContext', 'toDataURL'].forEach(function (n) { var run = MADE[n].value; listed(FOUND, n, 0, function () { return run.apply(this, arguments); }); });
 [['createPNGStream', 'image/png'], ['createJPEGStream', 'image/jpeg'], ['createPDFStream', 'application/pdf']].forEach(function (p) {
@@ -568,7 +569,7 @@ function layout(x, text) {
 }
 function writeText(x, args, stroke) {
   var p = numbers(Array.prototype.slice.call(args, 1), 2), o = st(x), s = o.s, text = args[0];   // observed: a maximal width changes nothing
-  if (text === undefined || !finite(p) || String(text) === '') return;
+  if (typeof text !== 'string' || text === '' || !finite(p)) return;          // observed: what is no string draws nothing
   if (gone(x)) return;
   var l = layout(x, text), q = settings(s, stroke, false), px = p[0] + l.dx, py = p[1] + l.dy, m = times(s.m, [1, 0, 0, 1, px, py]), z = sizeOf(x.canvas), paint = new Float64Array([0].concat(stroke ? s.plainStroke : s.plainFill));          // observed: a gradient or pattern does not count, the last colour does
   if (record(x, ['text', q, paint, px, py, String(text), s.face.name, s.face.size, s.face.bold, s.face.italic])) return;
@@ -595,7 +596,7 @@ function lettersOf(x, s, q, paint, l, m, px, py, text, z, stroke) {
 call('fillText', 0, function () { writeText(this, arguments, false); });
 call('strokeText', 0, function () { writeText(this, arguments, true); });
 call('measureText', 0, function (text) {
-  var l = layout(this, text === undefined ? '' : text);
+  var l = layout(this, typeof text === 'string' ? text : '');
   return { width: l.width, actualBoundingBoxLeft: l.box[0] - l.dx, actualBoundingBoxRight: l.box[1] + l.dx, actualBoundingBoxAscent: l.box[2] - l.dy, actualBoundingBoxDescent: l.box[3] + l.dy,
     emHeightAscent: l.up - l.dy, emHeightDescent: l.down + l.dy, fontBoundingBoxAscent: l.up - l.dy, fontBoundingBoxDescent: l.down + l.dy,
     alphabeticBaseline: l.dy - l.up, hangingBaseline: l.dy - l.up * 0.8, ideographicBaseline: l.down + l.dy };
@@ -652,11 +653,12 @@ var loadCanvas = function (src) {                                             //
 }.bind();                                                               // bound: its text is that of a native function
 hide(loadCanvas, 'name', { value: '' }); hide(loadCanvas, 'length', { value: 0 });
 function registerFont(path, face) {                                       // a font file for this process, under its own family name and under face.family; it also counts for contexts whose font was set before
+  if (path === undefined || path === null) throw new TypeError('Invalid font path');
+  if (face === null || typeof face !== 'object') throw new TypeError('Invalid options');
   if (typeof path !== 'string' || !path) throw new TypeError('Invalid font path');
+  if (typeof face.family !== 'string' || !face.family) throw new TypeError('Invalid family');
   path = path.replace(/^file:\/\//, '');
   if (!internal.builtin('fs').existsSync(path)) throw new TypeError('Invalid font path');
-  if (face === null || typeof face !== 'object') throw new TypeError('Invalid options');
-  if (typeof face.family !== 'string' || !face.family) throw new TypeError('Invalid family');
   var name = host.font(path);
   if (name === null) throw unsupported('registerFont on this system');
   if (!name) throw new TypeError('Invalid font');
@@ -747,6 +749,7 @@ forward('find_image/6 copy crop/4 save_to_png_file/1 save_to_jpeg_file/2', true,
 forward('png_data jpeg_data/1', true, true, bytes);
 forward('turn_left turn_right turn_upsidedown turn_upondown', true, true, self);
 forward('size', true);
+(function () { var run = C2D.size; call('size', 0, function () { return gone(this) ? [0, 0] : run.apply(this, arguments); }, true); })();          // [0, 0] after dispose()
 forward('cv_resize', false, 2, self);
 function flat(x) { var z = sizeOf(x.canvas), d = new Uint8ClampedArray(z[0] * z[1] * 4), i, a; host.read(idOf(x), 0, 0, z[0], z[1], d); for (i = 0; i < d.length; i += 4) { a = d[i + 3]; if (a === 255) continue; d[i] = d[i] * a / 255; d[i + 1] = d[i + 1] * a / 255; d[i + 2] = d[i + 2] * a / 255; d[i + 3] = 255; } host.write(idOf(x), d, z[0], z[1], 0, 0, 0, 0, z[0], z[1]); return x; }
 ['cv_binarize', 'cv_binaryzation', 'cv_binarization'].forEach(function (n) {          // transparent pixels count as black and come out opaque

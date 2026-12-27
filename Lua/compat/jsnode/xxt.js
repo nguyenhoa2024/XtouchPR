@@ -94,8 +94,9 @@ var screen = make('screen', 'init/1 init_home_on_bottom init_home_on_right init_
 screen.ORIENTATION_HOME_ON_BOTTOM = 0; screen.ORIENTATION_HOME_ON_RIGHT = 1; screen.ORIENTATION_HOME_ON_LEFT = 2; screen.ORIENTATION_HOME_ON_TOP = 3;
 make('screen', 'orientation keep unkeep image ocr_text/6 find_image/6 find_color is_colors is_color', screen);
 screen.captureCanvas = later(fn('captureCanvas', 0, function () { return screen.captureCanvasSync.apply(screen, arguments); }));
-screen.captureCanvasSync = fn('captureCanvasSync', 0, function () {        // observed: left, top, right, bottom, the last ones included; anything but numbers there is the whole screen
-  var a = Array.prototype.slice.call(arguments, 0, 4), r = call('screen', 'image', a.length === 4 && a.every(function (v) { return typeof v === 'number'; }) ? a : []); if (Array.isArray(r) && !r[0]) throw new Error(String(r[1]));
+screen.captureCanvasSync = fn('captureCanvasSync', 0, function () {        // observed: left, top, right, bottom in any order, the last ones included, no number is 0; fewer than four is the whole screen
+  var a = Array.prototype.slice.call(arguments, 0, 4).map(function (v) { return Math.min(Math.max(Math.trunc(Number(v)) || 0, 0), 0xffff); });
+  var r = call('screen', 'image', a.length === 4 ? [Math.min(a[0], a[2]), Math.min(a[1], a[3]), Math.max(a[0], a[2]), Math.max(a[1], a[3])] : []); if (Array.isArray(r) && !r[0]) throw new Error(String(r[1]));
   if (!r || !r.canvas) throw new Error('Failed to capture the screen');
   delete r.canvas.rotate90; return r.canvas;
 });
