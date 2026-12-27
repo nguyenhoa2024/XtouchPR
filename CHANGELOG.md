@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.46 (build 48) — chưa phát hành
+## 0.46 (build 48) — 2026-12-27
 
 ### Đổi cách chạy theo bản gốc, script cũ của XtouchPR có thể phải sửa
 - `image:qr_scan` trả danh sách `{ result =, type = }`, trước đây là danh sách chữ. `image:qr_decode` chỉ đọc mã QR, mã vạch dùng `qr_scan`.

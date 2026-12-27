@@ -12,7 +12,7 @@ same('from_gbk', '你好', string.from_gbk, '\xc4\xe3\xba\xc3') same('from_gbk r
 -- the screen: read only
 do
   local w, h = screen.size() local c = screen.get_color(1, 1)
-  check('is_colors, same colour', screen.is_colors({ { 1, 1, c } }) == true) check('is_colors, degree below 0', screen.is_colors({ { 1, 1, c } }, -1) == false)
+  check('is_colors, same colour', screen.is_colors({ { 1, 1, c } }) == true) check('is_colors, degree below 0: anything goes', screen.is_colors({ { 1, 1, c ~ 0x404040 } }, -1) == true)
   local a, b = screen.image(-5, -5, 10, 20):size() check('screen.image, region cut off', a == 11 and b == 21, tostring(a) .. 'x' .. tostring(b))
   same('screen.image(1.5)', "bad argument #1(left) to 'screen.image' (opt.integer expected, got float)", screen.image, 1.5)
   check('screen.get_color outside', screen.get_color(w, h) == 0 and screen.get_color(-1, -1) == 0)

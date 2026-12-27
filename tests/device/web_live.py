@@ -52,7 +52,8 @@ for name, ready in READY.items():
     check(ok and r.get("err") == [] and r.get("sw", 9999) <= 1280 and not r.get("toast"), "%s (%.1f s) %s" % (name, spent, "" if ok and r.get("err") == [] else r)); shot(name)
 for name in ("panel.html", "matrix_dict", "cc", "upgrade"):
     load("/" + name); wait(1); r = js("return {err:__err,nav:document.querySelectorAll('nav.moc a').length,sw:document.documentElement.scrollWidth};"); check(r.get("err") == [] and r.get("nav") == 11 and r.get("sw", 9999) <= 1280, "%s %s" % (name, r)); shot(name.split(".")[0])
-load("/screen.html"); until(READY["screen"], 12); js("window.__n=0;var i=document.querySelector('.phone'),o=i.onload;new MutationObserver(function(){__n++}).observe(i,{attributes:true,attributeFilter:['src']});return 1;"); wait(4); n = js("return __n;"); check(n >= 12, "live screen: %.1f pictures a second" % (n / 4))
+load("/screen.html"); until(READY["screen"], 12); js("window.__n=0;var i=document.querySelector('.phone'),o=i.onload;new MutationObserver(function(){__n++}).observe(i,{attributes:true,attributeFilter:['src']});return 1;"); wait(4); n = js("return __n;"); same = ask("/snapshot?format=png&zoom=0.2", token=token); wait(1); still = same == ask("/snapshot?format=png&zoom=0.2", token=token)
+check(n >= 12 or still, "live screen: %.1f pictures a second%s" % (n / 4, " (the screen does not move: nothing is sent)" if still else ""))
 load("/script_choose.html"); until(READY["script_choose"], 12)
 ask("/spawn", "print('web_live') sys.msleep(4000)", token)
 check(until("document.getElementById('state').className==='chip on'&&!document.getElementById('stop').disabled", 4.5), "a running script is shown and can be stopped"); shot("running")

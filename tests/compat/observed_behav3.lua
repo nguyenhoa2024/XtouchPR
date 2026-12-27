@@ -2650,7 +2650,7 @@ string.compare_version('1-2','1.0')	=> 1: i1
 string.compare_version('+2','1')	=> 1: i1
 ]====])
 -- Codes in pictures: the order, the names and the texts of the original for what Vision reports (tests/handbook.c hands out MOC_TEST_CODES as Vision's findings).
-do
+if not io.open('/System/Library/CoreServices/SystemVersion.plist') then      -- on the phone Vision reports what it sees
   local put = require 'posix.stdlib'.setenv local old = os.getenv 'MOC_TEST_CODES'
   local function scan(list) put('MOC_TEST_CODES', json.encode { list = list }) local m, o = image.new(9, 9), {} for i, c in ipairs(m:qr_scan()) do o[i] = c.type .. ' ' .. c.result end return table.concat(o, ', '), m:qr_decode() end
   local function P(...) local a, l = { ... }, {} for i = 1, #a, 3 do l[#l + 1] = { text = a[i], kind = 'QR', x = a[i + 1], y = a[i + 2] } end local s, first = scan(l) return (s:gsub('QRCODE ', ''):gsub(',', '')), first end

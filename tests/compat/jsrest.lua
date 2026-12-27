@@ -2,7 +2,7 @@
 -- docs/ORIGINAL-20261225.md "jscore"; lines marked [n] are Node.js 20 or this engine's own rule, not verified against the original.
 local ok, js = pcall(require, 'jscore') if not ok then sys.log('SKIPPED: ' .. tostring(js)) return end
 local c, bad, n = js.context(), {}, 0
-local home = file.currentdir() local R = home .. '/cb_jsrest_w' file.mkdir_p(R)
+local home = file.currentdir() if home == '/' then home = '/var/mobile/Media/1ferver/log' end local R = home .. '/cb_jsrest_w' file.mkdir_p(R)
 assert(c:eval('process.chdir(' .. ('%q'):format(R) .. ')'))
 assert(c:eval([[var E = function (e) { return e.name + '|' + e.message + (e.code ? '|' + e.code : '') }, X = function (f) { try { return f() } catch (e) { return E(e) } };
   var wait = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms) }) };
