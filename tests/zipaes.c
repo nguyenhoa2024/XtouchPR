@@ -126,8 +126,8 @@ int main(void){
     if(rc) fprintf(stderr,"zipaes LỖI: %s\n", out);
     /* A disk that is full just when the last buffer is written: the new archive is no archive, the old one has to stay. The limit of the file size plays the full disk. */
     for(int size = 21000; !rc && size <= 200000; size += 15500){
-        char full[1400]; snprintf(full,sizeof full,"local D, size = '%s', %d local p = D..'/full.zip'\n"
-            "local ok = file.zip(p, D..'/noise'..size) assert(ok == false, 'reported as done') assert(file.read(p) == 'the old one', 'the old archive is gone') assert(not file.exists(p..'.moc-tmp'))\n", dir, size);
+        char full[1600]; snprintf(full,sizeof full,"local D, size = '%s', %d local p = D..'/full.zip'\n"
+            "local ok = file.zip(p, D..'/noise'..size) assert(ok == false, 'reported as done') assert(file.read(p) == 'the old one', 'the old archive is gone') assert(not file.exists(p..'.moc-tmp')) assert(file.write(D..'/w', ('x'):rep(size)) == false and file.append(D..'/w', ('x'):rep(size)) == false, 'a short write')\n", dir, size);
         char make[400]; snprintf(make,sizeof make,"local D, size = '%s', %d math.randomseed(7) local d = {} for i = 1, size do d[i] = string.char(math.random(0, 255)) end assert(file.write(D..'/noise'..size, table.concat(d)) and file.write(D..'/full.zip', 'the old one'))", dir, size);
         if((rc = moc_auto_run(make, out, sizeof out))){ fprintf(stderr,"zipaes LỖI: %s\n", out); break; }
         struct rlimit was, now; getrlimit(RLIMIT_FSIZE,&was); now = was; now.rlim_cur = (rlim_t)size - 500; signal(SIGXFSZ,SIG_IGN); setrlimit(RLIMIT_FSIZE,&now);
