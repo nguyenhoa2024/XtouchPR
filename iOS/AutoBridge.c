@@ -945,13 +945,6 @@ static int l_screen_get_color(lua_State *L){ int r,g,b; screen_point(L,"screen.g
 static int l_screen_get_color_rgb(lua_State *L){ int r,g,b; screen_point(L,"screen.get_color_rgb",&r,&g,&b); lua_pushinteger(L,r); lua_pushinteger(L,g); lua_pushinteger(L,b); return 3; }
 static int l_screen_width(lua_State *L){ l_screen_size(L); lua_pop(L,1); return 1; }
 static int l_screen_height(lua_State *L){ return l_screen_size(L) == 2; }
-static int color_opt(lua_State *L,int i,const char *key,int def,int min,int max){
-    if(!lua_istable(L,i)) return def;
-    lua_getfield(L,i,key);
-    lua_Integer v=luaL_optinteger(L,-1,def); lua_pop(L,1);
-    if(v<min || v>max) luaL_error(L,"%s: ngoài khoảng %d..%d",key,min,max);
-    return (int)v;
-}
 static int color_flag(lua_State *L,int i,const char *key,int def){
     if(!lua_istable(L,i)) return def;
     lua_getfield(L,i,key);
@@ -962,7 +955,7 @@ static OwnBox *ownbox_new(lua_State *L);
 static lua_Integer color_at(lua_State *L,int i,int k,lua_Integer def){
     lua_rawgeti(L,i,k); lua_Integer v=luaL_optinteger(L,-1,def); lua_pop(L,1); return v;
 }
-/* Like color_opt, without an error: a wrong type is the default, a number outside the range is moved to its end (observed on the original). */
+/* A number of a table: a wrong type is the default, a number outside the range is moved to its end (observed on the original). */
 static int color_num(lua_State *L,int i,const char *key,int def,int min,int max){
     if(!lua_istable(L,i)) return def;
     lua_getfield(L,i,key); int ok; double v=lua_tonumberx(L,-1,&ok); lua_pop(L,1); if(!ok) return def;
