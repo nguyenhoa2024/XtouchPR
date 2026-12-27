@@ -78,7 +78,7 @@ func moc_host_dialog(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCha
     case "form_update": ScriptUI.tell("form_update", spec); DispatchQueue.main.async { ScriptForms.update(spec) }; result = [:]
     case "alert_text":                                                               // {"texts":[…]}: what a task of the script typed into the box that is open
         let texts = (spec["texts"] as? [Any] ?? []).map { "\($0)" }
-        ScriptUI.tell("alert_text", ["texts": texts]); DispatchQueue.main.async { zip(OwnAlert.box?.textFields ?? [], texts).forEach { $0.text = $1 } }; result = [:]
+        ScriptUI.tell("alert_text", ["texts": texts]); SystemAlert.fill(texts); DispatchQueue.main.async { zip(OwnAlert.box?.textFields ?? [], texts).forEach { $0.text = $1 } }; result = [:]
     default: result = runAlert(spec, stop)
     }
     guard let result, JSONSerialization.isValidJSONObject(result), let json = try? JSONSerialization.data(withJSONObject: result),
@@ -127,13 +127,18 @@ func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: A
     if labels.isEmpty { labels = ["OK"] }
     let seconds = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
     let box: [String: Any] = ["id": "alert.\(alertNumber.next())", "title": title, "message": message, "buttons": labels, "fields": Array(fields), "timeout": seconds]
-    if case .done(let r) = runRemote("alert", box, stop) { return r }
-    // Another application is in front: a system alert covers it. It has room for three buttons and cannot show given text in a field.
-    if labels.count <= 3, fields.allSatisfy({ ($0["text"] as? String ?? "").isEmpty }), !DispatchQueue.main.sync(execute: { AppState.active }),
-       let got = SystemAlert.show(title: title, message: message, buttons: labels, fields: fields.map { ($0["hint"] as? String ?? "", "") }, seconds: seconds, stop: stop) {
+    let entries = fields.map { (title: $0["hint"] as? String ?? "", value: $0["text"] as? String ?? "") }
+    func answer(_ got: (button: Int, texts: [String])) -> [String: Any]? {
         if got.button == 0 { return seconds > 0 && !stop() ? ["timed_out": true, "button": 0, "texts": got.texts] : nil }
         return ["timed_out": false, "button": got.button, "texts": got.texts]
     }
+    // Text is asked for with an alert of iOS, as in the original: its keyboard is open at once.
+    if let got = SystemAlert.typing(title: title, message: message, buttons: labels, fields: entries, seconds: seconds, stop: stop) { return answer(got) }
+    if stop() { return nil }
+    if case .done(let r) = runRemote("alert", box, stop) { return r }
+    // Another application is in front: a system alert covers it. It has room for three buttons and is not asked for given text here, where the way above was not open.
+    if labels.count <= 3, entries.allSatisfy({ $0.value.isEmpty }), !DispatchQueue.main.sync(execute: { AppState.active }),
+       let got = SystemAlert.show(title: title, message: message, buttons: labels, fields: entries, seconds: seconds, stop: stop) { return answer(got) }
     if ServiceProcess.on { return ServiceProcess.call("alert", ["spec": spec], front: true, stop: stop)?["result"] as? [String: Any] }
     let back = comeForward(stop); defer { back() }
     let sem = DispatchSemaphore(value: 0), presence = DialogPresence()

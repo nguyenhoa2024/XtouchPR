@@ -205,20 +205,36 @@ enum SystemAlert {
         }
         return meant(show(title: title, message: message, buttons: given, fields: [], seconds: seconds, stop: stop)?.button ?? 0)
     }
-    /// nil = the system shows none.
-    static func show(title: String, message: String, buttons: [String], fields: [(title: String, value: String)], seconds: Double, stop: @escaping () -> Bool) -> (button: Int, texts: [String])? {
+    /// nil = the system shows none. `value`: what a field begins with. `patience`: see ServiceProcess.call.
+    static func show(title: String, message: String, buttons: [String], fields: [(title: String, value: String)], seconds: Double, patience: Double? = nil, stop: @escaping () -> Bool) -> (button: Int, texts: [String])? {
         if ServiceProcess.on {
-            guard let r = ServiceProcess.call("system_alert", ["title": title, "message": message, "buttons": buttons, "fields": fields.map(\.title), "seconds": seconds], front: false, stop: stop), let button = r["button"] as? Int else { return nil }
+            guard let r = ServiceProcess.call("system_alert", ["title": title, "message": message, "buttons": buttons, "fields": fields.map(\.title), "values": fields.map(\.value), "seconds": seconds], front: false, patience: patience, stop: stop), let button = r["button"] as? Int else { return nil }
             return (button, r["texts"] as? [String] ?? [])
         }
         final class Box { let stop: () -> Bool; init(_ s: @escaping () -> Bool) { stop = s } }
         let box = Unmanaged.passRetained(Box(stop)); defer { box.release() }
-        let b = buttons.prefix(3).map { strdup($0) }, f = fields.prefix(2).map { strdup($0.title) }
-        defer { (b + f).forEach { free($0) } }
+        let b = buttons.prefix(3).map { strdup($0) }, f = fields.prefix(2).map { strdup($0.title) }, v = fields.prefix(2).map { strdup($0.value) }
+        defer { (b + f + v).forEach { free($0) } }
         var typed: [UnsafeMutablePointer<CChar>?] = [nil, nil]
-        let bp = b.map { UnsafePointer<CChar>($0) }, fp = f.map { UnsafePointer<CChar>($0) }
-        let got = moc_sys_alert(title, message, bp, Int32(bp.count), fp, Int32(fp.count), seconds, { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }, box.toOpaque(), &typed)
+        let bp = b.map { UnsafePointer<CChar>($0) }, fp = f.map { UnsafePointer<CChar>($0) }, vp = v.map { UnsafePointer<CChar>($0) }
+        let got = moc_sys_alert(title, message, bp, Int32(bp.count), fp, fields.contains { !$0.value.isEmpty } ? vp : nil, Int32(fp.count), seconds, { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }, box.toOpaque(), &typed)
         let texts = typed.map { p -> String in guard let p else { return "" }; defer { free(p) }; return String(cString: p) }
         return got == -2 ? nil : (Int(got) + 1, Array(texts.prefix(fields.count)))
+    }
+
+    private static let lock = NSLock()
+    private static var missed: Double?                                      // when the application that is open did not answer
+    /// A box with fields: iOS opens the keyboard with it. nil: XtouchPR is closed, or it does not work now; the helper process draws the box then, and nothing was waited for when it is closed.
+    static func typing(title: String, message: String, buttons: [String], fields: [(title: String, value: String)], seconds: Double, stop: @escaping () -> Bool) -> (button: Int, texts: [String])? {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock(); let ago = missed.map { now - $0 }; lock.unlock()
+        guard AlertWay.real(buttons: buttons.count, fields: fields.count, locked: moc_sys_locked() == 1, missed: ago) else { return nil }
+        let got = show(title: title, message: message, buttons: buttons, fields: fields, seconds: seconds, patience: 3, stop: stop)
+        if got != nil || !stop() && (!ServiceProcess.on || ServiceProcess.appPid != 0) { lock.lock(); missed = got == nil ? ProcessInfo.processInfo.systemUptime : nil; lock.unlock() }
+        return got
+    }
+    /// What a task of the script typed into the box that is open.
+    static func fill(_ texts: [String]) {
+        if ServiceProcess.on { ServiceProcess.order("alert_text", ["texts": texts]) } else { moc_sys_alert_fill(texts.first, texts.count > 1 ? texts[1] : nil) }
     }
 }

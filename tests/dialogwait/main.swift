@@ -91,4 +91,12 @@ do {
                             isGone: { true }, onEnd: { ended += 1 })
     check(r == .stopped && ended == 1 && ms(t0) < 400, "dừng trong ân hạn: \(r) \(ms(t0))")
 }
+// A box with fields is a real alert of iOS (its keyboard is open at once) where that can work; everything else stays with the helper process.
+do {
+    check(AlertWay.real(buttons: 1, fields: 1, locked: false, missed: nil) && AlertWay.real(buttons: 3, fields: 2, locked: false, missed: nil), "a box with fields")
+    check(!AlertWay.real(buttons: 2, fields: 0, locked: false, missed: nil), "a box without fields")
+    check(!AlertWay.real(buttons: 4, fields: 1, locked: false, missed: nil) && !AlertWay.real(buttons: 1, fields: 3, locked: false, missed: nil), "more than an alert has room for")
+    check(!AlertWay.real(buttons: 2, fields: 1, locked: true, missed: nil), "locked display")
+    check(!AlertWay.real(buttons: 2, fields: 1, locked: false, missed: 5) && AlertWay.real(buttons: 2, fields: 1, locked: false, missed: 61), "left alone for a minute after it did not come")
+}
 if fails == 0 { print("DIALOGWAIT OK") }

@@ -49,7 +49,8 @@ enum { MOC_SCREEN_SAME = -1 };
 int moc_sys_screen_small(int w, int h, int ow, int oh, unsigned char *out, uint64_t *mark);
 /* Gives the surface back (4 MB on an iPhone 6s) when no picture was taken for that long. 1 = there is none (any more). */
 int moc_sys_screen_rest(double seconds);
-int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers[2]);
+int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, const char *const *values, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers[2]);
+void moc_sys_alert_fill(const char *first, const char *second);           /* texts for the fields of the alert that opened last; NULL leaves a field as it began */
 /* "wifi", "bluetooth" (main thread), "airplane", "data", "assistive", "motion"; value 1 on, 0 off, -1 ask. Returns the state, or -1 not available. */
 int moc_sys_switch(const char *name, int value);
 /* "key<tab>value" lines: SSID, BSSID, channel, hidden, encryption, password. NULL = not connected or not available. Caller frees. */

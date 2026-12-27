@@ -166,7 +166,8 @@ import UserNotifications
             WebActivation.inApp(m["key"] as? String ?? "") { o in answer(["there": o.there, "ok": o.ok, "text": o.message, "expires": o.expires]) }
         case "notify": UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in DispatchQueue.main.async { MainActor.assumeIsolated { answer(["ok": ok]) } } }
         case "system_alert":                                              // SpringBoard takes it only from an application, also from one in the background
-            let texts = m["buttons"] as? [String] ?? [], fields = (m["fields"] as? [String] ?? []).map { (title: $0, value: "") }
+            let texts = m["buttons"] as? [String] ?? [], values = m["values"] as? [String] ?? []
+            let fields = (m["fields"] as? [String] ?? []).enumerated().map { (title: $1, value: values.indices.contains($0) ? values[$0] : "") }
             calls.insert(id)
             let time = BackgroundTime()                                   // sound may not begin behind another application: this holds for the first half minute, the service wakes us after it
             BackgroundKeeper.shared.begin(.script)
@@ -175,6 +176,7 @@ import UserNotifications
                 let r = SystemAlert.show(title: m["title"] as? String ?? "", message: m["message"] as? String ?? "", buttons: texts, fields: fields, seconds: (m["seconds"] as? NSNumber)?.doubleValue ?? 0, stop: stop)
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.calls.remove(id); answer(r.map { ["button": $0.button, "texts": $0.texts] } ?? [:]); BackgroundKeeper.shared.end(.script); time.end() } }
             }
+        case "alert_text": SystemAlert.fill(m["texts"] as? [String] ?? [])
         case "toast": MocToast.show(m["text"] as? String ?? "", orien: m["orien"] as? Int ?? 0)
         case "idle": _ = deviceActionError("reset_idle", (m["value"] as? NSNumber)?.doubleValue ?? -1)
         case let kind? where kind == "alert" || kind == "form":            // the helper for windows does not work here

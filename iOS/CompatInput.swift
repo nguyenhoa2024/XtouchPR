@@ -346,7 +346,7 @@ enum ScriptOverlay {
 /// Touches for windows drawn above another application. The system may deliver them by itself; when it does not, the finger is followed through the HID events of the device and the control under it is operated.
 /// The application below then receives the same touch: that cannot be prevented from here.
 enum OverlayTouch {
-    private struct Track { let window: OverlayWindow, view: UIView, start: CGPoint, began: TimeInterval; var last: CGPoint; var moved = false }
+    private struct Track { let window: OverlayWindow, view: UIView, start: CGPoint, began: TimeInterval; var last: CGPoint; var moved = false; var card: ScriptForm?, from: CGFloat = 0 }
     private static var tracks: [Int32: Track] = [:]
     private static var on = false
 
@@ -358,7 +358,7 @@ enum OverlayTouch {
             DispatchQueue.main.async { OverlayTouch.touch(phase, finger, x, y) }
         } == 0
     }
-    static func stop() { guard on else { return }; _ = moc_input_watch(Int32(MOC_WATCH_OVERLAY), nil); on = false; tracks = [:] }
+    static func stop() { guard on else { return }; _ = moc_input_watch(Int32(MOC_WATCH_OVERLAY), nil); on = false; tracks.values.forEach { $0.card?.letGo(false) }; tracks = [:] }
 
     private static func touch(_ phase: Int32, _ finger: Int32, _ x: Double, _ y: Double) {
         guard on else { return }
@@ -378,18 +378,25 @@ enum OverlayTouch {
         guard var t = tracks[finger] else { return }
         let q = CGPoint(x: p.x - t.window.frame.minX, y: p.y - t.window.frame.minY)
         if phase == 1 {
-            if abs(q.x - t.start.x) + abs(q.y - t.start.y) > 12 { t.moved = true }
-            if t.moved, t.window.lastTouch < t.began { drag(t.view, from: t.last, to: q, in: t.window) }
+            let ours = t.window.lastTouch < t.began
+            if !t.moved, abs(q.x - t.start.x) + abs(q.y - t.start.y) > 12 {
+                t.moved = true
+                if ours, let f = ScriptForms.shown.values.first(where: { $0.form.view.window === t.window })?.form, f.seize(t.view, way(t, q, f)) { t.card = f; t.from = way(t, q, f).y }
+            }
+            if let f = t.card { f.pull(to: way(t, q, f).y - t.from) } else if t.moved, ours { drag(t.view, from: t.last, to: q, in: t.window) }
             t.last = q; tracks[finger] = t
             return
         }
         tracks[finger] = nil
+        t.card?.letGo(true)
         // Leave UIKit the time to be first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
             guard !t.moved, t.window.lastTouch < t.began, !t.window.isHidden else { return }
             tap(t.view, at: t.window.convert(q, to: t.view))
         }
     }
+    /// Way of the finger as the form sees it, which may stand sideways in its window.
+    private static func way(_ t: Track, _ q: CGPoint, _ f: ScriptForm) -> CGPoint { let a = t.window.convert(t.start, to: f.view), b = t.window.convert(q, to: f.view); return CGPoint(x: b.x - a.x, y: b.y - a.y) }
     private static func above<V: UIView>(_ v: UIView, _ type: V.Type) -> V? { var n: UIView? = v; while let c = n { if let hit = c as? V { return hit }; n = c.superview }; return nil }
     private static func drag(_ v: UIView, from a: CGPoint, to b: CGPoint, in w: UIView) {
         if let slider = above(v, UISlider.self) {
@@ -414,7 +421,7 @@ enum OverlayTouch {
 /// Looks like the sheet of the original (seen 27 Dec 2026): a large title that goes into the bar, rows in groups, a page of its own for the choices of a picker and for text of several lines, the button that submits as last row,
 /// the seconds that are left at the bottom. The bar and the pages are drawn here: controls UIKit makes itself do not answer to a finger that OverlayTouch follows.
 /// Tells the script about tapped buttons and changed values through the queue named like the dialog: {"item":1…, "value":…}.
-final class ScriptForm: UIViewController {
+final class ScriptForm: UIViewController, UIGestureRecognizerDelegate {
     /// (queue, message). The helper process hands it to the application.
     static var tell: (String, String) -> Void = { _ = moc_proc_queue_push($0, $1) }
     private let name: String
@@ -426,6 +433,8 @@ final class ScriptForm: UIViewController {
     private let sheet = UIView(), bar = UIView(), stack = UIStackView(), scroll = ScriptScroll(), under = UIView(), large = UILabel(), heading = UILabel(), badge = UILabel()
     private let closeButton = UIButton(type: .system), backButton = UIButton(type: .system)
     private var top: NSLayoutConstraint?, clock: Timer?
+    private let puller = UIPanGestureRecognizer(target: nil, action: nil)
+    private var pulledFrom: CGFloat = 0, rose = 0.0                         // when it began to come up
     /// A finger was in the form: the time does not count any more.
     private(set) var held = false
     var finish: ((Bool) -> Void)?
@@ -508,6 +517,10 @@ final class ScriptForm: UIViewController {
             under.topAnchor.constraint(equalTo: bar.bottomAnchor), under.leadingAnchor.constraint(equalTo: safe.leadingAnchor), under.trailingAnchor.constraint(equalTo: safe.trailingAnchor), under.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
             badge.centerXAnchor.constraint(equalTo: sheet.centerXAnchor), badge.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -25), badge.heightAnchor.constraint(equalToConstant: 24), badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 18),
         ])
+        if !framed {
+            puller.addTarget(self, action: #selector(pulling)); puller.delegate = self; puller.maximumNumberOfTouches = 1; puller.delaysTouchesEnded = false
+            bar.addGestureRecognizer(puller)
+        }
         head(); build()
         if limit > 0 { tick(); clock = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.tick() } }
     }
@@ -526,9 +539,47 @@ final class ScriptForm: UIViewController {
     func rise() {
         guard !framed else { return }
         view.layoutIfNeeded()
+        rose = ProcessInfo.processInfo.systemUptime
         sheet.transform = CGAffineTransform(translationX: 0, y: view.bounds.height)
         UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.sheet.transform = .identity }
     }
+
+    // The card goes down with a finger on its bar, as in the original (asked on 27 Dec 2026): pulled further than half of its height it closes as with the close button, otherwise it springs back; speed
+    // does not matter. A finger on the page never moves it. The recognizer lies on the bar only: the page and its controls know nothing of it. It gets its touches in the helper process too, they go
+    // through UIApplication.sendEvent (moc_ui_app_touch). Where UIKit has no event for them OverlayTouch follows the finger and calls the same functions.
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard g === puller else { return true }
+        let t = puller.translation(in: view), way = t == .zero ? puller.velocity(in: view) : t
+        return SheetPull.takes(Double(way.x), Double(way.y))
+    }
+    @objc private func pulling() {
+        switch puller.state {
+        case .began: take(); puller.setTranslation(.zero, in: view)          // the first points only tell what the finger wants
+        case .changed: pull(to: puller.translation(in: view).y)
+        case .ended: letGo(true)
+        case .cancelled, .failed: letGo(false)
+        default: break
+        }
+    }
+    /// For OverlayTouch: true when the card goes with this finger.
+    func seize(_ v: UIView, _ way: CGPoint) -> Bool {
+        guard !framed, v.isDescendant(of: bar), SheetPull.takes(Double(way.x), Double(way.y)) else { return false }
+        take(); return true
+    }
+    /// It may still be on its way back: it goes on from where it is seen. On its way up it is put in its place, or a short move would count as a long one and close it.
+    private func take() { pulledFrom = ProcessInfo.processInfo.systemUptime - rose < 0.35 ? 0 : sheet.layer.presentation()?.affineTransform().ty ?? 0; sheet.layer.removeAllAnimations(); pull(to: 0) }
+    func pull(to dy: CGFloat) { sheet.transform = CGAffineTransform(translationX: 0, y: CGFloat(SheetPull.offset(Double(pulledFrom), Double(dy)))) }
+    /// `lifted`: the finger left the display; false: the system took the touch away, which never closes.
+    func letGo(_ lifted: Bool) {
+        guard lifted, SheetPull.closes(Double(sheet.transform.ty), Double(sheet.bounds.height)) else {
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: [.allowUserInteraction]) { self.sheet.transform = .identity }
+            return
+        }
+        view.endEditing(true); sheet.isUserInteractionEnabled = false
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) { self.sheet.transform = CGAffineTransform(translationX: 0, y: self.view.bounds.height) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.finish?(false) }      // not left to the animation: the script waits for it
+    }
+
     func hold() { guard !held else { return }; held = true; badge.isHidden = true; clock?.invalidate(); clock = nil }
     /// The large title went under the bar: it stands in the bar.
     private func follow() { let a: CGFloat = page != nil || scroll.contentOffset.y > 40 ? 1 : 0; if heading.alpha != a { heading.alpha = a } }
