@@ -11,7 +11,7 @@ iOS không vẽ cửa sổ của ứng dụng đang ở nền. Vì vậy `webvie
 | `iOS/ScriptUITouch.h` | Chọn một nguồn chạm: UIKit, sự kiện hệ thống gửi, hoặc bộ nghe chung. Kiểm bằng `tests/uitouch.c` |
 | `iOS/ScriptUIHelper.swift`, `iOS/ScriptUIParts.swift`, `iOS/ScriptAlert.swift` | Tiến trình phụ: nhận lệnh, cửa sổ, chạm, bàn phím, WebKit, hộp thông báo |
 | `iOS/ScriptWeb.swift`, `iOS/CompatInput.swift` (`ScriptForm`) | Trang web và biểu mẫu: dùng chung cho cả hai cách |
-| `iOS/SheetPull.swift` | Kéo thanh trên của `dialog()` xuống: thẻ theo ngón tay; quá nửa chiều cao thẻ thì đóng như nút đóng, chưa quá thì bật về, nhanh chậm không khác (đo trên bản gốc 27/12/2026). Ngón tay trên trang không kéo thẻ. Kiểm bằng `tests/sheetpull` |
+| `iOS/SheetPull.swift` | Kéo thanh trên hoặc chữ tiêu đề lớn của `dialog()` xuống: thẻ theo ngón tay; quá nửa chiều cao thẻ thì đóng như nút đóng, chưa quá thì bật về, nhanh chậm không khác (đo trên bản gốc 27/12/2026). Ngón tay trên trang không kéo thẻ. Kiểm bằng `tests/sheetpull` |
 
 Hộp có ô nhập (`sys.input_box`, `dialog.prompt`, `async_alert` có `fields`) dùng hộp thật của iOS, nên bàn phím mở ngay (`SystemAlert.typing`, điều kiện ở `AlertWay.real`). iOS chỉ nhận hộp đó từ một ứng dụng đang mở (ở trước hoặc ở nền). Khi XtouchPR đang đóng, không trả lời trong 3 giây, máy đang khoá, hoặc hộp có hơn ba nút thì tiến trình phụ vẽ hộp như trước: chạm vào ô mới hỏi chữ.
 

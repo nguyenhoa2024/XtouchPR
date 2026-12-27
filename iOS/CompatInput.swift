@@ -430,7 +430,7 @@ final class ScriptForm: UIViewController, UIGestureRecognizerDelegate {
     private var open: Set<Int> = []                                         // dates that show their wheels
     private var page: Int?                                                  // item whose page is open
     private let framed: Bool, limit: Double, began = ProcessInfo.processInfo.systemUptime
-    private let sheet = UIView(), bar = UIView(), stack = UIStackView(), scroll = ScriptScroll(), under = UIView(), large = UILabel(), heading = UILabel(), badge = UILabel()
+    private let sheet = UIView(), bar = UIView(), stack = UIStackView(), scroll = ScriptScroll(), under = UIView(), front = UIView(), large = UILabel(), heading = UILabel(), badge = UILabel()
     private let closeButton = UIButton(type: .system), backButton = UIButton(type: .system)
     private var top: NSLayoutConstraint?, clock: Timer?
     private let puller = UIPanGestureRecognizer(target: nil, action: nil)
@@ -497,7 +497,7 @@ final class ScriptForm: UIViewController, UIGestureRecognizerDelegate {
         stack.axis = .vertical
         scroll.keyboardDismissMode = .onDrag; scroll.moved = { [weak self] in self?.follow() }; scroll.alwaysBounceVertical = true
         // The colour of the bar goes on above the first row when the page is pulled down.
-        let block = UIView(), above = UIView(); block.backgroundColor = blue; above.backgroundColor = blue
+        let block = front, above = UIView(); block.backgroundColor = blue; above.backgroundColor = blue
         badge.font = .systemFont(ofSize: 13); badge.textColor = .white; badge.textAlignment = .center; badge.backgroundColor = UIColor(white: 0.33, alpha: 1); badge.layer.cornerRadius = 4; badge.clipsToBounds = true; badge.isHidden = limit <= 0
         for v in [sheet, bar, scroll, under, line, stack, block, above, large, heading, closeButton, backButton, badge] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
         view.addSubview(sheet); [scroll, under, bar, badge].forEach(sheet.addSubview(_:)); [heading, closeButton, backButton].forEach(bar.addSubview(_:))
@@ -519,7 +519,7 @@ final class ScriptForm: UIViewController, UIGestureRecognizerDelegate {
         ])
         if !framed {
             puller.addTarget(self, action: #selector(pulling)); puller.delegate = self; puller.maximumNumberOfTouches = 1; puller.delaysTouchesEnded = false
-            bar.addGestureRecognizer(puller)
+            sheet.addGestureRecognizer(puller); scroll.panGestureRecognizer.require(toFail: puller)
         }
         head(); build()
         if limit > 0 { tick(); clock = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.tick() } }
@@ -544,9 +544,11 @@ final class ScriptForm: UIViewController, UIGestureRecognizerDelegate {
         UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.sheet.transform = .identity }
     }
 
-    // The card goes down with a finger on its bar, as in the original (asked on 27 Dec 2026): pulled further than half of its height it closes as with the close button, otherwise it springs back; speed
-    // does not matter. A finger on the page never moves it. The recognizer lies on the bar only: the page and its controls know nothing of it. It gets its touches in the helper process too, they go
+    // The card goes down with a finger on its bar or on the large title, as in the original (asked on 27 Dec 2026): pulled further than half of its height it closes as with the close button, otherwise it springs back; speed
+    // does not matter. A finger on the page never moves it. The recognizer hears only of fingers on these two; the page waits for it there and scrolls when it does not take the finger. It gets its touches in the helper process too, they go
     // through UIApplication.sendEvent (moc_ui_app_touch). Where UIKit has no event for them OverlayTouch follows the finger and calls the same functions.
+    private func handle(_ v: UIView?) -> Bool { v.map { $0.isDescendant(of: bar) || $0.isDescendant(of: front) } ?? false }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { g !== puller || handle(touch.view) }
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard g === puller else { return true }
         let t = puller.translation(in: view), way = t == .zero ? puller.velocity(in: view) : t
@@ -563,7 +565,7 @@ final class ScriptForm: UIViewController, UIGestureRecognizerDelegate {
     }
     /// For OverlayTouch: true when the card goes with this finger.
     func seize(_ v: UIView, _ way: CGPoint) -> Bool {
-        guard !framed, v.isDescendant(of: bar), SheetPull.takes(Double(way.x), Double(way.y)) else { return false }
+        guard !framed, handle(v), SheetPull.takes(Double(way.x), Double(way.y)) else { return false }
         take(); return true
     }
     /// It may still be on its way back: it goes on from where it is seen. On its way up it is put in its place, or a short move would count as a long one and close it.

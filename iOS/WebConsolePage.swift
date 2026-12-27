@@ -253,7 +253,7 @@ function live(wide,keysOnly){
    var i=0,n,last=null;while(all.length-i>=4){n=(all[i]*16777216)+(all[i+1]<<16|all[i+2]<<8|all[i+3]);if(n>33554432)throw new Error("stream");if(all.length-i-4<n)break;if(n)last=all.slice(i+4,i+4+n);i+=4+n}
    need=all.length-i>=4?4+n:4;all=all.subarray(i);parts=all.length?[all]:[];size=all.length;if(last){got=true;flow=0;if(busy)wait=last;else show(last)}}
   var need=4;
-  call("/api/screen/stream?compress=0.6&zoom="+scale+(wide?"":"&every=250"),stop?{signal:stop.signal}:undefined).then(function(r){if(!r.ok||!r.body||!/octet-stream/.test(r.headers.get("Content-Type")||""))throw 0;var rd=r.body.getReader();(function read(){rd.read().then(function(x){if(x.done||over)throw 0;take(x.value);read()}).catch(function(){rd.cancel().catch(function(){});end()})})()}).catch(end)}
+  call("/api/screen/stream?compress=0.6&zoom="+scale+(wide?"":"&every=400"),stop?{signal:stop.signal}:undefined).then(function(r){if(!r.ok||!r.body||!/octet-stream/.test(r.headers.get("Content-Type")||""))throw 0;var rd=r.body.getReader();(function read(){rd.read().then(function(x){if(x.done||over)throw 0;take(x.value);read()}).catch(function(){rd.cancel().catch(function(){});end()})})()}).catch(end)}
  // pic: size of the last picture that was shown. While the next one is taken in, the browser gives 0 for the image: a touch made in that moment must not be lost.
  // The picture turned by quarters (moc_rot: 1 = to the right, 3 = to the left). Sideways it lies in a box as wide as the column; a place on it is counted back to the screen as the phone holds it.
  var rot=wide?(+store.get("localStorage","moc_rot")||0)&3:0,ratio=0,wideNow=0,turn=el("div",{class:"turn"},img);

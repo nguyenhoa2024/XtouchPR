@@ -7,7 +7,7 @@ options:
 # Version of the app and its extensions. scripts/release/release-tipa.sh raises both; the MARKETING_VERSION the workflows pass on the command line is not used.
 settings:
   APP_VERSION: "0.49"
-  APP_BUILD: "52"
+  APP_BUILD: "53"
 targets:
   Moc:
     type: application
