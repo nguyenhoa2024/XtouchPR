@@ -53,7 +53,7 @@ int  moc_host_render_text(const char*utf8,double size,unsigned int rgb,int*w,int
 
 int moc_host_render_styled(const char *txt,double size,unsigned rgb,const char *font,int alpha,
                            unsigned bg,int opacity,int *w,int *h,unsigned char **rgba){
-    if(font && (strcmp(font,"Arial") || (size==20 && (alpha!=255 || bg || opacity!=0)) ||
+    if(font && (strcmp(font,"Arial") || (size==20 && (alpha!=255 || bg || opacity!=255)) ||
                 (size==24 && (alpha!=128 || bg!=0x123456 || opacity!=0)))) return 1;
     return moc_host_render_text(txt,size,rgb,w,h,rgba);
 }
