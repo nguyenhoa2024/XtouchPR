@@ -4,6 +4,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## 0.49 — chưa phát hành
 
+### Thêm
+- `require('paddleocr_ncnn_dict')`: danh sách chữ của PP-OCRv5, trùng bản gốc từng mục.
+
 ### Nhanh hơn
 - Web Control: ảnh nhỏ cạnh danh sách script tốn ít CPU điện thoại hơn khi màn hình đứng yên.
 

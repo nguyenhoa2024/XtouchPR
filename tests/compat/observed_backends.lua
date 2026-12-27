@@ -13,10 +13,9 @@ local R = require('yolo_profile_runtime')
 eq(keys(R), 'attach_pose_keypoints attach_segmentation_masks base_task_for_profile_task build_public_model_info build_runtime_decoder_schema build_transform_options close_instance decode_anchor_grid_profile decode_classify_tensor decode_with_decoder deep_copy deep_merge enrich_detections filter_detections materialize_detect_detections materialize_obb_detections normalize_profile_task parse_task_call_options pick_first_output resolve_output_spec resolve_profile resolve_runtime_task run_backend_profile_task run_classify_entry run_detect_entry run_obb_entry run_profiled_entry run_unprofiled_entry select_feature_columns supported_tasks')
 for k, v in pairs(R) do eq(type(v), 'function', k) end
 local N = require('yolo_ncnn') eq(keys(N), '_VERSION backend_version has_vulkan new supported_tasks version')
--- paddleocr_ncnn_dict. Seen: a table without string keys. Ours, to be compared: the PP-OCRv5 list of PaddleOCR as it is, no blank in front, no space at the end
-do local T = require('paddleocr_ncnn_dict') eq(type(T), 'table') eq(#T, 18383) eq(getmetatable(T), nil) eq(require('paddleocr_ncnn_dict'), T) local n, seen = 0, {}
-  for k, v in pairs(T) do n = n + 1 assert(math.type(k) == 'integer' and type(v) == 'string' and utf8.len(v) and v ~= '' and not v:find('[\r\n]') and not seen[v], k) seen[v] = true end eq(n, 18383)
-  eq(T[1], '\u{3000}') eq(T[2], '\u{4e00}') eq(T[18383], '\u{1f567}') eq(string.sha256(table.concat(T, '\n') .. '\n'), 'd1979e9f794c464c0d2e0b70a7fe14dd978e9dc644c0e71f14158cdf8342af1b') end      -- the file in third_party/paddleocr
+-- paddleocr_ncnn_dict, count, ends and digest as the original gave them on 2026-12-27
+do local T = require('paddleocr_ncnn_dict') eq(#T, 18385) eq(getmetatable(T), nil) eq(require('paddleocr_ncnn_dict'), T) eq(T[1], '') eq(T[2], '\u{3000}') eq(T[3], '\u{4e00}') eq(T[18384], '\u{1f567}') eq(T[18385], ' ') eq(T[16150], '\\"') eq(T[16446], '\\\\')
+  eq(string.sha256(table.concat(T, '\n') .. '\n'), '96bb665e9b64b9e946add4f0aa3012ea5fea9fc00368049b364ef8e03b06ca3b') end
 local O = require('paddleocr_ncnn') eq(keys(O), 'AUTHOR VERSION __index backend_version create has_vulkan new open version') eq(O.__index, O)
 -- ours
 eq(table.concat(R.supported_tasks(), ' '), 'detect seg pose obb track classify')

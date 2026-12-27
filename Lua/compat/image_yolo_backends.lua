@@ -100,9 +100,9 @@ PN.new = function(o)
   return self
 end
 PN.create, PN.open = PN.new, PN.new
--- require('paddleocr_ncnn_dict'): the characters of PP-OCRv5 as a list, a new table each time (the reader above keeps its own copy). Seen on the original: a table without string keys. UNVERIFIED: that it is
--- this list, and that it has neither the blank in front nor the space at the end which `charset` of a reader has.
-MODULES.paddleocr_ncnn_dict = function() return P.words(P.dictionary()) end
+-- require('paddleocr_ncnn_dict'): the characters of PP-OCRv5 as a list with the blank in front and the space at the end (the reader above keeps its own copy). As the original gave it on 2026-12-27: its
+-- entries for " and \ have a backslash before them, all others are the public list.
+MODULES.paddleocr_ncnn_dict = function() local t = P.words(P.dictionary()) for i, c in ipairs(t) do if c == '"' or c == '\\' then t[i] = '\\' .. c end end table.insert(t, 1, '') t[#t + 1] = ' ' return t end
 
 -- ---------- yolo_coreml ----------
 local YC = { AUTHOR = 'XXTouch', VERSION = '0.1.1' } MODULES.yolo_coreml = YC
