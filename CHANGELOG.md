@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.45 (build 47) — chưa phát hành
+## 0.45 (build 47) — 2026-12-27
 
 ### Đổi cách chạy theo bản gốc, script cũ của XtouchPR có thể phải sửa
 - `utils.add_contacts` chỉ nhận bảng; `webview.show` cần đủ đối số; `thread.timer_start` không nhận số giây dạng chữ. Gọi sai thì báo lỗi như bản gốc, không làm bừa.
