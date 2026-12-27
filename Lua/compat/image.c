@@ -208,66 +208,7 @@ int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst
     }
     axis_free(&X); axis_free(&Y); return rc;
 }
-/* image:resize of the original, measured on its pixels (26 Dec 2026, tests/compat/observed_behav2.lua): a separable Lanczos filter, three lobes when no side grows and five otherwise, edges repeated,
-   the place between two pixels in 64 steps (rounded along a row, cut off along a column), bytes between the two passes. Columns first, unless the width shrinks while the height grows. */
-typedef struct { int n, *from; float *w; } Lobes;                            /* n weights for each output pixel, the first for source pixel from[i] */
-static double lobe(double x, int a){ x=fabs(x); if(x>=a) return 0; if(x<1e-12) return 1; double p=3.14159265358979323846*x; return sin(p)*sin(p/a)*a/(p*p); }
-static int lobes_make(Lobes *o, int src, int dst, int a, int down){
-    double scale=(double)src/dst, f=dst<src?(double)dst/src:1, reach=a/f, step=down?floor(scale*16777216)/16777216:scale;
-    o->n=2*(int)ceil(reach)+2; o->from=(int*)malloc((size_t)dst*sizeof(int)); o->w=(float*)calloc((size_t)dst*(size_t)o->n,sizeof(float)); if(!o->from || !o->w) return 1;
-    for(int i=0;i<dst;i++){
-        double c=(i+0.5)*step-0.5, b=floor(c), at=b+floor((c-b)*64+(down?0:0.5))/64, sum=0; int first=(int)ceil(at-reach); float *w=o->w+(size_t)i*(size_t)o->n;
-        for(int k=0;k<o->n;k++) sum+=lobe((first+k-at)*f,a);
-        for(int k=0;k<o->n;k++) w[k]=(float)(lobe((first+k-at)*f,a)/sum);
-        o->from[i]=first;
-    }
-    return 0;
-}
-static void lobes_free(Lobes *o){ free(o->from); free(o->w); }
-typedef float F4 __attribute__((vector_size(16)));
-static inline void put4(unsigned char *o, F4 v){                             /* half added, cut off, kept within 0 ... 255 */
-    typedef int32_t N4 __attribute__((vector_size(16))); v+=0.5f; const F4 top={255,255,255,255}; N4 m=v>0.f; v=(F4)((N4)v&m); m=v<top; v=(F4)(((N4)v&m)|((N4)top&~m)); N4 r=__builtin_convertvector(v,N4); for(int c=0;c<4;c++) o[c]=(unsigned char)r[c]; }
-/* Both passes keep their sums in registers instead of one line of sums in memory; each sum takes its products in the same order as before, so the numbers are the same. */
-static int pass_rows(const unsigned char *src, int sw, int h, unsigned char *dst, int dw, int a){       /* every row to a new width */
-    typedef unsigned char B4 __attribute__((vector_size(4)));
-    Lobes l; int rc=lobes_make(&l,sw,dw,a,0), before=0, after=0; int *use=rc?NULL:(int*)malloc(sizeof(int)*2*(size_t)dw);        /* use: where the weights that are not 0 begin and end */
-    if(!use) rc=1; else for(int x=0;x<dw;x++){ const float *w=l.w+(size_t)x*(size_t)l.n; int u=0, v=l.n; while(u<v && w[u]==0) u++; while(v>u && w[v-1]==0) v--; use[2*x]=u; use[2*x+1]=v; if(-(l.from[x]+u)>before) before=-(l.from[x]+u); if(l.from[x]+v-sw>after) after=l.from[x]+v-sw; }
-    F4 *line=rc?NULL:(F4*)malloc(sizeof(F4)*((size_t)before+(size_t)sw+(size_t)after)), *in=line+before; if(!line) rc=1;
-    for(int y=0;y<h && !rc;y++){
-        if(!(y&15) && moc_img_stop()) rc=2;
-        const unsigned char *p=src+(size_t)y*(size_t)sw*4; unsigned char *o=dst+(size_t)y*(size_t)dw*4;
-        for(int x=0;x<sw;x++){ B4 b; memcpy(&b,p+4*(size_t)x,4); in[x]=__builtin_convertvector(b,F4); }
-        for(int x=1;x<=before;x++) in[-x]=in[0];
-        for(int x=0;x<after;x++) in[sw+x]=in[sw-1];
-        for(int x=0;x<dw;x++,o+=4){ const float *w=l.w+(size_t)x*(size_t)l.n; const F4 *q=in+l.from[x]; F4 t={0,0,0,0}; for(int k=use[2*x],e=use[2*x+1];k<e;k++) if(w[k]!=0) t+=q[k]*w[k]; put4(o,t); }
-    }
-    free(line); free(use); lobes_free(&l); return rc;
-}
-static int pass_columns(const unsigned char *src, int w, int sh, unsigned char *dst, int dh, int a){
-    typedef unsigned char B4 __attribute__((vector_size(4)));
-    Lobes l; int rc=lobes_make(&l,sh,dh,a,1); size_t row=(size_t)w*4; const unsigned char **at=(const unsigned char**)malloc(sizeof(*at)*(size_t)l.n); float *g=(float*)malloc(sizeof(float)*(size_t)l.n); if(!at || !g) rc=1;
-    for(int y=0;y<dh && !rc;y++){
-        if(!(y&15) && moc_img_stop()) rc=2;
-        const float *all=l.w+(size_t)y*(size_t)l.n; int n=0; for(int k=0,r=l.from[y];k<l.n;k++,r++) if(all[k]!=0){ g[n]=all[k]; at[n++]=src+(size_t)(r<0?0:r>=sh?sh-1:r)*row; }
-        unsigned char *restrict o=dst+(size_t)y*row; size_t i=0;
-#define COLUMN(j) { B4 b; memcpy(&b,p+4*j,4); t##j+=__builtin_convertvector(b,F4)*v; }
-        for(;i+32<=row;i+=32,o+=32){ F4 t0={0,0,0,0}, t1=t0, t2=t0, t3=t0, t4=t0, t5=t0, t6=t0, t7=t0;
-            for(int k=0;k<n;k++){ const unsigned char *p=at[k]+i; const float v=g[k]; COLUMN(0) COLUMN(1) COLUMN(2) COLUMN(3) COLUMN(4) COLUMN(5) COLUMN(6) COLUMN(7) }
-            put4(o,t0); put4(o+4,t1); put4(o+8,t2); put4(o+12,t3); put4(o+16,t4); put4(o+20,t5); put4(o+24,t6); put4(o+28,t7); }
-        for(;i<row;i+=4,o+=4){ F4 t0={0,0,0,0}; for(int k=0;k<n;k++){ const unsigned char *p=at[k]+i; const float v=g[k]; COLUMN(0) } put4(o,t0); }
-#undef COLUMN
-    }
-    free(at); free(g); lobes_free(&l); return rc;
-}
-/* As moc_resize_area, four channels. */
-static int resize_lanczos(const unsigned char *src, int sw, int sh, unsigned char *dst, int dw, int dh){
-    if(sw==dw && sh==dh){ memcpy(dst,src,(size_t)sw*(size_t)sh*4); return 0; }
-    const int a=dw<=sw && dh<=sh?3:5; if(sw==dw) return pass_columns(src,sw,sh,dst,dh,a); if(sh==dh) return pass_rows(src,sw,sh,dst,dw,a);
-    const int rows=dw<sw && dh>sh; unsigned char *mid=(unsigned char*)malloc((rows?(size_t)dw*(size_t)sh:(size_t)sw*(size_t)dh)*4); if(!mid) return 1;
-    int rc=rows?pass_rows(src,sw,sh,mid,dw,a):pass_columns(src,sw,sh,mid,dh,a);
-    if(!rc) rc=rows?pass_columns(mid,dw,sh,dst,dh,a):pass_rows(mid,sw,dh,dst,dw,a);
-    free(mid); return rc;
-}
+#include "image_lanczos.h"
 /* (image, width, height) -> new image */
 static int l_resize(lua_State *L){
     Img *im=moc_img_live(L,1); const char *who=luaL_optstring(L,4,"resize"); lua_Integer size[2];
