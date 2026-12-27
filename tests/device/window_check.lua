@@ -1,6 +1,7 @@
--- The box of sys.input_box and the card of dialog() on the phone. Runs in the original too: there it only tells what it sees, lines with "ASK" are questions to it.
--- Prints "PASS name", "FAIL name: why", "INFO …". Every window is titled "cb …" and closes by itself. Settings lies below; nothing is changed. About 80 seconds; do not touch the screen meanwhile.
--- Run it twice in ours: with XtouchPR open behind Settings, and with XtouchPR closed (from the PC, through Web Control), where the box is drawn as before and only the check of the keyboard may fail. Pictures: log/cb_*.png.
+-- The box of sys.input_box and the card of dialog() on the phone, in XtouchPR ONLY: never in the original, which hangs on sys.input_box with a timeout and on repeated scans of the elements.
+-- Prints "PASS name", "FAIL name: why", "INFO ...". Every window is titled "cb ..." and closes by itself. Settings lies below; nothing is changed. About 80 seconds; do not touch the screen meanwhile.
+-- Run it twice: with XtouchPR open behind Settings, and with XtouchPR closed (from the PC, through Web Control), where the box is drawn as before and only the check of the keyboard may fail. Pictures: log/cb_*.png.
+if not XTOUCHPR_VERSION then print('FAIL this test is for XtouchPR only') return end
 local W, H = screen.size() local K = screen.scale_factor()
 local passed, failed = 0, 0
 local function check(name, ok, why) if ok then passed = passed + 1 print('PASS ' .. name .. (why and ' (' .. tostring(why) .. ')' or '')) else failed = failed + 1 print('FAIL ' .. name .. ': ' .. tostring(why)) end end
@@ -38,7 +39,7 @@ sys.msleep(700)
 local t = sys.mtime() local s, late = sys.input_box('cb time', 'cb text', 'cb hint', 'cb given', 'cb 0', 'cb 1', 3) t = sys.mtime() - t
 check('time over: no text and 3', s == '' and late == 3 and t >= 2900 and t < 13000, ('"%s" %s after %d ms'):format(s, late, t))
 sys.msleep(700)
-if XTOUCHPR_VERSION then
+do
   local typed, pressed = beside(function() assert(wait('cb keys'), 'the box did not come') sys.msleep(800) key.send_text('Ab1') sys.msleep(900) picture('keys') local seen = find('xAb1') print('INFO typed letters are ' .. (seen and '' or 'NOT ') .. 'seen in the field') key.press('RETURN') end,
     function() return sys.input_box('cb keys', 'cb text', 'cb hint', 'x', 'cb 0', 'cb 1', 15) end)
   check('letters of a script and RETURN', typed == 'xAb1' and pressed == 0, tostring(typed) .. ' ' .. tostring(pressed))
@@ -62,10 +63,10 @@ beside(function()
   check('the card follows a finger on its bar', near(at, home + way, 25 * K), ('%s, expected %s'):format(at, home + way))
   if gone or not card() then check('it springs back', false, 'the dialog is closed') return end
   check('it springs back', near(card(), home, 2 * K), ('%s, was %s'):format(card(), home))
-  at = drag(x, first, way, card) check('the card follows a finger on its first row', near(at, home + way, 25 * K), ('%s, expected %s'):format(at, home + way))
+  local rows at, rows = drag(x, first, way, function() local _, y = find('cb first') return card(), y end) check('a finger on the page does not move the card, the page bounces', near(at, home, 2 * K) and rows and rows > first + 20 * K, ('bar %s, was %s, first row %s -> %s'):format(at, home, first, rows))
   local _, before = find('cb first') local bar, after = drag(x, H * 80 // 100, -way, function() local _, y = find('cb first') return card(), y end)
   check('a finger that goes up scrolls the page', near(bar, home, 2 * K) and not near(before, after, 60 * K), ('bar %s, first row %s -> %s'):format(bar, before, after))
-  bar = drag(x, H * 50 // 100, 60 * K, card) check('a page that is scrolled goes back first', near(bar, home, 2 * K), ('bar %s, was %s'):format(bar, home))
+  bar = drag(x, H * 50 // 100, 60 * K, card) check('a page that is scrolled goes back', near(bar, home, 2 * K), ('bar %s, was %s'):format(bar, home))
   close()
 end, function() local r = table.pack(d:show()) gone = true return table.unpack(r, 1, r.n) end)
 sys.msleep(700)
@@ -77,19 +78,15 @@ beside(function()
 end, function() return e:show() end)
 sys.msleep(700)
 
--- ASK: does a long way close the dialog, and with which answer? In ours it springs back.
-local long = dialog_of('cb long') long:add_label('cb first') gone = false
-local yes = beside(function()
-  assert(wait('cb first'), 'the dialog did not come') sys.msleep(900) local home = card() drag(W // 2, home, H - home - 20 * K, function() picture('long') end) sys.msleep(600)
-  print('ASK a long drag down: ' .. (gone and 'the dialog is CLOSED' or 'the dialog is open, its bar ' .. tostring(card()) .. ', was ' .. tostring(home))) if not gone then close() end
-end, function() local v = long:show() gone = true return v end)
-print('ASK its answer: ' .. tostring(yes))
--- ASK: the same with one quick flick.
-sys.msleep(700) local flick = dialog_of('cb flick') flick:add_label('cb first') gone = false
-yes = beside(function()
-  assert(wait('cb first'), 'the dialog did not come') sys.msleep(900) local home = card() touch.on(1, W // 2, home) for i = 1, 6 do touch.move(1, W // 2, home + i * 50 * K) sys.msleep(8) end touch.off(1) sys.msleep(1300)
-  print('ASK a quick flick down: ' .. (gone and 'the dialog is CLOSED' or 'the dialog is open, its bar ' .. tostring(card()) .. ', was ' .. tostring(home))) if not gone then close() end
-end, function() local v = flick:show() gone = true return v end)
-print('ASK its answer: ' .. tostring(yes))
+-- Way of the finger in parts of the card's height, steps, pause between them; as measured on the original: more than half closes with false, speed does not matter.
+for _, c in ipairs { { 'just below half', 46, 20, 16, false }, { 'just beyond half', 58, 20, 16, true }, { 'a long way', 85, 20, 16, true }, { 'a quick flick', 40, 6, 8, false } } do
+  local title, part, steps, pause, closes = table.unpack(c) local e, before = dialog_of('cb pull'):add_label('cb first'):add_input('cb text', 'cb kept') gone = false local open, bar, took
+  local yes, v = beside(function()
+    assert(wait('cb first'), 'the dialog did not come') sys.msleep(900) before = card() assert(before, 'no close button among the elements') local way = (H - before + 22 * K) * part // 100
+    touch.on(1, W // 2, before) sys.msleep(40) for i = 1, steps do touch.move(1, W // 2, before + way * i // steps) sys.msleep(pause) end if pause > 8 then sys.msleep(250) end local t = sys.mtime() touch.off(1)
+    repeat sys.msleep(20) until gone or sys.mtime() - t > 1200 took = sys.mtime() - t open = not gone if open then bar = card() close() end
+  end, function() local a, b = e:show() gone = true return a, b end)
+  check(title .. (closes and ' closes' or ' springs back'), open == not closes and yes == false and type(v) == 'table' and v['cb text'] == 'cb kept' and (closes or near(bar, before, 2 * K)), ('%s after %s ms, show() %s, bar %s, was %s'):format(open and 'open' or 'closed', took, tostring(yes), tostring(bar), tostring(before))) sys.msleep(700)
+end
 key.press('HOMEBUTTON')
 print(('== %d passed, %d failed'):format(passed, failed))
