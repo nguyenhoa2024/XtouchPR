@@ -240,10 +240,13 @@ class OverlayWindow: UIWindow {
     /// UIKit delivered a touch itself: no need to imitate it.
     fileprivate var lastTouch: TimeInterval = 0
 
+    /// A finger came down in it.
+    var touched: (() -> Void)?
+
     /// UIKit asks this when it creates the window's context.
     @objc(_ignoresHitTest) func overlayIgnoresHitTest() -> Bool { passThrough }
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { !passThrough && super.point(inside: point, with: event) }
-    override func sendEvent(_ event: UIEvent) { lastTouch = ProcessInfo.processInfo.systemUptime; super.sendEvent(event) }
+    override func sendEvent(_ event: UIEvent) { lastTouch = ProcessInfo.processInfo.systemUptime; if event.type == .touches { touched?() }; super.sendEvent(event) }
 }
 
 /// Every window a script has open. Main thread only. They belong to the helper process (ScriptUIHelper.swift), whose windows SpringBoard draws above every application
@@ -367,6 +370,7 @@ enum OverlayTouch {
         if phase == 0 {
             guard let w = ScriptOverlay.target(p) else { return }
             let inside = CGPoint(x: p.x - w.frame.minX, y: p.y - w.frame.minY)
+            w.touched?()
             guard let v = w.hitTest(inside, with: nil) else { return }
             tracks[finger] = Track(window: w, view: v, start: inside, began: ProcessInfo.processInfo.systemUptime, last: inside)
             return
@@ -407,6 +411,8 @@ enum OverlayTouch {
 }
 
 /// Form of a builder dialog (Lua/compat/input.lua), drawn with plain UIKit controls: SwiftUI does not update in a window above other applications.
+/// Looks like the sheet of the original (seen 27 Dec 2026): a large title that goes into the bar, rows in groups, a page of its own for the choices of a picker and for text of several lines, the button that submits as last row,
+/// the seconds that are left at the bottom. The bar and the pages are drawn here: controls UIKit makes itself do not answer to a finger that OverlayTouch follows.
 /// Tells the script about tapped buttons and changed values through the queue named like the dialog: {"item":1…, "value":…}.
 final class ScriptForm: UIViewController {
     /// (queue, message). The helper process hands it to the application.
@@ -414,8 +420,14 @@ final class ScriptForm: UIViewController {
     private let name: String
     private var items: [[String: Any]], labels: [String], theme: [String: Any]
     private var values: [Int: Any] = [:]
-    private var open: Set<Int> = []                                         // pickers that show their choices
-    private let stack = UIStackView(), heading = UILabel(), closeButton = UIButton(type: .system), submitButton = UIButton(type: .system)
+    private var open: Set<Int> = []                                         // dates that show their wheels
+    private var page: Int?                                                  // item whose page is open
+    private let framed: Bool, limit: Double, began = ProcessInfo.processInfo.systemUptime
+    private let sheet = UIView(), bar = UIView(), stack = UIStackView(), scroll = ScriptScroll(), under = UIView(), large = UILabel(), heading = UILabel(), badge = UILabel()
+    private let closeButton = UIButton(type: .system), backButton = UIButton(type: .system)
+    private var top: NSLayoutConstraint?, clock: Timer?
+    /// A finger was in the form: the time does not count any more.
+    private(set) var held = false
     var finish: ((Bool) -> Void)?
 
     init(_ spec: [String: Any]) {
@@ -423,6 +435,7 @@ final class ScriptForm: UIViewController {
         items = spec["items"] as? [[String: Any]] ?? []
         theme = spec["theme"] as? [String: Any] ?? [:]
         labels = ScriptForm.titles(spec, [])
+        framed = spec["frame"] as? [String: Any] != nil; limit = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
         super.init(nibName: nil, bundle: nil)
         take(items)
     }
@@ -433,6 +446,7 @@ final class ScriptForm: UIViewController {
         items = spec["items"] as? [[String: Any]] ?? items
         labels = ScriptForm.titles(spec, labels)
         take(items)
+        if let i = page, !items.indices.contains(i) || !ScriptForm.paged(items[i]) { page = nil }
         if isViewLoaded { head(); build() }
     }
     /// Values by title.
@@ -455,36 +469,76 @@ final class ScriptForm: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = color("backgroundColor", .systemBackground)
+        view.backgroundColor = .clear
         view.tintColor = color("tintColor", .systemBlue)
-        let bar = UIView(), line = UIStackView(), scroll = UIScrollView()
-        bar.backgroundColor = color("navigationBarColor", .secondarySystemBackground)
-        heading.textAlignment = .center; heading.font = .systemFont(ofSize: 17, weight: .semibold); heading.textColor = color("navigationTitleColor", .label)
-        for (b, ok) in [(closeButton, false), (submitButton, true)] {
-            b.setTitleColor(color("navigationTitleColor", .label), for: .normal)
-            b.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-            b.setContentHuggingPriority(.required, for: .horizontal); b.setContentCompressionResistancePriority(.required, for: .horizontal)
-            b.addAction(UIAction { [weak self] _ in self?.view.endEditing(true); self?.finish?(ok) }, for: .touchUpInside)
+        let line = UIStackView(), title = color("navigationTitleColor", .label), blue = color("navigationBarColor", .secondarySystemBackground)
+        sheet.backgroundColor = color("backgroundColor", .systemBackground); sheet.clipsToBounds = true
+        if !framed { sheet.layer.cornerRadius = 10; sheet.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner] }
+        bar.backgroundColor = blue; under.backgroundColor = sheet.backgroundColor; under.isHidden = true
+        heading.textAlignment = .center; heading.font = .systemFont(ofSize: 17, weight: .semibold); heading.textColor = title; heading.alpha = 0
+        large.font = .systemFont(ofSize: 34, weight: .bold); large.textColor = title
+        for b in [closeButton, backButton] {
+            b.setTitleColor(title, for: .normal); b.tintColor = title; b.titleLabel?.font = .systemFont(ofSize: 17)
+            b.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
-        line.axis = .horizontal; line.alignment = .center
-        [closeButton, heading, submitButton].forEach(line.addArrangedSubview(_:))
-        stack.axis = .vertical; stack.spacing = 1
-        scroll.keyboardDismissMode = .onDrag
-        for v in [bar, line, scroll, stack] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
-        view.addSubview(bar); bar.addSubview(line); view.addSubview(scroll); scroll.addSubview(stack)
-        let safe = view.safeAreaLayoutGuide
+        closeButton.addAction(UIAction { [weak self] _ in self?.view.endEditing(true); self?.finish?(false) }, for: .touchUpInside)
+        backButton.setImage(UIImage(systemName: "chevron.left"), for: .normal); backButton.contentHorizontalAlignment = .leading; backButton.isHidden = true
+        backButton.addAction(UIAction { [weak self] _ in self?.back() }, for: .touchUpInside)
+        line.axis = .vertical; line.spacing = 0
+        stack.axis = .vertical
+        scroll.keyboardDismissMode = .onDrag; scroll.moved = { [weak self] in self?.follow() }; scroll.alwaysBounceVertical = true
+        // The colour of the bar goes on above the first row when the page is pulled down.
+        let block = UIView(), above = UIView(); block.backgroundColor = blue; above.backgroundColor = blue
+        badge.font = .systemFont(ofSize: 13); badge.textColor = .white; badge.textAlignment = .center; badge.backgroundColor = UIColor(white: 0.33, alpha: 1); badge.layer.cornerRadius = 4; badge.clipsToBounds = true; badge.isHidden = limit <= 0
+        for v in [sheet, bar, scroll, under, line, stack, block, above, large, heading, closeButton, backButton, badge] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
+        view.addSubview(sheet); [scroll, under, bar, badge].forEach(sheet.addSubview(_:)); [heading, closeButton, backButton].forEach(bar.addSubview(_:))
+        scroll.addSubview(above); scroll.addSubview(line); block.addSubview(large); [block, stack].forEach(line.addArrangedSubview(_:))
+        let start = sheet.topAnchor.constraint(equalTo: view.topAnchor), safe = view.safeAreaLayoutGuide
+        top = start
         NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: view.topAnchor), bar.leadingAnchor.constraint(equalTo: view.leadingAnchor), bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            line.topAnchor.constraint(equalTo: safe.topAnchor), line.leadingAnchor.constraint(equalTo: safe.leadingAnchor), line.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
-            line.bottomAnchor.constraint(equalTo: bar.bottomAnchor), line.heightAnchor.constraint(equalToConstant: 44),
-            scroll.topAnchor.constraint(equalTo: bar.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-            stack.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 12), stack.bottomAnchor.constraint(equalTo: scroll.bottomAnchor, constant: -24),
-            stack.leadingAnchor.constraint(equalTo: scroll.leadingAnchor), stack.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), stack.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            start, sheet.leadingAnchor.constraint(equalTo: view.leadingAnchor), sheet.trailingAnchor.constraint(equalTo: view.trailingAnchor), sheet.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bar.topAnchor.constraint(equalTo: sheet.topAnchor), bar.leadingAnchor.constraint(equalTo: sheet.leadingAnchor), bar.trailingAnchor.constraint(equalTo: sheet.trailingAnchor), bar.heightAnchor.constraint(equalToConstant: 44),
+            closeButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16), closeButton.topAnchor.constraint(equalTo: bar.topAnchor), closeButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor), closeButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 31),
+            backButton.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 8), backButton.topAnchor.constraint(equalTo: bar.topAnchor), backButton.bottomAnchor.constraint(equalTo: bar.bottomAnchor), backButton.widthAnchor.constraint(lessThanOrEqualTo: bar.widthAnchor, multiplier: 0.36),
+            heading.centerXAnchor.constraint(equalTo: bar.centerXAnchor), heading.centerYAnchor.constraint(equalTo: bar.centerYAnchor), heading.widthAnchor.constraint(lessThanOrEqualTo: bar.widthAnchor, multiplier: 0.5),
+            block.heightAnchor.constraint(equalToConstant: 52), large.leadingAnchor.constraint(equalTo: block.leadingAnchor, constant: 16), large.trailingAnchor.constraint(equalTo: block.trailingAnchor, constant: -16), large.centerYAnchor.constraint(equalTo: block.centerYAnchor, constant: -2),
+            above.bottomAnchor.constraint(equalTo: line.topAnchor), above.leadingAnchor.constraint(equalTo: line.leadingAnchor), above.trailingAnchor.constraint(equalTo: line.trailingAnchor), above.heightAnchor.constraint(equalToConstant: 800),
+            scroll.topAnchor.constraint(equalTo: bar.bottomAnchor), scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: safe.trailingAnchor), scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            line.topAnchor.constraint(equalTo: scroll.topAnchor), line.bottomAnchor.constraint(equalTo: scroll.bottomAnchor), line.leadingAnchor.constraint(equalTo: scroll.leadingAnchor), line.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), line.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            under.topAnchor.constraint(equalTo: bar.bottomAnchor), under.leadingAnchor.constraint(equalTo: safe.leadingAnchor), under.trailingAnchor.constraint(equalTo: safe.trailingAnchor), under.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
+            badge.centerXAnchor.constraint(equalTo: sheet.centerXAnchor), badge.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -25), badge.heightAnchor.constraint(equalToConstant: 24), badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 18),
         ])
         head(); build()
+        if limit > 0 { tick(); clock = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.tick() } }
     }
-    private func head() { heading.text = labels[0]; closeButton.setTitle(labels[1], for: .normal); submitButton.setTitle(labels[2], for: .normal) }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // As a sheet of iOS lies: below the status bar, up to the edge when the display is held sideways.
+        let edge = view.safeAreaInsets.top, want: CGFloat = framed || view.bounds.width > view.bounds.height ? 0 : edge + (edge > 24 ? 10 : 20)
+        if top?.constant != want { top?.constant = want }
+    }
+    override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); clock?.invalidate(); clock = nil }
+    private func tick() {
+        let left = max(0, limit - (ProcessInfo.processInfo.systemUptime - began)), words = String(Int(left.rounded(.up)))
+        if badge.text != words { badge.text = words }
+    }
+    /// Comes up from below, as a sheet does. It can be operated from the first moment.
+    func rise() {
+        guard !framed else { return }
+        view.layoutIfNeeded()
+        sheet.transform = CGAffineTransform(translationX: 0, y: view.bounds.height)
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.sheet.transform = .identity }
+    }
+    func hold() { guard !held else { return }; held = true; badge.isHidden = true; clock?.invalidate(); clock = nil }
+    /// The large title went under the bar: it stands in the bar.
+    private func follow() { let a: CGFloat = page != nil || scroll.contentOffset.y > 40 ? 1 : 0; if heading.alpha != a { heading.alpha = a } }
+    private func head() {
+        large.text = labels[0]; closeButton.setTitle(labels[1], for: .normal); backButton.setTitle(" " + labels[0], for: .normal)
+        closeButton.isHidden = page != nil; backButton.isHidden = page == nil; under.isHidden = page == nil
+        heading.text = page.flatMap { items.indices.contains($0) ? items[$0]["title"] as? String : nil } ?? labels[0]
+        follow()
+    }
+    private func back() { view.endEditing(true); page = nil; head(); build() }
 
     private func changed(_ i: Int, _ v: Any?) {
         if let v { values[i] = v }
@@ -494,21 +548,53 @@ final class ScriptForm: UIViewController {
     }
     private func build() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        var below: String?                                                 // of the group: under its last row
-        func end() { if let s = below, !s.isEmpty { stack.addArrangedSubview(note(s, color("groupFooterTextColor", .secondaryLabel), top: 6, bottom: 0)) }; below = nil }
-        for i in items.indices {
-            if items[i]["type"] as? String == "group" { end(); below = items[i]["footerText"] as? String }
-            for v in rows(i) { stack.addArrangedSubview(v) }
+        var rows: [UIView] = [], top = "", below = ""                      // of the group: above its first row, under its last one
+        func end() {
+            stack.addArrangedSubview(note(top.uppercased(), color("groupHeaderTextColor", .secondaryLabel), least: 38, up: true))
+            stack.addArrangedSubview(block(rows))
+            stack.addArrangedSubview(note(below, color("groupFooterTextColor", .secondaryLabel), least: below.isEmpty ? 25 : 38, up: false))
+            rows = []
         }
+        for i in items.indices {
+            if items[i]["type"] as? String == "group" {
+                if i > 0 { end() }
+                top = (items[i]["text"] as? String ?? "").trimmingCharacters(in: .whitespaces); below = items[i]["footerText"] as? String ?? ""
+            } else { rows += self.rows(i) }
+        }
+        if !items.isEmpty { end() }
+        top = ""; below = ""
+        rows = [pressed([text(labels[2], 17, color("foregroundColor", .systemBlue), lines: 1)], middle: true) { [weak self] in self?.view.endEditing(true); self?.finish?(true) }]
         end()
+        under.subviews.forEach { $0.removeFromSuperview() }
+        if let i = page { fill(under, with: opened(i)) }
     }
     /// Small text of a group, above or below its rows.
-    private func note(_ words: String, _ c: UIColor, top: CGFloat, bottom: CGFloat) -> UIView {
+    private func note(_ words: String, _ c: UIColor, least: CGFloat, up: Bool) -> UIView {
         let box = UIView(), l = text(words, 13, c)
         l.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(l)
-        NSLayoutConstraint.activate([l.topAnchor.constraint(equalTo: box.topAnchor, constant: top), l.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -bottom),
-                                     l.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 16), l.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -16)])
+        let near: CGFloat = 7, far: CGFloat = up ? 15 : 14
+        NSLayoutConstraint.activate([box.heightAnchor.constraint(greaterThanOrEqualToConstant: least), l.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 16), l.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -16),
+                                     up ? l.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -near) : l.topAnchor.constraint(equalTo: box.topAnchor, constant: near)])
+        if !words.isEmpty { NSLayoutConstraint.activate([up ? l.topAnchor.constraint(greaterThanOrEqualTo: box.topAnchor, constant: far) : l.bottomAnchor.constraint(lessThanOrEqualTo: box.bottomAnchor, constant: -far)]) }
         return box
+    }
+    /// Rows with the thin lines between them.
+    private func block(_ rows: [UIView]) -> UIView {
+        let all = UIStackView(); all.axis = .vertical
+        guard !rows.isEmpty else { return all }
+        func thin(_ inset: CGFloat) -> UIView {
+            let box = UIView(), l = UIView(); box.backgroundColor = color("cellBackgroundColor", .secondarySystemBackground); l.backgroundColor = color("separatorColor", .separator); l.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(l)
+            NSLayoutConstraint.activate([box.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale), l.topAnchor.constraint(equalTo: box.topAnchor), l.bottomAnchor.constraint(equalTo: box.bottomAnchor), l.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: inset), l.trailingAnchor.constraint(equalTo: box.trailingAnchor)])
+            return box
+        }
+        all.addArrangedSubview(thin(0))
+        for (i, r) in rows.enumerated() { if i > 0 { all.addArrangedSubview(thin(16)) }; all.addArrangedSubview(r) }
+        all.addArrangedSubview(thin(0))
+        return all
+    }
+    private func fill(_ box: UIView, with v: UIView, left: CGFloat = 0, right: CGFloat = 0, above: CGFloat = 0, below: CGFloat = 0) {
+        v.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(v)
+        NSLayoutConstraint.activate([v.topAnchor.constraint(equalTo: box.topAnchor, constant: above), v.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -below), v.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: left), v.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -right)])
     }
     private static func side(_ d: [String: Any], _ other: NSTextAlignment) -> NSTextAlignment {
         switch d["alignment"] as? String { case "Left": return .left; case "Center": return .center; case "Right": return .right; case "Natural": return .natural; case "Justified": return .justified; default: return other }
@@ -520,26 +606,76 @@ final class ScriptForm: UIViewController {
         guard let p = d["validationRegex"] as? String, let re = try? NSRegularExpression(pattern: p) else { return (out, color("textColor", .label)) }
         return (out, re.firstMatch(in: out, range: NSRange(out.startIndex..., in: out)) == nil ? .systemRed : color("textColor", .label))
     }
-    private func cell(_ content: [UIView], vertical: Bool = false) -> UIView {
+    private func cell(_ content: [UIView], vertical: Bool = false, pad: CGFloat = 2, least: CGFloat = 44, right: CGFloat = 16) -> UIView {
         let box = UIView(), line = UIStackView()
         box.backgroundColor = color("cellBackgroundColor", .secondarySystemBackground)
-        line.axis = vertical ? .vertical : .horizontal; line.spacing = vertical ? 6 : 12; line.alignment = vertical ? .fill : .center
+        line.axis = vertical ? .vertical : .horizontal; line.spacing = vertical ? 6 : 16; line.alignment = vertical ? .fill : .center
         content.forEach(line.addArrangedSubview(_:))
-        line.translatesAutoresizingMaskIntoConstraints = false
-        box.addSubview(line)
-        NSLayoutConstraint.activate([line.topAnchor.constraint(equalTo: box.topAnchor, constant: 8), line.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -8),
-                                     line.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 16), line.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -16),
-                                     line.heightAnchor.constraint(greaterThanOrEqualToConstant: 28)])
+        fill(box, with: line, left: 16, right: right, above: pad, below: pad)
+        box.heightAnchor.constraint(greaterThanOrEqualToConstant: least).isActive = true
         return box
     }
-    private func choice(_ title: String, _ picked: Bool, _ act: @escaping () -> Void) -> UIView {
-        let b = UIButton(type: .system)
-        b.setTitle((picked ? "✓  " : "     ") + title, for: .normal)
-        b.setTitleColor(color(picked ? "tintColor" : "labelColor", .label), for: .normal)
-        b.contentHorizontalAlignment = .leading
-        b.titleLabel?.numberOfLines = 0
-        b.addAction(UIAction { _ in act() }, for: .touchUpInside)
-        return cell([b])
+    /// Text over the whole width; as high as its lines ask for.
+    private func words(_ v: UIView) -> UIView { cell([v], pad: 13) }
+    /// A row that is one button.
+    private func pressed(_ content: [UIView], middle: Bool = false, right: CGFloat = 16, _ act: @escaping () -> Void) -> UIView {
+        let box = cell(content, right: right), over = ScriptRow()
+        if middle { (content.first as? UILabel)?.textAlignment = .center }
+        over.accessibilityLabel = content.compactMap { ($0 as? UILabel)?.text }.joined(separator: ", "); over.isAccessibilityElement = true; over.accessibilityTraits = .button
+        over.addAction(UIAction { _ in act() }, for: .touchUpInside)
+        fill(box, with: over)
+        return box
+    }
+    private func mark(_ name: String, _ c: UIColor, _ size: CGFloat) -> UIImageView {
+        let v = UIImageView(image: UIImage(systemName: name)?.withConfiguration(UIImage.SymbolConfiguration(pointSize: size, weight: .semibold))); v.tintColor = c; v.contentMode = .center
+        v.setContentHuggingPriority(.required, for: .horizontal); v.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return v
+    }
+    /// The choices of a radio or a checkbox: buttons, some in every line.
+    private func grid(_ d: [String: Any], _ options: [String], _ picked: @escaping (String) -> Bool, _ act: @escaping (String) -> Void) -> UIView {
+        let n = max(1, min(20, (d["numPerLine"] as? NSNumber)?.intValue ?? 3)), all = UIStackView(), tint = color("tintColor", .systemBlue)
+        all.axis = .vertical; all.spacing = 8
+        for from in stride(from: 0, to: options.count, by: n) {
+            let line = UIStackView(); line.axis = .horizontal; line.spacing = 8; line.distribution = .fillEqually
+            for k in from ..< from + n {
+                guard k < options.count else { line.addArrangedSubview(UIView()); continue }
+                let o = options[k], on = picked(o), b = UIButton(type: .custom)
+                b.setTitle(o, for: .normal); b.titleLabel?.font = .systemFont(ofSize: 17); b.titleLabel?.lineBreakMode = .byTruncatingTail
+                b.setTitleColor(on ? color("cellBackgroundColor", .white) : tint, for: .normal); b.backgroundColor = on ? tint : .clear
+                b.layer.cornerRadius = 7; b.layer.borderWidth = 1; b.layer.borderColor = tint.cgColor
+                b.heightAnchor.constraint(equalToConstant: 34.5).isActive = true
+                b.addAction(UIAction { _ in act(o) }, for: .touchUpInside)
+                line.addArrangedSubview(b)
+            }
+            all.addArrangedSubview(line)
+        }
+        return cell([all], vertical: true, pad: 12.5)
+    }
+    private static func paged(_ d: [String: Any]) -> Bool { d["type"] as? String == "picker" || d["type"] as? String == "input" && d["multiline"] as? Bool == true }
+    private func turn(_ i: Int) { view.endEditing(true); page = i; head(); build() }
+    /// The page of an item: the choices of a picker, or its text.
+    private func opened(_ i: Int) -> UIView {
+        let d = items[i]
+        if d["type"] as? String == "input" {
+            let v = ScriptTextArea(), start = checked(d, values[i] as? String ?? "", composing: false)
+            v.text = start.text; v.textColor = start.ink; v.font = .systemFont(ofSize: 17); v.textAlignment = ScriptForm.side(d, .left); v.backgroundColor = color("cellBackgroundColor", .secondarySystemBackground); v.hint = d["placeholder"] as? String ?? ""
+            v.hintColor = color("placeholderColor", .placeholderText); v.autocapitalizationType = .none; v.autocorrectionType = .no; v.keyboardType = ScriptForm.keyboards[d["keyboard"] as? String ?? ""] ?? .default
+            v.typed = { [weak self, weak v] in
+                guard let self, let v else { return }
+                let now = self.checked(d, v.text, composing: v.markedTextRange != nil)
+                if now.text != v.text { v.text = now.text }
+                v.textColor = now.ink; self.changed(i, now.text)
+            }
+            return v
+        }
+        let list = ScriptScroll(), all = UIStackView(), value = values[i] as? String ?? "", tint = color("tintColor", .systemBlue)
+        all.axis = .vertical; list.alwaysBounceVertical = true
+        let rows = (d["options"] as? [Any] ?? []).map { "\($0)" }.map { o in
+            pressed([text(o, 17, color("labelColor", .label), lines: 1)] + (o == value ? [mark("checkmark", tint, 17)] : []), right: 21) { [weak self] in self?.changed(i, o); self?.build() }
+        }
+        [note("", .clear, least: 38, up: true), block(rows), note("", .clear, least: 25, up: false)].forEach(all.addArrangedSubview(_:))
+        fill(list, with: all); all.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+        return list
     }
     private func rows(_ i: Int) -> [UIView] {
         let d = items[i], title = d["label"] as? String ?? d["title"] as? String ?? "", words = d["text"] as? String ?? "", ink = color("labelColor", .label), options = (d["options"] as? [Any] ?? []).map { "\($0)" }
@@ -548,45 +684,34 @@ final class ScriptForm: UIViewController {
         case "label":
             if d["selectable"] as? Bool == true {
                 let v = UITextView(frame: .zero, textContainer: nil); v.text = words; v.isEditable = false; v.isScrollEnabled = false; v.backgroundColor = .clear; v.textContainerInset = .zero; v.textContainer.lineFragmentPadding = 0
-                v.font = .systemFont(ofSize: 16); v.textColor = ink; v.textAlignment = ScriptForm.side(d, .natural)
-                return [cell([v])]
+                v.font = .systemFont(ofSize: 17); v.textColor = ink; v.textAlignment = ScriptForm.side(d, .natural)
+                return [self.words(v)]
             }
-            let l = text(words, 16, ink); l.textAlignment = ScriptForm.side(d, .natural)
-            return [cell([l])]
-        case "group":
-            return [note(words, color("groupHeaderTextColor", .secondaryLabel), top: 18, bottom: 6)]
+            let l = text(words, 17, ink); l.textAlignment = ScriptForm.side(d, .natural)
+            return [self.words(l)]
         case "button":
-            let b = UIButton(type: .system)
-            b.setTitle(words, for: .normal); b.setTitleColor(color("foregroundColor", .systemBlue), for: .normal); b.contentHorizontalAlignment = ["Center": .center, "Right": .trailing][d["alignment"] as? String ?? ""] ?? .leading
-            b.addAction(UIAction { [weak self] _ in self?.changed(i, nil) }, for: .touchUpInside)
-            return [cell([b])]
+            let l = text(words, 17, color("foregroundColor", .systemBlue), lines: 1); l.textAlignment = ScriptForm.side(d, .natural)
+            return [pressed([l]) { [weak self] in self?.changed(i, nil) }]
         case "image":
             guard let s = d["png"] as? String, let data = Data(base64Encoded: s), let image = UIImage(data: data) else { return [] }
             let v = UIImageView(image: image); v.contentMode = .scaleAspectFit
-            v.heightAnchor.constraint(lessThanOrEqualToConstant: min(240, image.size.height)).isActive = true
-            return [cell([v])]
+            // One pixel of the picture is one of the display, smaller when it is too wide.
+            let scale = UIScreen.main.scale, wide = max(1, image.size.width * image.scale / scale), high = image.size.height * image.scale / scale, room = max(1, UIScreen.main.bounds.width - 32)
+            v.heightAnchor.constraint(equalToConstant: max(1, high * min(1, room / wide))).isActive = true
+            return [cell([v], pad: 0, least: 0)]
         case "input":
             let bare = d["no_title"] as? Bool ?? false, keys = ScriptForm.keyboards[d["keyboard"] as? String ?? ""] ?? .default
             if d["multiline"] as? Bool == true {
-                let v = ScriptTextArea(), start = checked(d, values[i] as? String ?? "", composing: false)
-                v.text = start.text; v.textColor = start.ink; v.font = .systemFont(ofSize: 16); v.textAlignment = ScriptForm.side(d, .left); v.backgroundColor = .clear; v.hint = d["placeholder"] as? String ?? ""
-                v.hintColor = color("placeholderColor", .placeholderText); v.autocapitalizationType = .none; v.autocorrectionType = .no; v.keyboardType = keys
-                v.heightAnchor.constraint(equalToConstant: 110).isActive = true
-                v.typed = { [weak self, weak v] in
-                    guard let self, let v else { return }
-                    let now = self.checked(d, v.text, composing: v.markedTextRange != nil)
-                    if now.text != v.text { v.text = now.text }
-                    v.textColor = now.ink; self.changed(i, now.text)
-                }
-                return [cell(bare ? [v] : [text(title, 16, ink), v], vertical: true)]
+                return [pressed([bare ? text(d["placeholder"] as? String ?? "", 17, color("placeholderColor", .placeholderText), lines: 1) : text(title, 17, ink, lines: 1), mark("chevron.right", color("disclosureIndicatorColor", .tertiaryLabel), 14)], right: 22) { [weak self] in self?.turn(i) }]
             }
-            let f = UITextField(), l = text(title, 16, ink)
+            let f = UITextField(), l = text(title, 17, ink); f.font = .systemFont(ofSize: 17); f.heightAnchor.constraint(equalToConstant: 40).isActive = true
             f.text = values[i] as? String; f.placeholder = d["placeholder"] as? String; f.textColor = color("textColor", .label); f.textAlignment = ScriptForm.side(d, .right)
             f.isSecureTextEntry = d["secure"] as? Bool ?? false; f.clearButtonMode = ["Never": .never, "UnlessEditing": .unlessEditing, "Always": .always][d["clearButtonMode"] as? String ?? ""] ?? .whileEditing
             f.autocapitalizationType = .none; f.autocorrectionType = .no
             f.keyboardType = keys
             l.setContentHuggingPriority(.required, for: .horizontal); l.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-            f.textColor = checked(d, f.text ?? "", composing: false).ink
+            f.textColor = checked(d, f.text ?? "", composing: false).ink; f.tintColor = color("caretColor", .systemBlue)
+            f.attributedPlaceholder = NSAttributedString(string: d["placeholder"] as? String ?? "", attributes: [.foregroundColor: color("placeholderColor", .placeholderText)])
             f.addAction(UIAction { [weak self, weak f] _ in
                 guard let self, let f else { return }
                 let now = self.checked(d, f.text ?? "", composing: f.markedTextRange != nil)
@@ -595,44 +720,41 @@ final class ScriptForm: UIViewController {
             }, for: .editingChanged)
             return [cell(bare ? [f] : [l, f])]
         case "switch":
-            let s = ScriptSwitch(), l = text(title, 16, ink)
+            let s = ScriptSwitch(), l = text(title, 17, ink)
             s.isOn = (values[i] as? NSNumber)?.boolValue ?? false; s.onTintColor = color("onTintColor", .systemGreen); s.thumbTintColor = color("thumbColor", .white)
             s.setContentHuggingPriority(.required, for: .horizontal)
             s.addAction(UIAction { [weak self, weak s] _ in self?.changed(i, s?.isOn ?? false) }, for: .valueChanged)
             return [cell([l, s])]
         case "picker":
-            let value = values[i] as? String ?? "", b = UIButton(type: .system), l = text(title, 16, ink)
-            b.setTitle(value + (open.contains(i) ? "  ▴" : "  ▾"), for: .normal); b.setTitleColor(color("valueColor", .secondaryLabel), for: .normal); b.contentHorizontalAlignment = .trailing
-            b.addAction(UIAction { [weak self] _ in guard let self else { return }; if self.open.remove(i) == nil { self.open.insert(i) }; self.build() }, for: .touchUpInside)
-            let list = open.contains(i) ? options.map { o in choice(o, o == value) { [weak self] in self?.open.remove(i); self?.changed(i, o); self?.build() } } : []
-            return [cell([l, b])] + list
+            let v = text(values[i] as? String ?? "", 17, color("valueColor", .secondaryLabel), lines: 1), l = text(title, 17, ink, lines: 1)
+            v.textAlignment = .right; l.setContentHuggingPriority(.required, for: .horizontal); l.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+            return [pressed([l, v, mark("chevron.right", color("disclosureIndicatorColor", .tertiaryLabel), 14)], right: 22) { [weak self] in self?.turn(i) }]
         case "radio":
             let value = values[i] as? String ?? ""
-            return [cell([text(title, 16, ink)])] + options.map { o in choice(o, o == value) { [weak self] in self?.changed(i, o); self?.build() } }
+            return named(title, ink) + [grid(d, options, { $0 == value }) { [weak self] o in self?.changed(i, o); self?.build() }]
         case "checkbox":
             let picked = (values[i] as? [Any] ?? []).map { "\($0)" }, most = (d["maxCount"] as? NSNumber)?.intValue ?? .max
-            return [cell([text(title, 16, ink)])] + options.map { o in choice(o, picked.contains(o)) { [weak self] in
+            return named(title, ink) + [grid(d, options, { picked.contains($0) }) { [weak self] o in
                 guard picked.contains(o) || picked.count < most else { return }
                 let now = picked.contains(o) ? picked.filter { $0 != o } : options.filter { picked.contains($0) || $0 == o }
-                self?.changed(i, now); self?.build() } }
+                self?.changed(i, now); self?.build() }]
         case "range":
             let low = number("min") ?? 0, high = number("max") ?? low, step = max(number("step") ?? 1, 0), now = (values[i] as? NSNumber)?.doubleValue ?? low
-            let l = text(title, 16, ink), v = text(ScriptForm.plain(now), 14, color("valueColor", .secondaryLabel), lines: 1), s = UISlider()
-            v.textAlignment = .right; v.isHidden = d["showValue"] as? Bool == false
-            guard high > low, (high - low).isFinite else { return [cell([l, v])] }
+            let v = text(String(format: "%.2f", now), 17, color("valueColor", .secondaryLabel), lines: 1), s = UISlider()
+            v.textAlignment = .right; v.widthAnchor.constraint(greaterThanOrEqualToConstant: 49).isActive = true; v.setContentCompressionResistancePriority(.required, for: .horizontal); s.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            guard high > low, (high - low).isFinite else { return named(title, ink) + [cell([v, UIView()])] }
             s.minimumValue = Float(low); s.maximumValue = Float(high); s.value = Float(now); s.minimumTrackTintColor = color("tintColor", .systemBlue); s.thumbTintColor = color("thumbColor", .white)
             s.addAction(UIAction { [weak self, weak s, weak v] _ in
                 guard let self, let s else { return }
                 var x = Double(s.value)
                 if step > 0 { x = low + ((x - low) / step).rounded() * step }
                 x = min(high, max(low, x)); x = (x * 1e9).rounded() / 1e9
-                v?.text = ScriptForm.plain(x)
+                v?.text = String(format: "%.2f", x)
                 if (self.values[i] as? NSNumber)?.doubleValue != x { self.changed(i, x) }
             }, for: .valueChanged)
-            let top = UIStackView(); top.axis = .horizontal; [l, v].forEach(top.addArrangedSubview(_:))
-            return [cell([top, s], vertical: true)]
+            return named(title, ink) + [cell([v, s])]
         case "datetime":
-            let p = UIDatePicker(), l = text(title, 16, ink), format = d["format"] as? String
+            let p = UIDatePicker(), format = d["format"] as? String
             let mode = d["mode"] as? String ?? "datetime"
             p.datePickerMode = mode == "date" ? .date : mode == "time" ? .time : mode == "interval" ? .countDownTimer : .dateAndTime
             p.preferredDatePickerStyle = .wheels
@@ -644,13 +766,46 @@ final class ScriptForm: UIViewController {
                 guard let p else { return }
                 self?.changed(i, mode == "interval" ? Int(p.countDownDuration) as Any : format != nil ? write.string(from: p.date) as Any : Int(p.date.timeIntervalSince1970) as Any)
             }, for: .valueChanged)
-            return [cell([l, p], vertical: true)]
+            if mode == "interval" { return [cell([p], vertical: true, pad: 6)] }
+            // The date and the time as two fields; a tap shows the wheels below them.
+            let line = UIStackView(), show = DateFormatter(); line.axis = .horizontal; line.spacing = 5
+            func field(_ date: DateFormatter.Style, _ time: DateFormatter.Style) {
+                show.dateStyle = date; show.timeStyle = time
+                let b = UIButton(type: .custom); b.setTitle(show.string(from: p.date), for: .normal); b.titleLabel?.font = .systemFont(ofSize: 17); b.backgroundColor = .tertiarySystemFill; b.layer.cornerRadius = 8
+                b.setTitleColor(open.contains(i) ? color("tintColor", .systemBlue) : .label, for: .normal); b.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12); b.heightAnchor.constraint(equalToConstant: 34).isActive = true
+                b.addAction(UIAction { [weak self] _ in guard let self else { return }; if self.open.remove(i) == nil { self.open.insert(i) }; self.build() }, for: .touchUpInside)
+                line.addArrangedSubview(b)
+            }
+            if mode != "time" { field(.medium, .none) }
+            if mode != "date" { field(.none, .short) }
+            if open.contains(i) {
+                p.addAction(UIAction { [weak line, weak p] _ in
+                    guard let line, let p else { return }
+                    for (k, b) in line.arrangedSubviews.enumerated() { let day = mode != "time" && k == 0; show.dateStyle = day ? .medium : .none; show.timeStyle = day ? .none : .short; (b as? UIButton)?.setTitle(show.string(from: p.date), for: .normal) }
+                }, for: .valueChanged)
+            }
+            let row = cell([UIView(), line, UIView()], pad: 6.5)
+            if let s = row.subviews.first as? UIStackView, let a = s.arrangedSubviews.first, let z = s.arrangedSubviews.last { a.widthAnchor.constraint(equalTo: z.widthAnchor).isActive = true }
+            return [row] + (open.contains(i) ? [cell([p], vertical: true, pad: 6)] : [])
         default: return []
         }
     }
+    /// The heading of a radio, a checkbox or a range; none when the script took it away.
+    private func named(_ title: String, _ ink: UIColor) -> [UIView] { title.isEmpty ? [] : [self.words(text(title, 17, ink))] }
     private static let keyboards: [String: UIKeyboardType] = ["NumberPad": .numberPad, "DecimalPad": .decimalPad, "PhonePad": .phonePad, "NamePhonePad": .namePhonePad, "URL": .URL, "EmailAddress": .emailAddress,
                                                               "ASCIICapable": .asciiCapable, "Alphabet": .asciiCapable, "NumbersAndPunctuation": .numbersAndPunctuation]
-    static func plain(_ v: Double) -> String { v == v.rounded() && abs(v) < 1e15 ? String(Int64(v)) : String(format: "%.6g", v) }
+}
+
+private final class ScriptScroll: UIScrollView {
+    var moved: (() -> Void)?
+    override var contentOffset: CGPoint { didSet { moved?() } }
+    /// A finger that starts on a row or a button and moves scrolls the page.
+    override func touchesShouldCancel(in view: UIView) -> Bool { !(view is UISlider) }
+}
+
+/// Lies over a row that is tapped as a whole.
+private final class ScriptRow: UIControl {
+    override var isHighlighted: Bool { didSet { backgroundColor = isHighlighted ? UIColor(white: 0.5, alpha: 0.2) : .clear } }
 }
 
 /// Text of several lines (add_input with `multiline`). UITextView has no placeholder of its own.
@@ -661,7 +816,7 @@ final class ScriptTextArea: UITextView, UITextViewDelegate {
     private let below = UILabel()
     init() {
         super.init(frame: .zero, textContainer: nil)
-        delegate = self; below.numberOfLines = 0; below.font = .systemFont(ofSize: 16); addSubview(below)
+        delegate = self; below.numberOfLines = 0; below.font = .systemFont(ofSize: 17); addSubview(below)
     }
     required init?(coder: NSCoder) { nil }
     override func layoutSubviews() {
@@ -719,9 +874,11 @@ enum ScriptForms {
             done(confirmed, values)
         }
         form.finish = end
+        window.touched = { [weak form] in form?.hold() }
         shown[id] = (form, { end(false) })
         guard ScriptOverlay.show(window) else { over = true; form.finish = nil; shown[id] = nil; ScriptOverlay.close(window); return nil }
         if typing { window.makeKeyAndVisible() }
+        form.rise()
         return window
     }
     /// dialog:set_frame / :set_size in pixels, kept on the screen so that the buttons can always be reached; without one the whole screen.

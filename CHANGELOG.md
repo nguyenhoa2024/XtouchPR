@@ -2,6 +2,16 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.47 (build 49) — chưa phát hành
+
+### Đổi giao diện theo bản gốc
+- `dialog()`: thẻ trượt lên với tiêu đề lớn, nút X ở góc phải, nút gửi ở hàng cuối. `add_radio` và `add_checkbox` là nút xếp lưới theo `num_per_line`. Danh sách chọn và ô nhiều dòng mở trang riêng. Ngày giờ là hai ô nhỏ, chạm vào thì hiện bánh xe.
+- `dialog():timeout(s)`: số giây còn lại hiện ở cuối màn hình. Chạm vào hộp thoại thì ngừng đếm, hộp thoại chờ tới khi bấm X hoặc nút gửi.
+
+### Sửa lỗi
+- `ocrText`, `localOcrText` đọc ảnh xám như bản gốc, chữ ra giống bản gốc hơn hẳn khi đọc cả màn hình.
+- `jscore`: lệnh con kết thúc với mã khác 0 thì câu lỗi là `Command failed: <mã>`; `exec`, `execFile` có thêm `stdout`, `stderr` trong lỗi.
+
 ## 0.46 (build 48) — 2026-12-27
 
 ### Đổi cách chạy theo bản gốc, script cũ của XtouchPR có thể phải sửa

@@ -176,7 +176,7 @@ func runForm(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: An
     let typing = (spec["items"] as? [[String: Any]] ?? []).contains { $0["type"] as? String == "input" }
     var back: () -> Void = typing ? comeForward(stop) : {}
     defer { back() }
-    let deadline: DispatchTime = seconds > 0 ? .now() + min(seconds, 86_400) : .distantFuture
+    var deadline: DispatchTime = seconds > 0 ? .now() + min(seconds, 86_400) : .distantFuture
     let sem = DispatchSemaphore(value: 0)
     var result: (confirmed: Bool, values: [String: Any])?                  // main thread only, like everything below
     var visible = false
@@ -194,6 +194,7 @@ func runForm(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: An
         if sem.wait(timeout: min(turn, deadline)) == .success { break }
         let ending = stop(), late = DispatchTime.now() >= deadline
         guard ending || late else { continue }
+        if !ending, DispatchQueue.main.sync(execute: { ScriptForms.shown[id]?.form.held == true }) { deadline = .distantFuture; continue }      // a finger was in the form: its time does not count any more
         var values: [String: Any] = [:], answered = false
         DispatchQueue.main.sync {
             if let r = result { values = r.values; answered = true; return }   // tapped in the same moment: the tap counts

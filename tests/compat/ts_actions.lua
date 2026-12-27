@@ -117,8 +117,12 @@ frame = image.new(750, 1334) for _, d in ipairs { { 1, 0 }, { 0, 1 }, { 1, 1 }, 
 local function two(x, y) return x, y end local book = addTSOcrDictEx { '4fc@001$1$8$5$3' } eq(type(book), 'number')
 r, e = tsOcrText(book, 30, 40, 60, 70, 'FFFFFF,000000', 90) eq(r, '1') eq(e[1].x .. ',' .. e[1].y, '40,50') eq(table.concat({ two(tsFindText(book, '1', 30, 40, 60, 70, 'FFFFFF,000000', 90)) }, ','), '40,50') eq(table.concat({ two(dmFindText(book, '2', 30, 40, 60, 70, 'FFFFFF,000000', 90)) }, ','), '-1,-1')
 assert(not pcall(tsOcrText, 99, 0, 0, 1, 1, 'FFFFFF,000000', 90) and not pcall(addDmOcrDict, 'no_such_dictionary.txt'))
+-- ocrText reads the part of the screen in grey; without OpenCV it falls back to screen.ocr_text.
+local cv = require 'image.cv' local to_image = cv.to_image
+cv.to_image = function(m) return { ocr_text = function(_, o) note(m:channels(), o.lang .. '/' .. o.engine, o.white_list) return 'ab' end } end
+told() eq(ocrText(10, 20, 30, 40, 0, '0123'), 'ab') eq(told(), 'image 10 20 30 40; 1 eng/text 0123')
 told() screen.ocr_text = function(l, t, rr, bb, o) note(l, t, rr, bb, o.lang .. '/' .. tostring(o.engine), o.white_list) return 'ab', { { text = 'ab', x = 12, y = 23, w = 5, h = 6, confidence = 50 } } end
-eq(ocrText(10, 20, 30, 40, 0, '0123'), 'ab') eq(told(), '10 20 30 40 eng/nil 0123') ocrText(10, 20, 30, 40, 1) eq(told(), '10 20 30 40 chi_sim/nil nil')
+cv.to_image = function() error 'none' end eq(ocrText(10, 20, 30, 40, 0, '0123'), 'ab') eq(told(), 'image 10 20 30 40; 10 20 30 40 eng/nil 0123') ocrText(10, 20, 30, 40, 1) eq(told(), 'image 10 20 30 40; 10 20 30 40 chi_sim/nil nil') cv.to_image = to_image
 
 -- refused, and nothing to do
 assert(not pcall(bypass_jetsam)) assert(not pcall(bypass_jetsam, 'x')) r, e = bypass_jetsam(sys.getpid()) assert(r == false and type(e) == 'string')      -- true on iOS

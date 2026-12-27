@@ -213,9 +213,7 @@ function spawnSync(file, args, options) {
 function checkSync(ret, n, command, textOut) {
   if (ret.error) { ret.error.spawnargs = n.args.slice(1); Object.assign(ret.error, { status: ret.status, signal: ret.signal, output: ret.output, pid: ret.pid, stdout: ret.stdout, stderr: ret.stderr }); throw ret.error; }
   if (ret.status !== 0) {
-    var msg = 'Command failed: ' + command, err;
-    if (ret.stderr && ret.stderr.length > 0) msg += '\n' + ret.stderr.toString();
-    err = new Error(msg);
+    var err = new Error('Command failed: ' + (ret.status === null ? ret.signal : ret.status));      // the original names the number only; what the command wrote is in `stderr`
     Object.assign(err, { status: ret.status, signal: ret.signal, output: ret.output, pid: ret.pid, stdout: ret.stdout, stderr: ret.stderr });
     throw err;
   }
@@ -258,8 +256,8 @@ function execFile(file, args, options, callback) {
     if (enc) { stdout = stdout.toString(enc); stderr = stderr.toString(enc); }
     if (!failure && code === 0 && signal === null) { callback(null, stdout, stderr); return; }
     var e = failure;
-    if (!e) { e = new Error('Command failed: ' + cmd + '\n' + (enc ? stderr : stderr.toString())); e.code = code < 0 ? host.errname(-code)[0] : code; e.killed = child.killed || killed; e.signal = signal; }
-    e.cmd = cmd;
+    if (!e) { e = new Error('Command failed: ' + cmd); e.code = code < 0 ? host.errname(-code)[0] : code; e.killed = child.killed || killed; e.signal = signal; }
+    e.cmd = cmd; e.stdout = stdout; e.stderr = stderr;
     callback(e, stdout, stderr);
   }
   function kill() { killed = true; child.stdout && child.stdout.destroy(); child.stderr && child.stderr.destroy(); try { child.kill(o.killSignal); } catch (e) { failure = e; finish(); } }

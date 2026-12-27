@@ -141,11 +141,11 @@ enum ScriptUIHelper {
         guard id == "*" else { boxes[id]?.close(); return }
         for (name, b) in boxes where ScriptForms.shown[name] != nil { b.close() }
     }
-    /// The time of a dialog. What waits for it knows the dialog by its number only: one that was answered long ago leaves memory at once.
+    /// The time of a dialog; it does not count any more once a finger was in the form. What waits for it knows the dialog by its number only: one that was answered long ago leaves memory at once.
     private static func expire(_ id: String, _ m: [String: Any]) {
         let s = (m["timeout"] as? NSNumber)?.doubleValue ?? 0
         guard s > 0, let mine = boxes[id]?.number else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + min(s, 86_400)) { if let b = boxes[id], b.number == mine { b.expire() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(s, 86_400)) { if let b = boxes[id], b.number == mine, ScriptForms.shown[id]?.form.held != true { b.expire() } }
     }
     /// Turned like the application in front; free edges only where the box touches the edge of the screen.
     static func turned(_ inner: UIViewController, whole: Bool) -> UIViewController {

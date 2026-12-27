@@ -470,8 +470,12 @@ function I.clearIDFAV(...) return clear.idfav(...) end
 -- ---------- text recognition ----------
 -- Asked of the original on 2026-12-27: ocrText(x1, y1, x2, y2, type[, characters]) is Tesseract with "chi_sim" for type 1 and "eng" for every other number; localOcrText(folder, language, x1, y1, x2, y2[, characters])
 -- is the same with the language given, its first text counts for nothing. The answer is one text that ends in two line ends. Ours besides: without the file of Chinese, Vision reads it.
+-- It reads the picture in grey (OpenCV's BGRA2GRAY), screen.ocr_text the one in colour: the same page gives other words.
 local function letters(lang, only, l, t, r, b)
-  local ok, s = pcall(screen.ocr_text, floor(l), floor(t), floor(r), floor(b), { lang = lang, white_list = only ~= '' and only or nil }) if ok then return s end
+  local set = { lang = lang, white_list = only ~= '' and only or nil } l, t, r, b = floor(l), floor(t), floor(r), floor(b)
+  local grey, text = pcall(function() local cv = require 'image.cv' local im = l == 0 and t == 0 and r == 0 and b == 0 and screen.image() or screen.image(l, t, r, b) set.engine = 'text' return (cv.to_image(cv.cvt_color(cv.from_image(im), 'BGRA2GRAY')):ocr_text(set)) end)
+  if grey and type(text) == 'string' then return text end
+  set.engine = nil local ok, s = pcall(screen.ocr_text, l, t, r, b, set) if ok then return s end
   raise(nil, nil, (tostring(s):gsub('^[%w_./]+:%d+: ', ''):gsub('^screen%.ocr_text ', 'ocrText ')))
 end
 local function optwords(i, v, n) if v == nil then return nil end if type(v) ~= 'string' and type(v) ~= 'number' then bad(i, 'opt.string', v, n) end return tostring(v) end

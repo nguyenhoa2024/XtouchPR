@@ -14,7 +14,7 @@ do
   local HEADED = { radio = true, checkbox = true, range = true }
   -- Names of settings are written with "_", the fields of an item in one word (max_length, maxLength); an item is asked by either.
   local function joined(k) return (k:gsub('_(%l)', string.upper)) end
-  local FORM = { 'alignment', 'maxLength', 'validationRegex', 'clearButtonMode', 'footerText', 'selectable', 'showValue', 'maxCount', 'minuteInterval' }      -- fields of an item the form draws by
+  local FORM = { 'alignment', 'maxLength', 'validationRegex', 'clearButtonMode', 'footerText', 'selectable', 'showValue', 'maxCount', 'numPerLine', 'minuteInterval' }      -- fields of an item the form draws by
   local KEYBOARDS = {} for k in ('Default Alphabet ASCIICapable NumbersAndPunctuation URL NumberPad PhonePad NamePhonePad EmailAddress DecimalPad'):gmatch('%a+') do KEYBOARDS[k] = true end
   local CLEAR = { Never = true, WhileEditing = true, UnlessEditing = true, Always = true } local SIDES = { Left = true, Center = true, Right = true, Natural = true, Justified = true }
   local FIELD = { key = 'title', default = 'default', placeholder = 'placeholder', keyboard = 'keyboard', min = 'min', max = 'max', step = 'step', mode = 'mode', format = 'format' }
