@@ -298,7 +298,7 @@ function encodePDF(canvas, options) {
   return options !== null && typeof options === 'object' ? withInfo(b, options) : b;
 }
 function encode(canvas, type, options) {                                    // null: disposed
-  var o = own(canvas), quality = options !== null && typeof options === 'object' ? number(options.quality === undefined ? 0.92 : options.quality) : typeof options === 'number' ? options : 0.92, z = sizeOf(canvas), jpeg = type === 'image/jpeg' || type === 'image/jpg', r;
+  var o = own(canvas), quality = options !== null && typeof options === 'object' ? number(options.quality === undefined || options.quality === null ? 0.92 : options.quality) : typeof options === 'number' ? options : 0.92, z = sizeOf(canvas), jpeg = type === 'image/jpeg' || type === 'image/jpg', r;
   if (o.pdf) return type !== null && typeof type === 'object' ? encodePDF(canvas, type) : encodePDF(canvas, type === undefined || type === null ? undefined : options);
   if (!o.id) return null;
   if (type === 'raw') { var d = new Uint8ClampedArray(z[0] * z[1] * 4); if (d.length) host.read(o.id, 0, 0, z[0], z[1], d); return rawBytes(d); }
@@ -632,7 +632,7 @@ function decode(v) {                                                      // Buf
 hide(Image.prototype, 'src', { get: function () { return this._originalSource; }, set: function (v) {          // observed: the picture is there only later; onload or onerror tells when
   var self = this, s = states.get(this), turn = ++s.turn; this._originalSource = v; shown(this, null);
   if (v === '' || v === undefined || v === null) return;
-  loadImage(v).then(function (i) { if (s.turn !== turn) return; shown(self, i instanceof Canvas ? i : states.get(i).canvas); if (typeof self.onload === 'function') self.onload(); },
+  loadImage(v).then(function (i) { if (s.turn !== turn) return; shown(self, i instanceof Canvas ? i : states.get(i).canvas); hide(self, '__xxt_native_imageJPEGData', { value: undefined, writable: true, configurable: true }); if (typeof self.onload === 'function') self.onload(); },
     function (e) { if (s.turn === turn && typeof self.onerror === 'function') self.onerror(e); });
 }, configurable: true });
 getter(Image.prototype, 'dataMode', function () { return states.get(this).mode; }, function (v) { if (v === 1 || v === 2) states.get(this).mode = v; });
@@ -693,6 +693,7 @@ function guarded(names, hidden, finish, empty) {                          // a w
 [['findColor', false], ['find_color', true]].forEach(function (p) {
   guarded(p[0] + '=find_color', p[1], point, null); var run = C2D[p[0]];
   call(p[0], 0, function (list, o) {                                      // (points[, similarity[, left, top, right, bottom]]) or (points, { similarity, left, top, right, bottom })
+    if (own(this.canvas).pdf) return Promise.resolve(null);
     if (o === null || typeof o !== 'object') return run.apply(this, arguments);
     var z = sizeOf(this.canvas), or = function (v, d) { return v === undefined ? d : v; };
     return run.call(this, list, or(o.similarity, 100), or(o.left, 0), or(o.top, 0), or(o.right, z[0] - 1), or(o.bottom, z[1] - 1));

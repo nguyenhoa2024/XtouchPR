@@ -1,5 +1,5 @@
 -- `canvas` in jscore contexts. The first part: expression, then what the original (XXTouch 1.3.8-20261225) answered on 2026-12-26 on an iPhone; pixels are rrggbbaa, rows separated by |. "~" marks a promise.
--- What differs from the original is not in this list; it is in docs/ORIGINAL-20261225.md, "jscore". Text and PNG need iOS and are not tested here.
+-- What differs from the original is not in this list; it is in docs/ORIGINAL-20261225.md, "jscore". Text, PNG and PDF need iOS; the last part tests them against stand-ins (tests/jspdf_cg.h).
 local function eq(a, b, what) if a ~= b then error(('%s: %s, expected %s'):format(what, tostring(a), tostring(b)), 2) end end
 local ok, js = pcall(require, 'jscore') if not ok then sys.log('SKIPPED: ' .. tostring(js)) return end
 local pre = [==[
@@ -953,9 +953,111 @@ D(4, 4, c => { c.fillStyle = c.createPattern(C(2, 2, p => { p.fillStyle = 'red';
 => 3 9 13 25 30 36 42 48 53 58 69 75 81 85 92 97 103 114 119 125 130 136 141 153 158 164 169 175 180 185 197 203 208 214 219 225 230 241 247 253
 (c => { var g = c.createLinearGradient(0, 0, 40, 0); g.addColorStop(0, 'black'); g.addColorStop(1, 'white'); c.fillStyle = g; c.globalAlpha = 0.5; c.fillRect(0, 0, 40, 1); var d = c.getImageData(0, 0, 40, 1).data, r = []; for (var i = 0; i < 40; i++) r.push(d[i * 4], d[i * 4 + 3]); return r.join(' ') })(C(40, 1))
 => 4 128 8 128 12 127 26 128 30 127 36 128 42 128 48 128 52 127 58 128 68 127 76 128 80 128 84 127 92 128 98 128 104 128 114 128 118 127 124 128 131 127 135 128 141 128 153 128 159 127 163 128 169 127 173 128 179 128 185 127 195 128 203 128 207 128 213 128 219 127 223 128 231 127 241 128 245 128 253 128
+(c => S(c.type) + S(c.stride) + S(c.width) + K(c))(createCanvas(40, 30, 'pdf'))
+=> pdf040width:gs height:gs type:g stride:g __xxt_native_canvas:object- getContext()1 dispose()0 toBuffer()0 toBufferPromise()0 toDataURL()3 toDataURLPromise()0
+createCanvas(40, 30, 'svg').type
+=> image
+createCanvas(40, 30, 'PDF').type
+=> pdf
+createCanvas(40, 30, 'nonsense').type
+=> image
+createCanvas(40, 30, 5).type
+=> image
+(c => S(c.getContext('2d').addPage(60, 50)) + S([c.width, c.height]))(createCanvas(40, 30, 'pdf'))
+=> undefined[60,50]
+createCanvas(4, 3).getContext('2d').addPage()
+=> undefined
+createCanvas(4, 3).getContext('2d').beginTag('a')
+=> undefined
+createCanvas(4, 3).getContext('2d').endTag('a')
+=> undefined
+createCanvas(40, 30, 'pdf').getContext('2d').beginTag()
+=> undefined
+createCanvas(40, 30, 'pdf').getContext('2d').endTag()
+=> undefined
+S(createCanvas(40, 30, 'pdf').getContext('2d').beginTag('Link', "uri='http://example.com/'"))
+=> undefined
+D2 = (x => { x.fillRect(5, 6, 1, 1); return P(x, 4, 5, 3, 3) })(createCanvas(40, 30, 'pdf').getContext('2d'))
+=> THROW NotSupportedError: The operation is not supported [9]
+(x => { x.fillRect(0, 0, 4, 4); return D(6, 6, c => c.drawImage(x.canvas, 1, 1)) })(createCanvas(4, 4, 'pdf').getContext('2d'))
+=> THROW TypeMismatchError: Image or Canvas expected [17]
+(x => S(x.getImageData(0, 0, 1, 1)))(createCanvas(4, 4, 'pdf').getContext('2d'))
+=> THROW NotSupportedError: The operation is not supported [9]
+(x => S(x.putImageData(x.createImageData(1, 1), 0, 0)))(createCanvas(4, 4, 'pdf').getContext('2d'))
+=> THROW NotSupportedError: The operation is not supported [9]
+(x => S(x.getPixelColor(0, 0)))(createCanvas(4, 4, 'pdf').getContext('2d'))
+=> 0
+(x => S(x.setPixelColor(0, 0, 0xff112233)))(createCanvas(4, 4, 'pdf').getContext('2d'))
+=> undefined
+~ createCanvas(4, 4, 'pdf').getContext('2d').copy()
+=> {"fillStyle":"rgba(0,0,0,1.00)","strokeStyle":"rgba(0,0,0,1.00)","lineWidth":1,"globalAlpha":1,"lineCap":"butt","lineJoin":"miter","miterLimit":10,"globalCompositeOperation":"source-over","textAlign":"start","textBaseline":"alphabetic","shadowColor":"rgba(0,0,0,0.00)","shadowBlur":0,"shadowOffsetX":0,"shadowOffsetY":0,"lineDashOffset":0,"imageSmoothingEnabled":true,"imageSmoothingQuality":"medium","font":"10px sans-serif","canvas":{"width":4,"height":4,"type":"image","stride":16}}
+S(createCanvas(4, 4, 'pdf').getContext('2d').size())
+=> [4,4]
+(c => S(c.rotate90(1)) + c.width + ' ' + c.height + B(c.toBuffer()))(createCanvas(40, 30, 'pdf'))
+=> THROW TypeError: c.rotate90 is not a function. (In 'c.rotate90(1)', 'c.rotate90' is undefined)
+~ createCanvas(4, 4, 'pdf').toBufferPromise('application/pdf', { title: 'x' }).then(b => b.toString('latin1').indexOf('/Title') > 0)
+=> false
+(x => { x.fillStyle = 'red'; x.translate(5, 5); x.lineWidth = 4; x.font = '20px Courier'; x.addPage(); return S([x.fillStyle, x.lineWidth, x.getTransform().e, x.font]) })(createCanvas(40, 30, 'pdf').getContext('2d'))
+=> ["rgba(0,0,0,1.00)",1,0,"10px sans-serif"]
+(x => { x.fillStyle = 'red'; x.save(); x.fillStyle = 'blue'; x.addPage(); x.restore(); return S([x.fillStyle, x.lineWidth, x.getTransform().e, x.font]) })(createCanvas(40, 30, 'pdf').getContext('2d'))
+=> ["rgba(0,0,0,1.00)",1,0,"10px sans-serif"]
+(c => K(c) + ' ## ' + (c.getContext('2d'), K(c)))(createCanvas(4, 4))
+=> width:gs height:gs type:g stride:g __xxt_native_canvas:object- getContext()1 dispose()0 toBuffer()0 toBufferPromise()0 toDataURL()3 toDataURLPromise()0 ## width:gs height:gs type:g stride:g __xxt_native_canvas:object- getContext()1 dispose()0 toBuffer()0 toBufferPromise()0 toDataURL()3 toDataURLPromise()0 rotate90()0
+(c => [c.toDataURL.length, c.getContext.length, Object.keys(c).join(' '), JSON.stringify(c)])(createCanvas(4, 4))
+=> [3,1,"width height type stride getContext dispose toBuffer toBufferPromise toDataURL toDataURLPromise","{\"width\":4,\"height\":4,\"type\":\"image\",\"stride\":16}"]
+Object.keys(new Image()).join(' ') + ' ' + JSON.stringify(new Image())
+=> width height naturalWidth naturalHeight complete _originalSource onload onerror {"width":0,"height":0,"naturalWidth":0,"naturalHeight":0,"complete":false,"onload":null,"onerror":null}
+~ (i => new Promise(z => { i.onerror = () => z(K(i)); i.src = Buffer.from('zz') }))(new Image())
+=> width:number height:number naturalWidth:number naturalHeight:number complete:boolean _originalSource:object onload:object onerror()0
+(i => { i.src = '/nonexistent.png'; return K(i) })(new Image())
+=> width:number height:number naturalWidth:number naturalHeight:number complete:boolean _originalSource:string onload:object onerror:object
+(i => { i.src = '/nonexistent.png'; return S(i.src) + S(i._originalSource) })(new Image())
+=> /nonexistent.png/nonexistent.png
+String(loadCanvas)
+=> function () {\n    [native code]\n}
+(c => { c.dispose(); return S(c.dispose()) + S([c.type, c.stride]) + S(c.getContext('2d')) })(createCanvas(4, 4))
+=> undefined["image",0]{"fillStyle":"rgba(0,0,0,1.00)","strokeStyle":"rgba(0,0,0,1.00)","lineWidth":1,"globalAlpha":1,"lineCap":"butt","lineJoin":"miter","miterLimit":10,"globalCompositeOperation":"source-over","textAlign":"start","textBaseline":"alphabetic","shadowColor":"rgba(0,0,0,0.00)","shadowBlur":0,"shadowOffsetX":0,"shadowOffsetY":0,"lineDashOffset":0,"imageSmoothingEnabled":true,"imageSmoothingQuality":"medium","font":"10px sans-serif","canvas":{"width":0,"height":0,"type":"image","stride":0}}
+(c => { c.dispose(); return c.toBuffer() })(createCanvas(4, 4))
+=> null
+(c => { c.dispose(); return c.toDataURL() })(createCanvas(4, 4))
+=> data:,
+(c => { c.dispose(); return c.toBuffer('raw').length })(createCanvas(4, 4))
+=> THROW TypeError: null is not an object (evaluating 'c.toBuffer('raw').length')
+(c => { c.dispose(); c.width = 5; return S([c.width, c.height]) })(createCanvas(4, 4))
+=> [5,150]
+(c => { var x = c.getContext('2d'); c.dispose(); c.width = 5; c.height = 2; x.fillRect(0, 0, 1, 1); return S([c.width, c.height]) + P(x) })(createCanvas(4, 4))
+=> [5,2]000000ff 00000000 00000000 00000000 00000000 | 00000000 00000000 00000000 00000000 00000000
+(c => { c.dispose(); return D(2, 2, x => x.drawImage(c, 0, 0)) })(createCanvas(4, 4))
+=> THROW TypeMismatchError: Image or Canvas expected [17]
+(c => { c.dispose(); return D(2, 2, x => { x.fillStyle = x.createPattern(c, 'repeat'); x.fillRect(0, 0, 1, 1) }) })(createCanvas(4, 4))
+=> 000000ff 00000000 | 00000000 00000000
+~ (c => { var x = c.getContext('2d'); c.dispose(); return x.copy() })(createCanvas(4, 4))
+=> {"fillStyle":"rgba(0,0,0,1.00)","strokeStyle":"rgba(0,0,0,1.00)","lineWidth":1,"globalAlpha":1,"lineCap":"butt","lineJoin":"miter","miterLimit":10,"globalCompositeOperation":"source-over","textAlign":"start","textBaseline":"alphabetic","shadowColor":"rgba(0,0,0,0.00)","shadowBlur":0,"shadowOffsetX":0,"shadowOffsetY":0,"lineDashOffset":0,"imageSmoothingEnabled":true,"imageSmoothingQuality":"medium","font":"10px sans-serif","canvas":{"width":300,"height":150,"type":"image","stride":1200}}
+(c => { c.dispose(); return c.toBuffer() })(createCanvas(4, 4, 'pdf'))
+=> null
+~ (c => { c.dispose(); return c.toBufferPromise() })(createCanvas(4, 4))
+=> THROW Error: Failed to encode image
+createCanvas(4, 4).toBuffer('raw').toString('hex')
+=> 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+C(2, 1, c => { c.fillStyle = 'rgba(255,0,0,0.5)'; c.fillRect(0, 0, 1, 1) }).canvas.toBuffer('raw').toString('hex')
+=> 0000808000000000
+[undefined, null, 5, {}, 'image/webp', 'IMAGE/JPEG', 'image/jpg', 'jpeg', 'image/bmp', 'RAW', ''].map(t => { try { return S(t) + ' ' + createCanvas(4, 4).toBuffer(t).slice(0, 4).toString('hex') } catch (e) { return S(t) + T(e) } }).join('; ')
+=> undefined 89504e47; null 89504e47; 5 89504e47; {} 89504e47; image/webp 89504e47; IMAGE/JPEG 89504e47; image/jpg ffd8ffe0; jpeg 89504e47; image/bmp 89504e47; RAW 89504e47;  89504e47
+~ new Promise(y => { var o = []; createCanvas(4, 4).toBuffer((e, b) => { o.push('cb', S(e), b.slice(0, 4).toString('hex')); y(o) }); o.push('sync') })
+=> ["sync","cb","null","89504e47"]
+~ new Promise(y => { var o = []; createCanvas(4, 4).toBuffer((e, b) => { o.push('cb', S(e), b.slice(0, 4).toString('hex')); y(o) }, 'image/jpeg', { quality: 0.5 }); o.push('sync') })
+=> ["sync","cb","null","ffd8ffe0"]
+~ createCanvas(4, 4).toBufferPromise('image/jpeg').then(u => u.slice(0, 4).toString('hex'))
+=> ffd8ffe0
+(p => String(p) + typeof p)((c => { c.dispose(); return C(1, 1).createPattern(c, 'repeat') })(createCanvas(4, 4)))
+=> nullobject
+registerFont(5, { family: 'Zed' })
+=> THROW TypeError: Invalid font path
+[deregisterAllFonts(), deregisterAllFonts.length]
+=> [null,0]
 ]===]
 local list = {} for q, a in observed:gmatch('([^\n]+)\n=> ([^\n]*)') do list[#list + 1] = {q, a} end
-eq(#list, 471, 'number of observed answers')
+eq(#list, 522, 'number of observed answers')
 local c, wrong = js.context(), {}
 local function ev(code) local v, e = c:eval(code, 'canvas.js') if not v then return 'ERR ' .. tostring(e) end return tostring(v:to_string()) end
 ev(pre .. '\nglobalThis.R = {}; 0')
@@ -992,15 +1094,53 @@ own([[(p => D(4, 1, c => { var q = new Path2D(); q.addPath(p, { a: 1, b: 0, c: 0
 -- getTransform: the matrix that was set (there: other signs)
 own([[(c => { c.translate(1, 2); c.scale(2, 3); var m = c.getTransform(); c.resetTransform(); c.setTransform(m); return c.getTransform() })(C(1, 1))]], '{"a":2,"b":0,"c":0,"d":3,"e":1,"f":2}')
 own([[(c => { c.beginPath(); c.rect(0, 0, 1, 2); c.clip(); c.save(); c.beginPath(); c.rect(0, 0, 2, 1); c.clip(); c.fillStyle = 'red'; c.fillRect(0, 0, 2, 2); c.restore(); c.fillStyle = 'blue'; c.fillRect(0, 1, 2, 1); return P(c) })(C(2, 2))]], 'ff0000ff 00000000 | 0000ffff 00000000')
--- not done: a clear error
-own([[createCanvas(2, 2, 'pdf')]], 'THROW Error: canvas: a PDF canvas is not implemented [ERR_METHOD_NOT_IMPLEMENTED]')
-own([[createCanvas(2, 2).createPDFStream()]], 'THROW Error: canvas: createPDFStream is not implemented [ERR_METHOD_NOT_IMPLEMENTED]')
-own([[C(2, 2).addPage()]], 'THROW Error: only PDF canvases support addPage')
 own([[registerFont('/nonexistent.ttf')]], 'THROW TypeError: Invalid font path')
-if ev 'typeof process === "object" && process.platform' ~= 'ios' and ev [[try { C(1, 1).measureText('H'); 1 } catch (e) { e.message }]] ~= '1' then
-  own([[C(8, 8).fillText('H', 0, 8)]], 'THROW Error: canvas: text drawing on this system is not implemented [ERR_METHOD_NOT_IMPLEMENTED]')
-end
-own([[(c => { c.canvas.dispose(); c.fillRect(0, 0, 1, 1) })(C(2, 2))]], 'THROW Error: the canvas is gone')
+own([[C(2, 2).addPage()]], 'undefined')
+if ev 'typeof process === "object" && process.platform' == 'ios' then c:release() return end
+-- From here on the Core Text, Core Graphics and ImageIO of tests/jspdf_cg.h: a PDF is the list of the calls. The calls stand for what the original's documents hold (docs/ORIGINAL-20261225.md, "Canvas trong context").
+ev [[
+globalThis.PDF = (f, o, w, h) => { var c = createCanvas(w || 40, h || 30, 'pdf'), x = c.getContext('2d'); f && f(x); return c.toBuffer('application/pdf', o).toString('latin1') }
+globalThis.OPS = (...a) => PDF(...a).split('trailer')[0].replace(/\s+/g, ' ').replace(/^%PDF [0-9]+ [0-9]+ /, '').trim()
+globalThis.INFO = (...a) => (PDF(...a).split('%%EOF\n')[1] || '').replace(/\s+/g, ' ').replace(/D:20\d{12}Z/, 'NOW').replace(/ xref.*/, '')
+0]]
+own([[OPS()]], 'page 40 30 q 1 0 0 -1 0 30 cm Q end')
+own([[OPS(x => { x.fillStyle = 'red'; x.fillRect(5, 6, 10, 12) })]], 'page 40 30 q 1 0 0 -1 0 30 cm 1 0 0 1 sc q 1 0 0 1 0 0 cm 5 6 m 15 6 l 15 18 l 5 18 l h f Q Q end')
+own([[OPS(x => { x.translate(5, 5); x.save(); x.fillStyle = 'red'; x.addPage(20.5); x.fillRect(1, 1, 2, 2); x.addPage(0, -4) })]], 'page 40 30 q 1 0 0 -1 0 30 cm q Q Q end page 20 30 q 1 0 0 -1 0 30 cm 0 0 0 1 sc q 1 0 0 1 0 0 cm 1 1 m 3 1 l 3 3 l 1 3 l h f Q Q end page 20 30 q 1 0 0 -1 0 30 cm Q end')
+own([[OPS(x => { x.beginPath(); x.moveTo(1, 2); x.quadraticCurveTo(10, 11, 12, 13); x.bezierCurveTo(1, 2, 3, 4, 5, 6); x.closePath(); x.fill('evenodd') })]], 'page 40 30 q 1 0 0 -1 0 30 cm 0 0 0 1 sc q 1 0 0 1 0 0 cm 1 2 m 10 11 12 13 v 1 2 3 4 5 6 c h f* Q Q end')
+own([[OPS(x => { x.lineWidth = 3; x.lineCap = 'round'; x.lineJoin = 'bevel'; x.setLineDash([4, 2]); x.lineDashOffset = 1; x.strokeStyle = 'blue'; x.scale(2, 2); x.beginPath(); x.moveTo(1, 2); x.lineTo(20, 20); x.stroke() })]], 'page 40 30 q 1 0 0 -1 0 30 cm 0 0 1 1 SC 3 w 1 J 2 j 10 M [ 2: 4 2 ] 1 d q 2 0 0 2 0 0 cm 1 2 m 20 20 l S Q Q end')
+own([[OPS(x => { x.save(); x.beginPath(); x.rect(2, 2, 10, 10); x.clip(); x.restore(); x.globalAlpha = 0.5; x.globalCompositeOperation = 'multiply'; x.fillRect(7, 7, 2, 2) })]], 'page 40 30 q 1 0 0 -1 0 30 cm q 2 2 m 12 2 l 12 12 l 2 12 l h W n Q 0 0 0 1 sc 0.5 alpha 1 blend q 1 0 0 1 0 0 cm 7 7 m 9 7 l 9 9 l 7 9 l h f Q Q end')
+own([[OPS(x => { x.beginPath(); x.rect(2, 2, 10, 10); x.clip(); x.fillRect(7, 7, 2, 2) })]], 'page 40 30 q 1 0 0 -1 0 30 cm 2 2 m 12 2 l 12 12 l 2 12 l h W n 0 0 0 1 sc q 1 0 0 1 0 0 cm 7 7 m 9 7 l 9 9 l 7 9 l h f Q Q end')
+own([[OPS(x => { var g = x.createLinearGradient(1, 2, 21, 22); g.addColorStop(0, 'red'); g.addColorStop(1, 'blue'); x.strokeStyle = g; x.strokeRect(3, 3, 20, 20) })]], 'page 40 30 q 1 0 0 -1 0 30 cm 1 w 0 J 0 j 10 M q 1 0 0 1 0 0 cm 3 3 m 23 3 l 23 23 l 3 23 l h outline W n 2 colours from 0: 1 0 0 1 to 1: 0 0 1 1 linear 1 2 21 22 3 Q Q end')
+own([[OPS(x => { var g = x.createRadialGradient(10, 10, 2, 12, 12, 10); g.addColorStop(0, 'red'); g.addColorStop(1, 'blue'); x.fillStyle = g; x.fillRect(1, 1, 20, 20) })]], 'page 40 30 q 1 0 0 -1 0 30 cm q 1 0 0 1 0 0 cm 1 1 m 21 1 l 21 21 l 1 21 l h W n 2 colours from 0: 1 0 0 1 to 1: 0 0 1 1 radial 10 10 2 12 12 10 3 Q Q end')
+own([[OPS(x => { x.shadowColor = 'red'; x.shadowBlur = 2; x.shadowOffsetX = 3; x.shadowOffsetY = 4; x.fillRect(5, 5, 6, 6) })]], 'page 40 30 q 1 0 0 -1 0 30 cm 0 0 0 1 sc shadow 3 4 blur 2 colour 1 0 0 1 q 1 0 0 1 0 0 cm 5 5 m 11 5 l 11 11 l 5 11 l h f Q Q end')
+own([[OPS(x => { x.imageSmoothingEnabled = false; x.drawImage(C(4, 4, c => { c.fillStyle = 'red'; c.fillRect(0, 0, 4, 4) }).canvas, 1, 1, 2, 3, 5, 6, 10, 9) })]], 'page 40 30 q 1 0 0 -1 0 30 cm q 1 0 0 1 0 0 cm smooth 1 1 0 0 1 5 15 cm 1 0 0 -1 0 0 cm image 2 3 ff0000ff in 0 0 10 9 Q Q end')
+own([[OPS(x => { x.fillStyle = x.createPattern(C(3, 2, c => { c.fillStyle = 'red'; c.fillRect(0, 0, 1, 2) }).canvas, 'repeat-y'); x.fillRect(1.2, 1, 10.5, 7) })]], 'page 40 30 q 1 0 0 -1 0 30 cm q 1 0 0 1 0 0 cm 1.2 1 m 11.7 1 l 11.7 8 l 1.2 8 l h 1 -0 -0 1 0 0 cm W n /Pattern cs tile 3 2 step 14.5 2 kind 2 matrix 1 0 0 1 0 0 { 1 0 0 1 0 2 cm 1 0 0 -1 0 0 cm image 3 2 ff0000ff in 0 0 3 2 } 1.2 1 10.5 7 re f Q Q end')
+own([[OPS(x => { x.font = 'bold 12px Helvetica'; x.fillStyle = 'red'; x.textAlign = 'center'; x.fillText('Hi', 20, 15); x.font = 'italic 12px Courier'; x.strokeText('H', 3, 15) })]], 'page 40 30 q 1 0 0 -1 0 30 cm 1 0 0 1 sc 0 Tr q 1 0 0 1 0 0 cm 1 0 0 1 14 15 cm 1 0 0 -1 0 0 cm (Hi) Helvetica 12 bold Tj Q 0 0 0 1 SC 1 w 0 J 0 j 10 M 1 Tr q 1 0 0 1 0 0 cm 1 0 0 1 0 15 cm 1 0 0 -1 0 0 cm (H) Courier 12 italic Tj Q Q end')
+own([[INFO()]], '') own([[INFO(null, {})]], '7 0 obj << /CreationDate (NOW) >> endobj')
+own([[INFO(null, { title: 'a(b)c\\d\n', author: 'Vi\u1ec7t', subject: 5, keywords: 'k', creator: '', creationDate: new Date(0), modDate: new Date(1e12), nonsense: 1 })]], ev [[INFO(null, { modDate: new Date(1e12), creationDate: new Date(0), creator: '', keywords: 'k', subject: '5', author: 'Vi\u1ec7t', title: 'a(b)c\\d\n' })]])
+own([[INFO(null, { title: 'Ti', author: 'Vi\u1ec7t', creationDate: new Date(0) })]], '7 0 obj << /Title (Ti) /Author <5669E1BB8774> /CreationDate (D:19700101000000Z) >> endobj')
+own([[(c => { var x = c.getContext('2d'); x.fillRect(1, 1, 3, 3); c.toBuffer(); x.fillRect(5, 5, 1, 1); return c.toBuffer().toString('latin1').split('trailer')[0].match(/ m$/mg).length + ' ' + c.toBuffer('image/jpeg').toString('latin1').slice(0, 4) + ' ' + c.toDataURL().slice(0, 27) })(createCanvas(4, 4, 'pdf'))]], '1 %PDF data:image/png;base64,JVBER')
+later([=[createCanvas(4, 4, 'pdf').getContext('2d').findColor([[0, 0, 0]])]=], 'null')
+later([[new Promise((y, n) => { var s = createCanvas(4, 4, 'pdf').createPDFStream({ title: 'Ti' }), l = []; s.on('data', d => l.push(d)); s.on('end', () => y([l.length, Buffer.concat(l).toString('latin1').indexOf('/Title (Ti)') > 0])); s.on('error', n) })]], '[1,true]')
+later([[new Promise((y, n) => { var s = createCanvas(4, 4).createPDFStream(), l = []; s.on('data', d => l.push(d)); s.on('end', () => y([l.length, Buffer.concat(l).slice(1, 4).toString()])); s.on('error', n) })]], '[1,"PNG"]')
+-- encoders: width, height, quality (-1: none), pixels
+ev [[globalThis.Q = b => b.toString('latin1').slice(1).replace(/ [0-9a-f]{16,}$/, ''); 0]]
+own([=[[undefined, null, 5, {}, 'image/webp', 'IMAGE/JPEG', 'application/pdf'].map(t => Q(createCanvas(4, 4).toBuffer(t))).join() + ' ' + Q(createCanvas(4, 4).toBuffer('image/jpg'))]=], 'PNG 4 4 -1,PNG 4 4 -1,PNG 4 4 -1,PNG 4 4 -1,PNG 4 4 -1,PNG 4 4 -1,PNG 4 4 -1 ' .. '\xc3\x98\xc3\xbf\xc3\xa0 4 4 0.92')
+own([=[[undefined, 0, 0.1, 5, -1, '0.1', NaN, null].map(q => Q(createCanvas(4, 4).toBuffer('image/jpeg', { quality: q })).split(' ').pop()).join() + ' ' + [undefined, 0, 0.1, 5, -1, '0.1', null].map(q => Q(createCanvas(4, 4).toBuffer('image/jpeg', q)).split(' ').pop()).join()]=], '0.92,0,0.1,1,0,0.1,0,0.92 0.92,0,0.1,1,0,0.92,0.92')
+own([=[['IMAGE/JPEG', 'image/jpg', 'raw'].map(t => createCanvas(4, 4).toDataURL(t).slice(0, 28)).join()]=], 'data:image/jpeg;base64,/9j/4,data:image/png;base64,iVBORy,data:image/png;base64,iVBORy')
+own([[C(2, 1, c => { c.fillStyle = 'rgba(255, 0, 0, 0.5)'; c.fillRect(0, 0, 1, 1) }).canvas.toBuffer().toString('latin1').slice(1)]], 'PNG 2 1 -1 8000008000000000')
+later([[loadImage(createCanvas(2, 1).toBuffer()).then(i => JSON.stringify(i) + ' ' + ['onload' in i, i.dataMode])]], '{"width":2,"height":1,"naturalWidth":2,"naturalHeight":1,"complete":true} false,1')
+later([[(i => new Promise(z => { i.onload = () => z(K(i)); i.src = createCanvas(3, 1).toBuffer() }))(new Image())]], 'width:number height:number naturalWidth:number naturalHeight:number complete:boolean _originalSource:object onload()0 onerror:object __xxt_native_image:object- __xxt_native_imageJPEGData:undefined-')
+later([[loadCanvas(createCanvas(3, 1).toDataURL()).then(i => [i.constructor.name, i.width, i.height, K(i)])]], '["Canvas",3,1,"width:gs height:gs type:g stride:g __xxt_native_canvas:object- getContext()0 dispose()0 toBuffer()0 toBufferPromise()0 toDataURL()0 toDataURLPromise()0"]')
+-- text: letters are boxes here; the last plain colour paints them when the style is a gradient
+own([[D(4, 4, c => { c.font = '4px x'; c.fillStyle = 'red'; c.fillStyle = c.createLinearGradient(0, 0, 9, 0); c.fillText('H', 1, 3) })]], '00000000 ff0000ff ff0000ff 00000000 | 00000000 ff0000ff ff0000ff 00000000 | 00000000 ff0000ff ff0000ff 00000000 | 00000000 00000000 00000000 00000000')
+own([[D(4, 4, c => { c.font = '4px x'; c.globalAlpha = 0.5; c.beginPath(); c.rect(0, 0, 2, 9); c.clip(); c.fillText('HH', 0, 3) })]], '00000080 00000080 00000000 00000000 | 00000080 00000080 00000000 00000000 | 00000080 00000080 00000000 00000000 | 00000000 00000000 00000000 00000000')
+own([[D(4, 4, c => { c.font = '4px x'; c.strokeStyle = 'blue'; c.translate(3, 0); c.rotate(Math.PI / 2); c.strokeText('H', 0, 3) })]], '0000ff80 0000ff80 0000ff80 00000000 | 0000ff80 0000ff80 0000ff80 00000000 | 00000000 00000000 00000000 00000000 | 00000000 00000000 00000000 00000000')
+own([==[D(4, 4, c => { c.font = '4px x'; c.shadowColor = 'red'; c.shadowOffsetX = 2; c.fillText('H', 0, 3) }).split(' | ')[0]]==], '000000ff 000000ff ff0000ff ff0000ff')
+own([[(c => { c.font = '4px x'; c.fillText('', 0, 3); c.fillText(' ', 0, 3); c.fillText('H', NaN, 3); c.fillText('H', 1e9, 3); c.scale(0, 1); c.fillText('H', 0, 3); return P(c) })(C(2, 1))]], '00000000 00000000')
+-- the engines of ocr_text
+later([[C(8, 8).ocr_text({ engine: 'nonsense' })]], 'THROW Error: ocr_text unknown engine `nonsense`')
+later([==[Promise.all([[], ['nope'], [{ lang: 'nope', engine: 'paddle' }], [5], [null]].map(a => C(8, 8).ocr_text(...a).catch(e => e.message.replace(/`.*\//, '')))).then(l => l.join('; '))]==], 'ocr_text paddle engine model not found ppocr_ch`; ocr_text paddle engine model not found nope`; ocr_text paddle engine model not found nope`; ocr_text paddle engine model not found ppocr_ch`; ocr_text paddle engine model not found ppocr_ch`')
 later([[(async () => { var c = C(2, 1, c => c.fillRect(0, 0, 1, 1)), d = await c.copy(); d.clearRect(0, 0, 2, 1); return [P(c), P(d)] })()]], '["000000ff 00000000","00000000 00000000"]')
 later([[(async () => { var i = new Image(), c = C(4, 1); i.src = createCanvas(3, 1); await new Promise(z => i.onload = z); c.drawImage(i, 0, 0); return [i.complete, i.width] })()]], '[true,3]')
 -- many canvases: the pixels are given back
