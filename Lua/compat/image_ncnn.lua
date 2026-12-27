@@ -50,12 +50,13 @@ function M.version() return VERSION end
 function M.has_vulkan() return false end
 function M.gpu_count() return 0 end
 function M.mat(ty, shape, values)
-  if type(ty) ~= 'string' then bad(1, 'ncnn.mat', 'string expected, got ' .. got(ty, true)) end if type(shape) ~= 'table' then return nil, 'shape must be a table' end
+  if type(ty) == 'number' then ty = tostring(ty) end if type(ty) ~= 'string' then bad(1, 'ncnn.mat', 'string expected, got ' .. got(ty, true)) end if not TYPES[ty] then return nil, 'unsupported mat type' end if type(shape) ~= 'table' then return nil, 'shape must be a table' end
   if not TYPES[ty] or #shape < 1 or #shape > 4 then return nil end local n = 1 for _, d in ipairs(shape) do if math.type(d) ~= 'integer' or d < 0 then return nil end n = n * d end
   if values ~= nil then if type(values) ~= 'table' then return nil, 'values must be a table' end if #values ~= n then return nil, ('values length mismatch, expected %d, got %d'):format(n, #values) end end
   local t, e = ort().tensor(TYPES[ty], shape, values) if not t then return nil, words(e) end return wrap(t)
 end
 function M.mat_from_bytes(ty, shape, bytes)
+  if type(ty) == 'number' then ty = tostring(ty) end
   if type(ty) ~= 'string' then bad(1, 'ncnn.mat_from_bytes', 'string expected, got ' .. got(ty, true)) end if not TYPES[ty] then return nil, 'unsupported mat type' end
   local ok, t, e = pcall(ort().tensor_from_bytes, TYPES[ty], shape, bytes) if not ok then again(t) end if not t then return nil, words(e) end return wrap(t)
 end
@@ -76,7 +77,7 @@ local function helper(name, from) return function(...) local a = table.pack(...)
 for _, name in ipairs { 'box_points', 'clamp', 'clip_boxes', 'clip_keypoints', 'crop_masks_by_boxes', 'ctc_greedy_decode', 'db_postprocess', 'decode_dense_detection', 'decode_matrix_candidates', 'decode_yolo', 'decode_yolo_obb', 'exp', 'mask_iou', 'mask_to_polygon', 'matmul',
   'obb_records_from_rows', 'points_to_records', 'project_masks', 'proto_masks', 'records_from_boxes', 'reshape_keypoints', 'resize_masks', 'rotated_nms', 'scale_boxes', 'scale_keypoints', 'scale_points', 'sigmoid', 'threshold_masks', 'xywh_to_xyxy', 'xyxy_to_xywh' } do M[name] = helper(name) end
 do local boxes, candidates, yolo, suppress = M.box_points, M.decode_matrix_candidates, M.decode_yolo, M.rotated_nms
-  local scale = M.scale_boxes function M.scale_boxes(b, o, ...) if o == nil then o = {} end return scale(b, o, ...) end      -- here the options may be missing
+  local scale = M.scale_boxes function M.scale_boxes(b, o, ...) if o == nil or type(o) == 'string' then o = {} end return scale(b, o, ...) end      -- here the options may be missing
   function M.box_points(b, ...) if not is_mat(b) then bad(1, 'ncnn.box_points', 'ncnn.mat expected, got ' .. got(b, true)) end return boxes(b, ...) end
   function M.decode_matrix_candidates(...) local r, e = candidates(...) if type(r) == 'table' and is_mat(r.selected_rows) then r.column_count = r.selected_rows:shape()[2] end return only(r, e) end
   function M.decode_yolo(...) local r, e = yolo(...) return only(sides(r), e) end

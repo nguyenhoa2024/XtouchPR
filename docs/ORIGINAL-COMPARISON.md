@@ -237,7 +237,7 @@ and slanted text, a whole screen; lists, languages, engines, data_path, binariza
 - A damaged file, or one made only for the neural network of version 4, raises the message for a missing file; the log says why. Files of version 4 that still have the old data work.
 - A language without a file is read by Vision when Vision knows it and the script did not name the engine; Vietnamese always. The original raises an error.
 - Corners of the region in any order: the original reads the right part but counts the places from the wrong corner. Ours counts them from the corner of the screen.
-- `ddddocr` and TouchSprite's ocrText keep Vision; the list of characters of `ddddocr` works again.
+- `ddddocr` keeps Vision; TouchSprite's ocrText and localOcrText are Tesseract since 27 Dec 2026, as in the original; the list of characters of `ddddocr` works again.
 
 
 # What had never been compared (24 December 2026)

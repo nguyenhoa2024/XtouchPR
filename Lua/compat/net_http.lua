@@ -6,7 +6,7 @@ local M = {}
 N.load('asyncreq')(P, N.request_mt)                                                                             -- the methods of s.__req: net_asyncreq.lua
 local function bad(n, what, name, want, got) P.fail(("bad argument #%d%s to '%s' (%s expected, got %s)"):format(n, what and '(' .. what .. ')' or '', name, want, got)) end
 local function is_session(v) return type(v) == 'userdata' and getmetatable(v) == N.session_mt end
-local function text(v, name) if type(v) == 'number' then v = tostring(v) end if type(v) ~= 'string' then bad(1, nil, name, 'string', v == nil and 'no value' or type(v)) end return v end
+local function text(name, ...) local v = ... if type(v) == 'number' then v = tostring(v) end if type(v) ~= 'string' then bad(1, nil, name, 'string', select('#', ...) < 1 and 'no value' or type(v)) end return v end
 
 -- ---------- one streamed request ----------
 local Raw = {} Raw.__index = Raw
@@ -198,19 +198,19 @@ end
 M.text = setmetatable({}, { __mode = 'k' })
 
 -- ---------- cookies, escapes, forms ----------
-function M.cookies_for_url(u) return N.net_cookies(text(u, 'http.cookies_for_url'), false) end
-function M.delete_cookies_for_url(u) N.net_cookies(text(u, '?'), true) return true end
-function M.escape(s) return (text(s, 'http.escape'):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
+function M.cookies_for_url(...) return N.net_cookies(text('http.cookies_for_url', ...), false) end
+function M.delete_cookies_for_url(...) N.net_cookies(text('?', ...), true) return true end
+function M.escape(...) return (text('http.escape', ...):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
 local function unescape(s) if not utf8.len(s) then return '' end return (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end      -- as there: a text that is no UTF-8 gives nothing
-function M.unescape(s) return unescape(text(s, 'http.unescape')) end
+function M.unescape(...) return unescape(text('http.unescape', ...)) end
 local function arrays(t)                                                                            -- keys "0".."n-1" -> a list
   local n = 0 for k, v in pairs(t) do n = n + 1 if type(v) == 'table' then t[k] = arrays(v) end end
   if n == 0 then return t end local l = {} for i = 1, n do local v = t[tostring(i - 1)] if v == nil then return t end l[i] = v end
   return type(json.array_mt) == 'table' and setmetatable(l, json.array_mt) or l
 end
-function M.form_urlencoded_to_table(s)
+function M.form_urlencoded_to_table(...)
   local out = {}
-  for pair in text(s, 'http.form_urlencoded_to_table'):gmatch('[^&]+') do
+  for pair in text('http.form_urlencoded_to_table', ...):gmatch('[^&]+') do
     local k, v = pair:match('^([^=]+)=(.*)$')
     if k then
       k, v = unescape(k):match('^%Z*'), unescape(v):match('^%Z*') local base, rest = k:match('^([^%[]+)(%[.*)$') local t, last, depth = out, base or k, 0

@@ -72,33 +72,45 @@ function I.multiColTap(...)                                                  -- 
 end
 
 -- 0, 0, 0, 0 is the whole screen. One colour is searched row by row, as in the original (a number for screen.find_color).
-local function search(points, degree, l, t, r, b, all)
+-- What screen.find_color refuses (a float where a whole number belongs) is an error of the line that called the function here.
+local function find_color(as, ...)
+  local r = table.pack(pcall(screen.find_color, ...)) if r[1] then return table.unpack(r, 2, r.n) end
+  local m = tostring(r[2]):gsub('^%[string ".-"%]:%d+: ', ''):gsub('^[%w_./]+:%d+: ', '') local head, tail = m:match("^(bad argument .- to )'?[%w_%. ]*'?%??'?( %(.*)$") if head and as then raise(head, nil, tail) elseif head then raise(nil, nil, head .. "'screen.find_color'" .. tail) end error(r[2], 0)
+end
+local EDGE = { 'left', 'top', 'right', 'bottom' }
+local function search(points, degree, l, t, r, b, all, as)
+  if math.type(points) == 'float' then local w = math.tointeger(points) if not w then raise(nil, nil, "bad argument #1(color) to 'screen.find_color' (integer.table expected, got float)") end points = w end
+  if l then for i, v in ipairs { l, t, r, b } do if v % 1 ~= 0 then raise(nil, nil, ("bad argument #%d(%s) to 'screen.find_color' (opt.integer expected, got float)"):format(i + 2, EDGE[i])) end end end
   if type(points) == 'table' then points.find_all = all or nil end degree = floor(math.min(100, math.abs(degree)))
-  if not l or (l == 0 and t == 0 and r == 0 and b == 0) then return screen.find_color(points, degree) end
-  l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), math.max(0, floor(r)), math.max(0, floor(b)) if l + t + r + b == 0 then return search(points, degree, 0, 0, 0, 0, all) end      -- nothing but negative numbers: the whole screen, as in the original
+  if not l or (l == 0 and t == 0 and r == 0 and b == 0) then return find_color(as, points, degree) end
+  l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), math.max(0, floor(r)), math.max(0, floor(b)) if l + t + r + b == 0 then return search(points, degree, 0, 0, 0, 0, all, as) end      -- nothing but negative numbers: the whole screen, as in the original
   if r < l or b < t then if all then return {} end return -1, -1 end local w, h = P.view_size() local kx, ky = get_scale() if l * kx >= w or t * ky >= h then return -1, -1 end      -- outside: also where a list is asked for
-  return screen.find_color(points, degree, l, t, r, b)
+  return find_color(as, points, degree, l, t, r, b)
 end
 local function region(first, n, ...) local o = { ... } for i = 1, 4 do o[i] = num(first + i - 1, o[i], n) end return o[1], o[2], o[3], o[4] end
-function I.findColor(...) local c = ... return search({ { 0, 0, num(1, c, select('#', ...)) } }, 100) end                    -- further arguments are ignored, as in the original
-function I.findColorFuzzy(...) local c, d = ... local n = select('#', ...) return search(floor(num(1, c, n)), optnum(2, d, n, 100)) end
-function I.findColorInRegion(...) local c, l, t, r, b = ... local n = select('#', ...) c = num(1, c, n) return search({ { 0, 0, c } }, 100, region(2, n, l, t, r, b)) end
+local function whole_color(c) if c % 1 ~= 0 then raise(nil, nil, "bad argument #1(color) to 'screen.find_color' (integer.table expected, got float)") end return math.tointeger(c) or c end
+function I.findColor(...) local c = ... return search({ { 0, 0, whole_color(num(1, c, select('#', ...))) } }, 100) end                    -- further arguments are ignored, as in the original
+function I.findColorFuzzy(...) local c, d = ... local n = select('#', ...) return search(num(1, c, n), optnum(2, d, n, 100)) end
+function I.findColorInRegion(...) local c, l, t, r, b = ... local n = select('#', ...) c = num(1, c, n) l, t, r, b = region(2, n, l, t, r, b) return search({ { 0, 0, whole_color(c) } }, 100, l, t, r, b) end
 function I.findColorInRegionFuzzy(...)
   local c, d, l, t, r, b = ... local n = select('#', ...) c, d = num(1, c, n), num(2, d, n) l, t, r, b = region(3, n, l, t, r, b)
-  return search(floor(c), d, l, t, r, b)
+  return search(c, d, l, t, r, b)
 end
--- "x|y|color,x|y|color…" relative to the first color; anything else in the text is skipped, a fourth field too.
+-- "x|y|color,x|y|color…" relative to the first color: what stands between two commas is a point when its first three fields are numbers for Lua (0x3, -5, 1e2), else it is skipped ("3|4|0x123457-0x101010", "ff0000", "5;1|1|1"),
+-- and a fourth field means nothing. Asked of the original on 2026-12-27.
 -- Also { color, x, y, color, x, y, color… } in place of the color and the text.
 local function points_of(...)
   local c, text, n = ..., (select(2, ...)), select('#', ...)
   if type(c) == 'table' then
-    if #c % 3 ~= 1 then raise(nil, nil, '传入点色不正确') end
+    if #c == 0 and n == 1 then bad(1, 'number', c, n) end if #c % 3 ~= 1 then raise(nil, nil, '传入点色不正确') end
     local o = { { 0, 0, tonumber(c[1]) } }
     for i = 2, #c, 3 do o[#o + 1] = { tonumber(c[i]), tonumber(c[i + 1]), tonumber(c[i + 2]) } if #o[#o] ~= 3 then raise(nil, nil, '传入点色不正确') end end
     if not o[1][3] then raise(nil, nil, '传入点色不正确') end return o, 1
   end
   local o = { { 0, 0, num(1, c, n) } }
-  for x, y, v in str(2, text, n):gmatch('(%-?%d+)%s*|%s*(%-?%d+)%s*|%s*(%w+)') do v = tonumber(v) if v then o[#o + 1] = { tonumber(x), tonumber(y), floor(v) } end end
+  for one in str(2, text, n):gmatch('[^,]+') do
+    local x, y, v = one:match('^([^|]*)|([^|]*)|([^|]*)') x, y, v = tonumber(x), tonumber(y), tonumber(v) if x and y and v then o[#o + 1] = { math.tointeger(x) or x, math.tointeger(y) or y, math.tointeger(v) or v } end
+  end
   return o, 2
 end
 local function multi(all, ...)
@@ -111,16 +123,17 @@ function I.findMultiColorInRegionFuzzyExt(...)
   local held <close> = hold() local points, _, list, e = multi(true, ...) if type(list) ~= 'table' then return list, e end
   for i, r in ipairs(list) do
     local x, y, detail = r[1] or r.x, r[2] or r.y, {}
-    for k, p in ipairs(points) do local own = r.detail and r.detail[k] local c = own and own.color or pixel(x + p[1], y + p[2]) detail[k] = { color = c, sim = N.similarity(c, p[3]) } end
+    for k, p in ipairs(points) do local own = r.detail and r.detail[k] local c = own and own.color or pixel(x + p[1], y + p[2]) detail[k] = { color = c, sim = own and own.sim or N.similarity(c, p[3]) } end
     list[i] = { x, y, detail = detail }
   end
   return list
 end
 function I.findMultiColorInRegionFuzzyByTable(...)
   local list, d, l, t, r, b = ... local n = select('#', ...)
+  if type(list) == 'string' then list = tonumber(list) or list end
   if type(list) ~= 'table' and math.type(list) ~= 'integer' then named(1, 'color', 'screen.find_color', 'integer.table', list, n) end
   if type(list) == 'table' and #list == 0 then error("bad argument #1 to '?' (integer or table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} or table as {{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...} expected)", 0) end
-  d = optnum(2, d, n, 100) if l ~= nil then l, t, r, b = region(3, n, l, t, r, b) end return search(list, d, l, t, r, b)
+  d = optnum(2, d, n, 100) if l ~= nil then l, t, r, b = region(3, n, l, t, r, b) end return search(list, d, l, t, r, b, nil, true)
 end
 
 -- Pictures: a name without a leading slash is taken from the res folder. Recorded on the original (24 Dec 2026): only findImageInRegionFuzzy looks at its degree, the others compare with 95, whatever degree or
@@ -280,7 +293,7 @@ function I.isFrontApp(...) local b = ... b = str(1, b, select('#', ...)) local f
 local function strict(fn, v, n) if type(v) ~= 'string' then return raise('bad argument #1(bundle_id) to ', fn, (' (string expected, got %s)'):format(v == nil and (n > 0 and 'nil' or 'no value') or type(v))) end return v end
 function I.appBundlePath(...) local b = ... return (app.bundle_path(strict('app.bundle_path', b, select('#', ...)))) end
 function I.appDataPath(...) local b = ... return (app.data_path(strict('app.data_path', b, select('#', ...)))) end
-function I.getAppName(...) return app.localized_name(cstr('app.localized_name', ..., select('#', ...))) end
+function I.getAppName(...) return app.localized_name(cstr(getinfo(1, 'n').name and 'getAppName' or 'app.localized_name', ..., select('#', ...))) end
 function I.getInstalledApps() return app.bundles() end
 function I.getUserApp()                                                      -- documented: identifiers of the applications the user installed
   local all, e = app.bundles() if not all then return nil, e end local o = {}
@@ -455,39 +468,40 @@ function I.clearKeyChain(...) local b = ... return quiet(clear.keychain(str(1, b
 function I.clearIDFAV(...) return clear.idfav(...) end
 
 -- ---------- text recognition ----------
-local function lines(...)                                                    -- documented: (x1, y1, x2, y2[, language 0 | 1[, characters or { whitelist =, flag =, imagepath = }[, positions]]])
-  local l, t, r, b, lang, only, want = ... local n = select('#', ...) l, t, r, b = region(1, n, l, t, r, b) local path if type(only) == 'table' then only, want, path = only.whitelist, only.flag, only.imagepath elseif type(only) == 'boolean' then only, want = nil, only end
-  if type(lang) == 'number' or lang == nil then lang = lang == 1 and { 'zh-Hans', 'en-US' } or { 'en-US' } end
-  local options, text, rows = { lang = lang, white_list = only ~= '' and only or nil }
-  if path then
-    local pic, e = image.load_file(resource(tostring(path))) if not pic then return nil, e end local w, h = pic:size()
-    local part if l == 0 and t == 0 and r == 0 and b == 0 then part = pic else part = pic:crop(math.max(0, floor(l)), math.max(0, floor(t)), math.min(w - 1, floor(r)), math.min(h - 1, floor(b))) end
-    text, rows = part:ocr_text(options) pic:destroy() if part ~= pic then part:destroy() end l, t = 0, 0
-  else text, rows = screen.ocr_text(floor(l), floor(t), floor(r), floor(b), options) end
-  if not text then return nil, rows end if not yes(want) and want ~= true then return text end
-  local info = {} for i, row in ipairs(rows or {}) do info[i] = { x = (row.x or 0) - l, y = (row.y or 0) - t, w = row.w or row.width or 0, h = row.h or row.height or 0, c = ('%.2f'):format(tonumber(row.confidence) or 0), char = row.text } end return { text = text, info = info }
+-- Asked of the original on 2026-12-27: ocrText(x1, y1, x2, y2, type[, characters]) is Tesseract with "chi_sim" for type 1 and "eng" for every other number; localOcrText(folder, language, x1, y1, x2, y2[, characters])
+-- is the same with the language given, its first text counts for nothing. The answer is one text that ends in two line ends. Ours besides: without the file of Chinese, Vision reads it.
+local function letters(lang, only, l, t, r, b)
+  local ok, s = pcall(screen.ocr_text, floor(l), floor(t), floor(r), floor(b), { lang = lang, white_list = only ~= '' and only or nil }) if ok then return s end
+  raise(nil, nil, (tostring(s):gsub('^[%w_./]+:%d+: ', ''):gsub('^screen%.ocr_text ', 'ocrText ')))
 end
-I.ocrText, I.localOcrText = lines, lines
+local function optwords(i, v, n) if v == nil then return nil end if type(v) ~= 'string' and type(v) ~= 'number' then bad(i, 'opt.string', v, n) end return tostring(v) end
+function I.ocrText(...)
+  local l, t, r, b, kind_, only = ... local n = select('#', ...) l, t, r, b = region(1, n, l, t, r, b) kind_ = num(5, kind_, n) return letters(kind_ == 1 and 'chi_sim' or 'eng', optwords(6, only, n), l, t, r, b)
+end
+function I.localOcrText(...)
+  local dir, lang, l, t, r, b, only = ... local n = select('#', ...) str(1, dir, n) lang = str(2, lang, n) l, t, r, b = region(3, n, l, t, r, b) return letters(lang, optwords(7, only, n), l, t, r, b)
+end
 local function no_cloud() return nil, 'the cloud recognition of TouchSprite is not available; use cloud_ocr or ocrText' end
 I.cloudOcrInit, I.cloudOcrText, I.cloudOcrTextEx = no_cloud, no_cloud, no_cloud
 -- Dictionaries of dots: "bits$text$…" lines of the TouchSprite or Dm tool, from a file in the res folder or a table of lines.
 local books = {}
 local function book(text) local d, e = M.matrix_dict.load_string(text) if not d then return nil, e end books[#books + 1] = d return #books end
-local function from_file(...) local p = ... p = str(1, p, select('#', ...)) local s, e = file.read(resource(p)) if not s then return nil, e end return book((s:gsub('^\xEF\xBB\xBF', ''))) end
+local function from_file(...) local p = ... p = str(1, p, select('#', ...)) local s = p ~= '' and file.reads(p) or file.reads(XXT_RES_PATH and XXT_RES_PATH .. '/' .. p or p) if not s then raise(nil, nil, ('`addDmOcrDict` dict file not found: %s or %s'):format(p, (XXT_RES_PATH or '') .. '/' .. p)) end return book((s:gsub('^\xEF\xBB\xBF', ''))) end
 local function from_table(...) local t = ... tab(1, t, select('#', ...)) return book(table.concat(t, '\n')) end
 I.addTSOcrDict, I.addDmOcrDict, I.addTSOcrDictEx, I.addDmOcrDictEx = from_file, from_file, from_table, from_table
-local function prepared(first, ...)                                          -- index[, text], x1, y1, x2, y2, "color,offset#color,offset", degree
-  local n, a = select('#', ...), { ... } local d = books[num(1, a[1], n)] if not d then raise('bad argument #1 to ', nil, ' (no such dictionary)') end
-  local l, t, r, b = region(first, n, a[first], a[first + 1], a[first + 2], a[first + 3]) local ct = {}
-  for c, o in str(first + 4, a[first + 4], n):gmatch('(%x+)%s*[,%-]%s*(%x+)') do ct[#ct + 1] = { tonumber(c, 16), tonumber(o, 16) } end
-  if #ct == 0 then raise(('bad argument #%d to '):format(first + 4), nil, ' ("RRGGBB,RRGGBB" expected)') end
-  local pic, e if l == 0 and t == 0 and r == 0 and b == 0 then pic, e = screen.image() else pic, e = screen.image(floor(l), floor(t), floor(r), floor(b)) end if not pic then return nil, e end
-  pic:binaryzation(ct) return pic, d, floor(optnum(first + 5, a[first + 5], n, 90)), l, t
+-- index[, text], x1, y1, x2, y2, "color,offset#color,offset", degree. The arguments are looked at first, then the index; a list of colors without a single good pair (a "-" between color and offset is none) finds nothing.
+local function prepared(fn, first, ...)
+  local n, a = select('#', ...), { ... } local i = num(1, a[1], n) if first == 3 then str(2, a[2], n) end
+  local l, t, r, b = region(first, n, a[first], a[first + 1], a[first + 2], a[first + 3]) local colors, degree = str(first + 4, a[first + 4], n), num(first + 5, a[first + 5], n)
+  local d = books[i] if not d then raise(nil, nil, ('%s: invalid dict index %s'):format(fn, i)) end local ct = {} for c, o in colors:gmatch('(%x+)%s*,%s*(%x+)') do ct[#ct + 1] = { tonumber(c, 16), tonumber(o, 16) } end
+  if #ct == 0 then return nil end local pic, e if l == 0 and t == 0 and r == 0 and b == 0 then pic, e = screen.image() else pic, e = screen.image(floor(l), floor(t), floor(r), floor(b)) end if not pic then return nil, e end
+  pic:binaryzation(ct) return pic, d, floor(degree), floor(math.max(0, l)), floor(math.max(0, t))
 end
-local function dict_text(...) local pic, d, degree = prepared(2, ...) if not pic then return nil, d end local s = pic:dm_ocr(d, degree) pic:destroy() return s end
+local function placed(list, l, t) for _, p in ipairs(list or {}) do p.x, p.y = p.x + l, p.y + t end return list or {} end                                 -- places are those of the screen
+local function dict_text(...) local pic, d, degree, l, t = prepared('dmOcrText', 2, ...) if not pic then if d then return nil, d end return '', {} end local s, list = pic:dm_ocr(d, degree) pic:destroy() return s, placed(list, l, t) end
 local function dict_find(...)
-  local n, word = select('#', ...), (select(2, ...)) word = str(2, word, n) local pic, d, degree, l, t = prepared(3, ...) if not pic then return nil, d end
-  local x, y = pic:dm_find_str(d, degree, word) pic:destroy() if not x or x == -1 then return -1, -1 end return floor(l + x), floor(t + y)
+  local pic, d, degree, l, t = prepared('dmFindText', 3, ...) if not pic then if d then return nil, d end return -1, -1, {} end
+  local x, y, list = pic:dm_find_str(d, tostring((select(2, ...))), degree) pic:destroy() if not x or x == -1 then return -1, -1, {} end return floor(l + x), floor(t + y), placed(list, l, t)
 end
 I.tsOcrText, I.dmOcrText, I.tsFindText, I.dmFindText = dict_text, dict_text, dict_find, dict_find
 

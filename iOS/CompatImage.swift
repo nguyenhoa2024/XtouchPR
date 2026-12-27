@@ -52,11 +52,18 @@ private func rectangles(_ image: CGImage, _ options: [String: Any]) -> (VNReques
     })
 }
 
+/// Text, kind ("QR", "Code128"…: the name Vision gives it without its prefix) and the upper left corner in pixels; Lua/compat/image.lua sorts and names them as the original does.
 private func codes(_ image: CGImage) -> (VNRequest, () throws -> [String: Any]) {
     let request = VNDetectBarcodesRequest()
+    let width = Double(image.width), height = Double(image.height)
     return (request, {
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-        return ["list": (request.results ?? []).compactMap(\.payloadStringValue)]
+        let list = (request.results ?? []).compactMap { found -> [String: Any]? in
+            guard let text = found.payloadStringValue else { return nil }
+            let kind = found.symbology.rawValue.replacingOccurrences(of: "VNBarcodeSymbology", with: "")
+            return ["text": text, "kind": kind, "x": Double(found.boundingBox.minX) * width, "y": (1 - Double(found.boundingBox.maxY)) * height]
+        }
+        return ["list": list]
     })
 }
 

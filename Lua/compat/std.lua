@@ -132,6 +132,7 @@ do
     if select(2, ...) == false then return old_decode(s, false) end return decode(s)
   end
   json.EMPTY_ARRAY, json.EMPTY_OBJECT = setmetatable({}, json.empty_array_mt), {}                                          -- names of older XtouchPR scripts
+  plist.array_mt = json.array_mt if P.plist then P.plist.array_mt = json.array_mt end      -- lists that plist.load gives are lists for json.encode, empty ones too
   package.preload.cjson, package.preload['cjson.safe'] = open(N.cjson), new
   package.preload.json = function() return json end
 end

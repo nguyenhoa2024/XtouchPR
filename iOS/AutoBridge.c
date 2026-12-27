@@ -1082,7 +1082,8 @@ static int color_is(lua_State *L,int a){                                    /* s
     if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     if(a==1) screen_opt(L,2,"color_sim","screen.is_colors","opt.number");
     int miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), rad=a==1?color_whole(L,a,"xy_tolerance",100000):color_num(L,a,"xy_tolerance",0,0,100000);
-    lua_Integer d=luaL_optinteger(L,a+1,a==1?100:90); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
+    lua_Integer d=a==1 && lua_type(L,2)==LUA_TNUMBER && lua_tonumber(L,2)<0?1:luaL_optinteger(L,a+1,a==1?100:90); size_t n;      /* below 0 is 1 on the screen: black passes for grey 199, not for 200, whatever the number (observed 27 Dec 2026) */
+    const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
     if(!im){
         int area[4]={INT_MAX,INT_MAX,0,0};
@@ -1103,7 +1104,7 @@ static int color_is(lua_State *L,int a){                                    /* s
         }
         bad+=!hit;
     }
-    lua_pushboolean(L,bad<=miss && (im || d>=0)); return 1;                 /* screen.is_colors with a degree below 0 is never true, as observed */
+    lua_pushboolean(L,bad<=miss); return 1;
 }
 /* {colour, offset} instead of points: the first pixel whose red, green and blue are each no further away than the offset's. Further numbers and options are ignored. */
 static CfRule *color_pair(lua_State *L,int a){
@@ -3967,21 +3968,22 @@ static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ản
     return 1;
 }
 extern int (moc_host_render_styled)(const char*,double,unsigned,const char*,int,unsigned,int,int*,int*,unsigned char**) __attribute__((weak));
+static lua_Integer text_field(lua_State *L,const char *key,lua_Integer def){   /* an integer of the options at 2 */
+    lua_getfield(L,2,key); if(!lua_isnil(L,-1) && lua_type(L,-1)!=LUA_TNUMBER) return luaL_argerror(L,2,lua_pushfstring(L,"field `%s` type error, integer expected",key));
+    lua_Integer v=luaL_optinteger(L,-1,def); lua_pop(L,1); return v;
+}
 static int l_image_new_text(lua_State *L){
     const char *txt=luaL_checkstring(L,1),*font=NULL;
     int alpha=255,bg=0,opacity=0,named=0;
     double size;
     lua_Integer rgb;
-    if(lua_istable(L,2) || (lua_isnoneornil(L,2) && lua_gettop(L)<=2)){
-        if(!lua_istable(L,2)){ lua_settop(L,1); lua_newtable(L); }
-        lua_getfield(L,2,"size"); if(!lua_isnil(L,-1) && !lua_isnumber(L,-1)) return luaL_argerror(L,2,"field `size` type error, number expected"); size=luaL_optnumber(L,-1,20); lua_pop(L,1);
-        lua_getfield(L,2,"font"); named=!lua_isnil(L,-1); font=luaL_optstring(L,-1,"Arial");
-        rgb=color_opt(L,2,"color",0xffffff,0,0xffffff);
-        alpha=color_opt(L,2,"alpha",255,0,255);
-        bg=color_opt(L,2,"back_color",0,0,0xffffff);
-        lua_getfield(L,2,"back_color"); lua_getfield(L,2,"back_alpha"); int painted=!lua_isnil(L,-1) || !lua_isnil(L,-2); lua_pop(L,2);
-        opacity=color_opt(L,2,"back_alpha",painted?255:0,0,255);             /* the handbook says black by default; the original left the background transparent */
+    if(lua_istable(L,2)){                                                    /* observed 2026-12-27: with a table everything not named is 0 except the opacity of the text: black letters on nothing, whatever the handbook says */
+        lua_getfield(L,2,"size"); if(!lua_isnil(L,-1) && lua_type(L,-1)!=LUA_TNUMBER) return luaL_argerror(L,2,"field `size` type error, number expected"); size=luaL_optnumber(L,-1,20); lua_pop(L,1);
+        lua_getfield(L,2,"font"); named=!lua_isnil(L,-1); if(named && lua_type(L,-1)!=LUA_TSTRING) return luaL_argerror(L,2,"field `font` type error, string expected"); font=named?lua_tostring(L,-1):"Arial";
+        rgb=text_field(L,"color",0) & 0xffffff; alpha=(int)(text_field(L,"alpha",255) & 255);
+        bg=(int)(text_field(L,"back_color",0) & 0xffffff); opacity=(int)(text_field(L,"back_alpha",0) & 255);
         if(size<0) size=12;                                                  /* observed: a negative size is the default one of the system, 0 an empty image */
+    } else if(lua_type(L,2)!=LUA_TNUMBER){ font="Arial"; size=20; rgb=0xffffff; opacity=255;     /* no table: white on black */
     } else { size=luaL_optnumber(L,2,17); rgb=luaL_optinteger(L,3,0); }
     if(size==0 || !*txt){ Img *none=img_new(L); none->rgba=(unsigned char*)calloc(1,4); return none->rgba?1:luaL_error(L,"image: hết bộ nhớ"); }
     if(!(size>0 && size<=1024)){ lua_pushnil(L); lua_pushstring(L,"image.new_text_image: size phải trong (0,1024]"); return 2; }
@@ -5495,9 +5497,8 @@ static const char *SHARED_LUA =
  "  function plist.wrap_tag(v) if getmetatable(v) == PLMT then return v.tag end return nil end\n"
  "  plist._PLMT = PLMT\n"
  /* Mảng RỖNG không phân biệt được với từ điển rỗng trong Lua: đọc typed gắn metatable này, encode phát ra <array>. */
- "  local ARR = {__name = 'plist.array'}\n"
- "  plist.array_mt = ARR\n"
- "  local function isarr(t, n, cnt) local m = getmetatable(t) return cnt == n and (n > 0 or m == ARR or (m ~= nil and json and m == json.array_mt)) end\n"
+ "  local PL = plist PL.array_mt = {__name = 'plist.array'}\n"                /* Lua/compat/std.lua puts json.array_mt here: lists of plist.load are lists for json.encode, as in the original */
+ "  local function isarr(t, n, cnt) local m = getmetatable(t) return cnt == n and (n > 0 or m == PL.array_mt or (m ~= nil and json and m == json.array_mt)) end\n"
  /* days_from_civil (Howard Hinnant) + ISO 8601 UTC -> giây kể từ 2001-01-01 (thuần số nguyên, không lệ thuộc timezone) */
  "  local function days_from_civil(y, m, d)\n"
  "    if m <= 2 then y = y - 1 end\n"
@@ -5721,7 +5722,7 @@ static const char *SHARED_LUA =
  "      elseif hi == 5 then local c,p = sized(pos); if p+c-1 > n then error('plist bin: ascii ngoài biên') end return s:sub(p, p+c-1)\n"
  "      elseif hi == 6 then local c,p = sized(pos); return utf16be(p, c)\n"
  "      elseif hi == 8 then local u = rd(pos+1, lo+1) if typed then return plist.uid(u) end return u\n"
- "      elseif hi == 10 then local c,p = sized(pos); local a = {} for i=0,c-1 do a[i+1] = parse(rd(p+i*refSize, refSize), depth+1) end return typed and setmetatable(a, ARR) or a\n"
+ "      elseif hi == 10 then local c,p = sized(pos); local a = {} for i=0,c-1 do a[i+1] = parse(rd(p+i*refSize, refSize), depth+1) end return typed and setmetatable(a, PL.array_mt) or a\n"
  "      elseif hi == 13 then local c,p = sized(pos); local d = {} for i=0,c-1 do\n"
  "          local k = parse(rd(p+i*refSize, refSize), depth+1); if type(k) ~= 'string' then k = tostring(k) end\n"
  "          d[k] = parse(rd(p+(c+i)*refSize, refSize), depth+1) end return d\n"
@@ -5785,7 +5786,7 @@ static const char *SHARED_LUA =
  "      if depth > 64 then error('plist: lồng quá sâu') end\n"
  "      if selfc then\n"
  "        if tag == 'true' then return true elseif tag == 'false' then return false\n"
- "        elseif tag == 'string' then return '' elseif tag == 'array' then return typed and setmetatable({}, ARR) or {}\n"
+ "        elseif tag == 'string' then return '' elseif tag == 'array' then return typed and setmetatable({}, PL.array_mt) or {}\n"
  "        elseif tag == 'dict' then return {} elseif tag == 'data' then return typed and plist.data('') or ''\n"
  "        elseif tag == 'integer' then return 0 elseif tag == 'real' then return 0.0\n"
  "        else error('plist: thẻ không hỗ trợ <' .. tostring(tag) .. '/>') end\n"
@@ -5821,7 +5822,7 @@ static const char *SHARED_LUA =
  "          if close then if nm ~= 'array' then error('plist: chờ </array>, gặp </' .. nm .. '>') end break end\n"
  "          a[#a+1] = parsev(nm, sc, depth + 1)\n"
  "        end\n"
- "        return typed and setmetatable(a, ARR) or a\n"
+ "        return typed and setmetatable(a, PL.array_mt) or a\n"
  "      else error('plist: thẻ không hỗ trợ <' .. tostring(tag) .. '>') end\n"
  "    end\n"
  "    local ok, val = pcall(function()\n"
@@ -5855,10 +5856,14 @@ static const char *SHARED_LUA =
  /* compare_version (handbook ext-string/string.compare_version): đoạn SỐ cách nhau bởi '.', '-' hoặc dấu cách (nhiều dấu liền = một);
     dừng ở ký tự lạ đầu tiên; rỗng = 0; đoạn thiếu = 0; trả -1/0/1. So chuỗi chữ số đã bỏ số 0 đầu: đoạn dài bao nhiêu cũng đúng. */
  "function string.compare_version(a, b)\n"
+ "  local function sign(v) v = tostring(v or ''):match('^%s*([+-]%d.*)$') if not v then return end return v:sub(1, 1), v:sub(2) end\n"
+ "  local sa, ra = sign(a) local sb, rb = sign(b) a, b = ra or a, rb or b\n"
  "  local function parts(v) local t={} for n in tostring(v or ''):match('^[%d%.%- ]*'):gmatch('%d+') do t[#t+1]=n:match('^0*(.*)$') end return t end\n"
  "  local pa, pb = parts(a), parts(b)\n"
  "  local m = math.max(#pa, #pb)\n"
- "  for i=1,m do local x, y = pa[i] or '', pb[i] or '' if x~=y then return (#x < #y or #x == #y and x < y) and -1 or 1 end end\n"
+ "  for i=1,m do local x, y = pa[i] or '', pb[i] or '' \n"
+ "    if i == 1 then local na, nb = sa == '-' and x ~= '', sb == '-' and y ~= '' if na ~= nb then return na and -1 or 1 end if na then x, y = y, x end end\n"      /* a sign counts in front of the first number only (observed 27 Dec 2026) */
+ "    if x~=y then return (#x < #y or #x == #y and x < y) and -1 or 1 end end\n"
  "  return 0\n"
  "end\n"
  /* bit32 (thư viện chuẩn Lua 5.2, còn trong môi trường gốc 5.3): số 32 bit không dấu. */

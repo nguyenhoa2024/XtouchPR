@@ -25,12 +25,12 @@ local function number(i, v, none, full) if not tonumber(v) then argue(i, 'number
 local function whole(i, v, none, full) v = number(i, v, none, full) if v % 1 ~= 0 then argue(i, 'number has no integer representation', full) end return v // 1 | 0 end
 do
   local tab, cv_bin = IM.binaryzation, IM.cv_binaryzation
-  local function some(...)                                                  -- binaryzation names itself
+  local function some(name, ...)                                                  -- binaryzation names itself
     local self, o = ... if not is(self) then error(("bad self to ':binaryzation' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end if N.is_destroyed(self) then error("bad argument #1 to 'binaryzation' (self has been destroyed)", 0) end
-    local t = type(o) if o ~= nil and t ~= 'table' and t ~= 'number' and t ~= 'string' then error(("bad argument #1(opt) to ':binaryzation' (number.string.table expected, got %s)"):format(named(o)), 2) end return tab(self, o)
+    local t = type(o) if o ~= nil and t ~= 'table' and t ~= 'number' and t ~= 'string' then error(("bad argument #1(opt) to ':%s' (number.string.table expected, got %s)"):format(name, type(o) == 'userdata' and 'userdata' or named(o)), 2) end return tab(self, o)
   end
-  local function plain_bin(...) local self, o = ... if o == nil and select('#', ...) > 1 and is(self) and not N.is_destroyed(self) then error("bad argument #1(opt) to method 'binaryzation' (number.string.table expected, got nil)", 2) end return some(...) end      -- a nil that is written out is an error, nothing at all is not
-  IM.binaryzation, IM.binarization = plain_bin, plain_bin
+  local function plain_bin(name) return function(...) local self, o = ... if o == nil and select('#', ...) > 1 and is(self) and not N.is_destroyed(self) then error(("bad argument #1(opt) to method '%s' (number.string.table expected, got nil)"):format(name), 2) end return some(name, ...) end end      -- a nil that is written out is an error, nothing at all is not
+  IM.binaryzation, IM.binarization = plain_bin 'binaryzation', plain_bin 'binarization'
   IM.binarize = method(function(...) local self, o = ... local n = select('#', ...) living(self, n) if type(o) ~= 'table' and type(o) ~= 'string' then argue(2, 'table expected, got ' .. named(o, n < 2)) end return tab(self, o) end)
   local FULL, COPY = 'image.cv.binarize', 'image.cv.binarization_copy'
   IM.cv_binaryzation = method(function(...) local self, v = ... living(self, select('#', ...), FULL) if v ~= nil then number(2, v, false, FULL) if type(v) ~= 'number' then v = nil end end return cv_bin(self, v) end)      -- a text passes the check but is no threshold
@@ -68,7 +68,7 @@ local function recognize(im, o, who, named, lang)
   local dir = text(o.data_path) local v, rows, file = tess(im, dir or tostring(XXT_HOME_PATH), lang, text(o.white_list), text(o.black_list), dir ~= nil) if v then return v, rows end
   local known = LANG[lang] or not named and lang:find('^%a+%-%a') and lang
   if file == 'missing' and not dir and known and (not named or known == 'vi-VN') then
-    if not told then told = true sys.log(who .. ': there is no ' .. lang .. '.traineddata in tessdata, Apple Vision reads instead') end return false, { engine = 'text', lang = known, white_list = text(o.white_list) }
+    if not told then told = true sys.log(who .. ': there is no ' .. lang .. '.traineddata in tessdata, Apple Vision reads instead') end return false, { engine = '\1lines', lang = known, white_list = text(o.white_list) }
   end
   if not file then return nil, (who == '' and '' or who .. ' ') .. tostring(rows) end if file == 'damaged' then sys.log(who .. ': ' .. lang .. '.traineddata: ' .. rows) end      -- or made for version 4: the message below does not say so
   return nil, (who == '' and '' or who .. ' ') .. ('load `%s/tessdata/%s.traineddata` failed.'):format(dir or tostring(XXT_HOME_PATH), lang)
@@ -84,7 +84,7 @@ local function read(im, o, bin, name, nth)
   local engine, lang = o.engine, o.lang engine = type(engine) == 'string' and engine:lower() or engine ~= nil and '' or nil
   if engine == 'apple' or engine == 'vision' or engine == nil and (type(lang) == 'table' or type(lang) == 'string' and of_vision(lang)) then return false, o end
   if engine == 'paddle' and lang ~= nil and type(lang) ~= 'string' then return nil, ("%s '%s' paddle engine `lang` must be a string"):format(quoted, name) end
-  if engine ~= 'paddle' and (not tess or engine == 'text') then if type(lang) ~= 'table' and LANG[lang] then local c = {} for k, v in pairs(o) do c[k] = v end c.lang, c.engine = LANG[lang], o.engine or 'text' o = c end return false, o end
+  if engine ~= 'paddle' and (not tess or engine == '\1lines') then if type(lang) ~= 'table' and LANG[lang] then local c = {} for k, v in pairs(o) do c[k] = v end c.lang, c.engine = LANG[lang], engine or '\1lines' o = c end return false, o end
   if lang ~= nil and type(lang) ~= 'string' then return nil, quoted .. ' tesseract engine `lang` must be a string' end
   if N.is_destroyed(im) and bin then error("bad argument #1 to 'copy' (the image has been destroyed)", 0) end if N.is_destroyed(im) then return nil, quoted .. " bad argument #1 to 'tess_ocr' (the image has been destroyed)" end
   local one = im
@@ -120,7 +120,29 @@ end
 
 -- Vision requests (iOS/CompatImage.swift): (kind, image, options, second image) -> result table | nil, reason
 local function ask(what, self, options, other) local r, e = vision(what, self, options and json.encode(options) or '{}', other) if not r then return nil, e end return json.decode(r) end
-IM.qr_scan = method(function(...) local self = living((...), select('#', ...)) local r, e = ask('codes', self) if not r then return {}, e end return setmetatable(r.list, nil) end)
+-- Asked of the original on 2026-12-27: { { result = text, type = "QRCODE" | "CODE128" | "CODE39" | "CODE93" | "EAN13" | "EAN8" | "DATABAR" }, … }, the lowest code first and in one row the one on the right; qr_decode is the first QR code of
+-- that list. UPC-A and UPC-E are given as their EAN-13. A code of lines counts once however often Vision reports it. Ours besides: the kinds the original does not read (DATAMATRIX, AZTEC, PDF417, I25, CODABAR…).
+local KIND = { QR = 'QRCODE', UPCE = 'EAN13', GS1DataBar = 'DATABAR', GS1DataBarExpanded = 'DATABAREXP', GS1DataBarLimited = 'DATABAR', ITF14 = 'I25' }
+local FLAT = { QRCODE = true, AZTEC = true, DATAMATRIX = true, PDF417 = true, MICROQR = true, MICROPDF417 = true }
+local function ean13(s)                                                                           -- the eight digits of UPC-E written out
+  local n, d, k, check = s:match('^(%d)(%d%d%d%d%d)(%d)(%d)$') if not n then return s end k = tonumber(k)
+  local body = k < 3 and d:sub(1, 2) .. k .. '0000' .. d:sub(3) or k == 3 and d:sub(1, 3) .. '00000' .. d:sub(4) or k == 4 and d:sub(1, 4) .. '00000' .. d:sub(5) or d .. '0000' .. k return '0' .. n .. body .. check
+end
+local function codes(self)
+  local r, e = ask('codes', self) if not r then return nil, e end local list, seen, o = r.list, {}, {}
+  table.sort(list, function(a, b) return a.y > b.y end) for i, c in ipairs(list) do local up = list[i - 1] c.row = not up and 1 or up.y - c.y > 8 and up.row + 1 or up.row end
+  table.sort(list, function(a, b) if a.row ~= b.row then return a.row < b.row end if a.x ~= b.x then return a.x > b.x end return a.text < b.text end)
+  for _, c in ipairs(list) do
+    local kind = KIND[c.kind] or c.kind:match('^Code39') and 'CODE39' or c.kind:match('^Code93') and 'CODE93' or c.kind:match('^I2of5') and 'I25' or c.kind:upper() local text = c.kind == 'UPCE' and ean13(c.text) or kind == 'DATABAR' and #c.text == 14 and '01' .. c.text or c.text
+    if FLAT[kind] or not seen[kind .. text] then seen[kind .. text] = true o[#o + 1] = { result = text, type = kind } end
+  end
+  return o
+end
+IM.qr_scan = method(function(...) local self = living((...), select('#', ...)) local r, e = codes(self) if not r then return {}, e end return r end)
+do
+  local old = IM.qr_decode
+  IM.qr_decode = method(function(...) local self = ... if not is(self) or N.is_destroyed(self) then return old(...) end local r = codes(self) if not r then return old(...) end for _, c in ipairs(r) do if c.type == 'QRCODE' then return c.result end end return nil end)
+end
 -- -> list of { left top, right top, left bottom, right bottom: x, y each }, list of { payload = the same numbers, confidence =, center = { x, y }, bounding_box = { left, top, right, bottom } }
 -- options: left, top, right, bottom (the last column and row are left out, as in the original), maxCount 1, minSize 0.2, minRatio 0.1, maxRatio 1, quadTolerance 30, confidence 0
 local function rectangles(self, o)
@@ -192,7 +214,7 @@ end
 do
   local find, search = IM.find_image, nil
   local function two(x, y) if y == nil then return x end return x, y end                            -- without the confidence, or the list of find_all
-  function IM.find_image(...) local self, small = ... if not is(self) then error(("bad self to ':find_image' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end if N.is_destroyed(self) then error("bad argument #1 to 'size' (the image has been destroyed)", 0) end return search(self, small, select(3, ...)) end
+  function IM.find_image(...) local self, small = ... if not is(self) then error(("bad self to ':find_image' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end if N.is_destroyed(self) then error("bad argument #1 to 'size' (the image has been destroyed)", 0) end if small == nil and select('#', ...) > 1 then error("bad argument #1(image) to ':find_image' (string.image expected, got nil)", 2) end return search(self, small, select(3, ...)) end
   function search(self, small, ...) if select('#', ...) == 0 and is(small) and not N.is_destroyed(small) then return two(find(self, small)) end return two(find(self, searched(':find_image', small, ...), ...)) end
   -- (template[, options]) -> x, y, confidence of the best place, however bad it is
   function IM.cv_find_image(self, small, o)
