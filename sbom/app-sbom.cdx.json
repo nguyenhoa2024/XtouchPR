@@ -74,7 +74,7 @@
       "type": "library",
       "name": "PaddleOCR",
       "version": "PP-OCRv5",
-      "description": "Character dictionary ppocrv5_dict.txt, used by paddleocr_ncnn when no dict_path is given. Embedded as Lua/compat/image_ppdict_embed.c. Source in third_party/paddleocr/.",
+      "description": "Character dictionary ppocrv5_dict.txt, used by paddleocr_ncnn when no dict_path is given and returned by require('paddleocr_ncnn_dict'). Embedded as Lua/compat/image_ppdict_embed.c. Source in third_party/paddleocr/.",
       "purl": "pkg:github/PaddlePaddle/PaddleOCR@main",
       "licenses": [{ "license": { "id": "Apache-2.0" } }],
       "hashes": [
