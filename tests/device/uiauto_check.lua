@@ -17,7 +17,7 @@ do local o = {} for k, v in pairs(c) do o[#o + 1] = k .. '=' .. v end table.sort
 
 -- ---------- the lists of a snapshot ----------
 check('first list and windows are counted', function() return (c['app.explorerElements'] or 0) > 0 and (c['app.numeric.privateChildren'] or 0) > 0, 'a list is missing: see INFO' end)
-check('focusable containers', function() local n = 0 for _, e in ipairs(once.elements) do if e.source == 'app.numeric.nativeFocusableElements' then n = n + 1 end end return n > 0 and n .. ' of ' .. tostring(c['app.numeric.nativeFocusableElements']), 'none (an application without any is possible; the home screen and Settings have some)' end)
+check('focusable containers', function() local n, counted = 0, c['app.numeric.nativeFocusableElements'] if not counted and not home then return 'this application names none' end for _, e in ipairs(once.elements) do if e.source == 'app.numeric.nativeFocusableElements' then n = n + 1 end end return n > 0 and n .. ' of ' .. tostring(counted), ('none kept, %s counted (one that is in the first list too is not repeated)'):format(tostring(counted)) end)
 check('containers have children', function() for _, e in ipairs(once.elements) do if e.source == 'app.numeric.nativeFocusableElements' and e.children then return e.children[1].depth == 2 and e.children[1].source == e.source .. '.children' and e.children[1].node_id == nil, 'fields of a child' end end return false, 'no container with children' end)
 check('complete', function() return once.complete == true and once.issues == nil, 'a list took more than a second' end)
 check('time below 3 s', function() return ms < 3000 and ms .. ' ms', ms .. ' ms' end)
@@ -33,7 +33,9 @@ check('some element can be hit', function() local n = 0 for _, e in ipairs(once.
 check('fields of every element', function() for i, e in ipairs(flat) do
   if type(e.text) ~= 'string' or e.isVisible == nil or e.windowDisplayId == nil or type(e.selectedTextRange) ~= 'table' or e.isComboBox == nil or (e.traits == 0) ~= (e.isSelected == nil) or e.traits == 0 and e.traitsDescription ~= nil then return false, 'element ' .. i end end return true end)
 check('a name for every trait', function() for _, e in ipairs(flat) do local n, v = 0, e.traits while v ~= 0 do n = n + (v & 1) v = v >> 1 end if n ~= #(e.traitsDescription or {}) then return false, ('traits 0x%x: %s'):format(e.traits, table.concat(e.traitsDescription or {}, '+')) end end return true end)
-check('list_text_elements is the first list', function() local l = assert(U.list_text_elements()) return math.abs(#l - c['app.explorerElements']) <= 1 and #l, #l .. ' and ' .. c['app.explorerElements'] end)
+-- sourceCounts has the number SpringBoard names, the lists have every element once: a widget on the home screen is named twice (phone 1, 27 Dec 2026: 26 named, 23 different).
+check('list_text_elements is the first list', function() local l, kept = assert(U.list_text_elements()), 0 for _, e in ipairs(once.elements) do if e.source == 'app.explorerElements' then kept = kept + 1 end end
+  return math.abs(#l - kept) <= 1 and #l <= c['app.explorerElements'] + 1 and ('%d, %d named'):format(#l, c['app.explorerElements']), ('%d, %d in the snapshot, %d named'):format(#l, kept, c['app.explorerElements']) end)
 if home then
   check('home: icons are LaunchIcon', function() local n = #U.find_all({ role = 'launch_icon' }, { max_level = 1 }) return n > 0 and n .. ' icons', 'none' end)
   check('home: status bar in the snapshot, not in find', function() local n = 0 for _, e in ipairs(once.elements) do if has(e, 'StatusBarElement') and e.source == 'window.numeric.visibleElements' then n = n + 1 end end return n > 0 and U.find({ traits = 'StatusBarElement' }) == nil and n .. ' elements', n .. ' in the snapshot' end)

@@ -61,7 +61,7 @@ check('a field of the page asks for text', function()
   -- The answer is waited for, not assumed after a fixed time: on a phone that is busy (the first minutes after an installation) it came later than 1.2 s once in a while.
   local function dialog() return screen.get_color(W * 9 // 10, H * 245 // 1000) + screen.get_color(W // 2, H * 9 // 10) * 7 end
   -- Our windows are hidden while the question is open: a finger that comes before the dialog goes to Settings and opens a row there (run of 27 Dec 2026: Settings was on another page right after this check had failed). So: who is at the place of OK?
-  local calm, top = sys.mtime() - t repeat top = (ui_element.hit_test(W * 0.68, H * 0.4235) or {}).bundleId if top ~= 'com.apple.Preferences' then break end sys.msleep(150) until sys.mtime() - t > 9000
+  local calm, top = sys.mtime() - t repeat top = (ui_element.hit_test(W * 68 // 100, H * 4235 // 10000) or {}).bundleId if top ~= 'com.apple.Preferences' then break end sys.msleep(150) until sys.mtime() - t > 9000
   local ready = ('screen calm after %d ms, %s at the place of OK after %d ms'):format(calm, tostring(top), sys.mtime() - t)
   local shown = dialog() sys.input_text('abc') sys.msleep(700) touch.tap(W * 0.68, H * 0.4235) local t2, got = sys.mtime()
   repeat sys.msleep(200) got = webview.eval('document.getElementById("i").value') until got == 'abc' or sys.mtime() - t2 > 5000

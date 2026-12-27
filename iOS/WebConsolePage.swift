@@ -234,7 +234,7 @@ function runSelected(){return post("/launch_script_file").then(function(){say(L(
 $("run").onclick=task(runSelected);$("stop").onclick=task(function(){return post("/stop_script").then(function(){setTimeout(state,300)})});$("pause").onclick=task(function(){return post(paused?"/resume_script":"/pause_script").then(function(){setTimeout(state,200)})});
 show();state().then(selected);setInterval(function(){if(!document.hidden)state()},2500);
 // --- live screen: pictures one after the other, touches in the order they were made
-var WHEEL={step:[100,25,400,25],more:[0,0,200,25],brake:[0,0,400,50],wait:[90,40,300,10]};                 // value unless chosen, least, most, step
+var WHEEL={step:[100,25,400,25],more:[0,0,200,25],time:[0,0,800,10],back:[0,0,20,1],brake:[0,0,500,10],wait:[90,40,300,10]};                 // value unless chosen, least, most, step
 function wheelSet(){var a={},o={};try{a=JSON.parse(store.get("localStorage","moc_wheel_set"))||{}}catch(e){}Object.keys(WHEEL).forEach(function(k){var w=WHEEL[k],n=+a[k];o[k]=a[k]!=null&&isFinite(n)?Math.max(w[1],Math.min(w[2],n)):w[0]});return o}
 function live(wide,keysOnly){
  var img=el("img",{class:"phone",alt:L("Màn hình thiết bị","Device screen"),draggable:false}),scale=wide?.6:.4,old="",tail=Promise.resolve(),down=false,last=0,pic=[0,0];
@@ -287,15 +287,20 @@ function live(wide,keysOnly){
   if(down){down=false;send("up",e)}})});img.addEventListener("contextmenu",function(e){e.preventDefault()});
  function key(name){return task(function(){return post("/press",{key:name})})}
  // The wheel over the picture: the steps of one turn become one swipe at that place, or steps of the wheel of the hardware mouse. moc_wheel: "0" off, "n" the other direction.
- // moc_wheel_set (WHEEL): step, per cent of the way; more, how much further a quick turn goes; brake, ms the finger rests before it leaves (the list stops there instead of running on); wait, ms that belong to one turn.
+ // moc_wheel_set (WHEEL): step, per cent of the way; more, how much further a quick turn goes; time, ms the swipe lasts (0: as quick as the phone answers); back, pixels the finger goes back before it leaves; brake, ms the finger rests before it leaves (the list stops there instead of running on); wait, ms that belong to one turn.
  var turned=0,turnAt=null,turnTimer=0;
  img.addEventListener("wheel",function(e){var m=store.get("localStorage","moc_wheel");if(!wide||m==="0")return;e.preventDefault();var s=m==="n"?-1:1,W=wheelSet(),k=(e.deltaMode?1:1/40)*W.step/100;
   if(mouse){turned2[0]-=e.deltaY*k*s;turned2[1]+=e.deltaX*k*s;[0,1].forEach(function(i){var n=Math.trunc(turned2[i]);if(n){turned2[i]-=n;way[2+i]+=n}});pump();return}
   turned+=(e.deltaMode?e.deltaY*40:e.deltaY)*s;turnAt=e;clearTimeout(turnTimer);
   turnTimer=setTimeout(function(){var r=img.getBoundingClientRect(),d=turned*W.step/100*(1+W.more/100*Math.min(3,Math.abs(turned)/400));turned=0;if(!d)return;
    var y=Math.max(r.top+1,Math.min(r.bottom-2,turnAt.clientY)),y2=Math.max(r.top+1,Math.min(r.bottom-2,y-Math.max(-r.height*.4,Math.min(r.height*.4,d*1.5)))),a=at(turnAt.clientX,y),b=at(turnAt.clientX,y2);if(!a||!b)return;
-   function go(p,i){return function(){return post("/touch",{phase:p,x:a.x+(b.x-a.x)*i/4,y:a.y+(b.y-a.y)*i/4})}}
-   tail=tail.then(go("down",0));for(var i=1;i<=4;i++)tail=tail.then(go("move",i));if(W.brake)tail=tail.then(function(){return new Promise(function(ok){setTimeout(ok,W.brake)})}).then(go("move",4));tail=tail.then(go("up",4)).catch(fail)},W.wait)},{passive:false});
+   var n=Math.max(4,Math.min(20,Math.round(W.time/30))),way=Math.hypot(b.x-a.x,b.y-a.y),end=1-(way?Math.min(W.back,way/2)/way:0),began=0;
+   function go(p,i){return function(){return post("/touch",{phase:p,x:a.x+(b.x-a.x)*i,y:a.y+(b.y-a.y)*i})}}
+   function rest(ms){return function(){return ms>0?new Promise(function(ok){setTimeout(ok,ms)}):0}}
+   // Each step has its time from the start of the swipe: what the phone needs to answer is part of it.
+   function step(i){return function(){return rest(began+W.time*i/n-Date.now())()}}
+   tail=tail.then(go("down",0)).then(function(){began=Date.now()});for(var i=1;i<=n;i++){if(W.time)tail=tail.then(step(i));tail=tail.then(go("move",i/n))}
+   if(end<1)tail=tail.then(go("move",end));if(W.brake)tail=tail.then(rest(W.brake)).then(go("move",end));tail=tail.then(go("up",end)).catch(fail)},W.wait)},{passive:false});
  if(wide){if(window.ResizeObserver)new ResizeObserver(function(){var w=turn.clientWidth;if(rot&1&&w!==wideNow){wideNow=w;requestAnimationFrame(fit)}}).observe(turn);else addEventListener("resize",fit);addEventListener("pagehide",function(){setMouse(false)})}
  next();var api=el("div",{},turn,el("div",{class:"keys"},btn("Home",key("HOMEBUTTON")),btn(L("Khoá","Lock"),key("LOCK")),btn("Vol −",key("VOLUMEDOWN")),btn("Vol +",key("VOLUMEUP")),keysOnly?null:btn(L("Gõ chữ…","Type…"),task(function(){var t=prompt(L("Chữ gửi tới ô đang nhập","Text for the focused field"));if(t)return type_(t)})),
   wide?mini("rotl",L("Xoay trái 90°","Rotate left 90°"),function(){turnBy(-1)}):null,wide?mini("rotr",L("Xoay phải 90°","Rotate right 90°"),function(){turnBy(1)}):null));
@@ -492,7 +497,7 @@ P.screen=function(){var t=el("textarea",{rows:2,spellcheck:false,placeholder:L("
  view.changed=function(on){ms.setAttribute("aria-pressed",String(on));msNote.textContent=on?L("Đang bật: bấm vào hình để giữ con trỏ ở đó. Di chuột, bấm nút, kéo và con lăn được gửi tới máy như một con chuột thật. Esc để nhả.","On: click the picture to hold the pointer there. Moves, buttons, drags and the wheel go to the phone as a real mouse. Esc lets it go."):""};
  var wheel=el("select",{"aria-label":L("Con lăn chuột trên hình","Mouse wheel over the picture"),on:{change:function(){store.set("localStorage","moc_wheel",wheel.value)}}},[["",L("Con lăn: cuộn","Wheel: scrolls")],["n",L("Con lăn: cuộn ngược","Wheel: reversed")],["0",L("Con lăn: tắt","Wheel: off")]].map(function(o){return el("option",{value:o[0],text:o[1]})}));wheel.value=store.get("localStorage","moc_wheel");
  var tune=el("div",{class:"tune"});
- function tuning(){tune.replaceChildren.apply(tune,[["step",L("Quãng cuộn mỗi nấc","Distance of a step")," %"],["more",L("Gia tốc khi lăn nhanh","Acceleration of quick turns")," %"],["brake",L("Phanh cuối (dừng hẳn, không trôi)","Brake at the end (stops, no gliding)")," ms"],["wait",L("Gộp các nấc trong","Steps taken together within")," ms"]].map(function(t){var w=WHEEL[t[0]],o=el("output",{}),i=el("input",{type:"range",min:w[1],max:w[2],step:w[3],value:wheelSet()[t[0]],"aria-label":t[1],on:{input:function(){var a=wheelSet();a[t[0]]=+i.value;o.textContent=i.value+t[2];store.set("localStorage","moc_wheel_set",JSON.stringify(a))}}});o.textContent=i.value+t[2];return el("label",{},el("span",{text:t[1]}),i,o)}).concat(btn(L("Về mặc định","Defaults"),function(){store.set("localStorage","moc_wheel_set","");tuning()})))}
+ function tuning(){tune.replaceChildren.apply(tune,[["step",L("Quãng cuộn mỗi nấc","Distance of a step")," %"],["more",L("Gia tốc khi lăn nhanh","Acceleration of quick turns")," %"],["time",L("Thời lượng một lần vuốt (0: nhanh nhất)","Length of a swipe (0: as quick as possible)")," ms"],["back",L("Kéo ngược trước khi nhả","Pull back before letting go")," px"],["brake",L("Phanh cuối (dừng hẳn, không trôi)","Brake at the end (stops, no gliding)")," ms"],["wait",L("Gộp các nấc trong","Steps taken together within")," ms"]].map(function(t){var w=WHEEL[t[0]],o=el("output",{}),i=el("input",{type:"range",min:w[1],max:w[2],step:w[3],value:wheelSet()[t[0]],"aria-label":t[1],on:{input:function(){var a=wheelSet();a[t[0]]=+i.value;o.textContent=i.value+t[2];store.set("localStorage","moc_wheel_set",JSON.stringify(a))}}});o.textContent=i.value+t[2];return el("label",{},el("span",{text:t[1]}),i,o)}).concat(btn(L("Về mặc định","Defaults"),function(){store.set("localStorage","moc_wheel_set","");tuning()})))}
  tuning();
  // The clipboard of the phone: text only on this page.
  var clip=el("textarea",{rows:2,spellcheck:false,"aria-label":L("Bộ nhớ tạm của máy","Clipboard of the phone"),placeholder:L("Chữ để đưa vào bộ nhớ tạm của máy, hoặc chữ lấy về từ máy","Text for the clipboard of the phone, or the text got from it")});
