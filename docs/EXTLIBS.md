@@ -11,8 +11,8 @@ Tất cả nạp bằng `require` từ `package.preload`, chỉ chạy khi scrip
 | `sqlite3`, `lsqlite3` | XONG (LuaSQLite3 0.9.6 đủ API) | `db:load_extension(tên)` trả `false, lý do` (iOS không cho) |
 | `iconv` | XONG (lua-iconv 7.1.0 nguyên bản) | `iconv.list` (bản gốc cũng chỉ có khi dịch với `HAS_ICONVLIST`) |
 | `socket`, `socket.core/url/headers/tp/http/smtp/ftp`, `mime`, `ltn12` | XONG, có công tắc | `https` qua LuaSocket (cần LuaSec), `socket.unix`, `socket.serial` (`mbox`: có từ 0.41) |
-| `openssl` | XONG (lua-openssl 0.11.0 trên OpenSSL 1.1.1w, đủ 191 hàm của bản gốc) | `engine` (bản gốc cũng không có) |
-| `lcurl`, `curl`, `cURL` và bản `.safe` | XONG (Lua-cURLv3 0.3.13 trên libcurl) | SFTP/SCP, SMB, NTLM: mục 3.5 |
+| `openssl` | XONG (lua-openssl 0.11.1 trên OpenSSL 1.1.1w, đủ 191 hàm của bản gốc) | `engine` (bản gốc cũng không có) |
+| `lcurl`, `curl`, `cURL` và bản `.safe` | XONG (Lua-cURLv3 0.3.13 trên libcurl) | TLS-SRP: mục 3.5 |
 | `unix` | XONG (lunix rel-20230807, đủ tên của bản gốc) | `fork` (iOS từ chối); mục 3.6 |
 
 ## 2. Cách ghép
@@ -56,8 +56,8 @@ API như https://lunarmodules.github.io/luasocket/. Mọi lời gọi chờ (k�
 Lời gọi socket chặn cả máy ảo Lua (như bản gốc): `thread.dispatch` không chạy xen kẽ. Hằng `_VERSION` là "LuaSocket 3.0.0" do upstream 3.1.0 quên đổi.
 
 ### 3.4 openssl
-lua-openssl 0.11.0 (đúng phiên bản của bản gốc) trên OpenSSL 1.1.1w: `third_party/lua-openssl` (README.provenance.md: nguồn, bản vá), thư viện tĩnh `MocOpenSSL` trong `project.yml`. Mã nguồn OpenSSL không nằm trong kho: `scripts/build-openssl.sh`
-tải lúc build, kiểm SHA-256, dựng `build/openssl`. Tài liệu: https://zhaozg.github.io/lua-openssl/ và thư mục `test` của https://github.com/zhaozg/lua-openssl/tree/0.11.0-3.
+lua-openssl 0.11.1 (đúng phiên bản của bản gốc) trên OpenSSL 1.1.1w: `third_party/lua-openssl` (README.provenance.md: nguồn, bản vá), thư viện tĩnh `MocOpenSSL` trong `project.yml`. Mã nguồn OpenSSL không nằm trong kho: `scripts/build-openssl.sh`
+tải lúc build, kiểm SHA-256, dựng `build/openssl`. Tài liệu: https://zhaozg.github.io/lua-openssl/ và thư mục `test` của https://github.com/zhaozg/lua-openssl/tree/0.11.1-1.
 
 - Có đủ: `asn1 bio bn cipher cms dh digest dsa ec hmac kdf ocsp pkcs12 pkcs7 pkey rsa srp ssl ts x509` và `random hex base64 version list error errors clear_error rand_* FIPS_mode lhash_*`. Danh sách tên của bản gốc: `tests/ossl/names.txt`.
 - Thuật toán: mọi thứ một bản OpenSSL 1.1.1 thường có (142 tên mã hoá, 22 tên băm trên arm64), kể cả md4, ripemd160, mdc2, whirlpool, sm2/sm3/sm4, camellia, aria, chacha20-poly1305, idea, seed, bf, cast, rc2, rc4, des.
@@ -72,7 +72,9 @@ Lua-cURLv3 0.3.13 (đúng phiên bản của bản gốc) trên libcurl 8.24.0 v
 `lcurl`, `curl`, `cURL` ném đối tượng lỗi; thêm `.safe` thì trả `nil, lỗi`. Có thêm `cURL.utils`, `cURL.impl.cURL`. Đủ hàm và hằng của bản gốc: `easy`, `multi`, `share`, `form`, `mime`, `url`, `error`, `version_info`…
 Tài liệu: https://github.com/Lua-cURL/Lua-cURLv3 (README, `doc/`) và trang `curl_easy_setopt` của curl.
 
-- Giao thức: HTTP(S), FTP(S), FILE, SMTP(S), IMAP(S), POP3(S), RTSP, TELNET, TFTP, MQTT, DICT, GOPHER(S). **Không có**: SFTP/SCP (cần libssh2), SMB và xác thực NTLM (libcurl đã bỏ hẳn từ 8.23/8.24), HTTP/2 (bản gốc cũng không có).
+- Giao thức: HTTP(S), FTP(S), FILE, SMTP(S), IMAP(S), POP3(S), RTSP, TELNET, TFTP, MQTT(S), DICT, GOPHER(S), SCP, SFTP, SMB(S). Xác thực NTLM (HTTP, proxy, SMTP…). **Không có**: TLS-SRP, NTLM_WB, HTTP/2 (hai thứ sau bản gốc cũng không dùng được).
+- SCP/SFTP: libssh2 (`third_party/libssh2`, trong `MocOpenSSL`). Đăng nhập bằng mật khẩu (`userpwd`) hoặc khoá (`ssh_private_keyfile`, `ssh_public_keyfile`, `keypasswd`; RSA, ECDSA, Ed25519). Khoá của máy chủ chỉ được kiểm khi script đặt `ssh_knownhosts` hoặc `ssh_host_public_key_md5`, như bản gốc.
+- NTLM và SMB đã bị bỏ khỏi libcurl từ 8.23/8.24; ở đây được đưa lại từ mã của chính libcurl (`third_party/curl/README.provenance.md`). SMB chỉ là SMBv1.
 - Chứng chỉ: script không đặt gì thì kho tin cậy của iOS quyết định (bản gốc không có kho nên từ chối mọi máy chủ); chứng chỉ xấu báo `PEER_FAILED_VERIFICATION` như bản gốc. `ssl_verifypeer = false`, `ssl_verifyhost`, `cainfo`,
   `sslcert`… như curl. TLS 1.2 và 1.3; không có TLS 1.0/1.1 (mbedTLS 3).
 - Tệp (`cookiejar`, `cainfo`, `filedata`, `file://`…) đi qua ánh xạ đường dẫn `1ferver` và root helper như các hàm tệp khác.
@@ -116,13 +118,14 @@ Giới hạn: `h:read()` trên tệp mở từ ống hay ổ cắm (`fpipe`, `fd
 | lua-iconv 7.1.0, commit a94fdb1 (MIT) | https://github.com/lunarmodules/lua-iconv | `4923d38a4e3ba54138df59649f80a91aa9d9740c5b861b1451b4652332441879` |
 | LuaSocket 3.1.0 (MIT) | https://github.com/lunarmodules/luasocket/archive/refs/tags/v3.1.0.tar.gz | `bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e` |
 | curl 8.24.0 (curl) | https://curl.se/download/curl-8.24.0.tar.xz | `fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174` |
-| lua-openssl 0.11.0-3 (MIT) | https://github.com/zhaozg/lua-openssl/releases/download/0.11.0-3/openssl-0.11.0-3.tar.gz | `fc8e8ee5cd55f05f789be5649b6c2bcf40eed6fd24195e4436c4ea6a08f7e3ec` |
+| lua-openssl 0.11.1-1 (MIT) | https://github.com/zhaozg/lua-openssl/releases/download/0.11.1-1/openssl-0.11.1-1.tar.gz | `b49a010d254a44669d4bb84292a5211d805fdd57e312ee78f799c261525abcaf` |
+| libssh2, commit 8e93749d (BSD 3-Clause) | https://github.com/libssh2/libssh2/archive/8e93749dc2.tar.gz | xem README.provenance.md |
 | OpenSSL 1.1.1w (OpenSSL), tải lúc build | https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz | `cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8` |
 | Lua-cURLv3 0.3.13 (MIT) | https://github.com/Lua-cURL/Lua-cURLv3 | `aba40511a7cac4422c0238d1db42b2124ea5a727b0745f7f434f3dc119cbb2db` |
 | lunix rel-20230807, commit e868d18 (MIT) | https://github.com/wahern/lunix | `769874aa5a282ac12174125024b00d632ad3c68781d073c135ef9f539d791ee2` |
 
 Bản vá: `third_party/lsqlite3/moc.patch`, `third_party/lunix/moc.patch` (gỡ ra đúng bản gốc, regression kiểm), `usocket.c`/`timeout.c`/`inet.c` của LuaSocket (+ `moc_resolve.c` tự viết). `luaiconv.c`, `mime.c` và các tệp Lua: nguyên bản.
-Bản vá của curl, Lua-cURLv3 và lua-openssl: `xtouchpr.patch` trong thư mục của chúng.
+Bản vá của curl, Lua-cURLv3, lua-openssl và libssh2: `xtouchpr.patch` trong thư mục của chúng.
 Giao diện của `unix` và của `openssl`/`Lua/extlibs/openssl.lua` tra ở: tài liệu + README + thư mục test của zhaozg/lua-openssl, README + `doc/lunix.tex` của wahern/lunix; khi tài liệu mâu thuẫn thì xem thêm
 chữ ký hàm trong mã nguồn (cả hai dự án đều giấy phép MIT). Không chép mã. Số hằng lấy từ `evp.h`/`obj_mac.h` công khai.
 

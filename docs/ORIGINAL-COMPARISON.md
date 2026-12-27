@@ -295,7 +295,7 @@ scripts), 700 names and constants, and 354 cases against curl 7.85.0 with OpenSS
 - HTTPS without a CA of the script: works for servers iOS trusts. The original has no store and refuses all of them, with the words we use for bad certificates
 
 ## Stays different
-- no SFTP, SCP (needs libssh2), SMB, NTLM (removed from libcurl), TLS 1.0/1.1; `version()` tells our versions; INFO_TEXT lines of the debug function have other words; `getinfo_certinfo` has no "X509v3 …" lines
+- no TLS-SRP, TLS 1.0/1.1 (SFTP, SCP by libssh2, SMB and NTLM are there since 27 December); `version()` tells our versions; INFO_TEXT lines of the debug function have other words; `getinfo_certinfo` has no "X509v3 …" lines
 - `cookie = "…"` goes along with a redirection to the same host and its subdomains, not to strangers (the original sends it everywhere)
 - an upload that ends before `infilesize` is READ_ERROR at once (there: waits for the time limit); a chain of more than 30 redirections ends (there: never, unless `maxredirs` is set); cookies last 400 days at most
 - closing a handle inside its own callback, a closed multi and similar mistakes are errors of the script (there the script process crashes)
@@ -557,7 +557,7 @@ coreml model request predict() with whole-number class labels or a dictionary wi
 - Stays different: a page that hides its address (referrer policy "no-referrer", history.pushState to another path, srcdoc frames) gets 404 for /proc_* from the small server; location.pathname is "/<secret>/" there instead of "/"; /api/proc-value and /api/proc-queue only with remote access on.
 
 # openssl (25 Dec 2026)
-The module is the real one now: lua-openssl 0.11.0 on OpenSSL 1.1.1w (the original: 1.1.1q). Its table has the 191 functions of the original, no more and no less (tests/ossl/names.txt); `engine` is missing in both. The results recorded on the
+The module is the real one now: lua-openssl 0.11.1 on OpenSSL 1.1.1w (the original: 1.1.1q). Its table has the 191 functions of the original, no more and no less (tests/ossl/names.txt); `engine` is missing in both. The results recorded on the
 phone before (ciphers, digests, texts and numbers of errors: tests/extlibs/openssl.lua) come out the same. Not compared with the original yet: everything that was not there before.
 ### Changed against our own module of before
 - Objects are userdata; `cipher.get(a) == cipher.get(a)` is false; `cipher.get`, `digest.get` raise an error for an unknown name instead of nil, text, "unknown"; `cipher(…)`, `digest(…)` cannot be called.
@@ -566,6 +566,6 @@ phone before (ciphers, digests, texts and numbers of errors: tests/extlibs/opens
   asn1_time:tostring() is the raw text, toprint() the readable one; no subject_alt_name in x509:parse(); bn.div(1, 0) and bn.number('abc') are 0, no shifts.
 - hex('0g', false) and hex('123', false) decode what they can, random(0) is an error, base64('') has no result. Gone: version_ge, features, mac, param, provider, cipher.fetch, digest.fetch (names of other versions).
 ### Stays different
-- Better than there: integers for asn1.new_integer, x509:serial, pkey.new (0.11.0 always reads argument 3), cipher.decrypt(''), GCM with an IV of more than 16 bytes, bio:close() of a TLS connection, `openssl.base64` of a file. Mistakes that end
+- Better than there: integers for asn1.new_integer, x509:serial, pkey.new (lua-openssl itself always reads argument 3), cipher.decrypt(''), GCM with an IV of more than 16 bytes, bio:close() of a TLS connection, `openssl.base64` of a file. Mistakes that end
   the original's process are errors (closed objects, contexts without a key, …). Stop ends waits and searches for primes.
 - OpenSSL 1.1.1w against 1.1.1q: only holes closed.
