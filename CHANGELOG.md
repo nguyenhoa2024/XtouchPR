@@ -6,6 +6,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ### Thêm
 - `require('paddleocr_ncnn_dict')`: danh sách chữ của PP-OCRv5, trùng bản gốc từng mục.
+- `lcurl`, `ssl`, `http.download` nối được máy chủ chỉ có TLS 1.0 hoặc 1.1. Kết nối tới máy chủ mới không đổi.
 
 ### Nhanh hơn
 - Web Control: ảnh nhỏ cạnh danh sách script tốn ít CPU điện thoại hơn khi màn hình đứng yên.

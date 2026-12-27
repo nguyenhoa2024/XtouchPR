@@ -1,6 +1,7 @@
 /* http.download: one file over HTTP or HTTPS on sockets of its own, the way the original's library (curl) fetches it, because the loading system of iOS cannot be told to: the certificate is not
    checked (servers with an address or a certificate of their own), a compressed file stays compressed, only connecting has a time limit, what has arrived stays in the file when the connection
-   breaks, and `resume` goes on from there. More than the original: redirections are followed, and an answer without a length is taken. Runs on the thread of a network job (MocFtp). */
+   breaks, and `resume` goes on from there. A server that has only TLS 1.0 or 1.1 says so to mbedTLS and is
+   then asked again with OpenSSL (Lua/oldtls.h). More than the original: redirections are followed, and an answer without a length is taken. Runs on the thread of a network job (MocFtp). */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE 1
 #endif
@@ -25,6 +26,7 @@
 #include "mbedtls/entropy.h"
 #include "mbedtls/ssl.h"
 #include "psa/crypto.h"
+#include "oldtls.h"
 #include "mocpath.h"                                                                   /* after every system header */
 
 #ifndef MSG_NOSIGNAL
@@ -37,6 +39,7 @@ enum { E_STOP = -1, E_HOST = -2, E_CONNECT = -3, E_TLS = -4, E_SEND = -5, E_RECV
 typedef struct {
     MocFtp *t; int fd, tls, ready; double limit;                                       /* limit: end of the time for connecting, 0 = none */
     mbedtls_ssl_context ssl; mbedtls_ssl_config conf; mbedtls_entropy_context entropy; mbedtls_ctr_drbg_context rng;
+    moc_otls *old; moc_otls_first first;                                               /* old: TLS by OpenSSL instead */
     unsigned char in[IN_ROOM]; size_t at, end;
 } Link;
 typedef struct { int tls, port; char *host, *path, *auth; } Url;                       /* path with query; auth = "user:password", decoded */
@@ -56,16 +59,28 @@ static int bio_send(void *p, const unsigned char *b, size_t n) {
     ssize_t r = send(((Link *)p)->fd, b, n, MSG_NOSIGNAL); return r >= 0 ? (int)r : errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_WRITE : -0x004E;
 }
 static int bio_recv(void *p, unsigned char *b, size_t n) {
-    ssize_t r = recv(((Link *)p)->fd, b, n, 0); return r > 0 ? (int)r : !r ? MBEDTLS_ERR_SSL_CONN_EOF : errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_READ : -0x004C;
+    ssize_t r = recv(((Link *)p)->fd, b, n, 0); if (r > 0) moc_otls_note(&((Link *)p)->first, b, (size_t)r);
+    return r > 0 ? (int)r : !r ? MBEDTLS_ERR_SSL_CONN_EOF : errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_READ : -0x004C;
 }
+static long old_send(void *p, const void *b, size_t n) { int r = bio_send(p, b, n); return r > 0 ? r : r == MBEDTLS_ERR_SSL_WANT_WRITE ? MOC_OTLS_WRITE : MOC_OTLS_BAD; }
+static long old_recv(void *p, void *b, size_t n) { int r = bio_recv(p, b, n); return r > 0 ? r : r == MBEDTLS_ERR_SSL_CONN_EOF ? 0 : r == MBEDTLS_ERR_SSL_WANT_READ ? MOC_OTLS_READ : MOC_OTLS_BAD; }
+static int old_verify(void *p, const unsigned char *const *der, const size_t *len, int n, int use) { (void)p; (void)der; (void)len; (void)n; (void)use; return 1; }      /* as MBEDTLS_SSL_VERIFY_NONE below */
 static void unlink_(Link *l) {
+    if (l->old) { if (l->ready) moc_otls_bye(l->old); moc_otls_free(l->old); l->old = NULL; l->ready = 0; }
     if (l->ready) mbedtls_ssl_close_notify(&l->ssl);
     if (l->fd >= 0) close(l->fd);
     if (l->tls) { mbedtls_ssl_free(&l->ssl); mbedtls_ssl_config_free(&l->conf); mbedtls_ctr_drbg_free(&l->rng); mbedtls_entropy_free(&l->entropy); }
     l->fd = -1; l->tls = l->ready = 0; l->at = l->end = 0;
 }
-static int secure(Link *l, const char *host) {
-    unsigned char ip[16]; int e; l->tls = 1;
+static int secure(Link *l, const char *host, int old) {
+    unsigned char ip[16]; int e;
+    if (old) {
+        char why[256]; moc_otls_conf f = {.versions = MOC_TLS_OLD | MOC_TLS12 | MOC_TLS13, .name = inet_pton(AF_INET, host, ip) == 1 || inet_pton(AF_INET6, host, ip) == 1 ? NULL : host, .io = l, .send = old_send, .recv = old_recv, .verify = old_verify};
+        if (!(l->old = moc_otls_new(&f, why, sizeof why))) return E_TLS;
+        while ((e = moc_otls_handshake(l->old)) != 1) { if (e != MOC_OTLS_READ && e != MOC_OTLS_WRITE) return E_TLS; if ((e = await(l, e == MOC_OTLS_READ ? POLLIN : POLLOUT))) return e; }
+        l->ready = 1; return 0;
+    }
+    l->tls = 1; l->first.n = 0;
     mbedtls_ssl_init(&l->ssl); mbedtls_ssl_config_init(&l->conf); mbedtls_entropy_init(&l->entropy); mbedtls_ctr_drbg_init(&l->rng);
     if (psa_crypto_init() != PSA_SUCCESS || mbedtls_ctr_drbg_seed(&l->rng, mbedtls_entropy_func, &l->entropy, NULL, 0)) return E_TLS;
     if (mbedtls_ssl_config_defaults(&l->conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT)) return E_TLS;
@@ -78,9 +93,9 @@ static int secure(Link *l, const char *host) {
     }
     l->ready = 1; return 0;
 }
-static int open_link(Link *l, const Url *u, int ms) {
+static int open_as(Link *l, const Url *u, double limit, int old) {
     char port[16]; struct addrinfo want = {0}, *all = NULL; int e = E_CONNECT, one = 1; snprintf(port, sizeof port, "%d", u->port); want.ai_socktype = SOCK_STREAM;
-    l->fd = -1; l->tls = l->ready = 0; l->at = l->end = 0; l->limit = seconds() + ms / 1000.0;
+    l->fd = -1; l->tls = l->ready = 0; l->at = l->end = 0; l->limit = limit; l->old = NULL;
     if (getaddrinfo(u->host, port, &want, &all) || !all) return stopped(l) ? E_STOP : E_HOST;
     for (struct addrinfo *a = all; a && e == E_CONNECT; a = a->ai_next) {
         if ((l->fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol)) < 0) continue;
@@ -94,14 +109,18 @@ static int open_link(Link *l, const Url *u, int ms) {
         close(l->fd); l->fd = -1; if (e != E_STOP) e = E_CONNECT;
         if (l->limit <= seconds()) break;
     }
-    freeaddrinfo(all); if (!e && u->tls) e = secure(l, u->host);
+    freeaddrinfo(all); if (!e && u->tls) e = secure(l, u->host, old);
     l->limit = 0; if (e) unlink_(l);
     return e;
+}
+static int open_link(Link *l, const Url *u, int ms) {
+    double limit = seconds() + ms / 1000.0; int e = open_as(l, u, limit, 0); return e == E_TLS && MOC_OTLS && moc_otls_refused(&l->first, MOC_TLS_OLD | MOC_TLS12 | MOC_TLS13) ? open_as(l, u, limit, 1) : e;
 }
 static int put(Link *l, const char *s, size_t n) {
     for (size_t i = 0; i < n;) {
         int e = 0, r;
-        if (l->tls) { r = mbedtls_ssl_write(&l->ssl, (const unsigned char *)s + i, n - i); if (r < 0) { if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE) return E_SEND; e = await(l, r == MBEDTLS_ERR_SSL_WANT_READ ? POLLIN : POLLOUT); } }
+        if (l->old) { r = moc_otls_write(l->old, s + i, n - i); if (r < 0) { if (r != MOC_OTLS_READ && r != MOC_OTLS_WRITE) return E_SEND; e = await(l, r == MOC_OTLS_READ ? POLLIN : POLLOUT); } }
+        else if (l->tls) { r = mbedtls_ssl_write(&l->ssl, (const unsigned char *)s + i, n - i); if (r < 0) { if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE) return E_SEND; e = await(l, r == MBEDTLS_ERR_SSL_WANT_READ ? POLLIN : POLLOUT); } }
         else { r = (int)send(l->fd, s + i, n - i, MSG_NOSIGNAL); if (r < 0) { if (errno != EAGAIN && errno != EINTR) return E_SEND; e = await(l, POLLOUT); } }
         if (e) return e;
         if (r > 0) i += (size_t)r;
@@ -113,7 +132,10 @@ static int fill(Link *l) {
     if (l->at < l->end) return 1;
     for (l->at = l->end = 0;;) {
         int r, e;
-        if (l->tls) {
+        if (l->old) {
+            r = moc_otls_read(l->old, l->in, sizeof l->in); if (r == MOC_OTLS_END || r == MOC_OTLS_CUT) return 0;
+            if (r < 0) { if (r != MOC_OTLS_READ && r != MOC_OTLS_WRITE) return E_RECV; if ((e = await(l, r == MOC_OTLS_READ ? POLLIN : POLLOUT))) return e; continue; }
+        } else if (l->tls) {
             r = mbedtls_ssl_read(&l->ssl, l->in, sizeof l->in); if (r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;
             if (!r || r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || r == MBEDTLS_ERR_SSL_CONN_EOF) return 0;
             if (r < 0) { if (r != MBEDTLS_ERR_SSL_WANT_READ && r != MBEDTLS_ERR_SSL_WANT_WRITE) return E_RECV; if ((e = await(l, r == MBEDTLS_ERR_SSL_WANT_READ ? POLLIN : POLLOUT))) return e; continue; }

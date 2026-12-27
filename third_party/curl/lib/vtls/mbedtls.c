@@ -68,8 +68,10 @@
 #include "connect.h" /* for the connect timeout */
 #include "curlx/strdup.h"
 #include <dirent.h> /* XtouchPR */
+#include <mbedtls/oid.h>
 #include "moc_curl.h"
 #include "mocpath.h"
+#include "oldtls.h"
 
 /* ALPN for http2 */
 #if defined(USE_HTTP2) && defined(MBEDTLS_SSL_ALPN)
@@ -95,6 +97,10 @@ struct mbed_ssl_backend_data {
   BIT(sent_shutdown);
   BIT(send_blocked);
   BIT(ask_system); /* XtouchPR: the chain goes to the trust store of iOS */
+  BIT(refused);    /* XtouchPR: the certificate, in the handshake of `old` */
+  moc_otls *old;   /* XtouchPR: TLS by OpenSSL instead, Lua/oldtls.h */
+  moc_otls_first first;
+  mbedtls_x509_crt peer; /* the chain of the server when `old` is used */
 };
 
 /** A context for random number generation (RNG).
@@ -194,6 +200,14 @@ static const mbedtls_x509_crt_profile moc_profile = {
   0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 1024
 };
 
+/* XtouchPR: the certificate of the server and those that came with it */
+static const mbedtls_x509_crt *moc_peer(struct mbed_ssl_backend_data *backend)
+{
+  if(!backend->old)
+    return mbedtls_ssl_get_peer_cert(&backend->ssl);
+  return backend->peer.raw.p ? &backend->peer : NULL;
+}
+
 /* CA files are given: mbedTLS decides. None: the system does, after the
    handshake (moc_ask_system). */
 static CURLcode moc_ask_system(struct Curl_cfilter *cf,
@@ -203,7 +217,7 @@ static CURLcode moc_ask_system(struct Curl_cfilter *cf,
   struct mbed_ssl_backend_data *backend =
     (struct mbed_ssl_backend_data *)connssl->backend;
   struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
-  const mbedtls_x509_crt *crt = mbedtls_ssl_get_peer_cert(&backend->ssl);
+  const mbedtls_x509_crt *crt = moc_peer(backend);
   const unsigned char *der[16];
   size_t len[16];
   int n = 0;
@@ -308,6 +322,8 @@ static int mbedtls_bio_cf_read(void *bio, unsigned char *buf, size_t blen)
   backend->last_io_result = result;
   if(result == CURLE_AGAIN)
     return MBEDTLS_ERR_SSL_WANT_READ;
+  if(!result) /* XtouchPR */
+    moc_otls_note(&backend->first, buf, nread);
   /* nread is never larger than int here */
   return result ? -1 : (int)nread;
 }
@@ -1226,88 +1242,18 @@ static CURLcode mbed_configure_ssl(struct Curl_cfilter *cf,
   return result;
 }
 
-static CURLcode mbed_connect_step1(struct Curl_cfilter *cf,
-                                   struct Curl_easy *data)
-{
-  struct ssl_connect_data *connssl = cf->ctx;
-  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
-  CURLcode result;
-
-  if((conn_config->version == CURL_SSLVERSION_SSLv2) ||
-     (conn_config->version == CURL_SSLVERSION_SSLv3)) {
-    failf(data, "Not supported SSL version");
-    return CURLE_NOT_BUILT_IN;
-  }
-
-  Curl_ssl_cf_get_easy_config(cf, data)->certverifyresult = 0; /* XtouchPR */
-  result = mbed_load_cacert(cf, data);
-  if(!result)
-    result = mbed_load_clicert(cf, data);
-  if(!result)
-    result = mbed_load_privkey(cf, data);
-  if(!result)
-    result = mbed_load_crl(cf, data);
-  if(!result)
-    result = mbed_configure_ssl(cf, data);
-  if(result)
-    return result;
-
-  connssl->connecting_state = ssl_connect_2;
-  return CURLE_OK;
-}
-
 #if defined(MBEDTLS_PK_WRITE_C) && defined(MBEDTLS_SSL_KEEP_PEER_CERTIFICATE)
 #define HAVE_PINNED_PUBKEY
 #endif
 
-static CURLcode mbed_connect_step2(struct Curl_cfilter *cf,
-                                   struct Curl_easy *data)
+#ifdef HAVE_PINNED_PUBKEY
+static CURLcode moc_pinned(struct Curl_cfilter *cf, struct Curl_easy *data)
 {
   struct ssl_connect_data *connssl = cf->ctx;
-#ifdef HAVE_PINNED_PUBKEY
   struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
-#endif
   struct mbed_ssl_backend_data *backend =
     (struct mbed_ssl_backend_data *)connssl->backend;
-  int ret;
 
-  DEBUGASSERT(backend);
-
-  ret = mbedtls_ssl_handshake(&backend->ssl);
-
-  if(ret == MBEDTLS_ERR_SSL_WANT_READ) {
-    connssl->io_need = CURL_SSL_IO_NEED_RECV;
-    return CURLE_OK;
-  }
-  else if(ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
-    connssl->io_need = CURL_SSL_IO_NEED_SEND;
-    return CURLE_OK;
-  }
-  else if(ret == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) {
-    failf(data, "peer certificate could not be verified");
-    return CURLE_PEER_FAILED_VERIFICATION;
-  }
-  else if(ret) {
-    char errorbuf[128];
-    CURL_TRC_CF(data, cf, "TLS version %04X",
-                mbedtls_ssl_get_version_number(&backend->ssl));
-    mbedtls_strerror(ret, errorbuf, sizeof(errorbuf));
-    failf(data, "ssl_handshake returned: (-0x%04X) %s",
-          (unsigned int)-ret, errorbuf);
-    return CURLE_SSL_CONNECT_ERROR;
-  }
-
-  {
-    char cipher_str[64];
-    uint16_t cipher_id;
-    cipher_id =
-      (uint16_t)mbedtls_ssl_get_ciphersuite_id_from_ssl(&backend->ssl);
-    mbed_cipher_suite_get_str(cipher_id, cipher_str, sizeof(cipher_str), TRUE);
-    infof(data, "mbedTLS: %s Handshake complete, cipher is %s",
-          mbedtls_ssl_get_version(&backend->ssl), cipher_str);
-  }
-
-#ifdef HAVE_PINNED_PUBKEY
   if(conn_config->pinned_key) {
     int size;
     const mbedtls_x509_crt *peercert;
@@ -1315,7 +1261,7 @@ static CURLcode mbed_connect_step2(struct Curl_cfilter *cf,
     unsigned char *pubkey = NULL;
     CURLcode result;
 
-    peercert = mbedtls_ssl_get_peer_cert(&backend->ssl);
+    peercert = moc_peer(backend);
     if(!peercert || !peercert->raw.p || !peercert->raw.len) {
       failf(data, "Failed due to missing peer certificate");
       return CURLE_SSL_PINNEDPUBKEYNOTMATCH;
@@ -1359,6 +1305,447 @@ pinnedpubkey_error:
     mbedtls_x509_crt_free(p);
     curlx_free(p);
     curlx_free(pubkey);
+    if(result)
+      return result;
+  }
+  return CURLE_OK;
+}
+#endif
+
+/* XtouchPR: TLS 1.0 and 1.1 by OpenSSL 1.1.1 (Lua/oldtls.h), which mbedTLS 3
+   no longer has. Used when only these versions are allowed, or after a server
+   has answered mbedTLS that it has nothing newer (moc_old_wanted): the
+   transfer then starts again on a new connection, see moc_tls_again in
+   multi.c.
+   Files, certificate checks, trust store and pinned key are the code of
+   mbedTLS above. */
+#define MOC_OLD_SESSION "moc-openssl"
+
+static int moc_versions(const struct ssl_filter_config *c)
+{
+  int from = c->version >= CURL_SSLVERSION_TLSv1_0 ?
+    c->version - CURL_SSLVERSION_TLSv1_0 : 0;
+  int to = (int)(c->version_max >> 16) - CURL_SSLVERSION_TLSv1_0;
+  if(to < 0 || to > 3)
+    to = 3;
+  return from > to ? 0 : (2 << to) - (1 << from);
+}
+
+static const struct Curl_ssl_session *moc_old_session(struct Curl_cfilter *cf,
+                                                      struct Curl_easy *data)
+{
+  struct Curl_ssl_session *s =
+    CF_IS_PRIMARY(cf) || (cf->cft->flags & CF_TYPE_PROXY) ? NULL :
+    Curl_ssl_get_primary_session(data, cf->cft);
+  return s && s->sdata && s->sdata_len > sizeof(MOC_OLD_SESSION) &&
+    !memcmp(s->sdata, MOC_OLD_SESSION, sizeof(MOC_OLD_SESSION)) ? s : NULL;
+}
+
+/* From the first byte of this connection on? */
+static bool moc_old_first(struct Curl_cfilter *cf, struct Curl_easy *data)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  int versions = moc_versions(Curl_ssl_cf_get_filter_config(cf));
+  struct curl_slist *l;
+  if(!MOC_OTLS || !(versions & MOC_TLS_OLD))
+    return FALSE;
+  if(!(versions & (MOC_TLS12 | MOC_TLS13)) || moc_old_session(cf, data))
+    return TRUE;
+  for(l = data->state.moc_old_tls; l; l = l->next)
+    if(!strcmp(l->data, connssl->peer.scache_key))
+      return TRUE;
+  return FALSE;
+}
+
+/* The handshake of mbedTLS has failed. TRUE: again, with OpenSSL. */
+static bool moc_old_wanted(struct Curl_cfilter *cf, struct Curl_easy *data)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  struct curl_slist *l;
+  if(!MOC_OTLS || data->set.ssl_fsslctx || !CF_IS_PRIMARY(cf) ||
+     !moc_otls_refused(&backend->first, moc_versions(
+       Curl_ssl_cf_get_filter_config(cf))))
+    return FALSE;
+  l = curl_slist_append(data->state.moc_old_tls, connssl->peer.scache_key);
+  if(!l)
+    return FALSE;
+  data->state.moc_old_tls = l;
+  data->state.moc_tls_again = TRUE;
+  infof(data, "The server has only old versions of TLS, again with OpenSSL");
+  return TRUE;
+}
+
+static long moc_old_send(void *io, const void *b, size_t n)
+{
+  int r = mbedtls_bio_cf_write(io, b, n);
+  return r > 0 ? r : r == MBEDTLS_ERR_SSL_WANT_WRITE ? MOC_OTLS_WRITE :
+    MOC_OTLS_BAD;
+}
+
+static long moc_old_recv(void *io, void *b, size_t n)
+{
+  int r = mbedtls_bio_cf_read(io, b, n);
+  return r >= 0 ? r : r == MBEDTLS_ERR_SSL_WANT_READ ? MOC_OTLS_READ :
+    MOC_OTLS_BAD;
+}
+
+static int moc_old_chain(struct mbed_ssl_backend_data *backend,
+                         const unsigned char *const *der, const size_t *len,
+                         int n)
+{
+  int i;
+  mbedtls_x509_crt_free(&backend->peer);
+  mbedtls_x509_crt_init(&backend->peer);
+  for(i = 0; i < n; i++) {
+    int ret = mbedtls_x509_crt_parse_der(&backend->peer, der[i], len[i]);
+    /* as ssl_parse_certificate_chain() of mbedTLS */
+    if(ret && !(i && ret == MBEDTLS_ERR_X509_UNKNOWN_SIG_ALG +
+                MBEDTLS_ERR_OID_NOT_FOUND))
+      return 0;
+  }
+  return n > 0;
+}
+
+/* What mbedtls_ssl_verify_certificate() does with the settings of
+   mbed_configure_ssl(). */
+static int moc_old_verify(void *io, const unsigned char *const *der,
+                          const size_t *len, int n, int use)
+{
+  struct Curl_cfilter *cf = io;
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  uint32_t flags = 0;
+  backend->refused = TRUE;
+  if(!moc_old_chain(backend, der, len, n) ||
+     mbedtls_x509_crt_verify_with_profile(
+       &backend->peer, &backend->cacert, &backend->crl, &moc_profile,
+       connssl->peer.type != CURL_SSL_PEER_DNS ? NULL : connssl->peer.sni ?
+       connssl->peer.sni : connssl->peer.origin->hostname, &flags,
+       mbed_verify_cb, cf) || flags ||
+     mbedtls_x509_crt_check_key_usage(
+       &backend->peer, use == MOC_OTLS_USE_ENCRYPT ?
+       MBEDTLS_X509_KU_KEY_ENCIPHERMENT : MBEDTLS_X509_KU_DIGITAL_SIGNATURE) ||
+     mbedtls_x509_crt_check_extended_key_usage(
+       &backend->peer, MBEDTLS_OID_SERVER_AUTH,
+       MBEDTLS_OID_SIZE(MBEDTLS_OID_SERVER_AUTH)))
+    return 0;
+  backend->refused = FALSE;
+  return 1;
+}
+
+static bool moc_old_identity(struct mbed_ssl_backend_data *backend)
+{
+  const mbedtls_x509_crt *x = &backend->clicert;
+  const unsigned char *der[16];
+  size_t len[16];
+  const size_t cap = 16384;
+  unsigned char *b = curlx_malloc(cap);
+  int n = 0, k;
+  bool ok;
+  if(!b)
+    return FALSE;
+  for(; x && x->raw.p && n < 16; x = x->next, n++) {
+    der[n] = x->raw.p;
+    len[n] = x->raw.len;
+  }
+  k = mbedtls_pk_write_key_der(&backend->pk, b, cap); /* at the end of b */
+  ok = k > 0 && moc_otls_identity(backend->old, der, len, n, b + cap - k,
+                                  (size_t)k);
+  mbedtls_platform_zeroize(b, cap);
+  curlx_free(b);
+  return ok;
+}
+
+static CURLcode moc_old_start(struct Curl_cfilter *cf, struct Curl_easy *data)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  struct ssl_filter_config *c = Curl_ssl_cf_get_filter_config(cf);
+  const struct Curl_ssl_session *session = moc_old_session(cf, data);
+  moc_otls_conf conf;
+  char why[256];
+
+  if(data->set.ssl_fsslctx) {
+    failf(data, "no SSL context callback with TLS 1.0 and 1.1");
+    return CURLE_NOT_BUILT_IN;
+  }
+  memset(&conf, 0, sizeof(conf));
+  conf.versions = moc_versions(c);
+  conf.ciphers = c->cipher_list;
+  conf.suites = c->cipher_list13;
+  conf.name = connssl->peer.type != CURL_SSL_PEER_DNS ? NULL :
+    connssl->peer.sni ? connssl->peer.sni : connssl->peer.origin->hostname;
+  conf.io = cf;
+  conf.send = moc_old_send;
+  conf.recv = moc_old_recv;
+  conf.verify = moc_old_verify;
+  mbedtls_x509_crt_init(&backend->peer);
+  backend->old = moc_otls_new(&conf, why, sizeof(why));
+  if(!backend->old) {
+    failf(data, "OpenSSL: %s", why);
+    return (c->cipher_list && !moc_otls_knows_ciphers(c->cipher_list, 0)) ||
+      (c->cipher_list13 && !moc_otls_knows_ciphers(c->cipher_list13, 1)) ?
+      CURLE_SSL_CIPHER : CURLE_SSL_CONNECT_ERROR;
+  }
+  if((moc_keyfile(c) || c->key_blob) && !moc_old_identity(backend)) {
+    failf(data, "OpenSSL: client certificate: %s",
+          moc_otls_why(backend->old));
+    return CURLE_SSL_CERTPROBLEM;
+  }
+  if(session)
+    (void)moc_otls_resume(backend->old,
+                          (const unsigned char *)session->sdata +
+                          sizeof(MOC_OLD_SESSION),
+                          session->sdata_len - sizeof(MOC_OLD_SESSION));
+  return CURLE_OK;
+}
+
+/* AGAIN, or OK when it is something else */
+static CURLcode moc_old_wait(struct ssl_connect_data *connssl, int r)
+{
+  if(r == MOC_OTLS_READ)
+    connssl->io_need = CURL_SSL_IO_NEED_RECV;
+  else if(r == MOC_OTLS_WRITE)
+    connssl->io_need = CURL_SSL_IO_NEED_SEND;
+  else
+    return CURLE_OK;
+  return CURLE_AGAIN;
+}
+
+/* FTP servers may ask for the session of the control connection on the data
+   connections, see mbed_configure_ssl. */
+static CURLcode moc_old_keep(struct Curl_cfilter *cf)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  unsigned char *der, *b;
+  size_t n;
+  CURLcode result = CURLE_OK;
+  if(!CF_IS_PRIMARY(cf) || CF_CONN(cf)->scheme->family != CURLPROTO_FTP)
+    return CURLE_OK;
+  n = moc_otls_session(backend->old, &der);
+  if(!n)
+    return CURLE_OK;
+  b = curlx_malloc(n + sizeof(MOC_OLD_SESSION));
+  if(b) {
+    memcpy(b, MOC_OLD_SESSION, sizeof(MOC_OLD_SESSION));
+    memcpy(b + sizeof(MOC_OLD_SESSION), der, n);
+    Curl_ssl_session_destroy(connssl->session);
+    connssl->session = NULL;
+    result = Curl_ssl_session_create(b, n + sizeof(MOC_OLD_SESSION), 0x0301,
+                                     NULL, 0, 0, &connssl->session);
+  }
+  moc_otls_drop(der, n);
+  return b ? result : CURLE_OUT_OF_MEMORY;
+}
+
+static CURLcode moc_old_shake(struct Curl_cfilter *cf, struct Curl_easy *data)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  CURLcode result;
+  const char *name;
+  int r = moc_otls_handshake(backend->old);
+
+  if(moc_old_wait(connssl, r))
+    return CURLE_OK;
+  if(r != 1) {
+    if(backend->refused) {
+      failf(data, "peer certificate could not be verified");
+      return CURLE_PEER_FAILED_VERIFICATION;
+    }
+    failf(data, "OpenSSL: %s", r == MOC_OTLS_CUT ?
+          "the server closed the connection in the handshake" :
+          moc_otls_why(backend->old));
+    return CURLE_SSL_CONNECT_ERROR;
+  }
+  name = moc_otls_cipher(backend->old, NULL, 0, NULL, NULL);
+  infof(data, "OpenSSL: %s Handshake complete, cipher is %s",
+        moc_otls_version(backend->old), name ? name : "?");
+  if(!backend->peer.raw.p) { /* resumed: judged on the control connection */
+    unsigned char *der;
+    size_t n = moc_otls_cert(backend->old, &der);
+    const unsigned char *one = der;
+    int ok = n && moc_old_chain(backend, &one, &n, 1);
+    moc_otls_drop(der, n);
+    if(!ok)
+      return CURLE_PEER_FAILED_VERIFICATION;
+  }
+#ifdef HAVE_PINNED_PUBKEY
+  result = moc_pinned(cf, data);
+  if(result)
+    return result;
+#endif
+  if(backend->ask_system) {
+    result = moc_ask_system(cf, data);
+    if(result)
+      return result;
+  }
+  result = moc_old_keep(cf);
+  if(result)
+    return result;
+  connssl->connecting_state = ssl_connect_done;
+  infof(data, "SSL connected");
+  return CURLE_OK;
+}
+
+static CURLcode moc_old_write(struct Curl_cfilter *cf, struct Curl_easy *data,
+                              const void *mem, size_t len, size_t *pnwritten)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  int r;
+  *pnwritten = 0;
+  connssl->io_need = CURL_SSL_IO_NEED_NONE;
+  r = moc_otls_write(backend->old, mem, len);
+  if(r >= 0 && (r || !len)) {
+    *pnwritten = (size_t)r;
+    return CURLE_OK;
+  }
+  if(moc_old_wait(connssl, r))
+    return CURLE_AGAIN;
+  if(r == MOC_OTLS_BAD)
+    failf(data, "OpenSSL: %s", moc_otls_why(backend->old));
+  return CURLE_SEND_ERROR;
+}
+
+static CURLcode moc_old_read(struct Curl_cfilter *cf, struct Curl_easy *data,
+                             char *buf, size_t buffersize, size_t *pnread)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  int r;
+  *pnread = 0;
+  connssl->io_need = CURL_SSL_IO_NEED_NONE;
+  r = moc_otls_read(backend->old, buf, buffersize);
+  if(r > 0)
+    *pnread = (size_t)r;
+  if(r >= 0 || r == MOC_OTLS_CUT) /* as in mbed_recv */
+    return CURLE_OK;
+  if(moc_old_wait(connssl, r))
+    return CURLE_AGAIN;
+  if(backend->refused) { /* a new handshake asked for by the server */
+    failf(data, "peer certificate could not be verified");
+    return CURLE_PEER_FAILED_VERIFICATION;
+  }
+  failf(data, "OpenSSL: %s", moc_otls_why(backend->old));
+  return CURLE_RECV_ERROR;
+}
+
+static CURLcode moc_old_shutdown(struct Curl_cfilter *cf,
+                                 bool send_shutdown, bool *done)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  char buf[1024];
+  int r = 1, i;
+  *done = FALSE;
+  connssl->io_need = CURL_SSL_IO_NEED_NONE;
+  if(!backend->sent_shutdown && send_shutdown)
+    r = moc_otls_bye(backend->old);
+  if(r == 1) {
+    backend->sent_shutdown = TRUE;
+    for(i = 0; i < 10 && r > 0; i++)
+      r = moc_otls_read(backend->old, buf, sizeof(buf));
+  }
+  if(r <= 0 && !moc_old_wait(connssl, r))
+    *done = TRUE;
+  cf->shutdown = *done;
+  return CURLE_OK;
+}
+
+static CURLcode mbed_connect_step1(struct Curl_cfilter *cf,
+                                   struct Curl_easy *data)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
+  CURLcode result;
+
+  if((conn_config->version == CURL_SSLVERSION_SSLv2) ||
+     (conn_config->version == CURL_SSLVERSION_SSLv3)) {
+    failf(data, "Not supported SSL version");
+    return CURLE_NOT_BUILT_IN;
+  }
+
+  Curl_ssl_cf_get_easy_config(cf, data)->certverifyresult = 0; /* XtouchPR */
+  result = mbed_load_cacert(cf, data);
+  if(!result)
+    result = mbed_load_clicert(cf, data);
+  if(!result)
+    result = mbed_load_privkey(cf, data);
+  if(!result)
+    result = mbed_load_crl(cf, data);
+  if(!result)
+    result = moc_old_first(cf, data) ? moc_old_start(cf, data) : /* XtouchPR */
+      mbed_configure_ssl(cf, data);
+  if(result)
+    return result;
+
+  connssl->connecting_state = ssl_connect_2;
+  return CURLE_OK;
+}
+
+static CURLcode mbed_connect_step2(struct Curl_cfilter *cf,
+                                   struct Curl_easy *data)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct mbed_ssl_backend_data *backend =
+    (struct mbed_ssl_backend_data *)connssl->backend;
+  int ret;
+
+  DEBUGASSERT(backend);
+
+  if(backend->old) /* XtouchPR */
+    return moc_old_shake(cf, data);
+
+  ret = mbedtls_ssl_handshake(&backend->ssl);
+
+  if(ret == MBEDTLS_ERR_SSL_WANT_READ) {
+    connssl->io_need = CURL_SSL_IO_NEED_RECV;
+    return CURLE_OK;
+  }
+  else if(ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
+    connssl->io_need = CURL_SSL_IO_NEED_SEND;
+    return CURLE_OK;
+  }
+  else if(ret == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) {
+    failf(data, "peer certificate could not be verified");
+    return CURLE_PEER_FAILED_VERIFICATION;
+  }
+  else if(ret && moc_old_wanted(cf, data)) /* XtouchPR */
+    return CURLE_SSL_CONNECT_ERROR;
+  else if(ret) {
+    char errorbuf[128];
+    CURL_TRC_CF(data, cf, "TLS version %04X",
+                mbedtls_ssl_get_version_number(&backend->ssl));
+    mbedtls_strerror(ret, errorbuf, sizeof(errorbuf));
+    failf(data, "ssl_handshake returned: (-0x%04X) %s",
+          (unsigned int)-ret, errorbuf);
+    return CURLE_SSL_CONNECT_ERROR;
+  }
+
+  {
+    char cipher_str[64];
+    uint16_t cipher_id;
+    cipher_id =
+      (uint16_t)mbedtls_ssl_get_ciphersuite_id_from_ssl(&backend->ssl);
+    mbed_cipher_suite_get_str(cipher_id, cipher_str, sizeof(cipher_str), TRUE);
+    infof(data, "mbedTLS: %s Handshake complete, cipher is %s",
+          mbedtls_ssl_get_version(&backend->ssl), cipher_str);
+  }
+
+#ifdef HAVE_PINNED_PUBKEY
+  {
+    CURLcode result = moc_pinned(cf, data); /* XtouchPR: also for `old` */
     if(result)
       return result;
   }
@@ -1469,6 +1856,8 @@ static CURLcode mbed_send(struct Curl_cfilter *cf, struct Curl_easy *data,
   int nwritten;
 
   DEBUGASSERT(backend);
+  if(backend->old) /* XtouchPR */
+    return moc_old_write(cf, data, mem, len, pnwritten);
 #ifdef MBEDTLS_SSL_PROTO_TLS1_3
 do_send:
 #endif
@@ -1547,6 +1936,8 @@ static CURLcode mbedtls_shutdown(struct Curl_cfilter *cf,
 
   DEBUGASSERT(backend);
 
+  if(backend->old && !cf->shutdown) /* XtouchPR */
+    return moc_old_shutdown(cf, send_shutdown, done);
   if(!backend->initialized || cf->shutdown) {
     *done = TRUE;
     return CURLE_OK;
@@ -1642,6 +2033,12 @@ static void mbedtls_close(struct Curl_cfilter *cf, struct Curl_easy *data)
 
   (void)data;
   DEBUGASSERT(backend);
+  if(backend->old) { /* XtouchPR */
+    moc_otls_free(backend->old);
+    backend->old = NULL;
+    mbedtls_x509_crt_free(&backend->peer);
+  }
+  backend->first.n = 0;
   mbedtls_pk_free(&backend->pk);
   mbedtls_x509_crt_free(&backend->clicert);
   mbedtls_x509_crt_free(&backend->cacert);
@@ -1666,6 +2063,8 @@ static CURLcode mbed_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
   int nread;
 
   DEBUGASSERT(backend);
+  if(backend->old) /* XtouchPR */
+    return moc_old_read(cf, data, buf, buffersize, pnread);
 #ifdef MBEDTLS_SSL_SESSION_TICKETS
 do_read:
 #endif
@@ -1847,6 +2246,8 @@ static bool mbedtls_data_pending(struct Curl_cfilter *cf,
   (void)data;
   DEBUGASSERT(ctx && ctx->backend);
   backend = (struct mbed_ssl_backend_data *)ctx->backend;
+  if(backend->old) /* XtouchPR */
+    return moc_otls_pending(backend->old) != 0;
   return mbedtls_ssl_get_bytes_avail(&backend->ssl) != 0;
 }
 

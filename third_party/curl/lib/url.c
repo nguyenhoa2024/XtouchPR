@@ -274,6 +274,7 @@ CURLcode Curl_close(struct Curl_easy **datap)
   Curl_peer_unlink(&data->state.rtsp_session_origin);
 #endif
   Curl_ssl_free_certinfo(data);
+  curl_slist_free_all(data->state.moc_old_tls); /* XtouchPR */
 
   Curl_bufref_free(&data->state.referer);
 

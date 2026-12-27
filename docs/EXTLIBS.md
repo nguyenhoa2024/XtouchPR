@@ -76,10 +76,15 @@ Tài liệu: https://github.com/Lua-cURL/Lua-cURLv3 (README, `doc/`) và trang `
 - SCP/SFTP: libssh2 (`third_party/libssh2`, trong `MocOpenSSL`). Đăng nhập bằng mật khẩu (`userpwd`) hoặc khoá (`ssh_private_keyfile`, `ssh_public_keyfile`, `keypasswd`; RSA, ECDSA, Ed25519). Khoá của máy chủ chỉ được kiểm khi script đặt `ssh_knownhosts` hoặc `ssh_host_public_key_md5`, như bản gốc.
 - NTLM và SMB đã bị bỏ khỏi libcurl từ 8.23/8.24; ở đây được đưa lại từ mã của chính libcurl (`third_party/curl/README.provenance.md`). SMB chỉ là SMBv1.
 - Chứng chỉ: script không đặt gì thì kho tin cậy của iOS quyết định (bản gốc không có kho nên từ chối mọi máy chủ); chứng chỉ xấu báo `PEER_FAILED_VERIFICATION` như bản gốc. `ssl_verifypeer = false`, `ssl_verifyhost`, `cainfo`,
-  `sslcert`… như curl. TLS 1.2 và 1.3; không có TLS 1.0/1.1 (mbedTLS 3).
+  `sslcert`… như curl. TLS 1.2 và 1.3 bằng mbedTLS. Máy chủ chỉ có TLS 1.0/1.1: xem mục TLS cũ dưới đây.
 - Tệp (`cookiejar`, `cainfo`, `filedata`, `file://`…) đi qua ánh xạ đường dẫn `1ferver` và root helper như các hàm tệp khác.
 - `perform` và `multi:wait` chặn script (tác vụ khác không chạy trong lúc đó, như bản gốc); bấm Dừng thì kết thúc trong khoảng 0,1 giây, kể cả khi đang phân giải tên, đang nối hay đang bắt tay TLS.
 - Không đặt `writefunction` thì nội dung in ra bằng `io.write`.
+- TLS cũ (`Lua/oldtls.h`, `third_party/lua-openssl/src/moc_tls.c`): `lcurl`, `ssl` và `http.download` luôn thử mbedTLS trước. Chỉ khi máy chủ trả lời rằng nó không có TLS 1.2/1.3 (ServerHello của phiên bản cũ, hoặc cảnh báo
+  `protocol_version` khi ta đã mời tới 1.3) thì nối lại một lần bằng OpenSSL 1.1.1w, mời mọi phiên bản script cho phép, nên một cảnh báo giả không hạ được máy chủ tốt xuống phiên bản cũ. Lỗi khác: không thử lại. Chứng chỉ, tên
+  máy chủ, CA, kho của iOS, khoá ghim vẫn do mã mbedTLS cũ kiểm, ngay trong lúc bắt tay. `sslversion` từ `TLSv1_2` trở lên, `protocol = 'tlsv1_2'` hoặc `no_tlsv1`, `no_tlsv1_1`: không dùng phiên bản cũ. Mặc định của `ssl.https` cấm
+  TLS 1.0 (LuaSec gốc đặt `no_tlsv1`): cần 1.0 thì đưa `options = {'all'}`. `ssl.wrap` với `protocol = 'any'` nối lại trên cùng số descriptor và chỉ khi socket chưa chuyển dữ liệu gì; socket đã dùng (STARTTLS, proxy) phải ghi
+  `protocol = 'tlsv1'` hoặc `'tlsv1_1'`. Không có PSK dưới TLS 1.2.
 - Đã so 354 trường hợp với curl 7.85.0 + OpenSSL dựng trên máy tính (`tests/compat_net/lcurl.lua`, `lcurl.expected`) và 141 kết quả với bản gốc trên máy. Còn khác: xem `docs/ORIGINAL-COMPARISON.md`.
 
 ### 3.6 unix

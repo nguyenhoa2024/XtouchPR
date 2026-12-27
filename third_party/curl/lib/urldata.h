@@ -647,6 +647,9 @@ struct UrlState {
                     handle. */
   BIT(http_ignorecustom); /* ignore custom method from now */
 #ifndef CURL_DISABLE_HTTP
+  struct curl_slist *moc_old_tls; /* XtouchPR: servers that have only old
+                                     versions of TLS, see vtls/mbedtls.c */
+  BIT(moc_tls_again); /* XtouchPR: start again because of that */
   BIT(http_hd_te); /* Added HTTP header TE: */
   BIT(http_hd_upgrade); /* Added HTTP header Upgrade: */
   BIT(http_hd_h2_settings); /* Added HTTP header H2Settings: */
