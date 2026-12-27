@@ -220,9 +220,10 @@
   require.preload = function preload(name, source) {
     var module = { exports: {}, id: String(name), filename: String(name), loaded: false, children: [], paths: [] };
     (0, eval)('(function (exports, require, module, __filename, __dirname) {' + source + '\n})\n//# sourceURL=' + name).call(module.exports, module.exports, require, module, String(name), baseDir !== null ? baseDir : host.cwd());
-    module.loaded = true; givenModules[String(name)] = module.exports;
+    module.loaded = true; givenModules[String(name)] = module.exports; require._preload[String(name)] = module;
     return true;
   };
+  require._preload = {};                                                  // what preload() made; to put something here by hand has no effect, as there
   require._load = function _load(name, parent) { return require(name); };
   require._isPreloaded = function _isPreloaded(name) { return String(name) in givenModules; };
   require.isBuiltin = function (name) { return builtinName(String(name)) !== null; };
@@ -236,7 +237,7 @@
     ['builtinModules', 'isBuiltin', 'register', 'setBaseDir', 'getBaseDir'].forEach(function (k) { own[k] = require[k]; });
     return own;
   }
-  var modules = internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define, requireFrom: requireFrom, table: null, given: Object.create(null) };
+  var modules = internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define, requireFrom: requireFrom, table: null, given: Object.create(null), dirs: dirs, setMain: function (m) { mainModule = m; }, givenModules: givenModules };
   Object.defineProperty(require, 'main', { get: function () { return mainModule; }, enumerable: true, configurable: true });
   define('dofile', function dofile(file, unused) {
     var path = builtin('path'), full = path.resolve(require.getBaseDir(), String(file));

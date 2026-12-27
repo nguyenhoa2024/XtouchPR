@@ -4,6 +4,10 @@ var lib = internal.require('jsnet_webstreams_lib'), util = internal.require('uti
 var names = ['ReadableStream', 'ReadableStreamDefaultReader', 'ReadableStreamBYOBReader', 'ReadableStreamBYOBRequest', 'ReadableByteStreamController', 'ReadableStreamDefaultController', 'TransformStream', 'TransformStreamDefaultController',
   'WritableStream', 'WritableStreamDefaultWriter', 'WritableStreamDefaultController', 'ByteLengthQueuingStrategy', 'CountQueuingStrategy'];
 names.forEach(function (n) { exports[n] = lib[n]; });
+// Helpers the original's stream classes show. Chunks that wait are still read after _close() (there they are lost); nothing has to be pulled or advanced by hand.
+function helpers(C, list) { Object.keys(list).forEach(function (k) { Object.defineProperty(C.prototype, k, { value: list[k], writable: true, configurable: true }); }); }
+helpers(lib.ReadableStream, { _error: function _error(e) { this._readableStreamController.error(e); }, _close: function _close() { this._readableStreamController.close(); }, _callPullIfNeeded: function _callPullIfNeeded() {}, _cancelSteps: function _cancelSteps(reason) { return this.cancel(reason); } });
+helpers(lib.WritableStream, { _enqueue: function _enqueue(chunk, size) { if (this._writer) return this._writer.write(chunk); var w = this.getWriter(), p = w.write(chunk); w.releaseLock(); return p; }, _error: function _error(e) { this._writableStreamController.error(e); }, _advanceQueue: function _advanceQueue() {} });
 function TextEncoderStream() {
   if (!(this instanceof TextEncoderStream)) throw new TypeError("Class constructor TextEncoderStream cannot be invoked without 'new'");
   var enc = new util.TextEncoder(), pending = '';

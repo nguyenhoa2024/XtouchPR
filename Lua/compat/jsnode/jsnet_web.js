@@ -84,6 +84,10 @@ class FormData {
   }
 }
 FormData.prototype[Symbol.iterator] = FormData.prototype.entries; tag(FormData, 'FormData');
+// The original's helpers, which scripts can see there.
+helpers(FormData.prototype, { _encode: function _encode() { return multipart(this).bytes; }, _contentType: function _contentType() { return this._getContentType(boundaryOf(this)); },
+  _getContentType: function _getContentType(boundary) { return 'multipart/form-data; boundary=' + boundary; } });
+function helpers(proto, list) { Object.keys(list).forEach(function (k) { Object.defineProperty(proto, k, { value: list[k], writable: true, configurable: true }); }); }
 function entry(method, name, value, filename, count) {
   name = String(name);
   if (value instanceof Blob) {
@@ -99,9 +103,11 @@ function iterator(list, name) {
   it[Symbol.iterator] = function () { return it; }; Object.defineProperty(it, Symbol.toStringTag, { value: name });
   return it;
 }
-var boundaryCount = 0;
-function multipart(form) {
-  var boundary = '----formdata-xtouchpr-' + (Date.now().toString(36) + Math.random().toString(36).slice(2) + (boundaryCount++).toString(36)).slice(0, 24), parts = [];
+// One boundary for a form, of the original's (undici's) form: _encode() and _contentType() belong together.
+function boundaryOf(form) { if (!form._boundary) Object.defineProperty(form, '_boundary', { value: '----formdata-undici-0' + String(Math.floor(Math.random() * 1e11)).padStart(11, '0') }); return form._boundary; }
+function multipart(form, boundary) {
+  boundary = boundary === undefined ? boundaryOf(form) : boundary;
+  var parts = [];
   function esc(s) { return s.replace(/\n/g, '%0A').replace(/\r/g, '%0D').replace(/"/g, '%22'); }
   form._list.forEach(function (e) {
     if (typeof e[1] === 'string') parts.push(utf8('--' + boundary + '\r\nContent-Disposition: form-data; name="' + esc(e[0].replace(/\r?\n|\r/g, '\r\n')) + '"\r\n\r\n' + e[1].replace(/\r?\n|\r/g, '\r\n') + '\r\n'));
@@ -171,6 +177,7 @@ class Headers {
   values() { return iterator(sorted(this).map(function (e) { return e[1]; }), 'Headers Iterator'); }
   entries() { return iterator(sorted(this), 'Headers Iterator'); }
 }
+helpers(Headers.prototype, { _toObject: function _toObject() { var o = {}; this.forEach(function (v, k) { o[k] = v; }); return o; } });
 Headers.prototype[Symbol.iterator] = Headers.prototype.entries; tag(Headers, 'Headers');
 function guard(h) { if (h._guard === 'immutable') throw new TypeError('immutable'); }
 function add(h, method, name, value) {
@@ -525,7 +532,7 @@ function XMLHttpRequest() {
     if (forbiddenMethods[method.toUpperCase()]) throw new events.DOMException("Failed to execute 'open' on 'XMLHttpRequest': '" + method + "' HTTP method is unsupported.", 'SecurityError');
     var u;
     try { u = new URL(String(url)); } catch (e) { throw new events.DOMException("Failed to execute 'open' on 'XMLHttpRequest': Invalid URL", 'SyntaxError'); }
-    if (arguments.length > 2 && !async) throw new events.DOMException("Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests are not supported in this runtime.", 'InvalidAccessError');
+    if (arguments.length > 2 && !async) throw new Error('Synchronous XMLHttpRequest is not supported');      // the original's answer
     if (st.req) finish('abort');
     if (arguments.length > 3 && user != null) u.username = user;
     if (arguments.length > 4 && password != null) u.password = password;

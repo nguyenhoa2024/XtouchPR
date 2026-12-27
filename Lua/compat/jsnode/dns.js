@@ -345,6 +345,15 @@ var dns = { lookup: lookup, lookupService: lookupService, Resolver: Resolver, se
 methods.forEach(function (name) { dns[name] = defaultResolver[name].bind(defaultResolver); Object.defineProperty(dns[name], 'name', { value: defaultResolver[name].name }); });
 ['NODATA', 'FORMERR', 'SERVFAIL', 'NOTFOUND', 'NOTIMP', 'REFUSED', 'BADQUERY', 'BADNAME', 'BADFAMILY', 'BADRESP', 'CONNREFUSED', 'TIMEOUT', 'EOF', 'FILE', 'NOMEM', 'DESTRUCTION', 'BADSTR', 'BADFLAGS', 'NONAME', 'BADHINTS', 'NOTINITIALIZED',
   'LOADIPHLPAPI', 'ADDRGETNETWORKPARAMS', 'CANCELLED'].forEach(function (name) { dns[name] = name === 'EOF' ? 'EOF' : 'E' + name; promises[name] = dns[name]; });
+// The calls under the original's Resolver: (name, servers, options, callback), with the record type second in the general one, (ip, servers, callback) for reverse; one order only. A server that does not
+// answer is ENOTFOUND there; its addresses are plain text even with { ttl: true }.
+function through(servers) { var r = new Resolver(); r.setServers(servers); return r; }
+function silent(callback) { return function (e, out) { if (e && (e.code === 'ECONNREFUSED' || e.code === 'ETIMEOUT')) { e.message = e.message.replace(e.code, 'ENOTFOUND'); e.code = e.errno = 'ENOTFOUND'; } if (e) callback(e); else callback(undefined, out); }; }
+var direct = { _native: true, _resolve4WithServers: function (name, servers, options, callback) { fn(callback); query(through(servers), 'A', name, undefined, silent(callback)); },
+  _resolve6WithServers: function (name, servers, options, callback) { fn(callback); query(through(servers), 'AAAA', name, undefined, silent(callback)); },
+  _resolveWithServers: function (name, type, servers, options, callback) { fn(callback); through(servers).resolve(name, type, silent(callback)); },
+  _reverseWithServers: function (ip, servers, callback) { fn(callback); reverse(through(servers), ip, silent(callback)); } };
+Object.keys(direct).forEach(function (k) { if (k !== '_native') { Object.defineProperty(direct[k], 'length', { value: 0 }); Object.defineProperty(direct[k], 'name', { value: '' }); } dns[k] = direct[k]; });
 var custom = internal.require('util').promisify.custom;
 if (custom) { Object.defineProperty(lookup, custom, { value: promises.lookup }); Object.defineProperty(lookupService, custom, { value: promises.lookupService }); }
 module.exports = dns;

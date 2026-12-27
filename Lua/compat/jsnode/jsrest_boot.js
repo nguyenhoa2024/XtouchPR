@@ -1,6 +1,5 @@
 // Run once by more.js: the names of task jsrest. internal/lookup, internal/http_lookup, internal/net_utils and their globals, CompressionStream, DecompressionStream, the small helper globals,
 // require('module'), require('abort-controller'), _modules. All as the original answered from scripts (2026-12-26, docs/ORIGINAL-20261225.md); nothing is loaded before its first use.
-// Left out on purpose, no script can depend on what is not known of them: __jsc_native_*, __jsc_create_proxy_object, _regenerator, _regeneratorDefine2, __xxt_ffi_shared, bun_ffi, CDefParser, BunboxStructLite.
 var m = internal.modules, global = internal.global;
 function rest() { return internal.builtin('jsrest'); }
 [['internal/lookup', '_lookupUtils', 'lookup'], ['internal/http_lookup', '_httpLookupUtils', 'httpLookup'], ['internal/net_utils', '_netUtils', 'netUtils'], ['module', null, 'module'], ['abort-controller', null, 'abortController']].forEach(function (d) {
@@ -12,6 +11,7 @@ m.require.builtinModules.push('abort-controller', 'module');
   '__typedArrayToBase64', '__base64ToUint8Array', '__node_internal', '__jsc_eval_with_source', 'CompressionStream', 'DecompressionStream'].forEach(function (name) { m.lazy(name, function () { return rest()[name]; }); });
 ['__xxt_has_paddle_ocr', '__xxt_has_image_cv', '__xxt_has_tess_ocr'].forEach(function (name) { m.define(name, true); });      // image:paddle_ocr, image.cv and image:ocr_text are part of this program too
 m.define('__hasTypedArrayCAPI', true);
+internal.builtin('jsproc_boot');                                         // ffi, C declarations, the last names
 // _modules: every built-in module under its name and "node:name"; what a script puts there is found by require.
 var table = {};
 m.names.forEach(function (name) {
