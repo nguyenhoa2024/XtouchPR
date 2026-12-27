@@ -1082,7 +1082,8 @@ static int color_is(lua_State *L,int a){                                    /* s
     if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     if(a==1) screen_opt(L,2,"color_sim","screen.is_colors","opt.number");
     int miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), rad=a==1?color_whole(L,a,"xy_tolerance",100000):color_num(L,a,"xy_tolerance",0,0,100000);
-    lua_Integer d=luaL_optinteger(L,a+1,a==1?100:90); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
+    lua_Integer d=a==1 && lua_type(L,2)==LUA_TNUMBER && lua_tonumber(L,2)<0?1:luaL_optinteger(L,a+1,a==1?100:90); size_t n;      /* below 0 is 1 on the screen: black passes for grey 199, not for 200, whatever the number (observed 27 Dec 2026) */
+    const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
     if(!im){
         int area[4]={INT_MAX,INT_MAX,0,0};
@@ -1103,7 +1104,7 @@ static int color_is(lua_State *L,int a){                                    /* s
         }
         bad+=!hit;
     }
-    lua_pushboolean(L,bad<=miss && (im || d>=0)); return 1;                 /* screen.is_colors with a degree below 0 is never true, as observed */
+    lua_pushboolean(L,bad<=miss); return 1;
 }
 /* {colour, offset} instead of points: the first pixel whose red, green and blue are each no further away than the offset's. Further numbers and options are ignored. */
 static CfRule *color_pair(lua_State *L,int a){
@@ -5855,10 +5856,14 @@ static const char *SHARED_LUA =
  /* compare_version (handbook ext-string/string.compare_version): đoạn SỐ cách nhau bởi '.', '-' hoặc dấu cách (nhiều dấu liền = một);
     dừng ở ký tự lạ đầu tiên; rỗng = 0; đoạn thiếu = 0; trả -1/0/1. So chuỗi chữ số đã bỏ số 0 đầu: đoạn dài bao nhiêu cũng đúng. */
  "function string.compare_version(a, b)\n"
+ "  local function sign(v) v = tostring(v or ''):match('^%s*([+-]%d.*)$') if not v then return end return v:sub(1, 1), v:sub(2) end\n"
+ "  local sa, ra = sign(a) local sb, rb = sign(b) a, b = ra or a, rb or b\n"
  "  local function parts(v) local t={} for n in tostring(v or ''):match('^[%d%.%- ]*'):gmatch('%d+') do t[#t+1]=n:match('^0*(.*)$') end return t end\n"
  "  local pa, pb = parts(a), parts(b)\n"
  "  local m = math.max(#pa, #pb)\n"
- "  for i=1,m do local x, y = pa[i] or '', pb[i] or '' if x~=y then return (#x < #y or #x == #y and x < y) and -1 or 1 end end\n"
+ "  for i=1,m do local x, y = pa[i] or '', pb[i] or '' \n"
+ "    if i == 1 then local na, nb = sa == '-' and x ~= '', sb == '-' and y ~= '' if na ~= nb then return na and -1 or 1 end if na then x, y = y, x end end\n"      /* a sign counts in front of the first number only (observed 27 Dec 2026) */
+ "    if x~=y then return (#x < #y or #x == #y and x < y) and -1 or 1 end end\n"
  "  return 0\n"
  "end\n"
  /* bit32 (thư viện chuẩn Lua 5.2, còn trong môi trường gốc 5.3): số 32 bit không dấu. */

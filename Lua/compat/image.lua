@@ -25,12 +25,12 @@ local function number(i, v, none, full) if not tonumber(v) then argue(i, 'number
 local function whole(i, v, none, full) v = number(i, v, none, full) if v % 1 ~= 0 then argue(i, 'number has no integer representation', full) end return v // 1 | 0 end
 do
   local tab, cv_bin = IM.binaryzation, IM.cv_binaryzation
-  local function some(...)                                                  -- binaryzation names itself
+  local function some(name, ...)                                                  -- binaryzation names itself
     local self, o = ... if not is(self) then error(("bad self to ':binaryzation' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end if N.is_destroyed(self) then error("bad argument #1 to 'binaryzation' (self has been destroyed)", 0) end
-    local t = type(o) if o ~= nil and t ~= 'table' and t ~= 'number' and t ~= 'string' then error(("bad argument #1(opt) to ':binaryzation' (number.string.table expected, got %s)"):format(named(o)), 2) end return tab(self, o)
+    local t = type(o) if o ~= nil and t ~= 'table' and t ~= 'number' and t ~= 'string' then error(("bad argument #1(opt) to ':%s' (number.string.table expected, got %s)"):format(name, type(o) == 'userdata' and 'userdata' or named(o)), 2) end return tab(self, o)
   end
-  local function plain_bin(...) local self, o = ... if o == nil and select('#', ...) > 1 and is(self) and not N.is_destroyed(self) then error("bad argument #1(opt) to method 'binaryzation' (number.string.table expected, got nil)", 2) end return some(...) end      -- a nil that is written out is an error, nothing at all is not
-  IM.binaryzation, IM.binarization = plain_bin, plain_bin
+  local function plain_bin(name) return function(...) local self, o = ... if o == nil and select('#', ...) > 1 and is(self) and not N.is_destroyed(self) then error(("bad argument #1(opt) to method '%s' (number.string.table expected, got nil)"):format(name), 2) end return some(name, ...) end end      -- a nil that is written out is an error, nothing at all is not
+  IM.binaryzation, IM.binarization = plain_bin 'binaryzation', plain_bin 'binarization'
   IM.binarize = method(function(...) local self, o = ... local n = select('#', ...) living(self, n) if type(o) ~= 'table' and type(o) ~= 'string' then argue(2, 'table expected, got ' .. named(o, n < 2)) end return tab(self, o) end)
   local FULL, COPY = 'image.cv.binarize', 'image.cv.binarization_copy'
   IM.cv_binaryzation = method(function(...) local self, v = ... living(self, select('#', ...), FULL) if v ~= nil then number(2, v, false, FULL) if type(v) ~= 'number' then v = nil end end return cv_bin(self, v) end)      -- a text passes the check but is no threshold
@@ -214,7 +214,7 @@ end
 do
   local find, search = IM.find_image, nil
   local function two(x, y) if y == nil then return x end return x, y end                            -- without the confidence, or the list of find_all
-  function IM.find_image(...) local self, small = ... if not is(self) then error(("bad self to ':find_image' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end if N.is_destroyed(self) then error("bad argument #1 to 'size' (the image has been destroyed)", 0) end return search(self, small, select(3, ...)) end
+  function IM.find_image(...) local self, small = ... if not is(self) then error(("bad self to ':find_image' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end if N.is_destroyed(self) then error("bad argument #1 to 'size' (the image has been destroyed)", 0) end if small == nil and select('#', ...) > 1 then error("bad argument #1(image) to ':find_image' (string.image expected, got nil)", 2) end return search(self, small, select(3, ...)) end
   function search(self, small, ...) if select('#', ...) == 0 and is(small) and not N.is_destroyed(small) then return two(find(self, small)) end return two(find(self, searched(':find_image', small, ...), ...)) end
   -- (template[, options]) -> x, y, confidence of the best place, however bad it is
   function IM.cv_find_image(self, small, o)
