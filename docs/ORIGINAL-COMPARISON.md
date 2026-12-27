@@ -295,7 +295,7 @@ scripts), 700 names and constants, and 354 cases against curl 7.85.0 with OpenSS
 - HTTPS without a CA of the script: works for servers iOS trusts. The original has no store and refuses all of them, with the words we use for bad certificates
 
 ## Stays different
-- no TLS-SRP, TLS 1.0/1.1 (SFTP, SCP by libssh2, SMB and NTLM are there since 27 December); `version()` tells our versions; INFO_TEXT lines of the debug function have other words; `getinfo_certinfo` has no "X509v3 …" lines
+- no TLS-SRP; TLS 1.0/1.1 by OpenSSL 1.1.1w after mbedTLS was refused, on a second connection (Lua/oldtls.h) (SFTP, SCP by libssh2, SMB and NTLM are there since 27 December); `version()` tells our versions; INFO_TEXT lines of the debug function have other words; `getinfo_certinfo` has no "X509v3 …" lines
 - `cookie = "…"` goes along with a redirection to the same host and its subdomains, not to strangers (the original sends it everywhere)
 - an upload that ends before `infilesize` is READ_ERROR at once (there: waits for the time limit); a chain of more than 30 redirections ends (there: never, unless `maxredirs` is set); cookies last 400 days at most
 - closing a handle inside its own callback, a closed multi and similar mistakes are errors of the script (there the script process crashes)

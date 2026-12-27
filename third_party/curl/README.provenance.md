@@ -25,6 +25,9 @@ differed (below). The original also has SCP, SFTP, SMB, NTLM and TLS-SRP:
 - vtls/mbedtls.c: without a CA of the script the trust store of the system decides (`CURL_CA_NATIVE`; SecTrust on iOS, on a thread of its own); certificates of 1024 bits and SHA-1 as OpenSSL 1.1.1 took them; the private key may
   be in the certificate file; an address is not sent as a server name; a connection that ends without close_notify is the end of the data; words such as DEFAULT@SECLEVEL=1 in a cipher list; CURLINFO_SSL_VERIFYRESULT in the
   numbers of OpenSSL.
+- TLS 1.0 and 1.1: mbedTLS 3 has only 1.2 and 1.3. When a server answers that it has nothing newer, multi.c starts the transfer again on a new connection with OpenSSL 1.1.1w (Lua/oldtls.h, moc_old_* in vtls/mbedtls.c); nothing of
+  the transfer has been read or sent by then. The certificate checks are the same functions. `sslversion` default is "1.0 or later" again, as in 7.85.0 (setopt.c); from TLSv1_2 on there is no second try. curl's own OpenSSL backend
+  needs OpenSSL 3.
 - As 7.85.0: the texts of errors (strerror.c), `Expect: 100-continue` for every PUT with a body, resumed HTTP uploads, `Connection` headers where the script put them (http.c), 16 characters behind the dashes of a boundary (mime.c), code 56 when a proxy
   refuses CONNECT (cf-h1-proxy.c), `HTTP` in capitals, port 0, the effective URL with its user name (getinfo.c), fields of certificates (vtls/x509asn1.c).
 - cf-socket.c: no SIGPIPE from accepted connections either.
