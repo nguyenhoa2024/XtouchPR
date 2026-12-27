@@ -49,7 +49,7 @@ static const int NUMBER[ASKED] = {2005, 2012, 2025, 2085, 2123, 2145, 2186, 3003
 static struct {
     void *(*app)(int); void *(*all)(void); int (*hit)(void *, float, float, void **); int (*timeout)(void *, float); int (*pid)(void *, int *); int (*error)(void);
     unsigned long (*box_kind)(void); int (*box_type)(const void *); unsigned char (*unbox)(const void *, int, void *);
-    id Element, question; void *system; const char *missing;
+    id Element, question, brief; void *system; const char *missing;                             /* brief: the question without VISIBLE, the slow one of them (3 to 4 ms of the 5 for an element) */
 } ax;
 static void find(void **to, const char *name){ *to = dlsym(RTLD_DEFAULT, name); if(!*to && !ax.missing) ax.missing = name; }
 static void load(void){
@@ -61,9 +61,9 @@ static void load(void){
     ax.Element = kind("AXElement");
     if(!ax.missing && !answers(ax.Element,"elementWithAXUIElement:")) ax.missing = "AXElement";
     if(!ax.missing){
-        id list = ask(ask(kind("NSMutableArray"),"alloc"),"init");                              /* kept for good */
-        for(int i = 0; i < ASKED; i++) SEND(void, id)(list, sel_registerName("addObject:"), SEND(id, int)(kind("NSNumber"), sel_registerName("numberWithInt:"), NUMBER[i]));
-        ax.question = list; ax.system = ax.all();
+        id list = ask(ask(kind("NSMutableArray"),"alloc"),"init"), brief = ask(ask(kind("NSMutableArray"),"alloc"),"init");      /* kept for good */
+        for(int i = 0; i < ASKED; i++){ id n = SEND(id, int)(kind("NSNumber"), sel_registerName("numberWithInt:"), NUMBER[i]); SEND(void, id)(list, sel_registerName("addObject:"), n); if(i != VISIBLE) SEND(void, id)(brief, sel_registerName("addObject:"), n); }
+        ax.question = list; ax.brief = brief; ax.system = ax.all();
         if(ax.system) ax.timeout(ax.system, TIMEOUT); else ax.missing = "AXUIElementCreateSystemWide";
     }
     objc_autoreleasePoolPop(pool);
@@ -123,7 +123,7 @@ typedef struct { void **p; int n, cap; } Set;                                   
 typedef struct {
     Text out; const MocElementQuery *q; int left, shown, hung;
     double w, h;                                                                                /* screen in points */
-    id container; unsigned long long traits; int map, known;                                    /* the element before: neighbours in the same container are asked once whether they lie on a map */
+    struct { id container, areas; unsigned long long traits; int map; } known[16]; int nknown, oldest;      /* elements of one container with the same kinds of areas and traits are asked once whether they lie on a map: isMap looks at nothing else */
     Set seen, tried;                                                                            /* elements of the top level; elements whose centre was tried */
     int blind;                                                                                  /* the main thread is busy: no further centre is tried in this answer */
     int late;                                                                                   /* a further list took too long: the answer has the first list and what came before */
@@ -143,25 +143,37 @@ static int fresh(Set *w, void *ref){
     return 1;
 }
 static void set_free(Set *w){ for(int i = 0; i < w->n; i++) CFRelease(w->p[i]); free(w->p); w->p = NULL; w->n = w->cap = 0; }
+static int same(id a, id b){ return a == b || (a && b && SEND(signed char, id)(a, sel_registerName("isEqual:"), b)); }
+static void drop(id o){ if(o) SEND(void)(o, sel_registerName("release")); }
+static id hold(id o){ return o ? SEND(id)(o, sel_registerName("retain")) : NULL; }
 static int on_map(Walk *w, id e, unsigned long long traits, id container, id areas){
-    if(w->known && container && !count_of(areas) && traits == w->traits && SEND(signed char, id)(container, sel_registerName("isEqual:"), w->container)) return w->map;
+    if(!count_of(areas)) areas = NULL;                                                          /* no list, an empty one or an error code: none */
+    const int real = answers(container,"isEqual:") && (!areas || answers(areas,"isEqual:"));
+    for(int i = 0; real && i < w->nknown; i++) if(w->known[i].traits == traits && same(w->known[i].container, container) && same(w->known[i].areas, areas)) return w->known[i].map;
     int map = answers(e,"isMap") && SEND(_Bool)(e, sel_registerName("isMap"));
-    if(w->container) SEND(void)(w->container, sel_registerName("release"));
-    w->container = answers(container,"isEqual:") ? SEND(id)(container, sel_registerName("retain")) : NULL; w->traits = traits; w->map = map; w->known = w->container && !count_of(areas);
+    if(real){
+        const int most = sizeof w->known / sizeof *w->known; int i = w->nknown < most ? w->nknown++ : w->oldest++ % most;
+        drop(w->known[i].container); drop(w->known[i].areas); w->known[i].container = hold(container); w->known[i].areas = hold(areas); w->known[i].traits = traits; w->known[i].map = map;
+    }
     return map;
 }
+static void known_free(Walk *w){ for(int i = 0; i < w->nknown; i++){ drop(w->known[i].container); drop(w->known[i].areas); } w->nknown = 0; }
 static void *hit_anything(const MocElementQuery *q, double x, double y, int *code);
 static void element(Walk *w, id e, int depth){
     Text *t = &w->out; const MocElementQuery *q = w->q; id v[ASKED] = {0};
     void *pool = objc_autoreleasePoolPush();
     w->left--;
-    double start = seconds();
-    id ui = ask(e,"uiElement"), values = answers(ui,"valueArrayWithAXAttributes:") ? SEND(id, id)(ui, sel_registerName("valueArrayWithAXAttributes:"), ax.question) : NULL;
+    double start = seconds(); const int brief = q->no_visible && !q->hits;
+    id ui = ask(e,"uiElement"), values = answers(ui,"valueArrayWithAXAttributes:") ? SEND(id, id)(ui, sel_registerName("valueArrayWithAXAttributes:"), brief ? ax.brief : ax.question) : NULL;
     if(!values && seconds() - start > 1) w->hung = 1;                                           /* it answered the list and stopped answering: do not wait for every element */
-    if(count_of(values) == ASKED) for(int i = 0; i < ASKED; i++) v[i] = item(values, (unsigned long)i);
+    if(count_of(values) == (unsigned long)(ASKED - brief)) for(int i = 0, k = 0; i < ASKED; i++) if(!brief || i != VISIBLE) v[i] = item(values, (unsigned long)k++);
     unsigned long long traits = answers(e,"traits") ? SEND(unsigned long long)(e, sel_registerName("traits")) : 0;
+    id label = ask(e,"label");
+    /* The home screen lists an element of another process that answers nothing: every question to it takes 15 to 20 ms, and there were about eight. Three empty answers in a row, and the rest is not asked:
+       it is reported with the same zeros as before, and as the original reports it. */
+    const int mute = values && !count_of(values) && !traits && !label && q->pid && pid_of(ref_of(e)) != q->pid;
     add(t, "{", 1);
-    words(t, "text", ask(e,"label")); { const char *val = utf8(ask(e,"value")); if(val){ name(t, "value"); quoted(t, val); } }    /* an empty value is a value (cells of a list in the original) */ words(t, "identifier", ask(e,"identifier")); words(t, "hint", ask(e,"hint")); words(t, "bundleId", v[BUNDLE]); { const char *say = utf8(v[SPOKEN]); if(say){ name(t, "speakThisString"); quoted(t, say); } }
+    words(t, "text", label); if(!mute){ const char *val = utf8(ask(e,"value")); if(val){ name(t, "value"); quoted(t, val); } }    /* an empty value is a value (cells of a list in the original) */ if(!mute){ words(t, "identifier", ask(e,"identifier")); words(t, "hint", ask(e,"hint")); } words(t, "bundleId", v[BUNDLE]); { const char *say = utf8(v[SPOKEN]); if(say){ name(t, "speakThisString"); quoted(t, say); } }
     unsigned long inputs = count_of(v[INPUTS]);
     if(answers(v[INPUTS],"objectAtIndex:")){                                                    /* an empty list is an answer too */
         int some = 0; if(inputs) words(t, "speechInputLabel", item(v[INPUTS], 0)); name(t, "userInputLabels"); add(t, "[", 1);
@@ -170,20 +182,20 @@ static void element(Walk *w, id e, int depth){
     }
     Point c = {0, 0};
     if(answers(e,"frame")){
-        Rect r = SEND(Rect)(e, sel_registerName("frame"));
+        Rect r = {0, 0, 0, 0}; if(!mute) r = SEND(Rect)(e, sel_registerName("frame"));
         number(t, "x", round(r.x * q->scale)); number(t, "y", round(r.y * q->scale)); number(t, "width", round(r.w * q->scale)); number(t, "height", round(r.h * q->scale));
         c.x = r.x + r.w / 2; c.y = r.y + r.h / 2;
-        if(answers(e,"centerPoint")){ Point p = SEND(Point)(e, sel_registerName("centerPoint")); if(isfinite(p.x) && isfinite(p.y) && (p.x != 0 || p.y != 0)) c = p; }
+        if(!mute && answers(e,"centerPoint")){ Point p = SEND(Point)(e, sel_registerName("centerPoint")); if(isfinite(p.x) && isfinite(p.y) && (p.x != 0 || p.y != 0)) c = p; }
         Point pixel = {c.x * q->scale, c.y * q->scale}; place(t, "centerPoint", pixel);
     }
     char b[24]; int some = 0; snprintf(b, sizeof b, "%lld", (long long)traits); name(t, "traits"); word(t, b); name(t, "traitsDescription"); add(t, "[", 1);
     for(size_t i = 0; i < sizeof TRAITS / sizeof *TRAITS; i++) if(traits & TRAITS[i].bit){ if(some++) add(t, ",", 1); quoted(t, TRAITS[i].name); }
     add(t, "]", 1);
     static const char *const FLAGS[] = {"hasTextEntry","hasWebContent","isMathEquation","isKeyboardKey","isAccessibleElement","isComboBox"};
-    for(size_t i = 0; i < sizeof FLAGS / sizeof *FLAGS; i++) if(answers(e,FLAGS[i])) truth(t, FLAGS[i], SEND(_Bool)(e, sel_registerName(FLAGS[i])));
+    for(size_t i = 0; i < sizeof FLAGS / sizeof *FLAGS; i++) if(answers(e,FLAGS[i])) truth(t, FLAGS[i], !mute && SEND(_Bool)(e, sel_registerName(FLAGS[i])));
     if(!q->no_visible && answers(v[VISIBLE],"boolValue")) truth(t, "isVisible", SEND(_Bool)(v[VISIBLE], sel_registerName("boolValue")));
-    if(!q->no_map) truth(t, "isMap", on_map(w, e, traits, v[CONTAINER], v[AREAS]));
-    if(answers(e,"windowContextId")) number(t, "windowContextId", SEND(unsigned)(e, sel_registerName("windowContextId")));
+    if(!q->no_map) truth(t, "isMap", !mute && on_map(w, e, traits, v[CONTAINER], v[AREAS]));
+    if(answers(e,"windowContextId")) number(t, "windowContextId", mute ? 0 : SEND(unsigned)(e, sel_registerName("windowContextId")));
     if(answers(v[DISPLAY],"unsignedIntValue")) number(t, "windowDisplayId", SEND(unsigned)(v[DISPLAY], sel_registerName("unsignedIntValue")));
     Range r = {0, 0};
     if(unboxed(v[SELECTION], 4, &r)){
@@ -198,7 +210,7 @@ static void element(Walk *w, id e, int depth){
         if(top) CFRelease(top);
         if(asked && q->merge) (void)fresh(&w->tried, me);
     }
-    if(depth > 0){
+    if(depth > 0 && !mute){
         id children = ask(e,"children"); unsigned long n = count_of(children); some = 0;
         if(n){
             name(t, "children"); add(t, "[", 1);
@@ -337,7 +349,7 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
         if((code == E_GONE && q->x >= 0) || (!w.shown && seconds() - start > 1)) break;         /* nothing at that place; or no answer in time */
     }
     if(root) CFRelease(root);
-    if(w.container) SEND(void)(w.container, sel_registerName("release"));
+    known_free(&w);
     set_free(&w.seen); set_free(&w.tried); set_free(&w.inside); free(w.gone);
     if(w.shown) add(&w.out, "]", 1);
     if(w.hung) why(reason, cap, "ứng dụng ngừng trả lời giữa chừng");
@@ -538,7 +550,7 @@ char *moc_input_observe_take(int which, double scale){
         objc_autoreleasePoolPop(pool); event_free(e);
     }
     add(t, "]", 1);
-    if(walk_.container) SEND(void)(walk_.container, sel_registerName("release"));
+    known_free(&walk_);
     if(t->failed){ free(t->s); return strdup("[]"); }
     return t->s;
 }

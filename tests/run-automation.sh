@@ -90,7 +90,7 @@ echo "PASS: cv cvt_color/threshold/in_range/bitwise/morphology/canny/match_templ
 bash tests/cv-real-opencv.sh | tail -1
 bash tests/cvmat/run.sh | tail -1
 # Tesseract 3.02 as compiled into the app against the recorded answers of the original (text, boxes, confidences), damaged language files, Stop. About a minute; MOC_TESS_BUILD=<folder> keeps the library.
-bash tests/tess/run.sh > "$dir/tess.log" || { cat "$dir/tess.log"; exit 1; }
+N=40 bash tests/tess/run.sh > "$dir/tess.log" || { cat "$dir/tess.log"; exit 1; }
 grep "recorded answers" "$dir/tess.log"; echo "PASS: Tesseract"
 # CvBridge.mm ở bản dựng mặc định (không OpenCV) phải biên dịch được bằng C++ (iOS/CvFallback.h nằm trong khối extern "C").
 ${CXX:-g++} -std=c++14 -Wall -Wextra -Werror -x c++ -I iOS -c iOS/CvBridge.mm -o "$dir/cvbridge.o"

@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "image_cv_v4.h"
+#include "Parallel.h"
 #pragma STDC FP_CONTRACT OFF
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC optimize("fp-contract=off")
@@ -46,6 +47,10 @@ static void pool_drop(Pool *P, void *old){ for(int i=P->n-1;i>=0;i--) if(P->p[i]
 static void check_stop(Pool *P){ if(moc_img_stop()) leave(P,STOPPED); }
 /* the library's sentence for an assertion that failed */
 #define OPENCV_SAYS(P, file, line, what, fn) do { (P)->why="OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"; leave(P,SAYS); } while(0)
+
+/* How many of the n rows (or keypoints) make one part for moc_parallel, when one of them takes `each` steps of about a nanosecond: not less than 0.1 ms. Parts must not allocate, stop or fail. */
+static int part_size(int n, double each){ double r=1e5/(each+1)+1; return r<n?(int)r:n>0?n:1; }
+static size_t part_count(int n, int size){ return (size_t)((n+size-1)/size); }
 
 /* ---------- keypoints ---------- */
 typedef struct { float x, y, size, angle, response; int octave, class_id; } KP;
@@ -141,20 +146,33 @@ static void exact_weights(int sn, int dn, int *ofs, uint16_t *w, int *lo, int *h
     }
     *lo=minofs; *hi=maxofs;
 }
-static void exact_row(const uchar *s, const int *ofs, const uint16_t *w, uint16_t *d, int lo, int hi, int dn, int sn){
-    int i=0; for(;i<lo;i++) d[i]=(uint16_t)(s[0]<<8);
-    for(;i<hi;i++){ const uchar *q=s+ofs[i]; d[i]=(uint16_t)(w[2*i]*q[0]+w[2*i+1]*q[1]); }
-    for(;i<dn;i++) d[i]=(uint16_t)(s[sn-1]<<8);
+typedef struct { const uchar *src; uchar *dst; const int *xo, *yo; const uint16_t *xw, *yw; uint16_t *lines; const uchar *pick; int sstep, sw, sh, dstep, dw, dh, lox, hix, loy, hiy, size; } Exact;
+static void exact_row(const Exact *e, const uchar *s, uint16_t *d){
+    const int *ofs=e->xo; const uint16_t *w=e->xw; int i=0; for(;i<e->lox;i++) d[i]=(uint16_t)(s[0]<<8);
+#if defined(__ARM_NEON) && defined(__aarch64__)
+    for(int b=0;i+8<=e->hix && ofs[i]+16<=e->sw;i+=8,b++){                   /* eight at a time: their pairs of source pixels lie within 16 bytes; pick: where */
+        const uchar *t=e->pick+16*(size_t)b; if(t[0]==255) break;
+        uint8x16_t v=vqtbl1q_u8(vld1q_u8(s+ofs[i]),vld1q_u8(t)); uint16x8x2_t g=vld2q_u16(w+2*i); vst1q_u16(d+i,vmlaq_u16(vmulq_u16(vmovl_u8(vget_low_u8(v)),g.val[0]),vmovl_high_u8(v),g.val[1])); }
+#endif
+    for(;i<e->hix;i++){ const uchar *q=s+ofs[i]; d[i]=(uint16_t)(w[2*i]*q[0]+w[2*i+1]*q[1]); }
+    for(;i<e->dw;i++) d[i]=(uint16_t)(s[e->sw-1]<<8);
+}
+static void exact_part(void *what, size_t part){
+    const Exact *e=(const Exact*)what; const int dw=e->dw, from=(int)part*e->size, to=from+e->size<e->dh?from+e->size:e->dh; uint16_t *line[2]={e->lines+2*part*(size_t)dw,e->lines+(2*part+1)*(size_t)dw}; int has[2]={-1,-1};      /* source row r in line r & 1 */
+    for(int y=from;y<to;y++){ uchar *restrict d=e->dst+(size_t)y*(size_t)e->dstep; const int edge=y<e->loy || y>=e->hiy, r=y<e->loy?0:y>=e->hiy?e->sh-1:e->yo[y];
+        for(int k=r;k<=r+!edge;k++) if(has[k&1]!=k){ has[k&1]=k; exact_row(e,e->src+(size_t)k*(size_t)e->sstep,line[k&1]); }
+        const uint16_t *restrict l0=line[r&1], *restrict l1=line[(r+1)&1]; const uint16_t a=e->yw[2*y], b=e->yw[2*y+1];
+        if(edge) for(int x=0;x<dw;x++) d[x]=(uchar)((l0[x]+128)>>8); else for(int x=0;x<dw;x++) d[x]=(uchar)(((uint32_t)l0[x]*a+(uint32_t)l1[x]*b+32768u)>>16);
+    }
 }
 static void resize_exact(Pool *P, const uchar *src, int sstep, int sw, int sh, uchar *dst, int dstep, int dw, int dh){
-    int *xo=(int*)pool_get(P,sizeof(int)*(size_t)(dw+dh)), *yo=xo+dw, lox, hix, loy, hiy; uint16_t *xw=(uint16_t*)pool_get(P,sizeof(uint16_t)*(size_t)(4*dw+2*dh)), *yw=xw+2*dw, *l0=yw+2*dh, *l1=l0+dw;
-    exact_weights(sw,dw,xo,xw,&lox,&hix); exact_weights(sh,dh,yo,yw,&loy,&hiy); if(hiy<loy) hiy=loy;
-    for(int y=0;y<dh;y++){ uchar *d=dst+(size_t)y*(size_t)dstep;
-        if(y<loy || y>=hiy){ exact_row(src+(size_t)(y<loy?0:sh-1)*(size_t)sstep,xo,xw,l0,lox,hix,dw,sw); for(int x=0;x<dw;x++) d[x]=(uchar)((l0[x]+128)>>8); continue; }
-        exact_row(src+(size_t)yo[y]*(size_t)sstep,xo,xw,l0,lox,hix,dw,sw); exact_row(src+(size_t)(yo[y]+1)*(size_t)sstep,xo,xw,l1,lox,hix,dw,sw);
-        uint32_t a=yw[2*y], b=yw[2*y+1]; for(int x=0;x<dw;x++) d[x]=(uchar)((l0[x]*a+l1[x]*b+32768u)>>16);
-    }
-    pool_drop(P,xw); pool_drop(P,xo);
+    Exact e; memset(&e,0,sizeof e); e.src=src; e.dst=dst; e.sstep=sstep; e.sw=sw; e.sh=sh; e.dstep=dstep; e.dw=dw; e.dh=dh; e.size=part_size(dh,1.0*dw); const size_t parts=part_count(dh,e.size);
+    int *xo=(int*)pool_get(P,sizeof(int)*(size_t)(dw+dh)), *yo=xo+dw; uint16_t *xw=(uint16_t*)pool_get(P,sizeof(uint16_t)*((size_t)(2*dw+2*dh)+2*parts*(size_t)dw)), *yw=xw+2*dw; uchar *pick=(uchar*)pool_get(P,16*((size_t)dw/8+1));
+    exact_weights(sw,dw,xo,xw,&e.lox,&e.hix); exact_weights(sh,dh,yo,yw,&e.loy,&e.hiy); if(e.hiy<e.loy) e.hiy=e.loy;
+    for(int i=e.lox,b=0;i+8<=e.hix;i+=8,b++) for(int k=0;k<8;k++){ int q=xo[i+k]-xo[i]; if(xo[i+7]-xo[i]>14) q=255; pick[16*b+k]=(uchar)q; pick[16*b+8+k]=(uchar)(q+(q<255)); }
+    e.xo=xo; e.yo=yo; e.xw=xw; e.yw=yw; e.lines=yw+2*dh; e.pick=pick;
+    moc_parallel(parts,&e,exact_part);
+    pool_drop(P,pick); pool_drop(P,xw); pool_drop(P,xo);
 }
 /* getGaussianKernel(n, sigma, CV_32F): the weights in double, then single */
 static void gauss_kernel(int n, double sigma, float *k){
@@ -164,11 +182,12 @@ static void gauss_kernel(int n, double sigma, float *k){
     for(int i=0;i<n2;i++){ k[i]=k[n-1-i]=(float)(v[i]*mul); } k[n2]=(float)mul; if(!(n&1)) k[n2+1]=k[n2];
 }
 static inline uchar to_u8(float v){ int r=cv_roundf(v); return (uchar)(r<0?0:r>255?255:r); }
-/* GaussianBlur of bytes through the single precision filter (sepFilter2D): src points at the picture inside a frame at least n / 2 wide, which supplies the edge; dst may not overlap src */
-static void blur_u8(Pool *P, const uchar *src, int sstep, int w, int h, uchar *dst, int dstep, const float *k, int n){
+typedef struct { const uchar *src; uchar *dst; const float *k; float *rows; size_t room; int sstep, w, h, dstep, n, size; } Blur;
+static void blur_part(void *what, size_t part){
     typedef unsigned char B4 __attribute__((vector_size(4))); const V4 zero={0,0,0,0}, top={255.f,255.f,255.f,255.f};
-    int r=n/2; float *rows=(float*)pool_raw(P,sizeof(float)*((size_t)w+(size_t)(w+2*r))*(size_t)n), *in=rows+(size_t)w*(size_t)n; const float *at[64];      /* n rows at a time, row y in place y % n */
-    for(int y=-r,made=-r;y<h+r;y++) if(y>=r){
+    const Blur *B=(const Blur*)what; const uchar *src=B->src; const float *k=B->k; uchar *dst=B->dst; const int sstep=B->sstep, w=B->w, dstep=B->dstep, n=B->n, r=n/2, from=(int)part*B->size, to=from+B->size<B->h?from+B->size:B->h;
+    float *rows=B->rows+part*B->room, *in=rows+(size_t)w*(size_t)n; const float *at[64];      /* n rows at a time, row y in place y % n */
+    for(int y=from+r,made=from-r;y<to+r;y++){
         for(;made<=y;made++){ const uchar *s=src+(ptrdiff_t)made*sstep-r; float *d=rows+(size_t)((made+n)%n)*(size_t)w; int x=0;
             for(x=0;x+4<=w+2*r;x+=4){ B4 b; memcpy(&b,s+x,4); v4_store(in+x,__builtin_convertvector(b,V4)); }
             for(;x<w+2*r;x++) in[x]=(float)s[x];
@@ -180,7 +199,11 @@ static void blur_u8(Pool *P, const uchar *src, int sstep, int w, int h, uchar *d
             for(int q4=0;q4<4;q4++){ I4 m=a[q4]<top, v=v4_round((V4)(((I4)a[q4]&m)|((I4)top&~m))); for(int i=0;i<4;i++) d[x+4*q4+i]=(uchar)v[i]; } }      /* sums of bytes with positive weights: never below 0 */
         for(;x<w;x++){ float a=fmaf(k[r],at[r][x],0.f); for(int j=1;j<=r;j++) a=fmaf(k[r+j],at[r+j][x]+at[r-j][x],a); d[x]=to_u8(a); }
     }
-    pool_drop(P,rows);
+}
+/* GaussianBlur of bytes through the single precision filter (sepFilter2D): src points at the picture inside a frame at least n / 2 wide, which supplies the edge; dst may not overlap src */
+static void blur_u8(Pool *P, const uchar *src, int sstep, int w, int h, uchar *dst, int dstep, const float *k, int n){
+    Blur b={src,dst,k,NULL,(size_t)w*(size_t)n+(size_t)(w+2*(n/2)),sstep,w,h,dstep,n,part_size(h,0.4*n*w)}; if(b.size<4*n) b.size=4*n;      /* each part makes n - 1 rows of its neighbour again */
+    b.rows=(float*)pool_raw(P,sizeof(float)*b.room*part_count(h,b.size)); moc_parallel(part_count(h,b.size),&b,blur_part); pool_drop(P,b.rows);
 }
 /* cv::fastAtan2: degrees, 0 ... 360 */
 static float fast_atan2(float y, float x){
@@ -211,12 +234,10 @@ V4_INLINE int fast_maybe(const uchar *p, const int *px, B16 t, uchar *lane){
     memcpy(&any,&m,16); if(!(any[0]|any[1])) return 0;
     memcpy(lane,&m,16); return 1;
 }
-static void fast_detect(Pool *P, const uchar *img, int step, int w, int h, int threshold, KPV *out){
-    static const int OFF[16][2]={{0,3},{1,3},{2,2},{3,1},{3,0},{3,-1},{2,-2},{1,-3},{0,-3},{-1,-3},{-2,-2},{-3,-1},{-3,0},{-3,1},{-2,2},{-1,3}};
-    int px[25]; for(int k=0;k<25;k++) px[k]=OFF[k%16][0]+OFF[k%16][1]*step;
-    threshold=threshold<0?0:threshold>255?255:threshold; out->n=0; B16 far; memset(&far,threshold,16); if(w<7 || h<7) return;
-    uchar *score=(uchar*)pool_get(P,(size_t)w*(size_t)h*2), *corner=score+(size_t)w*(size_t)h;
-    for(int y=3;y<h-3;y++){ const uchar *row=img+(size_t)y*(size_t)step; uchar *s=score+(size_t)y*(size_t)w, *c=corner+(size_t)y*(size_t)w;
+typedef struct { const uchar *img; uchar *score; const int *px; int step, w, h, threshold, size; } Fast;
+static void fast_part(void *what, size_t part){
+    const Fast *f=(const Fast*)what; const int *px=f->px, w=f->w, threshold=f->threshold, from=3+(int)part*f->size, to=from+f->size<f->h-3?from+f->size:f->h-3; uchar *corner=f->score+(size_t)w*(size_t)f->h; B16 far; memset(&far,threshold,16);
+    for(int y=from;y<to;y++){ const uchar *row=f->img+(size_t)y*(size_t)f->step; uchar *s=f->score+(size_t)y*(size_t)w, *c=corner+(size_t)y*(size_t)w;
         uchar lane[16]; int until=3;                                         /* the 16 pixels before `until` were looked at together (0: near the end of the row one by one) */
         for(int x=3;x<w-3;x++){
             if(x==until){ while(x+16<=w-3 && !fast_maybe(row+x,px,far,lane)) x+=16; if(x>=w-3) break; until=x+16<=w-3?x+16:0; }
@@ -226,8 +247,16 @@ static void fast_detect(Pool *P, const uchar *img, int step, int w, int h, int t
             int count=0; for(int k=0;k<25;k++){ if(p[px[k]]<lo){ if(++count>8){ found=1; break; } } else count=0; }
             if(!found){ count=0; for(int k=0;k<25;k++){ if(p[px[k]]>hi){ if(++count>8){ found=1; break; } } else count=0; } }
             if(found){ c[x]=1; s[x]=(uchar)fast_score(p,px,threshold); } } }
+}
+static void fast_detect(Pool *P, const uchar *img, int step, int w, int h, int threshold, KPV *out){
+    static const int OFF[16][2]={{0,3},{1,3},{2,2},{3,1},{3,0},{3,-1},{2,-2},{1,-3},{0,-3},{-1,-3},{-2,-2},{-3,-1},{-3,0},{-3,1},{-2,2},{-1,3}};
+    int px[25]; for(int k=0;k<25;k++) px[k]=OFF[k%16][0]+OFF[k%16][1]*step;
+    threshold=threshold<0?0:threshold>255?255:threshold; out->n=0; if(w<7 || h<7) return;
+    uchar *score=(uchar*)pool_get(P,(size_t)w*(size_t)h*2), *corner=score+(size_t)w*(size_t)h;
+    Fast f={img,score,px,step,w,h,threshold,part_size(h-6,2.0*w)}; moc_parallel(part_count(h-6,f.size),&f,fast_part);
     for(int y=3;y<h-3;y++){ const uchar *s=score+(size_t)y*(size_t)w, *c=corner+(size_t)y*(size_t)w;
-        for(int x=3;x<w-3;x++){ if(!c[x]) continue; int v=s[x]; if(v>s[x+1] && v>s[x-1] && v>s[x-w-1] && v>s[x-w] && v>s[x-w+1] && v>s[x+w-1] && v>s[x+w] && v>s[x+w+1]) kp_push(P,out,(float)x,(float)y,7.f,-1.f,(float)v,0,-1); } }
+        for(int x=3;x<w-3;x++){ if(!c[x]){ uint64_t none[2]; while(x+16<=w-3 && (memcpy(none,c+x,16),!(none[0]|none[1]))) x+=16; if(x>=w-3) break; if(!c[x]) continue; }
+            int v=s[x]; if(v>s[x+1] && v>s[x-1] && v>s[x-w-1] && v>s[x-w] && v>s[x-w+1] && v>s[x+w-1] && v>s[x+w] && v>s[x+w+1]) kp_push(P,out,(float)x,(float)y,7.f,-1.f,(float)v,0,-1); } }
     pool_drop(P,score);
 }
 

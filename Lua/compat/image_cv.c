@@ -2,6 +2,7 @@
    Rows are read and written as doubles, so one implementation serves every element type; results are rounded half to even and limited to the type, like cv::saturate_cast. */
 #include "compat.h"
 #include "ImageObject.h"
+#include "Parallel.h"
 #include "ShapeCore.h"
 #include <float.h>
 #include <limits.h>
@@ -72,7 +73,12 @@ static int k_new(lua_State *L){ mat_new(L,(int)luaL_checkinteger(L,1),(int)luaL_
 static int k_info(lua_State *L){ Mat *m=mat(L,1); lua_pushinteger(L,m->rows); lua_pushinteger(L,m->cols); lua_pushinteger(L,m->ch); lua_pushstring(L,TYPE[m->type]); return 4; }
 static int k_get(lua_State *L){ Mat *m=mat(L,1); lua_Integer y=luaL_checkinteger(L,2), x=luaL_checkinteger(L,3), c=luaL_optinteger(L,4,0); if(y<0 || x<0 || c<0 || y>=m->rows || x>=m->cols || c>=m->ch) return 0; double v=get_at(m,(int)y,(int)x,(int)c); if(m->type<F32) lua_pushinteger(L,(lua_Integer)v); else lua_pushnumber(L,v); return 1; }
 static int k_set(lua_State *L){ Mat *m=mat(L,1); lua_Integer y=luaL_checkinteger(L,2), x=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4); if(y<0 || x<0 || c<0 || y>=m->rows || x>=m->cols || c>=m->ch) return luaL_error(L,"cv.mat: index out of range"); set_at(m,(int)y,(int)x,(int)c,luaL_checknumber(L,5)); return 0; }
-static int k_from_image(lua_State *L){ Img *im=moc_img_live(L,1); if(im->w<1 || im->h<1) return luaL_error(L,"image.cv: empty image"); Mat *m=mat_new(L,im->h,im->w,4,U8); im=moc_img_live(L,1); const unsigned char *p=moc_img_multiplied(L,im); unsigned char *d=m->data; for(size_t i=0,n=(size_t)im->w*(size_t)im->h;i<n;i++){ uint32_t v; memcpy(&v,p+4*i,4); v=(v&0xff00ff00u)|(v>>16&0xffu)|(v&0xffu)<<16; memcpy(d+4*i,&v,4); } lua_pushvalue(L,-2); return 1; }      /* blue, green, red, alpha, as in the original */
+typedef struct { const unsigned char *p; unsigned char *d; size_t n; } Swapped;
+static void swapped_part(void *what, size_t part){                           /* 65536 pixels: red and blue change places */
+    const Swapped *k=(const Swapped*)what; const size_t at=part<<16, n=k->n-at<65536?k->n-at:65536; const unsigned char *restrict p=k->p+4*at; unsigned char *restrict d=k->d+4*at;
+    for(size_t i=0;i<n;i++){ uint32_t v; memcpy(&v,p+4*i,4); v=(v&0xff00ff00u)|(v>>16&0xffu)|(v&0xffu)<<16; memcpy(d+4*i,&v,4); }
+}
+static int k_from_image(lua_State *L){ Img *im=moc_img_live(L,1); if(im->w<1 || im->h<1) return luaL_error(L,"image.cv: empty image"); Mat *m=mat_new(L,im->h,im->w,4,U8); im=moc_img_live(L,1); const unsigned char *p=moc_img_multiplied(L,im); unsigned char *d=m->data; Swapped k={p,d,(size_t)im->w*(size_t)im->h}; moc_parallel((k.n+65535)>>16,&k,swapped_part); lua_pushvalue(L,-2); return 1; }      /* blue, green, red, alpha, as in the original */
 /* (function) -> a C function that calls it: the caller stays on the stack in tail calls too, so messages name the line and the name used by the script. */
 static int entered(lua_State *L){ lua_pushvalue(L,lua_upvalueindex(1)); lua_insert(L,1); lua_call(L,lua_gettop(L)-1,LUA_MULTRET); return lua_gettop(L); }
 static int k_entry(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,1); lua_pushcclosure(L,entered,1); return 1; }

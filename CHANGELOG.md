@@ -2,6 +2,30 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.46 (build 48) — chưa phát hành
+
+### Đổi cách chạy theo bản gốc, script cũ của XtouchPR có thể phải sửa
+- `image:qr_scan` trả danh sách `{ result =, type = }`, trước đây là danh sách chữ. `image:qr_decode` chỉ đọc mã QR, mã vạch dùng `qr_scan`.
+- `ocrText`, `localOcrText` và `ocr_text{ engine = 'text' }` đọc bằng Tesseract. Muốn đọc bằng Apple thì dùng `apple_ocr` hoặc `ocr_text()` không đối số.
+- `image.new_text_image` có bảng tuỳ chọn mà không nêu màu: chữ đen, nền trong suốt.
+- `jscore`: `ocr_text()` của canvas đọc bằng Paddle, `apple_ocr()` đọc bằng Apple.
+
+### Nhanh hơn
+- `image:resize`, `cv_detect_templates` (ORB), `cv_find_image`, `find_image` với ảnh có phần trong suốt, xoay ảnh; đọc phần tử ở màn hình chính.
+
+### Thêm
+- `lcurl`: SCP, SFTP, SMB, NTLM. `openssl` 0.11.1.
+- `jscore`: gọi hàm C (`require('ffi')`), canvas PDF, `captureCanvas` theo vùng, `dns` hỏi máy chủ tự chọn.
+- `dialog()`: ô nhiều dòng, ô mật khẩu, giới hạn độ dài, kiểm bằng biểu thức, chân nhóm, giới hạn giờ và số mục chọn.
+- `ui_element`: `hit_test = true` dò thêm theo lưới.
+- Web Control: con lăn chuột chỉnh được thời lượng vuốt và quãng kéo ngược trước khi nhả.
+
+### Sửa lỗi
+- `socket.http` mở được địa chỉ có `?` ngay sau tên máy chủ.
+- `dmOcrText`, `dmFindText`, `tsOcrText`, `tsFindText` trả thêm danh sách vị trí; danh sách rỗng của `plist.load`, `app.all_procs` thành `[]` khi `json.encode`.
+- `screen.is_colors` với độ giống âm, `string.compare_version` với số có dấu, nhiều câu báo lỗi giống bản gốc.
+- Tệp tạm do ghi dở để lại quá một ngày được dọn khi mở ứng dụng.
+
 ## 0.45 (build 47) — 2026-12-27
 
 ### Đổi cách chạy theo bản gốc, script cũ của XtouchPR có thể phải sửa

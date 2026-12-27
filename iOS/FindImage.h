@@ -211,6 +211,10 @@ static int fim_search(FimJob *j, double threshold, double scale, int all, int (*
     *out=NULL; *count=0; int tw=j->tw, th=j->th;
     if(tw>j->rw || th>j->rh) return 0;
     size_t tn=(size_t)tw*(size_t)th; j->et=0; j->flat=!j->mask; for(size_t k=0;k<4*tn;k++){ j->et+=(double)j->tp[k]*j->tp[k]; if(j->tp[k]!=j->tp[k&3]) j->flat=0; }
+    if(!(j->et>0) && !j->mask){                                              /* nothing but transparent black: -100 at every place */
+        if(all || threshold>-100) return 0;
+        *out=(FimHit*)malloc(sizeof(FimHit)); if(!*out) return 1; (*out)->x=(*out)->y=0; (*out)->score=-100; *count=1; return 0;
+    }
     /* A template reduced below 8 pixels per side matches everywhere: never reduce further than that. */
     double least=8.0/(tw<th?tw:th); if(scale<least) scale=least;
     if(scale>1) scale=1;
@@ -218,6 +222,8 @@ static int fim_search(FimJob *j, double threshold, double scale, int all, int (*
     size_t in=(size_t)v.iw*(size_t)v.ih, sn=(size_t)v.tw*(size_t)v.th, P=(size_t)v.planes; int ow=v.iw-v.tw+1, oh=v.ih-v.th+1; if(ow<1 || oh<1) return 0;
     size_t on=(size_t)ow*(size_t)oh; float *map=(float*)malloc(sizeof(float)*on); FimHit *c=NULL; int rc=!map, n=0, cap=0, done=3; if(map) for(size_t k=0;k<on;k++) map[k]=FIM_NONE;
     if(!rc && scale==1 && !j->mask && !j->flat && j->opaque && threshold>=50) done=fim_bound_map(j,threshold-2e-6,all,stop,map);
+    else if(!rc && scale==1 && !j->mask && !j->flat && j->opaque && !all){    /* the best place however bad it is: most often a good one, which the quick search finds; only without one the whole map is needed */
+        done=fim_bound_map(j,90-2e-6,0,stop,map); if(!done){ size_t k=0; while(k<on && map[k]<=FIM_NONE) k++; if(k==on) done=3; } }
     if(done!=3) rc=rc?rc:done;
     else if(!rc){
         v.i=(float*)malloc(sizeof(float)*P*(in+sn*(j->mask?2:1))); rc=!v.i; const unsigned char *big=j->im+4*((size_t)j->t*(size_t)j->iw+(size_t)j->l);

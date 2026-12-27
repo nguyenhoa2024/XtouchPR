@@ -310,6 +310,7 @@ extern int  moc_host_zip_close(void *h, int discard);
 #define IMG_MAX_BYTES (64u*1024u*1024u)
 /* Kiểu ảnh Lua (userdata IMG_MT) — khai báo sớm để screen.find_image nhận object ảnh. */
 #include "ImageObject.h"
+#include "Parallel.h"
 #include <ctype.h>
 /* Img holds straight (not premultiplied) colour, exactly what scripts read and write. The host returns decoded data, text, clipboard and frames premultiplied: divided once on entry (moc_host_decode from a file already does it);
    output (PNG, JPEG, album, clipboard) is multiplied again in img_multiplied. */
@@ -318,9 +319,21 @@ static int px_opaque(const unsigned char *p, size_t n){                      /* 
         unsigned char a[4]; memcpy(a,&all,4); if(a[3]!=255) return 0; p+=4*k; n-=k; }
     return 1;
 }
+/* Whole pictures are shared out over the cores, 65536 pixels to a part; 16 pixels that are all opaque or all transparent are done at once. */
+typedef struct { const unsigned char *src; unsigned char *dst; size_t n; } PxWork;
+static int px_plain(const unsigned char *p){                                 /* 16 pixels: 1 = all opaque, 0 = all transparent, -1 = neither */
+    uint32_t all=0xffffffffu, any=0; for(int i=0;i<16;i++){ uint32_t v; memcpy(&v,p+4*i,4); all&=v; any|=v; }
+    unsigned char a[4], b[4]; memcpy(a,&all,4); memcpy(b,&any,4); return a[3]==255?1:b[3]?-1:0;
+}
+static void px_part(const PxWork *k, size_t part, size_t *from, size_t *n){ *from=part<<16; *n=k->n-*from<65536?k->n-*from:65536; }
+static void px_divide_part(void *what, size_t part){
+    PxWork *k=(PxWork*)what; size_t at, n; px_part(k,part,&at,&n); unsigned char *p=k->dst+4*at;
+    while(n){ if(n>=16 && px_plain(p)>=0){ p+=64; n-=16; continue; }
+        for(int i=n<16?(int)n:16;i--;n--,p+=4){ unsigned a=p[3]; if(a && a<255) for(int c=0;c<3;c++){ unsigned q=(p[c]*255u+a/2)/a; p[c]=(unsigned char)(q>255?255:q); } } }
+}
 static void px_unmultiply(unsigned char *p, int w, int h){
-    if(px_opaque(p,(size_t)w*(size_t)h)) return;
-    for(size_t n=(size_t)w*(size_t)h;n--;p+=4){ unsigned a=p[3]; if(a && a<255) for(int c=0;c<3;c++){ unsigned q=(p[c]*255u+a/2)/a; p[c]=(unsigned char)(q>255?255:q); } }
+    PxWork k={NULL,p,(size_t)w*(size_t)h}; if(px_opaque(p,k.n)) return;
+    moc_parallel((k.n+65535)>>16,&k,px_divide_part);
 }
 static int img_none(const Img *im){ return !im->rgba || im->w<1 || im->h<1; }      /* destroyed, or empty: nothing for cv.* to work on */
 static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }
@@ -402,20 +415,29 @@ static void phys_to_orien(int o, double pw, double ph, double x, double y, doubl
     }
 }
 /* src (w x h, orientation 0) seen in orientation o: the area L,T..R,B (inclusive) of the result. dst: h x w for 1 and 2. 1 = stopped. */
-static int turn_area(uint32_t *dst, const uint32_t *src, int w, int h, int o, int L, int T, int R, int B){
-    int W=o==1||o==2?h:w;
-    for(int top=T;top<=B;top+=64){                                           /* small tiles: the source is read down its columns */
-        if(stop_now()) return 1;
-        int bottom=top+64<B+1?top+64:B+1;
-        for(int left=L;left<=R;left+=64){ int right=left+64<R+1?left+64:R+1;
-            for(int y=top;y<bottom;y++){ uint32_t *d=dst+(size_t)y*(size_t)W+left; const uint32_t *s; ptrdiff_t step;
-                if(o==1){ s=src+(size_t)left*(size_t)w+(w-1-y); step=w; }
-                else if(o==2){ s=src+(size_t)(h-1-left)*(size_t)w+y; step=-(ptrdiff_t)w; }
-                else { s=src+(size_t)(h-1-y)*(size_t)w+(w-1-left); step=-1; }
-                for(int x=left;x<right;x++,s+=step) *d++=*s; }
+typedef struct { uint32_t *dst; const uint32_t *src; int w, h, o, L, T, R, B; } Turn;
+typedef uint32_t TurnFour __attribute__((vector_size(16)));
+static void turn_part(void *what, size_t part){                              /* 64 rows of the result, in tiles: the source is read down its columns */
+    const Turn *k=(const Turn*)what; const uint32_t *src=k->src; const int w=k->w, h=k->h, o=k->o, W=o==1||o==2?h:w, top=k->T+64*(int)part, bottom=top+64<k->B+1?top+64:k->B+1;
+    for(int left=k->L;left<=k->R;left+=64){ int right=left+64<k->R+1?left+64:k->R+1, y=top;
+        if(o!=3) for(;y+4<=bottom;y+=4){                                     /* four rows of four at a time */
+            uint32_t *d=k->dst+(size_t)y*(size_t)W+left; const uint32_t *s; ptrdiff_t step=o==1?w:-(ptrdiff_t)w; int x=left; s=o==1?src+(size_t)left*(size_t)w+(w-4-y):src+(size_t)(h-1-left)*(size_t)w+y;
+            for(;x+4<=right;x+=4,d+=4,s+=4*step){
+                TurnFour a, b, c, e; memcpy(&a,s,16); memcpy(&b,s+step,16); memcpy(&c,s+2*step,16); memcpy(&e,s+3*step,16);
+                TurnFour r[4]={{a[0],b[0],c[0],e[0]},{a[1],b[1],c[1],e[1]},{a[2],b[2],c[2],e[2]},{a[3],b[3],c[3],e[3]}}; for(int i=0;i<4;i++) memcpy(d+(size_t)i*(size_t)W,r+(o==1?3-i:i),16); }
+            for(;x<right;x++,d++,s+=step) for(int i=0;i<4;i++) d[(size_t)i*(size_t)W]=s[o==1?3-i:i];
         }
+        for(;y<bottom;y++){ uint32_t *d=k->dst+(size_t)y*(size_t)W+left; const uint32_t *s; ptrdiff_t step;
+            if(o==1){ s=src+(size_t)left*(size_t)w+(w-1-y); step=w; }
+            else if(o==2){ s=src+(size_t)(h-1-left)*(size_t)w+y; step=-(ptrdiff_t)w; }
+            else { s=src+(size_t)(h-1-y)*(size_t)w+(w-1-left); step=-1; }
+            for(int x=left;x<right;x++,s+=step) *d++=*s; }
     }
-    return 0;
+}
+static int turn_area(uint32_t *dst, const uint32_t *src, int w, int h, int o, int L, int T, int R, int B){
+    if(stop_now()) return 1;
+    Turn k={dst,src,w,h,o,L,T,R,B}; if(B>=T && R>=L){ size_t parts=(size_t)(B-T)/64+1; if((double)(B-T+1)*(R-L+1)<1e5) for(size_t i=0;i<parts;i++) turn_part(&k,i); else moc_parallel(parts,&k,turn_part); }
+    return stop_now();
 }
 static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){ int side=o==1||o==2; return turn_area(dst,src,w,h,o,0,0,(side?h:w)-1,(side?w:h)-1); }
 /* The memory of the picture before is filled again: a script that looks at the screen all day does not ask the system for 4 MB of new pages every time. */
@@ -4003,12 +4025,17 @@ static int l_image_new_text(lua_State *L){
     im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
+static void px_multiply_part(void *what, size_t part){
+    PxWork *k=(PxWork*)what; size_t at, n; px_part(k,part,&at,&n); const unsigned char *p=k->src+4*at; unsigned char *m=k->dst+4*at;
+    while(n){ int plain=n>=16?px_plain(p):-1; if(plain>=0){ if(plain) memcpy(m,p,64); else memset(m,0,64); p+=64; m+=64; n-=16; continue; }
+        for(int i=n<16?(int)n:16;i--;n--,p+=4,m+=4){ unsigned a=p[3]; if(a==0 || a==255){ uint32_t v=0; if(a) memcpy(&v,p,4); memcpy(m,&v,4); continue; } for(int c=0;c<3;c++) m[c]=(unsigned char)((p[c]*a+127)/255); m[3]=(unsigned char)a; } }
+}
 /* Điểm ảnh cho host: mọi bộ mã hoá và bộ nhớ tạm của iOS nhận màu ĐÃ nhân alpha. *tmp: bản tạm phải free (NULL = dùng thẳng ảnh). */
 static const unsigned char *img_multiplied(lua_State *L, const Img *im, unsigned char **tmp){
-    const unsigned char *px=im->rgba; size_t n=(size_t)im->w*(size_t)im->h*4u, i; *tmp=NULL;
+    const unsigned char *px=im->rgba; size_t n=(size_t)im->w*(size_t)im->h*4u; *tmp=NULL;
     if(px_opaque(px,n/4)) return px;
     unsigned char *m=(unsigned char*)malloc(n); if(!m) luaL_error(L,"image: hết bộ nhớ");
-    for(i=0;i<n;i+=4){ unsigned a=px[i+3]; if(a==0 || a==255){ uint32_t v=0; if(a) memcpy(&v,px+i,4); memcpy(m+i,&v,4); continue; } for(int c=0;c<3;c++) m[i+c]=(unsigned char)((px[i+c]*a+127)/255); m[i+3]=(unsigned char)a; }
+    PxWork k={px,m,n/4}; moc_parallel((k.n+65535)>>16,&k,px_multiply_part);
     return *tmp=m;
 }
 /* Source for interpolation: colour of transparent pixels must not bleed into edges. A slot on the stack owns the temporary copy; *made = 1 means the result needs px_unmultiply. */
