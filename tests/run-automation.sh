@@ -381,6 +381,9 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/DialogWait.swift tests/dialogwait/main.swift -o "$dir/dialogwait"
   "$dir/dialogwait" | tail -1 | grep -q "DIALOGWAIT OK"
   echo "PASS: DialogWait (hạn tự đóng đúng lúc tới 86400 s, 0 = không tự đóng, dừng/hết hạn/hộp biến mất phân biệt)"
+  swiftc -O iOS/SheetPull.swift tests/sheetpull/main.swift -o "$dir/sheetpull"
+  "$dir/sheetpull" | tail -1 | grep -q "SHEETPULL OK"
+  echo "PASS: SheetPull (dialog(): the card follows a finger that pulls down, pages scroll, sliders and wheels keep their drag)"
   # Công cụ ảnh -> mã Lua: chuỗi sinh ra đúng, rồi CHẠY THẬT trong engine với khung hình giả (assert kết quả).
   swiftc -O iOS/PickerCode.swift tests/pickercode/main.swift -o "$dir/pickercode"
   mkdir -p "$dir/picker"
