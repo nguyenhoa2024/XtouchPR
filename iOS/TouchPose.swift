@@ -46,7 +46,7 @@ final class MocPose {
     func draw(_ phase: Int, _ finger: Int, _ x: Double, _ y: Double) {
         guard x.isFinite, y.isFinite else { return }
         if ServiceProcess.on { ScriptUI.mark(["phase": phase, "finger": finger, "x": x, "y": y]); return }
-        let scale = UIScreen.main.nativeScale > 0 ? UIScreen.main.nativeScale : 1, point = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
+        let scale = ScreenFacts.perPoint, point = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         defer { CATransaction.commit(); if shown != nil { CATransaction.flush() } }
         // A move of a finger that is not down draws nothing: its dot would never be taken away.

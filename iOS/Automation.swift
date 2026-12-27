@@ -647,7 +647,7 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
         let work: () -> Void = {
             let screen = UIScreen.main
             let b = screen.fixedCoordinateSpace.bounds
-            size = CGSize(width: (b.width * screen.scale).rounded(), height: (b.height * screen.scale).rounded())
+            size = ScreenMath.drawn(points: b.size, scale: screen.scale)
         }
         if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
         guard size.width > 0, size.height > 0 else { return 1 }

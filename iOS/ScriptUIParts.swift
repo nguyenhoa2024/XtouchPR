@@ -99,8 +99,7 @@ enum ServiceTouch {
     static func refresh() {
         if state.w == 0 {
             let screen = UIScreen.main
-            state.w = Double(screen.bounds.width); state.h = Double(screen.bounds.height); state.scale = Double(screen.nativeScale)
-            var w = 0.0, h = 0.0; _ = moc_host_screen_size(&w, &h)          // read here once: the thread of the listener must never wait for this one
+            state.w = Double(screen.bounds.width); state.h = Double(screen.bounds.height); state.scale = Double(ScreenFacts.perPoint)          // reads the size of the screen here once: the thread of the listener must never wait for this one
         }
         let want = ScriptOverlay.takesTouches && Int(state.mode) != UT_NATIVE
         guard want != listening else { return }

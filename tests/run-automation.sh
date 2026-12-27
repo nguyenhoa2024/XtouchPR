@@ -402,6 +402,8 @@ if command -v swiftc >/dev/null 2>&1; then
   echo "PASS: nhật ký chia sẻ (đủ mọi sự kiện, thay tên tệp bằng …, bỏ dòng lạ)"
   swiftc -O iOS/CanvasZoom.swift iOS/PixelSelection.swift tests/canvaszoom/main.swift -o "$dir/canvaszoom"
   "$dir/canvaszoom" | tail -1 | grep -q "CANVASZOOM OK"
+  swiftc -O iOS/ScreenMath.swift tests/screenmath/main.swift -o "$dir/screenmath"
+  "$dir/screenmath" | tail -1 | grep -q "SCREENMATH OK"
   echo "PASS: CanvasZoom (phóng/kéo khung Công cụ ảnh: neo giữ điểm, ảnh phủ kín khung, chạm -> đúng pixel khi phóng)"
   if [ ${#SQLITE_SWIFT[@]} -gt 0 ]; then
     cc -std=c11 -O1 -I tests/sqlite -I iOS -c iOS/SQLiteBrowse.c -o "$dir/SQLiteBrowse.o"
