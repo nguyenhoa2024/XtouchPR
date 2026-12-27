@@ -43,6 +43,7 @@ local function fetch(o, how)
     children = children and true or false, sample = o.hit_test and 2 or o.fallback_hit_test and 1 or 0, spacing = num(o.hit_test_spacing) or 40, hits = how.hits and true or false, no_visible = o.exclude_visibility and true or false, no_map = o.exclude_map and true or false }, true)
   if not t then return nil, e end local list = json.decode(t.json or '', false) if type(list) ~= 'table' then return nil, 'ui_element: answer not understood' end
   local facts = {} if type(list[#list]) == 'table' and type(list[#list].sources) == 'table' then facts = list[#list] list[#list] = nil end
+  if type(facts.removed) == 'table' and #facts.removed > 0 then local out, kept = {}, {} for _, i in ipairs(facts.removed) do out[i + 1] = true end for i, v in ipairs(list) do if not out[i] then kept[#kept + 1] = v end end list = kept end      -- hit_test = true: they are below an element of the grid
   local function shape(l, depth, from)
     local out = {}
     for _, v in ipairs(l) do if type(v) == 'table' and (how.tree or o.x or depth > 1 or v.source == nil or v.source == FIRST) and #out < most then

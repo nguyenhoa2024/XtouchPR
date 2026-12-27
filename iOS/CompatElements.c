@@ -127,6 +127,9 @@ typedef struct {
     Set seen, tried;                                                                            /* elements of the top level; elements whose centre was tried */
     int blind;                                                                                  /* the main thread is busy: no further centre is tried in this answer */
     int late;                                                                                   /* a further list took too long: the answer has the first list and what came before */
+    Set inside; int collect;                                                                    /* while an element of the grid is written: everything below it */
+    int found, covers, skipped, again;                                                          /* what the grid met: new elements, areas, points inside an area, elements known already */
+    unsigned char *gone;                                                                        /* by place in `seen`: left out, an element of the grid has it below itself */
 } Walk;
 static int stopped(const Walk *w){ return w->hung || (w->q->stop && w->q->stop(w->q->ctx)); }
 static double seconds(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
@@ -199,7 +202,7 @@ static void element(Walk *w, id e, int depth){
         id children = ask(e,"children"); unsigned long n = count_of(children); some = 0;
         if(n){
             name(t, "children"); add(t, "[", 1);
-            for(unsigned long i = 0; i < n && w->left > 0 && !stopped(w); i++){ if(some++) add(t, ",", 1); element(w, item(children, i), depth - 1); }
+            for(unsigned long i = 0; i < n && w->left > 0 && !stopped(w); i++){ if(some++) add(t, ",", 1); if(w->collect) (void)fresh(&w->inside, ref_of(item(children, i))); element(w, item(children, i), depth - 1); }
             add(t, "]", 1);
         }
     }
@@ -209,7 +212,7 @@ static void element(Walk *w, id e, int depth){
 /* `source`: which list of the application it is from, NULL = the only one. */
 static int show(Walk *w, id e, int depth, const char *source){
     void *ref = ref_of(e);
-    if(!e || w->left <= 0 || w->shown >= w->q->max || !fresh(&w->seen, ref) || pid_of(ref) == getpid()) return 0;
+    if(!e || w->left <= 0 || w->shown >= w->q->max || pid_of(ref) == getpid() || !fresh(&w->seen, ref)) return 0;      /* in this order: the places in `seen` are those of the answer */
     add(&w->out, w->shown++ ? "," : "[", 1); element(w, e, depth);
     if(source && !w->out.failed && w->out.s[w->out.n - 1] == '}'){ w->out.s[--w->out.n] = 0; name(&w->out, "source"); quoted(&w->out, source); add(&w->out, "}", 1); }
     return 1;
@@ -239,6 +242,32 @@ static void sample(Walk *w, void *root){
         objc_autoreleasePoolPop(pool);
     }
 }
+/* hit_test = true of the original (compared on the home screen and in Settings with the keyboard, 2026-12-27): the lists first, then the points of a grid, row by row from half a step. An element that
+   is met for the first time is either known from the lists (`duplicate`) or new, and then comes at the end. One with children covers its frame: the points inside are not asked. A new one with children has
+   them in its own answer: elements of the top level that are below it are left out, and it is left out itself when its children lead back to it (the pages of the home screen do). */
+static int known(const Set *w, void *ref){ for(int i = 0; ref && i < w->n; i++) if(CFEqual(w->p[i], ref)) return i; return -1; }
+static void grid(Walk *w, void *root){
+    enum { AREAS_MOST = 64 };
+    double step = w->q->spacing >= 8 ? w->q->spacing : 40; Rect area[AREAS_MOST]; int areas = 0; Set met; memset(&met, 0, sizeof met);
+    w->gone = calloc(MOST, 1);
+    for(double y = step / 2; y < w->h; y += step) for(double x = step / 2; x < w->w; x += step){
+        if(stopped(w) || w->late || w->shown >= w->q->max || !w->gone) goto end;
+        int covered = 0; for(int i = 0; i < areas && !covered; i++) covered = x >= area[i].x && y >= area[i].y && x < area[i].x + area[i].w && y < area[i].y + area[i].h;
+        if(covered){ w->skipped++; continue; }
+        void *pool = objc_autoreleasePoolPush(), *found = NULL; double start = seconds(); int code = ax.hit(root, (float)x, (float)y, &found);
+        if(seconds() - start > 1) w->late = 1;
+        if(!code && found && pid_of(found) != getpid() && fresh(&met, found)){
+            id e = element_of(found);
+            if(known(&w->seen, found) >= 0) w->again++;
+            else { w->collect = 1; if(show(w, e, w->q->depth, "hitTest.grid")) w->found++; w->collect = 0; for(int i = 0; i < w->seen.n && i < MOST && w->inside.n; i++) if(known(&w->inside, w->seen.p[i]) >= 0) w->gone[i] = 1; set_free(&w->inside); }
+            if(w->q->depth > 0 && areas < AREAS_MOST && answers(e,"frame") && count_of(ask(e,"children"))) area[areas++] = SEND(Rect)(e, sel_registerName("frame"));
+        }
+        if(found) CFRelease(found);
+        objc_autoreleasePoolPop(pool);
+    }
+end:
+    w->covers = areas; set_free(&met);
+}
 /* What the original adds to the first list in a snapshot (its `source` fields and `sourceCounts`, compared on the home screen and in Settings on 2026-12-26): the elements the application can give
    the keyboard focus to, which are the cells and windows with their `children`, then what is visible in every window of the application (the status bar of SpringBoard). The windows themselves
    are only counted. The answer ends with an item { "sources": { list = number }, "partial": … }. A list that takes more than a second ends this part, not the answer. */
@@ -247,8 +276,9 @@ static id further(Walk *w, id e, const char *list){
     double start = seconds(); id l = ask(e, list); if(seconds() - start > 1) w->late = 1;
     return l;
 }
-static void merge(Walk *w, id app, int first, int depth){
-    static const char FOCUS[] = "app.numeric.nativeFocusableElements", WINDOWS[] = "app.numeric.privateChildren", IN_WINDOW[] = "window.numeric.visibleElements";
+static const char FOCUS[] = "app.numeric.nativeFocusableElements", WINDOWS[] = "app.numeric.privateChildren", IN_WINDOW[] = "window.numeric.visibleElements";
+typedef struct { unsigned long first, focus, windows; int inside; } Lists;
+static void merge(Walk *w, id app, int depth, Lists *found){
     int inside = 0; id focus = further(w, app, "nativeFocusableElements"), windows = NULL; unsigned long nf = count_of(focus), nw;
     for(unsigned long i = 0; i < nf && w->shown < w->q->max && !stopped(w); i++) show(w, item(focus, i), depth, FOCUS);
     windows = further(w, app, "children"); nw = count_of(windows);
@@ -258,12 +288,22 @@ static void merge(Walk *w, id app, int first, int depth){
         for(unsigned long k = 0, n = count_of(l); k < n && w->shown < w->q->max && !stopped(w); k++) inside += show(w, item(l, k), depth, IN_WINDOW);
         objc_autoreleasePoolPop(pool);
     }
-    Text *t = &w->out; add(t, ",{\"sources\":{", 13); number(t, "app.explorerElements", first);
-    if(nf) number(t, FOCUS, (double)nf);
-    if(nw) number(t, WINDOWS, (double)nw);
-    if(inside) number(t, IN_WINDOW, inside);
+    found->focus = nf; found->windows = nw; found->inside = inside;
+}
+/* The last item of the answer. "removed": places in it, from 0, that do not count. */
+static void facts(Walk *w, const Lists *l){
+    Text *t = &w->out; add(t, ",{\"sources\":{", 13); if(l->first) number(t, "app.explorerElements", (double)l->first);
+    if(l->focus) number(t, FOCUS, (double)l->focus);
+    if(l->windows) number(t, WINDOWS, (double)l->windows);
+    if(l->inside) number(t, IN_WINDOW, l->inside);
     if(w->q->hits) number(t, "hitTest.center", w->tried.n);
-    add(t, "}", 1); truth(t, "partial", w->late); add(t, "}", 1);
+    if(w->found) number(t, "hitTest.grid", w->found);
+    if(w->covers) number(t, "hitTest.grid.coveredRect", w->covers);
+    if(w->skipped) number(t, "hitTest.grid.coveredRectSkipped", w->skipped);
+    if(w->again) number(t, "hitTest.grid.duplicate", w->again);
+    add(t, "}", 1); truth(t, "partial", w->late);
+    if(w->gone){ int some = 0; char b[16]; name(t, "removed"); add(t, "[", 1); for(int i = 0; i < w->seen.n && i < MOST; i++) if(w->gone[i]){ snprintf(b, sizeof b, "%s%d", some++ ? "," : "", i); word(t, b); } add(t, "]", 1); }
+    add(t, "}", 1);
 }
 static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap){
     Walk w; memset(&w, 0, sizeof w); w.q = q; w.left = MOST;
@@ -280,23 +320,25 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
             code = ax.hit(root ? root : ax.system, (float)(q->x / q->scale), (float)(q->y / q->scale), &found);
             if(found && pid_of(found) != getpid()) show(&w, element_of(found), depth, NULL);
             if(found) CFRelease(found);
-        } else if(q->sample == 2) sample(&w, root);
-        else {
+        } else {
             static const char *const FROM[] = {"explorerElements","visibleElements","children"};
             id e = element_of(root), list = NULL; int last = turn == turns - 1;
             for(int i = 0; i < (q->children && last ? 3 : 2) && !count_of(list) && !stopped(&w); i++) list = ask(e, FROM[i]);
             code = count_of(list) ? 0 : ax.error();
             unsigned long n = count_of(list);
-            for(unsigned long i = 0; i < n && w.shown < q->max && !stopped(&w); i++) show(&w, item(list, i), depth, q->merge ? "app.explorerElements" : NULL);
-            if(w.shown && q->merge && !stopped(&w)) merge(&w, e, (int)n, depth);
-            if(!w.shown && q->sample && last) sample(&w, root);
+            for(unsigned long i = 0; i < n && w.shown < q->max && !stopped(&w); i++) show(&w, item(list, i), depth, q->merge || q->sample == 2 ? "app.explorerElements" : NULL);
+            Lists all = {n, 0, 0, 0};
+            if(w.shown && q->merge && !stopped(&w)) merge(&w, e, depth, &all);
+            if(q->sample == 2 && (w.shown || last) && !stopped(&w)) grid(&w, root);
+            if(w.shown && (q->merge || q->sample == 2) && !stopped(&w)) facts(&w, &all);
+            if(!w.shown && q->sample == 1 && last) sample(&w, root);
         }
         objc_autoreleasePoolPop(pool);
         if((code == E_GONE && q->x >= 0) || (!w.shown && seconds() - start > 1)) break;         /* nothing at that place; or no answer in time */
     }
     if(root) CFRelease(root);
     if(w.container) SEND(void)(w.container, sel_registerName("release"));
-    set_free(&w.seen); set_free(&w.tried);
+    set_free(&w.seen); set_free(&w.tried); set_free(&w.inside); free(w.gone);
     if(w.shown) add(&w.out, "]", 1);
     if(w.hung) why(reason, cap, "ứng dụng ngừng trả lời giữa chừng");
     else if(stopped(&w)) why(reason, cap, "đã dừng");

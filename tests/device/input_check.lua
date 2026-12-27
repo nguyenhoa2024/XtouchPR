@@ -16,6 +16,12 @@ local function service() local s = webview.service_state() return type(s) == 'ta
 local function helper(k) local h = service().helper return type(h) == 'table' and h[k] or nil end
 local function shown(x, y, rgb, ms) local t, ok, why = sys.mtime() repeat ok, why = near(x, y, rgb) if ok then return ('after %d ms'):format(sys.mtime() - t) end sys.msleep(30) until sys.mtime() - t > (ms or 3000) return false, why end
 
+-- Which page of Settings is open, without a word of its content: a page below the first one has a button that leads back. Settings opens again on the page it was left on.
+local KNOWN = { ['Wi-Fi'] = 1, Bluetooth = 1, ['Di động'] = 1, ['Cài đặt chung'] = 1, ['Thông báo'] = 1, ['Âm thanh & Cảm ứng'] = 1, ['Tập trung'] = 1, ['Thời gian sử dụng'] = 1, ['Trung tâm điều khiển'] = 1, ['Màn hình & Độ sáng'] = 1, ['Màn hình chính'] = 1, ['Trợ năng'] = 1, ['Hình nền'] = 1, Cellular = 1, General = 1, Notifications = 1, ['Sounds & Haptics'] = 1, Sounds = 1, Focus = 1, ['Screen Time'] = 1, ['Control Center'] = 1, ['Display & Brightness'] = 1, ['Home Screen'] = 1, Accessibility = 1, Wallpaper = 1, Settings = 1, ['Cài đặt'] = 1 }
+local function page()
+  local l, back, field, title = ui_element_builtin.list_text_elements() or {}, false, false for _, e in ipairs(l) do local t = {} for _, n in ipairs(e.traitsDescription or {}) do t[n] = true end back = back or t.BackButton or false field = field or t.SearchField or e.hasTextEntry or false if t.Header and not title then title = KNOWN[e.text] and e.text or 'another' end end
+  return ('%d elements, %s, search field %s, title %s, front %s'):format(#l, back and 'BELOW the first page' or 'first page', tostring(field), tostring(title), tostring(app.front_bid()))
+end
 check('nothing left by the run before', function() local ok = near(60, 60 * K, 0xD000D0) return not ok, 'the purple test page is still there' end)
 
 -- in our own app
@@ -32,6 +38,7 @@ webview.destroy()
 -- above another application
 app.quit('com.apple.Preferences') sys.msleep(500) app.run('com.apple.Preferences') sys.msleep(2000)
 check('Settings is in front', function() return app.front_bid() == 'com.apple.Preferences', app.front_bid() end)
+say('INFO page at the start: ' .. page())
 check('web view above Settings', function() eq0(webview.show { html = PAGE, x = 0, y = H // 2, width = W // 2, height = H // 4 }) sys.msleep(1500) return near(W // 4, H // 2 + H // 8, 0x00A000) end)
 check('the page above Settings hears a touch', function() heard() touch.tap(W // 4, H // 2 + H // 8) sys.msleep(400) local s = heard() return s:find('touchstart') and 'touch' or s:find('click') and 'click only', s end)
 check('a touch beside the page reaches Settings', function() heard() local before = screen.image(W // 2 + 4, 0, W - 1, H - 1) touch.on(W * 3 // 4, H * 3 // 4):move(W * 3 // 4, H // 4):off() sys.msleep(1200) if heard() ~= '' then return false, 'the page took it' end
@@ -59,6 +66,7 @@ check('a field of the page asks for text', function()
   return got == 'abc' and ('a dialog of the system, the text arrives %d ms after OK'):format(took), ('a dialog, but the field holds "%s" %d ms after OK; the dialog is %s; %s'):format(tostring(got), took, left and 'still there' or 'gone', json.encode(helper 'keyboard' or {})) end)
 webview.destroy() sys.msleep(300)
 check('Settings is untouched below', function() return app.front_bid() == 'com.apple.Preferences', app.front_bid() end)
+say('INFO page after the web views: ' .. page())
 check('message box above Settings', function() local t = sys.mtime() thread.dispatch(function() sys.msleep(1200) touch.tap(W // 2, math.floor((H / K + 20) / 2 + 40) * K) end) local b = sys.alert('XXTouch', 6, 'Check', 'OK') t = sys.mtime() - t return b == 0 and t < 4000 and t .. ' ms', ('button %s after %d ms'):format(tostring(b), t) end)
 check('switch of a dialog', function() local tapped, told thread.dispatch(function() sys.msleep(1200) touch.tap(W - 41 * K, 99 * K) tapped = sys.mtime() sys.msleep(500) touch.tap(W - 40 * K, 42 * K) end)
   local yes, t = dialog():set_timeout(6):add_switch('s', { default = false, callback = function(v) told = told or { v, sys.mtime() } end }):show()
@@ -70,7 +78,8 @@ check('button and submit of a dialog', function()
   thread.dispatch(function() sys.msleep(1500) local item = ui_element.find({ title = 'Submit' }, { pid = service().pid or sys.getpid() }) touch.tap(W // 4, (item and item.y + item.height or 64 * K) + 34 * K) sys.msleep(600) touch.tap(W - 40 * K, (item and item.centerPoint.y or 42 * K)) end)
   local yes = d:show() return yes == true and clicked == 1, ('submitted %s, clicks %d'):format(tostring(yes), clicked) end)
 check('dot above Settings', function() local r for _, y in ipairs { H // 3 } do local before = screen.get_color(W // 2, y) local_pose(W // 2, y) sys.msleep(180) r = screen.get_color(W // 2, y) ~= before end return r, 'no dot in the screenshot' end)
-check('toast lets touches through', function() app.quit('com.apple.Preferences') sys.msleep(700) app.run('com.apple.Preferences') sys.msleep(2000)      -- from its start: no search field, no keyboard, at the top
+say('INFO page after the dialogs: ' .. page())
+check('toast lets touches through', function() app.quit('com.apple.Preferences') sys.msleep(700) app.run('com.apple.Preferences') sys.msleep(2000) say('INFO page after a new start: ' .. page())      -- from its start: no search field, no keyboard, at the top
   sys.toast('XXTouch') sys.msleep(300) local before = screen.image(0, H // 3, W - 1, H // 2) touch.on(W // 2, H * 2 // 3):move(W // 2, H // 3):off() sys.msleep(800) local x = before:find_image(screen.image(0, H // 3, W - 1, H // 2), 99) return x == -1 or x == nil, 'Settings did not scroll' end)
 check('async_alert', function() local a = async_alert.new('XXTouch', 0, 'test') sys.msleep(1200) local p = tostring(a) a:dismiss() sys.msleep(500) local b = a:results() return p == 'async_alert (pending)' and b == 3.0, p end)
 
@@ -80,7 +89,9 @@ check('xxtouch.hid_event', function() local n = 0 local id = thread.register_eve
 
 -- since 0.28: what the queue, the watcher and iOS make of it can only be seen on the device
 local function events(f) assert(hid_start_record(1)) sys.msleep(30) f() sys.msleep(200) return hid_stop_record() end
-check('twenty taps without a pause are all seen', function() local least = 40 for _ = 1, 5 do local _, n = events(function() for i = 1, 20 do touch.on(W // 2, 4 + i % 2):off() end end):gsub('touch%.o', '') least = math.min(least, n) end return least == 40, least .. ' of 40' end)
+check('twenty taps without a pause are all seen', function() local least, lost = 40 for round = 1, 5 do local a, b local text = events(function() a = sys.mtime() for i = 1, 20 do touch.on(W // 2 + i, 4 + i % 2):off() end b = sys.mtime() end) local _, n = text:gsub('touch%.o', '')
+    if n < 40 then local got, first = {} for ms, kind, x in text:gmatch('RA%((%d+),touch%.(o[nf]+),1,(%d+)') do first = first or ms got[#got + 1] = kind .. x - W // 2 end lost = ('round %d, sent in %d ms, first heard at %s ms: %s'):format(round, b - a, tostring(first), table.concat(got, ' ')) end      -- the number of a tap is in its place: were the first ones lost, or some in between?
+    least = math.min(least, n) end return least == 40, least .. ' of 40, ' .. tostring(lost) end)
 check('a long swipe is neither a jump nor a crawl (a list scrolls and the recorder listens: slower than on an empty page)', function() app.run('com.apple.Preferences') sys.msleep(1500) local took
   for _ = 1, 3 do took = {}                                                          -- a phone that is busy just then is slower: the best of three
   for _, len in ipairs { 2, 5, 20 } do local a, ms = sys.mtime() local s = events(function() a = sys.mtime() touch.on(W // 2, H - 200):step_len(len):move(W // 2, H - 1200):off() ms = sys.mtime() - a end) local first, last for t in s:gmatch('RA%((%d+),touch') do first = first or tonumber(t) last = tonumber(t) end took[#took + 1] = math.floor(ms) took[#took + 1] = (last or 0) - (first or 0) end

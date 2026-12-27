@@ -132,6 +132,13 @@ eq(g.complete, true) eq(g.enhanced, true) eq(g.fallbackHitTest, true) eq(g.hitTe
 local keys = {} for k in pairs(g) do keys[#keys + 1] = k end table.sort(keys) eq(table.concat(keys, ' '), 'complete count elements enhanced fallbackHitTest format hitTest hitTestSpacing hitTestTopLayerOnly includeHitState pid primaryHadElements sourceCounts topLayerHitTestRan version')
 g = U.get_ui_snapshot_once({ hit_test = true, hit_test_spacing = 80, include_hit_state = true, max_level = 1, max_elements = 3, }) eq(g.hitTest, true) eq(g.hitTestSpacing, 80.0) eq(g.includeHitState, true) eq(g.fallbackHitTest, false) eq(g.count, 3) eq(g.complete, false) eq(g.issues[1], 'max_elements_reached') eq(g.topLayerHitTestRan, true) eq(g.sourceCounts['app.explorerElements'], 6, 'the numbers of the whole reading')
 
+-- hit_test = true (home screen, 2026-12-27): what lies below an element of the grid is no element of the top level; the counts are those of the whole reading. Every reading function does it.
+do
+  local list = {} for i, e in ipairs(TREE) do list[i] = e end list[#list + 1] = { text = 'Page', x = 0, y = 0, width = 750, height = 1334, traits = 1 << 33, traitsDescription = { 'Scrollable' }, source = 'hitTest.grid', children = { TREE[1] } }
+  local n = #list list[n + 1] = { sources = { ['app.explorerElements'] = 6, ['hitTest.grid'] = 1, ['hitTest.grid.coveredRect'] = 1, ['hitTest.grid.coveredRectSkipped'] = 152 }, partial = false, removed = { 0, 1 } } put('ax_tree.json', list)
+  local s = U.get_ui_snapshot_once({ hit_test = true }) eq(s.count, n - 2) eq(s.elements[s.count].source, 'hitTest.grid') eq(s.elements[1].index, 0) eq(s.elements[1].text, U.get_ui_snapshot_once({ hit_test = true, max_level = 1 }).elements[1].text) eq(s.sourceCounts['hitTest.grid.coveredRectSkipped'], 152) eq(s.sourceCounts['app.explorerElements'], 6)
+  eq(U.snapshot({ hit_test = true }).count, n - 2) local l = U.list_text_elements({ hit_test = true }) for _, e in ipairs(l) do eq(e.text ~= 'Page', true) end eq(#l < n - 2, true) put('ax_tree.json', TREE) asked()
+end
 -- children: a depth and a source, no index, no node_id; without a hit test no hit state and no number of them
 g = U.get_ui_snapshot_once({ fallback_hit_test = false }) eq(g.elements[1].canHit, nil) eq(g.elements[1].isComboBox, false) eq(g.sourceCounts['hitTest.center'], nil) eq(g.fallbackHitTest, false) eq(g.elements[7].source, 'app.numeric.nativeFocusableElements') eq(g.elements[7].index, 6) eq(g.elements[7].node_id, 'n6')
 c = g.elements[7].children[1] eq(c.depth, 2) eq(c.source, 'app.numeric.nativeFocusableElements.children') eq(c.index, nil) eq(c.node_id, nil) eq(g.issues, nil)
