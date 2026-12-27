@@ -30,7 +30,10 @@ local function changed(f) screen.unkeep() local a, w, h = screen.image(), screen
   for y = 60, h - 60, 20 do for x = 10, w - 10, 20 do n = n + 1 if a:get_color(x, y) ~= b:get_color(x, y) then d = d + 1 end end end return d / n end
 check('touch.tap in another app', function(d) return d > 0.001 end, function() local w, h = screen.size() return changed(function() touch.tap(w * 0.38, h * 0.62) sys.msleep(200) touch.tap(w * 0.62, h * 0.62) end) end)
 check('touch.on/move/off in another app', any, function() local w, h = screen.size() touch.on(w * 0.5, h * 0.7):move(w * 0.5, h * 0.4):off() return true end)
-check('key.press HOMEBUTTON', function(b) return b == 'com.apple.springboard' end, function() key.press('HOMEBUTTON') sys.msleep(1500) return app.front_bid() end)
+-- About 1.07 s as a rule, once not yet after 1.5 s (27 Dec 2026): late and lost are told apart, by the time and by a second press.
+check('key.press HOMEBUTTON', function(b, ms, second) return b == 'com.apple.springboard' and not second end, function()
+  local function press() local t = sys.mtime() key.press('HOMEBUTTON') repeat sys.msleep(50) until app.front_bid() == 'com.apple.springboard' or sys.mtime() - t > 6000 return app.front_bid(), sys.mtime() - t end
+  local b, ms = press() if b == 'com.apple.springboard' then return b, ms end b, ms = press() return b, ms, 'lost: only the second press was taken' end)
 check('app.close', function(ok, alive) return ok == nil and alive == false end, function() local ok = app.close(target) sys.msleep(800) return ok, app.is_running(target) end)
 check('app.run again', function(v) return v == 0 end, app.run, target) sys.msleep(2000)
 check('app.quit', function(ok, alive) return ok == nil and alive == false end, function() local ok = app.quit(target) sys.msleep(1500) return ok, app.is_running(target) end)

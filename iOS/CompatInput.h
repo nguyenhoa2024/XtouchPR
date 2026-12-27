@@ -30,7 +30,7 @@ typedef struct {
     double scale;                               /* pixels per point */
     int depth, max;                             /* levels of children; elements of the top level */
     int children;                               /* no list: the children of the application instead */
-    int sample; double spacing;                 /* 1 = no list: ask at the points of a grid instead, 2 = always; points between two of them */
+    int sample; double spacing;                 /* 1 = no list: ask at the points of a grid instead, 2 = the lists, then the grid (the last item is as with `merge`, "removed" are places that do not count); points between two of them */
     int merge;                                  /* of a whole application: also its focusable containers and what its windows show; every element says its `source`, the last item is { "sources", "partial" } */
     int hits, no_visible, no_map;               /* add whether a touch would reach the element; leave out properties that cost a question */
     int (*stop)(void *); void *ctx;

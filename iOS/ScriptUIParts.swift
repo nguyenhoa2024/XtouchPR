@@ -211,6 +211,16 @@ enum ServiceKeyboard {
             guard let field = note.object as? UITextField else { return }
             later { if field.isFirstResponder, field.window != nil { ask(field) } }
         }
+        center.addObserver(forName: UITextView.textDidBeginEditingNotification, object: nil, queue: .main) { note in
+            guard let area = note.object as? ScriptTextArea else { return }
+            later {
+                guard area.isFirstResponder, area.window != nil else { return }
+                prompt(area.hint.isEmpty ? tr("Script yêu cầu nhập") : area.hint, area.text, area.hint) { typed in
+                    if let typed { area.text = typed; area.textViewDidChange(area) }
+                    area.resignFirstResponder()
+                }
+            }
+        }
     }
     /// The window of a keyboard covers the screen: it is only drawn while there is one, or it would take every touch.
     private static func host() {
