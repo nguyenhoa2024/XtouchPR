@@ -1,5 +1,5 @@
 -- image:cv_detect_templates with detector = 2 (SURF) and the distances of bf_matcher, as the original (1.3.8-20261225) answered on 2026-12-26; then sums over what the detectors and image:resize give, taken
--- before their loops were written with vectors: the numbers must stay the same.
+-- before their loops were written with vectors: the numbers must stay the same. The sums over keypoints are those of a PC: a phone rounds the last digits its own way (there the original's keypoints and ours are the same bytes, 27 Dec 2026).
 local function eq(a, b, n) if a ~= b then error(('%s: %s, expected %s'):format(n or '?', tostring(a), tostring(b)), 2) end end
 do
   local W, H = 480, 360 local im = image.new(W, H) local s = 7 local function rnd(n) s = (s * 1103515245 + 12345) % 2147483648 return (s // 65536) % n end

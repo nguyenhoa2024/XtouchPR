@@ -127,18 +127,18 @@ local function carry_out(entry, info, hold)
 end
 local function signature(info) return concat({ info.title, info.message, concat(info.buttons, '\1'), concat(info.textFields, '\1') }, '\2') end
 local function run()
-  local rules, stamp, seen
+  local rules, stamp, seen, again
   say('service started')
   while exists(MARK) do
     local now = lfs.attributes(M._RULES_PATH, 'modification') if now ~= stamp or (now == nil and rules) then stamp, rules = now, stored() end
     local up = alert_up()
     if up and rules and next(rules) ~= nil then
       local info, hold = look()
-      if info then local sig = signature(info) if sig ~= seen then
+      if info then local sig = signature(info) if sig ~= seen or (again and sys.mtime() >= again) then
         local acted = 0 for _, entry in ipairs(matching(rules, info)) do acted = acted + carry_out(entry, info, hold) end
-        if acted == 0 then seen = sig else sys.msleep(400) end                                     -- nothing pressed: the same alert is not handled again while it stays
+        seen, again = sig, acted > 0 and sys.mtime() + 3000 or nil if acted > 0 then sys.msleep(400) end      -- nothing pressed: not handled again while it stays; pressed: a closing alert is still seen for a moment, only one that stays 3 s is pressed again
       end end
-    elseif not up then seen = nil end
+    elseif not up then seen, again = nil, nil end
     sys.msleep(up == nil and 2000 or 500)
   end
   say('service ended: disabled')
