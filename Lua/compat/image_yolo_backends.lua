@@ -100,6 +100,9 @@ PN.new = function(o)
   return self
 end
 PN.create, PN.open = PN.new, PN.new
+-- require('paddleocr_ncnn_dict'): the characters of PP-OCRv5 as a list, a new table each time (the reader above keeps its own copy). Seen on the original: a table without string keys. UNVERIFIED: that it is
+-- this list, and that it has neither the blank in front nor the space at the end which `charset` of a reader has.
+MODULES.paddleocr_ncnn_dict = function() return P.words(P.dictionary()) end
 
 -- ---------- yolo_coreml ----------
 local YC = { AUTHOR = 'XXTouch', VERSION = '0.1.1' } MODULES.yolo_coreml = YC

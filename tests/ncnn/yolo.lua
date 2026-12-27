@@ -47,6 +47,9 @@ local bad = Y.new({ param_path = D .. 'ocrdet.param', model_path = D .. 'ocrdet.
 local DICT = D .. 'dict.txt' file.writes(DICT, 'a\nb\nc\nd\n')
 local RP, RB, DP, DB = D .. 'rec.param', D .. 'rec.bin', D .. 'ocrdet.param', D .. 'ocrdet.bin'
 do local k = O.new({ rec_param_path = RP, rec_model_path = RB }) eq(#k.charset, 18385) eq(k.charset[1], '') eq(k.charset[2], '\u{3000}') eq(k.charset[18385], ' ') k:close() end      -- the dictionary of PP-OCRv5
+-- the module's list written to a file gives the same reader as no dict_path, and the text comes from it
+do local T, F = require('paddleocr_ncnn_dict'), D .. 'v5.txt' file.writes(F, table.concat(T, '\n') .. '\n') local k, own = O.new({ rec_param_path = RP, rec_model_path = RB, dict_path = F }), O.new({ rec_param_path = RP, rec_model_path = RB }) eq(#k.charset, #T + 2)
+  for i = 1, #k.charset do eq(k.charset[i], own.charset[i], i) end eq(k:recognize_line(img).text, T[1] .. T[2] .. T[3]) T[1] = 'changed' local l = O.new({ rec_param_path = RP, rec_model_path = RB }) eq(l.charset[2], '\u{3000}') l:close() k:close() own:close() end
 for _, n in ipairs { { rec_param_path = RP, rec_bin_path = RB }, { param_path = RP, model_path = RB } } do n.dict_path = DICT local k = O.new(n) eq(k:recognize_line(img).text, 'abc') k:close() end eq(raised(O.new, { rec_param_path = RP, rec_model_path = D .. 'none.bin', dict_path = DICT }), 'rec ncnn model not found')
 eq(raised(O.new, { rec_param_path = RP, rec_model_path = RB, dict_path = DICT, det_param_path = DP, det_model_path = D .. 'none.bin' }), 'det ncnn model not found')
 local o = O.new({ rec_param_path = RP, rec_model_path = RB, dict_path = DICT }) eq(tostring(o), 'paddleocr_ncnn{open}') eq(keys(o), 'charset,closed,det_config,rec,rec_config') eq(table.concat(o.charset, '|'), '|a|b|c|d| ')
