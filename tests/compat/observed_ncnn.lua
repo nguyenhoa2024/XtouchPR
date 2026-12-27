@@ -56,8 +56,8 @@ two('param_path and model_path are required', {}) two('param_path and model_path
 two('failed to load ncnn param', { param_path = dir .. 'cb_none.param', model_path = dir .. 'cb_none.bin' }) two('failed to load ncnn param', { param_path = 1, model_path = 2 })
 do os.execute = nil local f = assert(io.open(dir .. 'cb_t.param', 'w')) f:write('7767517\n2 2\nInput            in0                      0 1 in0\nReLU             relu0                    1 1 in0 out0\n') f:close()
   two('failed to load ncnn model', { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_none.bin' }) f = assert(io.open(dir .. 'cb_t.bin', 'w')) f:close()
-  local a, e = ncnn.net { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_t.bin' } eq(a, nil) assert(e == 'failed to load ncnn param' or e == 'ncnn runtime is not built into this program', e)      -- not a model: the library refuses it; a test program without the library says so (real models: tests/ncnn)
-  local y = require('yolo_ncnn') local ok, why = pcall(y.new, { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_t.bin' }) eq(ok, false) assert(why:find('failed to load ncnn param', 1, true) or why:find('ncnn runtime is not built into this program', 1, true), why)
+  local a, e = ncnn.net { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_t.bin' } assert((tostring(a) == 'ncnn.net{open}' and e == nil) or (a == nil and e == 'ncnn runtime is not built into this program'), tostring(a) .. ' ' .. tostring(e))      -- a net without weights opens (original and phone, 2026-12-27); a test program without the library says so (real models: tests/ncnn)
+  local y = require('yolo_ncnn') local ok, why = pcall(y.new, { param_path = dir .. 'cb_t.param', model_path = dir .. 'cb_t.bin' }) assert((ok and type(why) == 'table') or (not ok and why:find('ncnn runtime is not built into this program', 1, true)), tostring(why))
   os.remove(dir .. 'cb_t.param') os.remove(dir .. 'cb_t.bin') end
 -- paddleocr_ncnn
 local p = require('paddleocr_ncnn')
