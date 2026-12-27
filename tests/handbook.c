@@ -12,6 +12,7 @@
 #include "mlhost.h"
 #include "compat/system_host.h"
 #include "inputhost.h"
+#include "jspdf_cg.h"
 static char logs[65536]; static size_t logn;
 void moc_host_log(const char*m){ size_t n = strlen(m); if(logn + n + 2 < sizeof logs){ memcpy(logs+logn,m,n); logn += n; logs[logn++] = '\n'; logs[logn] = 0; } }
 void moc_host_toast(const char*m){(void)m;}
@@ -26,7 +27,13 @@ int moc_host_decode(const char*p,size_t mb,int*w,int*h,unsigned char**r){
     *w=2; *h=1; *r=malloc(8); if(!*r) return 1;
     memset(*r,255,8); return 0;
 }
-int  moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){(void)d;(void)l;(void)mb;(void)w;(void)h;(void)r;return 1;}
+/* reads what the encoder of jspdf_cg.h writes: only the first four pixels are kept there */
+int  moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){
+    char t[200]; double q; int at = 0; if(l<5 || l>=sizeof t || memcmp(d,"\x89PNG ",5)) return 1;
+    memcpy(t,d,l); t[l]=0; if(sscanf(t+5,"%d %d %lf %n",w,h,&q,&at)<3 || *w<1 || *h<1 || (size_t)*w * (size_t)*h * 4 > mb) return 1;
+    *r=calloc((size_t)*w * (size_t)*h, 4); if(!*r) return 1;
+    for(int i=0; i<*w * *h * 4; i++){ unsigned v; if(sscanf(t+5+at+i*2,"%2x",&v)!=1) break; (*r)[i]=(unsigned char)v; } return 0;
+}
 int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;(void)o;(void)ol;if(e)*e=NULL;return 1;}
 int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,unsigned char**r){(void)u;(void)s;(void)rgb;(void)w;(void)h;(void)r;return 1;}
 /* host giả ghi lại lời gọi */
@@ -410,5 +417,6 @@ int main(int argc, char **argv){
     if(atomic_load(&ml_opened)!=atomic_load(&ml_closed)){ fails++; printf("FAIL mô hình: mở %d, đóng %d\n", atomic_load(&ml_opened), atomic_load(&ml_closed)); }
     { FILE *f = fopen("r61/gc","rb"); char g[32] = ""; if(f){ size_t n = fread(g,1,sizeof g - 1,f); g[n] = 0; fclose(f); if(strcmp(g,"1false")){ fails++; printf("FAIL __gc cuối regress61: %s\n", g); } } }      /* files readable, new images refused */
     if(fails){ printf("HANDBOOK: %d lỗi\n", fails); return 1; }
+    if(moc_test_cg_live){ printf("%d Core Graphics objects were not released\n",moc_test_cg_live); return 1; }
     printf("HANDBOOK OK\n"); return 0;
 }

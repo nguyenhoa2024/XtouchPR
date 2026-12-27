@@ -1,6 +1,7 @@
 // require('canvas') of a jscore context, and the canvas contexts that image.load_*, screen.image() and the image functions hand out (docs/ORIGINAL-20261225.md, "jscore"). XtouchPR's own code.
 // Names, defaults, error texts and pixels follow what the original answered on 2026-12-26 (tests/compat/jscanvas.lua); where it was not asked, the HTML canvas standard.
-// The pixels are an image object of the script (Lua/compat/ffi_jsmore.lua keeps it under a number), so its image functions work on every canvas; the drawing is Lua/compat/ffi_jscanvas.c.
+// The pixels are an image object of the script (Lua/compat/ffi_jsmore.lua keeps it under a number), so its image functions work on every canvas; the drawing is Lua/compat/ffi_jscanvas.c. Letters, PNG, JPEG and
+// PDF are made by the system, as in the original: Lua/compat/ffi_jspdf.c. A PDF canvas only writes down what is asked (own.pdf, the list of ffi_jspdf.c); its picture stays empty.
 var host = internal.host.canvas, xxt = internal.builtin('xxt'), Buffer = internal.require('buffer').Buffer, coded = internal.coded;
 var secret = {}, canvases = new WeakMap(), states = new WeakMap(), hide = Object.defineProperty;
 function unsupported(what) { return coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', 'canvas: ' + what + ' is not implemented'); }
@@ -241,70 +242,108 @@ function hold(canvas, id) { xxt.hold(canvas, id); var o = canvases.get(canvas); 
 function resize(canvas, w, h) {
   var o = own(canvas), old = o.id;
   o.id = newImage(w, h); hold(canvas, o.id); xxt.drop(canvas, old);
+  if (o.pdf) o.pdf = [['page', w, h]];
   if (o.x) reset(o.x);
 }
-function Canvas(key, id, kind) {
+function Canvas(key, id, kind, made) {                                      // made: by createCanvas; the original's other canvases differ in the length of two functions
   if (key !== secret) throw new TypeError('Canvas constructor is not supported, use createCanvas(width, height)');
-  canvases.set(this, { id: id, x: null, kind: kind });
-  hold(this, id);
+  canvases.set(this, { id: id, x: null, kind: kind, pdf: null });
+  hold(this, id); Object.defineProperties(this, made ? MADE : FOUND);
 }
 hide(Canvas, 'length', { value: 0, configurable: true });
 function getter(into, name, get, set) { hide(into, name, { get: get, set: set, enumerable: true, configurable: true }); }
-getter(Canvas.prototype, 'width', function () { return sizeOf(this)[0]; }, function (v) { resize(this, pixels(v, 300), sizeOf(this)[1] || 150); });
-getter(Canvas.prototype, 'height', function () { return sizeOf(this)[1]; }, function (v) { resize(this, sizeOf(this)[0] || 300, pixels(v, 150)); });
-getter(Canvas.prototype, 'type', function () { return own(this).kind; });
-getter(Canvas.prototype, 'stride', function () { return sizeOf(this)[0] * 4; });
-method(Canvas.prototype, 'getContext', 1, function (kind) {
+// What the original lists on every canvas, in its order.
+var NATIVE = {}, MADE = {}, FOUND, ROTATE = {};
+hide(NATIVE, Symbol.toStringTag, { value: 'XxtNativeBound' });
+MADE.width = { get: function () { return sizeOf(this)[0]; }, set: function (v) { resize(this, pixels(v, 300), sizeOf(this)[1] || 150); }, enumerable: true, configurable: true };
+MADE.height = { get: function () { return sizeOf(this)[1]; }, set: function (v) { resize(this, sizeOf(this)[0] || 300, pixels(v, 150)); }, enumerable: true, configurable: true };
+MADE.type = { get: function () { return own(this).kind; }, enumerable: true, configurable: true };
+MADE.stride = { get: function () { return own(this).pdf ? 0 : sizeOf(this)[0] * 4; }, enumerable: true, configurable: true };
+MADE.__xxt_native_canvas = { value: NATIVE, writable: true, configurable: true };
+function listed(into, name, length, run) { method(into, name, length, run); into[name] = Object.getOwnPropertyDescriptor(into, name); }
+listed(MADE, 'getContext', 1, function (kind) {
   var o = own(this);
   if (kind !== '2d') return null;
-  if (!o.x) o.x = new CanvasRenderingContext2D(secret, this);
+  if (!o.x) { o.x = new CanvasRenderingContext2D(secret, this); Object.defineProperties(this, ROTATE); }
   return o.x;
 });
-method(Canvas.prototype, 'rotate90', 0, function (n) {                    // n quarter turns against the clock
+listed(ROTATE, 'rotate90', 0, function (n) {                              // n quarter turns against the clock
   n = ((Math.trunc(number(n)) || 0) % 4 + 4) % 4;
   if (n) xxt.call('$m', n === 1 ? 'turn_left' : n === 2 ? 'turn_upsidedown' : 'turn_right', [this]);
   return true;
 });
-method(Canvas.prototype, 'dispose', 0, function () { var o = own(this); xxt.drop(this, o.id); o.id = 0; });
-function encode(canvas, type, options) {
-  var o = own(canvas), quality = options !== null && typeof options === 'object' ? options.quality : options;
-  if (o.kind !== 'image') throw unsupported('writing a ' + o.kind + ' canvas');
-  if (type === undefined || type === null) type = 'image/png';
-  if (type === 'raw') { var z = sizeOf(canvas), d = new Uint8ClampedArray(z[0] * z[1] * 4); if (d.length) host.read(o.id, 0, 0, z[0], z[1], d); return rawBytes(d); }
-  var r;
-  if (type !== 'image/jpeg' && type !== 'image/jpg') r = xxt.call('$m', 'png_data', [canvas]);          // observed: any other type is PNG
-  else r = xxt.call('$m', 'jpeg_data', quality === undefined ? [canvas] : [canvas, clamp(number(quality), 0, 1)]);
+listed(MADE, 'dispose', 0, function () { var o = own(this); xxt.drop(this, o.id); o.id = 0; if (o.pdf) o.pdf = []; });
+function premultiplied(d) { for (var i = 0, a; i < d.length; i += 4) { a = d[i + 3]; if (a === 255) continue; d[i] = Math.round(d[i] * a / 255); d[i + 1] = Math.round(d[i + 1] * a / 255); d[i + 2] = Math.round(d[i + 2] * a / 255); } return d; }
+function picture(id, x, y, w, h) { var d = new Uint8ClampedArray(w * h * 4); host.read(id, x, y, w, h, d); return premultiplied(d); }          // for the system: colours multiplied by alpha
+// PDF. The document starts again with every toBuffer. Its title and the like are a second part behind the document, as in the original.
+function bytesOf(text) { return Buffer.from(text, 'latin1'); }
+function pdfText(v) { v = String(v); return /^[\x20-\x7e]*$/.test(v) ? '(' + v.replace(/[()\\]/g, '\\$&') + ')' : '<' + Buffer.from(v, 'utf8').toString('hex').toUpperCase() + '>'; }
+function pdfDate(v) { var t = v instanceof Date || typeof v === 'number' ? Number(v) : 0, d = new Date(isFinite(t) ? t : 0); return '(D:' + (isFinite(d.getTime()) ? d : new Date(0)).toISOString().replace(/\.\d+Z$/, 'Z').replace(/[-T:]/g, '') + ')'; }
+function withInfo(doc, o) {
+  var tail = doc.toString('latin1', Math.max(0, doc.length - 2048)), root = /\/Root (\d+ \d+ R)/.exec(tail), size = /\/Size (\d+)/.exec(tail), last = /startxref\s+(\d+)\s+%%EOF\s*$/.exec(tail), n = size && Number(size[1]), text = '';
+  if (!root || !size || !last) return doc;
+  [['Title', o.title], ['Author', o.author], ['Subject', o.subject], ['Keywords', o.keywords], ['Creator', o.creator]].forEach(function (p) { if (p[1] !== undefined && p[1] !== null) text += '/' + p[0] + ' ' + pdfText(p[1]) + '\n'; });
+  text += '/CreationDate ' + pdfDate(o.creationDate === undefined || o.creationDate === null ? new Date() : o.creationDate) + '\n';
+  if (o.modDate !== undefined && o.modDate !== null) text += '/ModDate ' + pdfDate(o.modDate) + '\n';
+  text = n + ' 0 obj\n<<\n' + text + '>>\nendobj\n';
+  return Buffer.concat([doc, bytesOf(text + 'xref\n0 1\n0000000000 65535 f \n' + n + ' 1\n' + String(doc.length).padStart(10, '0') + ' 00000 n \ntrailer\n<< /Size ' + (n + 1) + ' /Root ' + root[1] + ' /Info ' + n + ' 0 R /Prev ' + last[1] + ' >>\nstartxref\n' + (doc.length + text.length) + '\n%%EOF\n')]);
+}
+function encodePDF(canvas, options) {
+  var o = own(canvas), z = sizeOf(canvas), b;
+  if (!o.id) return null;
+  b = host.pdf(o.pdf);
+  if (!b) throw unsupported('writing a PDF canvas on this system');
+  o.pdf = [['page', z[0], z[1]]]; if (o.x) reset(o.x);
+  b = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+  return options !== null && typeof options === 'object' ? withInfo(b, options) : b;
+}
+function encode(canvas, type, options) {                                    // null: disposed
+  var o = own(canvas), quality = options !== null && typeof options === 'object' ? number(options.quality === undefined || options.quality === null ? 0.92 : options.quality) : typeof options === 'number' ? options : 0.92, z = sizeOf(canvas), jpeg = type === 'image/jpeg' || type === 'image/jpg', r;
+  if (o.pdf) return type !== null && typeof type === 'object' ? encodePDF(canvas, type) : encodePDF(canvas, type === undefined || type === null ? undefined : options);
+  if (!o.id) return null;
+  if (type === 'raw') { var d = new Uint8ClampedArray(z[0] * z[1] * 4); if (d.length) host.read(o.id, 0, 0, z[0], z[1], d); return rawBytes(d); }
+  quality = isNaN(quality) ? 0 : clamp(quality, 0, 1);                      // observed: any other type is PNG
+  r = z[0] && host.encode(picture(o.id, 0, 0, z[0], z[1]), z[0], z[1], jpeg ? 'jpeg' : 'png', quality);
+  if (r) return Buffer.from(r.buffer, r.byteOffset, r.byteLength);
+  r = jpeg ? xxt.call('$m', 'jpeg_data', [canvas, quality]) : xxt.call('$m', 'png_data', [canvas]);
   if (typeof r === 'string') r = Buffer.from(r);
   if (!Buffer.isBuffer(r)) throw new Error(Array.isArray(r) && r[1] ? String(r[1]) : 'Failed to encode the canvas');
   return r;
 }
 function rawBytes(d) { var b = Buffer.alloc(d.length), i, a; for (i = 0; i < d.length; i += 4) { a = d[i + 3]; b[i] = Math.round(d[i + 2] * a / 255); b[i + 1] = Math.round(d[i + 1] * a / 255); b[i + 2] = Math.round(d[i] * a / 255); b[i + 3] = a; } return b; }
-method(Canvas.prototype, 'toBuffer', 0, function () {
+function encodedLater(canvas, type, options) { return new Promise(function (resolve) { var b = encode(canvas, type, options); if (!b) throw new Error('Failed to encode image'); resolve(b); }); }
+listed(MADE, 'toBuffer', 0, function () {
   var self = this, a = Array.prototype.slice.call(arguments), done = typeof a[0] === 'function' ? a.shift() : null;
-  if (!done) return encode(this, a[0], a[1]);
-  internal.timers.setImmediate(function () { var b, e = null; try { b = encode(self, a[0], a[1]); } catch (x) { e = x; } if (e) done(e); else done(null, b); });
+  if (!done || own(this).pdf) return encode(this, a[0], a[1]);              // observed: a PDF canvas answers at once and never calls back
+  internal.timers.setImmediate(function () { var b, e = null; try { b = encode(self, a[0], a[1]); if (!b) throw new Error('Failed to encode image'); } catch (x) { e = x; } if (e) done(e); else done(null, b); });
 });
-method(Canvas.prototype, 'toBufferPromise', 0, function (type, options) { var self = this; return new Promise(function (resolve) { resolve(encode(self, type, options)); }); });
-function dataURL(canvas, type, quality) { type = type === 'image/jpeg' || type === 'image/jpg' ? 'image/jpeg' : 'image/png'; return 'data:' + type + ';base64,' + encode(canvas, type, quality).toString('base64'); }
-method(Canvas.prototype, 'toDataURL', 3, function (type, quality, done) {
+listed(MADE, 'toBufferPromise', 0, function (type, options) { return own(this).pdf ? encodedLater(this) : encodedLater(this, type === 'raw' ? undefined : type, options); });          // observed: no raw bytes and no title here
+function dataURL(canvas, type, quality) { type = typeof type === 'string' && type.toLowerCase() === 'image/jpeg' ? 'image/jpeg' : 'image/png'; var b = encode(canvas, type, quality); return b ? 'data:' + type + ';base64,' + b.toString('base64') : 'data:,'; }          // observed: a PDF is called image/png too
+listed(MADE, 'toDataURL', 3, function (type, quality, done) {
   var self = this;
   if (typeof type === 'function') { done = type; type = undefined; } else if (typeof quality === 'function') { done = quality; quality = undefined; }
   if (typeof done !== 'function') return dataURL(this, type, quality);
+  if (own(this).pdf) return;                                              // observed: never called for a PDF
   internal.timers.setImmediate(function () { var u, e = null; try { u = dataURL(self, type, quality); } catch (x) { e = x; } if (e) done(e); else done(null, u); });
 });
-method(Canvas.prototype, 'toDataURLPromise', 0, function (type, quality) { var self = this; return new Promise(function (resolve) { resolve(dataURL(self, type, quality)); }); });
-['createPNGStream', 'createJPEGStream'].forEach(function (name, i) {
-  method(Canvas.prototype, name, 1, function (options) { var self = this; return new (internal.builtin('stream').Readable)({ read: function () { try { this.push(encode(self, i ? 'image/jpeg' : 'image/png', options)); this.push(null); } catch (e) { this.destroy(e); } } }); });
+listed(MADE, 'toDataURLPromise', 0, function (type, quality) { var self = this; return new Promise(function (resolve) { if (own(self).pdf) return resolve(null); var u = dataURL(self, type, quality); if (u === 'data:,') throw new Error('Failed to encode image'); resolve(u); }); });          // observed: null for a PDF
+FOUND = Object.assign({}, MADE);
+['getContext', 'toDataURL'].forEach(function (n) { var run = MADE[n].value; listed(FOUND, n, 0, function () { return run.apply(this, arguments); }); });
+[['createPNGStream', 'image/png'], ['createJPEGStream', 'image/jpeg'], ['createPDFStream', 'application/pdf']].forEach(function (p) {
+  method(Canvas.prototype, p[0], 1, function (options) {                  // observed: all of it in one piece; a picture asked for as PDF is PNG
+    var self = this, r = new (internal.builtin('stream').Readable)({ read: function () { try { this.push(encode(self, p[1], options)); this.push(null); } catch (e) { this.destroy(e); } } });
+    ['_readableState', '_read'].forEach(function (n) { var d = Object.getOwnPropertyDescriptor(r, n); if (d && d.configurable) { delete r[n]; hide(r, n, d); } });          // the order in which the original lists them
+    return r;
+  });
 });
-method(Canvas.prototype, 'createPDFStream', 1, function () { throw unsupported('createPDFStream'); });
 
 // ---- the context
 var OPS = { 'source-over': 0, copy: 1, 'source-in': 2, 'source-out': 3, 'source-atop': 4, 'destination-over': 5, 'destination-in': 6, 'destination-out': 7, 'destination-atop': 8, xor: 9, lighter: 10, multiply: 11, screen: 12,
   overlay: 13, darken: 14, lighten: 15, 'color-dodge': 16, 'color-burn': 17, 'hard-light': 18, 'soft-light': 19, difference: 20, exclusion: 21, hue: 22, saturation: 23, color: 24, luminosity: 25, clear: 26 };
 function state() {
   return { m: UNIT, fill: [0, 0, 0, 1], stroke: [0, 0, 0, 1], lineWidth: 1, globalAlpha: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, op: 'source-over', textAlign: 'start', textBaseline: 'alphabetic', shadow: [0, 0, 0, 0],
-    shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0, dash: [], imageSmoothingEnabled: true, imageSmoothingQuality: 'medium', font: '10px sans-serif', face: { size: 10, bold: false, italic: false, name: 'Helvetica' },
-    antialias: 'default', patternQuality: 'good', quality: 'good', textDrawingMode: 'path', direction: 'inherit', lang: '', pixelFormat: 'RGBA32', clip: null };
+    shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, lineDashOffset: 0, dash: [], imageSmoothingEnabled: true, imageSmoothingQuality: 'medium', font: '10px sans-serif', face: null,
+    antialias: 'default', patternQuality: 'good', quality: 'good', textDrawingMode: 'path', direction: 'inherit', lang: '', pixelFormat: 'RGBA32', clip: null, plainFill: [0, 0, 0, 1], plainStroke: [0, 0, 0, 1] };          // plain: the last colour, for letters
 }
 function CanvasRenderingContext2D(key, canvas) {
   if (key !== secret) throw new TypeError('Illegal constructor');
@@ -317,6 +356,8 @@ var C2D = CanvasRenderingContext2D.prototype;
 function reset(x) { states.set(x, { s: state(), stack: [], t: new Track() }); }
 function st(x) { var o = states.get(x); if (!o || !o.s) throw new TypeError('Illegal invocation'); return o; }
 function idOf(x) { return own(x.canvas).id; }
+function record(x, item) { var o = own(x.canvas); if (o.pdf && o.id) o.pdf.push(item); return !!o.pdf; }          // true: a PDF canvas, nothing else to do
+function gone(x) { return !own(x.canvas).id; }                              // observed: after dispose() every drawing is silently nothing
 function call(name, length, run, hidden) { method(C2D, name, length, run, hidden); }
 
 function setting(name, take, key) { getter(C2D, name, function () { return st(this).s[key || name]; }, function (v) { var r = take(v, st(this).s[key || name]); if (r !== undefined) st(this).s[key || name] = r; }); }
@@ -327,6 +368,7 @@ function paintSetting(name, key) {
   getter(C2D, name, function () { var v = st(this).s[key]; return Array.isArray(v) ? colorText(v) : v; }, function (v) {
     if (!(v instanceof CanvasGradient) && !(v instanceof CanvasPattern)) v = typeof v === 'string' ? color(v) : null;
     if (v) st(this).s[key] = v;
+    if (Array.isArray(v)) st(this).s[key === 'fill' ? 'plainFill' : 'plainStroke'] = v;
   });
 }
 paintSetting('fillStyle', 'fill'); paintSetting('strokeStyle', 'stroke');
@@ -340,7 +382,7 @@ getter(C2D, 'shadowColor', function () { return colorText(st(this).s.shadow); },
 setting('shadowBlur', real(function (n) { return n >= 0; }));
 setting('shadowOffsetX', real(anyNumber)); setting('shadowOffsetY', real(anyNumber)); setting('lineDashOffset', real(anyNumber));
 setting('imageSmoothingEnabled', function (v) { return !!v; }); setting('imageSmoothingQuality', oneOf(['low', 'medium', 'high']));
-hide(C2D, 'font', { get: function () { return st(this).s.font; }, set: function (v) { st(this).s.face = fontOf(String(v)); st(this).s.font = String(v); }, enumerable: true, configurable: true });
+hide(C2D, 'font', { get: function () { return st(this).s.font; }, set: function (v) { st(this).s.face = null; st(this).s.font = String(v); }, enumerable: true, configurable: true });
 ['antialias', 'patternQuality', 'quality', 'textDrawingMode', 'direction', 'lang', 'pixelFormat'].forEach(function (n) { setting(n, function (v) { return String(v); }); });          // any text is kept; antialias 'none' and direction 'rtl' have an effect here
 getter(C2D, 'currentTransform', function () { return matrixObject(st(this).s.m); }, function (v) { if (v !== null && typeof v === 'object') st(this).s.m = matrixOf([v]); });
 call('setLineDash', 0, function (list) {
@@ -352,8 +394,8 @@ call('setLineDash', 0, function (list) {
 });
 call('getLineDash', 0, function () { return st(this).s.dash.slice(); });
 
-call('save', 0, function () { var o = st(this), copy = {}; Object.keys(o.s).forEach(function (k) { copy[k] = o.s[k]; }); o.stack.push(copy); });
-call('restore', 0, function () { var o = st(this); if (o.stack.length) o.s = o.stack.pop(); });
+call('save', 0, function () { var o = st(this), copy = {}; Object.keys(o.s).forEach(function (k) { copy[k] = o.s[k]; }); o.stack.push(copy); record(this, ['save']); });
+call('restore', 0, function () { var o = st(this); if (o.stack.length) { o.s = o.stack.pop(); record(this, ['restore']); } });
 function turn(x, m) { var s = st(x).s; if (finite(m)) s.m = times(s.m, m); }
 call('scale', 0, function (x, y) { turn(this, [number(x), 0, 0, number(y), 0, 0]); });
 call('rotate', 0, function (a) { a = number(a); turn(this, [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0]); });
@@ -390,22 +432,33 @@ function clipOf(x, s) {
   if (z[0] !== s.clip.w || z[1] !== s.clip.h) { s.clip = null; return undefined; }          // a function of the script resized the picture
   return s.clip.a;
 }
+// `track` is in the coordinates of the matrix m (default: the one of the context).
 function draw(x, track, stroke, evenodd, paint) {
-  var s = st(x).s;
+  var s = st(x).s, t;
+  if (!track.d.length || gone(x) || own(x.canvas).pdf && record(x, pdfPath(x, track, settings(s, stroke, evenodd), stroke ? s.stroke : s.fill))) return;
   paint = paint || paintOf(stroke ? s.stroke : s.fill, s.m, sizeOf(x.canvas)[1]);
-  if (!paint || !track.d.length) return;
-  host.draw(idOf(x), new Float64Array(track.d), settings(s, stroke, evenodd), paint, clipOf(x, s));
+  if (!paint) return;
+  t = new Track(); t.append(s.m, track);
+  host.draw(idOf(x), new Float64Array(t.d), settings(s, stroke, evenodd), paint, clipOf(x, s));
 }
-function pathArgs(x, args) {                                              // ([path][, rule]) -> [track in canvas pixels, evenodd, the rest]
-  var o = st(x), a = Array.prototype.slice.call(args), t = new Track();
-  t.append(o.s.m, a[0] instanceof Path2D ? states.get(a.shift()) : o.t);
-  return [t, a];
+function pdfPath(x, track, q, style) {
+  var p, path = new Float64Array(track.d);
+  if (Array.isArray(style)) return ['path', q, path, new Float64Array([0].concat(style))];
+  p = states.get(style);
+  if (style instanceof CanvasPattern) return ['path', q, path, new Float64Array([4, p.w, p.h, p.x ? 1 : 0, p.y ? 1 : 0].concat(p.m)), picture(p.id, 0, 0, p.w, p.h)];
+  return ['path', q, path, new Float64Array(p.stops.reduce(function (a, c) { return a.concat(c); }, [p.kind].concat(p.at, [p.stops.length])))];
+}
+function pathArgs(x, args) {                                              // ([path][, rule]) -> [track, the rest]
+  var o = st(x), a = Array.prototype.slice.call(args);
+  return [a[0] instanceof Path2D ? states.get(a.shift()) : o.t, a];
 }
 call('fill', 0, function () { var p = pathArgs(this, arguments); draw(this, p[0], false, p[1][0] === 'evenodd'); });
 call('stroke', 0, function () { draw(this, pathArgs(this, arguments)[0], true, false); });
 call('clip', 0, function () {
-  var p = pathArgs(this, arguments), s = st(this).s, z = sizeOf(this.canvas), a = new Uint8Array(z[0] * z[1]), old = clipOf(this, s);
-  host.clip(z[0], z[1], new Float64Array(p[0].d), settings(s, false, p[1][0] === 'evenodd', true), old, a);
+  var p = pathArgs(this, arguments), s = st(this).s, z = sizeOf(this.canvas), q = settings(s, false, p[1][0] === 'evenodd', true), t = new Track(), a, old;
+  if (gone(this) || record(this, ['clip', q, new Float64Array(p[0].d)])) return;
+  t.append(s.m, p[0]); a = new Uint8Array(z[0] * z[1]); old = clipOf(this, s);
+  host.clip(z[0], z[1], new Float64Array(t.d), q, old, a);
   s.clip = { a: a, w: z[0], h: z[1] };
 });
 function hit(x, args, stroke) {                                             // observed: the point is in the coordinates of the path, the transformation does not count
@@ -415,14 +468,16 @@ function hit(x, args, stroke) {                                             // o
 }
 call('isPointInPath', 0, function () { return hit(this, arguments, false); });
 call('isPointInStroke', 0, function () { return hit(this, arguments, true); });
-function box(x, args) { var p = numbers(args, 4), t = new Track(); if (!finite(p)) return null; t.rect(st(x).s.m, p[0], p[1], p[2], p[3]); return t; }
-call('fillRect', 0, function () { var t = box(this, arguments); if (t) draw(this, t, false, false); });
-call('strokeRect', 0, function () { var t = box(this, arguments); if (t) draw(this, t, true, false); });
+function box(args) { var p = numbers(args, 4), t = new Track(); if (!finite(p)) return null; t.rect(UNIT, p[0], p[1], p[2], p[3]); return t; }
+call('fillRect', 0, function () { var t = box(arguments); if (t) draw(this, t, false, false); });
+call('strokeRect', 0, function () { var t = box(arguments); if (t) draw(this, t, true, false); });
 call('clearRect', 0, function () {
-  var t = box(this, arguments), s = st(this).s, q;
-  if (!t) return;
+  var t = box(arguments), s = st(this).s, q, moved = new Track();
+  if (!t || gone(this)) return;
   q = settings(s, false, false, true); q[2] = 1; q[3] = OPS.clear;
-  host.draw(idOf(this), new Float64Array(t.d), q, new Float64Array([0, 0, 0, 0, 1]), clipOf(this, s));
+  if (own(this.canvas).pdf && record(this, pdfPath(this, t, q, s.plainFill))) return;          // observed: PDF knows no clearing, the rectangle comes out in the fill colour
+  moved.append(s.m, t);
+  host.draw(idOf(this), new Float64Array(moved.d), q, new Float64Array([0, 0, 0, 0, 1]), clipOf(this, s));
 });
 
 function fixed(args, n) { return numbers(args, n).map(function (v) { return isFinite(v) ? v : 0; }); }
@@ -433,12 +488,13 @@ function mismatch() { var e = new Error('Image or Canvas expected'); e.name = 'T
 // The picture behind an argument: { id, w, h, keep }; keep holds the owner so that the pixels stay.
 function source(v) {
   if (v instanceof CanvasRenderingContext2D) v = v.canvas;
-  if (v instanceof Canvas) { var z = sizeOf(v); return z[0] ? { id: own(v).id, w: z[0], h: z[1], keep: v } : null; }
+  if (v instanceof Canvas) { var z = sizeOf(v); return z[0] && !own(v).pdf ? { id: own(v).id, w: z[0], h: z[1], keep: v } : null; }
   if (v instanceof Image) { var i = states.get(v); return i.canvas ? source(i.canvas) : null; }
   return null;
 }
 call('createPattern', 0, function (image, repeat) {
   var s = source(image), kind = repeat === undefined || repeat === null || repeat === '' ? 'repeat' : String(repeat);
+  if (!s && image instanceof Canvas) return null;                         // disposed
   if (!s) throw new TypeError('Image or Canvas required');
   if (!/^(repeat|repeat-x|repeat-y|no-repeat)$/.test(kind)) kind = 'repeat';
   if (s.keep instanceof Canvas) { var copy = createCanvas(s.w, s.h), x = copy.getContext('2d'); x.drawImage(s.keep, 0, 0); s = source(copy); }          // later drawing on the source does not change the pattern
@@ -448,7 +504,7 @@ call('drawImage', 0, function (image) {
   var s = source(image), p = numbers(Array.prototype.slice.call(arguments, 1), arguments.length > 5 ? 8 : arguments.length > 3 ? 4 : 2), o = st(this);
   if (arguments.length < 3) throw new TypeError('Invalid arguments');
   if (!s) throw mismatch();
-  if (!finite(p)) return;
+  if (!finite(p) || gone(this)) return;
   if (p.length === 2) p = [0, 0, s.w, s.h, p[0], p[1], s.w, s.h]; else if (p.length === 4) p = [0, 0, s.w, s.h].concat(p);
   var kx = p[6] / p[2], ky = p[7] / p[3];
   if (!p[2] || !p[3] || !p[6] || !p[7]) return;
@@ -458,7 +514,12 @@ call('drawImage', 0, function (image) {
   if (!(x1 > x0) || !(y1 > y0)) return;
   var dx = p[4] + (x0 - p[0]) * kx, dy = p[5] + (y0 - p[1]) * ky, ix = Math.floor(x0), iy = Math.floor(y0), back = inverse(o.s.m), t = new Track();
   if (!back) return;
-  t.rect(o.s.m, dx, dy, (x1 - x0) * kx, (y1 - y0) * ky);
+  if (own(this.canvas).pdf) {
+    ix = Math.ceil(x1) - ix; iy = Math.ceil(y1) - iy;
+    record(this, ['image', settings(o.s, false, false), picture(s.id, Math.floor(x0), Math.floor(y0), ix, iy), ix, iy, dx, dy, (x1 - x0) * kx, (y1 - y0) * ky, o.s.imageSmoothingEnabled ? { low: 2, medium: 4, high: 3 }[o.s.imageSmoothingQuality] : 1]);
+    return;
+  }
+  t.rect(UNIT, dx, dy, (x1 - x0) * kx, (y1 - y0) * ky);
   var m = times([1 / kx, 0, 0, 1 / ky, x0 - ix - dx / kx, y0 - iy - dy / ky], back);
   draw(this, t, false, false, new Float64Array([3, s.id, ix, iy, Math.ceil(x1) - ix, Math.ceil(y1) - iy].concat(m, [0, 0, o.s.imageSmoothingEnabled ? 1 : 0])));
 });
@@ -466,19 +527,22 @@ call('drawImagePromise', 0, function () { var self = this, a = arguments; return
 
 call('createImageData', 0, function (w, h) { return w !== null && typeof w === 'object' ? new ImageData(w.width, w.height) : new ImageData(w, h); });
 function indexSize(message) { var e = new Error(message); e.name = 'IndexSizeError'; e.code = 1; return e; }
+function refused() { var e = new Error('The operation is not supported'); e.name = 'NotSupportedError'; e.code = 9; return e; }          // a PDF canvas has no pixels
 call('getImageData', 0, function () {
+  if (own(this.canvas).pdf) throw refused();
   var p = numbers(arguments, 4).map(function (v) { return Math.trunc(v) || 0; });
   if (!p[2]) throw indexSize('The source width is 0');
   if (!p[3]) throw indexSize('The source height is 0');
   if (p[2] < 0) { p[0] += p[2]; p[2] = -p[2]; }
   if (p[3] < 0) { p[1] += p[3]; p[3] = -p[3]; }
   var d = new Uint8ClampedArray(p[2] * p[3] * 4);
-  host.read(idOf(this), p[0], p[1], p[2], p[3], d);
+  if (!gone(this)) host.read(idOf(this), p[0], p[1], p[2], p[3], d);
   var out = Object.create(ImageData.prototype); out.width = p[2]; out.height = p[3]; out.data = d;
   return out;
 });
-function putData(id, d, x, y, sx, sy, sw, sh) { host.write(id, d.data instanceof Uint8ClampedArray || d.data instanceof Uint8Array ? d.data : new Uint8ClampedArray(d.data), d.width, d.height, x, y, sx, sy, sw, sh); }
+function putData(id, d, x, y, sx, sy, sw, sh) { if (id) host.write(id, d.data instanceof Uint8ClampedArray || d.data instanceof Uint8Array ? d.data : new Uint8ClampedArray(d.data), d.width, d.height, x, y, sx, sy, sw, sh); }
 call('putImageData', 0, function (d, x, y) {
+  if (own(this.canvas).pdf) throw refused();
   if (d === null || typeof d !== 'object' || !d.data) throw new TypeError('ImageData expected');
   var w = Math.trunc(d.width), h = Math.trunc(d.height), p = arguments.length > 3 ? numbers(Array.prototype.slice.call(arguments, 3), 4).map(function (v) { return Math.trunc(v) || 0; }) : [0, 0, w, h];
   if (p[2] < 0) { p[0] += p[2]; p[2] = -p[2]; }
@@ -487,8 +551,8 @@ call('putImageData', 0, function (d, x, y) {
   if (x1 > x0 && y1 > y0 && d.data.length >= w * h * 4) putData(idOf(this), d, Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0, x0, y0, x1 - x0, y1 - y0);
 });
 
-// ---- text: glyph outlines of the system (Core Text), filled like every other path
-var GENERIC = /^(sans-serif|serif|monospace|cursive|fantasy|system-ui)$/i, REGISTERED = Object.create(null);
+// ---- text: measured by Core Text; Core Graphics gives the coverage of the letters, as in the original, and the drawing here paints it
+var GENERIC = /^(sans-serif|serif|monospace|cursive|fantasy|system-ui)$/i, REGISTERED = Object.create(null), fonts = 0;          // fonts: counts changes of REGISTERED
 function fontOf(text) {                                                   // observed: everything after the size is one font name (a list, a generic name and an unknown one are Helvetica); only "bold" and "italic" count; pt is px
   var m = /^\s*((?:[\w-]+\s+)*?)(\d+\.?\d*|\.\d+)(?:px|pt)(?:\s*\/\s*[\w.%]+)?\s+(.+?)\s*$/i.exec(text);
   if (!m) return { size: 10, bold: false, italic: false, name: 'Helvetica' };
@@ -496,23 +560,20 @@ function fontOf(text) {                                                   // obs
   return { size: Number(m[2]), bold: /(^|\s)bold\s/i.test(m[1]), italic: /(^|\s)italic\s/i.test(m[1]), name: known ? known.name : GENERIC.test(name) ? 'Helvetica' : name };
 }
 function layout(x, text) {
-  var s = st(x).s, f = s.face, r = f.size > 0 ? host.text(String(text), f.name, f.size, f.bold, f.italic) : [0, 0, 0, 0, 0, 0, 0, 0];
+  var s = st(x).s, f = s.face && s.face.at === fonts ? s.face : (s.face = fontOf(s.font)), r = f.size > 0 ? host.text(String(text), f.name, f.size, f.bold, f.italic) : [0, 0, 0, 0, 0, 0, 0, 0];
+  f.at = fonts;
   if (!r) throw unsupported('text drawing on this system');
   var width = r[0], right = s.textAlign === 'right' || s.textAlign === 'end';          // observed: the direction changes nothing
-  return { width: width, up: r[1], down: r[2], box: r.slice(3, 7), pictures: r[7], path: r.slice(8), dx: s.textAlign === 'center' ? -width / 2 : right ? -width : 0,
+  return { width: width, up: r[1], down: r[2], box: r.slice(3, 7), pictures: r[7], dx: s.textAlign === 'center' ? -width / 2 : right ? -width : 0,
     dy: { alphabetic: 0, top: r[1], hanging: r[1] * 0.8, middle: (r[1] - r[2]) / 2, bottom: -r[2], ideographic: -r[2] }[s.textBaseline] };
 }
 function writeText(x, args, stroke) {
   var p = numbers(Array.prototype.slice.call(args, 1), 2), o = st(x), s = o.s, text = args[0];   // observed: a maximal width changes nothing
-  if (text === undefined || !finite(p) || String(text) === '') return;
-  var l = layout(x, text), t = new Track(), glyphs = new Track(), m = times(s.m, [1, 0, 0, 1, p[0] + l.dx, p[1] + l.dy]), z = sizeOf(x.canvas);
-  for (var from = 0, k; from < l.path.length; from = k) {                 // glyph by glyph
-    for (k = from + 3; k < l.path.length && l.path[k] !== 5;) k += { 0: 3, 1: 3, 2: 7, 3: 1, 4: 5 }[l.path[k]];
-    var at = times(m, [1, 0, 0, 1, l.path[from + 1], l.path[from + 2]]);
-    if (!stroke) { at[5] = Math.ceil(at[5] - 0.01); at[4] = snap(at[4], s.face.size * Math.hypot(m[0], m[1])); }
-    glyphs.d = l.path.slice(from + 3, k); glyphs.some = true; t.append(at, glyphs);
-  }
-  draw(x, t, stroke, false);
+  if (typeof text !== 'string' || text === '' || !finite(p)) return;          // observed: what is no string draws nothing
+  if (gone(x)) return;
+  var l = layout(x, text), q = settings(s, stroke, false), px = p[0] + l.dx, py = p[1] + l.dy, m = times(s.m, [1, 0, 0, 1, px, py]), z = sizeOf(x.canvas), paint = new Float64Array([0].concat(stroke ? s.plainStroke : s.plainFill));          // observed: a gradient or pattern does not count, the last colour does
+  if (record(x, ['text', q, paint, px, py, String(text), s.face.name, s.face.size, s.face.bold, s.face.italic])) return;
+  lettersOf(x, s, q, paint, l, m, px, py, String(text), z, stroke);
   if (!l.pictures) return;
   var d = new Uint8ClampedArray(z[0] * z[1] * 4), c, y, i, a, old = { m: s.m, alpha: s.globalAlpha };          // emoji: pictures of the font; observed: neither the colour nor globalAlpha changes them
   host.text(String(text), s.face.name, s.face.size, s.face.bold, s.face.italic, new Uint8Array(d.buffer), z[0], z[1], m[0], m[1], m[2], m[3], m[4], m[5]);
@@ -521,23 +582,41 @@ function writeText(x, args, stroke) {
   s.m = UNIT; s.globalAlpha = 1;
   try { x.drawImage(c, 0, 0); } finally { s.m = old.m; s.globalAlpha = old.alpha; c.dispose(); }
 }
-function snap(x, size) { var parts = size < 16.5 ? 3 : size < 33.5 ? 2 : 1; return Math.floor(x * parts + 0.01) / parts; }          // observed: a filled glyph starts at a third, a half or a whole pixel, by its size
+function lettersOf(x, s, q, paint, l, m, px, py, text, z, stroke) {
+  var b = l.box, xs = [], ys = [], far = q[18] > 0 ? s.shadowBlur + Math.max(Math.abs(s.shadowOffsetX), Math.abs(s.shadowOffsetY)) + 3 : 0, near = 2;
+  if (!(b[0] + b[1] > 0) && !(b[2] + b[3] > 0)) return;                    // only spaces or emoji
+  if (stroke) near += s.lineWidth * Math.max(1, s.lineJoin === 'miter' ? s.miterLimit : 1, s.lineCap === 'square' ? 1.5 : 1) / 2 * Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
+  [[-b[0], -b[2]], [b[1], -b[2]], [-b[0], b[3]], [b[1], b[3]]].forEach(function (c) { xs.push(m[0] * c[0] + m[2] * c[1] + m[4]); ys.push(m[1] * c[0] + m[3] * c[1] + m[5]); });
+  var x0 = Math.floor(Math.max(-far, Math.min.apply(null, xs) - near)), y0 = Math.floor(Math.max(-far, Math.min.apply(null, ys) - near)), x1 = Math.ceil(Math.min(z[0] + far, Math.max.apply(null, xs) + near)), y1 = Math.ceil(Math.min(z[1] + far, Math.max.apply(null, ys) + near)), w = x1 - x0, h = y1 - y0;
+  if (!(w > 0) || !(h > 0)) return;
+  var mask = new Uint8Array(w * h);
+  if (!host.mask(q, text, s.face.name, s.face.size, s.face.bold, s.face.italic, px, py, x0, y0, w, h, mask)) throw unsupported('text drawing on this system');
+  host.draw(idOf(x), undefined, q, paint, clipOf(x, s), mask, x0, y0, w, h);
+}
 call('fillText', 0, function () { writeText(this, arguments, false); });
 call('strokeText', 0, function () { writeText(this, arguments, true); });
 call('measureText', 0, function (text) {
-  var l = layout(this, text === undefined ? '' : text);
+  var l = layout(this, typeof text === 'string' ? text : '');
   return { width: l.width, actualBoundingBoxLeft: l.box[0] - l.dx, actualBoundingBoxRight: l.box[1] + l.dx, actualBoundingBoxAscent: l.box[2] - l.dy, actualBoundingBoxDescent: l.box[3] + l.dy,
     emHeightAscent: l.up - l.dy, emHeightDescent: l.down + l.dy, fontBoundingBoxAscent: l.up - l.dy, fontBoundingBoxDescent: l.down + l.dy,
     alphabeticBaseline: l.dy - l.up, hangingBaseline: l.dy - l.up * 0.8, ideographicBaseline: l.down + l.dy };
 });
-['addPage', 'beginTag', 'endTag'].forEach(function (n) { call(n, 0, function () { throw new Error('only PDF canvases support ' + n); }); });
+call('addPage', 0, function (w, h) {                                      // the settings start again; a size that is no number of pixels is the one before
+  var o = own(this.canvas), z = sizeOf(this.canvas), old = o.id;
+  if (!o.pdf || !old) return;
+  w = pixels(w, z[0]); h = pixels(h, z[1]);
+  if (w !== z[0] || h !== z[1]) { o.id = newImage(w, h); hold(this.canvas, o.id); xxt.drop(this.canvas, old); }
+  o.pdf.push(['page', w, h]); reset(this);
+});
+call('beginTag', 0, function () {}); call('endTag', 0, function () {});     // observed: they change nothing in the document
 
 // ---- Image, loadImage, fonts
 function Image() {
   if (!(this instanceof Image)) throw new TypeError("Class constructor Image cannot be invoked without 'new'");
-  states.set(this, { src: '', canvas: null, mode: 1, turn: 0 }); shown(this, null); this.onload = null; this.onerror = null;
+  states.set(this, { canvas: null, mode: 1, turn: 0 }); shown(this, null); this._originalSource = undefined; this.onload = null; this.onerror = null;
 }
-function shown(img, canvas) { var z = canvas ? sizeOf(canvas) : [0, 0]; states.get(img).canvas = canvas; img.width = img.naturalWidth = z[0]; img.height = img.naturalHeight = z[1]; img.complete = !!canvas; }
+function loaded(canvas) { var i = Object.create(Image.prototype); states.set(i, { canvas: null, mode: 1, turn: 0 }); shown(i, canvas); return i; }          // what loadImage gives: without source and handlers, as in the original
+function shown(img, canvas) { var z = canvas ? sizeOf(canvas) : [0, 0]; states.get(img).canvas = canvas; img.width = z[0]; img.height = z[1]; img.naturalWidth = z[0]; img.naturalHeight = z[1]; img.complete = !!canvas; if (canvas) hide(img, '__xxt_native_image', { value: NATIVE, writable: true, configurable: true }); }
 hide(Image, 'MODE_IMAGE', { value: 1, enumerable: true, configurable: true }); hide(Image, 'MODE_MIME', { value: 2, enumerable: true, configurable: true });
 function decode(v) {                                                      // Buffer, bytes, data: URL or path -> a canvas; null: no picture
   var r;
@@ -551,10 +630,10 @@ function decode(v) {                                                      // Buf
   if (Array.isArray(r)) r = r[0];
   return r instanceof CanvasRenderingContext2D ? r.canvas : null;
 }
-hide(Image.prototype, 'src', { get: function () { return states.get(this).src; }, set: function (v) {          // observed: the picture is there only later; onload or onerror tells when
-  var self = this, s = states.get(this), turn = ++s.turn; s.src = v; shown(this, null);
+hide(Image.prototype, 'src', { get: function () { return this._originalSource; }, set: function (v) {          // observed: the picture is there only later; onload or onerror tells when
+  var self = this, s = states.get(this), turn = ++s.turn; this._originalSource = v; shown(this, null);
   if (v === '' || v === undefined || v === null) return;
-  loadImage(v).then(function (i) { if (s.turn !== turn) return; shown(self, i instanceof Canvas ? i : states.get(i).canvas); if (typeof self.onload === 'function') self.onload(); },
+  loadImage(v).then(function (i) { if (s.turn !== turn) return; shown(self, i instanceof Canvas ? i : states.get(i).canvas); hide(self, '__xxt_native_imageJPEGData', { value: undefined, writable: true, configurable: true }); if (typeof self.onload === 'function') self.onload(); },
     function (e) { if (s.turn === turn && typeof self.onerror === 'function') self.onerror(e); });
 }, configurable: true });
 getter(Image.prototype, 'dataMode', function () { return states.get(this).mode; }, function (v) { if (v === 1 || v === 2) states.get(this).mode = v; });
@@ -562,24 +641,30 @@ function loadImage(src) {
   return new Promise(function (resolve, reject) {
     if (src instanceof Image || src instanceof Canvas) return resolve(src);
     var bad = function () { return new Error(typeof src === 'string' && !/^data:/i.test(src) ? 'Failed to load image: ' + src : 'Failed to load image'); };
-    var done = function (v) { var c, i; try { c = decode(v); } catch (e) { c = null; } if (!c) return reject(bad()); i = new Image(); states.get(i).src = src; shown(i, c); resolve(i); };
+    var done = function (v) { var c; try { c = decode(v); } catch (e) { c = null; } if (!c) return reject(bad()); resolve(loaded(c)); };
     if (src && typeof src === 'object' && typeof src.href === 'string') src = src.href;
     if (typeof src !== 'string' && !ArrayBuffer.isView(src) && !(src instanceof ArrayBuffer)) return reject(new Error('Invalid image source'));
     if (typeof src === 'string' && /^https?:/i.test(src)) { internal.global.fetch(src).then(function (r) { if (!r.ok) throw new Error('Server responded with ' + r.status); return r.arrayBuffer(); }).then(function (b) { done(Buffer.from(b)); }).catch(reject); return; }
     done(src);
   });
 }
-function loadCanvas(src) {                                                // a global of the original, not a member of the module: like loadImage, but gives a canvas
-  return loadImage(src).then(function (i) { return i instanceof Canvas ? i : states.get(i).canvas; }, function (e) { if (/^Failed to load image/.test(e.message)) e.message = 'Failed to load image'; throw e; });
-}
+var loadCanvas = function (src) {                                             // a global of the original, not a member of the module: like loadImage, but gives a canvas
+  return loadImage(src).then(function (i) { if (i instanceof Canvas) return i; i = states.get(i).canvas; delete i.rotate90; return i; }, function (e) { if (/^Failed to load image/.test(e.message)) e.message = 'Failed to load image'; throw e; });
+}.bind();                                                               // bound: its text is that of a native function
 hide(loadCanvas, 'name', { value: '' }); hide(loadCanvas, 'length', { value: 0 });
-function registerFont(path, face) {                                       // a font file for this process, under its own family name and under face.family
+function registerFont(path, face) {                                       // a font file for this process, under its own family name and under face.family; it also counts for contexts whose font was set before
+  if (path === undefined || path === null) throw new TypeError('Invalid font path');
+  if (face === null || typeof face !== 'object') throw new TypeError('Invalid options');
   if (typeof path !== 'string' || !path) throw new TypeError('Invalid font path');
-  var name = host.font(path.replace(/^file:\/\//, ''));
-  if (!name) throw new TypeError('Invalid font path');
-  REGISTERED[(face && typeof face.family === 'string' ? face.family : name).toLowerCase()] = { name: name, path: path.replace(/^file:\/\//, '') };
+  if (typeof face.family !== 'string' || !face.family) throw new TypeError('Invalid family');
+  path = path.replace(/^file:\/\//, '');
+  if (!internal.builtin('fs').existsSync(path)) throw new TypeError('Invalid font path');
+  var name = host.font(path);
+  if (name === null) throw unsupported('registerFont on this system');
+  if (!name) throw new TypeError('Invalid font');
+  REGISTERED[face.family.toLowerCase()] = { name: name, path: path }; fonts++;
 }
-function deregisterAllFonts() { Object.keys(REGISTERED).forEach(function (k) { host.font(REGISTERED[k].path, 1); delete REGISTERED[k]; }); }
+function deregisterAllFonts() { Object.keys(REGISTERED).forEach(function (k) { host.font(REGISTERED[k].path, 1); delete REGISTERED[k]; }); fonts++; }
 
 // ---- what the script's image functions do, under the names of the original
 function fromId(id) {                                                     // the context of an image object handed over by the script
@@ -610,6 +695,7 @@ function guarded(names, hidden, finish, empty) {                          // a w
 [['findColor', false], ['find_color', true]].forEach(function (p) {
   guarded(p[0] + '=find_color', p[1], point, null); var run = C2D[p[0]];
   call(p[0], 0, function (list, o) {                                      // (points[, similarity[, left, top, right, bottom]]) or (points, { similarity, left, top, right, bottom })
+    if (own(this.canvas).pdf) return Promise.resolve(null);
     if (o === null || typeof o !== 'object') return run.apply(this, arguments);
     var z = sizeOf(this.canvas), or = function (v, d) { return v === undefined ? d : v; };
     return run.call(this, list, or(o.similarity, 100), or(o.left, 0), or(o.top, 0), or(o.right, z[0] - 1), or(o.bottom, z[1] - 1));
@@ -618,11 +704,12 @@ function guarded(names, hidden, finish, empty) {                          // a w
 guarded('matchColors=is_colors', false, truth, false); guarded('is_colors is_color=is_colors', true, truth, false);
 call('getPixelColor', 0, function (x, y) {                                // 0xAARRGGBB with the colour multiplied by the alpha, 0 outside
   var d = new Uint8ClampedArray(4), p = [Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0];
+  if (gone(this) || own(this.canvas).pdf) return 0;
   host.read(idOf(this), p[0], p[1], 1, 1, d);
   var a = d[3], k = function (v) { return Math.round(v * a / 255); };
   return ((a << 24 | k(d[0]) << 16 | k(d[1]) << 8 | k(d[2])) >>> 0);
 });
-call('setPixelColor', 0, function (x, y, c) { c = number(c); if (isFinite(c)) putData(idOf(this), { width: 1, height: 1, data: [c >>> 16 & 255, c >>> 8 & 255, c & 255, c >>> 24 & 255] }, Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0, 0, 0, 1, 1); });
+call('setPixelColor', 0, function (x, y, c) { c = number(c); if (isFinite(c) && !own(this.canvas).pdf) putData(idOf(this), { width: 1, height: 1, data: [c >>> 16 & 255, c >>> 8 & 255, c & 255, c >>> 24 & 255] }, Math.trunc(number(x)) || 0, Math.trunc(number(y)) || 0, 0, 0, 1, 1); });
 call('replaceColor', 0, function (from, to) {                             // observed: only pixels of exactly this colour, a similarity changes nothing; without alpha the colours are opaque
   var x = this, solid = function (c) { c = number(c); return isFinite(c) ? (c >>> 24 ? c >>> 0 : (c | 0xff000000) >>> 0) : null; }, a = solid(from), b = solid(to);
   return new Promise(function (resolve) { st(x); if (a !== null && b !== null) xxt.call('$m', 'replace_color', [x, a, b]); resolve(); });
@@ -632,17 +719,37 @@ forward('binarize=binaryzation', false, true, nothing);
 guarded('toMatrix=to_matrix dmOCR=dm_ocr dmFindStr=dm_find_str', false, orNull, null);
 forward('qrDecode=qr_decode', false, true, orNull);
 forward('scanCode=qr_scan', false, true);
-function readings(x, r) {                                                 // [text, rows]: the rows are an array here; in Lua they carry the whole text too
+function readings(x, r) {                                                 // [text, rows]: the rows are an array here (in Lua they carry the whole text too), each as the original lists it
   var l = [], i, v = Array.isArray(r) ? r[1] : null;
-  if (v && typeof v === 'object' && !Array.isArray(v)) { for (i = 1; v[i] !== undefined; i++) l.push(v[i]); r[1] = l; }
+  if (!v || typeof v !== 'object') return r;
+  if (!Array.isArray(v)) { for (i = 1; v[i] !== undefined; i++) l.push(v[i]); v = l; }
+  r[1] = v.map(function (o) {
+    if (o === null || typeof o !== 'object') return o;
+    var n = {};
+    ['text', 'confidence', 'x', 'y', 'w', 'h'].concat(Object.keys(o)).forEach(function (k) { if (o[k] !== undefined) n[k] = o[k]; });
+    return n;
+  });
   return r;
 }
 forward('appleOCR=apple_ocr', false, true, readings);
 forward('apple_ocr ocr_text/2', true, true, readings);
+(function () {                                                             // observed: Paddle reads unless another engine is named; the language is a folder in "models"
+  var run = C2D.ocr_text;
+  call('ocr_text', 2, function (o) {
+    var x = this, a = Array.prototype.slice.call(arguments), q = {}, name;
+    if (o !== null && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).forEach(function (k) { q[k] = o[k]; }); else if (typeof o === 'string') q.lang = o;
+    name = typeof q.engine === 'string' ? q.engine.toLowerCase() : 'paddle';
+    if (name !== 'paddle' && ['apple', 'vision', 'text', 'tesseract'].indexOf(name) < 0) return Promise.reject(new Error('ocr_text unknown engine `' + q.engine + '`'));
+    q.engine = name; if (name === 'paddle' && typeof q.lang !== 'string') delete q.lang;
+    a[0] = q;
+    return run.apply(x, a).catch(function (e) { e.message = e.message.replace(/^(?:'?:ocr_text'? )+/, 'ocr_text '); throw e; });
+  }, true);
+})();
 forward('find_image/6 copy crop/4 save_to_png_file/1 save_to_jpeg_file/2', true, true);
 forward('png_data jpeg_data/1', true, true, bytes);
 forward('turn_left turn_right turn_upsidedown turn_upondown', true, true, self);
 forward('size', true);
+(function () { var run = C2D.size; call('size', 0, function () { return gone(this) ? [0, 0] : run.apply(this, arguments); }, true); })();          // [0, 0] after dispose()
 forward('cv_resize', false, 2, self);
 function flat(x) { var z = sizeOf(x.canvas), d = new Uint8ClampedArray(z[0] * z[1] * 4), i, a; host.read(idOf(x), 0, 0, z[0], z[1], d); for (i = 0; i < d.length; i += 4) { a = d[i + 3]; if (a === 255) continue; d[i] = d[i] * a / 255; d[i + 1] = d[i + 1] * a / 255; d[i + 2] = d[i + 2] * a / 255; d[i + 3] = 255; } host.write(idOf(x), d, z[0], z[1], 0, 0, 0, 0, z[0], z[1]); return x; }
 ['cv_binarize', 'cv_binaryzation', 'cv_binarization'].forEach(function (n) {          // transparent pixels count as black and come out opaque
@@ -665,12 +772,17 @@ var findImage = C2D.find_image;
 call('find_image', 6, function (image) { return image === undefined || image === null ? Promise.reject(new Error("':find_image' need template image")) : findImage.apply(this, arguments); }, true);
 forward('cv_resize_copy', false, true, function (x, r) { return r instanceof CanvasRenderingContext2D ? r.canvas : r; });
 forward('cv_find_image_old cv_find_image cv_find_polygon cv_compare_image cv_to_shapes cv_find_shapes cv_detect_templates', false, true);
-forward('paddle_ocr paddleOcr=paddle_ocr paddleOCR=paddle_ocr tessOCR=tess_ocr tessOcr=tess_ocr tess_ocr', false, true);
+forward('paddle_ocr paddleOcr=paddle_ocr paddleOCR=paddle_ocr', false, true, readings);
+forward('tessOCR=tess_ocr tessOcr=tess_ocr tess_ocr', false, true);
 guarded('compare_image=cv_compare_image', true, orNull, null);
 ['paddle_ocr_init', 'paddleOcrInit', 'paddleOCRInit'].forEach(function (n) {          // the models for paddle_ocr: image.cv.paddle_ocr_init of the script
   call(n, 0, function () { var a = Array.prototype.slice.call(arguments); return new Promise(function (resolve) { var r = xxt.call('image.cv', 'paddle_ocr_init', a); if (Array.isArray(r) && !r[0]) throw new Error(String(r[1])); resolve(r); }); });
 });
 forward('find_polygon=cv_find_polygon to_shapes=cv_to_shapes find_shapes=cv_find_shapes detect_templates=cv_detect_templates', true, true);
+(function () {                                                             // a PDF canvas and a disposed one have no picture: the copy is empty
+  var run = C2D.copy;
+  call('copy', 0, function () { var x = this, z = sizeOf(this.canvas); return gone(this) || own(this.canvas).pdf ? Promise.resolve().then(function () { return createCanvas(z[0], z[1]).getContext('2d'); }) : run.apply(x, arguments); }, true);
+})();
 var crop = C2D.crop;
 call('crop', 4, function () { return arguments.length ? crop.apply(this, arguments) : this.copy(); }, true);
 // Lua methods the original does not have on its contexts, kept for scripts written for an earlier version of this app (images were objects with the Lua methods).
@@ -682,12 +794,14 @@ hide(C2D, '__release', { value: function () { this.canvas.dispose(); }, configur
 
 var OWN = ['fillStyle', 'strokeStyle', 'lineWidth', 'globalAlpha', 'lineCap', 'lineJoin', 'miterLimit', 'globalCompositeOperation', 'textAlign', 'textBaseline', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'lineDashOffset',
   'imageSmoothingEnabled', 'imageSmoothingQuality', 'font', 'canvas'];
-function listed(names) { return function toJSON() { var self = this, o = {}; names.forEach(function (n) { o[n] = self[n]; }); return o; }; }
-hide(C2D, 'toJSON', { value: listed(OWN), configurable: true }); hide(Canvas.prototype, 'toJSON', { value: listed(['width', 'height', 'type', 'stride']), configurable: true });
+function shownAs(names) { return function toJSON() { var self = this, o = {}; names.forEach(function (n) { o[n] = self[n]; }); return o; }; }
+hide(C2D, 'toJSON', { value: shownAs(OWN), configurable: true });
 
 function createCanvas(w, h, kind) {
-  if (kind === 'pdf' || kind === 'svg') { if (kind === 'pdf') throw unsupported('a PDF canvas'); }
-  return new Canvas(secret, newImage(pixels(w, 300), pixels(h, 150)), 'image');
+  var pdf = typeof kind === 'string' && kind.toLowerCase() === 'pdf', c; w = pixels(w, 300); h = pixels(h, 150);
+  c = new Canvas(secret, newImage(w, h), pdf ? 'pdf' : 'image', true);
+  if (pdf) own(c).pdf = [['page', w, h]];
+  return c;
 }
 function createImageData(a, b, c) { return new ImageData(a, b, c); }
 hide(createCanvas, 'length', { value: 3 }); hide(createImageData, 'length', { value: 0 }); hide(registerFont, 'length', { value: 2 });

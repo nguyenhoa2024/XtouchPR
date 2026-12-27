@@ -89,7 +89,7 @@ local function read(im, o, bin, name, nth)
   if N.is_destroyed(im) and bin then error("bad argument #1 to 'copy' (the image has been destroyed)", 0) end if N.is_destroyed(im) then return nil, quoted .. " bad argument #1 to 'tess_ocr' (the image has been destroyed)" end
   local one = im
   if bin then local e one, e = im:copy() if not one then return nil, e end if bin == true then one:cv_binaryzation() elseif type(bin) == 'number' then one:cv_binaryzation(bin) elseif not pcall(one.binaryzation, one, bin) then one:binaryzation {} end end      -- entries that are no colours match nothing
-  if engine == 'paddle' then local v, rows = paddle().read(one, lang) if one ~= im then one:destroy() end if not v then return nil, ("%s '%s' paddle engine %s"):format(quoted, name, rows) end return v, rows end
+  if engine == 'paddle' then local v, rows = paddle().read(one, lang, tonumber(o.downscale)) if one ~= im then one:destroy() end if not v then return nil, ("%s '%s' paddle engine %s"):format(quoted, name, rows) end return v, rows end
   local v, rows = recognize(one, o, quoted, engine == 'tesseract', lang or 'eng') if one ~= im then one:destroy() end return v, rows
 end
 P.ocr_read = read                                                                      -- for screen.ocr_text

@@ -124,9 +124,9 @@ local function of(name)
   local r, e = open({ det_path = dir .. '/det_opt.nb', cls_path = dir .. '/cls_opt.nb', rec_path = dir .. '/rec_opt.nb', dict_path = dir .. '/dict.txt', config_path = dir .. '/config.txt' }, 'paddle_ocr') if not r then return nil, e end kept[name] = hidden[r] return kept[name]
 end
 -- (picture[, folder]) -> text, rows | nil, reason
-function M.read(im, name)
+function M.read(im, name, by)
   local self, e if name or not chosen then self, e = of(name or 'ppocr_ch') if not self then return nil, e end else self = chosen end if not self.config then return nil, 'ppocr_predict: unkown error #2' end
-  local rows = recognize(self, K.from_image(im), self.downscale) local t, top = {}, 0 for i in pairs(rows) do top = max(top, i) end for i = 1, top do if rows[i] then t[#t + 1] = rows[i].text .. '\t' end end rows.text = table.concat(t) return rows.text, rows
+  local rows = recognize(self, K.from_image(im), by and by > 0 and by or self.downscale) local t, top = {}, 0 for i in pairs(rows) do top = max(top, i) end for i = 1, top do if rows[i] then t[#t + 1] = rows[i].text .. '\t' end end rows.text = table.concat(t) return rows.text, rows
 end
 function M.paddle_ocr(im) picture(im, 1) local text, rows = M.read(im) if not text then error(rows, outside()) end return text, rows end
 
