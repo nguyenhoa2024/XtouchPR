@@ -1,7 +1,7 @@
 #if os(iOS)
 import UIKit
 
-/// Message box of a script in the helper process for windows: title, text, up to a few fields, any number of buttons. A view of its own, because a UIAlertController wants the scenes of an application.
+/// Message box of a script in the helper process for windows: title, text, up to a few fields, any number of buttons. Two or three stand as in the box of iOS, which the original uses: the first one, the default, at the right or at the bottom. A view of its own, because a UIAlertController wants the scenes of an application.
 final class ScriptAlert: UIViewController {
     private let words: (title: String, message: String), labels: [String], entries: [(hint: String, text: String)]
     private var inputs: [UITextField] = []
@@ -20,7 +20,7 @@ final class ScriptAlert: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor.black.withAlphaComponent(0.25)
         let card = UIView(), column = UIStackView()
-        card.backgroundColor = .secondarySystemBackground
+        card.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.94)
         card.layer.cornerRadius = 14; card.clipsToBounds = true
         column.axis = .vertical
         column.addArrangedSubview(textPart())
@@ -31,7 +31,7 @@ final class ScriptAlert: UIViewController {
         let middle = card.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor)
         middle.priority = .defaultHigh                                      // the keyboard pushes it up
         NSLayoutConstraint.activate([
-            card.centerXAnchor.constraint(equalTo: view.centerXAnchor), card.widthAnchor.constraint(equalToConstant: 280), middle,
+            card.centerXAnchor.constraint(equalTo: view.centerXAnchor), card.widthAnchor.constraint(equalToConstant: 270), middle,
             card.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             card.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
             column.topAnchor.constraint(equalTo: card.topAnchor), column.bottomAnchor.constraint(equalTo: card.bottomAnchor),
@@ -46,29 +46,34 @@ final class ScriptAlert: UIViewController {
     /// Title, text and fields; it scrolls when the text is longer than the screen.
     private func textPart() -> UIView {
         let scroll = UIScrollView(), stack = UIStackView()
-        stack.axis = .vertical; stack.spacing = 8
+        stack.axis = .vertical; stack.spacing = 3
         if !words.title.isEmpty { stack.addArrangedSubview(label(words.title, .systemFont(ofSize: 17, weight: .semibold))) }
         if !words.message.isEmpty { stack.addArrangedSubview(label(words.message, .systemFont(ofSize: 13))) }
-        for e in entries {
-            let f = UITextField()
-            f.placeholder = e.hint; f.text = e.text; f.borderStyle = .roundedRect; f.clearButtonMode = .whileEditing
+        // Fields lie in one frame, a line between them.
+        let frame = UIStackView(); frame.axis = .vertical; frame.backgroundColor = .systemBackground; frame.layer.cornerRadius = 6; frame.layer.borderWidth = 0.5; frame.layer.borderColor = UIColor.separator.cgColor; frame.clipsToBounds = true
+        if !entries.isEmpty { if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(18, after: last) }; stack.addArrangedSubview(frame) }
+        for (i, e) in entries.enumerated() {
+            let f = UITextField(), box = UIView()
+            if i > 0 { frame.addArrangedSubview(line()) }
+            f.placeholder = e.hint; f.text = e.text; f.font = .systemFont(ofSize: 13); f.clearButtonMode = .whileEditing
             f.autocapitalizationType = .none; f.autocorrectionType = .no
             f.addAction(UIAction { [weak f] _ in f?.resignFirstResponder() }, for: .editingDidEndOnExit)
-            inputs.append(f); stack.addArrangedSubview(f)
+            inputs.append(f); f.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(f); frame.addArrangedSubview(box)
+            NSLayoutConstraint.activate([f.topAnchor.constraint(equalTo: box.topAnchor), f.bottomAnchor.constraint(equalTo: box.bottomAnchor), f.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 8), f.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4), f.heightAnchor.constraint(equalToConstant: 32)])
         }
         scroll.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let fits = scroll.heightAnchor.constraint(equalTo: stack.heightAnchor, constant: 36)
+        let fits = scroll.heightAnchor.constraint(equalTo: stack.heightAnchor, constant: 40)
         fits.priority = .defaultLow
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 18), stack.bottomAnchor.constraint(equalTo: scroll.bottomAnchor, constant: -18),
+            stack.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: scroll.bottomAnchor, constant: -20),
             stack.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: 16), stack.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -16),
             stack.widthAnchor.constraint(equalTo: scroll.widthAnchor, constant: -32), scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 44), fits,
         ])
         return scroll
     }
     private func buttonPart() -> [UIView] {
-        let buttons = labels.enumerated().map { i, text -> UIButton in
+        var buttons = labels.enumerated().map { i, text -> UIButton in
             let b = UIButton(type: .system)
             b.setTitle(text, for: .normal)
             b.titleLabel?.font = .systemFont(ofSize: 17, weight: i == 0 ? .semibold : .regular)
@@ -77,10 +82,13 @@ final class ScriptAlert: UIViewController {
             b.addAction(UIAction { [weak self] _ in self?.view.endEditing(true); self?.finish?(i + 1) }, for: .touchUpInside)
             return b
         }
+        if (2...3).contains(buttons.count) { buttons.append(buttons.removeFirst()) }
         guard buttons.count == 2 else { return buttons.flatMap { [line(), $0] } }
         let row = UIStackView()
         row.axis = .horizontal; row.distribution = .fillEqually
         buttons.forEach(row.addArrangedSubview(_:))
+        let between = UIView(); between.backgroundColor = .separator; between.translatesAutoresizingMaskIntoConstraints = false; row.addSubview(between)
+        NSLayoutConstraint.activate([between.topAnchor.constraint(equalTo: row.topAnchor), between.bottomAnchor.constraint(equalTo: row.bottomAnchor), between.centerXAnchor.constraint(equalTo: row.centerXAnchor), between.widthAnchor.constraint(equalToConstant: 0.5)])
         return [line(), row]
     }
     /// Many choices scroll: below the edge of the screen nobody could reach them.

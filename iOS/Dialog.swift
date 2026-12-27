@@ -121,7 +121,7 @@ private final class NumberLine { private let lock = NSLock(); private var last =
 
 /// UIAlertController: tối đa hai ô nhập, nút tuỳ biến, tự đóng.
 func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
-    let title = spec["title"] as? String ?? tr("Thông báo của script"), message = spec["message"] as? String ?? ""
+    let title = spec["title"] as? String ?? tr("Thông báo tập lệnh"), message = spec["message"] as? String ?? ""
     let fields = (spec["fields"] as? [[String: Any]] ?? []).prefix(2)
     var labels = (spec["buttons"] as? [Any] ?? []).map { "\($0)" }.filter { !$0.isEmpty }
     if labels.isEmpty { labels = ["OK"] }
@@ -145,7 +145,10 @@ func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: A
         let a = UIAlertController(title: title, message: message, preferredStyle: .alert)
         shown = a; OwnAlert.box = a
         for f in fields { a.addTextField { $0.placeholder = f["hint"] as? String; $0.text = f["text"] as? String; $0.clearButtonMode = .whileEditing } }
-        for (i, label) in labels.enumerated() { a.addAction(UIAlertAction(title: label, style: .default) { _ in collect(); picked = i + 1; sem.signal() }) }
+        var actions = labels.enumerated().map { i, label in UIAlertAction(title: label, style: .default) { _ in collect(); picked = i + 1; sem.signal() } }
+        let first = actions[0]
+        if (2...3).contains(actions.count) { actions.append(actions.removeFirst()) }      // as ScriptAlert: the default one last
+        actions.forEach(a.addAction(_:)); a.preferredAction = first
         vc.present(a, animated: true)
         watchPresence(a, presence)
     }

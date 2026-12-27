@@ -104,6 +104,8 @@ Cập nhật: 2026-12-26 20:03
 | 47-01 | `dialog()`: giao diện khác bản gốc (thẻ trượt, tiêu đề lớn, nút chọn xếp lưới, trang con cho danh sách và ô nhiều dòng, nút gửi ở cuối, huy hiệu đếm giây; chạm vào thì ngừng đếm giờ) | 0.47 | 🟡 | `iOS/CompatInput.swift` `ScriptForm` |
 | 47-02 | `ocrText`, `localOcrText` đọc ảnh màu, bản gốc đổi sang xám (BGRA2GRAY) trước nên chữ ra khác | 0.47 | 🟡 | `Lua/compat/ts_body.lua` `letters`; đã hỏi bản gốc: ảnh xám cho đúng 309/309 ký tự |
 | 47-03 | `jscore`: câu lỗi của chương trình con thoát khác 0 (`Command failed: 1`; `exec`: `Command failed: <lệnh>`, thêm `stdout`, `stderr`) | 0.47 | 🟡 | `jsnode/child_process.js` |
+| 47-04 | `sys.alert`, `sys.input_box`: thứ tự nút ngược với bản gốc (nút mặc định phải ở bên phải, hoặc dưới cùng khi có ba nút); tên mặc định, bề rộng, vạch ngăn | 0.47 | 🟡 | `iOS/ScriptAlert.swift`, `Dialog.swift`; so bằng ảnh chụp hai bản trên cùng máy |
+| 47-05 | `sys.input_box`: bản gốc dùng hộp thật của iOS nên bàn phím mở sẵn; bản này tự vẽ, chạm vào ô mới hỏi chữ | — | ⏳ | hộp thật chỉ hiện được khi ứng dụng còn sống; điền sẵn chữ bằng `kCFUserNotificationTextFieldValuesKey` |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |

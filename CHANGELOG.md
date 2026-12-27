@@ -8,6 +8,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `dialog()`: thẻ trượt lên với tiêu đề lớn, nút X ở góc phải, nút gửi ở hàng cuối. `add_radio` và `add_checkbox` là nút xếp lưới theo `num_per_line`. Danh sách chọn và ô nhiều dòng mở trang riêng. Ngày giờ là hai ô nhỏ, chạm vào thì hiện bánh xe.
 - `dialog():timeout(s)`: số giây còn lại hiện ở cuối màn hình. Chạm vào hộp thoại thì ngừng đếm, hộp thoại chờ tới khi bấm X hoặc nút gửi.
 
+- `sys.alert`, `sys.input_box`: nút đầu tiên (mặc định) nằm bên phải khi có hai nút, dưới cùng khi có ba nút, như hộp thoại của iOS mà bản gốc dùng. Số thứ tự trả về không đổi. Script tự chạm vào nút theo toạ độ cần xem lại.
+
 ### Sửa lỗi
 - `ocrText`, `localOcrText` đọc ảnh xám như bản gốc, chữ ra giống bản gốc hơn hẳn khi đọc cả màn hình.
 - `jscore`: lệnh con kết thúc với mã khác 0 thì câu lỗi là `Command failed: <mã>`; `exec`, `execFile` có thêm `stdout`, `stderr` trong lỗi.
