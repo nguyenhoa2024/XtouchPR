@@ -576,7 +576,7 @@ final class ScriptForm: UIViewController, UIGestureRecognizerDelegate {
             return
         }
         view.endEditing(true); sheet.isUserInteractionEnabled = false
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn]) { self.sheet.transform = CGAffineTransform(translationX: 0, y: self.view.bounds.height) }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) { self.sheet.transform = CGAffineTransform(translationX: 0, y: self.view.bounds.height) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.finish?(false) }      // not left to the animation: the script waits for it
     }
 
