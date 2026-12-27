@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.47 (build 49) — chưa phát hành
+## 0.47 (build 49) — 2026-12-27
 
 ### Đổi giao diện theo bản gốc
 - `dialog()`: thẻ trượt lên với tiêu đề lớn, nút X ở góc phải, nút gửi ở hàng cuối. `add_radio` và `add_checkbox` là nút xếp lưới theo `num_per_line`. Danh sách chọn và ô nhiều dòng mở trang riêng. Ngày giờ là hai ô nhỏ, chạm vào thì hiện bánh xe.
