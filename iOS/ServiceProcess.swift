@@ -225,10 +225,11 @@ enum AppState {
     // ---------- what only an application can show ----------
     private static var calls: [Int: ([String: Any]) -> Void] = [:], lastCall = 0, begun: Set<Int> = []
     /// Asks the application. `front`: it is opened for it when it is not on the screen; otherwise it is started or woken behind the application in front, and opened only when it does not listen
-    /// there. Not on the main thread. nil: it did not come, or the script was stopped.
-    nonisolated static func call(_ what: String, _ args: [String: Any], front: Bool, stop: @escaping () -> Bool) -> [String: Any]? {
+    /// there. `patience`: only an application that is open is asked, it is never brought to the front, and it has so many seconds to begin. Not on the main thread. nil: it did not come, or the script was stopped.
+    nonisolated static func call(_ what: String, _ args: [String: Any], front: Bool, patience: Double? = nil, stop: @escaping () -> Bool) -> [String: Any]? {
         func main<T>(_ work: @MainActor @escaping () -> T) -> T { DispatchQueue.main.sync { MainActor.assumeIsolated(work) } }
         let own = Bundle.main.bundleIdentifier ?? ""
+        if patience != nil, !main({ app != nil }) { return nil }
         if !main({ app != nil && appActive }) {
             guard (front ? moc_sys_open_app(own) : moc_sys_wake_app(own)) == 0 else { return nil }
             for _ in 0 ..< 120 where !main({ app != nil && (appActive || !front) }) { if stop() { return nil }; usleep(100_000) }
@@ -251,8 +252,9 @@ enum AppState {
         while box.sem.wait(timeout: .now() + 0.1) == .timedOut {
             turns += 1
             // Behind another application iOS puts ours to sleep after some seconds: the answer to its dialog would wait until somebody opens it.
-            if turns % 10 == 0, main({ app != nil && !appActive }) { _ = moc_sys_wake_app(own) }
-            if turns == 30, !main({ begun.contains(id) }), let p = moc_sys_front() { before = String(cString: p); free(p); _ = moc_sys_open_app(own) }
+            if turns % 10 == 0, main({ app != nil && !appActive && (patience == nil || !appShown) }) { _ = moc_sys_wake_app(own) }
+            if let patience, Double(turns) >= patience * 10, !main({ begun.contains(id) }) { main { tell(["op": "call_end", "id": id]) }; return nil }      // asleep: whoever asks has another way; should it wake later, the end is right behind the question
+            if patience == nil, turns == 30, !main({ begun.contains(id) }), let p = moc_sys_front() { before = String(cString: p); free(p); _ = moc_sys_open_app(own) }
             if stop() || main({ app == nil }) { main { tell(["op": "call_end", "id": id]) }; return nil }
         }
         return box.answer

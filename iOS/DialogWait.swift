@@ -46,6 +46,15 @@ enum DialogWait {
     }
 }
 
+/// Who draws a message box of a script.
+enum AlertWay {
+    /// true: an alert of iOS itself, as in the original. Only there the keyboard is open as soon as the box is seen: the helper process has none and has to ask for the text with a second box.
+    /// It has room for three buttons and two fields. On a locked display it would wait unseen. `missed`: seconds since it last did not come (the application did not answer), nil = never.
+    static func real(buttons: Int, fields: Int, locked: Bool, missed: Double?) -> Bool {
+        (1...2).contains(fields) && (1...3).contains(buttons) && !locked && (missed ?? .infinity) >= 60
+    }
+}
+
 /// Cờ "hộp thoại đã rời màn hình" dùng chung giữa main (bộ theo dõi ghi) và luồng engine (đọc) — có khoá.
 final class DialogPresence: @unchecked Sendable {
     private let lock = NSLock()

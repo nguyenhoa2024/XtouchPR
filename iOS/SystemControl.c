@@ -266,8 +266,23 @@ char *moc_sys_answer(const char *question){
     return out;
 }
 
-/* System dialog above any application. `spec`: title, message, up to three button titles and two field titles, '\n' never inside. Returns the button (0…2), -1 closed or timed out, -2 not available. */
-int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers_[2]){
+/* What a task of the script typed into the alert that is open: the loop of that alert takes it over. */
+static struct { pthread_mutex_t lock; unsigned long newest; int waiting; char *text[2]; } g_fill = {.lock = PTHREAD_MUTEX_INITIALIZER};
+void moc_sys_alert_fill(const char *first, const char *second){
+    const char *t[2] = {first, second};
+    pthread_mutex_lock(&g_fill.lock);
+    for(int i = 0; i < 2; i++){ free(g_fill.text[i]); g_fill.text[i] = t[i] ? strdup(t[i]) : NULL; }
+    g_fill.waiting = 1;
+    pthread_mutex_unlock(&g_fill.lock);
+}
+static id list_of(const char *const *texts, int n){
+    id list = ask((id)objc_getClass("NSMutableArray"),"array");
+    for(int i = 0; i < n && i < 2; i++) ((void(*)(id,SEL,id))objc_msgSend)(list, sel_registerName("addObject:"), text(texts[i] ? texts[i] : ""));
+    return list;
+}
+
+/* System dialog above any application. Title, message, up to three button titles, up to two fields: their grey titles and the texts they begin with (`values`, NULL = empty). Returns the button (0…2), -1 closed or timed out, -2 not available. */
+int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, const char *const *values, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers_[2]){
     void *(*create)(void*, double, unsigned long, int*, id) = (void*(*)(void*,double,unsigned long,int*,id))sym(NULL,"CFUserNotificationCreate");
     int (*receive)(void*, double, unsigned long*) = (int(*)(void*,double,unsigned long*))sym(NULL,"CFUserNotificationReceiveResponse");
     int (*cancel)(void*) = (int(*)(void*))sym(NULL,"CFUserNotificationCancel");
@@ -276,10 +291,11 @@ int moc_sys_alert(const char *title, const char *message, const char *const *but
     if(!create || !receive || !cancel) return -2;
     id d = dictionary(); set(d,"AlertHeader",text(title)); set(d,"AlertMessage",text(message));
     for(int i = 0; i < nbuttons && i < 3; i++) set(d, keys[i], text(buttons[i]));
+    int (*update)(void*, double, unsigned long, id) = (int(*)(void*,double,unsigned long,id))sym(NULL,"CFUserNotificationUpdate");
+    unsigned long mine = 0;
     if(nfields > 0){
-        id list = ask((id)objc_getClass("NSMutableArray"),"array");
-        for(int i = 0; i < nfields && i < 2; i++) ((void(*)(id,SEL,id))objc_msgSend)(list, sel_registerName("addObject:"), text(fields[i]));
-        set(d,"TextFieldTitles",list);
+        set(d,"TextFieldTitles",list_of(fields, nfields)); if(values) set(d,"TextFieldValues",list_of(values, nfields));
+        pthread_mutex_lock(&g_fill.lock); mine = ++g_fill.newest; g_fill.waiting = 0; pthread_mutex_unlock(&g_fill.lock);
     }
     int error = 0; void *n = create(NULL, 0, 3, &error, d);                         /* 3: plain level, no icon */
     if(!n || error){ drop((id)n); return -2; }
@@ -287,6 +303,16 @@ int moc_sys_alert(const char *title, const char *message, const char *const *but
     for(;;){
         if(receive(n, 0.1, &flags) == 0){ got = (int)(flags & 3); if(got == 3) got = -1; break; }
         waited += 0.1;
+        if(mine){
+            id now = NULL;
+            pthread_mutex_lock(&g_fill.lock);
+            if(g_fill.waiting && g_fill.newest == mine){
+                const char *t[2]; for(int i = 0; i < 2; i++) t[i] = g_fill.text[i] ? g_fill.text[i] : values && i < nfields ? values[i] : "";
+                now = list_of(t, nfields); g_fill.waiting = 0;
+            }
+            pthread_mutex_unlock(&g_fill.lock);
+            if(now && update){ set(d,"TextFieldValues",now); update(n, 0, 3, d); }
+        }
         if((timeout > 0 && waited >= timeout) || (stop && stop(ctx))){ cancel(n); break; }
     }
     for(int i = 0; i < 2 && answers_; i++){ const char *s = got >= 0 && typed && i < nfields ? utf8(typed(n, text("TextFieldValues"), i)) : NULL; answers_[i] = s ? strdup(s) : NULL; }
