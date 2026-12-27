@@ -5,7 +5,10 @@ typedef struct { int nfeatures, levels, fast; double scale; } OrbOptions;
 typedef struct { int w, h, step; uchar *all, *img, *mask; float scale; } OrbLevel;      /* img: inside a frame of ORB_BORDER reflected pixels; mask: no frame, or NULL */
 enum { ORB_EDGE=31, ORB_PATCH=31, ORB_HALF=15, ORB_BORDER=32 };
 
-static void orb_harris(const OrbLevel *lv, KP *pts, int n){
+/* one keypoint after the other, shared out over the cores */
+typedef struct { const OrbLevel *lv; KP *pts; const int *umax; uchar *desc; int n, size; } OrbWork;
+static void orb_harris_part(void *what, size_t part){
+    const OrbWork *o=(const OrbWork*)what; const OrbLevel *lv=o->lv; KP *pts=o->pts+part*(size_t)o->size; const int n=o->n-(int)part*o->size<o->size?o->n-(int)part*o->size:o->size;
     const int block=7, r=block/2; float scale=1.f/((1<<2)*block*255.f), q=scale*scale*scale*scale;
     for(int i=0;i<n;i++){
         const OrbLevel *l=lv+pts[i].octave; int step=l->step; const uchar *p0=l->img+(ptrdiff_t)(cv_roundf(pts[i].y)-r)*step+(cv_roundf(pts[i].x)-r); int a=0, b=0, c=0;
@@ -14,7 +17,9 @@ static void orb_harris(const OrbLevel *lv, KP *pts, int n){
         float A=(float)a, B=(float)b, C=(float)c, S=A+B, cc=C*C, kS=0.04f*S; pts[i].response=fmaf(-kS,S,fmaf(A,B,-cc))*q;
     }
 }
-static void orb_angles(const OrbLevel *lv, KP *pts, int n, const int *umax){
+static void orb_harris(const OrbLevel *lv, KP *pts, int n){ OrbWork o={lv,pts,NULL,NULL,n,part_size(n,150)}; moc_parallel(part_count(n,o.size),&o,orb_harris_part); }
+static void orb_angles_part(void *what, size_t part){
+    const OrbWork *o=(const OrbWork*)what; const OrbLevel *lv=o->lv; KP *pts=o->pts+part*(size_t)o->size; const int *umax=o->umax, n=o->n-(int)part*o->size<o->size?o->n-(int)part*o->size:o->size;
     for(int i=0;i<n;i++){
         const OrbLevel *l=lv+pts[i].octave; int step=l->step; const uchar *c=l->img+(ptrdiff_t)cv_roundf(pts[i].y)*step+cv_roundf(pts[i].x); int m01=0, m10=0;
         for(int u=-ORB_HALF;u<=ORB_HALF;u++) m10+=u*c[u];
@@ -22,6 +27,7 @@ static void orb_angles(const OrbLevel *lv, KP *pts, int n, const int *umax){
         pts[i].angle=fast_atan2((float)m01,(float)m10);
     }
 }
+static void orb_angles(const OrbLevel *lv, KP *pts, int n, const int *umax){ OrbWork o={lv,pts,umax,NULL,n,part_size(n,400)}; moc_parallel(part_count(n,o.size),&o,orb_angles_part); }
 static void orb_keypoints(Pool *P, OrbLevel *lv, int nlevels, KPV *all, const OrbOptions *o){
     int *per=(int*)pool_get(P,sizeof(int)*2*(size_t)nlevels), *counters=per+nlevels, sum=0, umax[ORB_HALF+2];
     float factor=(float)(1.0/o->scale), wanted=(float)o->nfeatures*(1-factor)/(1-(float)pow((double)factor,(double)nlevels));
@@ -46,7 +52,8 @@ static void orb_keypoints(Pool *P, OrbLevel *lv, int nlevels, KPV *all, const Or
     orb_angles(lv,all->v,all->n,umax);
     for(int i=0;i<all->n;i++){ float s=lv[all->v[i].octave].scale; all->v[i].x*=s; all->v[i].y*=s; }
 }
-static void orb_describe(const OrbLevel *lv, const KP *pts, int n, uchar *desc){
+static void orb_describe_part(void *what, size_t part){
+    const OrbWork *o=(const OrbWork*)what; const OrbLevel *lv=o->lv; const KP *pts=o->pts+part*(size_t)o->size; const int n=o->n-(int)part*o->size<o->size?o->n-(int)part*o->size:o->size; uchar *desc=o->desc+32*part*(size_t)o->size;
     for(int j=0;j<n;j++){
         const OrbLevel *l=lv+pts[j].octave; float scale=1.f/l->scale, angle=pts[j].angle; angle*=(float)(3.1415926535897932384626433832795/180.f);
         float a=(float)cos(angle), b=(float)sin(angle); int step=l->step; const uchar *c=l->img+(ptrdiff_t)cv_roundf(pts[j].y*scale)*step+cv_roundf(pts[j].x*scale); const signed char *p=ORB_PATTERN; uchar *d=desc+(size_t)j*32;
@@ -55,6 +62,7 @@ static void orb_describe(const OrbLevel *lv, const KP *pts, int n, uchar *desc){
 #undef ORB_AT
     }
 }
+static void orb_describe(const OrbLevel *lv, KP *pts, int n, uchar *desc){ OrbWork o={lv,pts,NULL,desc,n,part_size(n,1500)}; moc_parallel(part_count(n,o.size),&o,orb_describe_part); }
 /* detect (given = 0) and / or describe: k holds the keypoints given and receives the result; *desc: 32 bytes for each */
 static void orb_run(Pool *P, const uchar *img, int w, int h, const uchar *mask, KPV *k, int given, uchar **desc, const OrbOptions *o){
     if(given && !desc) return;
