@@ -26,6 +26,7 @@ typedef struct {
 } moc_otls_conf;
 MOC_OTLS_API moc_otls *moc_otls_new(const moc_otls_conf *c, char *why, size_t cap);
 MOC_OTLS_API int moc_otls_identity(moc_otls *o, const unsigned char *const *der, const size_t *len, int n, const unsigned char *key, size_t key_len);      /* own certificate, its chain, private key (DER). 1 = taken */
+MOC_OTLS_API void moc_otls_forget(moc_otls *o);                              /* no own certificates */
 MOC_OTLS_API int moc_otls_handshake(moc_otls *o);                            /* 1 = done. A client that got no certificate is refused */
 MOC_OTLS_API int moc_otls_read(moc_otls *o, void *b, size_t n);
 MOC_OTLS_API int moc_otls_write(moc_otls *o, const void *b, size_t n);

@@ -9,7 +9,9 @@ class F(socketserver.StreamRequestHandler):
         if os.path.islink(f) or os.path.commonpath([os.path.realpath(f), ROOT]) != ROOT: return os.path.join(ROOT, '.refused', 'x')
         return f
     def data(self):
-        c, _ = self.ps.accept(); self.ps.close(); return X.wrap_socket(c, server_side=True) if self.prot else c
+        c, _ = self.ps.accept(); self.ps.close(); c = X.wrap_socket(c, server_side=True) if self.prot else c
+        if self.prot and OLD and not c.session_reused: c.close(); raise OSError('another session')
+        return c
     def handle(self):
         if self.client_address[0] not in ('127.0.0.1',): return
         self.cwd = '/'; self.rest = 0; self.prot = False; self.s('220 test ftp'); self.user = ''; ok = False
@@ -70,5 +72,7 @@ class F(socketserver.StreamRequestHandler):
             else: self.s('502 no')
 X = None
 if len(sys.argv) > 5: X = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); X.load_cert_chain(sys.argv[4], sys.argv[5])
+OLD = os.environ.get('FTP_TLS')      # one version, and data connections only with the session of the control connection
+if OLD: X.minimum_version = X.maximum_version = ssl.TLSVersion[OLD]; X.set_ciphers('ALL:@SECLEVEL=0'); socketserver.BaseServer.handle_error = lambda *_: None
 socketserver.ThreadingTCPServer.allow_reuse_address = True
 S = socketserver.ThreadingTCPServer(('127.0.0.1', int(sys.argv[1])), F); S.daemon_threads = True; S.serve_forever()

@@ -378,7 +378,7 @@ static Ctx *ctx_named(Conn *c, void *key, const char *name, size_t n) {         
 }
 static int old_named(void *p, moc_otls *o, const char *name) {
     Conn *c = p; Ctx *x = ctx_named(c, &c->ssl, name, strlen(name)); if (!x) return !c->sni_strict;
-    int r = 1; for (int i = 0; i < x->npairs && r; i++) if (x->pairs[i]->has_crt && x->pairs[i]->has_key) r = give_pair(o, x->pairs[i]); return r;
+    int r = 1; moc_otls_forget(o); for (int i = 0; i < x->npairs && r; i++) if (x->pairs[i]->has_crt && x->pairs[i]->has_key) r = give_pair(o, x->pairs[i]); return r;
 }
 static int has_psk(lua_State *L, Ctx *c) { lua_rawgetp(L, LUA_REGISTRYINDEX, c); int r = lua_getfield(L, -1, c->mode == MODE_SERVER ? "server_psk" : "client_psk") == LUA_TFUNCTION; lua_pop(L, 2); return r; }
 static int go_old(Conn *c) {                                                      /* the rest of this connection is OpenSSL's; 0, or an error for settle() */

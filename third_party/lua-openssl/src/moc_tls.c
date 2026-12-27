@@ -92,11 +92,12 @@ bad:
 }
 void moc_otls_free(moc_otls *o) { if (o) { SSL_free(o->ssl); SSL_CTX_free(o->ctx); free(o->alpn); free(o); } }
 int moc_otls_identity(moc_otls *o, const unsigned char *const *der, const size_t *len, int n, const unsigned char *key, size_t key_len) {
-    ERR_clear_error(); EVP_PKEY *k = d2i_AutoPrivateKey(NULL, &key, (long)key_len); int ok = k != NULL && n > 0; SSL_clear_chain_certs(o->ssl);
-    for (int i = 0; ok && i < n; i++) { const unsigned char *p = der[i]; X509 *x = d2i_X509(NULL, &p, (long)len[i]); ok = x && (i ? SSL_add1_chain_cert(o->ssl, x) : SSL_use_certificate(o->ssl, x)) == 1; X509_free(x); }
+    ERR_clear_error(); EVP_PKEY *k = d2i_AutoPrivateKey(NULL, &key, (long)key_len); int ok = k != NULL && n > 0;
+    for (int i = 0; ok && i < n; i++) { const unsigned char *p = der[i]; X509 *x = d2i_X509(NULL, &p, (long)len[i]); ok = x && (i ? SSL_add1_chain_cert(o->ssl, x) : SSL_use_certificate(o->ssl, x) == 1 && SSL_clear_chain_certs(o->ssl)) == 1; X509_free(x); }      /* the chain belongs to the certificate set last */
     ok = ok && SSL_use_PrivateKey(o->ssl, k) == 1; EVP_PKEY_free(k); if (!ok) reason(o->why, sizeof o->why);
     return ok;
 }
+void moc_otls_forget(moc_otls *o) { SSL_certs_clear(o->ssl); }
 static int result(moc_otls *o, int r) {
     int e = SSL_get_error(o->ssl, r);
     if (e == SSL_ERROR_ZERO_RETURN) return MOC_OTLS_END;

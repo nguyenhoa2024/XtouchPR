@@ -68,6 +68,7 @@
 #include "connect.h" /* for the connect timeout */
 #include "curlx/strdup.h"
 #include <dirent.h> /* XtouchPR */
+#include <mbedtls/oid.h>
 #include "moc_curl.h"
 #include "mocpath.h"
 #include "oldtls.h"
