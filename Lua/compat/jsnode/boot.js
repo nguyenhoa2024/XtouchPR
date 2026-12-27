@@ -143,7 +143,7 @@
     return loaded[name] = module.exports;
   }
   var aliases = Object.create(null);                                      // other names of built-in modules ("xxt:image"): filled by more.js
-  function builtinName(name) { if (name.slice(0, 5) === 'node:') name = name.slice(5); else if (aliases[name]) name = aliases[name]; return builtinNames.indexOf(name) >= 0 ? name : null; }
+  function builtinName(name) { if (name.slice(0, 5) === 'node:') { name = name.slice(5); if (name === 'ffi' || name[0] === '@') return null; } else if (aliases[name]) name = aliases[name]; return builtinNames.indexOf(name) >= 0 ? name : null; }
   function isFile(p) { var st = host.stat(p, true); return typeof st !== 'number' && (st[1] & 0xf000) === 0x8000; }
   function isDir(p) { var st = host.stat(p, true); return typeof st !== 'number' && (st[1] & 0xf000) === 0x4000; }
   function resolveFile(name) {

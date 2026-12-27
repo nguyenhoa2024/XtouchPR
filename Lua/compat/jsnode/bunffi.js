@@ -56,8 +56,9 @@ function guess(v) {
 }
 function callable(address, def, state) {                                 // def: { args, returns, isVariadic }
   if (!def || typeof def !== 'object') throw new TypeError('FFI type is required');
-  var ret = kindOf(def.returns), kindsOf = (def.args || []).map(kindOf), sig = def.isVariadic ? 0 : prepare(ret, kindsOf, -1), at = Number(address), out = new Uint8Array(8), outView = new DataView(out.buffer);
+  var ret = kindOf(def.returns), kindsOf = (def.args || []).map(kindOf), sig = 0, at = Number(address), out = new Uint8Array(8), outView = new DataView(out.buffer);
   if (kindsOf.indexOf(0) >= 0) throw new TypeError("Unsupported FFI type 'void'");
+  if (!def.isVariadic) sig = prepare(ret, kindsOf, -1);
   function call() {
     if (state && state.closed) throw new Error('ffi: the library is closed');
     var k = kindsOf, s = sig;

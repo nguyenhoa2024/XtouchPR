@@ -15,7 +15,7 @@ internal.builtin('jsproc_boot');                                         // ffi,
 // _modules: every built-in module under its name and "node:name"; what a script puts there is found by require.
 var table = {};
 m.names.forEach(function (name) {
-  (/^(xxt:|internal\/webcrypto)/.test(name) ? [name] : [name, 'node:' + name]).forEach(function (key) {
+  (/^(xxt:|internal\/webcrypto|ffi$|@)/.test(name) ? [name] : [name, 'node:' + name]).forEach(function (key) {
     if (/^node:internal\//.test(key) || key === 'internal/webcrypto') return;
     Object.defineProperty(table, key, { enumerable: true, configurable: true, get: function () { var v = internal.builtin(name); Object.defineProperty(table, key, { value: v, writable: true, enumerable: true, configurable: true }); return v; },
       set: function (v) { Object.defineProperty(table, key, { value: v, writable: true, enumerable: true, configurable: true }); m.given[key] = true; } });

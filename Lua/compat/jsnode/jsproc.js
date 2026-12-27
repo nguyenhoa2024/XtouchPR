@@ -1,7 +1,7 @@
 // Helper globals of the original's runtime (jsproc_boot.js registers them). XtouchPR's own code.
 // ---- _regenerator(): the run time of compiled generators, as current Babel output calls it. w(body, outer, self, tries) makes a generator object from body(c), called again for every step; m(f) marks f as a
 // generator function. In a step: c.n next place, c.p place now (for the tries), c.v what was sent, thrown or returned by yield*, c.a(2, v) return, c.a(3, place) jump, c.d(iterable, place) yield*, c.f(place) end of finally.
-// tries: [[try, catch, finally, after finally], ...], inner ones last.
+// tries: [[try, catch, finally, after finally], ...].
 var AGAIN = {};
 function Generator() {}
 function GeneratorFunction() {}
@@ -16,11 +16,11 @@ _regeneratorDefine(methods); _regeneratorDefine(methods, tag, 'Generator'); _reg
 _regeneratorDefine(proto, 'prototype', methods); _regeneratorDefine(proto, tag, 'GeneratorFunction');
 function machine(body, self, tries) {
   var NEXT = 0, THROW = 1, RETURN = 2, JUMP = 3, running = false, started = false, done = false, inner = null, pending = null;      // pending: { kind, value } that ends the step
-  tries = tries || [];
+  tries = (tries || []).slice().sort(function (a, b) { return b[0] - a[0]; });      // the compiler lists them in the order they end: here the one that starts last, the innermost, comes first
   var c = { p: 0, n: 0, v: undefined, a: function (kind, value) { leave(kind, value); return AGAIN; }, f: function (place) { return finish(place); }, d: function (iterable, place) { inner = { it: iterable, method: NEXT, value: undefined }; c.n = place; return AGAIN; } };
   // throw, return and jump look for the innermost try around the place where they happen: a catch takes a throw, a finally takes everything that leaves it.
   function leave(kind, value) {
-    for (var i = tries.length - 1; i >= 0; i--) {
+    for (var i = 0; i < tries.length; i++) {
       var t = tries[i], from = t[0], caught = t[1], last = t[2];
       if (from > c.p) continue;
       if (kind === THROW && caught !== undefined && c.p < caught) { c.v = value; c.n = caught; return; }
@@ -29,7 +29,7 @@ function machine(body, self, tries) {
     if (kind === JUMP) c.n = value; else pending = { kind: kind, value: value };
   }
   function finish(place) {
-    for (var i = tries.length - 1; i >= 0; i--) {
+    for (var i = 0; i < tries.length; i++) {
       if (tries[i][2] !== place) continue;
       var held = tries[i].held; tries[i].held = undefined;
       if (held) { c.p = place; leave(held.kind, held.value); } else c.n = tries[i][3];

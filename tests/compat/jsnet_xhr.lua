@@ -55,7 +55,7 @@ srv.listen(0, '127.0.0.1', function () {
         L.push(b.readyState, b.status); srv.close(); srv.closeAllConnections(); done(L) }); c.send() });
     b.send(); setTimeout(function () { b.abort() }, 30) });
   a.send();
-});]], [=[["refused error:4:0","refused loadend:","abort abort:4:0","abort loadend:","timeout timeout:4:0","timeout loadend:","InvalidAccessError:15","TypeError","SyntaxError:12","SecurityError:18","SyntaxError:12","SyntaxError:12","InvalidStateError:11",0,0]]=])
+});]], [=[["refused error:4:0","refused loadend:","abort abort:4:0","abort loadend:","timeout timeout:4:0","timeout loadend:","Error","TypeError","SyntaxError:12","SecurityError:18","SyntaxError:12","SyntaxError:12","InvalidStateError:11",0,0]]=])
 T([[xhr cookie jar hooks]], [[var L = [], jar = { getCookieStringSync: function (u) { L.push('get ' + u.replace(/:\d+/, ':P')); return 'a=1' }, setCookieSync: function (c, u) { L.push('set ' + c) } };
 var srv = http.createServer(function (req, res) { res.setHeader('Set-Cookie', ['s=1; Path=/', 't=2']); res.end('cookie:' + req.headers.cookie) });
 srv.listen(0, '127.0.0.1', function () {

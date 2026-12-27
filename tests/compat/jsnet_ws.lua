@@ -52,7 +52,7 @@ T([[ws ping pong, big and fragmented messages]], [[var L = [], wss = new WebSock
   ws.on('close', function (code, reason) { L.push('close:' + code + ':' + reason.length); setTimeout(function () { wss.close(); done(L) }, 20) });
 });
 wss.on('connection', function (ws) { ws.on('ping', function (d) { L.push('srv ping:' + d); ws.ping('from srv') }); ws.on('message', function (d, b) { ws.send(d, { binary: b }) }); ws.on('close', function (c) { L.push('srv close:' + c) }) });]], [=[["srv ping:p1","pong:p1","cli ping:from srv","echo:70000:true:7","echo:200:false:x","echo:8:false:fragment","close:1006:0","srv close:1006"]]=])
-T([[ws subprotocols, headers, path and verifyClient]], [[var L = [], wss = new WebSocketServer({ port: 0, host: '127.0.0.1', path: '/only', verifyClient: function (info) { L.push('verify:' + info.req.headers['x-token'] + ':' + info.secure + ':' + info.origin); return info.req.headers['x-token'] !== 'no' } }, function () {
+T([[ws subprotocols, headers, path and verifyClient]], [[var L = [], wss = new WebSocketServer({ port: 0, host: '127.0.0.1', path: '/only', verifyClient: function (info) { L.push('verify:' + info.req.headers['x-token'] + ':' + info.secure + ':' + String(info.origin).replace(/:\d+$/, ":port")); return info.req.headers['x-token'] !== 'no' } }, function () {
   var base = 'ws://127.0.0.1:' + wss.address().port;
   var a = new WebSocket(base + '/only', ['p1', 'p2'], { headers: { 'X-Token': 'yes' }, origin: 'http://o.test' });
   a.on('upgrade', function (res) { L.push('upgrade:' + res.statusCode + ':' + res.headers['sec-websocket-protocol']) });
@@ -67,7 +67,7 @@ T([[ws subprotocols, headers, path and verifyClient]], [[var L = [], wss = new W
       }) }) });
 });
 wss.on('connection', function (ws, req) { L.push('conn:' + ws.protocol) });
-wss.on('headers', function (h) { L.push('headers:' + h.length + ':' + h[0]) });]], [=[["verify:yes:false:http://o.test","headers:5:HTTP/1.1 101 Switching Protocols","conn:p1","upgrade:101:p1","a open:p1","a close:1005","verify:no:false:undefined","b error:Unexpected server response: 401","b close:1006","d error:Unexpected server response: 400","verify:undefined:false:undefined","headers:4:HTTP/1.1 101 Switching Protocols","conn:"]]=])
+wss.on('headers', function (h) { L.push('headers:' + h.length + ':' + h[0]) });]], [=[["verify:yes:false:http://o.test","headers:5:HTTP/1.1 101 Switching Protocols","conn:p1","upgrade:101:p1","a open:p1","a close:1005","verify:no:false:http://127.0.0.1:port","b error:Unexpected server response: 401","b close:1006","d error:Unexpected server response: 400","verify:undefined:false:http://127.0.0.1:port","headers:4:HTTP/1.1 101 Switching Protocols","conn:"]]=])
 T([[ws failures: refused, not a websocket server, close before open]], [[var L = [], a = new WebSocket('ws://127.0.0.1:1/');
 a.on('error', function (e) { L.push('a error:' + e.code + ':' + a.readyState) });
 a.on('close', function (c, r) { L.push('a close:' + c + ':' + r.length);

@@ -85,7 +85,7 @@ class FormData {
 }
 FormData.prototype[Symbol.iterator] = FormData.prototype.entries; tag(FormData, 'FormData');
 // The original's helpers, which scripts can see there.
-helpers(FormData.prototype, { _encode: function _encode() { return multipart(this).bytes; }, _contentType: function _contentType() { return this._getContentType(boundaryOf(this)); },
+helpers(FormData.prototype, { _encode: function _encode() { return multipart(this).bytes; }, _toMultipartBody: function _toMultipartBody(boundary) { if (boundary === undefined) boundary = boundaryOf(this); return { boundary: boundary, body: multipart(this, boundary).bytes }; }, _contentType: function _contentType() { return this._getContentType(boundaryOf(this)); },
   _getContentType: function _getContentType(boundary) { return 'multipart/form-data; boundary=' + boundary; } });
 function helpers(proto, list) { Object.keys(list).forEach(function (k) { Object.defineProperty(proto, k, { value: list[k], writable: true, configurable: true }); }); }
 function entry(method, name, value, filename, count) {
