@@ -114,7 +114,7 @@ static int open_as(Link *l, const Url *u, double limit, int old) {
     return e;
 }
 static int open_link(Link *l, const Url *u, int ms) {
-    double limit = seconds() + ms / 1000.0; int e = open_as(l, u, limit, 0); return e == E_TLS && MOC_OTLS && moc_otls_refused(&l->first) ? open_as(l, u, limit, 1) : e;
+    double limit = seconds() + ms / 1000.0; int e = open_as(l, u, limit, 0); return e == E_TLS && MOC_OTLS && moc_otls_refused(&l->first, MOC_TLS_OLD | MOC_TLS12 | MOC_TLS13) ? open_as(l, u, limit, 1) : e;
 }
 static int put(Link *l, const char *s, size_t n) {
     for (size_t i = 0; i < n;) {

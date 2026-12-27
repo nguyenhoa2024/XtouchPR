@@ -1,5 +1,5 @@
 /* ssl.core, ssl.context, ssl.x509 and ssl.config of LuaSec 1.3.2 on mbedTLS 3.6 (TLS 1.2 and 1.3). Same names, arguments, results and error words as LuaSec's OpenSSL modules, written for this app.
-   TLS 1.0 and 1.1, and curves and ciphers mbedTLS lacks, by OpenSSL 1.1.1 (Lua/oldtls.h) when it is in the program: at once when the script asks for them; for "any" only after the other side has said that it has nothing
+   TLS 1.0 and 1.1, and curves mbedTLS lacks, by OpenSSL 1.1.1 (Lua/oldtls.h) when it is in the program: at once when the script asks for them; for "any" only after the other side has said that it has nothing
    newer. A client then needs a second connection, because a handshake cannot start again: renew() puts it on the same descriptor, and only while no other data has gone over the first one. Certificates are always read and judged
    by mbedTLS, with the same settings.
    Differences: no DANE or compression (asking for one is an error), no pre-shared keys below TLS 1.2; an ALPN function on the server is called once with an empty list. */
@@ -205,18 +205,18 @@ static int ctx_locations(lua_State *L) {
     if (got && c->ca.version) c->has_ca = 1; return ok(L);
 }
 static int keep_text(lua_State *L, char **slot, const char *s) { char *t = strdup(s); if (!t) return luaL_error(L, "out of memory"); free(*slot); *slot = t; return 1; }
-/* A list of names. mbed: mbedTLS has some of them. The whole list is OpenSSL's when only that knows it; for an old version it must know it. */
-static int list_ok(lua_State *L, Ctx *c, char **slot, const char *s, int mbed, int (*knows)(const char *)) {
+/* A list of names. mbed: mbedTLS knows it. For an old version OpenSSL must know it. extra: a list that only OpenSSL knows makes the connection OpenSSL's; otherwise it is an error. */
+static int list_ok(lua_State *L, Ctx *c, char **slot, const char *s, int mbed, int extra, int (*knows)(const char *)) {
     int old = !(c->versions & (MOC_TLS12 | MOC_TLS13)); if (mbed && !old) return keep_text(L, slot, s);
-    if (!MOC_OTLS || !knows(s)) return 0;
-    if (!mbed) c->direct = 1;
+    if (!MOC_OTLS || (!old && !extra) || !knows(s)) return 0;
+    if (!old) c->direct = 1;
     return keep_text(L, slot, s);
 }
 static int knows_12(const char *s) { return moc_otls_knows_ciphers(s, 0); }
 static int knows_13(const char *s) { return moc_otls_knows_ciphers(s, 1); }
 static int knows_curves(const char *s) { return moc_otls_knows_curves(s); }
-static int ctx_setcipher(lua_State *L) { Ctx *c = CTX_CHECK(L); const char *s = luaL_checkstring(L, 2); return list_ok(L, c, &c->ciphers, s, set_suites(c, s, 0), knows_12) ? ok(L) : fail(L, "error setting cipher list (no cipher match)", 0); }
-static int ctx_setciphersuites(lua_State *L) { Ctx *c = CTX_CHECK(L); const char *s = luaL_checkstring(L, 2); return list_ok(L, c, &c->ciphers13, s, set_suites(c, s, 1), knows_13) ? ok(L) : fail(L, "error setting cipher list (no cipher match)", 0); }
+static int ctx_setcipher(lua_State *L) { Ctx *c = CTX_CHECK(L); const char *s = luaL_checkstring(L, 2); return list_ok(L, c, &c->ciphers, s, set_suites(c, s, 0), 0, knows_12) ? ok(L) : fail(L, "error setting cipher list (no cipher match)", 0); }
+static int ctx_setciphersuites(lua_State *L) { Ctx *c = CTX_CHECK(L); const char *s = luaL_checkstring(L, 2); return list_ok(L, c, &c->ciphers13, s, set_suites(c, s, 1), 0, knows_13) ? ok(L) : fail(L, "error setting cipher list (no cipher match)", 0); }
 static int ctx_setdepth(lua_State *L) { CTX_CHECK(L)->depth = (int)luaL_checkinteger(L, 2); return ok(L); }
 static int ctx_setverify(lua_State *L) {
     static const char *const names[] = {"none", "peer", "client_once", "fail_if_no_peer_cert", NULL}; Ctx *c = CTX_CHECK(L); int top = lua_gettop(L), f = 0;
@@ -244,7 +244,7 @@ static int ctx_setoptions(lua_State *L) {                                       
 static int ctx_setcurveslist(lua_State *L) {
     Ctx *c = CTX_CHECK(L); int n = 0, all = 1; const char *s = luaL_checkstring(L, 2);
     for (const char *p = s; *p && all; ) { size_t k = strcspn(p, ":"); uint16_t g = group_id(p, k); if (!g || n == 15) { all = 0; break; } c->groups[n++] = g; p += k; if (*p) p++; }
-    if (!list_ok(L, c, &c->curves, s, all && n, knows_curves)) return fail(L, "unknown elliptic curve", 0);
+    if (!list_ok(L, c, &c->curves, s, all && n, 1, knows_curves)) return fail(L, "unknown elliptic curve", 0);
     if (!all || !n) { c->has_groups = 0; return ok(L); }
     c->groups[n] = 0; c->has_groups = 1; return ok(L);
 }
@@ -419,7 +419,7 @@ static int shake(lua_State *L, Conn *c) {
     Ctx *x = c->ctx; int old = x->versions & MOC_TLS_OLD, server = x->mode == MODE_SERVER, e;
     if (c->way == FIRST) {
         if (x->direct || !(x->versions & (MOC_TLS12 | MOC_TLS13))) {
-            if (!MOC_OTLS || has_psk(L, x)) { snprintf(c->why, sizeof c->why, "%s", "pre-shared keys need TLS 1.2 or later and its own ciphers and curves"); return OLD_FAIL; }
+            if (!MOC_OTLS || has_psk(L, x)) { snprintf(c->why, sizeof c->why, "%s", "pre-shared keys need TLS 1.2 or later and curves of mbedTLS"); return OLD_FAIL; }
             if ((e = go_old(c))) return e;
         } else if (!old || !MOC_OTLS || has_psk(L, x)) c->way = NEWER;
         else if (server) {
@@ -428,7 +428,7 @@ static int shake(lua_State *L, Conn *c) {
         } else { c->fresh = untouched(c->sock); c->way = NEWER; }
     }
     if (c->way == NEWER) {
-        e = mbedtls_ssl_handshake(&c->ssl); if (!e || e == MBEDTLS_ERR_SSL_WANT_READ || e == MBEDTLS_ERR_SSL_WANT_WRITE || !c->fresh || !moc_otls_refused(&c->first) || !renew(c)) return e;
+        e = mbedtls_ssl_handshake(&c->ssl); if (!e || e == MBEDTLS_ERR_SSL_WANT_READ || e == MBEDTLS_ERR_SSL_WANT_WRITE || !c->fresh || !moc_otls_refused(&c->first, x->versions) || !renew(c)) return e;
         c->way = DIALING; return MBEDTLS_ERR_SSL_WANT_WRITE;
     }
     if (c->way == DIALING) {

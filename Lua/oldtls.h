@@ -51,11 +51,12 @@ MOC_OTLS_API int moc_otls_knows_curve(const char *name);                     /* 
 /* The first bytes that came from the other side. */
 typedef struct { unsigned char b[11]; unsigned char n; } moc_otls_first;
 static inline void moc_otls_note(moc_otls_first *f, const void *p, size_t n) { size_t k = sizeof f->b - f->n; if (n < k) k = n; if (k) { memcpy(f->b + f->n, p, k); f->n = (unsigned char)(f->n + k); } }
-/* Asked after a failed handshake. Is the first record of the server the alert "protocol_version", or a ServerHello of SSL 3.0 to TLS 1.1? */
-static inline int moc_otls_refused(const moc_otls_first *f) {
+/* Asked after a failed handshake. Can another one with these versions go better? Only when the first record of the server is a ServerHello with one of them that is older than TLS 1.2, or the alert "protocol_version" although
+   TLS 1.3 was offered: a client with less than that also gets the alert from a server that is too new for it, and then the error of mbedTLS stays. */
+static inline int moc_otls_refused(const moc_otls_first *f, int versions) {
     const unsigned char *b = f->b; if (f->n < 7 || b[1] != 3) return 0;
-    if (b[0] == 21) return b[3] == 0 && b[4] == 2 && b[5] == 2 && b[6] == 70;
-    return b[0] == 22 && f->n == 11 && b[5] == 2 && b[9] == 3 && b[10] < 3;
+    if (b[0] == 21) return versions & MOC_TLS_OLD && versions & MOC_TLS13 && b[3] == 0 && b[4] == 2 && b[5] == 2 && b[6] == 70;
+    return b[0] == 22 && f->n == 11 && b[5] == 2 && b[9] == 3 && versions & (b[10] == 1 ? MOC_TLS10 : b[10] == 2 ? MOC_TLS11 : 0);
 }
 /* A server: is this a ClientHello of a client that has nothing newer than TLS 1.1? */
 static inline int moc_otls_old_hello(const unsigned char *b, size_t n) { return n >= 11 && b[0] == 22 && b[1] == 3 && b[5] == 1 && b[9] == 3 && b[10] < 3; }

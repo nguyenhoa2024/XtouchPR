@@ -1363,9 +1363,9 @@ static bool moc_old_wanted(struct Curl_cfilter *cf, struct Curl_easy *data)
   struct mbed_ssl_backend_data *backend =
     (struct mbed_ssl_backend_data *)connssl->backend;
   struct curl_slist *l;
-  if(!MOC_OTLS || !moc_otls_refused(&backend->first) ||
-     data->set.ssl_fsslctx || !CF_IS_PRIMARY(cf) ||
-     !(moc_versions(Curl_ssl_cf_get_filter_config(cf)) & MOC_TLS_OLD))
+  if(!MOC_OTLS || data->set.ssl_fsslctx || !CF_IS_PRIMARY(cf) ||
+     !moc_otls_refused(&backend->first, moc_versions(
+       Curl_ssl_cf_get_filter_config(cf))))
     return FALSE;
   l = curl_slist_append(data->state.moc_old_tls, connssl->peer.scache_key);
   if(!l)
