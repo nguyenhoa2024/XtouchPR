@@ -46,6 +46,7 @@ func moc_host_image_to_album(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8
 func moc_host_qr_decode(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?, _ out: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int32 {
     guard let image = hbImage(w, h, rgba) else { return 1 }
     let request = VNDetectBarcodesRequest()
+    request.symbologies = [.qr]                                               // image:qr_decode of the original reads QR codes only
     do { try VNImageRequestHandler(cgImage: image, options: [:]).perform([request]) } catch { return 1 }
     let found = (request.results ?? []).compactMap(\.payloadStringValue)
     guard let text = found.first, let out, text.utf8.count < cap else { return 1 }

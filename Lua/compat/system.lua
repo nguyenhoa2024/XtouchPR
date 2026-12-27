@@ -141,7 +141,7 @@ do
   function app.set_badge(...)                                                                          -- '' or '0' takes the badge away. Nothing is returned, as in the original. iOS 15 has no call for it any more: neither the original nor this shows a badge there
     local bid, value = text('app.set_badge', 1, nil, ...), text('app.set_badge', 2, nil, ...) if N.badge then N.badge(bid, value == '0' and '' or value) return end return false, missing('app.set_badge')
   end
-  if N.procs then function app.all_procs() local t = N.procs() if t then return t end return old.all_procs() end end
+  if N.procs then function app.all_procs() local t = N.procs() if not t then local e t, e = old.all_procs() if not t then return t, e end end return list(t) end end
   function app.lsof(...)
     local who = ... if type(who) == 'string' then who = app.pid_for_bid(who) or 0 else who = pid_of('app.lsof', ...) end      -- a text is always an identifier, also "5"
     local pid = who if pid <= 0 then return nil, 'Invalid process id: ' .. pid end

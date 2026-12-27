@@ -107,7 +107,7 @@ function Reader:set_ranges(r)
   self._only = list return true
 end
 local function by_vision(self, im, o)                                                          -- no model file: one line of text without spaces, engine Apple Vision
-  local w, h = im:size() if h < 64 then local k = max(1, floor(64 / h + 0.5)) im = im:resize_copy(w * k, h * k) end local text, rows = im:ocr_text { engine = 'text', lang = 'en-US', white_list = self._only and table.concat(self._only) } if not text then error('ddddocr: ' .. tostring(rows), 2) end text = text:gsub('%s+', '') if o.probability then local p = 0 for _, r in ipairs(rows) do p = p + r.confidence / 100 / #rows end return { text = text, confidence = p } end return text
+  local w, h = im:size() if h < 64 then local k = max(1, floor(64 / h + 0.5)) im = im:resize_copy(w * k, h * k) end local text, rows = im:ocr_text { engine = '\1lines', lang = 'en-US', white_list = self._only and table.concat(self._only) } if not text then error('ddddocr: ' .. tostring(rows), 2) end text = text:gsub('%s+', '') if o.probability then local p = 0 for _, r in ipairs(rows) do p = p + r.confidence / 100 / #rows end return { text = text, confidence = p } end return text
 end
 -- One character for each run of the same column; column 0 is nothing. `only`: characters that count
 local function spelled(best, set, only) local out, last = {}, 0 for _, c in ipairs(best) do if c ~= last and c ~= 0 then local g = set[c + 1] or '' if not only or only[g] then out[#out + 1] = g end end last = c end return table.concat(out) end

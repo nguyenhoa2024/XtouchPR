@@ -37,6 +37,10 @@ int moc_host_pasteboard_items(const char *op, const char *payload, char **out, c
 }
 int moc_host_encode_jpeg(int w,int h,const unsigned char*rgba,double q,unsigned char**out,size_t*n){ char b[64]; int k = snprintf(b,sizeof b,"JPEG %dx%d %.2f %d",w,h,q,rgba[0]); *out = malloc(64); memcpy(*out,b,(size_t)k); *n = (size_t)k; return 0; }
 
+/* What Vision would have found: the JSON of the environment variable MOC_TEST_CODES (tests/compat/observed_behav3.lua); everything else says no, as without a phone. */
+int moc_host_vision(const char *kind,const unsigned char *a,int w,int h,const unsigned char *b,int ow,int oh,const char *o,char **out){
+    const char *codes=getenv("MOC_TEST_CODES"); (void)a;(void)w;(void)h;(void)b;(void)ow;(void)oh;(void)o; int ok=codes && *codes && !strcmp(kind,"codes"); *out=strdup(ok?codes:"Vision"); return !ok;
+}
 int moc_host_qr_decode(int w,int h,const unsigned char *rgba,char *out,size_t cap){
     (void)w; (void)h; (void)rgba; (void)out; (void)cap; return 1;
 }

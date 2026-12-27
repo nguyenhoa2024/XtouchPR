@@ -309,7 +309,7 @@ int main(void){
         "  local txt=image.new_text_image('Hi') assert(txt:height()==20 and txt:get_color(0,0)==0xffffff)\n"
         "  txt=image.new_text_image('Hi',{font='Arial',size=24,color=0x112233,alpha=128,back_color=0x123456,back_alpha=0})\n"
         "  assert(txt:height()==24 and txt:get_color(0,0)==0x112233)\n"
-        "  assert(not pcall(image.new_text_image,'Hi',{alpha=256}))\n"
+        "  assert(not pcall(image.new_text_image,'Hi',{alpha='256'}))\n"
         "end\n"
         "local ti=image.new_text_image('Hi', 14, 0x112233)\n"
         "assert(image.is(ti)) local tw,th=ti:size() assert(tw>0 and th>0)\n"
