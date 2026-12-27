@@ -2,6 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.50 — chưa phát hành
+
+### Sửa lỗi
+- `ssl`: `conn:sethost` từ chối máy chủ có chứng chỉ sai tên. Trước đây hàm nhận tên nhưng không kiểm, script tưởng đã an toàn.
+- `ssl`: `sethostflags`, `checkhost` làm đúng mọi cờ và kiểu dấu `*` như bản gốc; lý do của `getpeerverification` trùng bản gốc.
+
 ## 0.49 (build 53) — 2026-12-28
 
 ### Thêm
