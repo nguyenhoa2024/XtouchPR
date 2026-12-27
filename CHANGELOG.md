@@ -8,6 +8,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `require('paddleocr_ncnn_dict')`: danh sách chữ của PP-OCRv5, trùng bản gốc từng mục.
 - `lcurl`, `ssl`, `http.download` nối được máy chủ chỉ có TLS 1.0 hoặc 1.1. Kết nối tới máy chủ mới không đổi.
 
+### Đổi giao diện theo bản gốc
+- `dialog()`: kéo thanh tiêu đề xuống thì thẻ đi theo ngón tay, quá nửa thì đóng như bấm X.
+- `sys.input_box`: khi XtouchPR đang mở, kể cả chạy nền, là hộp thật của iOS và bàn phím mở sẵn. Hộp nằm cao hơn trước vì có bàn phím; script tự chạm nút theo toạ độ cần xem lại.
+
 ### Sửa lỗi
 - `file.zip` khi máy đầy bộ nhớ báo lỗi và giữ tệp zip cũ; trước đây báo thành công và làm hỏng tệp cũ.
 - Tệp tạm của lần ghi bị ngắt được dọn sau một ngày.
