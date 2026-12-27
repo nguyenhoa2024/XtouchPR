@@ -325,7 +325,7 @@ static int older(Conn *c, int r) {
     if (r == MOC_OTLS_END) return MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY;
     if (r == MOC_OTLS_CUT) return MBEDTLS_ERR_SSL_CONN_EOF;
     if (c->refused) return MBEDTLS_ERR_X509_CERT_VERIFY_FAILED;
-    if (c->os) return -0x004E;
+    if (c->os) return c->os < 0 ? -0x004C : -0x004E;
     snprintf(c->why, sizeof c->why, "%s", moc_otls_why(c->old)); return OLD_FAIL;
 }
 static int tls_write(Conn *c, const void *d, size_t n) { if (!c->old) return mbedtls_ssl_write(&c->ssl, d, n); c->os = 0; int r = moc_otls_write(c->old, d, n); return r > 0 || !n ? r : older(c, r); }
@@ -354,7 +354,7 @@ static int conn_close(lua_State *L) {
 }
 /* ---------- TLS 1.0 and 1.1 (oldtls.h) ---------- */
 static long old_send(void *p, const void *b, size_t n) { Conn *c = p; int r = bio_send(c, b, n); if (r > 0) c->os = 0; return r > 0 ? r : r == MBEDTLS_ERR_SSL_WANT_WRITE ? (c->os = 0, MOC_OTLS_WRITE) : MOC_OTLS_BAD; }
-static long old_recv(void *p, void *b, size_t n) { int r = bio_recv(p, b, n); return r > 0 ? r : r == MBEDTLS_ERR_SSL_CONN_EOF ? 0 : r == MBEDTLS_ERR_SSL_WANT_READ ? MOC_OTLS_READ : MOC_OTLS_BAD; }
+static long old_recv(void *p, void *b, size_t n) { int r = bio_recv(p, b, n); if (r > 0) return r; if (r == MBEDTLS_ERR_SSL_CONN_EOF) return 0; if (r == MBEDTLS_ERR_SSL_WANT_READ) return MOC_OTLS_READ; ((Conn *)p)->os = -1; return MOC_OTLS_BAD; }
 /* What mbedtls_ssl_verify_certificate does in a handshake of mbedTLS, with the settings ctx_finish makes. */
 static int old_verify(void *p, const unsigned char *const *der, const size_t *len, int n, int use) {
     Conn *c = p; Ctx *x = c->ctx; int server = x->mode == MODE_SERVER, e = 0; uint32_t f = 0; mbedtls_x509_crt_free(&c->peer); mbedtls_x509_crt_init(&c->peer); c->nflags = 0; c->refused = 1; c->verdict = (uint32_t)-1;

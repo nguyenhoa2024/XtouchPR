@@ -2771,6 +2771,31 @@ static CURLMcode multistate_done(struct Curl_easy *data, CURLcode *presult)
   return CURLM_CALL_MULTI_PERFORM;
 }
 
+/* XtouchPR: the connection failed because the server has only TLS 1.0 or 1.1
+   (moc_old_wanted in vtls/mbedtls.c). Nothing of the transfer itself has
+   happened yet, so it starts again; the server is now in moc_old_tls. */
+static bool moc_tls_again(struct Curl_easy *data, CURLcode *result,
+                          bool *stream_error)
+{
+  bool again = data->state.moc_tls_again;
+  data->state.moc_tls_again = FALSE;
+  if(!again || *result != CURLE_SSL_CONNECT_ERROR ||
+     data->mstate < MSTATE_CONNECTING || data->mstate > MSTATE_PROTOCONNECTING)
+    return FALSE;
+  if(data->conn) {
+    struct connectdata *conn = data->conn;
+    Curl_detach_connection(data);
+    Curl_conn_close(data, conn, FALSE);
+  }
+  if(Curl_req_soft_reset(&data->req, data))
+    return FALSE;
+  data->state.errorbuf = FALSE;
+  *result = CURLE_OK;
+  *stream_error = FALSE;
+  multistate(data, MSTATE_SETUP);
+  return TRUE;
+}
+
 static CURLMcode multi_runsingle(struct Curl_multi *multi,
                                  struct Curl_easy *data,
                                  struct Curl_sigpipe_ctx *sigpipe_ctx)
@@ -2946,6 +2971,11 @@ static CURLMcode multi_runsingle(struct Curl_multi *multi,
        * like the FTP data connection. */
       pnow = Curl_pgrs_now(data);
       multi_handle_timeout(data, pnow, &stream_error, &result, TRUE);
+    }
+
+    if(moc_tls_again(data, &result, &stream_error)) { /* XtouchPR */
+      mresult = CURLM_CALL_MULTI_PERFORM;
+      continue;
     }
 
 statemachine_end:
