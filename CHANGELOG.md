@@ -8,6 +8,12 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `require('paddleocr_ncnn_dict')`: danh sách chữ của PP-OCRv5, trùng bản gốc từng mục.
 - `lcurl`, `ssl`, `http.download` nối được máy chủ chỉ có TLS 1.0 hoặc 1.1. Kết nối tới máy chủ mới không đổi.
 
+### Sửa lỗi
+- `file.zip` khi máy đầy bộ nhớ báo lỗi và giữ tệp zip cũ; trước đây báo thành công và làm hỏng tệp cũ.
+- Tệp tạm của lần ghi bị ngắt được dọn sau một ngày.
+- Máy Plus và mini: chấm chạm và hộp thoại dùng cùng kích thước màn hình với `screen.size`.
+- `file.set_line`, `file.insert_line`: câu lỗi có đường dẫn như bản gốc.
+
 ### Nhanh hơn
 - Web Control: ảnh nhỏ cạnh danh sách script tốn ít CPU điện thoại hơn khi màn hình đứng yên.
 

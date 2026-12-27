@@ -553,6 +553,19 @@ do {
     check(fired == 1 && ["a", "b", "c"].allSatisfy { fm.fileExists(atPath: P("src/\($0).txt")) } && fm.fileExists(atPath: P("src/sub/s.txt")),
           "R27-03 xoá: readdir EIO -> lỗi, chưa xoá mục nào")
     AnchoredFS.testReaddirFault = nil
+    // An error told only by close(): nothing takes the place of the old content, no part stays, a copy is no copy.
+    do {
+        try! fm.createDirectory(at: g.appendingPathComponent("cl"), withIntermediateDirectories: true); try! Data("old".utf8).write(to: g.appendingPathComponent("cl/f"))
+        let r = try! AnchoredFS.openRoot(g); func code(_ body: () throws -> Void) -> Int32 { do { try body(); return 0 } catch let e as AnchoredFS.Failure { return e.errno } catch { return -1 } }
+        AnchoredFS.testCloseFault = { ENOSPC }
+        check(code { try AnchoredFS.writeFile(root: r, ["cl", "f"], data: Data("new".utf8), createParents: false) } == ENOSPC, "close: writeFile")
+        check(code { let u = try AnchoredFS.upload(root: r, ["cl", "f"]); try u.write(Data("new".utf8)); try u.finish() } == ENOSPC, "close: upload")
+        check(code { try AnchoredFS.copy(root: r, from: ["cl", "f"], to: ["cl", "g"]) } == ENOSPC, "close: copy")
+        AnchoredFS.testCloseFault = nil
+        check((try? fm.contentsOfDirectory(atPath: P("cl"))) == ["f"] && (try? String(contentsOfFile: P("cl/f"), encoding: .utf8)) == "old", "close: the old content stays, nothing beside it")
+        check(code { let u = try AnchoredFS.upload(root: r, ["cl", "f"]); try u.write(Data("new".utf8)); try u.finish() } == 0 && (try? String(contentsOfFile: P("cl/f"), encoding: .utf8)) == "new", "close: without an error the new content")
+        try! fm.removeItem(atPath: P("cl"))
+    }
     let e2 = WebApiCompat.transfer(copy: true, from: g.appendingPathComponent("src"), to: g.appendingPathComponent("dst"), root: g)
     let got2 = ["a", "b", "c"].map { (try? String(contentsOfFile: P("dst/\($0).txt"), encoding: .utf8)) ?? "ERR" }
     check(e2 == nil && got2 == ["a", "b", "c"] && fm.fileExists(atPath: P("dst/sub/s.txt")), "R27-03: không lỗi -> chép đủ (\(e2 ?? "nil") \(got2))")

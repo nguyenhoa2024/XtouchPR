@@ -30,6 +30,7 @@ enum AnchoredFS {
     /// CHỈ cho kiểm thử (R27-03): gọi trước mỗi `readdir` với (fd thư mục đang đọc, số mục đã đọc); trả errno ≠ nil
     /// -> giả lập `readdir` trả NULL kèm errno đó (lỗi I/O giữa chừng). nil trong sản phẩm.
     static var testReaddirFault: ((_ fd: Int32, _ read: Int) -> Int32?)? = nil
+    static var testCloseFault: (() -> Int32?)? = nil                       // the same for the close of a file just written
 
     // MARK: - nền
 
@@ -128,10 +129,18 @@ enum AnchoredFS {
             while left > 0 {
                 let n = write(fd, p, left)
                 if n < 0 { if errno == EINTR { continue }; return false }
+                if n == 0 { errno = EIO; return false }
                 left -= n; p += n
             }
             return true
         }
+    }
+
+    /// The last error of a file may only be told here (a full or broken disk): not finished then, so the old content must stay. The descriptor is gone either way.
+    fileprivate static func closed(_ fd: Int32) -> Bool {
+        if close(fd) != 0, errno != EINTR { return false }
+        if let e = testCloseFault?() { errno = e; return false }
+        return true
     }
 
     fileprivate static func tempName() -> String { ".moc-part-" + UUID().uuidString + ".tmp" }
@@ -150,9 +159,8 @@ enum AnchoredFS {
         let tmp = tempName()
         let fd = again(dir.fd, tmp) { openat(dir.fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644) }
         guard fd >= 0 else { throw fail("tạo tệp tạm") }
-        let ok = writeAll(fd, data)
-        let e = errno
-        close(fd)
+        var ok = writeAll(fd, data), e = errno
+        if !closed(fd), ok { ok = false; e = errno }
         guard ok else { unlinkat(dir.fd, tmp, 0); throw fail("ghi tệp", e) }
         if createOnly {
             // không ghi đè mục xuất hiện giữa chừng: link (thất bại nếu có) rồi bỏ tên tạm
@@ -189,8 +197,9 @@ enum AnchoredFS {
         /// Đặt tên thật. createOnly: đích vừa xuất hiện -> EEXIST.
         func finish(createOnly: Bool = false) throws {
             guard fd >= 0 else { throw Failure(errno: EBADF, what: "đã đóng") }
-            close(fd)
+            let whole = closed(fd), late = errno
             fd = -1
+            guard whole else { unlinkat(dir.fd, tmp, 0); throw AnchoredFS.fail("ghi tệp", late) }
             if createOnly {
                 if linkat(dir.fd, tmp, dir.fd, name, 0) != 0 {
                     let e = errno
@@ -376,7 +385,8 @@ enum AnchoredFS {
         let ofd = again(dd.fd, dn) { openat(dd.fd, dn, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode) }
         guard ofd >= 0 else { throw errno == EEXIST ? Failure(errno: EEXIST, what: "destination exists") : fail("tạo \(dn)") }
         made = true
-        defer { close(ofd) }
+        var open = true
+        defer { if open { close(ofd) } }
         var chunk = [UInt8](repeating: 0, count: 1 << 16)
         while true {
             if Task.isCancelled { throw Failure(errno: ECANCELED, what: dn) }
@@ -385,5 +395,7 @@ enum AnchoredFS {
             if n == 0 { break }
             guard writeAll(ofd, Data(chunk[0..<n])) else { throw fail("ghi \(dn)") }
         }
+        open = false
+        guard closed(ofd) else { throw fail("ghi \(dn)") }
     }
 }

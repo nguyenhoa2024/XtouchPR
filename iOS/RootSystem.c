@@ -134,7 +134,8 @@ static int save(const char *path, const void *b, size_t n, uid_t uid, gid_t gid,
     for (size_t i = 0; i < n && !e;) { ssize_t k = write(fd, (const char *)b + i, n - i); if (k > 0) i += (size_t)k; else if (errno != EINTR) e = errno ? errno : EIO; }
     if (!e && (fchmod(fd, mode) || (!geteuid() && fchown(fd, uid, gid)))) e = errno;
     if (!e && fsync(fd)) e = errno;
-    close(fd); if (!e && rename(tmp, path)) e = errno;
+    if (close(fd) && !e) e = errno;
+    if (!e && rename(tmp, path)) e = errno;
     if (e) unlink(tmp);
     return e;
 }

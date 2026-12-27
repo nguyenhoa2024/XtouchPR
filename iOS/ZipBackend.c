@@ -17,9 +17,11 @@
 #include <stdint.h>
 #include <time.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include "mz.h"
+#include "mz_os.h"
 #include "mz_strm.h"
 #include "mz_strm_buf.h"
 #include "mz_zip.h"
@@ -82,7 +84,8 @@ static int32_t fds_seek(void *v, int64_t offset, int32_t origin){
 }
 static int32_t fds_close(void *v){ (void)v; return MZ_OK; }
 static int32_t fds_error(void *v){ return ((FdStream*)v)->err; }
-static void fds_free(void **v){ if(v && *v){ FdStream *s = (FdStream*)*v; if(s->fd >= 0) close(s->fd); free(s); *v = NULL; } }
+static int fds_end(void **v){ int bad = 0; if(v && *v){ FdStream *s = (FdStream*)*v; if(s->fd >= 0) bad = close(s->fd) != 0; free(s); *v = NULL; } return bad; }
+static void fds_free(void **v){ (void)fds_end(v); }
 static mz_stream_vtbl fds_vtbl = { fds_open, fds_is_open, fds_read, fds_write, fds_tell, fds_seek, fds_close, fds_error, NULL, fds_free, NULL, NULL };
 
 static void mzh_free_cache(MzH *z){
@@ -126,31 +129,28 @@ static int reader_enum(MzH *z){
     return 0;
 }
 
+int moc_host_zip_open_fd(int fd, int writing, const char *password, int aes, void **out);
 int moc_host_zip_open2(const char *path, int flags, const char *password, int aes, void **out){
     if(!out || !path) return 1;
     *out=NULL;
+    if(((flags & MOC_ZIP_CREATE) || (flags & MOC_ZIP_TRUNCATE)) && !(flags & MOC_ZIP_RDONLY)){
+        /* By descriptor: the library's own way with a path drops the error of the last buffer (mz_zip_writer_close), so on a full disk an archive without its end passed for a finished one. */
+        int how = O_RDWR|O_CREAT|O_TRUNC|O_CLOEXEC|(flags & MOC_ZIP_EXCL ? O_EXCL : 0), fd = open(path, how, 0666);
+        if(fd < 0 && errno == ENOENT && strrchr(path,'/')){                         /* the folder is made, as by the library */
+            char *dir = strdup(path); if(dir){ *strrchr(dir,'/') = 0; if(*dir && mz_dir_make(dir) == MZ_OK) fd = open(path, how, 0666); free(dir); }
+        }
+        return fd < 0 ? 1 : moc_host_zip_open_fd(fd, 1, password, aes, out);
+    }
     MzH *z=(MzH*)calloc(1,sizeof *z);
     if(!z) return 1;
     if(password && *password){ z->password=strdup(password); if(!z->password){ free(z); return 1; } z->aes = aes?1:0; }
-    int writing = ((flags & MOC_ZIP_CREATE) || (flags & MOC_ZIP_TRUNCATE)) && !(flags & MOC_ZIP_RDONLY);
-    z->writing = writing;
-    if(writing){
-        if(flags & MOC_ZIP_EXCL){ FILE *t=fopen(path,"rb"); if(t){ fclose(t); free(z->password); free(z); return 1; } }
-        z->w = mz_zip_writer_create();
-        if(!z->w){ free(z->password); free(z); return 1; }
-        if(z->password) mz_zip_writer_set_password(z->w, z->password);
-        mz_zip_writer_set_aes(z->w, (uint8_t)(z->aes?1:0));
-        mz_zip_writer_set_compress_method(z->w, MZ_COMPRESS_METHOD_DEFLATE);
-        if(mz_zip_writer_open_file(z->w, path, 0, 0)!=MZ_OK){ mz_zip_writer_delete(&z->w); free(z->password); free(z); return 1; }
-    } else {
-        z->r = mz_zip_reader_create();
-        if(!z->r){ free(z->password); free(z); return 1; }
-        if(z->password) mz_zip_reader_set_password(z->r, z->password);
-        mz_zip_reader_set_recover(z->r, 0);                      /* a file cut off in the middle is an error, not a shorter archive */
-        if(mz_zip_reader_open_file(z->r, path)!=MZ_OK){ mz_zip_reader_delete(&z->r); free(z->password); free(z); return 1; }
-        z->at = -1;
-        if(reader_enum(z)!=0){ mzh_free_cache(z); mz_zip_reader_close(z->r); mz_zip_reader_delete(&z->r); free(z->password); free(z); return 1; }
-    }
+    z->r = mz_zip_reader_create();
+    if(!z->r){ free(z->password); free(z); return 1; }
+    if(z->password) mz_zip_reader_set_password(z->r, z->password);
+    mz_zip_reader_set_recover(z->r, 0);                      /* a file cut off in the middle is an error, not a shorter archive */
+    if(mz_zip_reader_open_file(z->r, path)!=MZ_OK){ mz_zip_reader_delete(&z->r); free(z->password); free(z); return 1; }
+    z->at = -1;
+    if(reader_enum(z)!=0){ mzh_free_cache(z); mz_zip_reader_close(z->r); mz_zip_reader_delete(&z->r); free(z->password); free(z); return 1; }
     *out=z;
     return 0;
 }
@@ -259,7 +259,7 @@ int moc_host_zip_close(void *h, int discard){
         if(z->writing && z->fds && fds_error(z->fds)) rc = 1;
         mz_stream_buffered_delete(&z->buf);
     }
-    fds_free(&z->fds);
+    if(fds_end(&z->fds) && z->writing) rc = 1;
     mzh_free_cache(z);
     free(z->password);
     free(z);

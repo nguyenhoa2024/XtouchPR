@@ -358,7 +358,7 @@ local function lines_edit(p, fn, edit)                                   -- a mi
   p = str(p, 1, fn) local what = lfs.attributes(p, 'mode') if what == 'directory' then return false, fn == 'file.set_lines' and p .. ': Is a directory' or 'Not a file' end
   local l, e = lines_of(p) if not l then if what then return false, e end l = {} end
   local bad, extra = edit(l) if bad then return false, bad end
-  local ok, why = file.write(p, table.concat(l, '\r\n')) if not ok then return false, why end if extra ~= nil then return true, extra end return true
+  local ok, why = file.write(p, table.concat(l, '\r\n')) if not ok then why = tostring(why) return false, why:sub(1, #p) == p and why or p .. ': ' .. why end if extra ~= nil then return true, extra end return true
 end
 local function insert(l, n, new) if n > MAX_LINE then return 'số dòng quá lớn' end for i = #l + 1, n - 1 do l[i] = '' end table.move(l, n, #l, n + #new) table.move(new, 1, #new, n, l) end
 local function list_of(t, i, fn) if type(t) ~= 'table' then error(('%s: đối số %d phải là bảng các dòng'):format(fn, i), 3) end local o = {}
@@ -435,7 +435,7 @@ add(file, 'zip', function(target, list, password)
     return false, 'Failed to open .zip' end
   for _, e in ipairs(all) do
     local ok, a, b = pcall(z.pack, z, e[2], e[1] or e[3] or '/', not e[1])                              -- a folder: an empty entry whose name ends with "/"
-    if not ok or not a then z:close(true) file.remove(tmp) if not ok and P.is_ctl(a) then error(a, 0) end return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
+    if not ok or not a then pcall(z.close, z) file.remove(tmp) if not ok and P.is_ctl(a) then error(a, 0) end return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
   end
   local ok, a, b = pcall(z.close, z) if not ok or a == false then file.remove(tmp) return false, tostring(ok and b or a) end
   sys.lchmod(tmp, 493)                                                                              -- 0755, as the original leaves it

@@ -7,6 +7,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -239,12 +241,57 @@ int moc_tree_copy(const char *from, const char *to, uid_t uid, gid_t gid, MocTre
     if (e) { MocTree quiet = {0}; moc_tree_remove(to, 0, &quiet); }
     return e;
 }
+/* ---------- temporary files ---------- */
+static size_t folder_len(const char *path) { const char *cut = strrchr(path, '/'); return cut ? (size_t)(cut - path) + 1 : 0; }
+int moc_temp_name(char *out, size_t cap, const char *path) {
+    int n = snprintf(out, cap, "%.*s.moctmp-%d-XXXXXX", (int)folder_len(path), path, (int)getpid());
+    return n < 0 || (size_t)n >= cap ? ENAMETOOLONG : 0;
+}
+static size_t digits(const char *s) { return strspn(s, "0123456789"); }
+static size_t signs(const char *s) { size_t n = 0; while ((s[n] >= '0' && s[n] <= '9') || (s[n] >= 'A' && s[n] <= 'Z') || (s[n] >= 'a' && s[n] <= 'z')) n++; return n; }
+static int temp_owner(const char *s) {                       /* its process, 0 = a form without one, -1 = not one of ours */
+    if (!strncmp(s, ".moctmp", 7)) {
+        const char *p = s + 7; size_t n = signs(p);
+        if (*p != '-') return !p[n] && (n == 6 || n == 12) ? 0 : -1;
+        size_t d = digits(++p); if (!d || d > 9 || p[d] != '-') return -1;
+        n = signs(p + d + 1); return !p[d + 1 + n] && (n == 6 || n == 12) && atoi(p) > 0 ? atoi(p) : -1;
+    }
+    size_t n = strlen(s), at = n < 4 ? 0 : n - 4; if (!at || strcmp(s + at, ".tmp")) return -1;
+    size_t i = at; while (i && s[i - 1] >= '0' && s[i - 1] <= '9') i--;
+    if (i == at || !i || s[--i] != '-') return -1;
+    size_t end = i; while (i && s[i - 1] >= '0' && s[i - 1] <= '9') i--;
+    if (i == end || end - i > 9 || i < 6 || strncmp(s + i - 5, ".moc-", 5)) return -1;                    /* something has to stand before ".moc-" */
+    return atoi(s + i) > 0 ? atoi(s + i) : -1;
+}
+int moc_temp_age = 86400;
+int moc_temp_sweep(const char *path) {
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static struct { uint64_t folder; time_t at; } seen[64]; static unsigned next;
+    char dir[PATH_MAX]; size_t n = folder_len(path); time_t now = time(NULL); int gone = 0, known = 0; struct dirent *d;
+    if (n >= sizeof dir) return 0;
+    memcpy(dir, n ? path : ".", n ? n : 1); dir[n ? n : 1] = 0;
+    int fd = open(dir, FOLDER & ~O_NOFOLLOW); struct stat s; if (fd < 0) return 0;
+    if (fstat(fd, &s)) { close(fd); return 0; }
+    uint64_t folder = (uint64_t)s.st_ino * 1099511628211u ^ (uint64_t)s.st_dev;
+    pthread_mutex_lock(&mu);
+    for (int i = 0; i < 64 && !known; i++) if (seen[i].at && seen[i].folder == folder) { known = now - seen[i].at < 86400 && now >= seen[i].at; if (!known) seen[i].at = 0; }
+    if (!known) { seen[next % 64].folder = folder; seen[next++ % 64].at = now; }
+    pthread_mutex_unlock(&mu);
+    DIR *it = known ? NULL : fdopendir(fd); if (!it) { close(fd); return 0; }
+    for (int left = 100000; left-- && (d = readdir(it));) {
+        int pid = temp_owner(d->d_name); if (pid < 0 || fstatat(fd, d->d_name, &s, AT_SYMLINK_NOFOLLOW) || !(S_ISREG(s.st_mode) || S_ISLNK(s.st_mode))) continue;
+        if (now - s.st_mtime <= moc_temp_age || now - s.st_ctime <= moc_temp_age) continue;
+        if (pid && (!kill(pid, 0) || errno != ESRCH)) continue;                                            /* it lives, or its number does */
+        if (!unlinkat(fd, d->d_name, 0)) gone++;
+    }
+    closedir(it); return gone;
+}
+
 int moc_copy_file(const char *from, const char *to, uid_t uid, gid_t gid, MocTree *t) {
     static _Atomic unsigned serial; char tmp[4200], *buf = NULL; const char *cut = strrchr(to, '/'); int e; begin(t);
     size_t dir = cut ? (size_t)(cut - to) + 1 : 0; if (dir > 4096) return ENAMETOOLONG;
     for (int i = 0; ; i++) {
         struct timespec now; clock_gettime(CLOCK_REALTIME, &now);
-        snprintf(tmp, sizeof tmp, "%.*s.moctmp%08lx%04x", (int)dir, to, (unsigned long)(now.tv_nsec ^ now.tv_sec << 12 ^ getpid()) & 0xffffffff, serial++ & 0xffff);
+        snprintf(tmp, sizeof tmp, "%.*s.moctmp-%d-%08lx%04x", (int)dir, to, (int)getpid(), (unsigned long)(now.tv_nsec ^ now.tv_sec << 12) & 0xffffffff, serial++ & 0xffff);
         e = copy_one(AT_FDCWD, from, 1, AT_FDCWD, tmp, uid, gid, &buf, t);
         if (e != EEXIST || i == 100) break;
     }

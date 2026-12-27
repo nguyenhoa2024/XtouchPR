@@ -208,6 +208,11 @@ MZSRC="$MZDIR/mz_zip.c $MZDIR/mz_zip_rw.c $MZDIR/mz_strm.c $MZDIR/mz_strm_buf.c 
 cc -std=c11 -O1 -I Lua -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT -DMOC_NO_HOSTSTUB_ZIP \
    tests/zipaes.c iOS/AutoBridge.c iOS/ZipBackend.c tests/hoststub.c $MZSRC "${LUA[@]}" -lm -lz -lcrypto -o "$dir/zipaes"
 "$dir/zipaes" | tail -1 | grep -q "ZIPAES OK"
+cc -std=c11 -O1 -I Lua -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT -DMOC_NO_HOSTSTUB_ZIP \
+   tests/zipfull.c iOS/AutoBridge.c iOS/ZipBackend.c tests/hoststub.c $MZSRC "${LUA[@]}" -lm -lz -lcrypto -o "$dir/zipfull"
+"$dir/zipfull" | tail -1 | grep -q "ZIPFULL OK"
+cc -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -Wno-format-truncation -fsanitize=address,undefined -I Lua tests/tempsweep.c Lua/moctree.c -lpthread -o "$dir/tempsweep"
+mkdir -p "$dir/tempsweep.d"; bash tests/box.sh "$dir/tempsweep.d" "$dir/tempsweep" "$dir/tempsweep.d" | tail -1 | grep -q "TEMP SWEEP OK"
 echo "PASS: ZIP AES/mật khẩu THẬT (minizip-ng: tạo/giải nén/sai-pw/thiếu-pw/Unicode/CRC/zip-slip/entry-lớn)"
 
 # 3n) FTP THẬT (iOS/FtpBackend.c, BSD sockets, RFC959 passive): backend round-trip + binding Lua ftp.*,
@@ -400,6 +405,8 @@ if command -v swiftc >/dev/null 2>&1; then
   echo "PASS: nhật ký chia sẻ (đủ mọi sự kiện, thay tên tệp bằng …, bỏ dòng lạ)"
   swiftc -O iOS/CanvasZoom.swift iOS/PixelSelection.swift tests/canvaszoom/main.swift -o "$dir/canvaszoom"
   "$dir/canvaszoom" | tail -1 | grep -q "CANVASZOOM OK"
+  swiftc -O iOS/ScreenMath.swift tests/screenmath/main.swift -o "$dir/screenmath"
+  "$dir/screenmath" | tail -1 | grep -q "SCREENMATH OK"
   echo "PASS: CanvasZoom (phóng/kéo khung Công cụ ảnh: neo giữ điểm, ảnh phủ kín khung, chạm -> đúng pixel khi phóng)"
   if [ ${#SQLITE_SWIFT[@]} -gt 0 ]; then
     cc -std=c11 -O1 -I tests/sqlite -I iOS -c iOS/SQLiteBrowse.c -o "$dir/SQLiteBrowse.o"

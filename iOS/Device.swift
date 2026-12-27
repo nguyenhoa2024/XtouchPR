@@ -64,10 +64,16 @@ private func deviceStringValue(_ key: String) -> String? {
 /// The display as MobileGestalt describes it, for a process without UIApplication.
 enum ScreenFacts {
     private static func number(_ key: String) -> Double { guard let p = moc_sys_answer(key) else { return 0 }; defer { free(p) }; return Double(String(cString: p)) ?? 0 }
-    static let pixels = CGSize(width: number("main-screen-width"), height: number("main-screen-height"))
     static let scale = number("main-screen-scale")
-    /// Pixels of the display held upright. Main thread.
-    static var native: CGSize { AppState.none ? pixels : UIScreen.main.nativeBounds.size }
+    static let pixels = ScreenMath.drawn(panel: CGSize(width: number("main-screen-width"), height: number("main-screen-height")), scale: scale)
+    /// Pixels of the display held upright, the same as screen.size(). Main thread.
+    static var native: CGSize {
+        if AppState.none { return pixels }
+        var w = 0.0, h = 0.0
+        return moc_host_screen_size(&w, &h) == 0 ? CGSize(width: w, height: h) : UIScreen.main.nativeBounds.size
+    }
+    /// Pixels of scripts and of touch events for one point of UIKit. Main thread, with UIApplication.
+    static var perPoint: CGFloat { ScreenMath.perPoint(pixels: native, points: UIScreen.main.fixedCoordinateSpace.bounds.size, other: UIScreen.main.scale) }
 }
 
 private func deviceNumberValue(_ key: String) -> Double? {

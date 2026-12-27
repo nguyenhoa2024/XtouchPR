@@ -362,7 +362,7 @@ enum OverlayTouch {
 
     private static func touch(_ phase: Int32, _ finger: Int32, _ x: Double, _ y: Double) {
         guard on else { return }
-        let scale = UIScreen.main.nativeScale
+        let scale = ScreenFacts.perPoint
         follow(phase, finger, CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale))
     }
     /// A finger at a point of the upright screen.
