@@ -6844,10 +6844,10 @@ static int l_zip_extract(lua_State *L){
     }
     lua_pushinteger(L,count); return 1;
 }
-static int l_zip_close(lua_State *L){
-    Zip *z = (Zip*)luaL_checkudata(L,1,ZIP_MT);
-    if(!z->closed && z->h){ int rc=moc_host_zip_close(z->h,0); z->h=NULL; z->closed=1;
-        if(rc) return luaL_error(L,"zip:close hoàn tất archive thất bại"); }
+static int l_zip_close(lua_State *L){                                    /* close(true): the archive is given up, no error */
+    Zip *z = (Zip*)luaL_checkudata(L,1,ZIP_MT); int discard = lua_toboolean(L,2);
+    if(!z->closed && z->h){ int rc=moc_host_zip_close(z->h,discard); z->h=NULL; z->closed=1;
+        if(rc && !discard) return luaL_error(L,"zip:close hoàn tất archive thất bại"); }
     lua_pushboolean(L,1); return 1;
 }
 static int zip_gc(lua_State *L){
