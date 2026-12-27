@@ -33,6 +33,7 @@ extern size_t (*JSObjectGetTypedArrayByteOffset)(Ctx, Obj, Val *);         /* th
 Obj moc_jsnode_host(Ctx ctx);                                            /* the object of native functions given to the runtime's JavaScript */
 void moc_jsmore_host(Ctx ctx, Obj host);                                 /* ffi_jsmore.c: adds host.more */
 void moc_jscanvas_host(Ctx ctx, Obj host);                               /* ffi_jscanvas.c: adds host.canvas */
+void moc_jspdf_host(Ctx ctx, Obj canvas);                                /* ffi_jspdf.c: adds letters, PNG, JPEG and PDF of the system to host.canvas */
 const char *moc_jsnode_source(const char *name, size_t *size);           /* jsnode_embed.c: the JavaScript of the runtime, by file name */
 /* ffi_jsnet.c: sockets of the runtime */
 void moc_jsnet_host(Ctx ctx, Obj host);                                 /* adds host.net */

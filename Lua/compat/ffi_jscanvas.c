@@ -1,7 +1,7 @@
 /* ffi_jscanvas.c: the drawing half of `canvas` in a jscore context (docs/ORIGINAL-20261225.md, "jscore"); the objects a script sees are JavaScript: Lua/compat/jsnode/jscanvas.js. XtouchPR's own code.
    A canvas is an image object of the script (iOS/ImageObject.h, straight RGBA), found by the number ffi_jsmore.lua gave it, so every image function of the script works on it. Drawing is done here in software:
-   paths of lines and cubic curves in canvas pixels, exact area coverage, colours multiplied by alpha while they are mixed. Glyph outlines and text widths come from Core Text on iOS.
-     size(id) -> [w, h] | undefined   read(id, x, y, w, h, bytes)   write(id, bytes, dw, dh, x, y, sx, sy, sw, sh)   draw(id, path, params, paint, clip)   clip(w, h, path, params, old, new)
+   paths of lines and cubic curves in canvas pixels, exact area coverage, colours multiplied by alpha while they are mixed. Letters are drawn with a coverage mask from ffi_jspdf.c, text widths come from Core Text on iOS.
+     size(id) -> [w, h] | undefined   read(id, x, y, w, h, bytes)   write(id, bytes, dw, dh, x, y, sx, sy, sw, sh)   draw(id, path, params, paint, clip[, mask, x, y, w, h])   clip(w, h, path, params, old, new)
      hit(path, params, x, y) -> boolean   text(...), font(...): see n_text, n_font
    path: Float64Array of 0 x y (move), 1 x y (line), 2 x1 y1 x2 y2 x y (curve), 4 x1 y1 x y (quadratic curve), 3 (close). params: Float64Array, the P_ indexes below. paint: Float64Array, see Paint. clip: Uint8Array of w*h, coverage. */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
@@ -482,7 +482,7 @@ static void store(unsigned char *p, const int *v) {
   for (int c = 0; c < 3; c++) { int s = v[c] < 0 ? 0 : v[c] > a ? a : v[c]; p[c] = (unsigned char)(a == 255 ? s : (s * 255 + a / 2) / a); }
   p[3] = (unsigned char)a;
 }
-typedef struct { const double *path, *q, *paint; size_t npath, nq, npaint; const unsigned char *clip; } Job;
+typedef struct { const double *path, *q, *paint; size_t npath, nq, npaint; const unsigned char *clip, *mask; int box[4]; } Job;                 /* mask: the coverage of box (x y w h), in place of a path */
 /* Mean of the source over blocks of fx * fy pixels, for pictures drawn much smaller; NULL: not needed or no memory (then plain interpolation). */
 static Img *shrunk(const Img *im, double *d) {
   double m0 = d[6] * d[6] + d[8] * d[8], m1 = d[7] * d[7] + d[9] * d[9];
@@ -576,6 +576,20 @@ static void put(Img *im, int x, int y, const int *s, int k, int op) {        /* 
   else { mix(op, s, d, o); for (int c = 0; c < 4; c++) o[c] = down(o[c], k, d[c], 255 - k); }
   store(p, o);
 }
+static int covered(const Job *j, const Lines *l, int dx, int dy, int W, int H, Cover *c) {      /* the coverage of what is drawn, moved */
+  if (!j->mask) return cover(l, j->q[P_EVENODD] != 0, j->q[P_HARD] != 0, W, H, c);
+  memset(c, 0, sizeof *c);
+  int x0 = j->box[0] + dx, y0 = j->box[1] + dy, x1 = x0 + j->box[2], y1 = y0 + j->box[3], x, y;
+  if (x0 < 0) x0 = 0;
+  if (y0 < 0) y0 = 0;
+  if (x1 > W) x1 = W;
+  if (y1 > H) y1 = H;
+  if (x1 <= x0 || y1 <= y0) return 1;
+  c->x = x0; c->y = y0; c->w = x1 - x0; c->h = y1 - y0;
+  if (!(c->a = malloc((size_t)c->w * (size_t)c->h * sizeof *c->a))) return 0;
+  for (y = 0; y < c->h; y++) for (x = 0; x < c->w; x++) c->a[(size_t)y * (size_t)c->w + (size_t)x] = j->mask[(size_t)(y0 + y - dy - j->box[1]) * (size_t)j->box[2] + (size_t)(x0 + x - dx - j->box[0])];
+  return 1;
+}
 static const char *paint_all(Img *im, const Job *j, const Img *source) {
   const double *q = j->q;
   Lines l;
@@ -589,11 +603,11 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
   if (p.d[0] == 1 || p.d[0] == 2) p.steps = steps_of(p.d);
   if (p.d[0] >= 3 && (own = malloc(j->npaint * sizeof *own))) { memcpy(own, p.d, j->npaint * sizeof *own); if ((small = shrunk(source, own))) { p.d = own; p.im = small; } }
   if (q[P_SA] > 0 && (q[P_SBLUR] > 0 || q[P_SX] != 0 || q[P_SY] != 0)) {
-    double sigma = fmin(q[P_SBLUR] / 2, 500);
+    double sigma = fmin(q[P_SBLUR] / 2, 500), sx = j->mask ? floor(q[P_SX] + 0.5) : q[P_SX], sy = j->mask ? floor(q[P_SY] + 0.5) : q[P_SY];          /* observed: the shadow of letters stands at whole pixels */
     int m = (int)ceil(sigma * 2) + 1;
     Cover c;
-    for (size_t i = 0; i < l.n; i++) { l.p[i].x += q[P_SX] + m; l.p[i].y += q[P_SY] + m; }
-    if (!cover(&l, q[P_EVENODD] != 0, q[P_HARD] != 0, im->w + 2 * m, im->h + 2 * m, &c)) error = "not enough memory";
+    for (size_t i = 0; i < l.n; i++) { l.p[i].x += sx + m; l.p[i].y += sy + m; }
+    if (fabs(sx) > 1e6 || fabs(sy) > 1e6) c.a = NULL; else if (!covered(j, &l, j->mask ? (int)sx + m : 0, j->mask ? (int)sy + m : 0, im->w + 2 * m, im->h + 2 * m, &c)) error = "not enough memory";
     else if (c.a) {
       int w = c.w + 2 * m, h = c.h + 2 * m;
       float *a = calloc((size_t)w * (size_t)h, sizeof *a);
@@ -602,7 +616,7 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
         for (int y = 0; y < c.h; y++) for (int x = 0; x < c.w; x++) {
           float k = c.a[(size_t)y * (size_t)c.w + (size_t)x], s[4];
           if (k <= 0) continue;
-          paint_at(&p, c.x + x - m - q[P_SX] + 0.5, c.y + y - m - q[P_SY] + 0.5, s);
+          paint_at(&p, c.x + x - m - sx + 0.5, c.y + y - m - sy + 0.5, s);
           a[(size_t)(y + m) * (size_t)w + (size_t)(x + m)] = k / 255 * s[3] / 255 * alpha;
         }
         if (sigma > 0 && !blur(a, w, h, sigma)) error = "not enough memory";
@@ -618,10 +632,10 @@ static const char *paint_all(Img *im, const Job *j, const Img *source) {
       }
       free(c.a);
     }
-    for (size_t i = 0; i < l.n; i++) { l.p[i].x -= q[P_SX] + m; l.p[i].y -= q[P_SY] + m; }
+    for (size_t i = 0; i < l.n; i++) { l.p[i].x -= sx + m; l.p[i].y -= sy + m; }
   }
   Cover c;
-  if (!error && !cover(&l, q[P_EVENODD] != 0, q[P_HARD] != 0, im->w, im->h, &c)) error = "not enough memory";
+  if (!error && !covered(j, &l, 0, 0, im->w, im->h, &c)) error = "not enough memory";
   if (!error && c.a) {
     float t[4];
     int s[4], whole = (int)(alpha * 255 + 0.5f);
@@ -750,6 +764,11 @@ NATIVE(n_draw) {
   Call c = {.id = num(ctx, count, args, 0), .kind = 3, .job = &j};
   if (!job_of(ctx, count, args, 1, 1, &j)) return fail(ctx, exception, "bad arguments");
   j.clip = view(ctx, count, args, 4, &c.size);
+  if (count > 5) {
+    size_t n;
+    j.mask = view(ctx, count, args, 5, &n);
+    if (!j.mask || !whole(ctx, count, args, 6, 4, j.box) || j.box[2] < 1 || j.box[3] < 1 || (double)j.box[2] * j.box[3] > (double)n) return fail(ctx, exception, "bad arguments");
+  }
   return call(&c) ? undefined(ctx) : fail(ctx, exception, c.error);
 }
 NATIVE(n_clip) {                                                             /* new = old (or everything) * coverage of the path */
@@ -799,7 +818,6 @@ NATIVE(n_hit) {
 /* Core Text, asked by name as everywhere in the compat files: no framework header is needed, and on a PC the library is simply not there. */
 typedef struct { double x, y; } CtPoint;
 typedef struct { double x, y, w, h; } CtRect;
-typedef struct { int type; const CtPoint *points; } CtElement;                /* CGPathElement */
 typedef struct { long at, n; } CtRange;
 typedef struct { double a, b, c, d, x, y; } CtMatrix;
 typedef const void *Ref;
@@ -808,13 +826,6 @@ static void out_add(Out *o, double d) {
   if (o->n == o->room) { size_t room = o->room ? o->room * 2 : 256; Val *v = realloc(o->v, room * sizeof *v); if (!v) { o->bad = 1; return; } o->v = v; o->room = room; }
   o->v[o->n++] = JSValueMakeNumber(o->ctx, d);
 }
-static void out_element(void *info, const CtElement *e) {
-  Out *o = info;
-  static const int op[] = {0, 1, 4, 2, 3}, points[] = {1, 1, 2, 3, 0};
-  if (e->type < 0 || e->type > 4) return;
-  out_add(o, op[e->type]);
-  for (int i = 0; i < points[e->type]; i++) { out_add(o, e->points[i].x); out_add(o, -e->points[i].y); }          /* Core Text's y grows upwards */
-}
 #define CT_FUNCTIONS(X) \
   X(Ref, CTFontCreateWithName, (Ref, double, const void *)) X(Ref, CTFontCreateCopyWithSymbolicTraits, (Ref, double, const void *, uint32_t, uint32_t)) X(Ref, CTFontCopyFamilyName, (Ref)) X(Ref, CTFontCopyPostScriptName, (Ref)) \
   X(Ref, CTLineCreateWithAttributedString, (Ref)) X(Ref, CTLineGetGlyphRuns, (Ref)) X(double, CTLineGetTypographicBounds, (Ref, double *, double *, double *)) X(long, CTRunGetGlyphCount, (Ref)) X(Ref, CTRunGetAttributes, (Ref)) \
@@ -822,10 +833,12 @@ static void out_element(void *info, const CtElement *e) {
   X(Ref, CFStringCreateWithCString, (Ref, const char *, uint32_t)) X(long, CFStringGetLength, (Ref)) X(long, CFStringCompare, (Ref, Ref, unsigned long)) X(Ref, CFArrayGetValueAtIndex, (Ref, long)) X(long, CFArrayGetCount, (Ref)) \
   X(Ref, CFDictionaryCreate, (Ref, const void **, const void **, long, const void *, const void *)) X(Ref, CFDictionaryGetValue, (Ref, Ref)) X(Ref, CFAttributedStringCreate, (Ref, Ref, Ref)) X(void, CFRelease, (Ref)) \
   X(uint32_t, CTFontGetSymbolicTraits, (Ref)) X(void, CTFontDrawGlyphs, (Ref, const uint16_t *, const CtPoint *, size_t, void *)) X(Ref, CGColorSpaceCreateDeviceRGB, (void)) X(void, CGContextConcatCTM, (void *, CtMatrix)) \
-  X(void *, CGBitmapContextCreate, (void *, size_t, size_t, size_t, size_t, Ref, uint32_t)) X(_Bool, CGPathIsEmpty, (Ref)) X(CtRect, CGPathGetPathBoundingBox, (Ref)) X(void, CGPathApply, (Ref, void *, void (*)(void *, const CtElement *)))
-/* (text, font name, size, bold, italic[, pixels, width, height, matrix]) -> [width, ascent, descent, left, right, top, bottom, number of coloured glyphs, path...]; the path of each glyph after 5 x y (where it stands), as
-   in draw; the origin is the start of the baseline. Glyphs that are pictures (emoji) have no path: with `pixels` (a Uint8Array, RGBA multiplied by alpha) they are drawn there through the matrix (6 numbers).
+  X(void *, CGBitmapContextCreate, (void *, size_t, size_t, size_t, size_t, Ref, uint32_t)) X(_Bool, CGPathIsEmpty, (Ref)) X(CtRect, CGPathGetPathBoundingBox, (Ref))
+/* (text, font name, size, bold, italic[, pixels, width, height, matrix]) -> [width, ascent, descent, left, right, top, bottom, number of coloured glyphs]; the origin is the start of the baseline. Glyphs that are pictures (emoji) are not in the masks of ffi_jspdf.c: with `pixels` (a Uint8Array, RGBA multiplied by alpha) they are drawn there through the matrix (6 numbers).
    undefined: Core Text is not there or gives nothing. */
+#ifndef __APPLE__
+extern void *moc_test_cg(const char *name) __attribute__((weak));
+#endif
 NATIVE(n_text) {
   UNUSED;
 #define CT_VARIABLE(ret, name, params) static ret (*name) params;
@@ -835,10 +848,15 @@ NATIVE(n_text) {
   static const void *keys, *values;
   if (!state) {
     void *lib = dlopen("/System/Library/Frameworks/CoreText.framework/CoreText", RTLD_LAZY);          /* its own dependencies (Core Foundation, Core Graphics) are found through it */
-    state = lib ? 1 : -1;
-#define CT_LOAD(ret, name, params) if (lib && !(name = (ret (*) params)dlsym(lib, #name))) state = -1;
+#ifdef __APPLE__
+#define CT_FIND(name) (lib ? dlsym(lib, name) : NULL)
+#else
+#define CT_FIND(name) (moc_test_cg ? moc_test_cg(name) : NULL)          /* tests/jspdf_cg.h */
+#endif
+    state = 1; (void)lib;
+#define CT_LOAD(ret, name, params) if (!(name = (ret (*) params)CT_FIND(#name))) state = -1;
     CT_FUNCTIONS(CT_LOAD)
-    if (lib && (!(key = dlsym(lib, "kCTFontAttributeName")) || !(keys = dlsym(lib, "kCFTypeDictionaryKeyCallBacks")) || !(values = dlsym(lib, "kCFTypeDictionaryValueCallBacks")))) state = -1;
+    if (!(key = CT_FIND("kCTFontAttributeName")) || !(keys = CT_FIND("kCFTypeDictionaryKeyCallBacks")) || !(values = CT_FIND("kCFTypeDictionaryValueCallBacks"))) state = -1;
   }
   if (state < 0 || count < 5) return undefined(ctx);
   const uint32_t utf8 = 0x08000100;
@@ -900,8 +918,6 @@ NATIVE(n_text) {
               CtRect b = CGPathGetPathBoundingBox(path);
               o.x0 = fmin(o.x0, b.x + at[i].x); o.x1 = fmax(o.x1, b.x + b.w + at[i].x); o.y0 = fmin(o.y0, b.y + at[i].y); o.y1 = fmax(o.y1, b.y + b.h + at[i].y);
             }
-            out_add(&o, 5); out_add(&o, at[i].x); out_add(&o, -at[i].y);
-            CGPathApply(path, &o, out_element);
             CFRelease(path);
           }
         }
@@ -922,7 +938,7 @@ NATIVE(n_text) {
   return v;
 }
 
-/* (path[, 1: forget it]) -> the family name of the font file, made known to this process; undefined: no such file, no font or no Core Text */
+/* (path[, 1: forget it]) -> the family name of the font file, made known to this process; undefined: no such file or no font; null: no Core Text */
 NATIVE(n_font) {
   UNUSED;
   static const void *(*descriptors)(const void *), *(*attribute)(const void *, const void *), *(*file_url)(const void *, const unsigned char *, long, unsigned char), *(*item)(const void *, long);
@@ -940,7 +956,7 @@ NATIVE(n_font) {
     *(void **)&text = lib ? dlsym(lib, "CFStringGetCString") : NULL; *(void **)&release = lib ? dlsym(lib, "CFRelease") : NULL; family = lib ? dlsym(lib, "kCTFontFamilyNameAttribute") : NULL;
     state = descriptors && attribute && add && forget && file_url && item && size && text && release && family ? 1 : -1;
   }
-  if (state < 0 || count < 1) return undefined(ctx);
+  if (state < 0 || count < 1) return JSValueMakeNull(ctx);
   Str s = JSValueToStringCopy(ctx, args[0], NULL);
   size_t n = s ? JSStringGetMaximumUTF8CStringSize(s) : 0;
   char *path = n ? malloc(n) : NULL, name[512] = "";
@@ -970,5 +986,6 @@ void moc_jscanvas_host(Ctx ctx, Obj host) {
   Str s = JSStringCreateWithUTF8CString("canvas");
   JSObjectSetProperty(ctx, host, s, o, 0, NULL);
   JSStringRelease(s);
+  moc_jspdf_host(ctx, o);
   for (size_t i = 0; i < sizeof fns / sizeof *fns; i++) { s = JSStringCreateWithUTF8CString(fns[i].name); JSObjectSetProperty(ctx, o, s, JSObjectMakeFunctionWithCallback(ctx, s, fns[i].fn), 0, NULL); JSStringRelease(s); }
 }

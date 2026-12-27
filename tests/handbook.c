@@ -12,6 +12,7 @@
 #include "mlhost.h"
 #include "compat/system_host.h"
 #include "inputhost.h"
+#include "jspdf_cg.h"
 static char logs[65536]; static size_t logn;
 void moc_host_log(const char*m){ size_t n = strlen(m); if(logn + n + 2 < sizeof logs){ memcpy(logs+logn,m,n); logn += n; logs[logn++] = '\n'; logs[logn] = 0; } }
 void moc_host_toast(const char*m){(void)m;}
