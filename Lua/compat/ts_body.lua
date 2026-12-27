@@ -102,7 +102,7 @@ end
 local function points_of(...)
   local c, text, n = ..., (select(2, ...)), select('#', ...)
   if type(c) == 'table' then
-    if #c == 0 then bad(1, 'number', c, n) end if #c % 3 ~= 1 then raise(nil, nil, '传入点色不正确') end
+    if #c == 0 and n == 1 then bad(1, 'number', c, n) end if #c % 3 ~= 1 then raise(nil, nil, '传入点色不正确') end
     local o = { { 0, 0, tonumber(c[1]) } }
     for i = 2, #c, 3 do o[#o + 1] = { tonumber(c[i]), tonumber(c[i + 1]), tonumber(c[i + 2]) } if #o[#o] ~= 3 then raise(nil, nil, '传入点色不正确') end end
     if not o[1][3] then raise(nil, nil, '传入点色不正确') end return o, 1
@@ -293,7 +293,7 @@ function I.isFrontApp(...) local b = ... b = str(1, b, select('#', ...)) local f
 local function strict(fn, v, n) if type(v) ~= 'string' then return raise('bad argument #1(bundle_id) to ', fn, (' (string expected, got %s)'):format(v == nil and (n > 0 and 'nil' or 'no value') or type(v))) end return v end
 function I.appBundlePath(...) local b = ... return (app.bundle_path(strict('app.bundle_path', b, select('#', ...)))) end
 function I.appDataPath(...) local b = ... return (app.data_path(strict('app.data_path', b, select('#', ...)))) end
-function I.getAppName(...) return app.localized_name(cstr('getAppName', ..., select('#', ...))) end
+function I.getAppName(...) return app.localized_name(cstr(getinfo(1, 'n').name and 'getAppName' or 'app.localized_name', ..., select('#', ...))) end
 function I.getInstalledApps() return app.bundles() end
 function I.getUserApp()                                                      -- documented: identifiers of the applications the user installed
   local all, e = app.bundles() if not all then return nil, e end local o = {}

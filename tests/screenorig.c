@@ -389,6 +389,9 @@ int main(void){
     if(rc || strcmp(rec,"T0 f1 1,1\nT0 f2 3,2\nT2 f2 3,2\nT2 f1 1,1\n"
                         "T0 f1 0,0\nT1 f1 2,0\nT0 f2 5,3\nT2 f2 5,3\nT1 f1 4,0\nT2 f1 4,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (gesture finger)"); return 1; }
+    /* asked of the original on 27 Dec 2026: a degree below 0 is as 1 (black passes for grey 199, not for 200), 0 lets everything pass */
+    rc = moc_auto_run("for _,d in ipairs{-1,-3,-100,-1000,-0.5} do assert(screen.is_colors({{-5,-5,0xc7c7c7}},d) and not screen.is_colors({{-5,-5,0xc8c8c8}},d),d) end assert(screen.is_colors({{-5,-5,0xffffff}},0) and not pcall(screen.is_colors,{{-5,-5,0}},0.5))\n", out, sizeof out);
+    if(rc){ printf("rc=%d out=[%s]\n", rc, out); puts("SCREENORIG FAIL (degree below 0)"); return 1; }
     puts("SCREENORIG OK");
     return 0;
 }
