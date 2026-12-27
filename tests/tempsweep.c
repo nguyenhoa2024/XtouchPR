@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
     CHECK(moc_temp_sweep(in("new", "file")) == 0); for (int i = 0; i < 5; i++) CHECK(there(in("new", dead[i])));      /* a day has not passed */
     moc_temp_age = 0; sleep(2);
     CHECK(moc_temp_sweep(in("new", "file")) == 0);                                                                  /* looked at a moment ago */
-    put(in("s", "source")); CHECK(moc_copy_file(in("s", "data"), in("s", "copy"), (uid_t)-1, (gid_t)-1, NULL) == 0 && there(in("s", "copy")));
+    CHECK(moc_copy_file(in("s", "data"), in("s", "copy"), (uid_t)-1, (gid_t)-1, NULL) == 0 && there(in("s", "copy")) && there(in("s", dead[0]))); CHECK(moc_temp_sweep(in("s", "file")) == 6);
     for (int i = 0; i < 5; i++) { CHECK(!there(in("s", dead[i]))); CHECK(there(in("far", dead[i]))); }
     CHECK(!there(in("s", link_)) && there(in("s", ".moctmpFolder"))); for (int i = 0; i < 2; i++) CHECK(there(in("s", mine[i]))); for (int i = 0; i < KEEP; i++) if (!there(in("s", keep[i]))) { printf("FAIL: %s is gone\n", keep[i]); bad = 1; }
     CHECK(moc_temp_sweep(in("none", "file")) == 0);

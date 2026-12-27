@@ -208,6 +208,9 @@ MZSRC="$MZDIR/mz_zip.c $MZDIR/mz_zip_rw.c $MZDIR/mz_strm.c $MZDIR/mz_strm_buf.c 
 cc -std=c11 -O1 -I Lua -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT -DMOC_NO_HOSTSTUB_ZIP \
    tests/zipaes.c iOS/AutoBridge.c iOS/ZipBackend.c tests/hoststub.c $MZSRC "${LUA[@]}" -lm -lz -lcrypto -o "$dir/zipaes"
 "$dir/zipaes" | tail -1 | grep -q "ZIPAES OK"
+cc -std=c11 -O1 -I Lua -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT -DMOC_NO_HOSTSTUB_ZIP \
+   tests/zipfull.c iOS/AutoBridge.c iOS/ZipBackend.c tests/hoststub.c $MZSRC "${LUA[@]}" -lm -lz -lcrypto -o "$dir/zipfull"
+"$dir/zipfull" | tail -1 | grep -q "ZIPFULL OK"
 cc -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -Wno-format-truncation -fsanitize=address,undefined -I Lua tests/tempsweep.c Lua/moctree.c -lpthread -o "$dir/tempsweep"
 mkdir -p "$dir/tempsweep.d"; bash tests/box.sh "$dir/tempsweep.d" "$dir/tempsweep" "$dir/tempsweep.d" | tail -1 | grep -q "TEMP SWEEP OK"
 echo "PASS: ZIP AES/mật khẩu THẬT (minizip-ng: tạo/giải nén/sai-pw/thiếu-pw/Unicode/CRC/zip-slip/entry-lớn)"

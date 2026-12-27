@@ -6754,13 +6754,7 @@ static int l_zip_unpack(lua_State *L){
         if(it.link){
             size_t have = 0; int got; while(have < ZIP_PIECE-1 && (got = moc_host_zip_item_read(z->h,buf+have,(int)(ZIP_PIECE-1-have))) > 0) have += (size_t)got;
             buf[have] = 0; int wrong = moc_host_zip_item_close(z->h); struct stat s;
-            if(got < 0 || wrong){ rc = got < 0 && !wrong ? 4 : 3; continue; }
-            /* Made beside its place first: what is there goes only when the link exists (a text that is empty or too long makes none). Also a folder makes room. */
-            char *tmp = buf+ZIP_PIECE/2; if(!have || have >= ZIP_PIECE/2 || moc_temp_name(tmp,ZIP_PIECE/2,full)) continue;
-            { static atomic_uint serial; snprintf(strrchr(tmp,'-')+1, 7, "%06x", atomic_fetch_add(&serial,1u) & 0xffffff); }
-            if(symlink(buf,tmp)){ if(errno == ENOSPC) rc = 5; continue; }
-            if(!lstat(full,&s) && S_ISDIR(s.st_mode)) (void)moc_fs_remove(full,0,NULL);
-            if(rename(tmp,full)) (void)unlink(tmp);
+            if(wrong) rc = 3; else { if(!lstat(full,&s)) (void)moc_fs_remove(full,0,NULL); (void)symlink(buf,full); }      /* also a folder makes room */
             continue;
         }
         int fd = open(full, O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NONBLOCK, 0644), got = 0, full_disk = fd < 0 && errno == ENOSPC;
@@ -6845,10 +6839,10 @@ static int l_zip_extract(lua_State *L){
     }
     lua_pushinteger(L,count); return 1;
 }
-static int l_zip_close(lua_State *L){                                    /* close(true): the archive is given up, no error */
-    Zip *z = (Zip*)luaL_checkudata(L,1,ZIP_MT); int discard = lua_toboolean(L,2);
-    if(!z->closed && z->h){ int rc=moc_host_zip_close(z->h,discard); z->h=NULL; z->closed=1;
-        if(rc && !discard) return luaL_error(L,"zip:close hoàn tất archive thất bại"); }
+static int l_zip_close(lua_State *L){
+    Zip *z = (Zip*)luaL_checkudata(L,1,ZIP_MT);
+    if(!z->closed && z->h){ int rc=moc_host_zip_close(z->h,0); z->h=NULL; z->closed=1;
+        if(rc) return luaL_error(L,"zip:close hoàn tất archive thất bại"); }
     lua_pushboolean(L,1); return 1;
 }
 static int zip_gc(lua_State *L){

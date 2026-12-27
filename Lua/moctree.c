@@ -289,7 +289,6 @@ int moc_temp_sweep(const char *path) {
 int moc_copy_file(const char *from, const char *to, uid_t uid, gid_t gid, MocTree *t) {
     static _Atomic unsigned serial; char tmp[4200], *buf = NULL; const char *cut = strrchr(to, '/'); int e; begin(t);
     size_t dir = cut ? (size_t)(cut - to) + 1 : 0; if (dir > 4096) return ENAMETOOLONG;
-    moc_temp_sweep(to);
     for (int i = 0; ; i++) {
         struct timespec now; clock_gettime(CLOCK_REALTIME, &now);
         snprintf(tmp, sizeof tmp, "%.*s.moctmp-%d-%08lx%04x", (int)dir, to, (int)getpid(), (unsigned long)(now.tv_nsec ^ now.tv_sec << 12) & 0xffffffff, serial++ & 0xffff);

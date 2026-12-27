@@ -26,7 +26,7 @@ enum TempSweep {
               body[(start - 4) ... start].elementsEqual(".moc-".utf8) else { return nil }
         return process(body[(start + 1) ..< dash])
     }
-    private static func alive(_ process: Int32) -> Bool { process > 0 && (kill(process, 0) == 0 || errno != ESRCH) }
+    private static func alive(_ process: Int32) -> Bool { process > 0 && kill(process, 0) == 0 }                 // one of another user is not ours
     private static func newest(_ st: stat) -> Double {
         #if canImport(Darwin)
         Double(max(st.st_mtimespec.tv_sec, st.st_ctimespec.tv_sec))

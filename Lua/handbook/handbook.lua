@@ -435,7 +435,7 @@ add(file, 'zip', function(target, list, password)
     return false, 'Failed to open .zip' end
   for _, e in ipairs(all) do
     local ok, a, b = pcall(z.pack, z, e[2], e[1] or e[3] or '/', not e[1])                              -- a folder: an empty entry whose name ends with "/"
-    if not ok or not a then z:close(true) file.remove(tmp) if not ok and P.is_ctl(a) then error(a, 0) end return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
+    if not ok or not a then pcall(z.close, z) file.remove(tmp) if not ok and P.is_ctl(a) then error(a, 0) end return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
   end
   local ok, a, b = pcall(z.close, z) if not ok or a == false then file.remove(tmp) return false, tostring(ok and b or a) end
   sys.lchmod(tmp, 493)                                                                              -- 0755, as the original leaves it
