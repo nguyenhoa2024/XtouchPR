@@ -28,7 +28,10 @@ if command -v openssl >/dev/null; then ( set -e; mkdir -p "$D/tls"; cd "$D/tls";
 command -v openssl >/dev/null && bash $T/keys.sh "$D/keys" && export KEYS_DIR="$D/keys" MOC_STUB_RANDOM=1
 export HTTP_PORT=$(port) FTP_PORT; FTP_PORT=$(port); export FTP_TMP="$D/tmp" MOC_STUB_DATA="$D/tmp" MOC_STUB_SOCKETS=1
 export LCURL_EXPECTED="$PWD/$T/lcurl.expected" CURLD_PORT; CURLD_PORT=$(row); [ -n "$TLS_DIR" ] && { python3 $T/curld.py "$CURLD_PORT" "$D/tls/srv.pem" "$D/tls/srv.key" & C=$!; }
-python3 $T/httpd.py "$HTTP_PORT" "$D/http.log" & H=$!; python3 $T/ftpd.py "$FTP_PORT" "$D/ftp" "$D/ftp.log" ${TLS_DIR:+"$D/tls/srv.pem" "$D/tls/srv.key"} & F=$!; trap 'kill $H $F $X1 $X2 $C 2>/dev/null' EXIT; sleep 0.7
+# NTLM, SMB, SFTP (authd.py) and OpenSSH's server as this user, when it is installed
+export AUTHD_PORT AUTHD_DIR="$D/authd"; AUTHD_PORT=$(row); rm -rf "$AUTHD_DIR"; mkdir -p "$AUTHD_DIR"; python3 $T/authd.py "$AUTHD_PORT" "$AUTHD_DIR" c337cd5cbd44fc9782a667af6d427c6de67c20c2d3e77c56 25a98c1c31e81847466b29b2df4680f39958fb8c213a9cc6 & N=$!; python3 -c 'import paramiko' 2>/dev/null && export AUTHD_SFTP=1
+[ -n "$MOC_OPENSSL_PREFIX" ] && [ -x "$(command -v sshd || echo /usr/sbin/sshd)" ] && { export SSHD_PORT SSHD_DIR="$D/sshd" SSHD_USER; SSHD_USER=$(id -un); SSHD_PORT=$(port); rm -rf "$SSHD_DIR"; bash $T/sshd.sh "$SSHD_DIR" "$SSHD_PORT" & O=$!; for i in $(seq 100); do [ -f "$SSHD_DIR/log" ] && break; sleep 0.1; done; }
+python3 $T/httpd.py "$HTTP_PORT" "$D/http.log" & H=$!; python3 $T/ftpd.py "$FTP_PORT" "$D/ftp" "$D/ftp.log" ${TLS_DIR:+"$D/tls/srv.pem" "$D/tls/srv.key"} & F=$!; trap 'kill $H $F $X1 $X2 $C $N $O 2>/dev/null' EXIT; sleep 0.7
 bad=0; [ $# -gt 0 ] || set -- $T/*.lua
 for f in "$@"; do rm -rf "$D/home/data"; [ "$(basename "$f")" = many.lua ] && export NET_SESSIONS=20 || unset NET_SESSIONS; [ "$(basename "$f")" = lcurl_own.lua ] && export MOC_CURL_TRUST="$D/tls/ca.pem" || unset MOC_CURL_TRUST; HOME="$D/home" XDG_DATA_HOME="$D/home/data" XDG_CONFIG_HOME="$D/home/config" XDG_CACHE_HOME="$D/home/cache" timeout 120 "${NET_RUN:-$D/run}" "$f" > "$D/out" 2>&1 && grep -qE "^[A-Z0-9 ]+ OK$" "$D/out" || { bad=1; echo "FAIL $f"; tail -${LINES_SHOWN:-12} "$D/out" | cut -c1-600; }; done
 [ $bad = 0 ] && echo "COMPAT-NET OK"; exit $bad
