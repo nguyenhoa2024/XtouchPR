@@ -1,17 +1,24 @@
 # curl (libcurl)
 
 - Upstream: https://curl.se/download/curl-8.24.0.tar.xz, SHA-256 fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
+- NTLM and SMB, which 8.24.0 no longer has: from https://curl.se/download/curl-8.23.0.tar.xz, SHA-256 8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5 (lib/curl_endian, curl_md4.h, curl_ntlm_core, http_ntlm, md4.c, vauth/ntlm.c) and
+  https://curl.se/download/curl-8.22.0.tar.xz, SHA-256 f7ef3ae8a22e521f289803fe93543eb64c329b58aa73a9e224dfd915a2a5f4f7 (lib/smb.c, smb.h)
 - Licence: curl (COPYING, a form of MIT)
 - Here: include/curl and those files of lib/ that produce code with port/curl_config.h, with the headers they read. Not here: the command line tool, other TLS libraries, HTTP/2, HTTP/3, LDAP, WebSocket, c-ares, tests.
-- Built as the static library MocCurl (project.yml) with TLS by third_party/mbedtls and zlib of the system; for the tests by tests/curl/build.sh.
+- Built as the static library MocCurl (project.yml) with TLS by third_party/mbedtls zlib of the system and SSH by third_party/libssh2; for the tests by tests/curl/build.sh.
 
 ## Why this version
 The original has 7.85.0 with OpenSSL 1.1.1q. That release has 76 published security holes by now, and TLS 1.3 with mbedTLS 3.6 came to libcurl later. 8.24.0 is the newest release, without a known hole on the day it was
 taken in. What a script can notice of the seven years between was compared case by case with a build of 7.85.0 (tests/compat_net/lcurl.lua, lcurl.expected: 354 cases) and with the original on the phone, and put back where it
-differed (below). Gone for good in 8.23 and 8.24: SMB and NTLM; the original has both. SFTP and SCP need libssh2, which is not here: 1.11.1 compiles and links with this tree (USE_LIBSSH2, lib/vssh), a download with an RSA key in PEM form
-worked, but with mbedTLS it reads no Ed25519 keys and no keys in the form of OpenSSH.
+differed (below). The original also has SCP, SFTP, SMB, NTLM and TLS-SRP:
+- scp, sftp: lib/vssh with third_party/libssh2.
+- NTLM (HTTP, proxy, mail) and SMB: removed by upstream in 8.24.0 (commit d2f86ea6) and 8.23.0 (commit 7bbaf2ff), brought back by applying these two commits backwards, without the parts for Windows. Nobody upstream looks after this code any more: holes
+  found in it later will not be announced for a version we could take. It runs only when a script asks for NTLM or smb://. SMB is version 1 of the protocol, as in the original: Windows and Samba of today have it turned off.
+- TLS-SRP: not here. mbedTLS has no SRP, and libcurl on OpenSSL would need 3.0 or later. The options answer as in every libcurl without it.
+- NTLM_WB (feature of the original): asks a program of Samba, which no iPhone has; libcurl dropped it in 8.8.0.
 
-## Changes: xtouchpr.patch, every place is marked "XtouchPR"
+## Changes: xtouchpr.patch (against the version a file comes from), every place but those of NTLM and SMB is marked "XtouchPR"
+- NTLM and SMB: curl_sasl, curl_setup.h, http.c, multi.c, protocol, setopt.c, url.c, urldata.h, vauth/vauth, version.c as before their removal; curl_ntlm_core.c takes DES from Lua/extlibs/ciphers.c (mbedTLS is built without it); smb.c has the calls of 8.24.0.
 - **port/** is new: `curl_config.h` (one file for arm64 iOS and the Linux tests; no signal functions, so the library never touches a signal of the app), `moc_curl.h/.c`: waits in slices of 50 ms, files, trust store.
 - Stop: select.c, curlx/wait.c, easy.c, progress.c ask `moc_curl_should_stop`.
 - Files of scripts go through Lua/mocpath.h (paths of the original, root helper): altsvc.c, cookie.c, curl_fopen.c, file.c, hsts.c, mime.c, netrc.c, vtls/vtls.c, vtls/mbedtls.c; socket names in curl_addrinfo.c.

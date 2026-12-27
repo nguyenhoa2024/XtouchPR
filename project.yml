@@ -237,7 +237,7 @@ targets:
       OTHER_CFLAGS: "$(inherited) -ffp-contract=off"      # no fused multiply-add: the numbers of the original
       HEADER_SEARCH_PATHS: '"$(SRCROOT)/third_party/tesseract/port" "$(SRCROOT)/third_party/tesseract/ccutil" "$(SRCROOT)/third_party/tesseract/ccstruct" "$(SRCROOT)/third_party/tesseract/classify" "$(SRCROOT)/third_party/tesseract/cutil" "$(SRCROOT)/third_party/tesseract/dict" "$(SRCROOT)/third_party/tesseract/image" "$(SRCROOT)/third_party/tesseract/textord" "$(SRCROOT)/third_party/tesseract/wordrec" "$(SRCROOT)/third_party/tesseract/ccmain" "$(SRCROOT)/third_party/tesseract/api" "$(SRCROOT)/third_party/tesseract/viewer" "$(SRCROOT)/third_party/leptonica" "$(SRCROOT)/iOS"'
 
-  # libcurl 8.24.0 (curl licence) and Lua-cURLv3 0.3.13 (MIT) for require('lcurl'), 'curl', 'cURL' and their .safe forms. TLS by third_party/mbedtls, which the app target compiles; the Lua files are in
+  # libcurl 8.24.0 (curl licence) and Lua-cURLv3 0.3.13 (MIT) for require('lcurl'), 'curl', 'cURL' and their .safe forms. TLS by third_party/mbedtls, which the app target compiles, SSH by libssh2 in MocOpenSSL; the Lua files are in
   # Lua/compat/net_modules_embed.c. A target of its own: private headers with names such as file.h, select.h, url.h. They are left out of the project so that no other target finds them by name.
   MocCurl:
     type: library.static
@@ -257,7 +257,7 @@ targets:
       GCC_OPTIMIZATION_LEVEL: s
       GCC_WARN_INHIBIT_ALL_WARNINGS: YES
       GCC_PREPROCESSOR_DEFINITIONS: "HAVE_CONFIG_H=1 BUILDING_LIBCURL=1 NDEBUG=1"      # port/curl_config.h; NDEBUG also in Debug: an assert would end the app
-      HEADER_SEARCH_PATHS: '"$(SRCROOT)/third_party/curl/port" "$(SRCROOT)/third_party/curl/include" "$(SRCROOT)/third_party/curl/lib" "$(SRCROOT)/third_party/mbedtls/include" "$(SRCROOT)/Lua"'
+      HEADER_SEARCH_PATHS: '"$(SRCROOT)/third_party/curl/port" "$(SRCROOT)/third_party/curl/include" "$(SRCROOT)/third_party/curl/lib" "$(SRCROOT)/third_party/libssh2/include" "$(SRCROOT)/third_party/mbedtls/include" "$(SRCROOT)/Lua"'
 
   # ncnn 20260526 (BSD 3-Clause), the release of the original, for require('ncnn'), yolo_ncnn and paddleocr_ncnn: processor only, one thread, plain ARMv8.0 NEON, all default layers; about 1.7 MB of code.
   # A target of its own: C++ without RTTI and exceptions, upstream's -ffast-math, and headers with names such as mat.h, layer.h, option.h, cpu.h that no other target may find by name.
@@ -285,8 +285,9 @@ targets:
       OTHER_CPLUSPLUSFLAGS: "$(inherited) -ffast-math -fvisibility-inlines-hidden"
       HEADER_SEARCH_PATHS: '"$(SRCROOT)/third_party/ncnn/port" "$(SRCROOT)/third_party/ncnn/src" "$(SRCROOT)/third_party/ncnn/src/layer" "$(SRCROOT)/third_party/ncnn/src/layer/arm" "$(SRCROOT)/iOS"'
 
-  # lua-openssl 0.11.0 (MIT) for require('openssl') on OpenSSL 1.1.1w (OpenSSL licence), both as in the original. scripts/build-openssl.sh makes build/openssl (libcrypto.a, libssl.a, headers) before the first file is
+  # lua-openssl 0.11.1 (MIT) for require('openssl') on OpenSSL 1.1.1w (OpenSSL licence), both as in the original. scripts/build-openssl.sh makes build/openssl (libcrypto.a, libssl.a, headers) before the first file is
   # compiled: download with a pinned SHA-256, about a minute, nothing when it is there. ec_util.c, group.c and point.c are parts of ec.c.
+  # libssh2 (BSD 3-Clause) for scp:// and sftp:// of MocCurl: here because it needs the headers of OpenSSL; blowfish.c is a part of bcrypt_pbkdf.c. third_party/libssh2/README.provenance.md.
   MocOpenSSL:
     type: library.static
     platform: iOS
@@ -294,6 +295,8 @@ targets:
     sources:
       - path: third_party/lua-openssl
         excludes: ["**/*.h", "src/ec_util.c", "src/group.c", "src/point.c", "LICENSE", "*.md", "*.patch"]
+      - path: third_party/libssh2
+        excludes: ["**/*.h", "src/blowfish.c", "COPYING", "*.md", "*.patch"]
     preBuildScripts:
       - name: OpenSSL 1.1.1w
         script: bash "$SRCROOT/scripts/build-openssl.sh" ios "$SRCROOT/build/openssl"
@@ -309,7 +312,7 @@ targets:
       GCC_WARN_INHIBIT_ALL_WARNINGS: YES
       GCC_SYMBOLS_PRIVATE_EXTERN: YES
       GCC_PREPROCESSOR_DEFINITIONS: "NDEBUG=1"      # also in Debug: an assert would end the app
-      HEADER_SEARCH_PATHS: '"$(SRCROOT)/build/openssl/include" "$(SRCROOT)/third_party/lua-openssl/deps" "$(SRCROOT)/Lua"'
+      HEADER_SEARCH_PATHS: '"$(SRCROOT)/build/openssl/include" "$(SRCROOT)/third_party/lua-openssl/deps" "$(SRCROOT)/third_party/libssh2/include" "$(SRCROOT)/Lua"'
 
   # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
   # LƯU Ý: quyền App Group (com.apple.security.application-groups) phải do CHỦ DỰ ÁN thêm vào

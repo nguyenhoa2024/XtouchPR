@@ -1,0 +1,41 @@
+--- a/src/libssh2_setup.h
++++ b/src/libssh2_setup.h
+@@ -16,9 +16,9 @@
+ 
+ /* Configuration provided by build tools (autotools and CMake),
+    and via platform-specific directories for os400 and vms */
+-#if defined(HAVE_CONFIG_H) || defined(__OS400__) || defined(__VMS)
++#if 1 /* XtouchPR: always, so that the target needs no HAVE_CONFIG_H */
+ 
+-#include "libssh2_config.h"
++#include "../port/libssh2_config.h"
+ 
+ /* Hand-crafted configuration for platforms which lack config tool.
+    Keep this synced with root CMakeLists.txt */
+--- a/src/misc.h
++++ b/src/misc.h
+@@ -38,7 +38,10 @@
+ #ifdef _WIN32
+ FILE *ssh2_fopen(const char *filename, const char *mode);
+ #else
+-#define ssh2_fopen fopen
++/* XtouchPR: keys and known_hosts of scripts, through the path rules and the
++   root helper of Lua/mocpath.h */
++extern FILE *mp_fopen(const char *p, const char *m);
++#define ssh2_fopen mp_fopen
+ #endif
+ 
+ /* Use local implementation with <VS2015 */
+--- a/src/ssh2_openssl.c
++++ b/src/ssh2_openssl.c
+@@ -47,6 +47,10 @@
+ #else
+ #define OSSL_INIT_IF_NEEDED() do {} while(0)
+ #endif
++    /* XtouchPR: no cleanup by atexit() while other threads of the app still
++       run, no openssl.cnf (as third_party/lua-openssl/src/openssl.c) */
++    OPENSSL_init_crypto(OPENSSL_INIT_NO_ATEXIT | OPENSSL_INIT_NO_LOAD_CONFIG,
++                        NULL);
+ }
+ 
+ int ssh2_hash_init(ssh2_hash_ctx *ctx, ssh2_hash_alg alg)

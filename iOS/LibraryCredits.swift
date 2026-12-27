@@ -699,8 +699,9 @@ private struct NetLibraryCredits: View {
             Section("Lua-cURLv3 0.3.13") { Text(verbatim: Self.mit("Copyright (c) 2014-2021 Alexey Melnichuk")).textSelection(.enabled) }
         }
         Group {
-            Section("lua-openssl 0.11.0") { Text(verbatim: Self.mit("Copyright (c) 2011 - 2025 zhaozg, zhaozg(at)gmail.com")).textSelection(.enabled) }
+            Section("lua-openssl 0.11.1") { Text(verbatim: Self.mit("Copyright (c) 2011 - 2025 zhaozg, zhaozg(at)gmail.com")).textSelection(.enabled) }
             Section("OpenSSL 1.1.1w") { Text(verbatim: Self.openssl).textSelection(.enabled) }
+            Section("libssh2 1.11.2_DEV") { Text(verbatim: Self.libssh2).textSelection(.enabled) }
         }
         Group {                                                             // open source Lua modules of scripts (Lua/compat/oss_modules_embed.c); a group of its own: a view builder takes ten
             Section("serpent 0.303") { Text(verbatim: Self.mit("Copyright (c) 2012-2018 Paul Kulchenko (paul@kulchenko.com).")).textSelection(.enabled) }
@@ -778,6 +779,44 @@ OR OTHER DEALINGS IN THE SOFTWARE.
 Except as contained in this notice, the name of a copyright holder shall not
 be used in advertising or otherwise to promote the sale, use or other dealings
 in this Software without prior written authorization of the copyright holder.
+"""
+    private static let libssh2 = """
+/* Copyright (C) 2004-2007 Sara Golemon <sarag@libssh2.org>
+ * Copyright (C) 2005,2006 Mikhail Gusarov <dottedmag@dottedmag.net>
+ * Copyright (C) 2006-2007 The Written Word, Inc.
+ * Copyright (C) 2007 Eli Fant <elifantu@mail.ru>
+ * Copyright (C) 2009-2023 Daniel Stenberg
+ * Copyright (C) 2008, 2009 Simon Josefsson
+ * Copyright (C) 2000 Markus Friedl
+ * Copyright (C) 2015 Microsoft Corp.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from this
+ *    software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ */
 """
     private static let openssl = """
 This product includes software developed by the OpenSSL Project for use in the OpenSSL Toolkit (http://www.openssl.org/)

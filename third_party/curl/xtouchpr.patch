@@ -73,6 +73,280 @@
  
  /* The dirslash() function breaks a null-terminated pathname string into
     directory and filename components then returns the directory component up
+--- a/lib/curl_gethostname.c
++++ b/lib/curl_gethostname.c
+@@ -30,7 +30,8 @@
+  * Curl_gethostname() is a wrapper around gethostname() which allows
+  * overriding the hostname that the function would normally return.
+  * This capability is used by the test suite to verify exact matching
+- * by the SMTP module when a hostname is not provided.
++ * of NTLM authentication, which exercises libcurl's MD4 and DES code
++ * as well as by the SMTP module when a hostname is not provided.
+  *
+  * For libcurl debug enabled builds hostname overriding takes place
+  * when environment variable CURL_GETHOSTNAME is set, using the value
+--- a/lib/curl_hmac.h
++++ b/lib/curl_hmac.h
+@@ -24,7 +24,8 @@
+  *
+  ***************************************************************************/
+ 
+-#if !defined(CURL_DISABLE_AWS) || !defined(CURL_DISABLE_HTTPSIG) || \
++#if defined(USE_CURL_NTLM_CORE) || \
++  !defined(CURL_DISABLE_AWS) || !defined(CURL_DISABLE_HTTPSIG) || \
+   !defined(CURL_DISABLE_DIGEST_AUTH) ||                             \
+   defined(USE_LIBSSH2) || defined(USE_SSL)
+ 
+--- a/lib/curl_md5.h
++++ b/lib/curl_md5.h
+@@ -25,7 +25,8 @@
+  ***************************************************************************/
+ #include "curl_setup.h"
+ 
+-#ifndef CURL_DISABLE_DIGEST_AUTH
++#if (defined(USE_CURL_NTLM_CORE) && !defined(USE_WINDOWS_SSPI)) || \
++  !defined(CURL_DISABLE_DIGEST_AUTH)
+ 
+ /* Recommended order of crypto backends:
+    1. USE_OPENSSL
+--- a/lib/curl_ntlm_core.c
++++ b/lib/curl_ntlm_core.c
+@@ -74,11 +74,7 @@
+ #  include <nettle/des.h>
+ #  define USE_CURL_DES_SET_ODD_PARITY
+ #elif defined(USE_MBEDTLS) && defined(HAVE_MBEDTLS_DES_CRYPT_ECB)
+-#  include <mbedtls/version.h>
+-#  if MBEDTLS_VERSION_NUMBER < 0x03020000
+-#  error "mbedTLS 3.2.0 or greater required"
+-#  endif
+-#  include <mbedtls/des.h>
++#  include "extlibs/ciphers.h" /* XtouchPR: mbedTLS is built without DES */
+ #  define USE_MBEDTLS_DES
+ #elif defined(USE_OS400CRYPTO)
+ #  include "cipher.mih"  /* mih/cipher */
+@@ -98,6 +94,10 @@
+ #include "curl_md4.h"
+ #include "vauth/vauth.h"
+ 
++#ifndef HMAC_MD5_LENGTH
++#define HMAC_MD5_LENGTH 16
++#endif
++
+ #ifdef USE_CURL_DES_SET_ODD_PARITY
+ /*
+  * curl_des_set_odd_parity()
+@@ -201,19 +201,16 @@
+ static bool encrypt_des(const unsigned char *in, unsigned char *out,
+                         const unsigned char *key_56)
+ {
+-  mbedtls_des_context ctx;
++  MocSchedule ks; /* XtouchPR */
+   char key[8];
+ 
+   /* Expand the 56-bit key to 64 bits */
+   extend_key_56_to_64(key_56, key);
+ 
+-  /* Set the key parity to odd */
+-  mbedtls_des_key_set_parity((unsigned char *)key);
+-
+-  /* Perform the encryption */
+-  mbedtls_des_init(&ctx);
+-  mbedtls_des_setkey_enc(&ctx, (unsigned char *)key);
+-  return mbedtls_des_crypt_ecb(&ctx, in, out) == 0;
++  /* XtouchPR: Lua/extlibs/ciphers.c, which does not look at the parity */
++  moc_block_key(MOC_DES, (const unsigned char *)key, &ks);
++  moc_block(MOC_DES, &ks, 1, in, 8, out);
++  return TRUE;
+ }
+ 
+ #elif defined(USE_OS400CRYPTO)
+--- a/lib/curl_sasl.c
++++ b/lib/curl_sasl.c
+@@ -57,6 +57,7 @@
+   { "DIGEST-MD5",   10, SASL_MECH_DIGEST_MD5 },
+   { "GSSAPI",       6,  SASL_MECH_GSSAPI },
+   { "EXTERNAL",     8,  SASL_MECH_EXTERNAL },
++  { "NTLM",         4,  SASL_MECH_NTLM },
+   { "XOAUTH2",      7,  SASL_MECH_XOAUTH2 },
+   { "OAUTHBEARER",  11, SASL_MECH_OAUTHBEARER },
+   { "SCRAM-SHA-1",  11, SASL_MECH_SCRAM_SHA_1 },
+@@ -162,6 +163,8 @@
+       mechs |= SASL_MECH_PLAIN | SASL_MECH_LOGIN;
+     if(auth & CURLAUTH_DIGEST)
+       mechs |= SASL_MECH_DIGEST_MD5;
++    if(auth & CURLAUTH_NTLM)
++      mechs |= SASL_MECH_NTLM;
+     if(auth & CURLAUTH_BEARER)
+       mechs |= SASL_MECH_OAUTHBEARER | SASL_MECH_XOAUTH2;
+     if(auth & CURLAUTH_GSSAPI)
+@@ -191,6 +194,8 @@
+     "CRAMMD5",
+     "DIGESTMD5",
+     "DIGESTMD5_RESP",
++    "NTLM",
++    "NTLM_TYPE2MSG",
+     "GSSAPI",
+     "GSSAPI_TOKEN",
+     "GSSAPI_NO_DATA",
+@@ -212,7 +217,7 @@
+   sasl->state = newstate;
+ }
+ 
+-#if defined(USE_GSASL) || defined(USE_KERBEROS5) || \
++#if defined(USE_NTLM) || defined(USE_GSASL) || defined(USE_KERBEROS5) || \
+   !defined(CURL_DISABLE_DIGEST_AUTH)
+ /* Get the SASL server message and convert it to binary. */
+ static CURLcode get_server_message(struct SASL *sasl, struct Curl_easy *data,
+@@ -404,6 +409,35 @@
+ }
+ #endif /* !CURL_DISABLE_DIGEST_AUTH */
+ 
++#ifdef USE_NTLM
++static bool sasl_choose_ntlm(struct Curl_easy *data, struct sasl_ctx *sctx)
++{
++  if((sctx->enabledmechs & SASL_MECH_NTLM) &&
++     Curl_auth_is_ntlm_supported()) {
++     const char *service = Curl_creds_has_sasl_service(sctx->conn->creds) ?
++      Curl_creds_sasl_service(sctx->conn->creds) : sctx->sasl->params->service;
++    const char *hostname;
++
++    Curl_conn_get_current_host(data, &hostname, NULL);
++
++    sctx->mech = SASL_MECH_STRING_NTLM;
++    sctx->state1 = SASL_NTLM;
++    sctx->state2 = SASL_NTLM_TYPE2MSG;
++    sctx->sasl->authused = SASL_MECH_NTLM;
++
++    if(sctx->sasl->force_ir || data->set.sasl_ir) {
++      struct ntlmdata *ntlm = Curl_auth_ntlm_get(sctx->conn, FALSE);
++      sctx->result = !ntlm ? CURLE_OUT_OF_MEMORY :
++        Curl_auth_create_ntlm_type1_message(data, sctx->conn->creds,
++                                            service, hostname,
++                                            ntlm, &sctx->resp);
++    }
++    return TRUE;
++  }
++  return FALSE;
++}
++#endif /* USE_NTLM */
++
+ static bool sasl_choose_oauth(struct Curl_easy *data, struct sasl_ctx *sctx)
+ {
+   if(Curl_creds_has_oauth_bearer(data->state.creds) &&
+@@ -507,6 +541,9 @@
+ #ifndef CURL_DISABLE_DIGEST_AUTH
+      sasl_choose_digest(data, &sctx) ||
+ #endif
++#ifdef USE_NTLM
++     sasl_choose_ntlm(data, &sctx) ||
++#endif
+      sasl_choose_oauth(data, &sctx) ||
+      sasl_choose_oauth2(data, &sctx) ||
+      sasl_choose_plain(data, &sctx) ||
+@@ -626,6 +663,31 @@
+     break;
+ #endif
+ 
++#ifdef USE_NTLM
++  case SASL_NTLM: {
++    /* Create the type-1 message */
++    struct ntlmdata *ntlm = Curl_auth_ntlm_get(conn, FALSE);
++    result = !ntlm ? CURLE_OUT_OF_MEMORY :
++      Curl_auth_create_ntlm_type1_message(data, conn->creds,
++                                          sasl->params->service, hostname,
++                                          ntlm, &resp);
++    newstate = SASL_NTLM_TYPE2MSG;
++    break;
++  }
++  case SASL_NTLM_TYPE2MSG: {
++    /* Decode the type-2 message */
++    struct ntlmdata *ntlm = Curl_auth_ntlm_get(conn, FALSE);
++    result = !ntlm ? CURLE_OUT_OF_MEMORY :
++      get_server_message(sasl, data, &serverdata);
++    if(!result)
++      result = Curl_auth_decode_ntlm_type2_message(data, &serverdata, ntlm);
++    if(!result)
++      result = Curl_auth_create_ntlm_type3_message(data, conn->creds,
++                                                   ntlm, &resp);
++    break;
++  }
++#endif
++
+ #ifdef USE_KERBEROS5
+   case SASL_GSSAPI: {
+     struct kerberos5data *krb5 = Curl_auth_krb5_get(conn);
+@@ -802,7 +864,11 @@
+ #else
+ #define CURL_SASL_DIGEST      FALSE
+ #endif
+-
++#ifndef USE_NTLM
++#define CURL_SASL_NTLM        TRUE
++#else
++#define CURL_SASL_NTLM        FALSE
++#endif
+   /* Failing SASL authentication is a pain. Give a helping hand if
+    * we were unable to select an AUTH mechanism.
+    * `sasl->authmechs` are mechanisms offered by the peer
+@@ -829,6 +895,8 @@
+                   CURL_SASL_DIGEST, Curl_auth_is_digest_supported(), NULL);
+     sasl_unchosen(data, SASL_MECH_CRAM_MD5, enabledmechs,
+                   CURL_SASL_DIGEST, TRUE, NULL);
++    sasl_unchosen(data, SASL_MECH_NTLM, enabledmechs,
++                  CURL_SASL_NTLM, Curl_auth_is_ntlm_supported(), NULL);
+     sasl_unchosen(data, SASL_MECH_OAUTHBEARER, enabledmechs, TRUE, TRUE,
+                   Curl_creds_has_oauth_bearer(data->conn->creds) ?
+                   NULL : "CURLOPT_XOAUTH2_BEARER");
+--- a/lib/curl_sasl.h
++++ b/lib/curl_sasl.h
+@@ -53,6 +53,7 @@
+ #define SASL_MECH_STRING_DIGEST_MD5     "DIGEST-MD5"
+ #define SASL_MECH_STRING_GSSAPI         "GSSAPI"
+ #define SASL_MECH_STRING_EXTERNAL       "EXTERNAL"
++#define SASL_MECH_STRING_NTLM           "NTLM"
+ #define SASL_MECH_STRING_XOAUTH2        "XOAUTH2"
+ #define SASL_MECH_STRING_OAUTHBEARER    "OAUTHBEARER"
+ #define SASL_MECH_STRING_SCRAM_SHA_1    "SCRAM-SHA-1"
+@@ -71,6 +72,8 @@
+   SASL_CRAMMD5,
+   SASL_DIGESTMD5,
+   SASL_DIGESTMD5_RESP,
++  SASL_NTLM,
++  SASL_NTLM_TYPE2MSG,
+   SASL_GSSAPI,
+   SASL_GSSAPI_TOKEN,
+   SASL_GSSAPI_NO_DATA,
+--- a/lib/curl_setup.h
++++ b/lib/curl_setup.h
+@@ -703,6 +703,20 @@
+ #define USE_KERBEROS5
+ #endif
+ 
++/* Single point where USE_NTLM definition might be defined */
++#ifdef CURL_ENABLE_NTLM
++#  if (defined(USE_OPENSSL) && defined(HAVE_DES_ECB_ENCRYPT)) ||   \
++  defined(USE_GNUTLS) ||                                           \
++  (defined(USE_MBEDTLS) && defined(HAVE_MBEDTLS_DES_CRYPT_ECB)) || \
++  defined(USE_OS400CRYPTO) || defined(USE_WIN32_CRYPTO) ||         \
++  (defined(USE_WOLFSSL) && defined(HAVE_WC_DES_ECBENCRYPT))
++#    define USE_CURL_NTLM_CORE
++#  endif
++#  if defined(USE_CURL_NTLM_CORE) || defined(USE_WINDOWS_SSPI)
++#    define USE_NTLM
++#  endif
++#endif
++
+ #if defined(USE_LIBSSH2) || defined(USE_LIBSSH)
+ #define USE_SSH
+ #endif
+@@ -1592,6 +1606,7 @@
+ #ifdef USE_OPENSSL
+ /* OpenSSL 3 marks these functions deprecated but we have no replacements (yet)
+    so tell the compiler to not warn for them:
++   - DES_* (for NTLM)
+    - EVP_PKEY_get1_RSA, RSA_flags, RSA_free (auto-skipped for OpenSSL built
+      with no-deprecated) */
+ #  define OPENSSL_SUPPRESS_DEPRECATED
 --- a/lib/curlx/wait.c
 +++ b/lib/curlx/wait.c
 @@ -35,6 +35,7 @@
@@ -227,7 +501,141 @@
  #define MAX_HSTS_HOSTLEN 2048
 --- a/lib/http.c
 +++ b/lib/http.c
-@@ -1736,7 +1736,10 @@
+@@ -58,6 +58,7 @@
+ #include "vauth/vauth.h"
+ #include "vquic/vquic.h"
+ #include "http_digest.h"
++#include "http_ntlm.h"
+ #include "http_negotiate.h"
+ #include "http_aws_sigv4.h"
+ #include "http_httpsig.h"
+@@ -341,6 +342,8 @@
+   else if((avail & CURLAUTH_DIGEST) && have_user_pass)
+     pick->picked = CURLAUTH_DIGEST;
+ #endif
++  else if(avail & CURLAUTH_NTLM)
++    pick->picked = CURLAUTH_NTLM;
+ #ifndef CURL_DISABLE_BASIC_AUTH
+   else if((avail & CURLAUTH_BASIC) && have_user_pass)
+     pick->picked = CURLAUTH_BASIC;
+@@ -388,7 +391,7 @@
+    * checks below influence of the upload is to be continued
+    * or aborted early.
+    * This depends on how much remains to be sent and in what state
+-   * the authentication is. Some auth schemes such as Negotiate do not work
++   * the authentication is. Some auth schemes such as NTLM do not work
+    * for a new connection. */
+   if(needs_rewind) {
+     infof(data, "Need to rewind upload for next request");
+@@ -401,6 +404,18 @@
+ 
+   if(abort_upload) {
+     /* We would like to abort the upload - but should we? */
++#ifdef USE_NTLM
++    if((data->state.authproxy.picked == CURLAUTH_NTLM) ||
++       (data->state.authhost.picked == CURLAUTH_NTLM)) {
++      VERBOSE(ongoing_auth = "NTLM");
++      if((conn->http_ntlm_state != NTLMSTATE_NONE) ||
++         (conn->proxy_ntlm_state != NTLMSTATE_NONE)) {
++        /* The NTLM-negotiation has started, keep on sending.
++         * Need to do further work on same connection */
++        abort_upload = FALSE;
++      }
++    }
++#endif
+ #ifdef USE_SPNEGO
+     /* There is still data left to send */
+     if((data->state.authproxy.picked == CURLAUTH_NEGOTIATE) ||
+@@ -538,6 +553,13 @@
+       data->state.authproblem = TRUE;
+     else
+       data->info.httpauthpicked = data->state.authhost.picked;
++    if(data->state.authhost.picked == CURLAUTH_NTLM &&
++       (data->req.httpversion_sent > 11)) {
++      infof(data, "Forcing HTTP/1.1 for NTLM");
++      connclose(conn);
++      data->state.http_neg.wanted = CURL_HTTP_V1x;
++      data->state.http_neg.allowed = CURL_HTTP_V1x;
++    }
+   }
+ #ifndef CURL_DISABLE_PROXY
+   if(conn->http_proxy.creds &&
+@@ -654,6 +676,19 @@
+     break;
+ #endif
+ 
++#ifdef USE_NTLM
++  case CURLAUTH_NTLM:
++    if(proxy || Curl_auth_allowed_to_host(data)) {
++      *pauth_used = "NTLM";
++      result = Curl_output_ntlm(data, proxy);
++      if(result)
++        return result;
++    }
++    else
++      authstatus->done = TRUE;
++    break;
++#endif
++
+ #ifndef CURL_DISABLE_DIGEST_AUTH
+   case CURLAUTH_DIGEST:
+     *pauth_used = "Digest";
+@@ -895,6 +930,35 @@
+ }
+ #endif
+ 
++#ifdef USE_NTLM
++static CURLcode auth_ntlm(struct Curl_easy *data,
++                          bool proxy,
++                          const char *auth,
++                          struct auth *authp,
++                          uint32_t *availp)
++{
++  /* NTLM support requires the SSL crypto libs */
++  if((authp->avail & CURLAUTH_NTLM) || Curl_auth_is_ntlm_supported()) {
++    *availp |= CURLAUTH_NTLM;
++    authp->avail |= CURLAUTH_NTLM;
++
++    if(authp->picked == CURLAUTH_NTLM) {
++      /* NTLM authentication is picked and activated */
++      CURLcode result = Curl_input_ntlm(data, proxy, auth);
++      if(!result)
++        data->state.authproblem = FALSE;
++      else {
++        if(result == CURLE_OUT_OF_MEMORY)
++          return result;
++        infof(data, "NTLM authentication problem, ignoring.");
++        data->state.authproblem = TRUE;
++      }
++    }
++  }
++  return CURLE_OK;
++}
++#endif
++
+ #ifndef CURL_DISABLE_DIGEST_AUTH
+ static CURLcode auth_digest(struct Curl_easy *data,
+                             bool proxy,
+@@ -979,6 +1043,7 @@
+    * This resource requires authentication
+    */
+ #if defined(USE_SPNEGO) ||                      \
++  defined(USE_NTLM) ||                          \
+   !defined(CURL_DISABLE_DIGEST_AUTH) ||         \
+   !defined(CURL_DISABLE_BASIC_AUTH) ||          \
+   !defined(CURL_DISABLE_BEARER_AUTH)
+@@ -1019,6 +1084,10 @@
+     if(authcmp("Negotiate", auth))
+       result = auth_spnego(data, proxy, auth, authp, availp);
+ #endif
++#ifdef USE_NTLM
++    if(!result && authcmp("NTLM", auth))
++      result = auth_ntlm(data, proxy, auth, authp, availp);
++#endif
+ #ifndef CURL_DISABLE_DIGEST_AUTH
+     if(!result && authcmp("Digest", auth))
+       result = auth_digest(data, proxy, auth, authp, availp);
+@@ -1736,7 +1805,10 @@
               we will force length zero then */
            curlx_str_casecompare2(name, STRCONST("Content-Length")))
      goto out;
@@ -239,7 +647,7 @@
      /* Connection headers are handled specially */
      goto out;
    else if((x->httpversion >= 20) &&
-@@ -2277,13 +2280,28 @@
+@@ -2277,13 +2349,28 @@
    /* not reached */
  }
  
@@ -272,7 +680,7 @@
    }
    return CURLE_OK;
  }
-@@ -2358,7 +2376,9 @@
+@@ -2358,7 +2445,9 @@
         Expect: 100-continue to the headers which actually speeds up post
         operations (as there is one packet coming back from the web server) */
      curl_off_t client_len = Curl_creader_client_length(data);
@@ -283,7 +691,7 @@
        result = curlx_dyn_addn(r, STRCONST("Expect: 100-continue\r\n"));
        if(result)
          return result;
-@@ -2448,6 +2468,33 @@
+@@ -2448,6 +2537,33 @@
  
  #ifndef CURL_DISABLE_COOKIES
  
@@ -317,7 +725,7 @@
  static CURLcode http_cookies(struct Curl_easy *data,
                               struct dynbuf *r)
  {
-@@ -2456,7 +2503,7 @@
+@@ -2456,7 +2572,7 @@
    bool linecap = FALSE;
    if(CURL_EASY_STR(data, STRING_COOKIE) &&
       !Curl_checkheaders(data, STRCONST("Cookie")) &&
@@ -326,7 +734,7 @@
      addcookies = CURL_EASY_STR(data, STRING_COOKIE);
  
    if(data->cookies || addcookies) {
-@@ -2681,6 +2728,8 @@
+@@ -2681,6 +2797,8 @@
    }
    if(!result && (rlen < curlx_dyn_len(req)))
      result = curlx_dyn_addn(req, STRCONST("\r\n"));
@@ -335,7 +743,7 @@
    if(result)
      return result;
  
-@@ -2795,7 +2844,8 @@
+@@ -2795,7 +2913,8 @@
      if(!Curl_checkheaders(data, STRCONST("TE")) &&
         data->set.http_transfer_encoding) {
        data->state.http_hd_te = TRUE;
@@ -345,7 +753,7 @@
      }
  #endif
      break;
-@@ -2867,7 +2917,9 @@
+@@ -2867,7 +2986,9 @@
      break;
  
    case H1_HD_CONNECTION: {
@@ -355,6 +763,57 @@
 +      result = http_add_connection_hd(data, req);
      break;
    }
+ 
+@@ -3847,16 +3968,27 @@
+   return CURLE_OK;
+ }
+ 
+-#ifdef USE_SPNEGO
++#if defined(USE_NTLM) || defined(USE_SPNEGO)
+ /*
+- * Check if SPNEGO authentication negotiation failed due to connection closure
+- * (typically on HTTP/1.0 servers).
++ * Check if NTLM or SPNEGO authentication negotiation failed due to
++ * connection closure (typically on HTTP/1.0 servers).
+  */
+ static void http_check_auth_closure(struct Curl_easy *data,
+                                     struct connectdata *conn)
+ {
+   /* At this point we have some idea about the fate of the connection. If we
+      are closing the connection it may result auth failure. */
++#ifdef USE_NTLM
++  if(conn->bits.close &&
++     (((data->req.httpcode == 401) &&
++       (conn->http_ntlm_state == NTLMSTATE_TYPE2)) ||
++      ((data->req.httpcode == 407) &&
++       (conn->proxy_ntlm_state == NTLMSTATE_TYPE2)))) {
++    infof(data, "Connection closure while negotiating auth (HTTP 1.0?)");
++    data->state.authproblem = TRUE;
++  }
++#endif
++#ifdef USE_SPNEGO
+   if(conn->bits.close &&
+     (((data->req.httpcode == 401) &&
+       (conn->http_negotiate_state == CURL_NEGO_AUTH_RECV)) ||
+@@ -3873,6 +4005,7 @@
+      (data->req.httpcode != 407)) {
+     conn->proxy_negotiate_state = CURL_NEGO_AUTH_SUCC;
+   }
++#endif
+ }
+ #else
+ #define http_check_auth_closure(x, y) /* empty */
+--- a/lib/md5.c
++++ b/lib/md5.c
+@@ -23,7 +23,8 @@
+  ***************************************************************************/
+ #include "curl_setup.h"
+ 
+-#ifndef CURL_DISABLE_DIGEST_AUTH
++#if (defined(USE_CURL_NTLM_CORE) && !defined(USE_WINDOWS_SSPI)) || \
++  !defined(CURL_DISABLE_DIGEST_AUTH)
+ 
+ #include "curl_md5.h"
  
 --- a/lib/mime.c
 +++ b/lib/mime.c
@@ -391,6 +850,26 @@
  #define MAX_ENCODED_LINE_LENGTH         76  /* Maximum encoded line length. */
  #define ENCODING_BUFFER_SIZE            256 /* Encoding temp buffers size. */
  
+--- a/lib/multi.c
++++ b/lib/multi.c
+@@ -613,10 +613,14 @@
+   if(conn->bits.close)
+     return TRUE;
+ 
+-  /* if data->set.reuse_forbid is TRUE, it means the libcurl client has forced
+-     us to close this connection. This is ignored for requests taking place in
+-     a NEGOTIATE authentication handshake. */
++  /* if data->set.reuse_forbid is TRUE, it means the libcurl client has
++     forced us to close this connection. This is ignored for requests taking
++     place in a NTLM/NEGOTIATE authentication handshake. */
+   if(data->set.reuse_forbid
++#ifdef USE_NTLM
++     && !(conn->http_ntlm_state == NTLMSTATE_TYPE2 ||
++          conn->proxy_ntlm_state == NTLMSTATE_TYPE2)
++#endif
+ #ifdef USE_SPNEGO
+      && !(conn->http_negotiate_state == CURL_NEGO_AUTH_RECV ||
+           conn->proxy_negotiate_state == CURL_NEGO_AUTH_RECV)
 --- a/lib/netrc.c
 +++ b/lib/netrc.c
 @@ -43,6 +43,7 @@
@@ -423,6 +902,95 @@
    if(!data->progress.hide) {
      int rc;
      if(data->set.fxferinfo) {
+--- a/lib/protocol.c
++++ b/lib/protocol.c
+@@ -36,6 +36,7 @@
+ #include "mqtt.h"
+ #include "pop3.h"
+ #include "rtsp.h"
++#include "smb.h"
+ #include "smtp.h"
+ #include "telnet.h"
+ #include "tftp.h"
+@@ -307,6 +308,32 @@
+   PORT_SSH,                             /* defport */
+ };
+ 
++const struct Curl_scheme Curl_scheme_smb = {
++  "smb",                                /* scheme */
++#if defined(CURL_ENABLE_SMB) && defined(USE_CURL_NTLM_CORE)
++  &Curl_protocol_smb,
++#else
++  ZERO_NULL,
++#endif
++  CURLPROTO_SMB,                        /* protocol */
++  CURLPROTO_SMB,                        /* family */
++  PROTOPT_NONE,                         /* flags */
++  PORT_SMB,                             /* defport */
++};
++
++const struct Curl_scheme Curl_scheme_smbs = {
++  "smbs",                               /* scheme */
++#if defined(CURL_ENABLE_SMB) && defined(USE_CURL_NTLM_CORE) && defined(USE_SSL)
++  &Curl_protocol_smb,
++#else
++  ZERO_NULL,
++#endif
++  CURLPROTO_SMBS,                       /* protocol */
++  CURLPROTO_SMB,                        /* family */
++  PROTOPT_SSL,                          /* flags */
++  PORT_SMBS,                            /* defport */
++};
++
+ const struct Curl_scheme Curl_scheme_smtp = {
+   "smtp",                           /* scheme */
+ #ifdef CURL_DISABLE_SMTP
+@@ -463,6 +490,8 @@
+     return &Curl_scheme_wss;
+   case MKPROT(0, 's', 'c', 'p'):
+     return &Curl_scheme_scp;
++  case MKPROT(0, 's', 'm', 'b'):
++    return &Curl_scheme_smb;
+   }
+   return NULL;
+ }
+@@ -486,6 +515,8 @@
+     return &Curl_scheme_sftp;
+   case MKPROT('s', 'm', 't', 'p'):
+     return &Curl_scheme_smtp;
++  case MKPROT('s', 'm', 'b', 's'):
++    return &Curl_scheme_smbs;
+   case MKPROT('f', 't', 'p', 's'):
+     return &Curl_scheme_ftps;
+   case MKPROT('f', 'i', 'l', 'e'):
+--- a/lib/protocol.h
++++ b/lib/protocol.h
+@@ -46,6 +46,8 @@
+ #define PORT_IMAPS  993
+ #define PORT_POP3   110
+ #define PORT_POP3S  995
++#define PORT_SMB    445
++#define PORT_SMBS   445
+ #define PORT_SMTP   25
+ #define PORT_SMTPS  465 /* sometimes called SSMTP */
+ #define PORT_RTSP   554
+@@ -84,6 +86,7 @@
+                            CURLPROTO_WSS)
+ #define PROTO_FAMILY_FTP  (CURLPROTO_FTP | CURLPROTO_FTPS)
+ #define PROTO_FAMILY_POP3 (CURLPROTO_POP3 | CURLPROTO_POP3S)
++#define PROTO_FAMILY_SMB  (CURLPROTO_SMB | CURLPROTO_SMBS)
+ #define PROTO_FAMILY_SMTP (CURLPROTO_SMTP | CURLPROTO_SMTPS)
+ #define PROTO_FAMILY_SSH  (CURLPROTO_SCP | CURLPROTO_SFTP)
+ 
+@@ -285,6 +288,8 @@
+ extern const struct Curl_scheme Curl_scheme_rtsp;
+ extern const struct Curl_scheme Curl_scheme_scp;
+ extern const struct Curl_scheme Curl_scheme_sftp;
++extern const struct Curl_scheme Curl_scheme_smb;
++extern const struct Curl_scheme Curl_scheme_smbs;
+ extern const struct Curl_scheme Curl_scheme_smtp;
+ extern const struct Curl_scheme Curl_scheme_smtps;
+ extern const struct Curl_scheme Curl_scheme_socks;
 --- a/lib/select.c
 +++ b/lib/select.c
 @@ -35,6 +35,7 @@
@@ -442,6 +1010,67 @@
    if(r <= 0) {
      if((r == -1) && (SOCKERRNO == SOCKEINTR))
        /* make EINTR from select or poll not a "lethal" error */
+--- a/lib/setopt.c
++++ b/lib/setopt.c
+@@ -222,7 +222,9 @@
+     }
+ 
+     /* switch off bits we cannot support */
++#ifndef USE_NTLM
+     auth &= ~CURLAUTH_NTLM; /* no NTLM support */
++#endif
+ #ifndef USE_SPNEGO
+     auth &= ~CURLAUTH_NEGOTIATE; /* no Negotiate (SPNEGO) auth without GSS-API
+                                     or SSPI */
+--- a/lib/smb.c
++++ b/lib/smb.c
+@@ -371,7 +371,7 @@
+   }
+ }
+ 
+-static void smb_easy_dtor(void *key, size_t klen, void *entry)
++static void smb_easy_dtor(const void *key, size_t klen, void *entry)
+ {
+   struct smb_request *req = entry;
+   (void)key;
+@@ -380,7 +380,7 @@
+   curlx_free(req);
+ }
+ 
+-static void smb_conn_dtor(void *key, size_t klen, void *entry)
++static void smb_conn_dtor(const void *key, size_t klen, void *entry)
+ {
+   struct smb_conn *smbc = entry;
+   (void)key;
+@@ -901,9 +901,9 @@
+ 
+   if(smbc->state == SMB_CONNECTING) {
+ #ifdef USE_SSL
+-    if(Curl_conn_is_ssl(conn, FIRSTSOCKET)) {
++    if(Curl_conn_is_ssl(conn)) {
+       bool ssl_done = FALSE;
+-      result = Curl_conn_connect(data, FIRSTSOCKET, FALSE, &ssl_done);
++      result = Curl_conn_connect(data, FALSE, &ssl_done);
+       if(result && result != CURLE_AGAIN)
+         return result;
+       if(!ssl_done)
+@@ -1201,7 +1201,7 @@
+ static CURLcode smb_pollset(struct Curl_easy *data,
+                             struct easy_pollset *ps)
+ {
+-  return Curl_pollset_add_inout(data, ps, data->conn->sock[FIRSTSOCKET]);
++  return Curl_pollset_add_inout(data, ps, data->conn->chain.sock);
+ }
+ 
+ static CURLcode smb_do(struct Curl_easy *data, bool *done)
+@@ -1222,6 +1222,7 @@
+  */
+ const struct Curl_protocol Curl_protocol_smb = {
+   smb_setup_connection,                 /* setup_connection */
++  ZERO_NULL,                            /* setup_filters */
+   smb_do,                               /* do_it */
+   ZERO_NULL,                            /* done */
+   ZERO_NULL,                            /* do_more */
 --- a/lib/strerror.c
 +++ b/lib/strerror.c
 @@ -31,6 +31,7 @@
@@ -599,6 +1228,305 @@
  
    case CURLUE_BAD_SCHEME:
      return "Bad scheme";
+--- a/lib/url.c
++++ b/lib/url.c
+@@ -617,6 +617,8 @@
+   struct ssl_filter_config proxy_ssl_config;
+ #endif
+   BIT(may_multiplex);
++  BIT(want_ntlm_http);
++  BIT(want_proxy_ntlm_http);
+   BIT(want_nego_http);
+   BIT(want_proxy_nego_http);
+   BIT(may_tls); /* May upgrade clear-text connection to TLS, can only reuse
+@@ -946,6 +948,47 @@
+   return TRUE;
+ }
+ 
++#ifdef USE_NTLM
++static bool url_match_auth_ntlm(struct connectdata *conn,
++                                struct url_conn_match *m)
++{
++  if(conn->http_ntlm_state != NTLMSTATE_NONE) {
++    /* Connection is using NTLM. We cannot reuse if transfer
++     * has different Auth input parameters. */
++    if(!m->want_ntlm_http ||
++       !Curl_creds_same(conn->creds, m->data->state.creds) ||
++       !Curl_peer_equal(conn->creds_origin, m->data->state.origin))
++      return FALSE;
++  }
++  else if(m->want_ntlm_http) {
++    /* Transfer wants NTLM, connection is not using it.
++     * Do not reuse when connection credentials state is bound to an origin
++     * and it or creds differ. */
++    if(conn->creds_origin &&
++       (!Curl_creds_same(conn->creds, m->data->state.creds) ||
++        !Curl_peer_equal(conn->creds_origin, m->data->state.origin)))
++      return FALSE;
++  }
++
++#ifndef CURL_DISABLE_PROXY
++  /* Same for Proxy NTLM authentication */
++  if(conn->proxy_ntlm_state != NTLMSTATE_NONE) {
++    if(!m->want_proxy_ntlm_http ||
++       !Curl_creds_same(m->needle->http_proxy.creds, conn->http_proxy.creds))
++      return FALSE;
++  }
++  else if(m->want_proxy_ntlm_http) {
++    if(conn->http_proxy.creds &&
++       !Curl_creds_same(m->needle->http_proxy.creds, conn->http_proxy.creds))
++      return FALSE;
++  }
++#endif
++  return TRUE;
++}
++#else
++#define url_match_auth_ntlm(c, m) ((void)(c), (void)(m), TRUE)
++#endif
++
+ #ifdef USE_SPNEGO
+ static bool url_match_auth_nego(struct connectdata *conn,
+                                 struct url_conn_match *m)
+@@ -1024,6 +1067,9 @@
+   if(!url_match_proto_config(conn, m))
+     return CPOOL_MATCH_CONT;
+ 
++  if(!url_match_auth_ntlm(conn, m))
++    return CPOOL_MATCH_CONT;
++
+   if(!url_match_auth_nego(conn, m))
+     return CPOOL_MATCH_CONT;
+ 
+@@ -2205,6 +2251,19 @@
+   m->now = *Curl_pgrs_now(data);
+   m->may_multiplex = xfer_may_multiplex(data, needle);
+ 
++#ifdef USE_NTLM
++  m->want_ntlm_http =
++    (data->state.authhost.want & CURLAUTH_NTLM) &&
++    (needle->scheme->protocol & PROTO_FAMILY_HTTP) &&
++    Curl_auth_allowed_to_host(data);
++#ifndef CURL_DISABLE_PROXY
++  m->want_proxy_ntlm_http =
++    needle->http_proxy.creds &&
++    (data->state.authproxy.want & CURLAUTH_NTLM) &&
++    (needle->scheme->protocol & PROTO_FAMILY_HTTP);
++#endif
++#endif
++
+ #if !defined(CURL_DISABLE_HTTP) && defined(USE_SPNEGO)
+   m->want_nego_http =
+     (data->state.authhost.want & CURLAUTH_NEGOTIATE) &&
+@@ -2384,6 +2443,25 @@
+       DEBUGF(infof(data, "Error: clone connection SSL config"));
+       goto out;
+     }
++
++#ifdef USE_NTLM
++    /* If NTLM is requested in a part of this connection, make sure we do not
++       assume the state is fine as this is a fresh connection and NTLM is
++       connection based. */
++    if((data->state.authhost.picked & CURLAUTH_NTLM) &&
++       data->state.authhost.done) {
++      infof(data, "NTLM picked AND auth done set, clear picked");
++      data->state.authhost.picked = CURLAUTH_NONE;
++      data->state.authhost.done = FALSE;
++    }
++
++    if((data->state.authproxy.picked & CURLAUTH_NTLM) &&
++       data->state.authproxy.done) {
++      infof(data, "NTLM-proxy picked AND auth done set, clear picked");
++      data->state.authproxy.picked = CURLAUTH_NONE;
++      data->state.authproxy.done = FALSE;
++    }
++#endif
+   }
+ 
+   /* COMMON setup code for reused and new connections from here on. */
+--- a/lib/urldata.h
++++ b/lib/urldata.h
+@@ -93,6 +93,7 @@
+ #include "protocol.h"
+ #include "ftp.h"
+ #include "http.h"
++#include "smb.h"
+ #include "mqtt.h"
+ #include "ftplistparser.h"
+ #include "multihandle.h"
+@@ -161,6 +162,14 @@
+ };
+ #endif
+ 
++typedef enum {
++  NTLMSTATE_NONE,
++  NTLMSTATE_TYPE1,
++  NTLMSTATE_TYPE2,
++  NTLMSTATE_TYPE3,
++  NTLMSTATE_LAST
++} curlntlm;
++
+ #define CURL_NEGO_AUTH_NONE   0U
+ #define CURL_NEGO_AUTH_RECV   1U
+ #define CURL_NEGO_AUTH_SENT   2U
+@@ -309,6 +318,11 @@
+   CtxtHandle *sslContext;
+ #endif
+ 
++#ifdef USE_NTLM
++  curlntlm http_ntlm_state;
++  curlntlm proxy_ntlm_state;
++#endif
++
+   /* When this connection is created, store the conditions for the local end
+      bind. This is stored before the actual bind and before any connection is
+      made and will serve the purpose of being used for comparison reasons so
+--- a/lib/vauth/vauth.c
++++ b/lib/vauth/vauth.c
+@@ -149,6 +149,36 @@
+          Curl_peer_equal(data->state.initial_origin, origin);
+ }
+ 
++#ifdef USE_NTLM
++static void ntlm_conn_dtor(const void *key, size_t klen, void *entry)
++{
++  struct ntlmdata *ntlm = entry;
++  (void)key;
++  (void)klen;
++  DEBUGASSERT(ntlm);
++  Curl_auth_cleanup_ntlm(ntlm);
++  curlx_free(ntlm);
++}
++
++struct ntlmdata *Curl_auth_ntlm_get(struct connectdata *conn, bool proxy)
++{
++  const char *key = proxy ? CURL_META_NTLM_PROXY_CONN : CURL_META_NTLM_CONN;
++  struct ntlmdata *ntlm = Curl_conn_meta_get(conn, key);
++  if(!ntlm) {
++    ntlm = curlx_calloc(1, sizeof(*ntlm));
++    if(!ntlm || Curl_conn_meta_set(conn, key, ntlm, ntlm_conn_dtor))
++      return NULL;
++  }
++  return ntlm;
++}
++
++void Curl_auth_ntlm_remove(struct connectdata *conn, bool proxy)
++{
++  Curl_conn_meta_remove(conn, proxy ? CURL_META_NTLM_PROXY_CONN
++                                    : CURL_META_NTLM_CONN);
++}
++#endif /* USE_NTLM */
++
+ #ifdef USE_KERBEROS5
+ static void krb5_conn_dtor(const void *key, size_t klen, void *entry)
+ {
+--- a/lib/vauth/vauth.h
++++ b/lib/vauth/vauth.h
+@@ -38,6 +38,10 @@
+ struct digestdata;
+ #endif
+ 
++#ifdef USE_NTLM
++struct ntlmdata;
++#endif
++
+ #if (defined(HAVE_GSSAPI) || defined(USE_WINDOWS_SSPI)) && defined(USE_SPNEGO)
+ struct negotiatedata;
+ #endif
+@@ -148,6 +152,68 @@
+ void Curl_auth_gsasl_cleanup(struct gsasldata *gsasl);
+ #endif
+ 
++#ifdef USE_NTLM
++
++/* meta key for storing NTML meta at connection */
++#define CURL_META_NTLM_CONN   "meta:auth:ntml:conn"
++/* meta key for storing NTML-PROXY meta at connection */
++#define CURL_META_NTLM_PROXY_CONN   "meta:auth:ntml-proxy:conn"
++
++struct ntlmdata {
++#ifdef USE_WINDOWS_SSPI
++/* The sslContext is used for the Schannel bindings. The
++ * api is available on the Windows 7 SDK and later.
++ */
++  CtxtHandle *sslContext;
++  CredHandle *credentials;
++  CtxtHandle *context;
++  SEC_WINNT_AUTH_IDENTITY_EX identity;
++  SEC_WINNT_AUTH_IDENTITY_EX *p_identity;
++  size_t token_max;
++  BYTE *output_token;
++  BYTE *input_token;
++  size_t input_token_len;
++  TCHAR *spn;
++#else
++  unsigned int flags;
++  unsigned char nonce[8];
++  unsigned int target_info_len;
++  void *target_info; /* TargetInfo received in the NTLM type-2 message */
++#endif
++};
++
++/* This is used to evaluate if NTLM is supported */
++bool Curl_auth_is_ntlm_supported(void);
++
++struct ntlmdata *Curl_auth_ntlm_get(struct connectdata *conn, bool proxy);
++void Curl_auth_ntlm_remove(struct connectdata *conn, bool proxy);
++
++/* This is used to clean up the NTLM specific data */
++void Curl_auth_cleanup_ntlm(struct ntlmdata *ntlm);
++
++/* This is used to generate a base64 encoded NTLM type-1 message */
++CURLcode Curl_auth_create_ntlm_type1_message(struct Curl_easy *data,
++                                             struct Curl_creds *creds,
++                                             const char *default_service,
++                                             const char *host,
++                                             struct ntlmdata *ntlm,
++                                             struct bufref *out);
++
++/* This is used to decode a base64 encoded NTLM type-2 message */
++CURLcode Curl_auth_decode_ntlm_type2_message(struct Curl_easy *data,
++                                             const struct bufref *type2ref,
++                                             struct ntlmdata *ntlm);
++
++/* This is used to generate a base64 encoded NTLM type-3 message */
++CURLcode Curl_auth_create_ntlm_type3_message(struct Curl_easy *data,
++                                             struct Curl_creds *creds,
++                                             struct ntlmdata *ntlm,
++                                             struct bufref *out);
++
++#else
++#define Curl_auth_is_ntlm_supported()     FALSE
++#endif /* USE_NTLM */
++
+ /* This is used to generate a base64 encoded OAuth 2.0 message */
+ CURLcode Curl_auth_create_oauth_bearer_message(struct Curl_creds *creds,
+                                                const char *host,
+--- a/lib/version.c
++++ b/lib/version.c
+@@ -346,6 +346,12 @@
+   "scp",
+   "sftp",
+ #endif
++#if defined(CURL_ENABLE_SMB) && defined(USE_CURL_NTLM_CORE)
++  "smb",
++#  ifdef USE_SSL
++  "smbs",
++#  endif
++#endif
+ #ifndef CURL_DISABLE_SMTP
+   "smtp",
+ #endif
+@@ -488,7 +494,9 @@
+ #ifdef CURL_WITH_MULTI_SSL
+   FEATURE("MultiSSL",    NULL,                CURL_VERSION_MULTI_SSL),
+ #endif
+-  /* NTLM is not supported anymore */
++#ifdef USE_NTLM
++  FEATURE("NTLM",        NULL,                CURL_VERSION_NTLM),
++#endif
+ #ifdef USE_PROXY_HTTP3
+   FEATURE("proxy-HTTP3", NULL,                0),
+ #endif
 --- a/lib/vtls/mbedtls.c
 +++ b/lib/vtls/mbedtls.c
 @@ -67,6 +67,9 @@

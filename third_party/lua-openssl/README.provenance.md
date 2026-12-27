@@ -1,9 +1,9 @@
 # lua-openssl
 
-- Upstream: https://github.com/zhaozg/lua-openssl, tag 0.11.0-3 (01baeefdc77c455727cdc55e5e4f21d7b0a32f10) with its submodule auxiliar (32bf4073ebbd949ef76bbfdd0e973d735a70526d);
-  https://github.com/zhaozg/lua-openssl/releases/download/0.11.0-3/openssl-0.11.0-3.tar.gz, SHA-256 fc8e8ee5cd55f05f789be5649b6c2bcf40eed6fd24195e4436c4ea6a08f7e3ec, has the same files
+- Upstream: https://github.com/zhaozg/lua-openssl, tag 0.11.1-1 with its submodule auxiliar (32bf4073ebbd949ef76bbfdd0e973d735a70526d);
+  https://github.com/zhaozg/lua-openssl/releases/download/0.11.1-1/openssl-0.11.1-1.tar.gz, SHA-256 b49a010d254a44669d4bb84292a5211d805fdd57e312ee78f799c261525abcaf, has the same files
 - Licence: MIT (LICENSE)
-- Version: the original has 0.11.0 with OpenSSL 1.1.1q, built for iOS without engines (its table has the same 191 functions, tests/ossl/names.txt, and no `engine`). 0.11.0-3 is the packaging release of 0.11.0: the same functions and
+- Version: the original has 0.11.1 with OpenSSL 1.1.1q, built for iOS without engines (its table has the same 191 functions, tests/ossl/names.txt, and no `engine`). 0.11.1-1 is the packaging release of 0.11.1: the same functions and
   version number, a start and an end that suit OpenSSL 1.1.
 - Here: src/ and deps/auxiliar as deps/. Not here: tests, documents, oids.txt, the submodule lua-compat (only read for Lua before 5.3). mac.c, param.c, provider.c, th-lock.c and most of compat.c are empty with OpenSSL 1.1.1.
 - Built as the static library MocOpenSSL (project.yml), for the tests by tests/ossl/build.sh. Registered in Lua/extlibs/extlibs.c, loaded by `require 'openssl'` only.
