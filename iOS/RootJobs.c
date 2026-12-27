@@ -75,7 +75,8 @@ static char *read_file(const char *path) {
 static int write_file(const char *path, const char *s) {                          /* whole or not at all */
     char tmp[PATH_ROOM + 8]; snprintf(tmp, sizeof tmp, "%s.new", path); int e = 0, fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600); if (fd < 0) return errno;
     for (size_t n = strlen(s), i = 0; i < n && !e;) { ssize_t k = write(fd, s + i, n - i); if (k > 0) i += (size_t)k; else if (errno != EINTR) e = errno ? errno : EIO; }
-    close(fd); if (!e && rename(tmp, path)) e = errno;
+    if (close(fd) && !e) e = errno;
+    if (!e && rename(tmp, path)) e = errno;
     if (e) unlink(tmp);
     return e;
 }

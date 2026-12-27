@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include "mocpath.h"
+#include "moctree.h"
 typedef struct { char *real, *temp; } FreshFile;
 static int fresh_done(FreshFile *x, int keep){                              /* gọi sau fclose; keep = thay đích, không thì bỏ bản tạm. 0 = xong */
     int bad = 0; if(x->temp && !(keep && !(bad = rename(x->temp,x->real)))) remove(x->temp);
@@ -36,10 +37,9 @@ static FILE *fresh_open(FreshFile *x, const char *path){                    /* N
         if(dir && *name && (x->real = malloc(strlen(dir)+strlen(name)+2))) sprintf(x->real,"%s/%s",dir,name);
         free(dir); if(!x->real) return NULL;
     }
-    size_t dir = (size_t)(strrchr(x->real,'/')-x->real)+1; int fd = -1;
-    if((x->temp = malloc(dir+16))){
-        memcpy(x->temp,x->real,dir); memcpy(x->temp+dir,".moctmpXXXXXX",14);
-        if((fd = moc_temp_file(x->temp,mode)) < 0){ free(x->temp); x->temp = NULL; }
+    size_t room = strlen(x->real)+32; int fd = -1; moc_temp_sweep(x->real);
+    if((x->temp = malloc(room))){
+        if(moc_temp_name(x->temp,room,x->real) || (fd = moc_temp_file(x->temp,mode)) < 0){ free(x->temp); x->temp = NULL; }
     }
     if(fd >= 0 && !(f = fdopen(fd,"wb"))) close(fd);
     if(!f) fresh_done(x,0);

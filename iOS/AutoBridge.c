@@ -3036,13 +3036,8 @@ static int copy_file_bytes(const char *src, const char *dst, const char **err){
 /* Ghi len byte vào path ATOMIC (temp cùng thư mục + rename). Quyền 0644. Trả 0 nếu OK. */
 static int write_file_atomic(const char *path, const void *data, size_t len, const char **err){
     char pm[MOC_PATH_MAX]; path=moc_path_map(path,pm);
-    char dir[4000];
-    const char *slash=strrchr(path,'/');
-    if(slash){ size_t dl=(size_t)(slash-path); if(dl>=sizeof dir){ *err="đường dẫn quá dài"; return 1; }
-        memcpy(dir,path,dl); dir[dl]=0; }
-    else { dir[0]='.'; dir[1]=0; }
-    char tmp[4100]; int need=snprintf(tmp,sizeof tmp,"%s/.moctmpXXXXXX",dir);
-    if(need<0 || need>=(int)sizeof tmp){ *err="đường dẫn quá dài"; return 1; }
+    char tmp[MOC_PATH_MAX]; if(moc_temp_name(tmp,sizeof tmp,path)){ *err="đường dẫn quá dài"; return 1; }
+    moc_temp_sweep(path);
     int fd=moc_temp_file(tmp,0644);
     if(fd<0){ *err=strerror(errno); return 1; }
     FILE *out=fdopen(fd,"wb");
@@ -6759,7 +6754,13 @@ static int l_zip_unpack(lua_State *L){
         if(it.link){
             size_t have = 0; int got; while(have < ZIP_PIECE-1 && (got = moc_host_zip_item_read(z->h,buf+have,(int)(ZIP_PIECE-1-have))) > 0) have += (size_t)got;
             buf[have] = 0; int wrong = moc_host_zip_item_close(z->h); struct stat s;
-            if(wrong) rc = 3; else { if(!lstat(full,&s)) (void)moc_fs_remove(full,0,NULL); (void)symlink(buf,full); }      /* also a folder makes room */
+            if(got < 0 || wrong){ rc = got < 0 && !wrong ? 4 : 3; continue; }
+            /* Made beside its place first: what is there goes only when the link exists (a text that is empty or too long makes none). Also a folder makes room. */
+            char *tmp = buf+ZIP_PIECE/2; if(!have || have >= ZIP_PIECE/2 || moc_temp_name(tmp,ZIP_PIECE/2,full)) continue;
+            { static atomic_uint serial; snprintf(strrchr(tmp,'-')+1, 7, "%06x", atomic_fetch_add(&serial,1u) & 0xffffff); }
+            if(symlink(buf,tmp)){ if(errno == ENOSPC) rc = 5; continue; }
+            if(!lstat(full,&s) && S_ISDIR(s.st_mode)) (void)moc_fs_remove(full,0,NULL);
+            if(rename(tmp,full)) (void)unlink(tmp);
             continue;
         }
         int fd = open(full, O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NONBLOCK, 0644), got = 0, full_disk = fd < 0 && errno == ENOSPC;
@@ -7278,6 +7279,7 @@ static int xui_store(const char *path, const char *data, size_t n){
     if(n > XUI_FILE_MAX) return 1;                                                    /* cùng trần với lúc đọc: không ghi thứ sau này không đọc lại được */
     int m = snprintf(tmp, sizeof tmp, "%s.moc-%d-%u.tmp", path, (int)getpid(), atomic_fetch_add(&serial, 1u));
     if(m < 0 || (size_t)m >= sizeof tmp || zip_mkparents(path)) return 1;
+    { char pm[MOC_PATH_MAX]; moc_temp_sweep(moc_path_map(path,pm)); }
     int fd = open(tmp, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, 0644);
     FILE *f = fd >= 0 ? fdopen(fd,"wb") : NULL;
     if(!f){ if(fd >= 0){ close(fd); remove(tmp); } return 1; }

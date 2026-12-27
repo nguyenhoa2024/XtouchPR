@@ -19,6 +19,11 @@ int moc_tree_attr(const char *path, int what, mode_t mode, uid_t uid, gid_t gid,
 typedef struct { int64_t size, mtime; uint32_t mode, uid, gid, length; } MocEntry;                  /* length: of the path without the zero byte */
 #define MOC_ENTRY_STEP(length) ((sizeof(MocEntry) + (size_t)(length) + 8) & ~(size_t)7)
 int moc_tree_list(const char *path, int depth, int (*put)(void *, const void *, size_t), void *ctx, MocTree *t);        /* depth 1 = the folder only, 0 = no limit */
+/* Temporary files next to the file being written: "<folder>/.moctmp-<process>-XXXXXX" (mkstemp fills in the end). What a killed process left is removed when something is written to the same folder
+   again: only names of this form, of "<file>.moc-<process>-<number>.tmp" and the older ".moctmp" + 6 or 12 characters, only files and links unchanged for a day whose process is gone. */
+int moc_temp_name(char *out, size_t cap, const char *path);  /* 0, or ENAMETOOLONG */
+int moc_temp_sweep(const char *path);                        /* path: the file about to be written; its folder is looked at once a day. -> number of files removed */
+extern int moc_temp_age;                                     /* seconds, a day; only a test changes it */
 /* NULL in the app. Only the test programs set it (tests/hoststub.c): called before a folder is emptied or every process gets a signal; it ends the program when the target is not the test's own. */
 extern void (*moc_test_fence)(const char *path);
 #endif
