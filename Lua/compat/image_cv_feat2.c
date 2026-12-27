@@ -166,7 +166,7 @@ static void exact_part(void *what, size_t part){
     }
 }
 static void resize_exact(Pool *P, const uchar *src, int sstep, int sw, int sh, uchar *dst, int dstep, int dw, int dh){
-    Exact e={src,dst}; e.sstep=sstep; e.sw=sw; e.sh=sh; e.dstep=dstep; e.dw=dw; e.dh=dh; e.size=part_size(dh,1.0*dw); const size_t parts=part_count(dh,e.size);
+    Exact e; memset(&e,0,sizeof e); e.src=src; e.dst=dst; e.sstep=sstep; e.sw=sw; e.sh=sh; e.dstep=dstep; e.dw=dw; e.dh=dh; e.size=part_size(dh,1.0*dw); const size_t parts=part_count(dh,e.size);
     int *xo=(int*)pool_get(P,sizeof(int)*(size_t)(dw+dh)), *yo=xo+dw; uint16_t *xw=(uint16_t*)pool_get(P,sizeof(uint16_t)*((size_t)(2*dw+2*dh)+2*parts*(size_t)dw)), *yw=xw+2*dw; uchar *pick=(uchar*)pool_get(P,16*((size_t)dw/8+1));
     exact_weights(sw,dw,xo,xw,&e.lox,&e.hix); exact_weights(sh,dh,yo,yw,&e.loy,&e.hiy); if(e.hiy<e.loy) e.hiy=e.loy;
     for(int i=e.lox,b=0;i+8<=e.hix;i+=8,b++) for(int k=0;k<8;k++){ int q=xo[i+k]-xo[i]; if(xo[i+7]-xo[i]>14) q=255; pick[16*b+k]=(uchar)q; pick[16*b+8+k]=(uchar)(q+(q<255)); }
