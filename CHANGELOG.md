@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.49 — chưa phát hành
+## 0.49 (build 53) — 2026-12-28
 
 ### Thêm
 - `require('paddleocr_ncnn_dict')`: danh sách chữ của PP-OCRv5, trùng bản gốc từng mục.

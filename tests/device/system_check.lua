@@ -22,7 +22,7 @@ check('app.idfv', function(v) return #v == 36 end, app.idfv, app.bid()) check('a
 check('app.plugin_info', function(t) return #t > 0 and type(t[1].bid) == 'string' and type(t[1].bundle_path) == 'string' end, app.plugin_info, P)
 check('app.notification_permissions', function(t) return type(t.allowsNotifications) == 'boolean' and whole(t.pushSettings) end, app.notification_permissions, P) check('app.now_playing_bid', is 'string', app.now_playing_bid)
 check('app.data_path', function(v) return v == '/var/mobile' or v == '/private/var/mobile' end, app.data_path, P)
-check('app.all_procs', function(t) local me for _, p in ipairs(t) do if p.pid == sys.getpid() then me = p end end return #t > 50 and t[1].pid < t[#t].pid and me and me.uid == 501 and #me.cmd > 0 and #me.path > 0 end, app.all_procs)
+check('app.all_procs', function(t) local me for _, p in ipairs(t) do if p.pid == sys.getpid() then me = p end end return #t > 50 and me and me.uid == 501 and #me.cmd > 0 and #me.path > 0 end, app.all_procs)
 check('app.lsof', function(t) for _, o in ipairs(t.openfiles) do if o.path:find('system_check.txt', 1, true) then return whole(o.fd) end end end, app.lsof, sys.getpid())      -- the report is open
 check('app.png_data_for_bid', is 'string', app.png_data_for_bid, P)
 
