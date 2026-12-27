@@ -1,4 +1,4 @@
--- lua-openssl 0.11.0 on OpenSSL 1.1.1w (third_party/lua-openssl): every function of the original's module, and one way through each part. Nothing to do in a build without OpenSSL.
+-- lua-openssl 0.11.1 on OpenSSL 1.1.1w (third_party/lua-openssl): every function of the original's module, and one way through each part. Nothing to do in a build without OpenSSL.
 local o = require 'openssl' if o.version() == 'XtouchPR-subset' then return end
 local function eq(a, b, n) if a ~= b then error((n and n .. ': ' or '') .. tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 local function ok(v, e, c) if not v then error(tostring(e) .. ' ' .. tostring(c) .. ' ' .. o.errors(), 2) end return v, e, c end

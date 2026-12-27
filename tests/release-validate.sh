@@ -19,7 +19,7 @@ members={
     "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn",
         "third_party/mbedtls/library","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive"}),
     "MocCurl": ("library.static", {"third_party/curl","third_party/lua-curl"}),
-    "MocOpenSSL": ("library.static", {"third_party/lua-openssl"}),
+    "MocOpenSSL": ("library.static", {"third_party/lua-openssl","third_party/libssh2"}),
     "MocTesseract": ("library.static", {"third_party/tesseract","third_party/leptonica"}),
     "MocNcnn": ("library.static", {"third_party/ncnn"}),
     "MocWidget": ("app-extension", {"MocWidget","Shared"}),
@@ -33,7 +33,7 @@ for name,(kind,expected) in members.items():
     check(t["type"]==kind and len(sources)==len(expected)
           and {x["path"] for x in sources}==expected
           and all(P(x["path"]).exists() and not x.get("includes") and
-                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica","third_party/curl","third_party/lua-curl","third_party/lua-openssl","third_party/ncnn") or not x.get("excludes")) for x in sources),name+" source membership")
+                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica","third_party/curl","third_party/lua-curl","third_party/lua-openssl","third_party/libssh2","third_party/ncnn") or not x.get("excludes")) for x in sources),name+" source membership")
     if name=="MocWidget":
         check([x.get("excludes") for x in sources if x["path"]=="MocWidget"]==[["*.lproj/**"]] and
               t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans","zh-Hant","ja","ko","es","pt-BR","ru","fr","de"],"Widget localizations")
@@ -65,6 +65,7 @@ for name,(kind,expected) in members.items():
               and all('"$(SRCROOT)/build/openssl/lib/lib%s.a"'%x in libs for x in ("ssl","crypto")),"OpenSSL library")
         c={p.name for p in P("third_party/lua-openssl").rglob("*.c")}; inside={p.name for p in P("third_party/lua-openssl/src").glob("*.c") if '#include "%s"'%p.name in P("third_party/lua-openssl/src/ec.c").read_text()}
         check({x for x in sources[0]["excludes"] if x.endswith(".c")}=={"src/"+x for x in inside} and not {p.suffix or p.name for p in P("third_party/lua-openssl").rglob("*") if p.is_file()}-{".c",".h",".md",".patch","LICENSE"},"OpenSSL library: files")
+        c=[p for x in sources for p in P(x["path"]).rglob("*.c") if not any(p.match(e) for e in x["excludes"])]; check(sources[1]["path"]=="third_party/libssh2" and "src/blowfish.c" in sources[1]["excludes"] and len({p.stem for p in c})==len(c) and "OPENSSL_INIT_NO_ATEXIT" in P("third_party/libssh2/src/ssh2_openssl.c").read_text() and "mp_fopen" in P("third_party/libssh2/src/misc.h").read_text(),"libssh2: file names, no clean-up at exit, files of scripts")
         sbom={x["name"]:x for x in json.loads(P("sbom/app-sbom.cdx.json").read_text())["components"]}; o=sbom["OpenSSL"]
         check("version=%s sum=%s"%(o["version"],o["hashes"][0]["content"]) in script and "https://" in script and "http://" not in script and "no-engine" in script and "OPENSSL_INIT_NO_ATEXIT" in P("third_party/lua-openssl/src/openssl.c").read_text(),"OpenSSL library: pinned download, no clean-up at exit")
     if name.startswith("XtouchPR"):

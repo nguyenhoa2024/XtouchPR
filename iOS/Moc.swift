@@ -134,6 +134,7 @@ struct MocApp: App {
                 let home = AppScope.documents, old = AppScope.container
                 if home != old, AppScope.hasFiles(old) { Task { @MainActor in AppNotices.shared.homeMoved(from: old, to: home) } }
             },
+            { TempSweep.run(AppScope.documents) },                                               // halves of files from a process that ended while it wrote
         ])
     }
     var body: some Scene {

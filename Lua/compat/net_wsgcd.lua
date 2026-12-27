@@ -17,6 +17,11 @@ if what == 'websocket.frame' then
   end
   return M
 elseif what == 'websocket.tools' then
+  local sha1 = M.sha1                                                                               -- a C function in the original: checks its argument, takes a number
+  function M.sha1(...)
+    local s = ... if type(s) == 'number' then s = tostring(s) end
+    if type(s) ~= 'string' then error(("bad argument #1 to 'websocket.tools.sha1' (string expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(s)), 0) end return sha1(s)
+  end
   function M.resolve_tcp_addresses(socket, host)
     local list, e = socket.dns.getaddrinfo(host) if not list then return nil, e end
     local out = {} for _, a in ipairs(list) do out[#out + 1] = { addr = a.addr, family = a.family } end return out

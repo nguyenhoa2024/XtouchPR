@@ -134,7 +134,7 @@ enum AnchoredFS {
         }
     }
 
-    fileprivate static func tempName() -> String { ".moc-" + UUID().uuidString + ".tmp" }
+    fileprivate static func tempName() -> String { ".moc-part-" + UUID().uuidString + ".tmp" }
 
     // MARK: - ghi
 

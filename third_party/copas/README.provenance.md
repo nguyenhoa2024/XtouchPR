@@ -3,11 +3,11 @@
 - Upstream: https://github.com/lunarmodules/copas
 - Version: 4.12.0, commit f4dd9fad5b6b65806c090fadc18488f6a7cc3145
 - Licence: MIT (LICENSE)
-- copas.lua: `copas.receive` and `receive` of a wrapped socket take a third argument, the size limit, and hand it to the socket (marked "XtouchPR"; upstream SHA-256 c6fd3823a86b74e73f2b5258e1173ed82c6f8f0aac5908e8bdb8d356232c9696). The other files are unmodified. Embedded in Lua/compat/net_modules_embed.c; loaded by require() only.
+- copas.lua: `copas.receive` and `receive` of a wrapped socket take a third argument, the size limit, and hand it to the socket; `copas.timeout` with a time and no function is an error (both marked "XtouchPR"; upstream SHA-256 c6fd3823a86b74e73f2b5258e1173ed82c6f8f0aac5908e8bdb8d356232c9696). The other files are unmodified. Embedded in Lua/compat/net_modules_embed.c; loaded by require() only.
 
 | file | sha256 |
 | --- | --- |
-| copas.lua | a89546cd2f1eff9f5204ae714e93f725949a7c8fd20a96bef0f4f1c94c4a4f25 |
+| copas.lua | 8d43b63fac289f2b8adb4ab60fed3eaf425971410ed43ceb26a9ed5342ce6329 |
 | copas/ftp.lua | b49b3ea2e122402e9023a76625f370f9829200ddff4a202425e25db0dcb79024 |
 | copas/future.lua | bb59e601fc75056a340d72b6f5c3e7f5a3e62f91e2680a61faed03a4f774dc79 |
 | copas/http.lua | 72679a708e1ae9e6b729f97e1e8e8251183e5c275e8506ccf582831add54fe11 |

@@ -465,7 +465,7 @@ sha() { python3 -I -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer
   || { echo "FAIL: lsqlite3.c gỡ moc.patch không ra bản gốc 0.9.6 — sinh lại moc.patch"; exit 1; }
 [ "$(patch -R -s -o - third_party/lunix/src/unix.c third_party/lunix/moc.patch | sha)" = 00b16d50aebb2ae9174256019326c3ee9dd3f2e1021298b2976c69be537d7327 ] || { echo "FAIL: third_party/lunix without moc.patch is not the upstream file"; exit 1; }
 rm -rf "$dir/lossl"; cp -r third_party/lua-openssl "$dir/lossl"; rm "$dir"/lossl/src/moc.[ch] "$dir/lossl/deps/moc_names.h"; patch -R -s -p1 -d "$dir/lossl" < third_party/lua-openssl/xtouchpr.patch
-[ "$(cd "$dir/lossl" && cat $(ls src/*.[ch] deps/*.[ch] | LC_ALL=C sort) | sha)" = 6594f1734374e4196eb1b92cebb813f2992bd0c37298ebba752035ab02a622d9 ] || { echo "FAIL: lua-openssl without xtouchpr.patch is not 0.11.0-3"; exit 1; }
+[ "$(cd "$dir/lossl" && cat $(ls src/*.[ch] deps/*.[ch] | LC_ALL=C sort) | sha)" = 6053d94e6291fda8a183b95a1cb6262dddfff9aa3f4635522635a0e8120d52e8 ] || { echo "FAIL: lua-openssl without xtouchpr.patch is not 0.11.1-1"; exit 1; }
 [ "$(sha < third_party/lua-iconv/luaiconv.c)" = 2fb0ebf920269c4f122aadc95ec6bbc9899789a4da49f18d5e7e4ab96ea5f5da ] || { echo "FAIL: luaiconv.c khác bản gốc"; exit 1; }
 if [ ${#SQLITE_CC[@]} -gt 0 ]; then
   EXTW=(-std=c11 -O1 -Wall -Wextra -Werror)
@@ -475,7 +475,7 @@ if [ ${#SQLITE_CC[@]} -gt 0 ]; then
   cc "${EXTW[@]}" -I Lua -c Lua/extlibs/extlibs.c -o "$dir/extlibs.o"
   cc "${EXTW[@]}" -I Lua -I iOS -c Lua/extlibs/lunix.c -o "$dir/lunix.o"
   EXTICONV=(); [ "$(uname)" = Darwin ] && EXTICONV=(-liconv)
-  bash tests/curl/build.sh "$dir/curl"                                 # libcurl, Lua-cURLv3, mbedTLS
+  MOC_OPENSSL_PREFIX= bash tests/curl/build.sh "$dir/curl"             # without scp and sftp (tests/compat-net.sh has them); libcurl, Lua-cURLv3, mbedTLS
   cc -std=c11 -O1 -I Lua -I iOS tests/extlibs.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" "$dir"/luasocket/*.o "$dir/lsqlite3.o" "$dir/luaiconv.o" "$dir"/curl/*.o \
     "${SQLITE_CC[@]}" ${EXTICONV[@]+"${EXTICONV[@]}"} -lcrypto -lz -lm -lpthread -ldl -o "$dir/extlibs"
   mkdir -p "$dir/ext"
@@ -491,7 +491,7 @@ if [ ${#SQLITE_CC[@]} -gt 0 ]; then
     mkdir -p "$dir/exts"
     HB_DIR="$dir/exts" OSSL_NAMES="$PWD/tests/ossl/names.txt" "$dir/extlibs-ssl" "$dir/exts" tests/extlibs/openssl.lua tests/extlibs/openssl_full.lua tests/extlibs/samples.lua "$dir/doi-chieu.lua" tests/compat/std_more.lua > "$dir/extlibs-ssl.log" || { cat "$dir/extlibs-ssl.log"; exit 1; }
     tail -1 "$dir/extlibs-ssl.log" | grep -q "EXTLIBS OK"
-    echo "PASS: lua-openssl 0.11.0 on OpenSSL 1.1.1w in the engine (191 functions of the original, $(grep -c 'Dừng:' "$dir/extlibs-ssl.log") times Stop), openssl command of the shell"
+    echo "PASS: lua-openssl 0.11.1 on OpenSSL 1.1.1w in the engine (191 functions of the original, $(grep -c 'Dừng:' "$dir/extlibs-ssl.log") times Stop), openssl command of the shell"
   else echo "SKIP: lua-openssl (MOC_OPENSSL_PREFIX=<folder>, made by: bash scripts/build-openssl.sh host <folder>)"; fi
 else
   echo "SKIP: sqlite3/iconv/socket/openssl/lcurl/unix (không tìm thấy libsqlite3 hệ thống)"
@@ -546,7 +546,7 @@ echo "PASS: FrameShare (khung màn hình app <-> phần mở rộng: không lẫ
 if command -v swiftc >/dev/null 2>&1; then
   BASE=(iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/FileOps.swift iOS/Localization.swift)
   WEB=("${BASE[@]}" iOS/DocumentTools.swift iOS/TextDocument.swift iOS/HttpWire.swift)
-  swiftc -O "${BASE[@]}" iOS/OffMain.swift tests/fileops/main.swift -o "$dir/fileops"
+  swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/TempSweep.swift tests/fileops/main.swift -o "$dir/fileops"
   "$dir/fileops" "$dir" | tail -1 | grep -q "FILEOPS OK"
   echo "PASS: FileOps (liên kết trong thư mục app, chuyển/chép không ghi đè, không thoát gốc, dữ liệu kéo thả)"
   swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift tests/appscope/main.swift -o "$dir/appscope"
