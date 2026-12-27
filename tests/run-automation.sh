@@ -475,7 +475,7 @@ if [ ${#SQLITE_CC[@]} -gt 0 ]; then
   cc "${EXTW[@]}" -I Lua -c Lua/extlibs/extlibs.c -o "$dir/extlibs.o"
   cc "${EXTW[@]}" -I Lua -I iOS -c Lua/extlibs/lunix.c -o "$dir/lunix.o"
   EXTICONV=(); [ "$(uname)" = Darwin ] && EXTICONV=(-liconv)
-  bash tests/curl/build.sh "$dir/curl"                                 # libcurl, Lua-cURLv3, mbedTLS
+  MOC_OPENSSL_PREFIX= bash tests/curl/build.sh "$dir/curl"             # without scp and sftp (tests/compat-net.sh has them); libcurl, Lua-cURLv3, mbedTLS
   cc -std=c11 -O1 -I Lua -I iOS tests/extlibs.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" "$dir"/luasocket/*.o "$dir/lsqlite3.o" "$dir/luaiconv.o" "$dir"/curl/*.o \
     "${SQLITE_CC[@]}" ${EXTICONV[@]+"${EXTICONV[@]}"} -lcrypto -lz -lm -lpthread -ldl -o "$dir/extlibs"
   mkdir -p "$dir/ext"

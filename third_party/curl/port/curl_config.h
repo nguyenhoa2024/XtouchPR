@@ -3,6 +3,12 @@
 #ifndef MOC_CURL_CONFIG_H
 #define MOC_CURL_CONFIG_H
 #define USE_MBEDTLS 1
+#define CURL_ENABLE_NTLM 1           /* gone from upstream since 8.24.0, brought back: README.provenance.md */
+#define HAVE_MBEDTLS_DES_CRYPT_ECB 1
+#define CURL_ENABLE_SMB 1            /* gone since 8.23.0, brought back */
+#ifndef MOC_NO_SSH                   /* tests without OpenSSL (MOC_OPENSSL_PREFIX) */
+#define USE_LIBSSH2 1                /* scp, sftp: third_party/libssh2 on the libcrypto of the app */
+#endif
 #define USE_IPV6 1
 #define USE_UNIX_SOCKETS 1
 #define USE_RESOLV_THREADED 1
