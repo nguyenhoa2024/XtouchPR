@@ -77,6 +77,15 @@ let half = FileOps.transfer(root: root, items: [["deep", "a", "b", "goi", "trong
 check(half.failed.isEmpty && link("res/ra") == "ngoai.txt" && r("res/ra") == "N", "đích đi cùng: \(link("res/ra") ?? "nil")")
 check(FileOps.transfer(root: root, items: [["ngoai2"]], into: ["..", "out"], copy: false).done.isEmpty && fail { try FileOps.move(root: root, ["res", "ra"], into: [".."]) } != nil && there("res/ra"), "thư mục đích '..' bị từ chối")
 check(((try? fm.subpathsOfDirectory(atPath: root.path)) ?? []).allSatisfy { !$0.contains(".moc-") }, "không để lại tệp tạm")
+do {   // what a process that ended while it wrote leaves behind
+    let u = UUID().uuidString, keep = [".moc-\(u).tmp", ".moc-part-x.tmp", ".moc-part-\(u).tmpx", "a.moc-1.tmp", "a.moc-1-.tmp", ".moc-1-2.tmp", "moc-1-2.tmp", "a.moc-1-2.txt", "part"], go = [".moc-part-\(u).tmp", "a.json.moc-123-0.tmp"]
+    check(go.allSatisfy(TempSweep.isPart) && !keep.contains(where: TempSweep.isPart), "tên tệp dở")
+    try! fm.createDirectory(at: root.appendingPathComponent("sw/x/y"), withIntermediateDirectories: true); try! fm.createDirectory(at: root.appendingPathComponent("sw/x/" + ".moc-part-\(UUID().uuidString).tmp"), withIntermediateDirectories: true)
+    for n in keep + go { w("sw/x/y/" + n, "1") }; let old = root.appendingPathComponent("sw-out"); try! fm.createDirectory(at: old, withIntermediateDirectories: true); w("sw-out/" + go[0], "1"); try! fm.createSymbolicLink(atPath: root.appendingPathComponent("sw/ln").path, withDestinationPath: "../sw-out")
+    let top = root.appendingPathComponent("sw"), later = Date().addingTimeInterval(90000)
+    check(TempSweep.run(top) == 0 && TempSweep.run(top, most: 2, now: later) == 0, "tệp dở còn mới: để yên"); check(TempSweep.run(top, now: later) == 2 && keep.allSatisfy { there("sw/x/y/" + $0) } && !go.contains { there("sw/x/y/" + $0) } && there("sw-out/" + go[0]), "dọn tệp dở cũ, không theo liên kết")
+    try! fm.removeItem(at: top); try! fm.removeItem(at: old)
+}
 FileOps.maxScan = 3                               // không quét hết được -> không chuyển
 check(fail { try FileOps.move(root: root, ["deep", "a", "b", "goi"], into: ["res"]) } != nil && there("deep/a/b/goi/trong/noi") && !there("res/goi"), "quá trần quét: từ chối trước khi chuyển")
 let part = FileOps.transfer(root: root, items: [["deep", "a", "b", "goi"], ["res", "ra"]], into: ["lua"], copy: false)

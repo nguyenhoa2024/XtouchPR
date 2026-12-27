@@ -546,7 +546,7 @@ echo "PASS: FrameShare (khung màn hình app <-> phần mở rộng: không lẫ
 if command -v swiftc >/dev/null 2>&1; then
   BASE=(iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/FileOps.swift iOS/Localization.swift)
   WEB=("${BASE[@]}" iOS/DocumentTools.swift iOS/TextDocument.swift iOS/HttpWire.swift)
-  swiftc -O "${BASE[@]}" iOS/OffMain.swift tests/fileops/main.swift -o "$dir/fileops"
+  swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/TempSweep.swift tests/fileops/main.swift -o "$dir/fileops"
   "$dir/fileops" "$dir" | tail -1 | grep -q "FILEOPS OK"
   echo "PASS: FileOps (liên kết trong thư mục app, chuyển/chép không ghi đè, không thoát gốc, dữ liệu kéo thả)"
   swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift tests/appscope/main.swift -o "$dir/appscope"
