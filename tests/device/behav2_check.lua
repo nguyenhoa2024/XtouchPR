@@ -30,4 +30,10 @@ end
 same('totp', '050147', utils.totp_next, 0, 'otpauth://totp?secret=JBSWY3DP') same('totp, space in the address', 'nil|invalid otpauth totp url', utils.totp_next, 0, 'otpauth://totp/a b?secret=JBSWY3DP') same('totp, short secret', '328482', utils.totp_next, 0, 'otpauth://totp/a?secret=J')
 check('path_components', getmetatable(path_components('a/b')) == json.array_mt)
 same('timer_start, text', "bad argument #1(time) to 'thread.timer_start' (number expected, got string)", thread.timer_start, '1', function() end)
+do -- rows of read text: a list for json.encode that carries the whole text too
+  local im = image.new_text_image('Hello 42', { size = 60, color = 0x000000, back_color = 0xffffff }) local ok, t, rows = pcall(im.ocr_text, im)
+  check('ocr_text rows', ok and type(rows) == 'table' and getmetatable(rows) == json.array_mt and rows.text == t and json.encode(rows):sub(1, 1) == '[' and (rows[1] == nil or getmetatable(rows[1]) == nil), tostring(t))
+  local js = require('jscore').context() js:eval("globalThis.R = ''; createCanvas(20, 20).getContext('2d').ocr_text().then(r => { R = JSON.stringify(r) })") for _ = 1, 30 do sys.msleep(200) if js:eval('R'):to_string() ~= '' then break end end
+  local got = js:eval('R'):to_string() check('ocr_text in JavaScript', got == '["",[]]', got)
+end
 print(('behav2_check: %d OK, %d FAIL'):format(good, bad))

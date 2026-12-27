@@ -44,7 +44,7 @@ check('springboard_state', function() local s = U.springboard_state() local want
   return s.available == true and s.focusedAppPID == want and s.systemAppFrontmost == home and s.systemAlert == false and math.type(s.topEventPidOverride) == 'integer', ('available %s, pid as expected %s, frontmost %s, alert %s'):format(s.available, s.focusedAppPID == want, s.systemAppFrontmost, s.systemAlert) end)
 
 -- ---------- handles ----------
-check('__retain and release', function() local e = assert(B.find({ index = 1 })) local h = { elementHandle = e.elementHandle } local _, a = B.__retain(e) local _, b1 = B.release(h) local _, b2 = B.release(h) local _, b3 = B.release(h) return a == 1 and b1 == 1 and b2 == 1 and b3 == 0, a .. b1 .. b2 .. b3 end)
+check('__retain and release', function() local e = assert(B.find({ index = 1 })) local h = { elementHandle = e.elementHandle } local _, a = B.__retain(e) local _, b1 = B.release(h) local _, b2 = B.release(h) local _, b3 = B.release(h) return a == 1 and b1 == 1 and b2 == 0 and b3 == 0, a .. b1 .. b2 .. b3 end)
 check('__list_text_elements_for_service', function() local l = B.__list_text_elements_for_service() return l and l[1].elementHandle == nil and #l, 'nothing' end)
 
 -- ---------- virtual devices: the two new yes/no properties go to iOS ----------

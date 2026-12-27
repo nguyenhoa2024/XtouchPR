@@ -168,11 +168,13 @@ import UserNotifications
         case "system_alert":                                              // SpringBoard takes it only from an application, also from one in the background
             let texts = m["buttons"] as? [String] ?? [], fields = (m["fields"] as? [String] ?? []).map { (title: $0, value: "") }
             calls.insert(id)
+            var task = UIBackgroundTaskIdentifier.invalid                 // sound may not begin behind another application: this holds for the first half minute, the service wakes us after it
+            task = UIApplication.shared.beginBackgroundTask(withName: "dialog") { UIApplication.shared.endBackgroundTask(task); task = .invalid }
             BackgroundKeeper.shared.begin(.script)
             DispatchQueue.global(qos: .userInitiated).async {
                 let stop = { !DispatchQueue.main.sync { MainActor.assumeIsolated { self.calls.contains(id) } } }
                 let r = SystemAlert.show(title: m["title"] as? String ?? "", message: m["message"] as? String ?? "", buttons: texts, fields: fields, seconds: (m["seconds"] as? NSNumber)?.doubleValue ?? 0, stop: stop)
-                DispatchQueue.main.async { MainActor.assumeIsolated { self.calls.remove(id); answer(r.map { ["button": $0.button, "texts": $0.texts] } ?? [:]); BackgroundKeeper.shared.end(.script) } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.calls.remove(id); answer(r.map { ["button": $0.button, "texts": $0.texts] } ?? [:]); BackgroundKeeper.shared.end(.script); if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid } } }
             }
         case "toast": MocToast.show(m["text"] as? String ?? "", orien: m["orien"] as? Int ?? 0)
         case "idle": _ = deviceActionError("reset_idle", (m["value"] as? NSNumber)?.doubleValue ?? -1)

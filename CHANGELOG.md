@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.45 (build 46) — chưa phát hành
+## 0.45 (build 47) — chưa phát hành
 
 ### Đổi cách chạy theo bản gốc, script cũ của XtouchPR có thể phải sửa
 - `utils.add_contacts` chỉ nhận bảng; `webview.show` cần đủ đối số; `thread.timer_start` không nhận số giây dạng chữ. Gọi sai thì báo lỗi như bản gốc, không làm bừa.
@@ -16,6 +16,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `wss://` nối được với máy chủ cần tên máy chủ (SNI), kể cả qua `copas`.
 - `ui_element`: đọc đủ ô chứa và thanh trạng thái như bản gốc; `hitVerified` đúng khi script chạy nền; `springboard_state` biết có cảnh báo hệ thống đang hiện hay không.
 - Chạm và phím tự xin lại quyền gửi khi iOS từ chối một lần.
+- Hộp thoại nhập chữ hiện trên ứng dụng khác: chữ luôn tới script, trước đây có lúc kẹt tới khi mở XtouchPR.
+- Danh sách kết quả của `ocr_text` và `apple_ocr`: `json.encode` cho ra mảng như bản gốc.
 
 ### Thêm
 - `image.cv`: `cv.xfeatures2d.surf`. `yolo_profile_runtime`: đủ 30 hàm.

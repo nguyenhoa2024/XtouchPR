@@ -1435,7 +1435,8 @@ im('ocr_text', function(self, options, bin)
   end
   local lines = {}
   for i, row in ipairs(rows) do lines[i] = row.text row.confidence = string.unpack('<f', string.pack('<f', (tonumber(row.confidence) or 0) * 100.0)) row.normalized, row.language = nil, nil end      -- 0 to 100 in single precision, as in the original (Vision counts to 1)
-  rows.text = table.concat(lines, apple and '\t' or '\n') return rows.text, rows                     -- the details carry the whole text as well, as in the original
+  for _, row in ipairs(rows) do setmetatable(row, nil) end
+  rows.text = table.concat(lines, apple and '\t' or '\n') if apple then setmetatable(rows, json.array_mt) end return rows.text, rows                     -- the details carry the whole text as well, and are a list for json.encode, as in the original
 end)
 function screen.ocr_text(...)
   local at, n, frame = { ... }, select('#', ...)                              -- four numbers, nothing else: a table or no argument is an error in the original too

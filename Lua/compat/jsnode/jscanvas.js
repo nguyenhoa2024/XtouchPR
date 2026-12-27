@@ -631,8 +631,15 @@ forward('binarize=binaryzation', false, true, nothing);
 (function () { var run = C2D.binarize; call('binarize', 0, function (rules) { return rules === undefined ? Promise.resolve() : run.apply(this, arguments); }); })();      // observed: without rules the picture stays as it is
 guarded('toMatrix=to_matrix dmOCR=dm_ocr dmFindStr=dm_find_str', false, orNull, null);
 forward('qrDecode=qr_decode', false, true, orNull);
-forward('scanCode=qr_scan appleOCR=apple_ocr', false, true);
-forward('apple_ocr find_image/6 ocr_text/2 copy crop/4 save_to_png_file/1 save_to_jpeg_file/2', true, true);
+forward('scanCode=qr_scan', false, true);
+function readings(x, r) {                                                 // [text, rows]: the rows are an array here; in Lua they carry the whole text too
+  var l = [], i, v = Array.isArray(r) ? r[1] : null;
+  if (v && typeof v === 'object' && !Array.isArray(v)) { for (i = 1; v[i] !== undefined; i++) l.push(v[i]); r[1] = l; }
+  return r;
+}
+forward('appleOCR=apple_ocr', false, true, readings);
+forward('apple_ocr ocr_text/2', true, true, readings);
+forward('find_image/6 copy crop/4 save_to_png_file/1 save_to_jpeg_file/2', true, true);
 forward('png_data jpeg_data/1', true, true, bytes);
 forward('turn_left turn_right turn_upsidedown turn_upondown', true, true, self);
 forward('size', true);

@@ -250,6 +250,8 @@ enum AppState {
         }
         while box.sem.wait(timeout: .now() + 0.1) == .timedOut {
             turns += 1
+            // Behind another application iOS puts ours to sleep after some seconds: the answer to its dialog would wait until somebody opens it.
+            if turns % 10 == 0, main({ app != nil && !appActive }) { _ = moc_sys_wake_app(own) }
             if turns == 30, !main({ begun.contains(id) }), let p = moc_sys_front() { before = String(cString: p); free(p); _ = moc_sys_open_app(own) }
             if stop() || main({ app == nil }) { main { tell(["op": "call_end", "id": id]) }; return nil }
         }
