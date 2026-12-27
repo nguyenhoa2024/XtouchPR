@@ -2,6 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.48 — chưa phát hành
+
+### Sửa lỗi
+- `jscore`: `os.constants` có đủ mã lỗi và tín hiệu của iOS. Thêm `net.BlockList` `toJSON`/`fromJSON`, `net.SocketAddress.parse`, `crypto.ECDH.convertKey`, `ecdh.setPublicKey`, `AssertionError.toJSON`, `StringDecoder.lastTotal`, `CompressionStream` và `DecompressionStream` trong `stream/web`. `BlockList.rules` theo đúng thứ tự thêm vào.
+
 ## 0.47 (build 49) — 2026-12-27
 
 ### Đổi giao diện theo bản gốc

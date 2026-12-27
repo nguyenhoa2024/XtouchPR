@@ -3,7 +3,7 @@ var util = internal.require('util'), deepEqual = internal.deepEqual;
 function AssertionError(options) {
   if (!(this instanceof AssertionError)) throw new TypeError("Class constructor AssertionError cannot be invoked without 'new'");
   if (options === null || typeof options !== 'object') throw internal.invalidType('options', 'of type object', options);
-  var message = options.message !== undefined ? String(options.message) : show(options.actual) + ' ' + options.operator + ' ' + show(options.expected);
+  var message = options.message !== undefined ? String(options.message) : options.operator === undefined ? 'Assertion failed' : show(options.actual) + ' ' + options.operator + ' ' + show(options.expected);
   var e = new Error(message);
   Object.setPrototypeOf(e, AssertionError.prototype);
   e.generatedMessage = options.message === undefined; e.code = 'ERR_ASSERTION'; e.actual = options.actual; e.expected = options.expected; e.operator = options.operator;
@@ -11,6 +11,8 @@ function AssertionError(options) {
   return e;
 }
 AssertionError.prototype = Object.create(Error.prototype, { constructor: { value: AssertionError, writable: true, configurable: true }, name: { value: 'AssertionError', writable: true, configurable: true } });
+AssertionError.prototype.toJSON = function toJSON() { return { name: this.name, code: this.code, actual: this.actual, expected: this.expected, operator: this.operator, message: this.message, generatedMessage: this.generatedMessage, stack: undefined }; };
+Object.defineProperty(AssertionError.prototype, 'toJSON', { enumerable: false });
 function show(v) { var s = util.inspect(v, { depth: 3, breakLength: Infinity }); return s.length > 128 ? s.slice(0, 125) + '...' : s; }
 function fail(actual, expected, message, operator, text) {
   if (message instanceof Error) throw message;

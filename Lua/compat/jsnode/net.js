@@ -439,6 +439,14 @@ function SocketAddress(options) {
 }
 ['address', 'port', 'family', 'flowlabel'].forEach(function (k) { Object.defineProperty(SocketAddress.prototype, k, { configurable: true, enumerable: true, get: function () { return this._d[k]; } }); });
 SocketAddress.prototype.toJSON = function () { return { address: this.address, port: this.port, family: this.family, flowlabel: this.flowlabel }; };
+// The original checks nothing here: digits after the only colon are the port, more colons make it IPv6 (asked 2026-12-27).
+SocketAddress.parse = function parse(input) {
+  if (typeof input !== 'string' || !input) return undefined;
+  var m, d = { address: input, port: 0, family: input.indexOf(':') < 0 ? 'ipv4' : 'ipv6', flowlabel: 0 };
+  if (input[0] === '[') { m = /^\[([^\]]*)\](?::(\d+))?$/.exec(input); if (!m) return undefined; d.address = m[1]; d.port = m[2] ? +m[2] : 0; d.family = 'ipv6'; }
+  else if ((m = /^([^:]+):(\d+)$/.exec(input))) { d.address = m[1]; d.port = +m[2]; d.family = 'ipv4'; }
+  var a = Object.create(SocketAddress.prototype); a._d = d; return a;
+};
 SocketAddress.isSocketAddress = function (v) { return v instanceof SocketAddress; };
 function addressOf(address, family, name) {
   if (address instanceof SocketAddress) return address;
@@ -448,18 +456,18 @@ function addressOf(address, family, name) {
 }
 function numberOf(a) { return a.family === 'ipv6' ? v6number(a.address) : v4number(a.address); }
 function BlockList() { if (!(this instanceof BlockList)) throw new TypeError("Class constructor BlockList cannot be invoked without 'new'"); this._rules = []; }
-BlockList.prototype.addAddress = function (address, family) { var a = addressOf(address, family === undefined ? 'ipv4' : family); this._rules.unshift({ kind: 'Address', family: a.family, from: numberOf(a), to: numberOf(a), text: 'Address: ' + (a.family === 'ipv6' ? 'IPv6' : 'IPv4') + ' ' + a.address }); };
+BlockList.prototype.addAddress = function (address, family) { var a = addressOf(address, family === undefined ? 'ipv4' : family); this._rules.push({ kind: 'Address', family: a.family, from: numberOf(a), to: numberOf(a), text: 'Address: ' + (a.family === 'ipv6' ? 'IPv6' : 'IPv4') + ' ' + a.address }); };
 BlockList.prototype.addRange = function (start, end, family) {
   var a = addressOf(start, family === undefined ? 'ipv4' : family, 'start'), b = addressOf(end, family === undefined ? 'ipv4' : family, 'end');
   if (numberOf(a) > numberOf(b)) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument 'start' must come before end. Received " + internal.require('util').inspect(a));
-  this._rules.unshift({ kind: 'Range', family: a.family, from: numberOf(a), to: numberOf(b), text: 'Range: ' + (a.family === 'ipv6' ? 'IPv6' : 'IPv4') + ' ' + a.address + '-' + b.address });
+  this._rules.push({ kind: 'Range', family: a.family, from: numberOf(a), to: numberOf(b), text: 'Range: ' + (a.family === 'ipv6' ? 'IPv6' : 'IPv4') + ' ' + a.address + '-' + b.address });
 };
 BlockList.prototype.addSubnet = function (net, prefix, family) {
   var a = addressOf(net, family === undefined ? 'ipv4' : family, 'network'), bits = a.family === 'ipv6' ? 128 : 32;
   if (typeof prefix !== 'number') throw invalidType('prefix', 'of type number', prefix);
   if (!Number.isInteger(prefix) || prefix < 0 || prefix > bits) throw internal.outOfRange('prefix', '>= 0 && <= ' + bits, prefix);
   var size = 1n << BigInt(bits - prefix), from = numberOf(a) / size * size;
-  this._rules.unshift({ kind: 'Subnet', family: a.family, from: from, to: from + size - 1n, text: 'Subnet: ' + (a.family === 'ipv6' ? 'IPv6' : 'IPv4') + ' ' + a.address + '/' + prefix });
+  this._rules.push({ kind: 'Subnet', family: a.family, from: from, to: from + size - 1n, text: 'Subnet: ' + (a.family === 'ipv6' ? 'IPv6' : 'IPv4') + ' ' + a.address + '/' + prefix });
 };
 BlockList.prototype.check = function (address, family) {
   var a;
@@ -469,6 +477,16 @@ BlockList.prototype.check = function (address, family) {
   return this._rules.some(function (r) { return r.family === fam && n >= r.from && n <= r.to; });
 };
 Object.defineProperty(BlockList.prototype, 'rules', { configurable: true, enumerable: true, get: function () { return this._rules.map(function (r) { return r.text; }); } });
+BlockList.prototype.toJSON = function toJSON() { return this.rules; };
+BlockList.prototype.fromJSON = function fromJSON(data) {      // the texts of toJSON, as a list or as JSON; what is no rule is passed over
+  if (typeof data === 'string') data = JSON.parse(data);
+  if (!Array.isArray(data)) return;
+  data.forEach(function (text) {
+    var m = /^(Address|Range|Subnet): IPv([46]) (\S+)$/.exec(String(text)); if (!m) return;
+    var family = 'ipv' + m[2], p = m[3].split(m[1] === 'Range' ? '-' : '/');
+    if (m[1] === 'Address') this.addAddress(m[3], family); else if (m[1] === 'Range') this.addRange(p[0], p[1], family); else this.addSubnet(p[0], +p[1], family);
+  }, this);
+};
 BlockList.isBlockList = function (v) { return v instanceof BlockList; };
 
 module.exports = { createServer: createServer, connect: connect, createConnection: connect, isIP: sock.isIP, isIPv4: sock.isIPv4, isIPv6: sock.isIPv6, Socket: Socket, Stream: Socket, Server: Server, SocketAddress: SocketAddress, BlockList: BlockList,

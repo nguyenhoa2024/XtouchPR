@@ -716,11 +716,11 @@ function pointFormat(point, format, size) {
   if (format === 'hybrid') { var b = Buffer.from(point); b[0] = 6 + (point[point.length - 1] & 1); return b; }
   throw coded(TypeError, 'ERR_CRYPTO_ECDH_INVALID_FORMAT', 'Invalid ECDH format: ' + format);
 }
-ECDH.prototype.generateKeys = function generateKeys(encoding, format) { var s = this[kState]; s.key = asymmetric('private', take(host.pk_generate('ec', 0, 0, s.curve.name))); return this.getPublicKey(encoding, format); };
+ECDH.prototype.generateKeys = function generateKeys(encoding, format) { var s = this[kState]; s.key = asymmetric('private', take(host.pk_generate('ec', 0, 0, s.curve.name))); s.pub = null; return this.getPublicKey(encoding, format); };
 ECDH.prototype.getPublicKey = function getPublicKey(encoding, format) {
   var s = this[kState];
-  if (!s.key) throw coded(Error, 'ERR_CRYPTO_OPERATION_FAILED', 'Failed to get ECDH public key');
-  return out(pointFormat(ecPoint(s.key), format, s.curve.size), encoding);
+  if (!s.key && !s.pub) throw coded(Error, 'ERR_CRYPTO_OPERATION_FAILED', 'Failed to get ECDH public key');
+  return out(pointFormat(s.pub || ecPoint(s.key), format, s.curve.size), encoding);
 };
 ECDH.prototype.getPrivateKey = function getPrivateKey(encoding) {
   var s = this[kState];
@@ -733,8 +733,43 @@ ECDH.prototype.getPrivateKey = function getPrivateKey(encoding) {
 ECDH.prototype.setPrivateKey = function setPrivateKey(key, encoding) {
   var s = this[kState], d = toBytes(key, encoding, 'key', 'of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView'), r = host.pk_parse(ecSec1(s.curve, pad(d, s.curve.size), null), false, true, null, 'sec1');
   if (typeof r === 'string' || d.length > s.curve.size) throw coded(Error, 'ERR_CRYPTO_INVALID_KEYTYPE', 'Private key is not valid for specified curve.');
-  s.key = asymmetric('private', take(r));
+  s.key = asymmetric('private', take(r)); s.pub = null;
   return this;
+};
+// y of a compressed point: y^2 = x^3 + ax + b, and the root is a power because p = 3 mod 4 on all these curves. [p, a, b] are public constants (SEC 2, FIPS 186-4).
+function big(h) { return BigInt('0x' + h); }
+var fields = {
+  32: ['ffffffff00000001000000000000000000000000ffffffffffffffffffffffff', -3n, '5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b'],
+  48: ['fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff', -3n, 'b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef'],
+  66: ['01' + 'ff'.repeat(65), -3n, '0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00'],
+  k: ['fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f', 0n, '7']
+};
+function decompress(curve, point) {
+  var f = curve.name === 'secp256k1' || curve.jwk === 'secp256k1' ? fields.k : fields[curve.size];
+  if (!f || point.length !== curve.size + 1) return null;
+  var p = big(f[0]), x = big(point.toString('hex', 1)), r = 1n, e = (p + 1n) / 4n, v, b;
+  if (x >= p) return null;
+  v = ((x * x * x + f[1] * x + big(f[2])) % p + p) % p;
+  for (b = v; e > 0n; e >>= 1n) { if (e & 1n) r = r * b % p; b = b * b % p; }
+  if (r * r % p !== v) return null;
+  if (Number(r & 1n) !== (point[0] & 1)) r = p - r;
+  return Buffer.concat([Buffer.from([4]), point.subarray(1), Buffer.from(r.toString(16).padStart(curve.size * 2, '0'), 'hex')]);
+}
+// A point of the curve in the uncompressed form, or null.
+function wholePoint(curve, point) { if (point[0] === 2 || point[0] === 3) point = decompress(curve, point) || Buffer.alloc(0); else if (point[0] === 6 || point[0] === 7) { point = (point[0] & 1) === (point[point.length - 1] & 1) ? Buffer.from(point) : Buffer.alloc(2); point[0] = 4; } var r = point.length > 1 ? host.pk_parse(ecSpki(curve, point), false, false, null, 'spki') : ''; return typeof r === 'string' ? null : ecPoint(asymmetric('public', take(r))); }
+ECDH.prototype.setPublicKey = function setPublicKey(key, encoding) {      // a wrong key is not refused, as in the original
+  var s = this[kState], point = toBytes(key, encoding, 'key', 'of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView');
+  s.pub = wholePoint(s.curve, point) || Buffer.from(point);
+  return this;
+};
+ECDH.convertKey = function convertKey(key, curve, inputEncoding, outputEncoding, format) {
+  if (key === undefined || key === null) throw new TypeError('key is required');
+  need(); var c = curveOf(curve);
+  if (!c) throw new TypeError('Unsupported curve: ' + curve);
+  if (format !== undefined && format !== null && ['uncompressed', 'compressed', 'hybrid'].indexOf(format) < 0) throw new TypeError('Invalid format: ' + format);
+  var point = wholePoint(c, toBytes(key, inputEncoding || undefined, 'key', 'of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView'));
+  if (!point) throw new TypeError('Invalid key format');
+  return out(pointFormat(point, format || undefined, c.size), outputEncoding);
 };
 ECDH.prototype.computeSecret = function computeSecret(other, inputEncoding, outputEncoding) {
   var s = this[kState], point = toBytes(other, inputEncoding, 'key', 'of type string or an instance of ArrayBuffer, Buffer, TypedArray, or DataView');

@@ -42,6 +42,7 @@ define(TextDecoderStream, { encoding: function () { return this._d.encoding; }, 
   writable: function () { return this._t.writable; } });
 exports.TextEncoderStream = TextEncoderStream; exports.TextDecoderStream = TextDecoderStream;
 var web = {}; names.concat(['TextEncoderStream', 'TextDecoderStream']).forEach(function (n) { web[n] = exports[n]; });
+['CompressionStream', 'DecompressionStream'].forEach(function (n) { Object.defineProperty(web, n, { enumerable: true, configurable: true, get: function () { return internal.builtin('jsrest')[n]; } }); });
 Object.defineProperty(exports, 'web', { value: web });
 
 // ---- bridges

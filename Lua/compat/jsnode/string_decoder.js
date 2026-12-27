@@ -39,5 +39,11 @@ StringDecoder.prototype.end = function end(buf) {
   return out;
 };
 StringDecoder.prototype.text = function text(buf, offset) { return this.write(buf.subarray(offset)); };
-Object.defineProperty(StringDecoder.prototype, 'lastNeed', { get: function () { return this._rest.length ? 1 : 0; }, configurable: true });
+// As the original answers (2026-12-27): lastNeed is the number of bytes that wait, lastTotal the size of the character they begin.
+Object.defineProperty(StringDecoder.prototype, 'lastNeed', { get: function () { return this._rest.length; }, configurable: true });
+Object.defineProperty(StringDecoder.prototype, 'lastTotal', { get: function () {
+  if (!this._rest.length) return 0;
+  var c = this._rest[0];
+  return this.encoding === 'utf8' ? (c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : 2) : this.encoding === 'utf16le' ? 2 : 3;
+}, configurable: true });
 module.exports = { StringDecoder: StringDecoder };
