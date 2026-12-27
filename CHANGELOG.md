@@ -2,7 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.48 — chưa phát hành
+## 0.49 — chưa phát hành
+
+### Nhanh hơn
+- Web Control: ảnh nhỏ cạnh danh sách script tốn ít CPU điện thoại hơn khi màn hình đứng yên.
+
+## 0.48 (build 51) — 2026-12-27
 
 ### Sửa lỗi
 - Web Control: trang Màn hình hiện trọn khung máy; đổi trang không tải lại toàn bộ; ảnh nhỏ không tải liên tục khi màn hình đứng yên; trang Cập nhật hết lẫn tiếng.

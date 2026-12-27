@@ -615,6 +615,8 @@ final class WebControlServer: ObservableObject {
             var q = r.query.merging(["ext": "jpg"]) { _, jpg in jpg }
             every = min(1, max(WebControlServer.frameTime, (q.removeValue(forKey: "every").flatMap { Double($0) } ?? 0) / 1000)); query = q
         }
+        /// The wait before the next look. A look costs the phone about 20 ms also when nothing has changed: a small view asks once a second while the screen stands still.
+        func pause(_ same: Bool) -> Double { same && every >= 0.2 ? 1 : every }
     }
     private var shows: [ObjectIdentifier: Show] = [:]
     private static let mostShows = 4
@@ -653,7 +655,7 @@ final class WebControlServer: ObservableObject {
             guard let self, !s.over else { return }
             guard let shot else { self.endShow(s); return }                  // no picture to be had: the page asks /snapshot, which says why
             let now = ProcessInfo.processInfo.systemUptime, same = shot.data == s.sent
-            if same, now - s.at < 5 { again(start + s.every - now); return }
+            if same, now - s.at < 5 { again(start + s.pause(true) - now); return }
             var piece = Data(withUnsafeBytes(of: UInt32(same ? 0 : shot.data.count).bigEndian) { [UInt8]($0) })
             if !same { piece.append(shot.data); s.sent = shot.data }
             s.at = now
@@ -661,7 +663,7 @@ final class WebControlServer: ObservableObject {
             s.conn.write(piece) { [weak self] e in self?.queue.async {
                 guard let self else { return }
                 self.allow(s.conn, nil)
-                if e == nil { again(start + s.every - ProcessInfo.processInfo.systemUptime) } else { self.endShow(s) }
+                if e == nil { again(start + s.pause(same) - ProcessInfo.processInfo.systemUptime) } else { self.endShow(s) }
             } }
         } }
     }
