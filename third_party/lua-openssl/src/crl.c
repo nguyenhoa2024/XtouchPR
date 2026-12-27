@@ -171,12 +171,12 @@ Note if not give evp_pkey, will create a new x509_crl object,if give will genera
 object.
 @function new
 @tparam[opt] table revoked_list
-@tparam[opt] x509 cacert ca cert to sign x509_crl
-@tparam[opt] evp_pkey capkey private key to sign x509_crl
+@tparam[opt] openssl.x509 cacert ca cert to sign x509_crl
+@tparam[opt] openssl.evp_pkey capkey private key to sign x509_crl
 @tparam[opt] string|evp_md md_alg
 @tparam[opt=7*24*3600] number period to generate new crl
-@treturn x509_crl object
-@see x509_crl
+@treturn openssl.x509_crl object
+-- @see openssl/x509.h:X509_CRL_
 */
 static int openssl_crl_new(lua_State *L)
 {
@@ -278,8 +278,8 @@ read x509_crl from string or bio input
 @function read
 @tparam bio|string input input data
 @tparam[opt='auto'] string format support 'auto','pem','der'
-@treturn x509_crl certificate sign request object
-@see x509_crl
+@treturn openssl.x509_crl certificate sign request object
+-- @see openssl/x509.h:X509_CRL_
 */
 static int openssl_crl_read(lua_State *L)
 {
@@ -520,7 +520,7 @@ get updateTime time
 /***
 set updateTime time
 @function updateTime
-@tparam[opt=os.time()] lastUpdate, default use current time
+@tparam[opt=os.time()] integer lastUpdate default use current time
 @tparam number period period how long time(seconds)
 @treturn boolean result
 */
@@ -606,7 +606,7 @@ static int openssl_crl_verify(lua_State *L)
 /***
 sign x509_crl
 @function sign
-@tparam evp_pkey pkey private key to sign x509
+@tparam openssl.evp_pkey pkey private key to sign x509
 @tparam x509|x509_name cacert or cacert x509_name
 @tparam[opt='sha256WithRSAEncryption'] string|md_digest md_alg
 @treturn boolean result true for check pass
@@ -669,7 +669,7 @@ static int openssl_crl_digest(lua_State *L)
 /***
 compare with other x509_crl object
 @function cmp
-@tparam x509_crl other
+@tparam openssl.x509_crl other
 @treturn boolean result true for equals or false
 @usage
   x:cmp(y) == (x==y)
@@ -687,11 +687,11 @@ static int openssl_crl_cmp(lua_State *L)
 /***
 make a delta x509_crl object
 @function diff
-@tparam x509_crl newer
-@tparam evp_pkey pkey
+@tparam openssl.x509_crl newer
+@tparam openssl.evp_pkey pkey
 @tparam[opt='sha256'] evp_md|string md_alg
 @tparam[opt=0] integer flags
-@treturn x509_crl delta result x509_crl object
+@treturn openssl.x509_crl delta result x509_crl object
 */
 static int openssl_crl_diff(lua_State *L)
 {
@@ -770,7 +770,7 @@ static int openssl_crl_parse(lua_State *L)
       lua_setfield(L, -2, "sig_alg");
     }
 
-    if (sig != NULL && sig->length > 0) {
+    if (sig != NULL && ASN1_STRING_length(sig) > 0) {
       PUSH_ASN1_STRING(L, sig);
       lua_setfield(L, -2, "signature");
     }
@@ -995,16 +995,17 @@ static time_t
 ASN1_GetTimeT(const ASN1_TIME *time)
 {
   struct tm   t;
-  const char *str = (const char *)time->data;
+  const char *str = ASN1_STRING_get0_data(time);
+  int type = ASN1_STRING_type(time);
   size_t      i = 0;
 
   memset(&t, 0, sizeof(t));
 
-  if (time->type == V_ASN1_UTCTIME) /* two digit year */ {
+  if (type == V_ASN1_UTCTIME) /* two digit year */ {
     t.tm_year = (str[i++] - '0') * 10;
     t.tm_year += (str[i++] - '0');
     if (t.tm_year < 70) t.tm_year += 100;
-  } else if (time->type == V_ASN1_GENERALIZEDTIME) /* four digit year */ {
+  } else if (type == V_ASN1_GENERALIZEDTIME) /* four digit year */ {
     t.tm_year = (str[i++] - '0') * 1000;
     t.tm_year += (str[i++] - '0') * 100;
     t.tm_year += (str[i++] - '0') * 10;
@@ -1045,7 +1046,7 @@ openssl_revoked_revocationDate(lua_State *L)
 /***
 get serial number from revoked certificate entry
 @function serialNumber
-@treturn bn serial number as bignum
+@treturn openssl.bn serial number as bignum
 @treturn asn1_integer serial number as ASN1_INTEGER object
 */
 static int
