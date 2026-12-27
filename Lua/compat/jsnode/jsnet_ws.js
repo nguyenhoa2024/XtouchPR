@@ -276,6 +276,7 @@ function connectClient(ws, address, protocols, options) {
   headers['Sec-WebSocket-Version'] = options.protocolVersion || 13; headers['Sec-WebSocket-Key'] = key; headers.Connection = 'Upgrade'; headers.Upgrade = 'websocket';
   if (protocols.length) headers['Sec-WebSocket-Protocol'] = protocols.join(',');
   if (options.origin) headers.Origin = options.origin;
+  else if (!Object.keys(headers).some(function (k) { return k.toLowerCase() === 'origin'; }) && !unix) headers.Origin = (secure ? 'https://' : 'http://') + u.host;      // the original names the server itself
   var req = Object.assign({}, options, { headers: headers, method: 'GET', agent: options.agent, timeout: options.handshakeTimeout, path: u.pathname + u.search, port: u.port || (secure ? 443 : 80),
     hostname: u.hostname[0] === '[' ? u.hostname.slice(1, -1) : u.hostname, defaultPort: secure ? 443 : 80 });
   if (options.agent === undefined) req.agent = false;

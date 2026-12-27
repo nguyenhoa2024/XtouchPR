@@ -377,7 +377,7 @@ Q([[~ done => { var c = child_process.spawn('echo $A', {shell: true, env: {A: 's
 Q([[~ done => { var c = child_process.spawn('sh', ['-c', 'head -c 200000 /dev/zero | tr "\\0" a']), n = 0; c.stdout.on('data', d => n += d.length); c.stdout.on('end', () => n += 0.5); c.on('close', code => done([code, n])) }]], [=[[0,200000.5]]=])
 Q([[(() => { try { child_process.spawn('a', [], {stdio: 'what'}) } catch (e) { return e.message + ' ' + e.code } })()]], [["The argument 'stdio' is invalid. Received 'what' ERR_INVALID_ARG_VALUE"]])
 Q([[(() => { try { child_process.spawn(5) } catch (e) { return e.message + ' ' + e.code } })()]], [[undefined]])
--- the original's own property names: typeof and length of every member (not done, so not here: crypto.cipher, crypto.dhDestroy, crypto.x509Free, child_process._wrapped)
+-- the original's own property names: typeof and length of every member (not done, so not here: crypto.cipher, crypto.dhDestroy, crypto.x509Free)
 part('names')
 local function members(object, list)
   local got = ev(('(function(o, list){ var bad = []; list.split(" ").forEach(function (item) { var m = /^(.*?)(\\(\\)(\\d*)|\\{\\})?$/.exec(item), v; try { v = o[m[1]] } catch (e) { v = e } var t = typeof v; ' ..

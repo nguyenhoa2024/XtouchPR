@@ -341,6 +341,7 @@ Obj moc_jsnode_host(Ctx ctx) {
   moc_jsnet_host(ctx, host);                                             /* ffi_jsnet.c: host.net, the sockets */
   moc_jscanvas_host(ctx, host);                                         /* ffi_jscanvas.c: host.canvas */
   moc_jsmore_host(ctx, host);                                           /* ffi_jsmore.c: host.more (crypto, zlib, processes, Lua modules) */
+  moc_jsffi_host(ctx, host);                                            /* ffi_jsffi.c: host.ffi */
   JSValueUnprotect(ctx, host);
   return host;
 }

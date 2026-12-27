@@ -49,6 +49,7 @@ static void drop(Shared *s) {
   if (!s || --s->refs) return;
   for (Shared **p = &all; *p; p = &(*p)->next) if (*p == s) { *p = s->next; moc_jscore_contexts--; break; }
   moc_jsnet_release(s->ctx);
+  moc_jsffi_release(s->ctx);
   JSGlobalContextRelease(s->ctx);
   free(s);
 }
@@ -418,10 +419,14 @@ static int dofile_run(lua_State *L) {
   Context *c = context_arg(L);
   const char *path = luaL_checkstring(L, 2);
   FILE *f = fopen(path, "rb");
-  if (!f) {                                                              /* the original's error comes from its own JavaScript and has line, column and sourceURL of that too */
-    luaL_gsub(L, path, "\\", "\\\\"); luaL_gsub(L, lua_tostring(L, -1), "\"", "\\\""); luaL_gsub(L, lua_tostring(L, -1), "/", "\\/");
-    lua_pushnil(L); lua_pushfstring(L, "{\"message\":\"dofile: Cannot find module '%s'\",\"name\":\"Error\"}", lua_tostring(L, -2));
-    return 2;
+  if (!f) {                                                              /* a real Error of a named source, so its JSON has line, column, sourceURL and stack as the original's (there: of its own file) */
+    luaL_gsub(L, path, "\\", "\\\\"); luaL_gsub(L, lua_tostring(L, -1), "'", "\\'"); luaL_gsub(L, lua_tostring(L, -1), "\n", "\\n"); luaL_gsub(L, lua_tostring(L, -1), "\r", "\\r");
+    lua_pushfstring(L, "throw new Error('dofile: Cannot find module \\'%s\\'')", lua_tostring(L, -1));
+    Outgoing o = {.ctx = c->ctx, .code = text(lua_tostring(L, -1)), .name = text("xxtouch:dofile")};
+    moc_unlocked(L, outgoing, &o);
+    JSStringRelease(o.code); JSStringRelease(o.name);
+    moc_lua_poll(L);
+    return failure(L, c->ctx, o.error);
   }
   luaL_Buffer b;
   luaL_buffinit(L, &b);

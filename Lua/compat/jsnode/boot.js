@@ -143,7 +143,7 @@
     return loaded[name] = module.exports;
   }
   var aliases = Object.create(null);                                      // other names of built-in modules ("xxt:image"): filled by more.js
-  function builtinName(name) { if (name.slice(0, 5) === 'node:') name = name.slice(5); else if (aliases[name]) name = aliases[name]; return builtinNames.indexOf(name) >= 0 ? name : null; }
+  function builtinName(name) { if (name.slice(0, 5) === 'node:') { name = name.slice(5); if (name === 'ffi' || name[0] === '@') return null; } else if (aliases[name]) name = aliases[name]; return builtinNames.indexOf(name) >= 0 ? name : null; }
   function isFile(p) { var st = host.stat(p, true); return typeof st !== 'number' && (st[1] & 0xf000) === 0x8000; }
   function isDir(p) { var st = host.stat(p, true); return typeof st !== 'number' && (st[1] & 0xf000) === 0x4000; }
   function resolveFile(name) {
@@ -220,9 +220,10 @@
   require.preload = function preload(name, source) {
     var module = { exports: {}, id: String(name), filename: String(name), loaded: false, children: [], paths: [] };
     (0, eval)('(function (exports, require, module, __filename, __dirname) {' + source + '\n})\n//# sourceURL=' + name).call(module.exports, module.exports, require, module, String(name), baseDir !== null ? baseDir : host.cwd());
-    module.loaded = true; givenModules[String(name)] = module.exports;
+    module.loaded = true; givenModules[String(name)] = module.exports; require._preload[String(name)] = module;
     return true;
   };
+  require._preload = {};                                                  // what preload() made; to put something here by hand has no effect, as there
   require._load = function _load(name, parent) { return require(name); };
   require._isPreloaded = function _isPreloaded(name) { return String(name) in givenModules; };
   require.isBuiltin = function (name) { return builtinName(String(name)) !== null; };
@@ -236,7 +237,7 @@
     ['builtinModules', 'isBuiltin', 'register', 'setBaseDir', 'getBaseDir'].forEach(function (k) { own[k] = require[k]; });
     return own;
   }
-  var modules = internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define, requireFrom: requireFrom, table: null, given: Object.create(null) };
+  var modules = internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define, requireFrom: requireFrom, table: null, given: Object.create(null), dirs: dirs, setMain: function (m) { mainModule = m; }, givenModules: givenModules };
   Object.defineProperty(require, 'main', { get: function () { return mainModule; }, enumerable: true, configurable: true });
   define('dofile', function dofile(file, unused) {
     var path = builtin('path'), full = path.resolve(require.getBaseDir(), String(file));

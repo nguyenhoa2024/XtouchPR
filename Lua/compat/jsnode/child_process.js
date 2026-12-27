@@ -1,7 +1,7 @@
 // require('child_process'): spawn, exec, execFile and their *Sync forms, on the engine's process starting (host.more.cp_* of ffi_jsmore.c: as root where the system allows, a process group of its
 // own, ended with the script). XtouchPR's own code. Names, the start that fails, the text of a signal ("SIG15") and calls without a command: as the original answers (asked 2026-12-26 with programs
 // iOS itself has; the test phone has no shell). The rest: Node 20 on the PC. stdin, stdout and stderr are streams on descriptors the event loop watches (jsnet_sock.js).
-// Not here: IPC channels and fork (the original has no fork either), stdio given as streams or file descriptors, detached.
+// Not here, nor in the original: fork, IPC channels, ChildProcess.prototype.spawn. `detached` is taken and changes nothing: a child has a process group of its own anyway and ends with the script.
 var host = internal.host, more = host.more, Buffer = internal.require('buffer').Buffer, EventEmitter = internal.require('events').EventEmitter, coded = internal.coded, invalidType = internal.invalidType;
 var stream = internal.require('stream'), sock = internal.builtin('jsnet_sock');
 var timers = internal.timers, nextTick = internal.process.nextTick, util = internal.require('util');
@@ -297,4 +297,4 @@ function promised(fn) {
 }
 Object.defineProperty(exec, util.promisify.custom, { value: promised(exec) });
 Object.defineProperty(execFile, util.promisify.custom, { value: promised(execFile) });
-exports.spawn = spawn; exports.exec = exec; exports.execFile = execFile; exports.execSync = execSync; exports.execFileSync = execFileSync; exports.spawnSync = spawnSync; exports.ChildProcess = ChildProcess;
+exports.spawn = spawn; exports.exec = exec; exports.execFile = execFile; exports.execSync = execSync; exports.execFileSync = execFileSync; exports.spawnSync = spawnSync; exports.ChildProcess = ChildProcess; exports._wrapped = true;
