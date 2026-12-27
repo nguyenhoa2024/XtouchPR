@@ -1569,6 +1569,7 @@ do
     end
 
     if delay > 0 and delay ~= math.huge then
+      if callback == nil then error("the callback parameter is required", 2) end      -- XtouchPR: as in the original; upstream fails when the time is over
       timeout_register[co] = timerwheel:set(delay, callback, co)
     elseif delay == 0 or delay == math.huge then
       timeout_register[co] = nil

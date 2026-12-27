@@ -286,6 +286,13 @@ static int meth_receivefrom(lua_State *L) {
         if (wanted > sizeof(buf)) free(dgram);
         return 2;
     }
+    if (addr_len == 0) {    /* XtouchPR: no sender (a socket that was shut down, on iOS): the original returns "", nil, nil */
+        lua_pushlstring(L, dgram, got);
+        lua_pushnil(L);
+        lua_pushnil(L);
+        if (wanted > sizeof(buf)) free(dgram);
+        return 3;
+    }
     err = getnameinfo((struct sockaddr *)&addr, addr_len, addrstr,
         INET6_ADDRSTRLEN, portstr, 6, NI_NUMERICHOST | NI_NUMERICSERV);
 	if (err) {
