@@ -272,7 +272,7 @@ listed(ROTATE, 'rotate90', 0, function (n) {                              // n q
   if (n) xxt.call('$m', n === 1 ? 'turn_left' : n === 2 ? 'turn_upsidedown' : 'turn_right', [this]);
   return true;
 });
-listed(MADE, 'dispose', 0, function () { var o = own(this); xxt.drop(this, o.id); o.id = 0; o.closed = true; if (o.pdf) o.pdf = []; });
+listed(MADE, 'dispose', 0, function () { var o = own(this); xxt.drop(this, o.id); o.id = 0; if (o.pdf) o.pdf = []; });
 function premultiplied(d) { for (var i = 0, a; i < d.length; i += 4) { a = d[i + 3]; if (a === 255) continue; d[i] = Math.round(d[i] * a / 255); d[i + 1] = Math.round(d[i + 1] * a / 255); d[i + 2] = Math.round(d[i + 2] * a / 255); } return d; }
 function picture(id, x, y, w, h) { var d = new Uint8ClampedArray(w * h * 4); host.read(id, x, y, w, h, d); return premultiplied(d); }          // for the system: colours multiplied by alpha
 // PDF. The document starts again with every toBuffer. Its title and the like are a second part behind the document, as in the original.
@@ -749,7 +749,7 @@ forward('find_image/6 copy crop/4 save_to_png_file/1 save_to_jpeg_file/2', true,
 forward('png_data jpeg_data/1', true, true, bytes);
 forward('turn_left turn_right turn_upsidedown turn_upondown', true, true, self);
 forward('size', true);
-(function () { var run = C2D.size; call('size', 0, function () { return gone(this) && own(this.canvas).closed ? [0, 0] : run.apply(this, arguments); }, true); })();          // [0, 0] after dispose(); an image given back with __release() is an error
+(function () { var run = C2D.size; call('size', 0, function () { return gone(this) ? [0, 0] : run.apply(this, arguments); }, true); })();          // [0, 0] after dispose()
 forward('cv_resize', false, 2, self);
 function flat(x) { var z = sizeOf(x.canvas), d = new Uint8ClampedArray(z[0] * z[1] * 4), i, a; host.read(idOf(x), 0, 0, z[0], z[1], d); for (i = 0; i < d.length; i += 4) { a = d[i + 3]; if (a === 255) continue; d[i] = d[i] * a / 255; d[i + 1] = d[i + 1] * a / 255; d[i + 2] = d[i + 2] * a / 255; d[i + 3] = 255; } host.write(idOf(x), d, z[0], z[1], 0, 0, 0, 0, z[0], z[1]); return x; }
 ['cv_binarize', 'cv_binaryzation', 'cv_binarization'].forEach(function (n) {          // transparent pixels count as black and come out opaque

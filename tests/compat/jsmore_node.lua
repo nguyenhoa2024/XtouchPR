@@ -431,7 +431,7 @@ Q([=[~ I.crop({})]=], [=[THROW Error: bad argument #2 to 'crop' (number expected
 Q([=[~ image.load_data('two').then(r => [r.height()])]=], [=[[3]]=])
 Q([=[~ image.load_data('fn').then(f => [typeof f, f('a', 5), f.__type])]=], [=[["function","a+5","function"]]=])
 Q([=[~ image.load_data('bytes').then(b => [Buffer.isBuffer(b), b.toString('hex')])]=], [=[[true,"ff0061"]]=])
-Q([=[(() => { I.__release(); return I.size() })()]=], [=[THROW Error: this object of the script is gone]=])
+Q([=[(() => { I.__release(); return I.size() })()]=], [=[[0,0]]=])
 local real2 = screen.find_color
 screen.find_color = function(...) local t = table.pack(...) return {t.n, type(t[1]), t[1], t[2], t[3]} end
 Q([=[~ screen.find_color(Buffer.from([255, 0, 97]), null, {a: [1, 2], b: {c: true}, d: null})]=], [=[[3,"string",{"type":"Buffer","data":[255,0,97]},null,{"a":[1,2],"b":{"c":true}}]]=])
