@@ -11,6 +11,9 @@ iOS không vẽ cửa sổ của ứng dụng đang ở nền. Vì vậy `webvie
 | `iOS/ScriptUITouch.h` | Chọn một nguồn chạm: UIKit, sự kiện hệ thống gửi, hoặc bộ nghe chung. Kiểm bằng `tests/uitouch.c` |
 | `iOS/ScriptUIHelper.swift`, `iOS/ScriptUIParts.swift`, `iOS/ScriptAlert.swift` | Tiến trình phụ: nhận lệnh, cửa sổ, chạm, bàn phím, WebKit, hộp thông báo |
 | `iOS/ScriptWeb.swift`, `iOS/CompatInput.swift` (`ScriptForm`) | Trang web và biểu mẫu: dùng chung cho cả hai cách |
+| `iOS/SheetPull.swift` | Kéo thẻ của `dialog()` xuống: thẻ theo ngón tay rồi bật về; trang đang cuộn, thanh trượt, bánh xe giữ cú kéo của chúng. Kiểm bằng `tests/sheetpull` |
+
+Hộp có ô nhập (`sys.input_box`, `dialog.prompt`, `async_alert` có `fields`) dùng hộp thật của iOS, nên bàn phím mở ngay (`SystemAlert.typing`, điều kiện ở `AlertWay.real`). iOS chỉ nhận hộp đó từ một ứng dụng đang mở (ở trước hoặc ở nền). Khi XtouchPR đang đóng, không trả lời trong 3 giây, máy đang khoá, hoặc hộp có hơn ba nút thì tiến trình phụ vẽ hộp như trước: chạm vào ô mới hỏi chữ.
 
 ## Vòng đời
 - Khởi động song song với script khi mã của nó nhắc tới `webview`, `dialog`, `alert` hoặc `input_box` (`ScriptUI.expect`), chậm nhất là khi cần cửa sổ đầu tiên; một tiến trình cho mỗi lần mở ứng dụng.
