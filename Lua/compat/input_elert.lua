@@ -135,8 +135,11 @@ local function run()
     if up and rules and next(rules) ~= nil then
       local info, hold = look()
       if info then local sig = signature(info) if sig ~= seen or (again and sys.mtime() >= again) then
-        local acted = 0 for _, entry in ipairs(matching(rules, info)) do acted = acted + carry_out(entry, info, hold) end
-        seen, again = sig, acted > 0 and sys.mtime() + 3000 or nil if acted > 0 then sys.msleep(400) end      -- nothing pressed: not handled again while it stays; pressed: a closing alert is still seen for a moment, only one that stays 3 s is pressed again
+        if sig ~= seen and #matching(rules, info) > 0 then sys.msleep(500) info, hold = look() end      -- iOS ignores a touch while the alert is still opening (lost 0.15 s after it is first seen, taken from 0.3 s on)
+        if info and signature(info) == sig then
+          local acted = 0 for _, entry in ipairs(matching(rules, info)) do acted = acted + carry_out(entry, info, hold) end
+          seen, again = sig, acted > 0 and sys.mtime() + 2000 or nil if acted > 0 then sys.msleep(400) end      -- nothing pressed: not handled again while it stays; pressed: a closing alert is still seen for a moment, only one that stays 2 s is pressed again
+        end
       end end
     elseif not up then seen, again = nil, nil end
     sys.msleep(up == nil and 2000 or 500)
