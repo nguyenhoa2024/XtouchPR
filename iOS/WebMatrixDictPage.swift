@@ -60,7 +60,7 @@ enum WebMatrixDictPage {
 <section id="srcBox">
   <h2>1. Ảnh</h2>
   <div class="row">
-    <input type="file" id="file" accept="image/*">
+    <input type="file" id="file" accept="image/*" aria-label="Ảnh">
     <button class="secondary" id="rotL">Xoay trái</button>
     <button class="secondary" id="rotR">Xoay phải</button>
     <button class="secondary" id="flipH">Lật ngang</button>
@@ -134,15 +134,15 @@ enum WebMatrixDictPage {
     <button class="secondary" id="newItem">Mẫu mới</button>
     <button class="secondary" id="copyLine">Sao chép dòng</button>
   </div>
-  <input type="text" id="line" class="mono" readonly>
+  <input type="text" id="line" class="mono" aria-label="Dòng" readonly>
   <p id="glyphMsg" class="muted"></p>
   <div class="row">
     <label>Ảnh bit PNG <input type="text" id="pngName" class="mono" style="width:14em" placeholder="tên tệp (không .png)"></label>
     <button class="secondary" id="pngDl">Tải PNG</button>
     <button class="secondary" id="pngSave">Lưu PNG vào máy (res/)</button>
   </div>
-  <textarea id="pngTpl" class="mono" spellcheck="false"></textarea>
-  <input type="text" id="pngCode" class="mono" readonly>
+  <textarea id="pngTpl" class="mono" aria-label="Mẫu" spellcheck="false"></textarea>
+  <input type="text" id="pngCode" class="mono" aria-label="Kết quả" readonly>
   <p id="pngMsg" class="muted"></p>
 </section>
 
@@ -163,7 +163,7 @@ enum WebMatrixDictPage {
   <p id="persistMsg" class="muted"></p>
   <h2>Nhập từ điển</h2>
   <textarea id="imp" class="mono" placeholder="Dán các dòng BITS$chữ$trái.phải.điểm$cao[.rộng] hoặc BITS$chữ$điểm$cao$rộng"></textarea>
-  <div class="row"><button class="secondary" id="impBtn">Nhập</button><input type="file" id="impFile" accept=".txt,text/plain"></div>
+  <div class="row"><button class="secondary" id="impBtn">Nhập</button><input type="file" id="impFile" aria-label="Tệp" accept=".txt,text/plain"></div>
   <p id="impMsg" class="muted"></p>
 </section>
 
@@ -176,9 +176,9 @@ enum WebMatrixDictPage {
     <label>Tên <input type="text" id="tplName" maxlength="40" style="width:12em"></label>
     <button class="secondary" id="tplReset">Về mẫu mặc định</button>
   </div>
-  <textarea id="tplCode" class="mono code" spellcheck="false"></textarea>
+  <textarea id="tplCode" class="mono code" aria-label="Mẫu" spellcheck="false"></textarea>
   <div class="row"><button id="tplGen">Sinh mã</button><button class="secondary" id="tplCopy">Sao chép mã</button></div>
-  <textarea id="tplOut" class="mono code" readonly></textarea>
+  <textarea id="tplOut" class="mono code" aria-label="Kết quả" readonly></textarea>
   <p id="tplMsg" class="muted"></p>
 </section>
 

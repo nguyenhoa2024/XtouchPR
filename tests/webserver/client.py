@@ -428,6 +428,18 @@ def test_frames():
     tell("showlife 300"); check(a.ended(), "ends after its time"); tell("showlife 1800000"); time.sleep(0.3)
     tell("password viewer look"); tell("password admin right"); tell("set webOpenLan 0"); check(Show().status == 401, "not without signing in"); v = "Bearer %s" % post("/api/login", {"password": "look"}).j.get("token"); a = Show(Authorization=v); n = name(a.next()) if a.status == 200 else ""; check(n.endswith("7"), "a viewer may look: %s %r" % (a.status, n))
     post("/api/logout", {}, Authorization=v); check(a.ended(), "signed out: the pictures stop"); check(Show(Authorization=v).status == 401, "and do not come back"); tell("password admin"); tell("password viewer"); tell("set webOpenLan 1"); tell("screen 1"); calls()
+def test_kept_pages():
+    # pages are kept by the browser and only asked for: the mark holds, a wrong one does not; what is about the device is never kept
+    for p in ("/script_choose.html", "/screen.html", "/cc", "/matrix_dict", "/upgrade", "/panel.html", "/moc_lang/de.js"):
+        r = req("GET", p); tag = r.h.get("etag", ""); check(r.status == 200 and len(r.body) > 1000 and len(tag) == 26 and r.h.get("cache-control") == "no-cache", "%s: %s %s" % (p, tag, r.h.get("cache-control")))
+        k = req("GET", p, If_None_Match="W/x, " + tag); check(k.status == 304 and k.body == b"" and k.h.get("etag") == tag, "%s kept: %d" % (p, k.status))
+        check(req("GET", p, If_None_Match='"old"').body == r.body, p + " after an update")
+    check(req("GET", "/moc_lang/none.js").status == 404 and req("GET", "/").h.get("cache-control") == "no-store" and req("GET", "/api/status").h.get("cache-control") == "no-store", "answers of the device are not kept")
+def test_small_view():
+    # the small picture beside the list takes the stream too, four a second at most, and nothing while the screen stands still
+    tell("screen 1"); b = Show("?compress=0.6&zoom=0.4&every=250"); b.next(); t = time.time(); [(tell("screen %d" % (20 + i)), b.next()) for i in range(4)]; w = time.time() - t; check(0.7 < w < 2.5, "four pictures a second: %.2f s" % w)
+    for odd in ("x", "-5", "1e9", "nan", ""): a = Show("?compress=0.6&zoom=0.4&every=" + odd); check(len(a.next()) > 0, "every=" + odd); a.c.close()
+    b.c.close(); tell("screen 1"); calls()
 def test_bind_code():
     # a licence key from the browser goes to the licence page of the application (played by main.swift: no server is asked); the key itself comes back nowhere
     KEY = "XTPR-2222-3333-4444-5555"; tell("activation app 50"); calls()

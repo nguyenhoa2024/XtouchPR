@@ -43,7 +43,7 @@ enum WebUpgradePage {
   <div id="drop" class="drop"><p>Kéo thả gói .tipa / .ipa vào đây</p><button id="choose">Chọn gói…</button><input type="file" id="file" class="hidden" accept=".tipa,.ipa" aria-label="Gói cập nhật"></div>
   <div class="row hidden" id="progBox"><progress id="prog" max="100" value="0" aria-label="Tiến độ tải lên"></progress><button class="secondary" id="cancel">Huỷ</button></div>
   <p id="msg" class="muted" role="status"></p>
-  <p id="guide" class="muted"></p>
+  <p id="guide" class="muted">Trên thiết bị: mở Tệp → updates → giữ vào gói → Chia sẻ → TrollStore (hoặc cài lại bằng công cụ ký đã dùng). iOS không cho XtouchPR tự cài.</p>
 </section>
 
 <section class="half">
@@ -100,7 +100,7 @@ enum WebUpgradePage {
       if (me !== seq || !admin) { return; }
       var d = j.data;
       current = d.version;
-      $("appName").textContent = d.name + " (" + d.identifier + ")"; $("appVer").textContent = d.version + " (" + d.build + ")"; $("guide").textContent = d.guide;
+      $("appName").textContent = d.name + " (" + d.identifier + ")"; $("appVer").textContent = d.version + " (" + d.build + ")";
       render(d.packages);
       if (d.more > 0) { msg("listMsg", "Còn " + d.more + " gói cũ hơn không hiện — xoá bớt để thấy.", "muted"); }
     }).catch(function (e) { if (me === seq || !admin) { msg("listMsg", e.message || "Lỗi mạng", "err"); } });
@@ -121,7 +121,7 @@ enum WebUpgradePage {
       var p = j && j.data && j.data["package"];
       if (x.status !== 200 || !j || j.code || !valid(p)) { msg("msg", (j && j.message && j.code) ? j.message : "Gửi thất bại (HTTP " + x.status + ")", "err"); load(); return; }
       var v = verdict(p);
-      msg("msg", "Đã nhận " + f.name + ". " + v.t + ". Trang này không tự cài.", v.c); $("guide").textContent = j.data.guide || "";
+      msg("msg", "Đã nhận " + f.name + ". " + v.t + ". Trang này không tự cài.", v.c);
       load();
     };
     // Máy có thể đã nhận đủ ngay trước khi mất kết nối: không khẳng định gói cũ còn hay mất — đọc lại danh sách thật.

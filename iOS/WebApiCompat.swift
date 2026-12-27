@@ -830,7 +830,7 @@ enum WebApiCompat {
         }
         head += "Connection: close\r\n"
         head += "X-Content-Type-Options: nosniff\r\n"
-        head += "Cache-Control: no-store\r\n"
+        if extra["Cache-Control"] == nil { head += "Cache-Control: no-store\r\n" }
         head += "\r\n"
         return head
     }

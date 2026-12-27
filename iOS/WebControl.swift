@@ -432,6 +432,22 @@ final class WebControlServer: ObservableObject {
         }
     }
 
+    /// A page or table that is the same until the application is updated: the browser keeps it and asks with its mark whether it still holds (304, no body). Nothing of the device is in it.
+    private var stills: [String: (tag: String, body: Data)] = [:]            // under `lock`
+    private func still(_ conn: WebLink, _ req: HTTPRequest, _ name: String, type: String = "text/html; charset=utf-8", _ make: () -> String) {
+        lock.lock(); var kept = stills[name]; lock.unlock()
+        if kept == nil {
+            let body = Data(make().utf8), tag = "\"" + WebApiCompat.sha256(body).prefix(12).map { String(format: "%02x", $0) }.joined() + "\""
+            kept = (tag, body); lock.lock(); stills[name] = kept; lock.unlock()
+        }
+        guard let kept else { return }
+        let extra = ["ETag": kept.tag, "Cache-Control": "no-cache"]
+        if req.method == "GET", let known = req.headers["if-none-match"], known.split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces) == kept.tag }) {
+            respond(conn, HTTPResponse(head: Data(WebApiCompat.responseHead(304, HttpWire.reason(304), contentType: type, bodyCount: nil, extra: extra, cors: Self.allowCORS).utf8), body: Data())); return
+        }
+        respond(conn, HTTPResponse.data(kept.body, contentType: type, extra: extra))
+    }
+
     // MARK: - Định tuyến
 
     private func route(_ conn: WebLink, _ request: HTTPRequest, gen: Int) {
@@ -446,9 +462,9 @@ final class WebControlServer: ObservableObject {
                                                     : HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(req.path, req.method)))
         // Any method, as the original: 200 and a page that goes on to the scripts. Programs look here whether the phone answers and do not follow a redirection.
         case (_, "/"), (_, "/index.html"): respond(conn, HTTPResponse.html(WebApiCompat.frontPage))
-        case (_, let p) where WebConsolePage.names.contains(p): respond(conn, HTTPResponse.html(WebConsolePage.html))
+        case (_, let p) where WebConsolePage.names.contains(p): still(conn, req, "console") { WebConsolePage.html }
         case ("GET", let p) where p.hasPrefix("/moc_lang/"):                        // the texts of one language, for the pages above; nothing of the device in them
-            respond(conn, WebLang.file(p).map { HTTPResponse.data(Data($0.utf8), type: "application/javascript; charset=utf-8") } ?? HTTPResponse.status(404, tr("Không tìm thấy")))
+            if let t = WebLang.file(p) { still(conn, req, p, type: "application/javascript; charset=utf-8") { t } } else { respond(conn, HTTPResponse.status(404, tr("Không tìm thấy"))) }
         case ("GET", let p) where WebScripts.files[p] != nil: respond(conn, HTTPResponse.data(Data(WebScripts.files[p]!.utf8), type: "application/javascript"))      // pages of webview.show ask for them
         case (_, "/snapshot"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in
@@ -478,16 +494,16 @@ final class WebControlServer: ObservableObject {
                 self.respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.syntax, "message": tr("XtouchPR không tạo được định dạng mã hoá của bản gốc.")]))
             }
         case ("GET", "/panel.html"):
-            respond(conn, HTTPResponse.html(WebTheme.page(WebControlPage.html, active: "/panel.html")))
+            still(conn, req, "/panel.html") { WebTheme.page(WebControlPage.html, active: "/panel.html") }
         case ("GET", "/matrix_dict"), ("GET", "/matrix_dict.html"):
             // Trang dựng từ điển chữ (= matrix_dict.html gốc): tĩnh, xử lý ảnh trong trình duyệt; lưu qua PUT /api/file (admin).
-            respond(conn, HTTPResponse.html(WebTheme.page(WebMatrixDictPage.html, active: "/matrix_dict")))
+            still(conn, req, "/matrix_dict") { WebTheme.page(WebMatrixDictPage.html, active: "/matrix_dict") }
         case ("GET", "/cc"), ("GET", "/cc.html"):
             // Điều khiển tập trung trong LAN (= cc.html gốc): trang tĩnh, mọi API cần admin.
-            respond(conn, HTTPResponse.html(WebTheme.page(WebCentralPage.html, active: "/cc")))
+            still(conn, req, "/cc") { WebTheme.page(WebCentralPage.html, active: "/cc") }
         case ("GET", "/upgrade"), ("GET", "/upgrade.html"), ("GET", "/update"), ("GET", "/update.html"):
             // Cập nhật ứng dụng (= upgrade.html / update.html gốc): nhận + kiểm gói; iOS không cho ứng dụng tự cài.
-            respond(conn, HTTPResponse.html(WebTheme.page(WebUpgradePage.html, active: "/upgrade")))
+            still(conn, req, "/upgrade") { WebTheme.page(WebUpgradePage.html, active: "/upgrade") }
         case (_, let p) where CentralRoutes.all.contains(p):
             requireRole(conn, req, gen: gen, min: .admin) { _ in self.handleCentral(p, conn, req, gen: gen) }
         case (_, let p) where UpdatePackage.routes.contains(p):
@@ -594,10 +610,15 @@ final class WebControlServer: ObservableObject {
     private final class Show {
         let conn: WebLink, req: HTTPRequest, query: [String: String], gen: Int, opened = ProcessInfo.processInfo.systemUptime
         var sent = Data(), at = 0.0, over = false
-        init(_ c: WebLink, _ r: HTTPRequest, _ gen: Int) { conn = c; req = r; self.gen = gen; query = r.query.merging(["ext": "jpg"]) { _, jpg in jpg } }
+        let every: Double                                                    // `every`: least time between two pictures in ms, for a small view
+        init(_ c: WebLink, _ r: HTTPRequest, _ gen: Int) { conn = c; req = r; self.gen = gen
+            var q = r.query.merging(["ext": "jpg"]) { _, jpg in jpg }
+            every = min(1, max(WebControlServer.frameTime, (q.removeValue(forKey: "every").flatMap { Double($0) } ?? 0) / 1000)); query = q
+        }
     }
     private var shows: [ObjectIdentifier: Show] = [:]
-    private static let mostShows = 4, frameTime = 0.04
+    private static let mostShows = 4
+    fileprivate static let frameTime = 0.04
     static var showLife = 1800.0                                             // shorter in the test
     private func showScreen(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let head = Data(WebApiCompat.responseHead(200, "OK", contentType: "application/octet-stream", bodyCount: nil, extra: ["X-Accel-Buffering": "no"], cors: Self.allowCORS).utf8)
@@ -632,7 +653,7 @@ final class WebControlServer: ObservableObject {
             guard let self, !s.over else { return }
             guard let shot else { self.endShow(s); return }                  // no picture to be had: the page asks /snapshot, which says why
             let now = ProcessInfo.processInfo.systemUptime, same = shot.data == s.sent
-            if same, now - s.at < 5 { again(start + Self.frameTime - now); return }
+            if same, now - s.at < 5 { again(start + s.every - now); return }
             var piece = Data(withUnsafeBytes(of: UInt32(same ? 0 : shot.data.count).bigEndian) { [UInt8]($0) })
             if !same { piece.append(shot.data); s.sent = shot.data }
             s.at = now
@@ -640,7 +661,7 @@ final class WebControlServer: ObservableObject {
             s.conn.write(piece) { [weak self] e in self?.queue.async {
                 guard let self else { return }
                 self.allow(s.conn, nil)
-                if e == nil { again(start + Self.frameTime - ProcessInfo.processInfo.systemUptime) } else { self.endShow(s) }
+                if e == nil { again(start + s.every - ProcessInfo.processInfo.systemUptime) } else { self.endShow(s) }
             } }
         } }
     }

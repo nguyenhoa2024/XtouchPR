@@ -104,7 +104,7 @@ input::placeholder{color:var(--mute);opacity:1}
 .stage .pad{padding:18px 10px 12px}
 .stage h3 a{text-decoration:none;font-size:12px}
 .phone{width:min(100%,max(176px,calc((100vh - 236px)*.562)),372px);margin:auto;border-radius:22px;box-shadow:0 0 0 6px #12141b,0 0 0 8px #787b87,0 14px 28px #10152738}
-.live{max-width:430px;padding:10px}
+.live{max-width:430px;padding:10px;margin:0 auto;align-self:start;position:sticky;top:64px}
 .live .phone{width:min(100%,calc((100vh - 178px)*.562))}
 .keys{margin:16px auto 0;background:var(--card);border:1px solid var(--line);box-shadow:0 3px 8px #1923420b;border-radius:12px;width:fit-content;padding:4px;gap:1px}
 .keys button{padding:0;width:44px;height:38px;box-shadow:none;border:none}
@@ -123,7 +123,7 @@ header button{padding:0;width:35px;flex:none}header button i{display:inline-bloc
 main{padding:10px}
 .split,.wide{grid-template-columns:minmax(0,1fr)}.bar,.card>h3{padding:8px 10px;gap:6px}
 .bar button{padding:6px 8px;font-size:12px}.files input[type=search]{width:64px}
-.row{padding:3px 10px;gap:9px;min-height:44px}.stage{position:static}.labels{display:none}.files .s-date{width:auto;font-size:11px}
+.row{padding:3px 10px;gap:9px;min-height:44px}.stage,.live{position:static}.labels{display:none}.files .s-date{width:auto;font-size:11px}
 .live .phone{width:min(100%,calc((100vh - 170px)*.562))}
 .ed .nums{padding:0 6px}
 .app{padding:6px 12px;min-height:52px}.app .m{display:none}.q{opacity:1}
@@ -240,9 +240,9 @@ function live(wide,keysOnly){
  var img=el("img",{class:"phone",alt:L("Màn hình thiết bị","Device screen"),draggable:false}),scale=wide?.6:.4,old="",tail=Promise.resolve(),down=false,last=0,pic=[0,0];
  function put(b,then){var u=URL.createObjectURL(b);img.onload=img.onerror=function(){if(old)URL.revokeObjectURL(old);old=u;if(img.naturalWidth&&img.naturalHeight)pic=[img.naturalWidth,img.naturalHeight];if(rot&1&&pic[0]&&pic[0]/pic[1]!==ratio)fit();then()};img.src=u}
  function away(){return document.hidden||!img.isConnected&&img.dataset.seen}
- function next(){if(away()){setTimeout(next,600);return}img.dataset.seen=1;if(wide&&flow<2){stream();return}
+ function next(){if(away()){setTimeout(next,600);return}img.dataset.seen=1;if(flow<2){stream();return}
   call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){put(b,function(){setTimeout(next,wide?40:350)})}).catch(function(){setTimeout(next,1500)})}
- // The large view takes its pictures from one answer without end (/api/screen/stream: 4 bytes of length, then the JPEG; length 0 = nothing new). Only the newest one is shown when several have come.
+ // The view takes its pictures from one answer without end (/api/screen/stream: 4 bytes of length, then the JPEG; length 0 = nothing new). Only the newest one is shown when several have come.
  // flow: streams in a row that brought no picture. After two of them the page asks for picture after picture, as every phone knows it.
  var flow=0;
  function stream(){var stop=window.AbortController?new AbortController():null,got=false,busy=false,wait=null,parts=[],size=0,over=false,dog=setInterval(function(){if(away()||Date.now()-heard>20000)end()},1000),heard=Date.now();
@@ -253,7 +253,7 @@ function live(wide,keysOnly){
    var i=0,n,last=null;while(all.length-i>=4){n=(all[i]*16777216)+(all[i+1]<<16|all[i+2]<<8|all[i+3]);if(n>33554432)throw new Error("stream");if(all.length-i-4<n)break;if(n)last=all.slice(i+4,i+4+n);i+=4+n}
    need=all.length-i>=4?4+n:4;all=all.subarray(i);parts=all.length?[all]:[];size=all.length;if(last){got=true;flow=0;if(busy)wait=last;else show(last)}}
   var need=4;
-  call("/api/screen/stream?compress=0.6&zoom="+scale,stop?{signal:stop.signal}:undefined).then(function(r){if(!r.ok||!r.body||!/octet-stream/.test(r.headers.get("Content-Type")||""))throw 0;var rd=r.body.getReader();(function read(){rd.read().then(function(x){if(x.done||over)throw 0;take(x.value);read()}).catch(function(){rd.cancel().catch(function(){});end()})})()}).catch(end)}
+  call("/api/screen/stream?compress=0.6&zoom="+scale+(wide?"":"&every=250"),stop?{signal:stop.signal}:undefined).then(function(r){if(!r.ok||!r.body||!/octet-stream/.test(r.headers.get("Content-Type")||""))throw 0;var rd=r.body.getReader();(function read(){rd.read().then(function(x){if(x.done||over)throw 0;take(x.value);read()}).catch(function(){rd.cancel().catch(function(){});end()})})()}).catch(end)}
  // pic: size of the last picture that was shown. While the next one is taken in, the browser gives 0 for the image: a touch made in that moment must not be lost.
  // The picture turned by quarters (moc_rot: 1 = to the right, 3 = to the left). Sideways it lies in a box as wide as the column; a place on it is counted back to the screen as the phone holds it.
  var rot=wide?(+store.get("localStorage","moc_rot")||0)&3:0,ratio=0,wideNow=0,turn=el("div",{class:"turn"},img);
