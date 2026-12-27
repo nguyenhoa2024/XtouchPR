@@ -66,7 +66,9 @@ def proxy(port):
         try: b.shutdown(socket.SHUT_WR)
         except OSError: pass
     def one(k):
-        t = plain_line(k).split()[1].decode()
+        t = plain_line(k).split()
+        if len(t) < 2 or t[0] != b'CONNECT': k.close(); return
+        t = t[1].decode()
         while plain_line(k) not in (b'\r\n', b''): pass
         o = socket.create_connection(('127.0.0.1', int(t.split(':')[1]))); k.sendall(b'HTTP/1.1 200 OK\r\n\r\n'); threading.Thread(target=pump, args=(o, k), daemon=True).start(); pump(k, o)
     while True: k, _ = l.accept(); threading.Thread(target=one, args=(k,), daemon=True).start()
