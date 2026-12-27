@@ -1973,7 +1973,7 @@
                                connssl->peer.sni :
                                connssl->peer.origin->hostname)) {
      /* mbedtls_ssl_set_hostname() sets the name to use in CN/SAN checks and
-@@ -1040,6 +1242,426 @@
+@@ -1040,6 +1242,427 @@
    return result;
  }
  
@@ -2050,7 +2050,8 @@
 +/* XtouchPR: TLS 1.0 and 1.1 by OpenSSL 1.1.1 (Lua/oldtls.h), which mbedTLS 3
 +   no longer has. Used when only these versions are allowed, or after a server
 +   has answered mbedTLS that it has nothing newer (moc_old_wanted): the
-+   transfer then starts again on a new connection, see Curl_moc_tls_again.
++   transfer then starts again on a new connection, see moc_tls_again in
++   multi.c.
 +   Files, certificate checks, trust store and pinned key are the code of
 +   mbedTLS above. */
 +#define MOC_OLD_SESSION "moc-openssl"
@@ -2400,7 +2401,7 @@
  static CURLcode mbed_connect_step1(struct Curl_cfilter *cf,
                                     struct Curl_easy *data)
  {
-@@ -1053,6 +1675,7 @@
+@@ -1053,6 +1676,7 @@
      return CURLE_NOT_BUILT_IN;
    }
  
@@ -2408,7 +2409,7 @@
    result = mbed_load_cacert(cf, data);
    if(!result)
      result = mbed_load_clicert(cf, data);
-@@ -1061,7 +1684,8 @@
+@@ -1061,7 +1685,8 @@
    if(!result)
      result = mbed_load_crl(cf, data);
    if(!result)
@@ -2418,7 +2419,7 @@
    if(result)
      return result;
  
-@@ -1069,23 +1693,19 @@
+@@ -1069,23 +1694,19 @@
    return CURLE_OK;
  }
  
@@ -2445,7 +2446,7 @@
    ret = mbedtls_ssl_handshake(&backend->ssl);
  
    if(ret == MBEDTLS_ERR_SSL_WANT_READ) {
-@@ -1100,6 +1720,8 @@
+@@ -1100,6 +1721,8 @@
      failf(data, "peer certificate could not be verified");
      return CURLE_PEER_FAILED_VERIFICATION;
    }
@@ -2454,7 +2455,7 @@
    else if(ret) {
      char errorbuf[128];
      CURL_TRC_CF(data, cf, "TLS version %04X",
-@@ -1121,57 +1743,8 @@
+@@ -1121,57 +1744,8 @@
    }
  
  #ifdef HAVE_PINNED_PUBKEY
@@ -2514,7 +2515,7 @@
      if(result)
        return result;
    }
-@@ -1188,6 +1761,12 @@
+@@ -1188,6 +1762,12 @@
    }
  #endif
  
@@ -2527,7 +2528,7 @@
    connssl->connecting_state = ssl_connect_3;
    infof(data, "SSL connected");
  
-@@ -1276,6 +1855,8 @@
+@@ -1276,6 +1856,8 @@
    int nwritten;
  
    DEBUGASSERT(backend);
@@ -2536,7 +2537,7 @@
  #ifdef MBEDTLS_SSL_PROTO_TLS1_3
  do_send:
  #endif
-@@ -1354,6 +1935,8 @@
+@@ -1354,6 +1936,8 @@
  
    DEBUGASSERT(backend);
  
@@ -2545,7 +2546,7 @@
    if(!backend->initialized || cf->shutdown) {
      *done = TRUE;
      return CURLE_OK;
-@@ -1449,6 +2032,12 @@
+@@ -1449,6 +2033,12 @@
  
    (void)data;
    DEBUGASSERT(backend);
@@ -2558,7 +2559,7 @@
    mbedtls_pk_free(&backend->pk);
    mbedtls_x509_crt_free(&backend->clicert);
    mbedtls_x509_crt_free(&backend->cacert);
-@@ -1473,6 +2062,8 @@
+@@ -1473,6 +2063,8 @@
    int nread;
  
    DEBUGASSERT(backend);
@@ -2567,7 +2568,7 @@
  #ifdef MBEDTLS_SSL_SESSION_TICKETS
  do_read:
  #endif
-@@ -1506,6 +2097,10 @@
+@@ -1506,6 +2098,10 @@
        result = CURLE_AGAIN;
        break;
      case MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY:
@@ -2578,7 +2579,7 @@
        result = CURLE_OK;
        break;
      default:
-@@ -1650,6 +2245,8 @@
+@@ -1650,6 +2246,8 @@
    (void)data;
    DEBUGASSERT(ctx && ctx->backend);
    backend = (struct mbed_ssl_backend_data *)ctx->backend;

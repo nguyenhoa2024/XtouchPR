@@ -1315,7 +1315,8 @@ pinnedpubkey_error:
 /* XtouchPR: TLS 1.0 and 1.1 by OpenSSL 1.1.1 (Lua/oldtls.h), which mbedTLS 3
    no longer has. Used when only these versions are allowed, or after a server
    has answered mbedTLS that it has nothing newer (moc_old_wanted): the
-   transfer then starts again on a new connection, see Curl_moc_tls_again.
+   transfer then starts again on a new connection, see moc_tls_again in
+   multi.c.
    Files, certificate checks, trust store and pinned key are the code of
    mbedTLS above. */
 #define MOC_OLD_SESSION "moc-openssl"
