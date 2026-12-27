@@ -80,7 +80,10 @@ check('button and submit of a dialog', function()
 check('dot above Settings', function() local r for _, y in ipairs { H // 3 } do local before = screen.get_color(W // 2, y) local_pose(W // 2, y) sys.msleep(180) r = screen.get_color(W // 2, y) ~= before end return r, 'no dot in the screenshot' end)
 say('INFO page after the dialogs: ' .. page())
 check('toast lets touches through', function() app.quit('com.apple.Preferences') sys.msleep(700) app.run('com.apple.Preferences') sys.msleep(2000) say('INFO page after a new start: ' .. page())      -- from its start: no search field, no keyboard, at the top
-  sys.toast('XXTouch') sys.msleep(300) local before = screen.image(0, H // 3, W - 1, H // 2) touch.on(W // 2, H * 2 // 3):move(W // 2, H // 3):off() sys.msleep(800) local x = before:find_image(screen.image(0, H // 3, W - 1, H // 2), 99) return x == -1 or x == nil, 'Settings did not scroll' end)
+  sys.toast('XXTouch') sys.msleep(300) local before = screen.image(0, H // 3, W - 1, H // 2) touch.on(W // 2, H * 2 // 3):move(W // 2, H // 3):off() sys.msleep(800) local x = before:find_image(screen.image(0, H // 3, W - 1, H // 2), 99) if x == -1 or x == nil then return true end
+  -- Who has the finger? What is on top in the middle, what the process of the windows still shows, whether the same finger is heard by this process, and whether it moves the page once the toast is gone.
+  local top = ui_element.hit_test(W // 2, H // 2) or {} local h = service().helper or {} sys.msleep(3000) before = screen.image(0, H // 3, W - 1, H // 2) hid_start_record(1) sys.msleep(200) touch.on(W // 2, H * 2 // 3):move(W // 2, H // 3):off() sys.msleep(1200) local _, n = hid_stop_record():gsub('touch%.', '') x = before:find_image(screen.image(0, H // 3, W - 1, H // 2), 99)
+  return false, ('Settings did not scroll; %s; on top %s; windows %s; again without the toast: %d events heard, %s'):format(page(), tostring(top.bundleId), json.encode(h), n, (x == -1 or x == nil) and 'scrolled' or 'did not scroll') end)
 check('async_alert', function() local a = async_alert.new('XXTouch', 0, 'test') sys.msleep(1200) local p = tostring(a) a:dismiss() sys.msleep(500) local b = a:results() return p == 'async_alert (pending)' and b == 3.0, p end)
 
 -- input events

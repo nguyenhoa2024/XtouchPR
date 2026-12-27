@@ -494,7 +494,31 @@ final class ScriptForm: UIViewController {
     }
     private func build() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for i in items.indices { for v in rows(i) { stack.addArrangedSubview(v) } }
+        var below: String?                                                 // of the group: under its last row
+        func end() { if let s = below, !s.isEmpty { stack.addArrangedSubview(note(s, color("groupFooterTextColor", .secondaryLabel), top: 6, bottom: 0)) }; below = nil }
+        for i in items.indices {
+            if items[i]["type"] as? String == "group" { end(); below = items[i]["footerText"] as? String }
+            for v in rows(i) { stack.addArrangedSubview(v) }
+        }
+        end()
+    }
+    /// Small text of a group, above or below its rows.
+    private func note(_ words: String, _ c: UIColor, top: CGFloat, bottom: CGFloat) -> UIView {
+        let box = UIView(), l = text(words, 13, c)
+        l.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(l)
+        NSLayoutConstraint.activate([l.topAnchor.constraint(equalTo: box.topAnchor, constant: top), l.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -bottom),
+                                     l.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 16), l.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -16)])
+        return box
+    }
+    private static func side(_ d: [String: Any], _ other: NSTextAlignment) -> NSTextAlignment {
+        switch d["alignment"] as? String { case "Left": return .left; case "Center": return .center; case "Right": return .right; case "Natural": return .natural; case "Justified": return .justified; default: return other }
+    }
+    /// What may stay of a typed text (`max_length`; not while an input method is composing), and its colour: red while it does not fit `validation_regex`. It is given to the script all the same.
+    private func checked(_ d: [String: Any], _ s: String, composing: Bool) -> (text: String, ink: UIColor) {
+        var out = s
+        if !composing, let most = (d["maxLength"] as? NSNumber)?.intValue, most > 0, out.count > most { out = String(out.prefix(most)) }
+        guard let p = d["validationRegex"] as? String, let re = try? NSRegularExpression(pattern: p) else { return (out, color("textColor", .label)) }
+        return (out, re.firstMatch(in: out, range: NSRange(out.startIndex..., in: out)) == nil ? .systemRed : color("textColor", .label))
     }
     private func cell(_ content: [UIView], vertical: Bool = false) -> UIView {
         let box = UIView(), line = UIStackView()
@@ -521,16 +545,19 @@ final class ScriptForm: UIViewController {
         let d = items[i], title = d["label"] as? String ?? d["title"] as? String ?? "", words = d["text"] as? String ?? "", ink = color("labelColor", .label), options = (d["options"] as? [Any] ?? []).map { "\($0)" }
         func number(_ k: String) -> Double? { (d[k] as? NSNumber)?.doubleValue }
         switch d["type"] as? String {
-        case "label": return [cell([text(words, 16, ink)])]
+        case "label":
+            if d["selectable"] as? Bool == true {
+                let v = UITextView(frame: .zero, textContainer: nil); v.text = words; v.isEditable = false; v.isScrollEnabled = false; v.backgroundColor = .clear; v.textContainerInset = .zero; v.textContainer.lineFragmentPadding = 0
+                v.font = .systemFont(ofSize: 16); v.textColor = ink; v.textAlignment = ScriptForm.side(d, .natural)
+                return [cell([v])]
+            }
+            let l = text(words, 16, ink); l.textAlignment = ScriptForm.side(d, .natural)
+            return [cell([l])]
         case "group":
-            let box = UIView(), l = text(words, 13, color("groupHeaderTextColor", .secondaryLabel))
-            l.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(l)
-            NSLayoutConstraint.activate([l.topAnchor.constraint(equalTo: box.topAnchor, constant: 18), l.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -6),
-                                         l.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 16), l.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -16)])
-            return [box]
+            return [note(words, color("groupHeaderTextColor", .secondaryLabel), top: 18, bottom: 6)]
         case "button":
             let b = UIButton(type: .system)
-            b.setTitle(words, for: .normal); b.setTitleColor(color("foregroundColor", .systemBlue), for: .normal); b.contentHorizontalAlignment = .leading
+            b.setTitle(words, for: .normal); b.setTitleColor(color("foregroundColor", .systemBlue), for: .normal); b.contentHorizontalAlignment = ["Center": .center, "Right": .trailing][d["alignment"] as? String ?? ""] ?? .leading
             b.addAction(UIAction { [weak self] _ in self?.changed(i, nil) }, for: .touchUpInside)
             return [cell([b])]
         case "image":
@@ -539,14 +566,34 @@ final class ScriptForm: UIViewController {
             v.heightAnchor.constraint(lessThanOrEqualToConstant: min(240, image.size.height)).isActive = true
             return [cell([v])]
         case "input":
+            let bare = d["no_title"] as? Bool ?? false, keys = ScriptForm.keyboards[d["keyboard"] as? String ?? ""] ?? .default
+            if d["multiline"] as? Bool == true {
+                let v = ScriptTextArea(), start = checked(d, values[i] as? String ?? "", composing: false)
+                v.text = start.text; v.textColor = start.ink; v.font = .systemFont(ofSize: 16); v.textAlignment = ScriptForm.side(d, .left); v.backgroundColor = .clear; v.hint = d["placeholder"] as? String ?? ""
+                v.hintColor = color("placeholderColor", .placeholderText); v.autocapitalizationType = .none; v.autocorrectionType = .no; v.keyboardType = keys
+                v.heightAnchor.constraint(equalToConstant: 110).isActive = true
+                v.typed = { [weak self, weak v] in
+                    guard let self, let v else { return }
+                    let now = self.checked(d, v.text, composing: v.markedTextRange != nil)
+                    if now.text != v.text { v.text = now.text }
+                    v.textColor = now.ink; self.changed(i, now.text)
+                }
+                return [cell(bare ? [v] : [text(title, 16, ink), v], vertical: true)]
+            }
             let f = UITextField(), l = text(title, 16, ink)
-            f.text = values[i] as? String; f.placeholder = d["placeholder"] as? String; f.textColor = color("textColor", .label); f.textAlignment = .right
-            f.isSecureTextEntry = d["secure"] as? Bool ?? false; f.clearButtonMode = .whileEditing
+            f.text = values[i] as? String; f.placeholder = d["placeholder"] as? String; f.textColor = color("textColor", .label); f.textAlignment = ScriptForm.side(d, .right)
+            f.isSecureTextEntry = d["secure"] as? Bool ?? false; f.clearButtonMode = ["Never": .never, "UnlessEditing": .unlessEditing, "Always": .always][d["clearButtonMode"] as? String ?? ""] ?? .whileEditing
             f.autocapitalizationType = .none; f.autocorrectionType = .no
-            f.keyboardType = ["NumberPad": UIKeyboardType.numberPad, "DecimalPad": .decimalPad, "PhonePad": .phonePad, "URL": .URL, "EmailAddress": .emailAddress, "ASCIICapable": .asciiCapable, "Alphabet": .asciiCapable, "NumbersAndPunctuation": .numbersAndPunctuation][d["keyboard"] as? String ?? ""] ?? .default
+            f.keyboardType = keys
             l.setContentHuggingPriority(.required, for: .horizontal); l.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-            f.addAction(UIAction { [weak self, weak f] _ in self?.changed(i, f?.text ?? "") }, for: .editingChanged)
-            return [cell([l, f])]
+            f.textColor = checked(d, f.text ?? "", composing: false).ink
+            f.addAction(UIAction { [weak self, weak f] _ in
+                guard let self, let f else { return }
+                let now = self.checked(d, f.text ?? "", composing: f.markedTextRange != nil)
+                if now.text != f.text { f.text = now.text }
+                f.textColor = now.ink; self.changed(i, now.text)
+            }, for: .editingChanged)
+            return [cell(bare ? [f] : [l, f])]
         case "switch":
             let s = ScriptSwitch(), l = text(title, 16, ink)
             s.isOn = (values[i] as? NSNumber)?.boolValue ?? false; s.onTintColor = color("onTintColor", .systemGreen); s.thumbTintColor = color("thumbColor", .white)
@@ -563,14 +610,15 @@ final class ScriptForm: UIViewController {
             let value = values[i] as? String ?? ""
             return [cell([text(title, 16, ink)])] + options.map { o in choice(o, o == value) { [weak self] in self?.changed(i, o); self?.build() } }
         case "checkbox":
-            let picked = (values[i] as? [Any] ?? []).map { "\($0)" }
+            let picked = (values[i] as? [Any] ?? []).map { "\($0)" }, most = (d["maxCount"] as? NSNumber)?.intValue ?? .max
             return [cell([text(title, 16, ink)])] + options.map { o in choice(o, picked.contains(o)) { [weak self] in
+                guard picked.contains(o) || picked.count < most else { return }
                 let now = picked.contains(o) ? picked.filter { $0 != o } : options.filter { picked.contains($0) || $0 == o }
                 self?.changed(i, now); self?.build() } }
         case "range":
             let low = number("min") ?? 0, high = number("max") ?? low, step = max(number("step") ?? 1, 0), now = (values[i] as? NSNumber)?.doubleValue ?? low
             let l = text(title, 16, ink), v = text(ScriptForm.plain(now), 14, color("valueColor", .secondaryLabel), lines: 1), s = UISlider()
-            v.textAlignment = .right
+            v.textAlignment = .right; v.isHidden = d["showValue"] as? Bool == false
             guard high > low, (high - low).isFinite else { return [cell([l, v])] }
             s.minimumValue = Float(low); s.maximumValue = Float(high); s.value = Float(now); s.minimumTrackTintColor = color("tintColor", .systemBlue); s.thumbTintColor = color("thumbColor", .white)
             s.addAction(UIAction { [weak self, weak s, weak v] _ in
@@ -588,6 +636,8 @@ final class ScriptForm: UIViewController {
             let mode = d["mode"] as? String ?? "datetime"
             p.datePickerMode = mode == "date" ? .date : mode == "time" ? .time : mode == "interval" ? .countDownTimer : .dateAndTime
             p.preferredDatePickerStyle = .wheels
+            if mode != "interval" { p.minimumDate = number("min").map { Date(timeIntervalSince1970: $0) }; p.maximumDate = number("max").map { Date(timeIntervalSince1970: $0) } }
+            if let n = number("minuteInterval"), (1...30).contains(n), 60.truncatingRemainder(dividingBy: n.rounded()) == 0 { p.minuteInterval = Int(n.rounded()) }
             let write = DateFormatter(); write.locale = Locale(identifier: "en_US_POSIX"); write.dateFormat = format ?? "yyyy-MM-dd HH:mm:ss"
             if let n = values[i] as? NSNumber { if mode == "interval" { p.countDownDuration = n.doubleValue } else { p.date = Date(timeIntervalSince1970: n.doubleValue) } } else if let s = values[i] as? String, let at = write.date(from: s) { p.date = at }
             p.addAction(UIAction { [weak self, weak p] _ in
@@ -598,7 +648,29 @@ final class ScriptForm: UIViewController {
         default: return []
         }
     }
+    private static let keyboards: [String: UIKeyboardType] = ["NumberPad": .numberPad, "DecimalPad": .decimalPad, "PhonePad": .phonePad, "NamePhonePad": .namePhonePad, "URL": .URL, "EmailAddress": .emailAddress,
+                                                              "ASCIICapable": .asciiCapable, "Alphabet": .asciiCapable, "NumbersAndPunctuation": .numbersAndPunctuation]
     static func plain(_ v: Double) -> String { v == v.rounded() && abs(v) < 1e15 ? String(Int64(v)) : String(format: "%.6g", v) }
+}
+
+/// Text of several lines (add_input with `multiline`). UITextView has no placeholder of its own.
+final class ScriptTextArea: UITextView, UITextViewDelegate {
+    var typed: (() -> Void)?
+    var hint = "" { didSet { below.text = hint } }
+    var hintColor = UIColor.placeholderText { didSet { below.textColor = hintColor } }
+    private let below = UILabel()
+    init() {
+        super.init(frame: .zero, textContainer: nil)
+        delegate = self; below.numberOfLines = 0; below.font = .systemFont(ofSize: 16); addSubview(below)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let wide = max(0, bounds.width - 10)
+        below.frame = CGRect(x: 5, y: 8, width: wide, height: below.sizeThatFits(CGSize(width: wide, height: 1000)).height)
+        below.isHidden = !text.isEmpty
+    }
+    func textViewDidChange(_ textView: UITextView) { below.isHidden = !text.isEmpty; typed?() }
 }
 
 /// A switch that has its new value as soon as the finger leaves. UIKit's own changes and tells it when the animation has ended: too late for a button that is tapped right after.

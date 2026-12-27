@@ -1,0 +1,24 @@
+-- Settings of the items of dialog(): what the original (1.3.8-20261225, asked 2026-12-27) takes, keeps and refuses. No dialog is shown.
+local function eq(a, b, w) if a ~= b then error(('%s: %s, expected %s'):format(w or '', tostring(a), tostring(b)), 2) end end
+local function err(f, ...) local ok, e = pcall(f, ...) eq(ok, false) return e end
+local function item(f, ...) local d = dialog() return select(2, d[f](d, ...)), d end
+local function fields(it, names) local o = {} for k in names:gmatch('%S+') do local v = it:get(k) if v ~= nil then o[#o + 1] = k .. '=' .. tostring(v) end end return table.concat(o, ' ') end
+local F = 'cell label key default placeholder keyboard alignment isSecure maxLength max_length validationRegex clearButtonMode prompt message okTitle cancelTitle'
+eq(fields(item('add_input', 'I', {}), F), 'cell=TextField label=I key=I default= placeholder=I keyboard=Default alignment=Right')
+eq(fields(item('add_input', 'I', { secure = true, max_length = 4, validation_regex = '^a$', clear_button_mode = 'Always', keyboard = 'NumberPad', alignment = 'Center', placeholder = 'p', prompt = 'pr', message = 'm', ok_title = 'o', cancel_title = 'c' }), F),
+  'cell=TextField label=I key=I default= placeholder=p keyboard=NumberPad alignment=Center isSecure=true maxLength=4 max_length=4 validationRegex=^a$ clearButtonMode=Always prompt=pr message=m okTitle=o cancelTitle=c')
+eq(fields(item('add_input', 'I', { secure = 'x', max_length = '4', validation_regex = 5, clear_button_mode = 'always', keyboard = 'numberpad', alignment = 'left', placeholder = 5, multiline = 'x', no_title = 1 }), F), 'cell=TextField label=I key=I default= placeholder=I keyboard=Default alignment=Right', 'nonsense is left out')
+eq(fields(item('add_input', 'I', { multiline = true }), 'cell label alignment'), 'cell=Textarea label=I alignment=Left') eq(fields(item('add_input', 'I', { no_title = true }), 'cell label key alignment'), 'cell=TextField key=I alignment=Left')
+-- label and group
+eq(fields(item('add_label', 'L', { selectable = true, alignment = 'Center', foo = 'bar' }), 'cell label selectable alignment foo'), 'cell=StaticText label=L selectable=true alignment=Center foo=bar')
+eq(err(dialog().add_label, dialog(), 'L', 5), "bad argument #2(settings) to ':add_label' (opt.table expected, got integer)") eq(err(dialog().add_label, dialog(), 'L', { selectable = 'x' }), "bad argument #2(settings.selectable) to ':add_label' (boolean expected, got string)")
+eq(err(dialog().add_label, dialog(), 'L', { alignment = 'left' }), "bad argument #2(settings.alignment) to ':add_label' (Left, Center, Right, Natural, Justified expected, got left)") eq(err(dialog().add_label, dialog(), 'L', { alignment = 5 }), "bad argument #2(settings.alignment) to ':add_label' (string expected, got number)")
+eq(fields(item('add_group', 'G', 5), 'cell label footerText'), 'cell=Group label=G footerText=5') eq(fields(item('add_group', nil, { footerText = 'z' }), 'label footerText'), 'label=  footerText=z') eq(err(dialog().add_group, dialog(), 'G', true), "bad argument #2(settings) to ':add_group' (opt.string.table expected, got boolean)")
+-- choices, range, time
+eq(fields(item('add_radio', 'R', { 'x', 'y' }), 'numPerLine label'), 'numPerLine=3 label=R') eq(fields(item('add_checkbox', 'C', { 'x', 'y', max_count = 1, num_per_line = 2 }), 'maxCount numPerLine'), 'maxCount=1 numPerLine=2') eq(fields(item('add_checkbox', 'C', { 'x', 'y' }), 'max_count'), 'max_count=2')
+eq(fields(item('add_range', 'N', { 0, 10 }), 'label showValue step'), 'showValue=true step=1') eq(fields(item('add_range', 'N', { 0, 10, show_value = false }), 'showValue'), 'showValue=false') eq(err(dialog().add_range, dialog(), 'N', { 'x' }, true), "bad argument #3(default) to ':add_range' (opt.number expected, got boolean)", 'the default is looked at first')
+eq(fields(item('add_datetime', 'D', { min = 5, max = 9, minute_interval = 7 }), 'min max minuteInterval mode'), 'min=5 max=9 minuteInterval=7 mode=datetime') eq(fields(item('add_datetime', 'D', { mode = 'interval' }), 'default'), 'default=0')
+for _, k in ipairs { 'min', 'max', 'minute_interval' } do eq(err(dialog().add_datetime, dialog(), 'D', { [k] = 'x' }), ("bad argument #2(settings.%s) to ':add_datetime' (number expected, got string)"):format(k)) end
+eq(fields(item('add_button', 'B', { alignment = 5, title = 't' }), 'action alignment title'), 'action=Eval: title=t') eq(fields(item('add_switch', 'S', { alignment = 'x' }), 'alignment default'), 'alignment=x default=false')
+-- the function of a picker, radio, checkbox and range is a field of the table of options
+for _, f in ipairs { 'add_picker', 'add_radio', 'add_checkbox', 'add_range' } do local fn = function() end local it = item(f, 'P', f == 'add_range' and { 0, 1, callback = fn } or { '1', callback = fn }) eq(rawequal(it._cell.call, fn), true, f) end
