@@ -471,9 +471,15 @@ end
 -- level; the original went on until the path was too long.
 do
   local lfs, M = require 'lfs', { _VERSION = '0.4.3' }
-  local function text(i, n, v)                                           -- a number is its digits; anything else is refused the way a C function called through pcall words it
+  -- The function of the module is named as the line that called it names it, and that line stands in front; '?' and no line through pcall. `bare`: without "field", "local".
+  local own = {}
+  local function blame(i, what, bare)
+    local level, at = 2, nil repeat level = level + 1 at = getinfo(level, 'nf') until not at or own[at.func]
+    local name = at and at.name and at.namewhat ~= '' and (bare and '' or at.namewhat .. ' ') .. "'" .. at.name .. "'" or "'?'" error(("bad argument #%d to %s (%s)"):format(i, name, what), at and level + 1 or 0)
+  end
+  local function text(i, n, v)                                           -- a number is its digits
     local t = type(v) if t == 'string' then return v end if t == 'number' then return tostring(math.type(v) == 'float' and v == math.floor(v) and math.tointeger(v) or v) end
-    error(("bad argument #%d to '?' (string expected, got %s)"):format(i, i > n and 'no value' or t), 0)
+    blame(i, 'string expected, got ' .. (i > n and 'no value' or t))
   end
   local function quiet(fn, ...)                                          -- the function of `sys` under its own rules; its complaint without the name, its answer dropped
     local r = table.pack(pcall(fn, ...)) if not r[1] then if P.is_ctl and P.is_ctl(r[2]) then error(r[2], 0) end error((tostring(r[2]):gsub("^[^\n]-bad argument (#%d+) to '[^']*'", "bad argument %1 to '?'")), 0) end
@@ -487,7 +493,7 @@ do
   function M.mkdir_p(...) local n = select('#', ...) for i = 1, n do sys.mkdir_p(text(i, n, (select(i, ...)))) end end
   function M.rm_rf(...)
     local n, errs = select('#', ...), {}
-    for i = 1, n do local path = text(i, n, (select(i, ...))) if #path < 2 then error(("bad argument #%d to '?' (path too short)"):format(i), 0) end gone(path, errs) end
+    for i = 1, n do local path = text(i, n, (select(i, ...))) if #path < 2 then blame(i, 'path too short', true) end gone(path, errs) end
     return errs
   end
   function M.clear_dirs(...)
@@ -548,11 +554,11 @@ do
   -- Rights and owner are checked by the module itself: whole numbers only (also as text), and the rights are read as their decimal digits (755 = rwxr-xr-x), unlike `sys.lchmod_r`.
   local function whole(i, n, v)
     local t = type(v) local k = (t == 'number' or t == 'string') and math.tointeger(tonumber(v)) if k then return k end
-    error(("bad argument #%d to '?' (integer expected, got %s)"):format(i, i > n and 'no value' or t == 'number' and 'float' or t), 0)
+    blame(i, 'integer expected, got ' .. (i > n and 'no value' or t == 'number' and 'float' or t))
   end
   local function rights(i, n, v)
-    local k = whole(i, n, v) if k < 0 or k > 7777 then error(("bad argument #%d to '?' (mode value range 0000 ~ 7777, got %d)"):format(i, k), 0) end
-    local digits = ('%04d'):format(k) if digits:find('[89]') then error(("bad argument #%d to '?' (mode value range 0000 ~ 7777, field range 0 ~ 7, got %s)"):format(i, digits), 0) end
+    local k = whole(i, n, v) if k < 0 or k > 7777 then blame(i, ('mode value range 0000 ~ 7777, got %d'):format(k), true) end
+    local digits = ('%04d'):format(k) if digits:find('[89]') then blame(i, 'mode value range 0000 ~ 7777, field range 0 ~ 7, got ' .. digits, true) end
     return tonumber(digits, 8)
   end
   local function owner(i, n, v) local k = whole(i, n, v) return k < 0 and 0 or k end      -- -1 made root the owner there (seen for the user only)
@@ -563,6 +569,7 @@ do
   function M.run_cmd(...) return require('spawn').run(...) end
   function M.system(line) return require('spawn').system(line) end
   function M.respring() if not (N.respring and N.respring()) then P.root('power', { how = 'respring' }) end end
+  for _, f in next, M do if type(f) == 'function' then own[f] = true end end
   X.no_os_execute = M
 end
 
