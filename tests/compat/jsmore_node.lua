@@ -414,7 +414,7 @@ Q([=[~ plist.read('/nonexistent/cb_jsmore.plist').then(() => 'resolved', e => e 
 Q([=[~ sys.msleep(1).then(v => [v])]=], [=[[null]]=])
 Q([=[(() => { try { sys.ctlbyname() } catch (e) { return e.name + ': ' + e.message } })()]=], [=["Error: name must be a string"]=])
 Q([=[[key.press() instanceof Promise, screen.keep() instanceof Promise, typeof screen.orientation(), Array.isArray(screen.size()), touch.up() instanceof Promise]]=], [=[[true,true,"number",true,true]]=])
-Q([=[(() => { try { device.vpnStatus() } catch (e) { return e.name + ': ' + e.message } })()]=], [=["Error: device.vpn_status is not available here"]=])
+Q([=[(() => { var o = device.vpnStatus(); return [typeof o.connected, typeof o.status] })()]=], [=[["boolean","string"]]=])      -- observed 2026-12-28: one object { connected, status }
 Q([=[(() => { try { screen.captureCanvasSync() } catch (e) { return e.name + ': ' + e.message.slice(0, 13) } })()]=], [=["Error: screen.image:"]=])          -- no screen here; a Canvas on the phone
 Q([=[(() => { try { sys.log(function () {}) } catch (e) { return e.name + ': ' + e.message + ' ' + e.code } })()]=], [=["TypeError: A function cannot be given to a function of the script ERR_INVALID_ARG_TYPE"]=])
 Q([=[(() => { try { return app.bundle_path(5, {}) } catch (e) { return e.name + ': ' + e.message } })()]=], [=[null]=])

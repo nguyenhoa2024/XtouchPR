@@ -176,7 +176,7 @@ util.types.isArrayBuffer(new ArrayBuffer(1))+'|'+util.types.isArrayBuffer(new Ui
 => "true|false|true|false"
 [util.types.isAsyncFunction(async function(){}),util.types.isAsyncFunction(function(){}),util.types.isAsyncFunction(async()=>1),util.types.isGeneratorFunction(function*(){}),util.types.isGeneratorFunction(function(){}),util.types.isGeneratorFunction(async function*(){}),util.types.isGeneratorObject((function*(){})()),util.types.isGeneratorObject({})]
 => [true,false,true,true,false,false,false,false]
-~ 6 true | OPEN
+~ 6 true | an async generator is a generator function in Node.js; the original says no
 [util.types.isBigInt64Array(new BigInt64Array(1)),util.types.isBigUint64Array(new BigUint64Array(1)),util.types.isFloat32Array(new Float32Array(1)),util.types.isFloat64Array(new Float64Array(1)),util.types.isInt16Array(new Int16Array(1)),util.types.isInt32Array(new Int32Array(1)),util.types.isInt8Array(new Int8Array(1)),util.types.isUint16Array(new Uint16Array(1)),util.types.isUint32Array(new Uint32Array(1)),util.types.isUint8Array(new Uint8Array(1)),util.types.isUint8ClampedArray(new Uint8ClampedArray(1)),util.types.isTypedArray(new Int8Array(1)),util.types.isDataView(new DataView(new ArrayBuffer(1)))]
 => [true,true,true,true,true,true,true,true,true,true,true,true,true]
 [util.types.isBigInt64Array([]),util.types.isBigUint64Array(1),util.types.isFloat32Array(),util.types.isFloat64Array(null),util.types.isInt16Array({}),util.types.isInt32Array('a'),util.types.isInt8Array(new Uint8Array(1)),util.types.isUint16Array(0),util.types.isUint32Array(0),util.types.isUint8Array(Buffer.from('a')),util.types.isUint8ClampedArray(new Uint8Array(1)),util.types.isTypedArray(new DataView(new ArrayBuffer(1))),util.types.isDataView(new Uint8Array(1))]
@@ -189,100 +189,100 @@ util.types.isArrayBuffer(new ArrayBuffer(1))+'|'+util.types.isArrayBuffer(new Ui
 => [true,false,true,false,false,false,false,false,false,false]
 [util.types.isError(new DOMException('a')),util.types.isNativeError(new DOMException('a')),util.isError(new DOMException('a')),util.types.isDate(Object.create(Date.prototype)),util.isDate(Object.create(Date.prototype)),util.types.isError(Object.create(Error.prototype))]
 => [true,false,true,true,true,true]
-~ 3 false | OPEN
-~ 4 false | OPEN
+~ 3 false | an object that only inherits from Date.prototype is no date in Node.js and has no time value
+~ 4 false | an object that only inherits from Date.prototype is no date in Node.js and has no time value
 ]=====])
 section("buffer", [=====[]=====], [=====[
 (function(){var b=Buffer.alloc(3);return [b.writeInt8(-5),b.writeInt8(127,1),b,b.readInt8(),b.readInt8(1),b.readInt8(1),X(function(){return b.readInt8(3)}),X(function(){return b.writeInt8(-5,3)}),X(function(){return b.readInt8(-1)}),X(function(){return b.readInt8('0')})]})()
 => [1,2,"Buffer(3):fb7f00",-5,127,127,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",-5]
 (function(){var b=Buffer.alloc(2);return [X(function(){return b.writeInt8(128)}),X(function(){return b.writeInt8('3')}),X(function(){return b.writeInt8(undefined)}),X(function(){return b.writeInt8(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",1,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(2):0300"]
-~ 3 1 | OPEN
-~ 4 "Buffer(2):0100" | OPEN
+~ 3 1 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(2):0100" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(3);return [b.writeUInt8(200),b.writeUInt8(255,1),b,b.readUInt8(),b.readUInt8(1),b.readUInt8(1),X(function(){return b.readUInt8(3)}),X(function(){return b.writeUInt8(200,3)}),X(function(){return b.readUInt8(-1)}),X(function(){return b.readUInt8('0')})]})()
 => [1,2,"Buffer(3):c8ff00",200,255,255,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",200]
 (function(){var b=Buffer.alloc(2);return [X(function(){return b.writeUInt8(256)}),X(function(){return b.writeUInt8('3')}),X(function(){return b.writeUInt8(undefined)}),X(function(){return b.writeUInt8(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",1,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(2):0300"]
-~ 3 1 | OPEN
-~ 4 "Buffer(2):0100" | OPEN
+~ 3 1 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(2):0100" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(3);return [b.writeUint8(201),b.writeUint8(0,1),b,b.readUint8(),b.readUint8(1),b.readUint8(1),X(function(){return b.readUint8(3)}),X(function(){return b.writeUint8(201,3)}),X(function(){return b.readUint8(-1)}),X(function(){return b.readUint8('0')})]})()
 => [1,2,"Buffer(3):c90000",201,0,0,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",201]
 (function(){var b=Buffer.alloc(2);return [X(function(){return b.writeUint8(-1)}),X(function(){return b.writeUint8('3')}),X(function(){return b.writeUint8(undefined)}),X(function(){return b.writeUint8(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",1,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(2):0300"]
-~ 3 1 | OPEN
-~ 4 "Buffer(2):0100" | OPEN
+~ 3 1 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(2):0100" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(5);return [b.writeInt16LE(-300),b.writeInt16LE(32767,2),b,b.readInt16LE(),b.readInt16LE(2),b.readInt16LE(1),X(function(){return b.readInt16LE(4)}),X(function(){return b.writeInt16LE(-300,4)}),X(function(){return b.readInt16LE(-1)}),X(function(){return b.readInt16LE('0')})]})()
 => [2,4,"Buffer(5):d4feff7f00",-300,32767,-2,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",-300]
 (function(){var b=Buffer.alloc(4);return [X(function(){return b.writeInt16LE(32768)}),X(function(){return b.writeInt16LE('3')}),X(function(){return b.writeInt16LE(undefined)}),X(function(){return b.writeInt16LE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",2,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(4):03000000"]
-~ 3 2 | OPEN
-~ 4 "Buffer(4):01000000" | OPEN
+~ 3 2 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(4):01000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(5);return [b.writeInt16BE(-300),b.writeInt16BE(32767,2),b,b.readInt16BE(),b.readInt16BE(2),b.readInt16BE(1),X(function(){return b.readInt16BE(4)}),X(function(){return b.writeInt16BE(-300,4)}),X(function(){return b.readInt16BE(-1)}),X(function(){return b.readInt16BE('0')})]})()
 => [2,4,"Buffer(5):fed47fff00",-300,32767,-11137,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",-300]
 (function(){var b=Buffer.alloc(4);return [X(function(){return b.writeInt16BE(32768)}),X(function(){return b.writeInt16BE('3')}),X(function(){return b.writeInt16BE(undefined)}),X(function(){return b.writeInt16BE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",2,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(4):00030000"]
-~ 3 2 | OPEN
-~ 4 "Buffer(4):00010000" | OPEN
+~ 3 2 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(4):00010000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(5);return [b.writeUInt16LE(65000),b.writeUInt16LE(1,2),b,b.readUInt16LE(),b.readUInt16LE(2),b.readUInt16LE(1),X(function(){return b.readUInt16LE(4)}),X(function(){return b.writeUInt16LE(65000,4)}),X(function(){return b.readUInt16LE(-1)}),X(function(){return b.readUInt16LE('0')})]})()
 => [2,4,"Buffer(5):e8fd010000",65000,1,509,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",65000]
 (function(){var b=Buffer.alloc(4);return [X(function(){return b.writeUInt16LE(-1)}),X(function(){return b.writeUInt16LE('3')}),X(function(){return b.writeUInt16LE(undefined)}),X(function(){return b.writeUInt16LE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",2,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(4):03000000"]
-~ 3 2 | OPEN
-~ 4 "Buffer(4):01000000" | OPEN
+~ 3 2 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(4):01000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(5);return [b.writeUInt16BE(65000),b.writeUInt16BE(1,2),b,b.readUInt16BE(),b.readUInt16BE(2),b.readUInt16BE(1),X(function(){return b.readUInt16BE(4)}),X(function(){return b.writeUInt16BE(65000,4)}),X(function(){return b.readUInt16BE(-1)}),X(function(){return b.readUInt16BE('0')})]})()
 => [2,4,"Buffer(5):fde8000100",65000,1,59392,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",65000]
 (function(){var b=Buffer.alloc(4);return [X(function(){return b.writeUInt16BE(-1)}),X(function(){return b.writeUInt16BE('3')}),X(function(){return b.writeUInt16BE(undefined)}),X(function(){return b.writeUInt16BE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",2,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(4):00030000"]
-~ 3 2 | OPEN
-~ 4 "Buffer(4):00010000" | OPEN
+~ 3 2 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(4):00010000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(5);return [b.writeUint16LE(65001),b.writeUint16LE(2,2),b,b.readUint16LE(),b.readUint16LE(2),b.readUint16LE(1),X(function(){return b.readUint16LE(4)}),X(function(){return b.writeUint16LE(65001,4)}),X(function(){return b.readUint16LE(-1)}),X(function(){return b.readUint16LE('0')})]})()
 => [2,4,"Buffer(5):e9fd020000",65001,2,765,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",65001]
 (function(){var b=Buffer.alloc(4);return [X(function(){return b.writeUint16LE(65536)}),X(function(){return b.writeUint16LE('3')}),X(function(){return b.writeUint16LE(undefined)}),X(function(){return b.writeUint16LE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",2,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(4):03000000"]
-~ 3 2 | OPEN
-~ 4 "Buffer(4):01000000" | OPEN
+~ 3 2 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(4):01000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(5);return [b.writeUint16BE(65001),b.writeUint16BE(2,2),b,b.readUint16BE(),b.readUint16BE(2),b.readUint16BE(1),X(function(){return b.readUint16BE(4)}),X(function(){return b.writeUint16BE(65001,4)}),X(function(){return b.readUint16BE(-1)}),X(function(){return b.readUint16BE('0')})]})()
 => [2,4,"Buffer(5):fde9000200",65001,2,59648,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",65001]
 (function(){var b=Buffer.alloc(4);return [X(function(){return b.writeUint16BE(65536)}),X(function(){return b.writeUint16BE('3')}),X(function(){return b.writeUint16BE(undefined)}),X(function(){return b.writeUint16BE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",2,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(4):00030000"]
-~ 3 2 | OPEN
-~ 4 "Buffer(4):00010000" | OPEN
+~ 3 2 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(4):00010000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(9);return [b.writeInt32LE(-70000),b.writeInt32LE(2147483647,4),b,b.readInt32LE(),b.readInt32LE(4),b.readInt32LE(1),X(function(){return b.readInt32LE(6)}),X(function(){return b.writeInt32LE(-70000,6)}),X(function(){return b.readInt32LE(-1)}),X(function(){return b.readInt32LE('0')})]})()
 => [4,8,"Buffer(9):90eefeffffffff7f00",-70000,2147483647,-274,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",-70000]
 (function(){var b=Buffer.alloc(8);return [X(function(){return b.writeInt32LE(2147483648)}),X(function(){return b.writeInt32LE('3')}),X(function(){return b.writeInt32LE(undefined)}),X(function(){return b.writeInt32LE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",4,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(8):0300000000000000"]
-~ 3 4 | OPEN
-~ 4 "Buffer(8):0100000000000000" | OPEN
+~ 3 4 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(8):0100000000000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(9);return [b.writeInt32BE(-70000),b.writeInt32BE(2147483647,4),b,b.readInt32BE(),b.readInt32BE(4),b.readInt32BE(1),X(function(){return b.readInt32BE(6)}),X(function(){return b.writeInt32BE(-70000,6)}),X(function(){return b.readInt32BE(-1)}),X(function(){return b.readInt32BE('0')})]})()
 => [4,8,"Buffer(9):fffeee907fffffff00",-70000,2147483647,-17919873,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",-70000]
 (function(){var b=Buffer.alloc(8);return [X(function(){return b.writeInt32BE(2147483648)}),X(function(){return b.writeInt32BE('3')}),X(function(){return b.writeInt32BE(undefined)}),X(function(){return b.writeInt32BE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",4,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(8):0000000300000000"]
-~ 3 4 | OPEN
-~ 4 "Buffer(8):0000000100000000" | OPEN
+~ 3 4 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(8):0000000100000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(9);return [b.writeUInt32LE(4000000000),b.writeUInt32LE(7,4),b,b.readUInt32LE(),b.readUInt32LE(4),b.readUInt32LE(1),X(function(){return b.readUInt32LE(6)}),X(function(){return b.writeUInt32LE(4000000000,6)}),X(function(){return b.readUInt32LE(-1)}),X(function(){return b.readUInt32LE('0')})]})()
 => [4,8,"Buffer(9):00286bee0700000000",4000000000,7,133065512,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",4000000000]
 (function(){var b=Buffer.alloc(8);return [X(function(){return b.writeUInt32LE(-1)}),X(function(){return b.writeUInt32LE('3')}),X(function(){return b.writeUInt32LE(undefined)}),X(function(){return b.writeUInt32LE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",4,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(8):0300000000000000"]
-~ 3 4 | OPEN
-~ 4 "Buffer(8):0100000000000000" | OPEN
+~ 3 4 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(8):0100000000000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(9);return [b.writeUInt32BE(4000000000),b.writeUInt32BE(7,4),b,b.readUInt32BE(),b.readUInt32BE(4),b.readUInt32BE(1),X(function(){return b.readUInt32BE(6)}),X(function(){return b.writeUInt32BE(4000000000,6)}),X(function(){return b.readUInt32BE(-1)}),X(function(){return b.readUInt32BE('0')})]})()
 => [4,8,"Buffer(9):ee6b28000000000700",4000000000,7,1797783552,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",4000000000]
 (function(){var b=Buffer.alloc(8);return [X(function(){return b.writeUInt32BE(-1)}),X(function(){return b.writeUInt32BE('3')}),X(function(){return b.writeUInt32BE(undefined)}),X(function(){return b.writeUInt32BE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",4,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(8):0000000300000000"]
-~ 3 4 | OPEN
-~ 4 "Buffer(8):0000000100000000" | OPEN
+~ 3 4 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(8):0000000100000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(9);return [b.writeUint32LE(4000000001),b.writeUint32LE(8,4),b,b.readUint32LE(),b.readUint32LE(4),b.readUint32LE(1),X(function(){return b.readUint32LE(6)}),X(function(){return b.writeUint32LE(4000000001,6)}),X(function(){return b.readUint32LE(-1)}),X(function(){return b.readUint32LE('0')})]})()
 => [4,8,"Buffer(9):01286bee0800000000",4000000001,8,149842728,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",4000000001]
 (function(){var b=Buffer.alloc(8);return [X(function(){return b.writeUint32LE(4294967296)}),X(function(){return b.writeUint32LE('3')}),X(function(){return b.writeUint32LE(undefined)}),X(function(){return b.writeUint32LE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",4,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(8):0300000000000000"]
-~ 3 4 | OPEN
-~ 4 "Buffer(8):0100000000000000" | OPEN
+~ 3 4 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(8):0100000000000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(9);return [b.writeUint32BE(4000000001),b.writeUint32BE(8,4),b,b.readUint32BE(),b.readUint32BE(4),b.readUint32BE(1),X(function(){return b.readUint32BE(6)}),X(function(){return b.writeUint32BE(4000000001,6)}),X(function(){return b.readUint32BE(-1)}),X(function(){return b.readUint32BE('0')})]})()
 => [4,8,"Buffer(9):ee6b28010000000800",4000000001,8,1797783808,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",4000000001]
 (function(){var b=Buffer.alloc(8);return [X(function(){return b.writeUint32BE(4294967296)}),X(function(){return b.writeUint32BE('3')}),X(function(){return b.writeUint32BE(undefined)}),X(function(){return b.writeUint32BE(1.7)}),b]})()
 => ["THROW RangeError: The value of \"value\" is out of range.",4,"THROW RangeError: The value of \"value\" is out of range.","THROW RangeError: The value of \"value\" is out of range.","Buffer(8):0000000300000000"]
-~ 3 4 | OPEN
-~ 4 "Buffer(8):0000000100000000" | OPEN
+~ 3 4 | Node.js writes the whole part of a broken number; the original throws, so its scripts never pass one
+~ 4 "Buffer(8):0000000100000000" | follows from the accepted 1.7 before it
 (function(){var b=Buffer.alloc(9);return [b.writeFloatLE(1.5),b.writeFloatLE(-0.1,4),b,b.readFloatLE(),b.readFloatLE(4),b.readFloatLE(1),X(function(){return b.readFloatLE(6)}),X(function(){return b.writeFloatLE(1.5,6)}),X(function(){return b.readFloatLE(-1)}),X(function(){return b.readFloatLE('0')})]})()
 => [4,8,"Buffer(9):0000c03fcdccccbd00",1.5,-0.10000000149011612,-201064448,"THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.","THROW RangeError: The value of \"offset\" is out of range.",1.5]
 (function(){var b=Buffer.alloc(8);return [X(function(){return b.writeFloatLE(1e300)}),X(function(){return b.writeFloatLE('3')}),X(function(){return b.writeFloatLE(undefined)}),X(function(){return b.writeFloatLE(1.7)}),b]})()
@@ -315,13 +315,13 @@ section("buffer", [=====[]=====], [=====[
 => ["Buffer(1):61","undef","Buffer(0):","THROW RangeError: The value of \"length\" is out of range. It must be >= 0 && <= 2147483647. Received -1 [ERR_OUT_OF_RANGE]"]
 [Buffer.from('ạ'),Buffer.from('616','hex'),Buffer.from('YWJ','base64'),Buffer.from('ab','utf16le'),Buffer.from('é€','latin1'),Buffer.from('é','ascii'),Buffer.from('é','binary'),Buffer.from([1,256,-1,'3',2.7]),Buffer.from(new Uint16Array([258,3])),Buffer.from(new Uint8Array([1,2,3]).buffer,1),Buffer.from(new Uint8Array([1,2,3]).buffer,1,1),Buffer.from(Buffer.from('q')),Buffer.from({length:2,0:5,1:6})]
 => ["Buffer(3):e1baa1","Buffer(1):61","Buffer(0):","Buffer(4):61006200","Buffer(2):e93f","Buffer(1):65","Buffer(1):e9","Buffer(5):0100ff0302","Buffer(4):02010300","Buffer(2):0203","Buffer(1):02","Buffer(1):71","Buffer(2):0506"]
-~ 2 "Buffer(2):6162" | OPEN
-~ 4 "Buffer(2):e9ac" | OPEN
-~ 5 "Buffer(1):e9" | OPEN
+~ 2 "Buffer(2):6162" | base64 without padding is decoded as in Node.js; the original loses the bytes
+~ 4 "Buffer(2):e9ac" | latin1 keeps the low byte as in Node.js; the original writes a question mark
+~ 5 "Buffer(1):e9" | ascii keeps the low byte as in Node.js; the original drops the accent
 [X(function(){return Buffer.from(5)}),X(function(){return Buffer.from()}),X(function(){return Buffer.from('a','nope')}),X(function(){return Buffer.from({type:'Buffer',data:[1,2]})}),X(function(){return Buffer.from(new String('ab'))}),X(function(){return Buffer.from('ab','UTF8')}),X(function(){return Buffer.from('ab','ucs2')}),X(function(){return Buffer.from('YW-_','base64')}),X(function(){return Buffer.from('6 1','hex')})]
 => ["THROW TypeError: The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. [ERR_INVALID_ARG_TYPE]","Buffer(0):","THROW TypeError: Unknown encoding: nope [ERR_UNKNOWN_ENCODING]","Buffer(2):0102","Buffer(2):0000","Buffer(2):6162","Buffer(4):61006200","Buffer(0):","Buffer(0):"]
-~ 4 "Buffer(2):6162" | OPEN
-~ 7 "Buffer(3):616fbf" | OPEN
+~ 4 "Buffer(2):6162" | the text of a String object as in Node.js; the original gives zero bytes
+~ 7 "Buffer(3):616fbf" | url-safe or unpadded base64 is decoded as in Node.js; the original gives nothing
 [Buffer.isBuffer(Buffer.alloc(1)),Buffer.isBuffer(new Uint8Array(1)),Buffer.isBuffer('a'),Buffer.isBuffer({}),Buffer.isBuffer(5)]
 => [true,false,false,false,false]
 [Buffer('ab').length,X(function(){return new Buffer('ab')}),X(function(){return new Buffer(3)}),X(function(){return Buffer([1,2])}),X(function(){return new (require('buffer').Buffer)('616263','hex')})]
@@ -338,7 +338,7 @@ section("buffer", [=====[]=====], [=====[
 => ["Buffer(4):61626162","Buffer(4):00070700","Buffer(4):2c2c2c2c","Buffer(4):01020301","Buffer(4):00000000","Buffer(4):00000000","Buffer(4):00006161","Buffer(4):e1baa1e1"]
 [X(function(){return Buffer.alloc(4).fill(1,-1)}),X(function(){return Buffer.alloc(4).fill(1,0,9)}),X(function(){return Buffer.alloc(4).fill(1,3,1)}),X(function(){return Buffer.alloc(4).fill('zz','hex')})]
 => ["Buffer(4):01010101","Buffer(4):01010101","Buffer(4):00000000","Buffer(4):7a7a7a7a"]
-~ 3 "Buffer(4):00000000" | OPEN
+~ 3 "Buffer(4):00000000" | no byte in the hex text, so nothing is filled; the original fills the letters themselves
 (function(){var b=Buffer.from('this is a buffer is');return [b.indexOf('is'),b.indexOf('is',3),b.indexOf('is',-2),b.indexOf(97),b.indexOf(Buffer.from('buf')),b.indexOf('nope'),b.indexOf('is',99),b.indexOf('6275','hex'),b.indexOf('6275',0,'hex'),b.indexOf(new Uint8Array([98])),b.indexOf(97+256),b.indexOf('s',-99)]})()
 => [2,5,17,8,10,-1,-1,-1,10,10,8,3]
 (function(){var b=Buffer.from('this is a buffer is');return [b.lastIndexOf('is'),b.lastIndexOf('is',16),b.lastIndexOf('is',-3),b.lastIndexOf(97),b.lastIndexOf(Buffer.from('buf')),b.lastIndexOf('nope'),b.lastIndexOf('is',0),b.lastIndexOf('th',0),b.lastIndexOf('6973',undefined,'hex')]})()
@@ -357,7 +357,7 @@ section("buffer", [=====[]=====], [=====[
 => [{"type":"Buffer","data":[97,98]},"{\"type\":\"Buffer\",\"data\":[1,2]}",{"type":"Buffer","data":[]}]
 (function(){var b=Buffer.from('aé€');return [b.toString(),b.toString('hex'),b.toString('base64'),b.toString('latin1'),b.toString('ascii'),b.toString('binary'),b.toString('utf16le'),b.toString('utf8',1,3),b.toString('utf8',-5,2),b.toString(undefined,1),b.toString('hex',4,2),X(function(){return b.toString('nope')}),X(function(){return b.toString(null)}),b.toString('UTF-8'),b.toString('HEX')]})()
 => ["aé€","61c3a9e282ac","YcOp4oKs","aÃ©â¬","aC)b\u0002,","aÃ©â¬","썡겂","é","a�","é€","","THROW TypeError: Unknown encoding: nope [ERR_UNKNOWN_ENCODING]","THROW TypeError: Unknown encoding: null [ERR_UNKNOWN_ENCODING]","aé€","61c3a9e282ac"]
-~ 12 "aé€" | OPEN
+~ 12 "aé€" | null counts as no encoding, as undefined does; the original throws
 (function(){var b=Buffer.alloc(6);return [b.write('ab'),b.write('cd',3),b,b.write('zzzz',4),b,b.write('6162','hex'),b.write('q',1,1),b.write('6364',2,'hex'),b.write('efgh',0,2,'latin1'),b]})()
 => [2,2,"Buffer(6):656663647a7a",2,"Buffer(6):656663647a7a",2,1,2,2,"Buffer(6):656663647a7a"]
 [X(function(){return Buffer.alloc(2).write('a',5)}),X(function(){return Buffer.alloc(2).write('a',-1)}),X(function(){return Buffer.alloc(2).write()}),X(function(){return Buffer.alloc(2).write(5)}),X(function(){return Buffer.alloc(2).write('a',0,9)}),X(function(){return Buffer.alloc(2).write('a','nope')})]
@@ -370,7 +370,7 @@ section("buffer", [=====[]=====], [=====[
 => [null,null,"AQACAA==","CAc=",null,"Uint8Array(0):",null,null]
 [new TextEncoder().encode('ạb'),new TextEncoder().encode(),new TextEncoder().encode(5),new TextEncoder().encode('\ud800x'),new TextEncoder().encoding]
 => ["Uint8Array(4):e1baa162","Uint8Array(0):","Uint8Array(1):35","Uint8Array(0):","utf-8"]
-~ 3 "Uint8Array(4):efbfbd78" | OPEN
+~ 3 "Uint8Array(4):efbfbd78" | half a surrogate pair becomes U+FFFD as the standard says; the original loses the whole text
 (function(){var u=new Uint8Array(4);return [new TextEncoder().encodeInto('aạbc',u),u,new TextEncoder().encodeInto('ạạ',u),X(function(){return new TextEncoder().encodeInto('a')}),X(function(){return new TextEncoder().encodeInto('a',[])})]})()
 => [{"written":4,"read":2},"Uint8Array(4):e1baa1a1",{"written":3,"read":1},"THROW TypeError: The \"dest\" argument must be an instance of Uint8Array. Received undefined [ERR_INVALID_ARG_TYPE]","THROW TypeError: The \"dest\" argument must be an instance of Uint8Array. Received an instance of Array [ERR_INVALID_ARG_TYPE]"]
 [new TextDecoder().decode(new Uint8Array([0xef,0xbb,0xbf,97])),new TextDecoder('utf-8',{ignoreBOM:true}).decode(new Uint8Array([0xef,0xbb,0xbf,97])).length,new TextDecoder().decode(),new TextDecoder().decode(new Uint8Array([98,99]).buffer),new TextDecoder().decode(new DataView(new Uint8Array([98,99]).buffer,1)),X(function(){return new TextDecoder().decode('abc')}),X(function(){return new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array([0xff]))})]
@@ -379,10 +379,10 @@ section("buffer", [=====[]=====], [=====[
 => ["","ạ",""]
 ['utf8','UTF-8','utf-16le','latin1','iso-8859-1','windows-1252','ascii','utf-16be','gbk','shift_jis'].map(function(n){return n+':'+X(function(){return new TextDecoder(n).encoding})})
 => ["utf8:utf-8","UTF-8:utf-8","utf-16le:utf-16le","latin1:iso-8859-1","iso-8859-1:iso-8859-1","windows-1252:iso-8859-1","ascii:us-ascii","utf-16be:utf-16be","gbk:THROW RangeError: The \"gbk\" encoding is not supported [ERR_ENCODING_NOT_SUPPORTED]","shift_jis:THROW RangeError: The \"shift_jis\" encoding is not supported [ERR_ENCODING_NOT_SUPPORTED]"]
-~ 5 "windows-1252:windows-1252" | OPEN
+~ 5 "windows-1252:windows-1252" | the encoding keeps its own name
 ['utf-16le','latin1','windows-1252','ascii'].map(function(n){return n+':'+X(function(){return new TextDecoder(n).decode(new Uint8Array([97,0,128,0]))})})
 => ["utf-16le:a","latin1:a\u0000\u0000","windows-1252:a\u0000\u0000","ascii:a\u0000\u0000"]
-~ 2 "windows-1252:a\u0000€\u0000" | OPEN
+~ 2 "windows-1252:a\u0000€\u0000" | windows-1252 has the euro sign at 0x80; the original decodes it as latin1
 ]=====])
 section("base", [=====[]=====], [=====[
 ['/a/b.txt','b','/','','a/b/','/a','.x','a.b.c','a.'].map(function(p){return [path.basename(p),path.dirname(p),path.extname(p)]})
@@ -421,16 +421,16 @@ section("base", [=====[]=====], [=====[
 => ["string","string","string","string",true,true,["model","speed","times"],["idle","irq","nice","sys","user"],"string","number","LE","number","number",3,true]
 [os.arch(),os.platform(),os.type(),typeof os.homedir(),typeof os.tmpdir(),Object.keys(os.userInfo()).sort(),typeof os.userInfo().uid,os.getPriority(),os.setPriority(0),os.setPriority(0,0),X(function(){return os.getPriority('a')}),X(function(){return os.setPriority('a','b')})]
 => ["arm64","darwin","Darwin","string","string",["gid","homedir","shell","uid","username"],"number",0,"undef","undef",0,"undef"]
-~ 0 "x64" | OPEN
-~ 1 "linux" | OPEN
-~ 2 "Linux" | OPEN
+~ 0 "x64" | the PC of the test
+~ 1 "linux" | the PC of the test
+~ 2 "Linux" | the PC of the test
 X(function(){var u=os.userInfo({encoding:'buffer'});return [typeof u.username,typeof u.homedir]})
 => ["string","string"]
 [__jsc_native_os.availableParallelism()===os.availableParallelism(),typeof __jsc_native_os.freemem(),typeof __jsc_native_os.hostname(),__jsc_native_os.loadavg().length,typeof __jsc_native_os.machine(),typeof __jsc_native_os.release(),typeof __jsc_native_os.totalmem(),typeof __jsc_native_os.uptime(),typeof __jsc_native_os.version(),__jsc_native_os.cpus().length===os.cpus().length,typeof __jsc_native_os.networkInterfaces(),typeof __jsc_native_os.userInfo()]
 => [true,"number","string",3,"string","string","number","number","string",true,"object","object"]
 [process.uptime()>0,typeof process.uptime(),process.hrtime().length,process.hrtime([0,0])[0]>=0,typeof process.cwd(),X(function(){return process.hrtime('a')}),X(function(){return process.chdir('/nope_x')}),X(function(){return process.chdir()})]
 => [true,"number",2,true,"string",[228953,303100291],"THROW Error: process.chdir failed","THROW Error: process.chdir: invalid path"]
-~ 5 [134211,526765644] | OPEN
+~ ? the answer is a clock
 new Promise(function(ok){var l=[];process.nextTick(function(a,b){l.push('t'+a+b)},1,2);nextTick(function(){l.push('n')});queueMicrotask(function(){l.push('q')});setImmediate(function(a){l.push('i'+a)},7);setTimeout(function(a){l.push('o'+a);ok(l)},20,8);l.push('s')})
 => ["s","t12","n","q","i7","o8"]
 [X(function(){return process.nextTick()}),X(function(){return nextTick(5)}),X(function(){return queueMicrotask()}),X(function(){return setTimeout()}),X(function(){return setImmediate('a')}),X(function(){return setInterval(null,1)})]
@@ -451,10 +451,10 @@ timers.promises.setImmediate('w')
 => ["k","k","k"]
 (async function(){var a=new AbortController(),p=timers.promises.setTimeout(500,'v',{signal:a.signal});setTimeout(function(){a.abort()},5);return p})()
 => REJECT THROW AbortError:  [ABORT_ERR]
-~ * REJECT THROW AbortError: The operation was aborted [ABORT_ERR] | OPEN
+~ * REJECT THROW AbortError: The operation was aborted [ABORT_ERR] | the abort error carries a message as in Node.js; the original leaves it empty
 (async function(){var a=new AbortController();a.abort('r');return timers.promises.setTimeout(5,'v',{signal:a.signal})})()
 => REJECT THROW AbortError:  [ABORT_ERR]
-~ * REJECT THROW AbortError: The operation was aborted [ABORT_ERR] | OPEN
+~ * REJECT THROW AbortError: The operation was aborted [ABORT_ERR] | the abort error carries a message as in Node.js; the original leaves it empty
 timers.promises.scheduler.wait(5)
 => "undef"
 timers.promises.scheduler.yield()
@@ -463,8 +463,8 @@ X(function(){return timers.promises.setTimeout('a')})
 => "undef"
 [timers.promises===require('timers/promises'),timers===require('timers'),X(function(){return Object.keys(timers).sort()})]
 => [true,false,["promises"]]
-~ 1 true | OPEN
-~ 2 ["clearImmediate","clearInterval","clearTimeout","promises","setImmediate","setInterval","setTimeout"] | OPEN
+~ 1 true | one module here, two objects in the original
+~ 2 ["clearImmediate","clearInterval","clearTimeout","promises","setImmediate","setInterval","setTimeout"] | the global timers object has all members of the module here
 (function(){var t=Date.now(),r=mSleepSync(20);return [r,Date.now()-t>=18]})()
 => ["undef",true]
 (async function(){var t=Date.now(),a=await msleep(12),b=await mSleep(12);return [a,b,Date.now()-t>=20]})()
@@ -489,7 +489,7 @@ section("assert", [=====[]=====], [=====[
 => ["undef","undef","undef","undef","undef","undef","undef"]
 [assert.match('abc',/b/),assert.strict.match('abc',/a/),assert.doesNotMatch('abc',/z/),assert.strict.doesNotMatch('abc',/y/),assert.ifError(null),assert.strict.ifError(undefined),require('assert')(5),require('node:assert').ok(1),require('assert/strict')(1)]
 => THROW Error: Cannot find module 'node:assert'
-~ * ["undef","undef","undef","undef","undef","undef","undef","undef","undef"] | OPEN
+~ * ["undef","undef","undef","undef","undef","undef","undef","undef","undef"] | node:assert and assert/strict exist here as in Node.js; the original has neither
 Promise.all([assert.rejects(Promise.reject(new Error('n'))),assert.strict.rejects(async function(){throw new TypeError('t')},TypeError),assert.doesNotReject(Promise.resolve(1)),assert.strict.doesNotReject(async function(){return 2}),assert.rejects(Promise.reject(new Error('n')),/n/),assert.rejects(Promise.reject(new Error('n')),{message:'n'})])
 => ["undef","undef","undef","undef","undef","undef"]
 X(function(){return assert(0)})
@@ -624,10 +624,10 @@ assert.doesNotReject(5)
 => ["m",1,2,"op",false,{"name":"AssertionError","code":"ERR_ASSERTION","actual":1,"expected":2,"operator":"op","message":"m","generatedMessage":false,"stack":"undef"},"AssertionError [ERR_ASSERTION]: m","1 strictEqual 2","AssertionError"]
 X(function(){return assert.AssertionError({message:'m'})})
 => "THROW TypeError: Attempted to assign to readonly property."
-~ * "THROW TypeError: Class constructor AssertionError cannot be invoked without 'new'" | OPEN
+~ * "THROW TypeError: Class constructor AssertionError cannot be invoked without 'new'" | both refuse a call without new, with the text of the engine
 [assert.strict===require('assert/strict'),assert.strict.deepEqual===assert.deepStrictEqual,assert.strict.equal===assert.strictEqual,assert===require('assert'),assert.strict===assert.strict.strict]
 => THROW Error: Cannot find module 'assert/strict'
-~ * [true,true,true,true,true] | OPEN
+~ * [true,true,true,true,true] | node:assert and assert/strict exist here as in Node.js; the original has neither
 ]=====])
 section("events", [=====[]=====], [=====[
 (function(){var e=new EventEmitter(),l=[];e.on('a',function(x){l.push('1'+x)});e.once('a',function(x){l.push('2'+x)});e.prependListener('a',function(){l.push('0')});return [e.emit('a','p'),e.emit('a','q'),e.emit('z'),l,e.listenerCount('a'),e.eventNames(),e.getMaxListeners(),e.setMaxListeners(3)===e,e.getMaxListeners()]})()
@@ -636,7 +636,7 @@ section("events", [=====[]=====], [=====[
 => [1,10,1,[]]
 (function(){var e=new EventEmitter(),f=new EventEmitter();events.setMaxListeners(4,e,f);return [e.getMaxListeners(),f.getMaxListeners(),events.defaultMaxListeners]})()
 => [4,4,4]
-~ 2 10 | OPEN
+~ 2 10 | the default stays when emitters are named, as in Node.js; the original changes it for every emitter
 (async function(){var e=new EventEmitter();setTimeout(function(){e.emit('x',1,2)},3);return events.once(e,'x')})()
 => [1,2]
 (async function(){var e=new EventEmitter();setTimeout(function(){e.emit('error',new Error('bang'))},3);return events.once(e,'x')})()
@@ -645,7 +645,7 @@ section("events", [=====[]=====], [=====[
 => ["THROW Error: bang"]
 (async function(){var e=new EventEmitter(),a=new AbortController();setTimeout(function(){a.abort()},3);return events.once(e,'x',{signal:a.signal})})()
 => REJECT THROW AbortError: This operation was aborted [20]
-~ * REJECT THROW AbortError: The operation was aborted [ABORT_ERR] | OPEN
+~ * REJECT THROW AbortError: The operation was aborted [ABORT_ERR] | Node's text and code instead of the DOM one
 (function(){var S=require('stream').Stream,e=new S();e.on('a',isNaN);e.on('a',isNaN);return [S.listenerCount(e,'a'),S.getEventListeners(e,'a').length,S.setMaxListeners(5,e),e.getMaxListeners(),S.once===events.once]})()
 => [2,2,"undef",5,true]
 (async function(){var S=require('stream').Stream,e=new S();setTimeout(function(){e.emit('x','v')},3);return S.once(e,'x')})()
@@ -659,7 +659,7 @@ section("events", [=====[]=====], [=====[
 [X(function(){return events.listenerCount()}),X(function(){return events.listenerCount({},'a')}),X(function(){return events.getEventListeners({},'a')}),X(function(){return events.getMaxListeners({})}),X(function(){return events.setMaxListeners(-1)}),X(function(){return events.setMaxListeners(1,{})}),X(function(){return events.setMaxListeners()})]
 => ["THROW TypeError: undefined is not an object (evaluating 'emitter.listenerCount')","THROW TypeError: undefined is not an object (evaluating 'events[type]')",[],5,"THROW RangeError: The value of \"n\" is out of range. It must be a non-negative number. Received -1 [ERR_OUT_OF_RANGE]","undef","THROW RangeError: The value of \"n\" is out of range. It must be a non-negative number. Received undefined [ERR_OUT_OF_RANGE]"]
 ~ 1 0 | the original stops at a member it lacks; ours answers as Node.js or the web standard does
-~ 3 10 | OPEN
+~ 3 10 | follows from the default the original changed before
 events.once({},'a')
 => REJECT THROW TypeError: emitter.once is not a function. (In 'emitter.once(name,resolver)', 'emitter.once' is undefined)
 ~ * REJECT THROW TypeError: emitter.once is not a function. (In 'emitter.once(name, onEvent)', 'emitter.once' is undefined) | the original stops at a member it lacks; ours answers as Node.js or the web standard does
@@ -667,14 +667,14 @@ X(function(){return EventEmitter()})
 => "THROW TypeError: undefined is not an object (evaluating 'this._events={}')"
 ~ * "undef" | the original stops at a member it lacks; ours answers as Node.js or the web standard does
 X(function(){var o={};EventEmitter.call(o);return Object.keys(o).sort()})
-=> ?  not answered by the original
+=> ["_captureRejections","_events","_eventsCount","_maxListeners"]
 (function(){class A extends EventEmitter{};var a=new A();return [a instanceof EventEmitter,a.on('x',function(){return 1}).emit('x'),Object.keys(a)]})()
-=> ?  not answered by the original
+=> [true,true,["_events","_eventsCount","_maxListeners","_captureRejections"]]
 (function(){var c=new AbortController(),n=0,s=c.signal,f=function(e){n++;n+=e.type==='abort'?10:0};var r=[s.addEventListener('abort',f),s.addEventListener('abort',f),s.dispatchEvent({type:'abort'}),n,s.removeEventListener('abort',f),s.dispatchEvent({type:'abort'}),n,s.aborted];return r})()
 => ["undef","undef",true,11,"undef",true,11,false]
 (function(){var c=new AbortController(),l=[];c.signal.addEventListener('abort',function(e){l.push(e.type,e.target===c.signal,Object.keys(e).sort(),this===c.signal)},{once:true});var r=[c.abort(),c.abort('again'),l,c.signal.aborted,c.signal.reason];return r})()
 => ["undef","undef",["abort",true,["target","type"],true],true,"THROW AbortError: This operation was aborted [20]"]
-~ 2 ["abort",true,["currentTarget","defaultPrevented","preventDefault","stopPropagation","target","timeStamp","type"],true] | OPEN
+~ 2 ["abort",true,["currentTarget","defaultPrevented","preventDefault","stopPropagation","target","timeStamp","type"],true] | the event has the members of a DOM event here
 (function(){var c=new AbortController();var a=X(function(){return c.signal.throwIfAborted()});c.abort(new RangeError('mine'));return [a,X(function(){return c.signal.throwIfAborted()}),c.signal.reason]})()
 => ["undef","THROW RangeError: mine","THROW RangeError: mine"]
 (function(){var c=new AbortController();c.abort('str');try{c.signal.throwIfAborted()}catch(e){return [e]}})()
@@ -695,7 +695,7 @@ X(function(){var o={};EventEmitter.call(o);return Object.keys(o).sort()})
 [X(function(){return AbortError('a')}),new AbortError('b').code,new AbortError(5).message,new AbortError('q',{cause:3}).cause]
 => ["THROW TypeError: undefined is not an object (evaluating 'this.name='AbortError'')","ABORT_ERR","","undef"]
 ~ 0 "THROW AbortError: a [ABORT_ERR]" | the original stops at a member it lacks; ours answers as Node.js or the web standard does
-~ 2 "5" | OPEN
+~ 2 "5" | the message given is kept
 ~ 3 3 | the original has no such property; ours has the one of Node.js or the web standard
 ]=====])
 section("url", [=====[]=====], [=====[

@@ -142,6 +142,7 @@ var app = make('app', 'bundlePath bundle_path dataPath data_path groupInfo group
 Object.keys(app).forEach(function (n) { var run = app[n]; app[n] = fn(n, 0, function () { try { var r = run.apply(null, arguments); } catch (e) { if (/^bad argument/.test(e.message)) return null; throw e; }
   if (Array.isArray(r) && r.length === 2 && (r[0] === null || r[0] === undefined)) r = null;                 // the script's nil, message is null here
   if (/^(localized|bundlePath|bundle_path|data|team|entitlements|icon|infoFor|info_for|bidFor|bid_for)/.test(n) && r === undefined) r = null;
+  if (/^info/.test(n) && Array.isArray(r) && !r.length) r = null;
   if (/^(group|entitlements)/.test(n) && Array.isArray(r) && !r.length) r = {};
   return r; }); });
 exports.app = app;
@@ -158,6 +159,9 @@ make('device', 'auto_brightness_on auto_brightness_off isAutoBrightnessEnabled=i
   'isReduceMotionOn is_reduce_motion_on reduceMotionSlideOn reduce_motion_slide_on reduceMotionSlideOff reduce_motion_slide_off isReduceMotionSlideOn is_reduce_motion_slide_on assistiveTouchOn assistive_touch_on ' +
   'assistiveTouchOff assistive_touch_off isAssistiveTouchOn is_assistive_touch_on setAutolockTime set_autolock_time changeResolution change_resolution resetResolution reset_resolution ifaddrs ' +
   'join_wifi/3 joinWifi/3 scan_wifi/1 scanWifi/1', device);
+['isVpnOn', 'is_vpn_on', 'vpnStatus', 'vpn_status'].forEach(function (n) {        // the script's `on, text` is one object here
+  device[n] = fn(n, 0, function () { var r = [].concat(call('device', 'is_vpn_on', [])); return { connected: r[0] === true, status: typeof r[1] === 'string' ? r[1] : '' }; });
+});
 exports.device = device;
 
 exports.pasteboard = make('pasteboard', 'write writeItems write_items read types dump clear', {});
