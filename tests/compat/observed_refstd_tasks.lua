@@ -129,9 +129,9 @@ io.stdout:getfd(), io.stdout:getpid() => 1 , 0
 (io.stdout.setnonblock({})) => ERR "[string \"return (io.stdout.setnonblock({}))\"]:1: bad argument #1 to 'setnonblock' (FILE* expected, got table)"
 (io.stdout.wclose()) => ERR "[string \"return (io.stdout.wclose())\"]:1: bad argument #1 to 'wclose' (FILE* expected, got no value)"
 dpopen.getfd(io.stdout), dpopen.getpid(io.stdout) => 1 , 0
-(dpopen.getfd()) => ERR "[string \"return (dpopen.getfd())\"]:1: bad argument #1 to 'getfd' (FILE* expected, got no value)"
-(dpopen.getpid('x')) => ERR "[string \"return (dpopen.getpid('x'))\"]:1: bad argument #1 to 'getpid' (FILE* expected, got string)"
-(dpopen.setnonblock()) => ERR "[string \"return (dpopen.setnonblock())\"]:1: bad argument #1 to 'setnonblock' (FILE* expected, got no value)"
+(dpopen.getfd()) -- SAFE_CALL => ERR "[string \"return (dpopen.getfd()) -- SAFE_CALL\"]:1: bad argument #1 to 'getfd' (FILE* expected, got no value)"
+(dpopen.getpid('x')) -- SAFE_CALL => ERR "[string \"return (dpopen.getpid('x')) -- SAFE_CALL\"]:1: bad argument #1 to 'getpid' (FILE* expected, got string)"
+(dpopen.setnonblock()) -- SAFE_CALL => ERR "[string \"return (dpopen.setnonblock()) -- SAFE_CALL\"]:1: bad argument #1 to 'setnonblock' (FILE* expected, got no value)"
 (function() local f = io.tmpfile() local a, b = dpopen.setnonblock(f, true), dpopen.setnonblock(f, false) f:close() return a, b end)() => 0 , 1
 ]=]
 new = function(...) return sys.task0('/bin/df', ...) end done = function() local t = new('/') t:launch() t:wait_until_exit() return t end
@@ -195,6 +195,17 @@ ended():read(20) => "hello world"
 ended():read(20.0) => "hello world"
 (function() local p = ended() return p:read(5), p:read(1), p:read(), p:read() end)() => "hello" , " " , "world" , ""
 (function() local p = ended() return p:read(0), p:read('nb') end)() => "" , "hello world"
+]=]
+two = function(f) return f(sys.task0('/bin/df', '/')), f(sys.task('/bin/df', '/')) end one = function(k, f) local t = sys[k]('/bin/df', '/') return f(t) end hello = function() local p = sys.task('/bin/df'):stdin() p:write('hello world') return p end
+check [=[
+one('task', function(t) t:release() local ok, e = pcall(function() return (t:pid()) end) return ok, e end) => false , "[string \"return one('task', function(t) t:release() lo...\"]:1: calling 'pid' on bad self (task is destroyed)"
+one('task0', function(t) t:release() local ok, e = pcall(function() return (t:pid()) end) return ok, e end) => false , "[string \"return one('task0', function(t) t:release() l...\"]:1: calling 'pid' on bad self (task is destroyed)"
+one('task', function(t) t:release() local o = {} for _, n in ipairs { 'args', 'env', 'exe_path', 'getpid', 'is_running', 'launch', 'pid', 'qos', 'release', 'stdin', 'termination_status', 'wait_until_exit', 'work_dir', 'uid' } do local r = table.pack(pcall(t[n], t)) o[#o + 1] = n .. ':' .. tostring(r[1]) .. ':' .. tostring(r[2]) end return table.concat(o, ' ; ') end) => "args:false:bad argument #1 to '?' (task is destroyed) ; env:false:bad argument #1 to '?' (task is destroyed) ; exe_path:false:bad argument #1 to '?' (task is destroyed) ; getpid:false:bad argument #1 to '?' (task is destroyed) ; is_running:false:bad argument #1 to '?' (task is destroyed) ; launch:false:bad argument #1 to '?' (task is destroyed) ; pid:false:bad argument #1 to '?' (task is destroyed) ; qos:false:bad argument #1 to '?' (task is destroyed) ; release:true:nil ; stdin:false:bad argument #1 to '?' (task is destroyed) ; termination_status:false:bad argument #1 to '?' (task is destroyed) ; wait_until_exit:false:bad argument #1 to '?' (task is destroyed) ; work_dir:false:bad argument #1 to '?' (task is destroyed) ; uid:false:bad argument #1 to '?' (task is destroyed)"
+one('task0', function(t) t:release() local o = {} for _, n in ipairs { 'args', 'env', 'exe_path', 'getpid', 'is_running', 'launch', 'pid', 'qos', 'release', 'stdin', 'termination_status', 'wait_until_exit', 'work_dir' } do local r = table.pack(pcall(t[n], t)) o[#o + 1] = n .. ':' .. tostring(r[1]) .. ':' .. tostring(r[2]) end return table.concat(o, ' ; ') end) => "args:false:bad argument #1 to '?' (task is destroyed) ; env:false:bad argument #1 to '?' (task is destroyed) ; exe_path:false:bad argument #1 to '?' (task is destroyed) ; getpid:false:bad argument #1 to '?' (task is destroyed) ; is_running:false:bad argument #1 to '?' (task is destroyed) ; launch:false:bad argument #1 to '?' (task is destroyed) ; pid:false:bad argument #1 to '?' (task is destroyed) ; qos:false:bad argument #1 to '?' (task is destroyed) ; release:true:nil ; stdin:false:bad argument #1 to '?' (task is destroyed) ; termination_status:false:bad argument #1 to '?' (task is destroyed) ; wait_until_exit:false:bad argument #1 to '?' (task is destroyed) ; work_dir:false:bad argument #1 to '?' (task is destroyed)"
+one('task', function(t) t:set_env({ A = 'x', B = 5, C = 1.5 }) return t:env() end) => {A="x", B=5, C=f:1.5}
+one('task0', function(t) t:set_env({ A = 'x', B = 5, C = 1.5 }) return t:env() end) => {A="x", B=5, C=f:1.5}
+one('task', function(t) return t:set_env({ A = true }), t:env() end) => true , {A=true}
+one('task0', function(t) return t:set_env({ A = true }), t:env() end) => true , {A=true}
 ]=]
 if #wrong > 0 then error(#wrong .. ' of ' .. n .. ' answers differ from the original:\n' .. table.concat(wrong, '\n'), 0) end
 sys.log('MATRIX OK')

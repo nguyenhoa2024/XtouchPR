@@ -106,3 +106,38 @@ module	posix|posix\.unistd|unix	tcsetpgrp|setsid	ERROR-ONLY	lời gọi đúng c
 web		GET /download_encript|POST /encript|POST /encript_file|POST /api/check-xxt	MISMATCH	định dạng mã hoá riêng của bản gốc: ở đây từ chối và nói rõ (cố ý)	tests/webserver/client.py
 web		POST /set_no_(nosim|low_power|need_pushid)_alert_on	PLATFORM-UNSUPPORTED	tuỳ chọn chỉ có trên iOS 12 trở xuống đã jailbreak; tắt thì được	tests/webserver/client.py
 web		POST /update_deb	PLATFORM-UNSUPPORTED	gói .deb cần jailbreak; ở đây dùng trang /upgrade với gói .tipa	tests/webserver/client.py
+# refstd (28 Dec 2026): compared with the newest original in a form the replay counter does not see
+global		addTSOcrDictEx|checkScriptAuth|closeLog|deviceIsAuth|findImage|findImageFuzzy|findImageInRegion|findImageInRegionFuzzy|getVPNStatus|initLog|keepScreen|string\.(base64|sha256)|app\.(mem_base_address|views_info)	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_behav3.lua
+global		debug\.gethook	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_values.lua
+global		screen\.current_init_orien	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_global.lua
+global		CFRunLoopRun	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/ffi/observed_ask_ffi.lua
+global		screen\.compile	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_screen.lua
+global		ftp\.list|http\.(cookies_for_url|new_proxy_session)	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat_net/observed_refstd_net.lua
+global		ui_element_builtin\.(list_text_elements|observe|release|text_element_at_position)	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_uielem.lua
+module	alerthelper	equalPattern|plainPattern|getRules	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_elert.lua
+module	ui_elerthelper	getRules|isEnabled|clearRules|stop|reload	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_elert.lua
+module	localization	accept_language|configured_language|current|from_accept_language|localizer|normalize|request_scope|text	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_sysmods.lua
+module	ui_element	get_ui_snapshot_once|hit_test|release|release_handle|springboard_state	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_uielem.lua
+module	websocket\.tools	create_tcp_for_family	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/observed_wsgcd.lua
+module	websocket\.client_gcd	\(call\)	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/observed_wsgcd.lua
+module	ssl\.clientparams	\(call\)	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_ncnn.lua
+module	websocket\.bit	arshift|bnot|bor|btest|bxor|extract|lrotate|lshift|replace|rol|ror|rrotate|rshift	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/matrix_net.lua
+module	coxpcall	xpcall	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_pos.lua
+module	lyaml\.functional	iscallable	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_modules.lua
+module	zlib	deflate|inflate	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_zlib.lua
+module	ev	Loop\.new	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/matrix_ev.lua
+module	alien	array|defstruct	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/ffi/matrix_alien.lua
+object	XXTNSTaskPtrMeta	args|env|exe_path|getpid|is_running|kill|launch|pid|qos|release|resume|set_args|set_env|set_exe_path|set_work_dir|stderr|stdin|stdout|suspend|terminate|wait_until_exit|work_dir	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_tasks.lua
+object	XXTTask2PtrMeta	args|env|exe_path|getpid|is_running|launch|pid|qos|release|set_args|set_env|set_exe_path|set_work_dir|stderr|stdin|stdout|wait_until_exit|work_dir	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_tasks.lua
+object	XXTNSPipePtrMeta	close|read|wclose|write	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_tasks.lua
+object	FILE\*	getfd|getpid|setnonblock|wclose	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_tasks.lua
+object	proxy_session_object	cookies_for_url|copy|delete|delete_cookies_for_url|get|get_stream|head|move|options|post|put|request|trace	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat_net/observed_refstd_net.lua
+object	directory metatable	close|next	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_lfs.lua
+object	lock metatable	free	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_lfs.lua
+object	async_http_request_object	cancel|is_completion|is_response_ready|progress|read_chunk|response_head|results	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/observed_asyncreq.lua
+object	xxtouch\.hardware_(keyboard|mouse|gamepad)	disconnect|get_properties|is_connected	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_behav1225.lua
+object	app\.xxtouch\.ui_element\.observer	add|close|is_running|last_error|remove	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_uielem.lua
+object	app\.xxtouch\.ui_element\.snapshot	find|find_all	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_uielem.lua
+object	_LuaDispatchSourceCallback	.*	REFERENCE	đã so với bản gốc 1.3.8-20261225	docs/ORIGINAL-20261225.md “dispatch_source_register_callback”
+object	_LuaHIDEventCallbackHandle	release	REFERENCE	đã so với bản gốc 1.3.8-20261225	docs/ORIGINAL-20261225.md “hid_event_register_callback”
+object	cffi_cdata_handle	__add	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/ffi/observed_ask_cdata.lua
