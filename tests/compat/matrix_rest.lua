@@ -80,3 +80,9 @@ tostring(color(0x102030)), tostring(pos(1, 2)) => "color (0x102030)(0x10, 0x20, 
 ]=]
 if #wrong > 0 then error(#wrong .. ' of ' .. n .. ' answers differ from the original:\n' .. table.concat(wrong, '\n'), 0) end
 sys.log('MATRIX OK')
+
+do -- an address of unix.getsockname: fields by family, tostring gives the bytes of the structure
+  local u = require('unix') local fd = assert(u.socket(u.AF_INET, u.SOCK_DGRAM, 0)) local a = u.getsockname(fd)
+  assert(type(a) == 'userdata' and a.family == u.AF_INET and a.addr == '0.0.0.0' and a.port == 0 and #tostring(a) == 16 and a.path == nil)
+  assert(not pcall(debug.getmetatable(a).__tostring, 5) and not pcall(debug.getmetatable(a).__tostring)) u.close(fd)
+end
