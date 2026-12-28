@@ -33,4 +33,4 @@ do local ncnn = require 'ncnn' local a = ncnn.mat('float32', { 3 }, { 1, 2, 3 })
   for what, o in pairs { ['coreml decoder'] = coreml.create_decoder { task = 'detect' }, ['coreml tracker'] = coreml.tracker(), ['ncnn decoder'] = ncnn.create_decoder { task = 'detect' }, ['onnx tracker'] = require('onnxruntime').tracker() } do
     local g = getmetatable(o).__gc eq(type(g), 'function', what .. ' __gc') eq(pcall(g, o), true, what .. ' first') eq(pcall(g, o), true, what .. ' second') end
   for _ = 1, 200 do ncnn.mat('float32', { 3 }, { 1, 2, 3 }) coreml.tracker() end collectgarbage() collectgarbage() eq(b:dims() > 0, true, 'after a collection') end
-if bad[1] then error(#bad .. ' differences:\n' .. table.concat(bad, '\n'), 0) end print('observed_objs OK')
+if bad[1] then error(#bad .. ' differences:\n' .. table.concat(bad, '\n'), 0) end print('OBSERVED OBJS OK')
