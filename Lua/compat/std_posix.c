@@ -124,6 +124,7 @@ static int px_linkat(int a, const char *p, int b, const char *q, int f) { MOC_P2
 #define msgrcv(q, m, n, t, f) px_msgrcv(L, q, m, n, t, f)
 #define msgsnd(q, m, n, f) px_msgsnd(L, q, m, n, f)
 
+/* HAVE_TM_GMTOFF, HAVE_TM_ZONE and HAVE_GETHOSTID stay out: the newest original has no such fields and gethostid() is nil, "unsupported by this host". */
 #define PACKAGE "luaposix"
 #define VERSION "36.3"
 #define HAVE_NET_IF_H 1
@@ -136,9 +137,6 @@ static int px_linkat(int a, const char *p, int b, const char *q, int f) { MOC_P2
 #define HAVE_TERMIOS_H 1
 #define HAVE_WS_XPIXEL 1
 #define HAVE_WS_YPIXEL 1
-#define HAVE_TM_GMTOFF 1
-#define HAVE_TM_ZONE 1
-#define HAVE_GETHOSTID 1
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #pragma GCC diagnostic ignored "-Wunused-parameter"
