@@ -250,6 +250,8 @@ def generate():
         i = impl.get(k, ["", "", "", ""]); c = calls.get(k); src = i[1] + (" → " + i[2] if i[2] else ""); test = res = lack = ""; st = ""; has = k in ours
         ap = note(k, "APPLE-SOURCE")
         if ap and not has: has, src, st = True, ap[5], "DEVICE-TEST-PENDING"      # objects only the phone's own services give
+        mo = note(k, "MODEL-SOURCE")
+        if mo and not has: has, src, st = True, mo[5], "TEST-SKIP"      # objects made only with a model file nobody here has
         r = note(k, "RIGHT"); right = r[4] if r else ""
         if k[0] == "js":
             has = k[2] not in jsmiss or jsmiss[k[2]] == "DIFF"; f = js_src.get(k[2].split(".")[-1].split(" ")[-1]); src = "Lua/compat/jsnode, Lua/compat/ffi_js*.c"
