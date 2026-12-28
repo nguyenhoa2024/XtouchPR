@@ -32,6 +32,22 @@ local function match(norm, cross, k, q, t)
   if norm == 'kdtree' or norm == 'lsh' then for _, l in ipairs(f2.flann_matcher(norm):knn_match(q, t, k)) do local r = {} for i, e in ipairs(l) do r[i] = e.distance end table.sort(r) for i = 1, #r do r[i] = ('%.9g '):format(r[i]) end out(table.concat(r)) end return end
   local m = f2.bf_matcher(norm, cross == '1') if k == 0 then return row(m:match(q, t)) end for _, l in ipairs(m:knn_match(q, t, k)) do row(l) end
 end
+local function picture(w, h, cn, kind, seed)
+  local t = {} for y = 0, h - 1 do for x = 0, w - 1 do for c = 0, cn - 1 do local v = (x * x * 31 + y * y * 17 + x * y * 7 + c * 90 + seed * 13 + x * 37 + y * 11) % 251
+    t[#t + 1] = kind == 'uint8' and (v > 125 and 255 - v % 7 or v) or kind == 'int8' and v - 125 or kind == 'uint16' and v * 261 or kind == 'int16' and v * 261 - 32500 or kind == 'int32' and v * 8000001 - 1000000000 or v / 8.0 - 3 end end end
+  return cv.mat.from_table(h, w, kind .. 'C' .. cn, t)
+end
+local function imgproc(w, h, cn, kind, seed, op, ...)
+  w, h, cn = tonumber(w), tonumber(h), tonumber(cn) local a, v, o = picture(w, h, cn, kind, tonumber(seed)), { ... }, nil local function n(i) return tonumber(v[i]) end
+  if op == 'erode' or op == 'dilate' or op == 'hit' then local k = {} for c in v[4]:gmatch '.' do k[#k + 1] = c == '1' and 1 or c == '-' and -1 or 0 end k = cv.mat.from_table(n(2), n(1), op == 'hit' and 'int8' or 'uint8', k)
+    if op == 'hit' then o = cv.morphology_ex(cv.threshold(a, 125, 255), 7, k, math.tointeger(n(3))) else o = cv[op](a, k, math.tointeger(n(3))) end
+  elseif op == 'resize' then o = cv.resize(a, n(1), n(2), n(3))
+  elseif op == 'exact' then o = cv.resize(a, n(1), n(2), 5)
+  else local s = op == 'affine' and 6 or op == 'perspective' and 9 or 0 local m = {} for i = 1, s do m[i] = n(i) end local dw, dh, how, b = n(s + 1), n(s + 2), math.tointeger(n(s + 3)), math.tointeger(n(s + 4)) if b == 5 then b = 'transparent' end
+    if s > 0 then o = cv['warp_' .. op](a, m, dw, dh, how, b, 7) else local X, Y = {}, {} for y = 0, dh - 1 do for x = 0, dw - 1 do X[#X + 1] = x * 0.83 + y * 0.21 - 2.5 Y[#Y + 1] = y * 0.77 - x * 0.13 + 1.25 end end
+      o = cv.remap(a, cv.mat.from_table(dh, dw, 'float32', X), cv.mat.from_table(dh, dw, 'float32', Y), how, b, 7) end end
+  local W, H = o:size() local t = { ('%dx%dx%d'):format(W, H, cn) } for y = 0, H - 1 do for x = 0, W - 1 do local q = o:get(y, x) if type(q) == 'table' then for c = 1, #q do t[#t + 1] = ('%.17g'):format(q[c]) end else t[#t + 1] = ('%.17g'):format(q) end end end out(table.concat(t, ' '))
+end
 for line in io.lines(DIR .. GROUP .. '.txt') do local a = {} for s in line:gmatch('%S+') do a[#a + 1] = s end out('== ' .. a[1])
-  local ok, e = pcall(a[2] == 'robust' and robust or a[2] == 'match' and match or feature, table.unpack(a, (a[2] == 'robust' or a[2] == 'match') and 3 or 2)) if not ok then out('ERR ' .. (tostring(e):gsub('^.-/modules/', '/modules/'):gsub('\n+$', ''))) end end
+  local ok, e = pcall(a[2] == 'robust' and robust or a[2] == 'match' and match or a[2] == 'img' and imgproc or feature, table.unpack(a, (a[2] == 'robust' or a[2] == 'match' or a[2] == 'img') and 3 or 2)) if not ok then out('ERR ' .. (tostring(e):gsub('^.-/modules/', '/modules/'):gsub('\n+$', ''))) end end
 OUT:close()

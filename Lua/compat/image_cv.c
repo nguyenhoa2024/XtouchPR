@@ -238,15 +238,15 @@ static int k_bilateral(lua_State *L){                                       /* (
 }
 static int k_morph(lua_State *L){                                           /* (src, kernel mat, grow, times): pixels outside count as not there */
     Mat *m=mat(L,1), *e=mat(L,2); int grow=lua_toboolean(L,3), times=(int)luaL_optinteger(L,4,1), kw=e->cols, kh=e->rows, w=m->cols, h=m->rows, ch=m->ch; if(times<0 || times>1000) return luaL_error(L,"image.cv: invalid number of iterations");
-    int *pts=(int*)lua_newuserdatauv(L,sizeof(int)*3*(size_t)kh,0), np=0, solid=1;        /* one run per kernel row when the row is a single run */
-    for(int y=0;y<kh;y++){ int a=-1, b=-1; for(int x=0;x<kw;x++) if(get_at(e,y,x,0)!=0){ if(a<0) a=x; else if(b!=x-1) solid=0; b=x; } if(a>=0){ pts[3*np]=y-kh/2; pts[3*np+1]=a-kw/2; pts[3*np+2]=b-kw/2; np++; } }
-    if(!np || !solid) return luaL_error(L,"image.cv: every row of the kernel must be one run of ones");
-    lua_pushvalue(L,1); size_t n=(size_t)w*(size_t)ch; double *row=room(L,n), *out=room(L,n); int src=lua_gettop(L)-2; const double worst=grow?-DBL_MAX:DBL_MAX;
+    int *pts=(int*)lua_newuserdatauv(L,sizeof(int)*3*(size_t)kh*(size_t)(kw/2+1),0), np=0;        /* the runs of ones in the rows of the kernel */
+    for(int y=0;y<kh;y++) for(int x=0;x<kw;){ if(get_at(e,y,x,0)==0){ x++; continue; } int a=x; while(x<kw && get_at(e,y,x,0)!=0) x++; pts[3*np]=y-kh/2; pts[3*np+1]=a-kw/2; pts[3*np+2]=x-1-kw/2; np++; }
+    if(!np){ pts[0]=-(kh/2); pts[1]=pts[2]=-(kw/2); np=1; }                     /* no ones at all: the library takes the first corner */
+    lua_pushvalue(L,1); size_t n=(size_t)w*(size_t)ch; double *row=room(L,n), *out=room(L,n); int src=lua_gettop(L)-2; const double top=m->type==F32?(double)FLT_MAX:DBL_MAX, worst=grow?-top:top;
     for(int k=0;k<times;k++){
         Mat *a=mat(L,src), *o=mat_new(L,h,w,ch,m->type);
         for(int y=0;y<h;y++){
             check_stop(L,y*4); for(size_t i=0;i<n;i++) out[i]=worst;
-            for(int q=0;q<np;q++){ int s=y+(grow?-pts[3*q]:pts[3*q]); if(s<0 || s>=h) continue; int l=grow?-pts[3*q+2]:pts[3*q+1], t=grow?-pts[3*q+1]:pts[3*q+2]; get_row(a,s,row);
+            for(int q=0;q<np;q++){ int s=y+pts[3*q]; if(s<0 || s>=h) continue; int l=pts[3*q+1], t=pts[3*q+2];      /* the library does not turn the kernel round for dilate */ get_row(a,s,row);
                 for(int x=0;x<w;x++){ int from=x+l<0?0:x+l, to=x+t>=w?w-1:x+t; for(int c=0;c<ch;c++){ double v=out[x*ch+c]; for(int u=from;u<=to;u++){ double z=row[u*ch+c]; if(grow?z>v:z<v) v=z; } out[x*ch+c]=v; } } }
             put_row(o,y,out);
         }
@@ -353,6 +353,7 @@ static int k_warp(lua_State *L){                                            /* (
         sample(m,u,v,how,b,fill,out+x*m->ch); } put_row_up(o,y,out); }      /* positions in 1/32 pixel, as OpenCV */
     lua_pop(L,1); return 1;
 }
+#include "image_cv_remap.h"
 /* (src, width, height, x, y of the centre): the edge is repeated */
 static int k_sub_pix(lua_State *L){
     Mat *m=mat(L,1); lua_Integer w=luaL_checkinteger(L,2), h=luaL_checkinteger(L,3); double cx=luaL_checknumber(L,4)-(double)(w-1)*0.5, cy=luaL_checknumber(L,5)-(double)(h-1)*0.5; if(w<1 || h<1 || w>65535 || h>65535 || !(fabs(cx)<1e8 && fabs(cy)<1e8)) return luaL_error(L,"image.cv.get_rect_sub_pix: invalid size or place");
@@ -670,7 +671,7 @@ static const luaL_Reg K[] = {
     {"net",k_net}, {"net_run",k_net_run}, {"net_bits",k_net_bits}, {"net_read",k_net_read}, {"net_grow",k_net_grow}, {"net_object",k_net_object},
     {"new",k_new}, {"info",k_info}, {"get",k_get}, {"set",k_set}, {"from_image",k_from_image}, {"to_image",k_to_image}, {"convert",k_convert}, {"table",k_table}, {"fill",k_fill}, {"destroy",mat_gc}, {"entry",k_entry}, {"assign",k_assign}, {"view",k_view}, {"step",k_step},
     {"arith",k_arith}, {"range",k_range}, {"threshold",k_threshold}, {"filter",k_filter}, {"adaptive",k_adaptive}, {"median",k_median}, {"bilateral",k_bilateral}, {"morph",k_morph}, {"canny",k_canny}, {"lut",k_lut}, {"clahe",k_clahe}, {"distance",k_distance},
-    {"resize",k_resize}, {"warp",k_warp}, {"sub_pix",k_sub_pix}, {"remap",k_remap}, {"turn",k_turn}, {"border",k_border}, {"concat",k_concat}, {"crop",k_crop}, {"pick",k_pick}, {"merge",k_merge}, {"insert",k_insert}, {"color",k_color},
+    {"resize",k_resize}, {"warp",k_warp}, {"sub_pix",k_sub_pix}, {"remap",k_remap}, {"warp_map",k_warp_map}, {"remap_map",k_remap_map}, {"resize_exact",k_resize_exact}, {"resize_map",k_resize_map}, {"turn",k_turn}, {"border",k_border}, {"concat",k_concat}, {"crop",k_crop}, {"pick",k_pick}, {"merge",k_merge}, {"insert",k_insert}, {"color",k_color},
     {"stats",k_stats}, {"nonzero",k_nonzero}, {"hist",k_hist}, {"reduce",k_reduce}, {"components",k_components}, {"contours",k_contours}, {"fill_polys",k_fill_polys}, {"path",k_path}, {"circle",k_circle}, {"flood",k_flood},
     {"match",k_match}, {"segments",k_segments}, {"corners",k_corners}, {"phase",k_phase}, {"min_rect",k_min_rect}, {"hull",k_hull}, {"corners4",k_corners4}, {"min_circle",k_min_circle}, {"rect_meet",k_rect_meet}, {"convex_meet",k_convex_meet}, {"fit_line",k_fit_line}, {"triangle",k_triangle}, {"approx",k_approx}, {"moments",k_moments}, {"hu",k_hu}, {"overlap",k_overlap}, {NULL,NULL}};
 static int mat_tostring(lua_State *L){ Mat *m=(Mat*)luaL_checkudata(L,1,MAT_MT); if(m->data) lua_pushfstring(L,"cv.mat(%dx%dx%d %s)",m->cols,m->rows,m->ch,TYPE[m->type]); else lua_pushliteral(L,"cv.mat(destroyed)"); return 1; }

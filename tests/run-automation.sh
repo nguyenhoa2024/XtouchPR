@@ -119,8 +119,8 @@ bash tests/cvobj/run.sh "$dir/cvobj"
 # 3d-cv3b) The same for optical flow, find_transform_ecc and the background subtractors, with the library and the engine for arm64 under qemu (MOC_OPENCV3_ARM_PREFIX, MOC_ARM_ROOT, MOC_QEMU_ARM), else MOC_OPENCV3_VIDEO_PREFIX.
 bash tests/cvvideo/run.sh "$dir/cvvideo"
 
-# 3d-cv3c) The same for features2d, xfeatures2d and calib3d (MOC_OPENCV3_ARM_PREFIX).
-bash tests/cvfeat/run.sh "$dir/cvfeat" orb brisk blob match calib
+# 3d-cv3c) The same for features2d, xfeatures2d, calib3d, morphology, resize and warps (MOC_OPENCV3_ARM_PREFIX).
+bash tests/cvfeat/run.sh "$dir/cvfeat" orb brisk blob match calib rho img
 
 # 3d-cv3d) The slow ones of them.
 bash tests/cvfeat/run.sh "$dir/cvfeat" akaze sift surf
