@@ -271,7 +271,9 @@ static int n_png_gray(lua_State *L){                                        /* (
     return 1;
 }
 
+int moc_cv_webp(lua_State *L), moc_cv_webp_read(lua_State *L), moc_cv_hdr_write(lua_State *L), moc_cv_hdr_read(lua_State *L);      /* image_cv_codec.c */
 static const luaL_Reg FN[] = {
+    {"webp",moc_cv_webp}, {"webp_read",moc_cv_webp_read}, {"hdr_write",moc_cv_hdr_write}, {"hdr_read",moc_cv_hdr_read},
     {"fill",n_fill}, {"bytes",n_bytes}, {"from_bytes",n_from_bytes}, {"put",n_put}, {"swap16",n_swap16}, {"filter",n_filter}, {"sepfilter",n_sepfilter}, {"hough",n_hough}, {"backproject",n_backproject}, {"subpix",n_subpix},
     {"resize_exact",n_resize_exact}, {"pack",n_pack}, {"block_hash",n_block_hash}, {"hamming",n_hamming}, {"watershed",n_watershed}, {"png_lines",n_png_lines}, {"png_pixels",n_png_pixels}, {"png_gray",n_png_gray}, {NULL,NULL}};
 extern int moc_load_compat_image_cv_more(lua_State *L);

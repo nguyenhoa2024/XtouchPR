@@ -206,7 +206,9 @@ static int refine(int kind, const float *src, const float *dst, int count, doubl
 }
 static int keep(float *p, const unsigned char *mask, int count){ int j=0; for(int i=0;i<count;i++) if(mask[i]){ if(i>j){ p[2*j]=p[2*i]; p[2*j+1]=p[2*i+1]; } j++; } return j; }
 
-/* (kind, source { x1, y1, … }, target, lmeds, threshold, max_iters, confidence, refine_iters) -> { 9 or 6 numbers }, { 0 or 1 for each pair } | nothing: no model */
+#include "image_cv_rho.h"
+extern int moc_img_stop(void);                                               /* the script was asked to stop */
+/* (kind, source { x1, y1, … }, target, lmeds, threshold, max_iters, confidence, refine_iters, rho) -> { 9 or 6 numbers }, { 0 or 1 for each pair } | nothing: no model */
 static int f_robust(lua_State *L){
     static const char *const KIND[]={"homography","affine","partial",NULL}; int kind=luaL_checkoption(L,1,NULL,KIND); luaL_checktype(L,2,LUA_TTABLE); luaL_checktype(L,3,LUA_TTABLE);
     int lmeds=lua_toboolean(L,4), max_iters=(int)luaL_checkinteger(L,6), refine_iters=(int)luaL_checkinteger(L,8); double threshold=luaL_checknumber(L,5), confidence=luaL_checknumber(L,7);
@@ -216,6 +218,10 @@ static int f_robust(lua_State *L){
     for(int i=0;i<2*count;i++){ lua_rawgeti(L,2,i+1); lua_rawgeti(L,3,i+1); src[i]=(float)lua_tonumber(L,-2); dst[i]=(float)lua_tonumber(L,-1); lua_pop(L,2); }
     memset(mask,0,(size_t)count);
     if(kind==HOMOGRAPHY && count==4){ memset(mask,1,4); ok=kernel(kind,src,dst,count,M)>0; }
+    else if(lua_toboolean(L,9)){                                             /* a random generator and a refinement of its own */
+        void *room=lua_newuserdatauv(L,MOC_CV_RHO_ROOM(count),0); int n=moc_cv_rho(src,dst,count,threshold,max_iters,confidence,room,M,mask,moc_img_stop); if(n<0) return luaL_error(L,"stopped"); if(!n) return 0;
+        lua_createtable(L,9,0); for(int i=0;i<9;i++){ lua_pushnumber(L,M[i]); lua_rawseti(L,-2,i+1); } lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); } return 2;
+    }
     else ok=consensus(kind,lmeds,src,dst,count,threshold,confidence,max_iters,M,mask,err,mask2);
     if(!ok) return 0;
     lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); }         /* before the points are moved together */
@@ -263,7 +269,6 @@ static float dist_u8(const unsigned char *a, const unsigned char *b, int n, int 
     return sqrtf(s);
 }
 static float dist(const Mat *q, int i, const Mat *t, int j, int norm){ size_t w=(size_t)q->cols; return q->type==U8 ? dist_u8(q->data+w*(size_t)i,t->data+w*(size_t)j,q->cols,norm) : dist_f32((const float*)(const void*)q->data+w*(size_t)i,(const float*)(const void*)t->data+w*(size_t)j,q->cols,norm); }
-extern int moc_img_stop(void);                                               /* the script was asked to stop */
 /* (query, train, norm, k, cross) -> for each row of the query a list of { row of train from 1, distance }, nearest first, of equal ones the earlier row; the library's sentence when the matrices do not fit.
    cross: only the pair of which each is the nearest of the other (k must be 1). */
 static int f_match(lua_State *L){

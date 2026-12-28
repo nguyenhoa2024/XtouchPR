@@ -185,7 +185,7 @@ end)
 
 -- ---------- cv.imgcodecs ----------
 -- PNG, BMP and the PNM family are written and read here, every pixel as it is. JPEG goes through the system (image:jpeg_data, image.load_data), so the bytes and the last digit of a pixel can differ from
--- the original's libjpeg. Not here: writing WebP, HDR, Sun raster. Flags of reading: -1 or "unchanged" as stored, 0 or "gray", 1 or "color" (the default: blue green red, bytes), OpenCV's numbers (2 any depth,
+-- the original's libjpeg. WebP goes through the library the original has, a newer edition of it; HDR and Sun raster are done here, byte for byte as OpenCV. Flags of reading: -1 or "unchanged" as stored, 0 or "gray", 1 or "color" (the default: blue green red, bytes), OpenCV's numbers (2 any depth,
 -- 4 any colour, 16/17, 32/33, 64/65 half, quarter, eighth size).
 local function zlib() local ok, z = pcall(require, 'zlib') if ok and type(z) == 'table' then return z end return nil end
 local pack, unpack = string.pack, string.unpack
@@ -223,19 +223,37 @@ function ENC.jpg(m, o)
   m = to_bytes(m) local q = o[1] or 95 local pic = K.to_image(m) local data, why = pic:jpeg_data(math.max(0, math.min(100, q)) / 100) pic:destroy() if type(data) ~= 'string' then return nil, tostring(why or 'image.cv: no JPEG encoder') end return data
 end
 ENC.jpeg, ENC.jpe = ENC.jpg, ENC.jpg
-local function codec_options(v, i, n)
-  if v == nil then return {} end tab(v, i, n) if #v % 2 == 1 then bad(i, 'expected codec option/value pairs') end local o = {} for k = 1, #v, 2 do local id, value = inner_int(v[k]), inner_int(v[k + 1]) o[id] = value end return o
+-- Option 64 is the quality, 1 to 100; without it, or with more, nothing is lost. Only the first pair of options counts.
+function ENC.webp(m, o, first)
+  m = to_bytes(m) if select(3, info(m)) == 1 then m = K.pick(m, { 0, 0, 0 }) end local q = first == 64 and o[64] or 101 local data = N.webp(m, q <= 100 and math.max(q, 1) or nil) if not data then return nil, 'image.cv: the picture cannot be written as WebP' end return data
 end
-local function encode(ext, m, o)
+-- Option 80: 0 plain, 1 with run lengths (the default). Bytes count from 0 to 1.
+function ENC.hdr(m, o)
+  local _, _, ch, d = info(m) local at = 'OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/imgcodecs/src/grfmt_hdr.cpp:%s\n'
+  if ch ~= 1 and ch ~= 3 then return nil, at:format "134: error: (-215:Assertion failed) input_img.channels() == 3 || input_img.channels() == 1 in function 'write'" end local rle = o[80] or 1
+  if rle ~= 0 and rle ~= 1 then return nil, at:format(("157: error: (-2:Unspecified error) in function 'virtual bool cv::HdrEncoder::write(const cv::Mat &, const std::vector<int> &)'\n> :\n>     'compression == IMWRITE_HDR_COMPRESSION_NONE || compression == IMWRITE_HDR_COMPRESSION_RLE'\n> where\n>     'compression' is %d"):format(rle)) end
+  if d == 'float64' then m, d = to_bytes(m), 'uint8' end if ch == 1 then m = K.pick(m, { 0, 0, 0 }) end if d ~= 'float32' then m = K.convert(m, 'float32', f32(1 / f32(255))) end return N.hdr_write(m, rle == 1)
+end
+ENC.pic = ENC.hdr
+-- Lines of an even number of bytes; the odd byte is the first one of the next line, as the library writes it (after the last line: 0).
+function ENC.ras(m)
+  m = to_bytes(m) local r, c, ch = info(m) local all, line = N.bytes(m), c * ch local body = all if line % 2 == 1 then local o = {} for y = 0, r - 1 do local s = all:sub(y * line + 1, (y + 1) * line + 1) o[y + 1] = #s > line and s or s .. '\0' end body = table.concat(o) end
+  return '\x59\xa6\x6a\x95' .. pack('>I4I4I4I4I4I4I4', c, r, ch * 8, #body, 1, 0, 0) .. body
+end
+ENC.sr = ENC.ras
+local function codec_options(v, i, n)
+  if v == nil then return {} end tab(v, i, n) if #v % 2 == 1 then bad(i, 'expected codec option/value pairs') end local o, first = {}, nil for k = 1, #v, 2 do local id, value = inner_int(v[k]), inner_int(v[k + 1]) o[id] = value first = first or id end return o, first
+end
+local function encode(ext, m, o, first)
   local _, _, ch = info(m) if ch ~= 1 and ch ~= 3 and ch ~= 4 then return nil, 'image.cv: imencode takes 1, 3 or 4 channels' end
-  local f = ENC[(ext:match('%.([^.]*)$') or ''):lower()] if not f then return nil, 'image.cv: could not find encoder for the specified extension' end return quiet(f, m, o)
+  local f = ENC[(ext:match('%.([^.]*)$') or ''):lower()] if not f then return nil, "OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/imgcodecs/src/loadsave.cpp:971: error: (-2:Unspecified error) could not find encoder for the specified extension in function 'imencode'\n" end return quiet(f, m, o, first)
 end
 -- (".png", source[, { option, value, ... }]) -> the file as a string, or nil and why. Options are OpenCV's numbers: 1 JPEG quality (95), 16 PNG compression (0 to 9).
-pub('imgcodecs', 'imencode', function(...) local n, ext, a, o = select('#', ...), ... if type(ext) == 'number' then ext = tostring(ext) end str(ext, 1, n) a = src(a, 2) o = codec_options(o, 3, n) return encode(ext, a, o) end)
+pub('imgcodecs', 'imencode', function(...) local n, ext, a, o = select('#', ...), ... if type(ext) == 'number' then ext = tostring(ext) end str(ext, 1, n) a = src(a, 2) local first o, first = codec_options(o, 3, n) return encode(ext, a, o, first) end)
 -- (path, source[, options]) -> true, or false and why
 pub('imgcodecs', 'imwrite', function(...)
-  local n, path, a, o = select('#', ...), ... str(path, 1, n) a = src(a, 2) o = codec_options(o, 3, n) if not path:match('%.[^./]*$') then return false, 'could not write image' end
-  local data, why = encode(path, a, o) if not data then return false, why end local f, e = io.open(path, 'wb') if not f then return false, tostring(e) end local ok, e2 = f:write(data) f:close() if not ok then return false, tostring(e2) end return true
+  local n, path, a, o = select('#', ...), ... str(path, 1, n) a = src(a, 2) local first o, first = codec_options(o, 3, n) if not path:match('%.[^./]*$') then return false, 'could not write image' end
+  local data, why = encode(path, a, o, first) if not data then return false, why end local f, e = io.open(path, 'wb') if not f then return false, tostring(e) end local ok, e2 = f:write(data) f:close() if not ok then return false, tostring(e2) end return true
 end)
 
 -- Reading. Each decoder gives the matrix as stored and what it is: 'gray', 'gray_alpha', 'rgb', 'rgba' (PNG's order) or 'bgr'.
@@ -272,7 +290,22 @@ function DEC.pnm(s)
   else local t = {} for i = 1, count do local v = tonumber(word()) if not v then return nil end if kind == 1 then v = v ~= 0 and 0 or 255 elseif not wide then v = math.min(v, top) * 255 // top end t[i] = v end N.fill(m, t) end
   return m, ch == 1 and 'gray' or 'rgb'
 end
+-- Sun raster: 1, 8, 24 or 32 bits a pixel, no run lengths (OpenCV 3.4 reads no others), with or without a table of colours. Of 32 bits the last three bytes are blue, green, red.
+function DEC.ras(s)
+  if #s < 32 then return nil end local w, h, bits, _, enc, kind, len = unpack('>I4I4I4I4I4I4I4', s, 5) local deep = bits > 8 if w < 1 or h < 1 or w > 65535 or h > 65535 or enc > 1 or (bits ~= 1 and bits ~= 8 and bits ~= 24 and bits ~= 32) then return nil end
+  if not (kind == 0 and len == 0 or kind == 1 and not deep and len > 0 and len <= 3 << bits) or #s < 32 + len then return nil end local line = (w * bits + 7) // 8 local stride = ((w * bits + 7) // 8 + 1) & ~1 local need = 32 + len + stride * (h - 1) + line if #s < need then return nil end
+  if deep then local m = from_rows(s, 33 + len, h, w, bits // 8, stride) if m and bits == 32 then m = K.pick(m, { 1, 2, 3 }) end return m, 'bgr' end
+  local m if bits == 8 then m = from_rows(s, 33 + len, h, w, 1, stride) else local t = {} for y = 0, h - 1 do for x = 0, w - 1 do t[#t + 1] = (s:byte(33 + len + y * stride + x // 8) >> (7 - x % 8)) & 1 end end m = K.new(h, w, 1, 'uint8') N.fill(m, t) end if not m then return nil end
+  local b, g, r, plain = {}, {}, {}, true local n = len // 3 for i = 0, 255 do local v = bits == 1 and i * 255 or i if len > 0 then v = 0 end b[i + 1], g[i + 1], r[i + 1] = math.min(v, 255), math.min(v, 255), math.min(v, 255) if i < n then r[i + 1], g[i + 1], b[i + 1] = s:byte(33 + i), s:byte(33 + n + i), s:byte(33 + 2 * n + i) if b[i + 1] ~= g[i + 1] or g[i + 1] ~= r[i + 1] then plain = false end end end
+  if plain then return K.lut(m, b), 'gray' end return K.merge { K.lut(m, b), K.lut(m, g), K.lut(m, r) }, 'bgr'
+end
+function DEC.hdr(s)
+  local at, shape = 1, nil while true do local e = s:find('\n', at, true) if not e then return nil end local l = s:sub(at, e - 1) at = e + 1 if l == '' then break elseif l == 'FORMAT=32-bit_rle_rgbe' then shape = true end end if not shape then return nil end
+  local e = s:find('\n', at, true) if not e then return nil end local h, w = s:sub(at, e - 1):match '^%-Y%s*(%d+)%s*%+X%s*(%d+)' h, w = tointeger(h), tointeger(w) if not h or h < 1 or w < 1 or h > 65535 or w > 65535 then return nil end
+  local m = K.new(h, w, 3, 'float32') if not N.hdr_read(s, e, m) then return nil end return m, 'hdr'
+end
 local function jpeg_gray(s) local at = 3 while at + 3 <= #s do if s:byte(at) ~= 255 then return false end local k, len = s:byte(at + 1), unpack('>I2', s, at + 2) if k >= 0xC0 and k <= 0xCF and k ~= 0xC4 and k ~= 0xC8 and k ~= 0xCC then return s:byte(at + 9) == 1 end at = at + 2 + len end return false end
+function DEC.webp(s) local w, h, ch = N.webp_read(s) if not w then return nil end local m = K.new(h, w, ch, 'uint8') if not N.webp_read(s, m) then return nil end return m, ch == 4 and 'bgra' or 'bgr' end
 function DEC.host(s) local pic = image.load_data(s) if not pic then return nil end local m = K.from_image(pic) pic:destroy() if s:sub(1, 2) == '\255\216' and jpeg_gray(s) then return K.pick(m, { 0 }), 'gray' end return K.pick(m, { 0, 1, 2 }), 'bgr' end
 local MODES = { unchanged = -1, gray = 0, color = 1 }
 local function mode_of(v, i, n)
@@ -280,8 +313,9 @@ local function mode_of(v, i, n)
   local m = MODES[tostring(v)] if not m then bad(i, ("invalid option '%s'"):format(tostring(v))) end return m
 end
 local function decode(s, flags)
-  local f = s:sub(1, 8) == '\137PNG\r\n\26\n' and DEC.png or s:sub(1, 2) == 'BM' and DEC.bmp or s:find('^P[1-7]%s') and DEC.pnm or (s:sub(1, 2) == '\255\216' or (s:sub(1, 4) == 'RIFF' and s:sub(9, 12) == 'WEBP')) and DEC.host
+  local f = s:sub(1, 8) == '\137PNG\r\n\26\n' and DEC.png or s:sub(1, 2) == 'BM' and DEC.bmp or s:find('^P[1-7]%s') and DEC.pnm or s:sub(1, 4) == '\x59\xa6\x6a\x95' and DEC.ras or (s:sub(1, 6) == '#?RGBE' or s:sub(1, 10) == '#?RADIANCE') and DEC.hdr or s:sub(1, 4) == 'RIFF' and s:sub(9, 12) == 'WEBP' and DEC.webp or s:sub(1, 2) == '\255\216' and DEC.host
   if not f then return nil end local ok, m, what = pcall(f, s) if not ok or not m then return nil end
+  if what == 'hdr' then if flags < 0 or flags & 2 == 2 then return m end return K.convert(m, 'uint8', 255) end                    -- three channels, whatever is asked for
   local _, _, _, d = info(m) local alpha = what == 'gray_alpha' or what == 'rgba' or what == 'bgra' local colour = what ~= 'gray' and what ~= 'gray_alpha'
   if flags < 0 then if what == 'gray_alpha' then return K.pick(m, { 0, 0, 0, 1 }) elseif what == 'rgb' then return K.pick(m, { 2, 1, 0 }) elseif what == 'rgba' then return K.pick(m, { 2, 1, 0, 3 }) end return m end
   if alpha then m = K.pick(m, colour and { 0, 1, 2 } or { 0 }) end local want = flags & 1 == 1 or (flags & 4 == 4 and colour)

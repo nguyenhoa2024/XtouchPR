@@ -40,3 +40,35 @@ do
     local rho, m = cv.video.find_transform_ecc(a, b, { motion = w }) assert(math.abs(rho - t[1]) < 1e-6, w) for i = 0, 5 do assert(math.abs(m:get(i // 3, i % 3) - t[i + 2]) < 2e-5, w .. ' ' .. i .. ' ' .. m:get(i // 3, i % 3)) end end
   is(tostring(select(2, cv.video.find_transform_ecc(a, a, { motion = 'homography' }))), 'cv.mat(3x3x1 float32)', 'homography')
 end
+
+-- ---------- pictures written and read: sums of the bytes the original gave on 28 Dec 2026 ----------
+do
+  local function sum(s) local a = 5381 for i = 1, #s do a = (a * 33 + s:byte(i)) & 0xffffffff end return a end
+  local function byte(x, y, c) return string.char((x * 7 + y * 13 + c * 50 + (x * y) // 9) % 256) end
+  local function wide(x, y, c) return string.pack('<f', (x * 7 + y * 13 + c * 50) % 300) end
+  local function pic(kind, ch, w, h, f) local b = {} for y = 0, h - 1 do for x = 0, w - 1 do for c = 0, ch - 1 do b[#b + 1] = f(x, y, c) end end end return cv.mat.from_bytes(h, w, kind .. 'C' .. ch, table.concat(b)) end
+  for i, t in ipairs {                                                                             -- { ext, matrix, options, size and sum of the file, then of the pixels read with -1, 0 and 1 } ; false: not the same on purpose
+    { '.webp', pic('uint8', 4, 40, 30, byte), nil, 516, 1446652694, 1189763881, 755511744, 467108384 },
+    { '.webp', pic('uint8', 1, 40, 30, byte), nil, 258, 3249095583, 1390942976, 3988213134, 1390942976 },
+    { '.webp', pic('uint8', 3, 40, 30, byte), { 64, 80 }, 846, 1498814093, 174266604, 1845409006, 174266604 },
+    { '.webp', pic('uint8', 4, 40, 30, byte), { 64, 10 }, 620, 3687843784, 3754830216, 1872208387, 3026732255 },
+    { '.webp', pic('float32', 3, 20, 10, wide), { 64, 101 }, 106, 2878212134, 4194703102, 1940200440, 4194703102 },
+    { '.hdr', pic('uint8', 1, 40, 30, byte), nil, 4346, 2549081877, 465474785, 2018546844, 2018546844 },
+    { '.hdr', pic('float32', 3, 40, 30, function(x, y, c) return string.pack('<f', (x // 4 * 0.7 + y * 1.3 + c * 5) % 9) end), nil, 2193, 1917414099, 4041258601, 1449412329, 1449412329 },
+    { '.pic', pic('uint8', 3, 40, 30, byte), { 80, 0 }, 4847, 3493825960, 53170429, 2630991361, 2630991361 },
+    { '.hdr', pic('float64', 3, 9, 9, function(x, y, c) return string.pack('<d', x + y + c) end), nil, 391, 2492442443, 2251686944, 533063824, 533063824 },
+    { '.ras', pic('uint8', 1, 41, 30, byte), nil, 1292, false, false, false, 1857830197 },          -- its last filling byte is whatever was in memory; with -1 and 0 it reads one channel as black, ours as written
+    { '.sr', pic('uint8', 4, 41, 30, byte), nil, 4952, 1580508638, 793493021, 53072039, 793493021 },
+    { '.ras', pic('uint8', 3, 41, 30, byte), nil, 3752, 1859205140, 1071373865, 3979163194, 1071373865 },
+    { '.ras', pic('float32', 3, 11, 10, wide), nil, 372, false, 2968553948, 289173640, 2968553948 },
+  } do
+    local what = ('picture %d %s'):format(i, t[1]) local s = assert(cv.imgcodecs.imencode(t[1], t[2], t[3])) is(#s, t[4], what) if t[5] then is(sum(s), t[5], what .. ' file') end
+    for k, f in ipairs { -1, 0, 1 } do local r = assert(cv.imgcodecs.imdecode(s, f)) if t[5 + k] then is(sum(r:bytes()), t[5 + k], what .. ' read ' .. f) end end
+    for cut = 0, #s - 1, math.max(1, #s // 40) do pcall(cv.imgcodecs.imdecode, s:sub(1, cut), -1) end
+    for at = 1, #s, math.max(1, #s // 60) do pcall(cv.imgcodecs.imdecode, s:sub(1, at - 1) .. string.char(s:byte(at) ~ 255) .. s:sub(at + 1), -1) end
+  end
+  local one = pic('uint8', 1, 41, 30, byte) is(cv.imgcodecs.imdecode(cv.imgcodecs.imencode('.ras', one), -1):bytes(), one:bytes(), 'one channel comes back')
+  for _, ext in ipairs { '.tiff', '.jp2', '.exr', '.gif', '.heic' } do local s, why = cv.imgcodecs.imencode(ext, one) is(s, nil, ext) assert(why:find("could not find encoder for the specified extension in function 'imencode'", 1, true), why) end
+  local s, why = cv.imgcodecs.imencode('.hdr', pic('uint8', 4, 9, 9, byte)) is(s, nil, 'hdr, four channels') assert(why:find('input_img.channels() == 3', 1, true), why)
+  s, why = cv.imgcodecs.imencode('.hdr', pic('uint8', 3, 9, 9, byte), { 80, 5 }) is(s, nil, 'hdr, option') assert(why:find("'compression' is 5", 1, true), why)
+end

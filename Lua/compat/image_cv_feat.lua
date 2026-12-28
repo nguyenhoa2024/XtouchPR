@@ -47,7 +47,7 @@ end
 
 -- ---------- calib3d ----------
 -- (source points, target points[, { method = "ransac" | "lmeds" | "rho", threshold = 3, max_iters = 2000, confidence =, refine_iters = 10 }]) -> matrix (float64), mask (uint8, one row for each pair: 1 = agrees)
--- | nil, nil when no model is found. The points are read before the options. `rho` (OpenCV's PROSAC variant with a random generator of its own) is not computed here: find_homography refuses it.
+-- | nil, nil when no model is found. The points are read before the options. `rho` is OpenCV's PROSAC variant with a random generator of its own (image_cv_rho.c); it takes the pairs as sorted, the best first.
 local METHOD = { ransac = true, lmeds = true, rho = true }
 local function estimator(kind, rows, confidence)
   return entry(function(...)
@@ -59,8 +59,8 @@ local function estimator(kind, rows, confidence)
       if o.confidence ~= nil then conf = number(o.confidence, -1, true) end if o.refine_iters ~= nil then refine = integer(o.refine_iters, -1, true) end
       if not (threshold > 0 and iters > 0 and conf > 0 and conf < 1 and refine >= 0) then bad(3, 'invalid robust estimation options') end
     end
-    if method == 'rho' then if kind ~= 'homography' then bad(3, 'affine method must be ransac or lmeds') end fail("image.cv.calib3d.find_homography: method 'rho' is not available (use 'ransac' or 'lmeds')") end
-    local model, mask = F.robust(kind, a, b, method == 'lmeds', threshold, iters < 2147483647 and iters or 2147483647, conf, refine < 2147483647 and refine or 2147483647)
+    if method == 'rho' and kind ~= 'homography' then bad(3, 'affine method must be ransac or lmeds') end
+    local model, mask = F.robust(kind, a, b, method == 'lmeds', threshold, iters < 2147483647 and iters or 2147483647, conf, refine < 2147483647 and refine or 2147483647, method == 'rho')
     if not model then return nil, nil end return matrix(rows, 3, model, 'float64'), matrix(#mask, 1, mask, 'uint8')
   end)
 end
