@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 D=${1:?work folder}; F=$2; shift; shift; mkdir -p "$D/o"
 U=${MOC_SWIFT_USR:-}
-[ -n "$U" ] || for u in "$HOME"/.local/share/swiftly/toolchains/*/usr; do [ -f "$u/lib/swift/linux/libdispatch.so" ] && U=$u; done
+[ -n "$U" ] || for u in "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}"/toolchains/*/usr; do [ -f "$u/lib/swift/linux/libdispatch.so" ] && U=$u; done
 [ -f "$U/lib/swift/linux/libdispatch.so" ] && [ -f /usr/include/x86_64-linux-gnu/ffi.h ] || { echo "FFI TESTS SKIPPED (no Swift toolchain with libdispatch, or no libffi headers)"; exit 0; }
 CC="$U/bin/clang"; L="$U/lib/swift/linux"
 I=(-I Lua -I iOS -isystem "$U/lib/swift" -isystem "$U/lib/swift/Block")

@@ -109,6 +109,19 @@ bash tests/ort-real.sh | tail -1
 # Paddle Lite with the models of the application (MOC_PADDLE_PREFIX, MOC_ARM_ROOT, MOC_QEMU_ARM); SKIP without them.
 bash tests/paddle/run.sh | tail -1
 
+# 3d-cv3a) image.cv against the real OpenCV 3.4.20, the version inside the original, number for number: lines, grabCut, aruco, cascades, hog. tests/cvoracle/build.sh makes the libraries (MOC_OPENCV3_PREFIX and
+#          MOC_OPENCV3_SRC); every part that lacks something says SKIP.
+bash tests/cvobj/run.sh "$dir/cvobj"
+
+# 3d-cv3b) The same for optical flow, find_transform_ecc and the background subtractors, with the library and the engine for arm64 under qemu (MOC_OPENCV3_ARM_PREFIX, MOC_ARM_ROOT, MOC_QEMU_ARM), else MOC_OPENCV3_VIDEO_PREFIX.
+bash tests/cvvideo/run.sh "$dir/cvvideo"
+
+# 3d-cv3c) The same for features2d, xfeatures2d and calib3d (MOC_OPENCV3_ARM_PREFIX).
+bash tests/cvfeat/run.sh "$dir/cvfeat" orb brisk blob match calib
+
+# 3d-cv3d) The slow ones of them.
+bash tests/cvfeat/run.sh "$dir/cvfeat" akaze sift surf
+
 # 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
 cc -std=c11 -O1 -I Lua -I iOS -DMOC_TEST_ZIP_LIMITS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
 "$dir/zipapi" | tail -1 | grep -q "ZIPAPI OK"
@@ -518,7 +531,8 @@ if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/
   "${box[@]}" env ASAN_OPTIONS=detect_leaks=0 "$dir/fuzz" "$PWD/tests/fuzz_modules.lua" 1 6 2500 | tail -1 | grep -q "FUZZ OK"      # a Lua function given to JavaScript stays allocated: 8 bytes, by design
 else echo "SKIP: random calls need bwrap"; fi
 echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 24 000 lời gọi unix + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
-# Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
+
+# 3y1c2) Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
 if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null; then
   bash tests/luac53.sh "$dir/luac53" 10 200 | tail -1 | grep "LUAC53 OK"
 else echo "SKIP: chunks of Lua 5.3 need bwrap"; fi
@@ -675,7 +689,7 @@ if command -v swiftc >/dev/null 2>&1; then
     wait $languages; tail -1 "$dir/languages" | grep -q "CONSOLE OK"
     echo "PASS: trang web trong WebKitGTK (console 12 pages x 3 sizes; control/matrix_dict/cc/upgrade × 5 cỡ: không tràn, menu, kéo thả, tương tác)"
   else
-    echo "SKIP: trang web trong WebKitGTK (không có DISPLAY hoặc WebKit2 4.0)"
+    echo "SKIP: web pages in WebKitGTK (no DISPLAY or no WebKit2 4.0 here); parreg.sh runs them beside this and prints their lines WEBKIT and CONSOLE at the end"
   fi
 else
   echo "SKIP: FileOps/SplitLayout/EditorCore/WebDAV/mạng/UpdatePackage/XUI/kiểm kiểu (không có swiftc)"
@@ -707,16 +721,16 @@ echo "PASS: localization tables complete ($(ls -d iOS/*.lproj | wc -l) languages
 
 # 3w1) Ghi công mã nguồn mở: SBOM = màn "Giấy phép thư viện" = mục Giới thiệu của trang Web Control (tên, phiên bản, giấy phép).
 # Network part of Lua/compat with real servers on the loopback address (needs swiftc, openssl).
-bash tests/compat-net.sh "$dir/compat-net" | tail -1 | grep -qE "COMPAT-NET OK|^SKIP"
-echo "PASS: Lua/compat net (http, streams, SSE, FTP, TLS, websocket, copas, ev, zip, archive, yaml, zlib)"
+bash tests/compat-net.sh "$dir/compat-net" | tail -1 | tee "$dir/net.log" | grep -E "COMPAT-NET OK|^SKIP"; net=$(cut -c1-4 "$dir/net.log")
+[ "$net" = SKIP ] || echo "PASS: Lua/compat net (http, streams, SSE, FTP, TLS, websocket, copas, ev, zip, archive, yaml, zlib)"
 python3 -I tests/credits_sync.py . | tail -1 | grep -q "CREDITS OK"
 #     Fixture âm (R24-02/03): mục lạ/sai khuôn/trùng tên ở bất kỳ nguồn nào phải làm credits_sync FAIL.
 python3 -I tests/credits_neg.py . | tail -1 | grep -q "CREDITS-NEG OK"
 echo "PASS: danh sách thư viện mã nguồn mở khớp SBOM / app / trang web (+24 fixture âm)"
 
 # 3w2) Text elements of applications: iOS/CompatElements.c against an imitation of AXRuntime (threads, stop, references, the accessibility switch and its file).
-bash tests/elements.sh "$dir/elements" > "$dir/elements.log" 2>&1 || true; tail -1 "$dir/elements.log" | grep -qE "ELEMENTS OK|SKIPPED" || { grep -v "^ *$" "$dir/elements.log" | tail -12 | cut -c1-400; exit 1; }
-echo "PASS: ui_element native part (imitated AXRuntime, sanitizers)"
+bash tests/elements.sh "$dir/elements" > "$dir/elements.log" 2>&1 || true; tail -1 "$dir/elements.log" | grep -E "ELEMENTS OK|SKIPPED" || { grep -v "^ *$" "$dir/elements.log" | tail -12 | cut -c1-400; exit 1; }
+grep -q "SKIPPED" "$dir/elements.log" || echo "PASS: ui_element native part (imitated AXRuntime, sanitizers)"
 
 # 3o) Benchmark GC Lua 5.4 (Incremental vs Generational) — chọn cấu hình bằng SỐ ĐO (§6).
 #     Informational: xác nhận chạy được + in bảng so sánh; engine dùng LUA_GCGEN theo kết quả này.
