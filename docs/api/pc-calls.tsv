@@ -466,18 +466,18 @@ global		ffi.toretval	4	0	4	1	tests/ffi/matrix_alien.lua
 global		ffi.type	10	0	2	1	tests/ffi/matrix_alien.lua	
 global		ffi.typeof	10	0	0	2	tests/ffi/enums.lua:5; tests/ffi/matrix_alien.lua	
 global		file	24	0	7	1	tests/handbook (C)	
-global		file.appends	3	3	6	2	tests/handbook (C); tests/handbook/file.lua:7	/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong/1.txt: No such file or directory
-global		file.attrs	128	18	4	7	tests/compat/js_origpath.lua:11; tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gae/khong': No such file or directo
+global		file.appends	3	3	6	2	tests/handbook (C); tests/handbook/file.lua:7	<box>/ft/khong/1.txt: No such file or directory
+global		file.attrs	128	18	4	7	tests/compat/js_origpath.lua:11; tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15	cannot obtain information from file '<box>/khong': No such file or directo
 global		file.chdir	36	19	3	10	tests/compat/observed_n4sys.lua:24; tests/compat/codex_file.lua:5; tests/compat/codex_json.lua:34; tests/compat/codex_plist.lua:45	Unable to change working directory to 'khong-co' No such file or directory 
 global		file.copy	105	39	13	8	tests/compat/observed_files.lua:36; tests/compat/observed_n4sys.lua:12; tests/compat/codex_file.lua:70; tests/handbook (C)	Target exists
 global		file.crc32	29	6	3	3	tests/compat/matrix_pos.lua; tests/handbook (C); tests/handbook/file.lua:11	Not a file
 global		file.currentdir	223	0	0	50	tests/compat/observed_backends.lua:6; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:5; tests/compat/observed_jsnode.lua:169	
-global		file.exists	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong': No such file or directo
+global		file.exists	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '<box>
 global		file.find	61	0	5	5	tests/compat/observed_cbase.lua:95; tests/compat/observed_n4sys.lua:21; tests/compat/codex_file.lua:7; tests/handbook/file.lua:53	
-global		file.get_line	125	3	7	6	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/compat/codex_file.lua:68	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong': No such file or directo
+global		file.get_line	125	3	7	6	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/compat/codex_file.lua:68	cannot obtain information from file '<box>/ft/khong': No such file or directo
 global		file.get_lines	28	10	2	5	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C)	Not a file
-global		file.insert_line	130	5	7	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:22	Not a file
-global		file.insert_lines	121	3	8	3	tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:24	/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong/x: No such file or directory
+global		file.insert_line	130	5	7	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:22	<box>/ft/khong/x: No such file or directory
+global		file.insert_lines	121	3	8	3	tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:24	<box>/ft/khong/x: No such file or directory
 global		file.is_deletable	3	0	0	2	tests/compat/observed_spd.lua:33; tests/handbook (C)	
 global		file.is_dir	28	0	4	5	tests/compat/matrix_pos.lua; tests/compat/std_shell.lua:169; tests/handbook (C); tests/handbook/origpath.lua:6	
 global		file.is_executable	5	0	1	2	tests/compat/matrix_pos.lua; tests/handbook (C)	
@@ -505,30 +505,30 @@ global		file.path.resolve_symlinks	70	0	19	4	tests/compat/observed_cbase.lua:84;
 global		file.reads	463	14	9	22	tests/compat/observed_1223.lua:14; tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/codex_file.lua:65	Not a file
 global		file.remove	99	13	3	23	tests/compat/observed_backends.lua:37; tests/compat/observed_files.lua:33; tests/compat/observed_n4sys.lua:49; tests/compat/codex_file.lua:7	Error Domain=NSCocoaErrorDomain Code=4 "“khong” couldn’t be removed." UserInfo={NSUserStringVariant=(     Remove 
 global		file.remove_line	66	64	5	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:25	Out of range
-global		file.set_line	130	5	9	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21	Not a file
+global		file.set_line	130	5	9	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21	<box>/ft/khong/x: No such file or directory
 global		file.set_lines	10	7	6	3	tests/compat/codex_file.lua:64; tests/handbook (C); tests/handbook/file.lua:19	không có dòng đó
 global		file.sha1	30	9	2	3	tests/compat/codex_file.lua:72; tests/handbook (C); tests/handbook/file.lua:10	Not a file
 global		file.sha256	29	5	1	3	tests/compat/matrix_pos.lua; tests/handbook (C); tests/handbook/file.lua:11	Not a file
-global		file.sha512	5	3	0	1	tests/compat/observed_spd.lua:29	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/spd/none': No such file or dire
+global		file.sha512	5	3	0	1	tests/compat/observed_spd.lua:29	cannot obtain information from file '<box>/spd/none': No such file or dire
 global		file.size	41	11	3	9	tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/std_new.lua:17; tests/compat_net/download.lua:23	Not a file
 global		file.touch	10	5	3	4	tests/compat/observed_files.lua:69; tests/handbook (C); tests/handbook/file.lua:15; tests/handbook/origpath.lua:10	No such file or directory
 global		file.unzip	64	16	11	7	tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/compat/codex_file.lua:73; tests/handbook (C)	Error Domain=SSZipArchiveErrorDomain Code=-1 "failed to open zip file" UserInfo={NSLocalizedDescription=failed to open 
 global		file.writes	284	9	8	23	tests/compat/observed_1223.lua:14; tests/compat/observed_cy.lua:42; tests/compat/observed_n4net.lua:33; tests/compat/observed_names2.lua:4	/var/mobile/Media/1ferver2: No such file or directory
 global		file.zip	109	4	9	8	tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/compat/codex_file.lua:73; tests/compat/std_more.lua:48	Failed to open .zip
-global		file_manager.appends	3	3	6	2	tests/handbook (C); tests/handbook/file.lua:7	/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong/1.txt: No such file or directory
-global		file_manager.attrs	128	18	4	7	tests/compat/js_origpath.lua:11; tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gae/khong': No such file or directo
+global		file_manager.appends	3	3	6	2	tests/handbook (C); tests/handbook/file.lua:7	<box>/ft/khong/1.txt: No such file or directory
+global		file_manager.attrs	128	18	4	7	tests/compat/js_origpath.lua:11; tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15	cannot obtain information from file '<box>/khong': No such file or directo
 global		file_manager.chdir	36	19	3	10	tests/compat/observed_n4sys.lua:24; tests/compat/codex_file.lua:5; tests/compat/codex_json.lua:34; tests/compat/codex_plist.lua:45	Unable to change working directory to 'khong-co' No such file or directory 
 global		file_manager.copy	105	39	13	8	tests/compat/observed_files.lua:36; tests/compat/observed_n4sys.lua:12; tests/compat/codex_file.lua:70; tests/handbook (C)	Target exists
 global		file_manager.crc	29	6	3	3	tests/compat/matrix_pos.lua; tests/handbook (C); tests/handbook/file.lua:11	Not a file
 global		file_manager.crc32	29	6	3	3	tests/compat/matrix_pos.lua; tests/handbook (C); tests/handbook/file.lua:11	Not a file
 global		file_manager.currentdir	223	0	0	50	tests/compat/observed_backends.lua:6; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:5; tests/compat/observed_jsnode.lua:169	
-global		file_manager.exist	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong': No such file or directo
-global		file_manager.exists	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong': No such file or directo
+global		file_manager.exist	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '<box>
+global		file_manager.exists	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '<box>
 global		file_manager.find	61	0	5	5	tests/compat/observed_cbase.lua:95; tests/compat/observed_n4sys.lua:21; tests/compat/codex_file.lua:7; tests/handbook/file.lua:53	
-global		file_manager.get_line	125	3	7	6	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/compat/codex_file.lua:68	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong': No such file or directo
+global		file_manager.get_line	125	3	7	6	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/compat/codex_file.lua:68	cannot obtain information from file '<box>/ft/khong': No such file or directo
 global		file_manager.get_lines	28	10	2	5	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C)	Not a file
-global		file_manager.insert_line	130	5	7	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:22	Not a file
-global		file_manager.insert_lines	121	3	8	3	tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:24	/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong/x: No such file or directory
+global		file_manager.insert_line	130	5	7	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:22	<box>/ft/khong/x: No such file or directory
+global		file_manager.insert_lines	121	3	8	3	tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:24	<box>/ft/khong/x: No such file or directory
 global		file_manager.is_deletable	3	0	0	2	tests/compat/observed_spd.lua:33; tests/handbook (C)	
 global		file_manager.is_dir	28	0	4	5	tests/compat/matrix_pos.lua; tests/compat/std_shell.lua:169; tests/handbook (C); tests/handbook/origpath.lua:6	
 global		file_manager.is_executable	5	0	1	2	tests/compat/matrix_pos.lua; tests/handbook (C)	
@@ -559,12 +559,12 @@ global		file_manager.read	40	0	0	7	tests/compat_net/http.lua:25; tests/handbook 
 global		file_manager.reads	463	14	9	22	tests/compat/observed_1223.lua:14; tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/codex_file.lua:65	Not a file
 global		file_manager.remove	99	13	3	23	tests/compat/observed_backends.lua:37; tests/compat/observed_files.lua:33; tests/compat/observed_n4sys.lua:49; tests/compat/codex_file.lua:7	Error Domain=NSCocoaErrorDomain Code=4 "“khong” couldn’t be removed." UserInfo={NSUserStringVariant=(     Remove 
 global		file_manager.remove_line	66	64	5	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:25	Out of range
-global		file_manager.set_line	130	5	9	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21	Not a file
+global		file_manager.set_line	130	5	9	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21	<box>/ft/khong/x: No such file or directory
 global		file_manager.set_lines	10	7	6	3	tests/compat/codex_file.lua:64; tests/handbook (C); tests/handbook/file.lua:19	không có dòng đó
 global		file_manager.sha	30	9	2	3	tests/compat/codex_file.lua:72; tests/handbook (C); tests/handbook/file.lua:10	Not a file
 global		file_manager.sha1	30	9	2	3	tests/compat/codex_file.lua:72; tests/handbook (C); tests/handbook/file.lua:10	Not a file
 global		file_manager.sha256	29	5	1	3	tests/compat/matrix_pos.lua; tests/handbook (C); tests/handbook/file.lua:11	Not a file
-global		file_manager.sha512	5	3	0	1	tests/compat/observed_spd.lua:29	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/spd/none': No such file or dire
+global		file_manager.sha512	5	3	0	1	tests/compat/observed_spd.lua:29	cannot obtain information from file '<box>/spd/none': No such file or dire
 global		file_manager.size	41	11	3	9	tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/std_new.lua:17; tests/compat_net/download.lua:23	Not a file
 global		file_manager.touch	10	5	3	4	tests/compat/observed_files.lua:69; tests/handbook (C); tests/handbook/file.lua:15; tests/handbook/origpath.lua:10	No such file or directory
 global		file_manager.unzip	64	16	11	7	tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/compat/codex_file.lua:73; tests/handbook (C)	Error Domain=SSZipArchiveErrorDomain Code=-1 "failed to open zip file" UserInfo={NSLocalizedDescription=failed to open 
@@ -646,7 +646,7 @@ global		http.copy	16	0	0	3	tests/compat_net/http.lua:15; tests/handbook (C); tes
 global		http.copy_stream	4	0	4	1	tests/compat_net/matrix_streams.lua:10	
 global		http.delete	109	0	17	4	tests/compat/codex_http.lua:3; tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C)	
 global		http.delete_stream	4	0	5	1	tests/compat_net/matrix_streams.lua:10	
-global		http.download	29	18	12	7	tests/compat_net/download.lua:4; tests/compat_net/oldtls.lua:57; tests/handbook (C); tests/handbook/origpath.lua:16	Transferred a partial file
+global		http.download	29	18	12	7	tests/compat_net/download.lua:4; tests/compat_net/oldtls.lua:57; tests/handbook (C); tests/handbook/origpath.lua:16	<box>
 global		http.escape	2	0	1	1	tests/compat_net/http.lua:31	
 global		http.form_urlencoded_to_table	9	0	0	2	tests/compat_net/http.lua:32; tests/handbook (C)	
 global		http.get	2092	0	50	7	tests/compat_net/observed_n4net.lua:10; tests/compat/codex_http.lua:3; tests/compat_net/http.lua:10; tests/compat_net/many.lua:10	
@@ -707,7 +707,7 @@ global		io.close	3	0	1	1	tests/compat_net/matrix_files.lua
 global		io.flush	1	0	0	1	tests/compat_net/matrix_files.lua	
 global		io.input	8	0	1	1	tests/compat_net/matrix_files.lua	
 global		io.lines	5	0	1	3	tests/extlibs/openssl_full.lua:8; tests/handbook (C); tests/handbook/origpath.lua:8	
-global		io.open	2196	29	3	46	tests/compat/observed_cv_h264.lua:10; tests/compat/observed_cv_hog.lua:41; tests/compat/observed_cv_more.lua:601; tests/compat/observed_cv_obj.lua:100	/System/Library/CoreServices/SystemVersion.plist: No such file or directory
+global		io.open	2196	29	3	46	tests/compat/observed_cv_h264.lua:10; tests/compat/observed_cv_hog.lua:41; tests/compat/observed_cv_more.lua:601; tests/compat/observed_cv_obj.lua:100	<box>
 global		io.output	4	0	1	1	tests/compat_net/matrix_files.lua	
 global		io.popen	40	1	1	6	tests/compat/observed_n4sys.lua:47; tests/compat/csafe.lua:37; tests/compat/popen_full.lua:17; tests/compat/std_new.lua:17	File too large
 global		io.read	4	0	2	1	tests/compat_net/matrix_files.lua	
@@ -755,10 +755,10 @@ global		key.up	9	0	0	4	tests/compat/observed_n4touch.lua:188; tests/compat/obser
 global		kill_all_children	0	0	3	0		
 global		launch_list	3	0	1	1	tests/compat/system_root.lua:21	
 global		launch_remove	2	1	5	1	tests/compat/system_root.lua:21	launch_remove: j: a job with this name is running
-global		launch_start_lua_daemon	2	1	5	1	tests/compat/system_root.lua:25	launch_start_lua_daemon: /home/hoanguyen/xtouch-tools/agents/a_matrix/tr/../w9gaj/home/daemons/my job: no such file
+global		launch_start_lua_daemon	2	1	5	1	tests/compat/system_root.lua:25	launch_start_lua_daemon: <box><box>
 global		launch_stop_lua_daemon	2	0	4	1	tests/compat/system_root.lua:26	
 global		launch_submit	11	10	0	2	tests/compat/system_root.lua:10; tests/handbook (C)	launch_submit: Label and ProgramArguments expected
-global		lfs.attributes	40	18	2	10	tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/tr/../w9gaf/home/caches/ui-elerthelpe
+global		lfs.attributes	40	18	2	10	tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28	cannot obtain information from file '<box>
 global		lfs.chdir	25	2	1	6	tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C)	Unable to change working directory to '/var/mobile/Media/1ferver/log/cb_matrix_d/none' No such file or directory 
 global		lfs.currentdir	6	0	0	5	tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33	
 global		lfs.dir	56	0	1	8	tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat/csafe.lua:36; tests/compat/matrix_ts.lua	
@@ -768,7 +768,7 @@ global		lfs.lock_dir	3	1	0	2	tests/compat/objs_census.lua:210; tests/compat_net/
 global		lfs.mkdir	22	5	0	12	tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/matrix_posix.lua:18	File exists
 global		lfs.rmdir	15	6	0	10	tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/matrix_recognizers.lua	No such file or directory
 global		lfs.setmode	1	0	4	1	tests/compat_net/matrix_files.lua	
-global		lfs.symlinkattributes	198	35	0	5	tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/observed-noexec/q/d/d': No such
+global		lfs.symlinkattributes	198	35	0	5	tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6	cannot obtain information from file '<box>
 global		lfs.touch	11	2	0	3	tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16	No such file or directory
 global		lfs.unlock	2	0	1	1	tests/compat_net/matrix_files.lua	
 global		load	9999	9999	1	52	tests/compat/observed_behav2.lua:12; tests/compat/observed_behav3.lua:12; tests/compat/observed_behav3_dict.lua:12; tests/compat/observed_cs.lua:824	binary string: truncated precompiled chunk
@@ -781,7 +781,7 @@ global		log	2	0	0	1	tests/compat/ts_actions.lua:110
 global		logDebug	1	0	0	1	tests/compat/matrix_act.lua	
 global		luaExitIfCall	1	0	0	1	tests/compat/ts_values.lua	
 global		lua_closure_dump	4	0	2	2	tests/compat/std_new.lua:60; tests/handbook (C)	
-global		lua_restart	0	3	16	0		error in `os.restart`: `Script damaged`(/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/names2/none.lua)
+global		lua_restart	0	3	16	0		error in `os.restart`: `Script damaged`(<box>/names2/none.lua)
 global		mSleep	4	0	3	1	tests/compat/ts_values.lua	
 global		mTime	2	0	0	1	tests/compat/matrix_global.lua	
 global		mach_absolute_ms	3	0	0	2	tests/compat/matrix_ts.lua; tests/handbook (C)	
@@ -856,16 +856,16 @@ global		os.difftime	2	0	3	1	tests/compat/matrix_std.lua
 global		os.execute	8	4	1	5	tests/compat/observed_names2.lua:3; tests/compat/matrix_jsfs.lua:193; tests/compat/names_taken.lua:3; tests/compat/std_shell.lua:173	exit
 global		os.exit	0	0	30	0		
 global		os.getenv	612	0	0	44	tests/compat/observed_behav3.lua:2654; tests/compat/observed_cbase.lua:101; tests/compat/observed_cv_h264.lua:9; tests/compat/observed_cv_video.lua:173	
-global		os.remove	235	43	0	40	tests/compat/observed_1223.lua:18; tests/compat/observed_behav3.lua:2087; tests/compat/observed_cv_h264.lua:24; tests/compat/observed_cv_hog.lua:57	/home/hoanguyen/xtouch-tools/agents/a_matrix/tr/../w9gae/home/log/cb_behav3_d/b.txt: No such file or directory
+global		os.remove	235	43	0	40	tests/compat/observed_1223.lua:18; tests/compat/observed_behav3.lua:2087; tests/compat/observed_cv_h264.lua:24; tests/compat/observed_cv_hog.lua:57	<box>
 global		os.rename	2	0	0	1	tests/handbook/origpath.lua:12	
-global		os.restart	0	3	16	0		error in `os.restart`: `Script damaged`(/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/names2/none.lua)
+global		os.restart	0	3	16	0		error in `os.restart`: `Script damaged`(<box>/names2/none.lua)
 global		os.run	474	119	37	7	tests/compat/csafe.lua:30; tests/compat/shell_mv_volumes.lua:6; tests/compat/std_more.lua:20; tests/compat/std_new.lua:16	exit
 global		os.setenv	13	0	5	8	tests/compat/observed_cbase.lua:101; tests/compat/observed_n4sys.lua:47; tests/compat/csafe.lua:29; tests/compat/popen_full.lua:2	
 global		os.setlocale	97	0	3	3	tests/compat/matrix_pos.lua; tests/compat/std_new.lua:36; tests/handbook (C)	
 global		os.time	9999	0	2	19	tests/compat/observed_cbase.lua:100; tests/compat/observed_cy.lua:23; tests/compat_net/observed_sockext.lua:91; tests/compat/csafe.lua:43	
 global		os.tmpname	21	0	0	7	tests/compat/observed_jscore.lua:121; tests/compat/observed_line_errors.lua:2; tests/compat/csafe.lua:30; tests/compat/matrix_ready.lua:4	
 global		package.loadlib	0	7	4	0		/var/mobile/Media/1ferver/log/cb_matrix_d/none.so: no such file
-global		package.searchpath	1	46	4	1	tests/compat/matrix_ready.lua:22	  no file './lyaml/init.lua'  no file './lyaml/init/init.lua'  no file '/home/hoanguyen/xtouch-tools/agents/a_matrix/tr
+global		package.searchpath	1	46	4	1	tests/compat/matrix_ready.lua:22	  no file './lyaml/init.lua'  no file './lyaml/init/init.lua'  no file '<box>
 global		pairs	8690	0	7	115	tests/compat/image_observed.lua:141; tests/compat/observed_audit1225.lua:14; tests/compat/observed_backends.lua:14; tests/compat/observed_behav1225.lua:13	
 global		pasteboard.clear	15	0	0	2	tests/handbook (C); tests/hb (C)	
 global		pasteboard.read	6	0	0	1	tests/handbook/device.lua:30	
@@ -1680,20 +1680,20 @@ module	ffi	tonumber	58	0	0	5	tests/ffi/blocks.lua:15; tests/ffi/enums.lua:4; tes
 module	ffi	toretval	4	0	4	1	tests/ffi/matrix_alien.lua	
 module	ffi	type	10	0	2	1	tests/ffi/matrix_alien.lua	
 module	ffi	typeof	10	0	0	2	tests/ffi/enums.lua:5; tests/ffi/matrix_alien.lua	
-module	file	appends	3	3	6	2	tests/handbook (C); tests/handbook/file.lua:7	/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong/1.txt: No such file or directory
-module	file	attrs	128	18	4	7	tests/compat/js_origpath.lua:11; tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gae/khong': No such file or directo
+module	file	appends	3	3	6	2	tests/handbook (C); tests/handbook/file.lua:7	<box>/ft/khong/1.txt: No such file or directory
+module	file	attrs	128	18	4	7	tests/compat/js_origpath.lua:11; tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15	cannot obtain information from file '<box>/khong': No such file or directo
 module	file	chdir	36	19	3	10	tests/compat/observed_n4sys.lua:24; tests/compat/codex_file.lua:5; tests/compat/codex_json.lua:34; tests/compat/codex_plist.lua:45	Unable to change working directory to 'khong-co' No such file or directory 
 module	file	copy	105	39	13	8	tests/compat/observed_files.lua:36; tests/compat/observed_n4sys.lua:12; tests/compat/codex_file.lua:70; tests/handbook (C)	Target exists
 module	file	crc	29	6	3	3	tests/compat/matrix_pos.lua; tests/handbook (C); tests/handbook/file.lua:11	Not a file
 module	file	crc32	29	6	3	3	tests/compat/matrix_pos.lua; tests/handbook (C); tests/handbook/file.lua:11	Not a file
 module	file	currentdir	223	0	0	50	tests/compat/observed_backends.lua:6; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:5; tests/compat/observed_jsnode.lua:169	
-module	file	exist	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong': No such file or directo
-module	file	exists	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong': No such file or directo
+module	file	exist	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '<box>
+module	file	exists	190	91	5	8	tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36	cannot obtain information from file '<box>
 module	file	find	61	0	5	5	tests/compat/observed_cbase.lua:95; tests/compat/observed_n4sys.lua:21; tests/compat/codex_file.lua:7; tests/handbook/file.lua:53	
-module	file	get_line	125	3	7	6	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/compat/codex_file.lua:68	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong': No such file or directo
+module	file	get_line	125	3	7	6	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/compat/codex_file.lua:68	cannot obtain information from file '<box>/ft/khong': No such file or directo
 module	file	get_lines	28	10	2	5	tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C)	Not a file
-module	file	insert_line	130	5	7	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:22	Not a file
-module	file	insert_lines	121	3	8	3	tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:24	/home/hoanguyen/xtouch-tools/agents/a_matrix/w1/ft/khong/x: No such file or directory
+module	file	insert_line	130	5	7	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:22	<box>/ft/khong/x: No such file or directory
+module	file	insert_lines	121	3	8	3	tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:24	<box>/ft/khong/x: No such file or directory
 module	file	is_deletable	3	0	0	2	tests/compat/observed_spd.lua:33; tests/handbook (C)	
 module	file	is_dir	28	0	4	5	tests/compat/matrix_pos.lua; tests/compat/std_shell.lua:169; tests/handbook (C); tests/handbook/origpath.lua:6	
 module	file	is_executable	5	0	1	2	tests/compat/matrix_pos.lua; tests/handbook (C)	
@@ -1724,12 +1724,12 @@ module	file	read	40	0	0	7	tests/compat_net/http.lua:25; tests/handbook (C); test
 module	file	reads	463	14	9	22	tests/compat/observed_1223.lua:14; tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/codex_file.lua:65	Not a file
 module	file	remove	99	13	3	23	tests/compat/observed_backends.lua:37; tests/compat/observed_files.lua:33; tests/compat/observed_n4sys.lua:49; tests/compat/codex_file.lua:7	Error Domain=NSCocoaErrorDomain Code=4 "“khong” couldn’t be removed." UserInfo={NSUserStringVariant=(     Remove 
 module	file	remove_line	66	64	5	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:25	Out of range
-module	file	set_line	130	5	9	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21	Not a file
+module	file	set_line	130	5	9	4	tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21	<box>/ft/khong/x: No such file or directory
 module	file	set_lines	10	7	6	3	tests/compat/codex_file.lua:64; tests/handbook (C); tests/handbook/file.lua:19	không có dòng đó
 module	file	sha	30	9	2	3	tests/compat/codex_file.lua:72; tests/handbook (C); tests/handbook/file.lua:10	Not a file
 module	file	sha1	30	9	2	3	tests/compat/codex_file.lua:72; tests/handbook (C); tests/handbook/file.lua:10	Not a file
 module	file	sha256	29	5	1	3	tests/compat/matrix_pos.lua; tests/handbook (C); tests/handbook/file.lua:11	Not a file
-module	file	sha512	5	3	0	1	tests/compat/observed_spd.lua:29	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/spd/none': No such file or dire
+module	file	sha512	5	3	0	1	tests/compat/observed_spd.lua:29	cannot obtain information from file '<box>/spd/none': No such file or dire
 module	file	size	41	11	3	9	tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/std_new.lua:17; tests/compat_net/download.lua:23	Not a file
 module	file	touch	10	5	3	4	tests/compat/observed_files.lua:69; tests/handbook (C); tests/handbook/file.lua:15; tests/handbook/origpath.lua:10	No such file or directory
 module	file	unzip	64	16	11	7	tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/compat/codex_file.lua:73; tests/handbook (C)	Error Domain=SSZipArchiveErrorDomain Code=-1 "failed to open zip file" UserInfo={NSLocalizedDescription=failed to open 
@@ -2056,7 +2056,7 @@ module	lcurl.safe	share	1	0	0	1	tests/compat_net/matrix_libs.lua
 module	lcurl.safe	url	2	0	0	1	tests/compat_net/matrix_libs.lua	
 module	lcurl.safe	version	3	0	0	2	tests/compat_net/lcurl_auth.lua:35; tests/extlibs/lcurl.lua:7	
 module	lcurl.safe	version_info	2	0	0	2	tests/compat_net/lcurl_auth.lua:8; tests/extlibs/lcurl.lua:7	
-module	lfs	attributes	40	18	2	10	tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/tr/../w9gaf/home/caches/ui-elerthelpe
+module	lfs	attributes	40	18	2	10	tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28	cannot obtain information from file '<box>
 module	lfs	chdir	25	2	1	6	tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C)	Unable to change working directory to '/var/mobile/Media/1ferver/log/cb_matrix_d/none' No such file or directory 
 module	lfs	currentdir	6	0	0	5	tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33	
 module	lfs	dir	56	0	1	8	tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat/csafe.lua:36; tests/compat/matrix_ts.lua	
@@ -2066,7 +2066,7 @@ module	lfs	lock_dir	3	1	0	2	tests/compat/objs_census.lua:210; tests/compat_net/m
 module	lfs	mkdir	22	5	0	12	tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/matrix_posix.lua:18	File exists
 module	lfs	rmdir	15	6	0	10	tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/matrix_recognizers.lua	No such file or directory
 module	lfs	setmode	1	0	4	1	tests/compat_net/matrix_files.lua	
-module	lfs	symlinkattributes	198	35	0	5	tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/observed-noexec/q/d/d': No such
+module	lfs	symlinkattributes	198	35	0	5	tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6	cannot obtain information from file '<box>
 module	lfs	touch	11	2	0	3	tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16	No such file or directory
 module	lfs	unlock	2	0	1	1	tests/compat_net/matrix_files.lua	
 module	localization	accept_language	23	0	0	1	tests/compat/observed_sysmods.lua:85	
@@ -2705,7 +2705,7 @@ module	path	touch	1	9	1	1	tests/compat/matrix_ready.lua:41	No such file or direc
 module	path	unquote	6	0	0	2	tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua	
 module	path	user_home	2	0	0	1	tests/compat_net/matrix_files.lua	
 module	path.fs	atime	2	0	0	1	tests/compat_net/matrix_files.lua	
-module	path.fs	attributes	40	18	2	10	tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/tr/../w9gaf/home/caches/ui-elerthelpe
+module	path.fs	attributes	40	18	2	10	tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28	cannot obtain information from file '<box>
 module	path.fs	chdir	25	2	1	6	tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C)	Unable to change working directory to '/var/mobile/Media/1ferver/log/cb_matrix_d/none' No such file or directory 
 module	path.fs	copy	2	2	0	1	tests/compat_net/matrix_files.lua	/tmp/lua_cxtg0Y/cb_matrix_d/none: No such file or directory
 module	path.fs	ctime	2	2	0	1	tests/compat_net/matrix_files.lua	cannot obtain information from file '/tmp/lua_cxtg0Y/cb_matrix_d/none': No such file or directory
@@ -2726,11 +2726,11 @@ module	path.fs	remove	2	4	0	1	tests/compat_net/matrix_files.lua	/tmp/lua_cxtg0Y/
 module	path.fs	rmdir	15	6	0	10	tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/matrix_recognizers.lua	No such file or directory
 module	path.fs	setmode	1	0	4	1	tests/compat_net/matrix_files.lua	
 module	path.fs	size	2	2	0	1	tests/compat_net/matrix_files.lua	cannot obtain information from file '/tmp/lua_cxtg0Y/cb_matrix_d/none': No such file or directory
-module	path.fs	symlinkattributes	198	35	0	5	tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/observed-noexec/q/d/d': No such
+module	path.fs	symlinkattributes	198	35	0	5	tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6	cannot obtain information from file '<box>
 module	path.fs	tmpdir	2	0	0	1	tests/compat_net/matrix_files.lua	
 module	path.fs	touch	11	2	0	3	tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16	No such file or directory
 module	path.lfs.fs	atime	2	0	0	1	tests/compat_net/matrix_files.lua	
-module	path.lfs.fs	attributes	40	18	2	10	tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/tr/../w9gaf/home/caches/ui-elerthelpe
+module	path.lfs.fs	attributes	40	18	2	10	tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28	cannot obtain information from file '<box>
 module	path.lfs.fs	chdir	25	2	1	6	tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C)	Unable to change working directory to '/var/mobile/Media/1ferver/log/cb_matrix_d/none' No such file or directory 
 module	path.lfs.fs	copy	2	2	0	1	tests/compat_net/matrix_files.lua	/tmp/lua_cxtg0Y/cb_matrix_d/none: No such file or directory
 module	path.lfs.fs	ctime	2	2	0	1	tests/compat_net/matrix_files.lua	cannot obtain information from file '/tmp/lua_cxtg0Y/cb_matrix_d/none': No such file or directory
@@ -2751,7 +2751,7 @@ module	path.lfs.fs	remove	2	4	0	1	tests/compat_net/matrix_files.lua	/tmp/lua_cxt
 module	path.lfs.fs	rmdir	15	6	0	10	tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/matrix_recognizers.lua	No such file or directory
 module	path.lfs.fs	setmode	1	0	4	1	tests/compat_net/matrix_files.lua	
 module	path.lfs.fs	size	2	2	0	1	tests/compat_net/matrix_files.lua	cannot obtain information from file '/tmp/lua_cxtg0Y/cb_matrix_d/none': No such file or directory
-module	path.lfs.fs	symlinkattributes	198	35	0	5	tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6	cannot obtain information from file '/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gah/observed-noexec/q/d/d': No such
+module	path.lfs.fs	symlinkattributes	198	35	0	5	tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6	cannot obtain information from file '<box>
 module	path.lfs.fs	tmpdir	2	0	0	1	tests/compat_net/matrix_files.lua	
 module	path.lfs.fs	touch	11	2	0	3	tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16	No such file or directory
 module	path.module	abspath	9	0	0	2	tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua	
@@ -2903,7 +2903,7 @@ module	posix	msgrcv	1	1	1	1	tests/compat/matrix_posixproc.lua:31	No message of d
 module	posix	msgsnd	1	1	1	1	tests/compat/matrix_posixproc.lua:31	Invalid argument
 module	posix	nanosleep	2	0	1	1	tests/compat/matrix_posix.lua	
 module	posix	nice	2	0	2	1	tests/compat/matrix_posix.lua	
-module	posix	open	15	1	0	4	tests/compat/matrix_posix.lua:20; tests/compat/matrix_posixproc.lua:20; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua	/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gai/new/k/k: No such file or directory
+module	posix	open	15	1	0	4	tests/compat/matrix_posix.lua:20; tests/compat/matrix_posixproc.lua:20; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua	<box>/new/k/k: No such file or directory
 module	posix	openlog	2	0	1	1	tests/compat/matrix_posix.lua	
 module	posix	openpt	2	0	0	1	tests/compat/matrix_posixproc.lua:20	
 module	posix	pathconf	5	0	2	2	tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua	
@@ -2978,7 +2978,7 @@ module	posix.compat	creat	3	2	1	2	tests/compat/matrix_posix.lua; tests/compat_ne
 module	posix.compat	mkdir	1	0	0	1	tests/compat/std_new.lua:48	
 module	posix.compat	mkfifo	1	0	0	1	tests/compat/observed_noexec.lua:74	
 module	posix.compat	msgget	2	0	1	1	tests/compat/matrix_posixproc.lua:31	
-module	posix.compat	open	15	1	0	4	tests/compat/matrix_posix.lua:20; tests/compat/matrix_posixproc.lua:20; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua	/home/hoanguyen/xtouch-tools/agents/a_matrix/w9gai/new/k/k: No such file or directory
+module	posix.compat	open	15	1	0	4	tests/compat/matrix_posix.lua:20; tests/compat/matrix_posixproc.lua:20; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua	<box>/new/k/k: No such file or directory
 module	posix.compat	setlogmask	3	0	0	1	tests/compat/matrix_posix.lua	
 module	posix.compat	umask	7	0	1	2	tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua	
 module	posix.ctype	isgraph	2	0	1	1	tests/compat_net/matrix_net.lua	
