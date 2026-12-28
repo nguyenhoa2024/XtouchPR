@@ -190,7 +190,7 @@ def H2_nested_file_is_asked_for():
     v.js("__yes=true;" + go); check(came(lambda: content("pack/a.lua") == b"new"), "replaced when it is yes")
 @case
 def H2_file_made_meanwhile():
-    late = Held(); phone.when("PUT /api/file", late); v = View("/script_choose.html"); v.js("__yes=false;DROPIT([new File(['x'],'a1.lua'),new File(['x'],'a2.lua')]);return 1;"); came(lambda: phone.said("/api/file")); phone.put(S + "/a2.lua", b"theirs"); late.set(); came(lambda: content("a1.lua")); v.wait(0.4)
+    late = Held(); phone.when("PUT /api/file", late); v = View("/script_choose.html"); v.js("__yes=false;DROPIT([new File(['x'],'a1.lua'),new File(['x'],'a2.lua')]);return 1;"); came(lambda: any(m == "PUT" for m, q, _ in list(phone.calls))); phone.put(S + "/a2.lua", b"theirs"); late.set(); came(lambda: content("a1.lua")); v.wait(0.4)
     check(content("a2.lua") == b"theirs", "a file that came between is not replaced unasked: %s" % content("a2.lua"))
 @case
 def H3_upload_keeps_its_folder():
