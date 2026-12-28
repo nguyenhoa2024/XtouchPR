@@ -17,6 +17,8 @@ struct ArchivePanel: View {
     @State private var stop: StopFlag?
     @State private var note = ""
     @State private var failure = ""
+    /// A file of the rest of the device ("Thư mục gốc"), perhaps a private copy: what comes out goes to the scripts, not beside it.
+    @State private var foreign = false
 
     /// Cờ dừng đọc được từ luồng nền.
     private final class StopFlag {
@@ -61,7 +63,9 @@ struct ArchivePanel: View {
                         Button(tr("Hủy")) { stop?.set() }
                     }
                 }
-            } footer: { Text(tr("Giải nén vào thư mục mới bên cạnh tệp ZIP. Không ghi đè tệp có sẵn.")) }
+            } footer: {
+                Text(foreign ? tr("Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”.") : tr("Giải nén vào thư mục mới bên cạnh tệp ZIP. Không ghi đè tệp có sẵn."))
+            }
             if let items {
                 Section(String(format: tr("%ld mục · %@"), items.count, ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))) {
                     if found == nil { ProgressView() } else if found?.shown.isEmpty == true { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
@@ -80,14 +84,14 @@ struct ArchivePanel: View {
         .task(id: url) {
             guard items == nil || source == nil else { return }          // quay lại màn hình hoặc tệp vừa đổi tên: vẫn là tệp đã mở
             picked = []; failure = ""; note = ""
-            guard let dir = Explorer.folderComps(url.deletingLastPathComponent()) else { failure = tr("Đích nằm ngoài thư mục của ứng dụng."); return }
-            let comps = dir + [url.lastPathComponent]
+            let url = url
             do {
-                let got = try await OffMain.run { () -> (ZipFiles.Source, [ZipFiles.Item], Int) in
-                    let s = try ZipFiles.Source(root: Explorer.home, comps), all = try s.items()
-                    return (s, all, all.reduce(0) { $0 + $1.size })
+                let got = try await OffMain.run { () -> (ZipFiles.Source, [ZipFiles.Item], Int, Bool) in
+                    guard let at = FilePlace.of(url, home: Explorer.home) else { throw FileOps.Failure.outside }
+                    let s = try ZipFiles.Source(root: at.root, at.comps), all = try s.items()
+                    return (s, all, all.reduce(0) { $0 + $1.size }, !at.inside)
                 }
-                source = got.0; items = got.1; bytes = got.2
+                source = got.0; items = got.1; bytes = got.2; foreign = got.3
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }
@@ -107,7 +111,7 @@ struct ArchivePanel: View {
     }
 
     private func extract() {
-        let folderURL = url.deletingLastPathComponent()
+        let folderURL = foreign ? Explorer.scripts : url.deletingLastPathComponent()
         guard let source, let items, let dir = Explorer.folderComps(folderURL) else { return }
         let flag = StopFlag(), ids = picked.isEmpty ? nil : picked, secret = password, folder = url.deletingPathExtension().lastPathComponent
         failure = ""; note = ""; done = 0; total = 0; busy = true; stop = flag

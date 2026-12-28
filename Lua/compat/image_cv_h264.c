@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+extern const char *moc_path_map(const char *path, char *buf);              /* Lua/mocpath.h */
 
 typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;      /* the matrix of image_cv.c, as it lays it out; type 0 = uint8 */
 static Mat *frame(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); if(m->type!=0 || m->ch!=3) luaL_argerror(L,i,"expected uint8 matrix with three channels"); return m; }
@@ -33,7 +34,7 @@ static int h_close(lua_State *L){ int64_t id=(int64_t)luaL_checkinteger(L,1); if
 static int h_create(lua_State *L){
     const char *path=luaL_checkstring(L,1); double fps=luaL_checknumber(L,2); int w=(int)luaL_checkinteger(L,3), h=(int)luaL_checkinteger(L,4); char *err=NULL;
     if(!usable()) return failed(L,NULL,"the system's video encoder is not available");
-    int64_t id=moc_host_video_create(path,fps,w,h,lua_toboolean(L,5),&err); if(id<=0) return failed(L,err,"could not open video writer");
+    char pm[4096]; int64_t id=moc_host_video_create(moc_path_map(path,pm),fps,w,h,lua_toboolean(L,5),&err); if(id<=0) return failed(L,err,"could not open video writer");
     free(err); lua_pushinteger(L,(lua_Integer)id); return 1;
 }
 /* (handle, matrix uint8 x 3) -> true | false, reason */

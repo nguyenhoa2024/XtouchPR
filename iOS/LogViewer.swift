@@ -48,10 +48,12 @@ struct LogViewer: View {
 
     private func load() async {
         await ScriptLog.shared.flushed()
-        guard let dir = Explorer.folderComps(url.deletingLastPathComponent()) else { failure = tr("Đích nằm ngoài thư mục của ứng dụng."); return }
-        let comps = dir + [url.lastPathComponent]
+        let url = url
         do {
-            let got = try await Task.detached { try LogTail.read(root: Explorer.home, comps) }.value
+            let got = try await Task.detached { () -> LogTail.Tail in
+                guard let at = FilePlace.of(url, home: Explorer.home) else { throw FileOps.Failure.outside }
+                return try LogTail.read(root: at.root, at.comps)
+            }.value
             guard !Task.isCancelled else { return }
             tail = got; failure = ""; loaded += 1
         } catch { if !Task.isCancelled { tail = nil; rows = nil; loaded += 1; failure = error.localizedDescription } }
@@ -71,12 +73,14 @@ struct LogScreen: View {
     let name: String
     let title: String
     @State private var found: Bool?
+    @State private var problem = ""
     @State private var round = 0
     @State private var confirm = false
 
     var body: some View {
         ZStack {
             if found == true { LogViewer(url: AppScope.documents.appendingPathComponent(ScriptLog.folder).appendingPathComponent(name), title: title) }
+            else if !problem.isEmpty { Text(tr("Không đọc được thư mục") + ": " + problem).foregroundColor(.red).multilineTextAlignment(.center).padding().navigationTitle(title) }
             else if found == false { Text(tr("Chưa có tệp nhật ký.")).foregroundColor(.secondary).navigationTitle(title) }
             else { ProgressView().navigationTitle(title) }
         }
@@ -84,7 +88,7 @@ struct LogScreen: View {
         .task(id: round) {
             await ScriptLog.shared.flushed()
             let home = Explorer.home, name = name
-            if let there = try? await OffMain.run({ ScriptLog.existing(root: home).contains(name) }) { found = there }
+            if let there = try? await OffMain.run({ ScriptLog.look(root: home) }) { found = there.names.contains(name); problem = there.problem ?? "" }
         }
         .onReceive(NotificationCenter.default.publisher(for: ScriptLog.changed)) { _ in round += 1 }
         .toolbar {
@@ -109,6 +113,8 @@ struct ScriptLogRows: View {
     @State private var round = 0
     @State private var clearing = false
     @State private var failure = ""
+    @State private var unread = ""
+    @State private var unwritten = ""
 
     var body: some View {
         Toggle(tr("Ghi nhật ký ra tệp"), isOn: $enabled)
@@ -117,7 +123,9 @@ struct ScriptLogRows: View {
         ForEach(files ?? [], id: \.self) { u in
             NavigationLink { LogViewer(url: u) } label: { Label(u.lastPathComponent == ScriptLog.main ? tr("Nhật ký script") : tr("Nhật ký lỗi"), systemImage: "doc.text.magnifyingglass") }
         }
-        if files?.isEmpty == true { Text(tr("Chưa có tệp nhật ký.")).foregroundColor(.secondary) }
+        if enabled, !unwritten.isEmpty { Text(tr("Không ghi được tệp") + ": " + unwritten).font(.footnote).foregroundColor(.red) }
+        if !unread.isEmpty { Text(tr("Không đọc được thư mục") + ": " + unread).font(.footnote).foregroundColor(.red) }
+        else if files?.isEmpty == true { Text(tr("Chưa có tệp nhật ký.")).foregroundColor(.secondary) }
         if files?.isEmpty == false || !failure.isEmpty {
             Button(tr("Xoá tệp nhật ký"), role: .destructive) { confirm = true }
                 .disabled(clearing)
@@ -143,7 +151,9 @@ struct ScriptLogRows: View {
     private func reload() async {
         await ScriptLog.shared.flushed()
         let home = Explorer.home
-        guard let names = try? await OffMain.run({ ScriptLog.existing(root: home) }) else { return }
+        guard let got = try? await OffMain.run({ ScriptLog.look(root: home) }) else { return }
+        let names = got.names
+        unread = got.problem ?? ""; unwritten = ScriptLog.shared.problem ?? ""
         let dir = home.appendingPathComponent(ScriptLog.folder, isDirectory: true)
         files = names.map { dir.appendingPathComponent($0) }
     }

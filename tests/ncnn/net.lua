@@ -8,6 +8,8 @@ local function same(m, name, shape) eq(tostring(m), ('ncnn.mat{float32,%dD}'):fo
   for i, v in ipairs(got) do if math.abs(v - want[name][i]) > 2e-6 then error(('%s[%d]: got %.9g, want %.9g'):format(name, i, v, want[name][i]), 2) end end end
 eq(ncnn.version(), '1.0.20260526')
 local P, B = D .. 'a.param', D .. 'a.bin'
+do local O, H = '/var/mobile/Media/1ferver/res/', XXT_HOME_PATH .. '/res/' file.mkdir(H) for _, e in ipairs { 'param', 'bin' } do file.writes(H .. 'cb.' .. e, file.reads(D .. 'a.' .. e)) end      -- the original's home folder, wherever it is here
+  local n = assert(ncnn.net { param_path = O .. 'cb.param', model_path = O .. 'cb.bin' }) eq(#n:input_names(), 1) n:close() os.remove(H .. 'cb.param') os.remove(H .. 'cb.bin') end
 local net = assert(ncnn.net { param_path = P, model_path = B }) eq(tostring(net), 'ncnn.net{open}') eq(type(net), 'userdata') eq(net:is_closed(), false)
 eq(table.concat(net:input_names(), ','), 'in0') eq(table.concat(net:output_names(), ','), 'out0,out1')
 local x = ncnn.mat('float32', { 3, 5, 4 }, want.in0)

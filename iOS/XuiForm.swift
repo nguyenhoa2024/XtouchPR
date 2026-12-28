@@ -201,7 +201,11 @@ final class XuiPage: ObservableObject {
                 }
             }
         case .mail(let m): Task { @MainActor in XuiMail.compose(m, bundle: bundle) { self.note = $0 } }
-        case .command: note = tr("iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand).")
+        case .command(let s):
+            guard Scheduler.shared.eligibleUntil > Date() else { note = tr("Chưa xác minh giấy phép."); return }
+            AutomationHost.shared.run(XuiRules.commandScript(s, c), label: c.label.isEmpty ? "RunCommand" : c.label, context: .init(script: nil, bundle: bundle.path)) { ok, message in
+                if ok { NotificationCenter.default.post(name: .xuiChanged, object: c.slot?.defaults) } else { self.note = message }
+            }
         case .missing(let k): note = String(format: tr("Nút thiếu tham số “%@”."), k)
         case .unknown(let a): note = String(format: tr("Không có hành động “%@”."), a)
         }
@@ -424,7 +428,7 @@ private struct XuiChrome: ViewModifier {
         } else { content }
     }
     @ViewBuilder private var background: some View {
-        if let p = theme.backgroundImage, let i = UIImage(contentsOfFile: p) { Image(uiImage: i).resizable().scaledToFill().ignoresSafeArea() }
+        if let p = theme.backgroundImage, let i = XuiPictures.image(p) { Image(uiImage: i).resizable().scaledToFill().ignoresSafeArea() }
         else if let c = theme.tint("backgroundColor") { c.ignoresSafeArea() }
     }
 }
@@ -559,10 +563,29 @@ private struct XuiTrack: UIViewRepresentable {
     }
 }
 
+/// Pictures of rows and of the background: read again only when the file has changed, not each time a row is drawn.
+private enum XuiPictures {
+    private static let kept: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 120; c.totalCostLimit = 32 << 20; return c }()
+    static func image(_ path: String) -> UIImage? {
+        var s = stat()
+        guard stat(path, &s) == 0 else { return UIImage(contentsOfFile: path) }      // UIKit also finds name@2x.png for a name without a file of its own
+        #if os(Linux)
+        let t = s.st_mtim
+        #else
+        let t = s.st_mtimespec
+        #endif
+        let key = "\(t.tv_sec).\(t.tv_nsec) \(s.st_size) \(path)" as NSString
+        if let i = kept.object(forKey: key) { return i }
+        guard let i = UIImage(contentsOfFile: path) else { return nil }
+        kept.setObject(i, forKey: key, cost: Int(i.size.width * i.scale * i.size.height * i.scale) * 4)
+        return i
+    }
+}
+
 private struct XuiIcon: View {
     let path: String?
     var body: some View {
-        if let path, let i = UIImage(contentsOfFile: path) {
+        if let path, let i = XuiPictures.image(path) {
             Image(uiImage: i).resizable().scaledToFit().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: 6))
         }
     }
@@ -677,7 +700,7 @@ private struct XuiRow: View {
 
     private var about: some View {
         VStack(spacing: 8) {
-            if let p = cell["iconFull"]?.string ?? cell["imagePathFull"]?.string, let i = UIImage(contentsOfFile: p) {
+            if let p = cell["iconFull"]?.string ?? cell["imagePathFull"]?.string, let i = XuiPictures.image(p) {
                 Image(uiImage: i).resizable().scaledToFit().frame(width: 80, height: 80).clipShape(RoundedRectangle(cornerRadius: 16))
             }
             Text(cell.label).font(.title3.bold()).foregroundColor(theme.tint("tintColor") ?? .primary)
@@ -1069,6 +1092,7 @@ private struct XuiTextArea: View {
     @State private var ready = false
     @State private var base = ""                                        // giá trị lúc mở; script đổi khi chưa sửa gì thì hiện theo giá trị mới
     @StateObject private var check = XuiCheck()
+    @FocusState private var typing: Bool
     private var stored: String { page.value(cell)?.text ?? "" }
     private var capital: TextInputAutocapitalization {
         switch cell.text("autoCapitalization").lowercased() {
@@ -1082,6 +1106,7 @@ private struct XuiTextArea: View {
         TextEditor(text: $text).padding(.horizontal, 8).keyboardType(xuiKeyboard(cell.text("keyboard"))).textInputAutocapitalization(capital)
             .mocAutocorrectionDisabled(cell.text("autoCorrection").lowercased() == "no").foregroundColor(theme.tint("textColor") ?? .primary)
             .tint(theme.tint("caretColor", "tintColor")).modifier(XuiChrome(theme: theme))
+            .focused($typing).toolbar { ToolbarItemGroup(placement: .keyboard) { if typing { Spacer(); Button(tr("Xong")) { typing = false } } } }           // Return makes a new line
             .disabled(cell.readonly)
             .safeAreaInset(edge: .bottom) {
                 if let p = check.problem { Text(p).font(.footnote).foregroundColor(theme.tint("dangerColor") ?? .red).padding(8) }
@@ -1198,7 +1223,7 @@ private struct XuiFileRow: View {
         .buttonStyle(.plain).disabled(cell.readonly).modifier(XuiClear(page: page, cell: cell))
         .sheet(isPresented: $picking) {
             NavStack(branded: false) {
-                XuiFilePicker(start: start, extensions: (cell["allowedExtensions"]?.array ?? []).compactMap(\.string), wantsFile: cell.flag("isFile", true),
+                XuiFilePicker(start: start, otherwise: page.bundle, extensions: (cell["allowedExtensions"]?.array ?? []).compactMap(\.string), wantsFile: cell.flag("isFile", true),
                               pick: { page.set(cell, .string($0.path)); picking = false }, cancel: { picking = false })
             }
         }
@@ -1207,15 +1232,14 @@ private struct XuiFileRow: View {
     private var start: URL {
         let rel = cell.text("initialPath")
         guard !rel.isEmpty, !rel.hasPrefix("/"), !PathBytes.split(rel).contains("..") else { return page.bundle }
-        let u = page.bundle.appendingPathComponent(rel, isDirectory: true)
-        var dir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: u.path, isDirectory: &dir) && dir.boolValue ? u : page.bundle
+        return page.bundle.appendingPathComponent(rel, isDirectory: true)
     }
 }
 
 /// Chọn tệp/thư mục trong Documents, mở đầu ở thư mục gói.
 struct XuiFilePicker: View {
     @State var start: URL
+    var otherwise: URL?                                            // where it begins when `start` is no folder
     var extensions: [String] = []
     var wantsFile = true
     let pick: (URL) -> Void
@@ -1223,8 +1247,8 @@ struct XuiFilePicker: View {
     private struct Item: Identifiable { let url: URL, dir: Bool; var id: URL { url } }
     @State private var items: [Item]?
     @State private var problem: String?
+    @State private var top = true                                  // nothing above it to go to; known with the list
     private var allowed: [String] { extensions.map { $0.hasPrefix(".") ? String($0.dropFirst()) : $0 } }
-    private var top: Bool { PathBytes.inside(start.resolvingSymlinksInPath().path, Explorer.home.resolvingSymlinksInPath().path) == nil }
 
     var body: some View {
         List {
@@ -1245,7 +1269,14 @@ struct XuiFilePicker: View {
     }
     private func load() async {
         items = nil; problem = nil
-        let start = start, wantsFile = wantsFile, allowed = allowed
+        let start = start, wantsFile = wantsFile, allowed = allowed, otherwise = otherwise, home = Explorer.home
+        let (folder, last) = await Task.detached(priority: .userInitiated) { () -> (Bool, Bool) in
+            var dir: ObjCBool = false
+            return (FileManager.default.fileExists(atPath: start.path, isDirectory: &dir) && dir.boolValue, PathBytes.inside(start.resolvingSymlinksInPath().path, home.resolvingSymlinksInPath().path) == nil)
+        }.value
+        guard !Task.isCancelled else { return }
+        if !folder, let otherwise, otherwise != start { self.start = otherwise; return }
+        top = last
         let got = await Task.detached(priority: .userInitiated) { () -> Result<[Item], Error> in
             Result {
                 try FileManager.default.contentsOfDirectory(at: start, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey], options: [.skipsHiddenFiles]).compactMap { u -> (Item, String)? in

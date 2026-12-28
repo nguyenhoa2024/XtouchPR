@@ -632,7 +632,6 @@
 "Xem nội dung gói" = "Xem nội dung gói";
 "Xoá dòng" = "Xoá dòng";
 "chỉ dùng được trong gói XPP" = "chỉ dùng được trong gói XPP";
-"iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand)." = "iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand).";
 "iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới." = "iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới.";
 "Ô “%@” không có trong tài liệu XUI — không hiển thị được." = "Ô “%@” không có trong tài liệu XUI — không hiển thị được.";
 "Đây là gói script XPA, không phải bản cập nhật ứng dụng." = "Đây là gói script XPA, không phải bản cập nhật ứng dụng.";
@@ -1032,3 +1031,14 @@
 "Đã ghi xong, lưu vào “%@”." = "Đã ghi xong, lưu vào “%@”.";
 "Không đổi được khi script đang chạy." = "Không đổi được khi script đang chạy.";
 "Cài đặt gói" = "Cài đặt gói";
+"Kết quả trước" = "Kết quả trước";
+"Kết quả sau" = "Kết quả sau";
+"Thư mục có hơn %ld mục nên không hiện được." = "Thư mục có hơn %ld mục nên không hiện được.";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”.";
+"Không đọc được quyền của mục này." = "Không đọc được quyền của mục này.";
+"Mở dạng văn bản" = "Mở dạng văn bản";
+"Gợi ý" = "Gợi ý";
+"Cài đặt iOS" = "Cài đặt iOS";
+"Chưa chạy được mọi script nền:" = "Chưa chạy được mọi script nền:";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "Chưa dừng được script nền, có thể chúng vẫn đang chạy:";
+"Không đọc được liên kết này." = "Không đọc được liên kết này.";

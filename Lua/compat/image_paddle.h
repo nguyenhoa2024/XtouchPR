@@ -1,5 +1,6 @@
 /* Included by image_cv.c. Models of Paddle Lite (iOS/PaddleBridge.h) with matrices for input and output, and the sums around them that have to be done in single precision as in PaddleOCR's public C++
    example (deploy/lite, Apache-2.0). The steps are in image_paddle.lua. */
+#include "Bridge.h"
 #include "PaddleBridge.h"
 #ifndef __APPLE__
 extern __typeof__(moc_paddle_open) moc_paddle_open __attribute__((weak));    /* test programs without the library link as well */
@@ -10,7 +11,7 @@ extern __typeof__(moc_paddle_close) moc_paddle_close __attribute__((weak));
 static int net_gc(lua_State *L){ void **p=(void**)luaL_checkudata(L,1,NET_MT); if(*p){ moc_paddle_close(*p); *p=NULL; } return 0; }
 static int k_net(lua_State *L){                                             /* (path) -> model | nil, reason */
     const char *path=luaL_checkstring(L,1); char why[512]="this build has no Paddle Lite"; void **p=(void**)lua_newuserdatauv(L,sizeof *p,0); *p=NULL; if(luaL_newmetatable(L,NET_MT)){ lua_pushcfunction(L,net_gc); lua_setfield(L,-2,"__gc"); } lua_setmetatable(L,-2);
-    if(moc_paddle_open) *p=moc_paddle_open(path,why,sizeof why);
+    if(moc_paddle_open){ char pm[4096]; *p=moc_paddle_open(moc_fs_readable(path,pm),why,sizeof why); }
     if(!*p){ lua_pushnil(L); lua_pushstring(L,why); return 2; } return 1;
 }
 /* (model, picture uint8 with three channels, {mean of each}, {scale of each}[, {whole numbers} for a second input]): the answer of the model, its last side as *w, all others as *h. It belongs to the model and

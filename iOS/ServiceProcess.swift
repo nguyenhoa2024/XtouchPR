@@ -149,7 +149,7 @@ enum AppState {
     private static func tellState() {
         let h = AutomationHost.shared
         let m: [String: Any] = ["op": "state", "running": h.running, "paused": h.paused, "current": h.current, "error": h.lastError ?? "", "web": WebControlServer.shared.described(), "net": NetServices.shared.described(),
-                                "recording": TouchRecorder.shared.on, "recorded": TouchRecorder.shared.last]
+                                "recording": TouchRecorder.shared.on, "recorded": TouchRecorder.shared.last, "logProblem": ScriptLog.shared.problem ?? ""]
         guard appShown || lastState.isEmpty, app != nil, let d = try? JSONSerialization.data(withJSONObject: m, options: .sortedKeys), d != lastState else { return }
         lastState = d; tell(m)
     }

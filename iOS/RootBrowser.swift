@@ -2,52 +2,24 @@
 import SwiftUI
 import UIKit
 
-/// One entry of any folder of the device, asked for by the root helper when this application may not (Lua/mocroot.h).
-struct RootEntry: Identifiable, Equatable {
-    let path: String, size: Int64, date: Date, mode: UInt32, uid: UInt32, gid: UInt32
-    var id: String { path }
-    var name: String { (path as NSString).lastPathComponent }
-    var folder: Bool { mode & UInt32(S_IFMT) == UInt32(S_IFDIR) }
-    var link: Bool { mode & UInt32(S_IFMT) == UInt32(S_IFLNK) }
-    /// "rwxr-xr-x"
-    var rights: String { String((0 ..< 9).map { mode & (0o400 >> UInt32($0)) != 0 ? Array("rwx")[$0 % 3] : "-" }) }
-
-    /// Records of moc_fs_list (Lua/moctree.h): size, date, mode, owner, group, length of the name; the name, a zero byte, padding to 8.
-    static func read(_ data: Data, below folder: String) -> [RootEntry] {
-        var out: [RootEntry] = [], at = 0
-        data.withUnsafeBytes { b in
-            while at + 32 < b.count {
-                let n = Int(b.loadUnaligned(fromByteOffset: at + 28, as: UInt32.self))
-                guard at + 32 + n < b.count else { break }
-                let name = String(decoding: UnsafeRawBufferPointer(rebasing: b[(at + 32) ..< (at + 32 + n)]), as: UTF8.self)
-                if !name.isEmpty {
-                    out.append(RootEntry(path: (folder == "/" ? "" : folder) + "/" + name, size: b.loadUnaligned(fromByteOffset: at, as: Int64.self),
-                                         date: Date(timeIntervalSince1970: Double(b.loadUnaligned(fromByteOffset: at + 8, as: Int64.self))), mode: b.loadUnaligned(fromByteOffset: at + 16, as: UInt32.self),
-                                         uid: b.loadUnaligned(fromByteOffset: at + 20, as: UInt32.self), gid: b.loadUnaligned(fromByteOffset: at + 24, as: UInt32.self)))
-                }
-                at += (32 + n + 8) & ~7
-            }
-        }
-        return out.sorted { $0.folder != $1.folder ? $0.folder : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    }
+extension RootEntry {
+    static let limit = 50_000
     static func list(_ folder: String) -> Result<[RootEntry], XppPackage.Failure> {
         var records: UnsafeMutablePointer<CChar>?, size = 0
-        let code = moc_fs_list(folder, 1, 50_000, &records, &size)
+        let code = moc_fs_list(folder, 1, limit, &records, &size)
         defer { free(records) }
-        guard code == 0 else { return .failure(.init(message: String(cString: strerror(code)))) }
+        guard code == 0 else { return .failure(.init(message: code == E2BIG ? String(format: tr("Thư mục có hơn %ld mục nên không hiện được."), limit) : String(cString: strerror(code)))) }
         return .success(records.map { read(Data(bytes: $0, count: size), below: folder) } ?? [])
     }
     static func reason(_ code: Int32) -> String? { code == 0 ? nil : String(cString: strerror(code)) }
-    static func owner(_ id: UInt32, group: Bool) -> String {
-        if group { return getgrgid(id).map { String(cString: $0.pointee.gr_name) } ?? "\(id)" }
-        return getpwuid(id).map { String(cString: $0.pointee.pw_name) } ?? "\(id)"
-    }
 }
 
 /// "Thư mục gốc": every folder of the device, as the original shows them.
 struct RootBrowser: View {
     var path = "/"
     @State private var entries: [RootEntry]?
+    @State private var found: [RootEntry]?                  // what the search leaves; worked out beside the screen
+    @State private var round = 0
     @State private var failure = ""
     @State private var query = ""
     @State private var shown: RootEntry?
@@ -61,9 +33,9 @@ struct RootBrowser: View {
                 if path == "/" { ForEach(Self.places.dropFirst(), id: \.self) { p in NavigationLink { RootBrowser(path: p) } label: { Label(p, systemImage: "bookmark").lineLimit(1).truncationMode(.head) } } }
             }
             Section {
-                if !failure.isEmpty { Text(failure).foregroundColor(.red) } else if entries == nil { ProgressView() }
-                else if found.isEmpty { Text(query.isEmpty ? tr("Thư mục trống") : tr("Không có kết quả")).foregroundColor(.secondary) }
-                ForEach(found) { e in
+                if !failure.isEmpty { Text(failure).foregroundColor(.red) } else if found == nil { ProgressView() }
+                else if found?.isEmpty == true { Text(query.isEmpty ? tr("Thư mục trống") : tr("Không có kết quả")).foregroundColor(.secondary) }
+                ForEach(found ?? []) { e in
                     HStack {
                         if e.folder { NavigationLink { RootBrowser(path: e.path) } label: { row(e) } }
                         else { Button { shown = e } label: { row(e) } }
@@ -80,15 +52,24 @@ struct RootBrowser: View {
         .navigationTitle(path == "/" ? tr("Thư mục gốc") : (path as NSString).lastPathComponent).navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { if entries == nil { await load() } }
-        .sheet(item: $shown, onDismiss: { Task { await load() } }) { e in NavStack { RootItem(entry: e) } }
+        .task(id: Key(round: round, query: query)) { await search() }
+        .sheet(item: $shown, onDismiss: { Task { await load() } }) { e in NavStack { RootItem(entry: e) }.showsNotices() }
     }
-    private var found: [RootEntry] { (entries ?? []).filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) } }
+    private struct Key: Equatable { let round: Int, query: String }
+    private func search() async {
+        guard let all = entries else { return }
+        let q = query
+        if !q.isEmpty { try? await Task.sleep(nanoseconds: 200_000_000) }
+        guard !Task.isCancelled else { return }
+        let got = await Task.detached(priority: .userInitiated) { RootEntry.matching(all, q) }.value
+        if !Task.isCancelled { found = got }
+    }
     private func row(_ e: RootEntry) -> some View {
         HStack(spacing: 10) {
             Image(systemName: e.folder ? "folder.fill" : e.link ? "link" : "doc").foregroundColor(e.folder ? AppTheme.icon : .secondary).frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: e.name).foregroundColor(.primary).lineLimit(1).truncationMode(.middle)
-                Text(verbatim: "\(e.rights) · \(RootEntry.owner(e.uid, group: false))" + (e.folder ? "" : " · " + ByteCountFormatter.string(fromByteCount: e.size, countStyle: .file)))
+                Text(verbatim: "\(e.rights) · \(e.owner)" + (e.folder ? "" : " · " + ByteCountFormatter.string(fromByteCount: e.size, countStyle: .file)))
                     .font(.system(size: 12, design: .monospaced)).foregroundColor(.secondary)
             }
             Spacer(minLength: 0)
@@ -97,7 +78,10 @@ struct RootBrowser: View {
     }
     private func load() async {
         let p = path, got = await Task.detached(priority: .userInitiated) { RootEntry.list(p) }.value
-        switch got { case .success(let l): entries = l; failure = ""; case .failure(let e): failure = e.message }
+        switch got {
+        case .success(let l): entries = l; if l.isEmpty { found = [] }; failure = ""; round += 1
+        case .failure(let e): entries = nil; found = nil; failure = e.message
+        }
     }
 }
 
@@ -106,6 +90,9 @@ private struct RootItem: View {
     let entry: RootEntry
     @Environment(\.dismiss) private var dismiss
     @State private var target: String?                       // of a link
+    @State private var round = 0
+    @State private var blocked = ""               // why the link could not be read
+    @State private var leads: Int32?                         // kind of what is opened: for a link, of its target; -1 = gone; nil = not known yet
     @State private var open: OpenWithTarget?
     @State private var name = ""
     @State private var asking = false
@@ -117,16 +104,21 @@ private struct RootItem: View {
             Section {
                 valueRow(tr("Tên"), value: entry.name)
                 valueRow(tr("Đường dẫn")) { Text(verbatim: entry.path).font(.system(size: 12, design: .monospaced)).foregroundColor(.secondary).multilineTextAlignment(.trailing).textSelection(.enabled) }
+                if entry.link, leads == -1, target != nil { Text(tr("Liên kết hỏng")).foregroundColor(.red) }
+                if entry.link, leads != nil, target == nil {
+                    Text(tr("Không đọc được liên kết này.") + (blocked.isEmpty ? "" : " " + blocked)).foregroundColor(.red)
+                    Button(tr("Thử lại")) { leads = nil; round += 1 }
+                }
                 if let target { valueRow(tr("Trỏ tới")) { Text(verbatim: target).font(.system(size: 12, design: .monospaced)).foregroundColor(.secondary).multilineTextAlignment(.trailing) } }
                 if !entry.folder { valueRow(tr("Dung lượng"), value: ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)) }
                 valueRow(tr("Ngày sửa"), value: entry.date.formatted(date: .numeric, time: .standard))
             }
             Section {
-                NavigationLink { FileRights(path: entry.path, folder: entry.folder) } label: { valueRow(tr("Quyền và chủ sở hữu"), value: String(entry.mode & 0o7777, radix: 8) + " · " + RootEntry.owner(entry.uid, group: false)) }
+                NavigationLink { FileRights(path: entry.path, folder: entry.folder) } label: { valueRow(tr("Quyền và chủ sở hữu"), value: String(entry.mode & 0o7777, radix: 8) + " · " + entry.owner) }
             }
             Section {
-                if entry.link, let t = target { NavigationLink(tr("Mở thư mục đích")) { RootBrowser(path: t) } }
-                if !entry.folder { Button(tr("Mở")) { view() } }
+                if entry.link, leads(to: S_IFDIR), let t = target { NavigationLink(tr("Mở thư mục đích")) { RootBrowser(path: t) } }
+                if leads(to: S_IFREG) { Button(tr("Mở")) { view() } }                       // a device or a pipe has no end
                 Button(tr("Chép vào “Script của tôi”")) { work(tr("Đã chép.")) { RootItem.copyHome(entry.path, folder: entry.folder) } }
                 Button(tr("Sao chép đường dẫn")) { UIPasteboard.general.string = entry.path; AppNotices.shared.say(tr("Đã sao chép.")) }
                 Button(tr("Đổi tên")) { name = entry.name; asking = true }
@@ -137,11 +129,18 @@ private struct RootItem: View {
         .listStyle(.insetGrouped)
         .navigationTitle(entry.name).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button(tr("Xong")) { dismiss() }.barItem() } }
-        .task {
-            guard entry.link, let t = try? FileManager.default.destinationOfSymbolicLink(atPath: entry.path) else { return }
-            target = t.hasPrefix("/") ? t : (entry.path as NSString).deletingLastPathComponent + "/" + t
+        .task(id: round) {
+            guard entry.link else { leads = Int32(bitPattern: entry.mode & UInt32(S_IFMT)); return }
+            let p = entry.path
+            let got = await Task.detached(priority: .userInitiated) { () -> (String?, Int32, String) in
+                let kind = moc_fs_kind(p, 1)
+                do { return (RootEntry.target(of: p, to: try FileManager.default.destinationOfSymbolicLink(atPath: p)), kind, "") } catch { return (nil, kind, error.localizedDescription) }
+            }.value
+            guard !Task.isCancelled else { return }
+            blocked = got.2
+            target = got.0; leads = got.1
         }
-        .sheet(item: $open, onDismiss: { moc_fs_forget() }) { t in NavStack { FileViewer(viewer: t.viewer, url: t.url, expiry: Scheduler.shared.eligibleUntil, verified: true) } }
+        .sheet(item: $open, onDismiss: { moc_fs_forget() }) { t in NavStack { FileViewer(viewer: t.viewer, url: t.url, expiry: Scheduler.shared.eligibleUntil, verified: true) }.showsNotices() }
         .sheet(isPresented: $asking) {
             NavStack {
                 Form { TextField(tr("Tên mới"), text: $name).textInputAutocapitalization(.never).mocAutocorrectionDisabled() }
@@ -157,6 +156,7 @@ private struct RootItem: View {
             Button(tr("Hủy"), role: .cancel) {}
         }
     }
+    private func leads(to kind: mode_t) -> Bool { leads.map { $0 >= 0 && UInt32($0) & UInt32(S_IFMT) == UInt32(kind) } ?? false }
     /// A file of root is shown from a private copy: it can be read but not saved in place.
     @MainActor private func view() {
         busy = true
@@ -192,10 +192,9 @@ private struct RootItem: View {
     /// What the app remembers by path (chosen script, start-up script, scheduled tasks, drafts) follows a change made here, as from its own list.
     @MainActor private func follow(_ to: String?) {
         for home in Set([Explorer.home.path, Explorer.home.resolvingSymlinksInPath().path]) {
-            guard entry.path.hasPrefix(home + "/") else { continue }
-            let old = String(entry.path.dropFirst(home.count + 1))
+            guard let old = PathBytes.underHome(entry.path, home), !old.isEmpty else { continue }      // by bytes, and under every name the folder has (/private/var…)
             guard let to else { WebControlServer.followSelection(from: old, to: ""); return }
-            if to.hasPrefix(home + "/") { WebControlServer.followSelection(from: old, to: String(to.dropFirst(home.count + 1))) }
+            if let now = PathBytes.underHome(to, home), !now.isEmpty { WebControlServer.followSelection(from: old, to: now) }
             return
         }
     }
@@ -224,6 +223,7 @@ struct FileRights: View {
     @State private var busy = false
     @State private var note = ""
     @State private var failed = false
+    @FocusState private var typing: Bool
     private static let who = [("Chủ sở hữu", 6), ("Nhóm", 3), ("Mọi người", 0)], what = [("Đọc", 4), ("Ghi", 2), ("Chạy", 1)]
 
     var body: some View {
@@ -234,6 +234,7 @@ struct FileRights: View {
             }
             Section(tr("Quyền dạng số")) {
                 TextField("755", text: Binding(get: { String(mode, radix: 8) }, set: { if let v = UInt32($0, radix: 8), v <= 0o7777 { mode = v } })).keyboardType(.numberPad).font(.system(.body, design: .monospaced))
+                    .focused($typing).toolbar { ToolbarItemGroup(placement: .keyboard) { if typing { Spacer(); Button(tr("Xong")) { typing = false } } } }       // the number pad has no Return key
             }
             Section {
                 HStack { Text(tr("Chủ sở hữu")); Spacer(); TextField("501", text: $uid).multilineTextAlignment(.trailing).textInputAutocapitalization(.never).mocAutocorrectionDisabled() }
@@ -244,34 +245,42 @@ struct FileRights: View {
             Section { Button(tr("Áp dụng")) { apply() }.disabled(busy || before == nil); if !note.isEmpty { Text(note).font(.footnote).foregroundColor(failed ? .red : .secondary) } }
         }
         .navigationTitle(tr("Quyền và chủ sở hữu")).navigationBarTitleDisplayMode(.inline)
-        .task { read() }
+        .task { if before == nil { await read() } }
     }
     private func bit(_ b: UInt32) -> Binding<Bool> { Binding(get: { mode & b != 0 }, set: { mode = $0 ? mode | b : mode & ~b }) }
-    private func read() {
-        var s = stat()
-        guard lstat(path, &s) == 0 || lookup(&s) else { note = String(cString: strerror(errno)); failed = true; return }
-        before = s; mode = UInt32(s.st_mode) & 0o7777
-        uid = RootEntry.owner(s.st_uid, group: false); gid = RootEntry.owner(s.st_gid, group: true)
+    /// Beside the screen: a file in a folder the application may not look into is found by listing the folder with the root helper.
+    private func read() async {
+        let p = path
+        let got = await Task.detached(priority: .userInitiated) { () -> (stat, String, String)? in
+            var s = stat()
+            guard lstat(p, &s) == 0 || Self.lookup(p, &s) else { return nil }
+            return (s, RootEntry.owner(s.st_uid, group: false), RootEntry.owner(s.st_gid, group: true))
+        }.value
+        guard !Task.isCancelled else { return }
+        guard let got else { note = tr("Không đọc được quyền của mục này."); failed = true; return }
+        before = got.0; mode = UInt32(got.0.st_mode) & 0o7777; uid = got.1; gid = got.2
     }
     /// The application may not look into the folder: the list of it knows.
-    private func lookup(_ s: inout stat) -> Bool {
+    private nonisolated static func lookup(_ path: String, _ s: inout stat) -> Bool {
         guard case .success(let l) = RootEntry.list((path as NSString).deletingLastPathComponent), let e = l.first(where: { $0.path == path }) else { return false }
         s.st_mode = mode_t(truncatingIfNeeded: e.mode); s.st_uid = e.uid; s.st_gid = e.gid
         return true
     }
-    private static func number(_ s: String, group: Bool) -> UInt32? { UInt32(s) ?? (group ? getgrnam(s).map { $0.pointee.gr_gid } : getpwnam(s).map { $0.pointee.pw_uid }) }
+    private nonisolated static func number(_ s: String, group: Bool) -> UInt32? { UInt32(s) ?? (group ? getgrnam(s).map { $0.pointee.gr_gid } : getpwnam(s).map { $0.pointee.pw_uid }) }
     @MainActor private func apply() {
-        guard let u = Self.number(uid, group: false), let g = Self.number(gid, group: true) else { note = tr("Không có người dùng hoặc nhóm này."); failed = true; return }
         busy = true
         // chown and chmod follow a link and would change what it leads to (/tmp, /var, /etc are links): the tree walk gives a link its rights itself.
-        let p = path, m = mode_t(truncatingIfNeeded: mode), all = folder && inside || before.map { $0.st_mode & S_IFMT == S_IFLNK } == true
+        let user = uid, group = gid, p = path, m = mode_t(truncatingIfNeeded: mode), all = folder && inside || before.map { $0.st_mode & S_IFMT == S_IFLNK } == true
         Task {
-            let code = await Task.detached(priority: .userInitiated) { () -> Int32 in
+            let done = await Task.detached(priority: .userInitiated) { () -> Int32? in
+                guard let u = Self.number(user, group: false), let g = Self.number(group, group: true) else { return nil }
                 if all { return moc_fs_attr(p, 3, m, u, g, nil) }
                 return mp_chown(p, u, g) == 0 && mp_chmod(p, m) == 0 ? 0 : errno                       // the owner first: a change of it takes the setuid bit away
             }.value
-            busy = false; failed = code != 0; note = RootEntry.reason(code) ?? tr("Đã đổi.")
-            if code == 0 { read() }
+            busy = false
+            guard let code = done else { note = tr("Không có người dùng hoặc nhóm này."); failed = true; return }
+            failed = code != 0; note = RootEntry.reason(code) ?? tr("Đã đổi.")
+            if code == 0 { await read() }
         }
     }
 }

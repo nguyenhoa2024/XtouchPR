@@ -250,7 +250,13 @@ static int l_vision(lua_State *L){                                          /* (
 /* ---------- Tesseract (iOS/TessBridge.h) ---------- */
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
-static const char *own_folder(char *p, const char *name){ uint32_t n=1024; if(!p[0]){ if(_NSGetExecutablePath(p,&n)){ p[0]=0; return NULL; } char *e=strrchr(p,'/'); strcpy(e?e+1:p,name); } return p; }      /* in the application's own folder; p: 1100 bytes */
+#include <pthread.h>
+/* A folder in the application's own one. p: 1100 bytes, kept; filled by whoever comes first, two threads of a script may ask at the same time. */
+static const char *own_folder(char *p, const char *name){
+  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; uint32_t n = 1024; pthread_mutex_lock(&lock);
+  if(!p[0]){ if(_NSGetExecutablePath(p, &n)) p[0] = 0; else { char *e = strrchr(p, '/'); strcpy(e ? e + 1 : p, name); } }
+  pthread_mutex_unlock(&lock); return p[0] ? p : NULL;
+}
 static const char *tess_spare(void){ static char p[1100]; return own_folder(p,"tessdata"); }
 static const char *paddle_spare(void){ static char p[1100]; return own_folder(p,"models"); }
 #else

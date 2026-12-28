@@ -275,7 +275,11 @@ static int l_popen_temp(lua_State *L) {
     luaL_checktype(L, 1, LUA_TFUNCTION); size_t n; const char *s = luaL_optlstring(L, 2, "", &n);
     luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 1); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE); lua_pushvalue(L, 1); lua_setiuservalue(L, -2, 1);
     p->f = tmpfile(); if (!p->f) return fail(L, errno);
-    p->closef = temp_close; if (n) { fwrite(s, 1, n, p->f); rewind(p->f); } return 1;
+    if (n) {
+        if (fwrite(s, 1, n, p->f) != n || fflush(p->f)) { int e = errno; fclose(p->f); return fail(L, e ? e : ENOSPC); }        /* no room: never a shortened output that looks whole; closef is still NULL, the handle counts as closed */
+        rewind(p->f);
+    }
+    p->closef = temp_close; return 1;
 }
 
 /* duo(fn): dpopen for the built-in shell, a file the script writes to and reads from. The command runs with the first read, wclose or close: fn(what was written) -> output, exit code. */
@@ -284,9 +288,10 @@ static void duo_run(lua_State *L, int i) {
     luaL_Stream *p = lua_touserdata(L, i); if (!p || p->closef != duo_close) return;
     i = lua_absindex(L, i); if (lua_getiuservalue(L, i, 1) != LUA_TFUNCTION) { lua_pop(L, 1); return; }
     lua_pushnil(L); lua_setiuservalue(L, i, 1);
-    FILE *f = p->f; luaL_Buffer b; luaL_buffinit(L, &b); fflush(f); rewind(f); size_t n; do { char *s = luaL_prepbuffer(&b); n = fread(s, 1, LUAL_BUFFERSIZE, f); luaL_addsize(&b, n); } while (n); luaL_pushresult(&b);
+    FILE *f = p->f; if (fflush(f) || ferror(f)) luaL_error(L, "input of the command: %s", strerror(errno ? errno : ENOSPC));
+    luaL_Buffer b; luaL_buffinit(L, &b); rewind(f); size_t n; do { char *s = luaL_prepbuffer(&b); n = fread(s, 1, LUAL_BUFFERSIZE, f); luaL_addsize(&b, n); } while (n); luaL_pushresult(&b);
     lua_call(L, 1, 2); lua_setiuservalue(L, i, 2);
-    const char *s = lua_tolstring(L, -1, &n); rewind(f); if (ftruncate(fileno(f), 0) == 0 && s) fwrite(s, 1, n, f);
+    const char *s = lua_tolstring(L, -1, &n); rewind(f); if (ftruncate(fileno(f), 0) || (s && (fwrite(s, 1, n, f) != n || fflush(f)))) luaL_error(L, "output of the command: %s", strerror(errno ? errno : ENOSPC));
     rewind(f); lua_pop(L, 1);
 }
 static int duo_close(lua_State *L) {

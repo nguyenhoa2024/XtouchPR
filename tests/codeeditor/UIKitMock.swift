@@ -66,12 +66,15 @@ class NSLayoutManager {
     func lineFragmentRect(forGlyphAt i: Int, effectiveRange: UnsafeMutablePointer<NSRange>?) -> CGRect { .zero }
     func location(forGlyphAt: Int) -> CGPoint { .zero }; var extraLineFragmentRect: CGRect { .zero }
     func invalidateDisplay(forCharacterRange: NSRange) {}
+    func glyphRange(forCharacterRange r: NSRange, actualCharacterRange: UnsafeMutablePointer<NSRange>?) -> NSRange { r }
+    /// One character = 10 points, all in one line.
+    func boundingRect(forGlyphRange r: NSRange, in: NSTextContainer) -> CGRect { CGRect(x: 10 * r.location, y: 0, width: 10 * r.length, height: 20) }
 }
 class UIResponder { static let keyboardDidShowNotification = Notification.Name("keyboardDidShow"), keyboardWillHideNotification = Notification.Name("keyboardWillHide"), keyboardFrameEndUserInfoKey = "end"; var isFirstResponder = false; @discardableResult func becomeFirstResponder() -> Bool { isFirstResponder = true; return true }; @discardableResult func resignFirstResponder() -> Bool { isFirstResponder = false; return true }; func reloadInputViews() {}; var inputAccessoryView: UIView?; var keyCommands: [UIKeyCommand]? { nil }; var undoManager: UndoStack? { nil } }
 class UIView: UIResponder { enum ContentMode { case redraw }
     var frame: CGRect { didSet { } }; var bounds: CGRect { CGRect(x: 0, y: 0, width: frame.width, height: frame.height) }
     init(frame: CGRect) { self.frame = frame }; override convenience init() { self.init(frame: .zero) }; required init?(coder: NSCoder) { nil }
-    var isOpaque = false, contentMode = ContentMode.redraw, isAccessibilityElement = false, isHidden = false, backgroundColor: UIColor?, tintColor: UIColor?, overrideUserInterfaceStyle = UIUserInterfaceStyle.unspecified, accessibilityLabel: String?
+    var isOpaque = false, contentMode = ContentMode.redraw, isAccessibilityElement = false, isUserInteractionEnabled = true, isHidden = false, backgroundColor: UIColor?, tintColor: UIColor?, overrideUserInterfaceStyle = UIUserInterfaceStyle.unspecified, accessibilityLabel: String?
     private(set) weak var superview: UIView?; func convert(_ r: CGRect, to v: UIView) -> CGRect { var r = r; var at: UIView? = self; while let a = at, a !== v { if a !== self, let s = a as? UIScrollView { r.origin.y -= s.contentOffset.y }; r.origin.x += a.frame.minX; r.origin.y += a.frame.minY; at = a.superview }; return r }
     func draw(_ r: CGRect) {}; func addSubview(_ v: UIView) { v.superview = self }; func setNeedsDisplay() {}; func setNeedsLayout() {}; func layoutSubviews() {} }
 final class UIScreen { static let main = UIScreen(); let coordinateSpace = UIView(frame: .zero) }
@@ -115,6 +118,6 @@ class UITextView: UIScrollView {
     func insertText(_ t: String) { let r = sel; if delegate?.textView(self, shouldChangeTextIn: r, replacementText: t) ?? true { edit(r, t) } }
     func deleteBackward() { var r = sel; if r.length == 0 { guard r.location > 0 else { return }; r = (textStorage.string as NSString).rangeOfComposedCharacterSequence(at: r.location - 1) }
         if delegate?.textView(self, shouldChangeTextIn: r, replacementText: "") ?? true { edit(r, "") } }
-    func scrollRangeToVisible(_ r: NSRange) {}
+    private(set) var scrolledTo: NSRange?; func scrollRangeToVisible(_ r: NSRange) { scrolledTo = r }
 }
 final class KeyRow: UIView { init(options: EditorCore.Options, send: @escaping (EditorCommand) -> Void) { super.init(frame: .zero) }; required init?(coder: NSCoder) { nil } }

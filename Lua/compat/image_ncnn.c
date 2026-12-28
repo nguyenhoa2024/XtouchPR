@@ -5,6 +5,7 @@
 #include <string.h>
 #include "lua.h"
 #include "lauxlib.h"
+#include "Bridge.h"
 #include "NcnnBridge.h"
 #ifndef __APPLE__
 extern __typeof__(moc_ncnn_version) moc_ncnn_version __attribute__((weak));  /* test programs without the library link as well */
@@ -37,7 +38,8 @@ static int nc_version(lua_State *L){ if(!NC_HAVE) return 0; lua_pushstring(L,moc
 static int nc_open(lua_State *L){                                            /* (param path, model path[, options]) -> net | nil, "param" | "model" | "memory" | "none" */
     const char *param=luaL_checkstring(L,1), *model=luaL_checkstring(L,2); MocNcnnOptions o; nc_options(L,3,&o); if(!NC_HAVE){ lua_pushnil(L); lua_pushliteral(L,"none"); return 2; }
     NcNet *n=(NcNet*)lua_newuserdatauv(L,sizeof *n,0); memset(n,0,sizeof *n); if(luaL_newmetatable(L,NC_NET)){ lua_pushcfunction(L,nc_net_gc); lua_setfield(L,-2,"__gc"); } lua_setmetatable(L,-2);
-    int why=0; n->net=moc_ncnn_open(param,model,&o,&why); if(!n->net){ lua_pushnil(L); lua_pushstring(L,why==MOC_NCNN_PARAM?"param":why==MOC_NCNN_MODEL?"model":"memory"); return 2; } return 1;
+    int why=0; char pm[4096], mm[4096]; n->net=moc_ncnn_open(moc_fs_readable(param,pm),moc_fs_readable(model,mm),&o,&why);      /* as every path of a script: Lua/mocpath.h */
+    if(!n->net){ lua_pushnil(L); lua_pushstring(L,why==MOC_NCNN_PARAM?"param":why==MOC_NCNN_MODEL?"model":"memory"); return 2; } return 1;
 }
 static NcNet *nc_net(lua_State *L){ NcNet *n=(NcNet*)luaL_checkudata(L,1,NC_NET); if(!n->net) luaL_error(L,"the net has been closed"); return n; }
 static int nc_close(lua_State *L){ NcNet *n=(NcNet*)luaL_checkudata(L,1,NC_NET); if(n->net && n->passes){ lua_pushboolean(L,0); return 1; } nc_net_drop(n); lua_pushboolean(L,1); return 1; }      /* false: extractors live */

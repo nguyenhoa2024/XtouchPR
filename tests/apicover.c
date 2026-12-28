@@ -142,8 +142,8 @@ int main(void){
         "assert(path.join('/a', nil, 'b')=='/a/b', 'join nil='..tostring(path.join('/a', nil, 'b')))\n"  /* nil bị bỏ, không dừng */
         "assert(path.join('', '/foo')=='/foo', 'join abs='..tostring(path.join('', '/foo')))\n"  /* giữ absolute */
         "assert(path.data()=='/stub/Documents' and path.bundle()=='/stub/XtouchPR.app')\n"
-        "assert(path.scripts()=='/stub/Documents/scripts', 'scripts='..tostring(path.scripts()))\n"
-        "assert(path.lua()=='/stub/Documents/lua' and path.logs()=='/stub/Documents/logs')\n"
+        "assert(path.scripts()=='/stub/Documents/lua/scripts' and path.images()=='/stub/Documents/res', 'scripts='..tostring(path.scripts()))\n"
+        "assert(path.lua()=='/stub/Documents/lua' and path.logs()=='/stub/Documents/log')\n"
         "assert(path.remap_legacy('/var/mobile/Media/1ferver/lua/x.lua')=='/stub/Documents/lua/x.lua', 'remap='..tostring(path.remap_legacy('/var/mobile/Media/1ferver/lua/x.lua')))\n"
         "assert(path.remap_legacy('/var/jb/var/mobile/Media/1ferver/a')=='/stub/Documents/a')\n"
         "assert(path.remap_legacy('/Documents/keep.lua')=='/Documents/keep.lua')\n"  /* không khớp -> nguyên path */

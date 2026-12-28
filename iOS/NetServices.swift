@@ -524,7 +524,7 @@ struct NetServicesPanel: View {
             try? await Task.sleep(nanoseconds: 900_000_000)
             if !Task.isCancelled { services.reload() }
         }
-        .onDisappear { services.reload() }
+        .onDisappear { DispatchQueue.main.async { services.reload() } }          // after a field that was being typed in has set its port
     }
 
     /// Cổng đang thật sự mở (không phải cổng vừa chỉnh).
@@ -548,7 +548,7 @@ struct NetServicesPanel: View {
     }
 
     @ViewBuilder private func port(_ title: String, _ value: Binding<Int>, _ s: NetServices.Service, _ on: Bool) -> some View {
-        PortField(title: title, value: value).disabled(!on)
+        PortEntry(title: title, value: value).disabled(!on)
         if on { state(s) }
     }
 }

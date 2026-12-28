@@ -64,6 +64,9 @@ do local lost = vio.open_writer(path, 'avc1', 10, 6, 4) lost:write(colour(2)) lo
 do local a = dir .. 'cb_cvh264_test.avi' local m = vio.open_writer(a, 'MJPG', 10, 6, 4) eq(open(), 0) m:write(colour(0)) m:release() local f = io.open(a, 'rb') eq(f:read(4), 'RIFF') f:close()
   local r = vio.open_file(a) eq(open(), 0) eq(r:get('fourcc'), 861030210) r:release() os.remove(a) end
 os.remove(path)
+-- a path of the original's home folder, wherever that folder is here
+do local O, H = '/var/mobile/Media/1ferver/res/cb_cvh264_o.mp4', XXT_HOME_PATH .. '/res/cb_cvh264_o.mp4' local w = assert(vio.open_writer(O, 'avc1', 10, 6, 4)) w:write(colour(1)) w:release() eq(exists(H), true)
+  local r = assert(vio.open_file(O)) eq(r:get('frame_count'), 1) r:release() os.remove(H) end
 -- left open on purpose: the end of the script must end this file (tests/cvh264/end.sh looks at it afterwards)
 CVH264_OPEN = vio.open_writer(dir .. 'cb_cvh264_end.mp4', 'avc1', 10, 6, 4) CVH264_OPEN:write(colour(1))
 print('observed_cv_h264 ok')

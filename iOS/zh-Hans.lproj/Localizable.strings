@@ -632,7 +632,6 @@
 "Xem nội dung gói" = "显示包内容";
 "Xoá dòng" = "删除行";
 "chỉ dùng được trong gói XPP" = "只能在 XPP 包内使用";
-"iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand)." = "iOS 不允许应用运行系统命令（RunCommand）。";
 "iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới." = "iOS 不允许应用查看已安装的应用列表——请输入 Bundle ID 或在下方选择。";
 "Ô “%@” không có trong tài liệu XUI — không hiển thị được." = "XUI 文档中没有单元格“%@”——无法显示。";
 "Đây là gói script XPA, không phải bản cập nhật ứng dụng." = "这是 XPA 脚本包，不是应用更新。";
@@ -1032,3 +1031,14 @@
 "Đã ghi xong, lưu vào “%@”." = "录制完成，已保存为“%@”。";
 "Không đổi được khi script đang chạy." = "脚本运行时无法更改。";
 "Cài đặt gói" = "安装包";
+"Kết quả trước" = "上一个结果";
+"Kết quả sau" = "下一个结果";
+"Thư mục có hơn %ld mục nên không hiện được." = "该文件夹超过 %ld 项，无法显示。";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "此文件位于应用文件夹之外：将解压到“我的脚本”中的新文件夹。";
+"Không đọc được quyền của mục này." = "无法读取此项目的权限。";
+"Mở dạng văn bản" = "以文本打开";
+"Gợi ý" = "建议";
+"Cài đặt iOS" = "iOS 设置";
+"Chưa chạy được mọi script nền:" = "部分后台脚本未能启动：";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "无法停止后台脚本，它们可能仍在运行：";
+"Không đọc được liên kết này." = "无法读取此链接。";

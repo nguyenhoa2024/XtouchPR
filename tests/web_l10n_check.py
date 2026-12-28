@@ -33,6 +33,13 @@ def same(code, part, key, english, mine):
     for w in set(CODE.findall(english)):
         if w.isdigit() and len(w) < 2: continue                                   # "1 file" may be worded without the digit
         check(w in mine, where + ": lost %r" % w)
+# Text of the markup without a Vietnamese mark is only translated when the table has it whole ("Khe \u2265" stayed Vietnamese on every page).
+SAME, squeeze = re.compile(r"XtouchPR( \u2022 Web Control)?|.* \u2014 (MIT|OpenSSL|Apache-2\.0|BSD-\d-Clause)"), lambda t: re.sub(r"\s+", " ", t).strip()
+whole = {squeeze(k) for k in en_p}
+for page in ("Control", "MatrixDict", "Central", "Upgrade"):
+    markup = re.sub(r"(?s)<script.*?</script>|<style.*?</style>|<!--.*?-->|<(pre|code|textarea)\b.*?</\1>", " ", re.search(r'(?s)#"""(.*)"""#', read("iOS/Web%sPage.swift" % page)).group(1))
+    for t in map(squeeze, re.findall(r">([^<>]+)<", markup)):
+        if re.match(r"[A-Z][a-z]+", t) and not re.search("[\u00c0-\u024f\u1e00-\u1eff]", t): check(t in whole or SAME.fullmatch(t), "%s: not in the English table: %r" % (page, t[:60]))
 for code, t in sorted(tables.items()):
     c, p = t.get("c", {}), t.get("p", {})
     check(set(c) == en_c, "%s console: missing %s, unknown %s" % (code, sorted(en_c - set(c))[:5], sorted(set(c) - en_c)[:5]))

@@ -22,6 +22,7 @@ if n == 0:
     sys.exit("cut.py: không thấy #selector")
 s = s.replace("@objc private func", "private func")
 swap("    private let storage: NSTextStorage\n", "    let storage: NSTextStorage\n")
+swap("    private let spot = UIView() ", "    let spot = UIView() ")
 swap("    private var version = 0, scanned = -1\n", "    var version = 0, scanned = -1\n    var settled: Bool { scanned == version }\n")
 swap("        textView = CodeTextView(frame: .zero, textContainer: container)\n", "        UITextView.pendingStorage = storage\n        textView = CodeTextView(frame: .zero, textContainer: container)\n")
 open(dst, "w", encoding="utf-8").write(s)

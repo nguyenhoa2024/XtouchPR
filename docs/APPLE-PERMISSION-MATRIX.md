@@ -1,5 +1,7 @@
 # APPLE-PERMISSION-MATRIX — quyền/entitlement cần để đạt thêm parity
 
+> Bảng hiện hành, đã đối chiếu với tệp quyền và gói đã đóng: `docs/PERMISSIONS-0.50.md`. Tệp này giữ lại làm lịch sử, nhiều dòng không còn đúng.
+
 > Cập nhật 2026-12-22: thêm mục **0** (tóm tắt đang có hiệu lực) — đọc mục này trước. Các phần sau giữ làm lịch sử và chi tiết từng API; chỗ nào khác mục 0 thì mục 0 đúng.
 > Việc xin/khai entitlement là của CHỦ DỰ ÁN. Claude KHÔNG sửa `Entitlements.plist`, KHÔNG khẳng định Apple sẽ cấp.
 
