@@ -328,7 +328,7 @@ def test_scripts():
     calls(); is_("/launch_script_file", {"filename": "elsewhere.lua"}, 0); check("run elsewhere.lua loop here args=- debug=-" in calls(), "the named script runs, not the chosen one"); post("/recycle"); until(lambda: is_running() == 0)
     # a file of the home folder and one of lua/scripts with the same name: the path of the chosen one ("reported", own pages) means that one and no other; the plain name the one in lua/scripts, as always
     def ran(body, code=0): calls(); r = is_("/launch_script_file", body, code); l = [x for x in calls() if x.startswith("run ")]; post("/recycle"); until(lambda: is_running() == 0); return l, r
-    def chosen(name): is_("/select_script_file", {"filename": name}, 0); return post("/get_selected_script_file", {"path": True}).j["data"]
+    def chosen(name): is_("/select_script_file", {"filename": name}, 0); return {"path": "", **post("/get_selected_script_file", {"path": True}).j["data"]}
     write("ok.lua", "loop at home"); inner, outer = chosen("ok.lua"), chosen(os.path.join(os.path.realpath(home), "ok.lua")); check(inner["filename"] == outer["filename"] == "ok.lua" and inner["path"].endswith("/lua/scripts/ok.lua") and outer["path"].endswith("/ok.lua") and inner["path"] != outer["path"], "paths: %s %s" % (inner, outer)); is_("/get_selected_script_file", b"", 0, {"filename": "ok.lua"})
     HOME_RAN, INNER_RAN = ["run ok.lua loop at home args=- debug=-"], ["run ok.lua loop args=- debug=-"]
     for body, want in (({"filename": outer["path"]}, HOME_RAN), ({"filename": outer["path"], "reported": True}, HOME_RAN), ({}, HOME_RAN), ({"filename": "ok.lua"}, INNER_RAN)): l, _ = ran(body); check(l == want, "%s ran %s" % (body, l))
