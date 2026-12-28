@@ -37,14 +37,14 @@ t:set_env({ A = 'x' }), t:env() => true , {A="x"}
 (t:set_env('x')) => ERR "[string \"return (t:set_env('x'))\"]:1: bad argument #1 to 'set_env' (table expected, got string)"
 t:set_exe_path('/bin/ps'), t:exe_path() => true , "/bin/ps"
 (t:set_exe_path()) => ERR "[string \"return (t:set_exe_path())\"]:1: bad argument #1 to 'set_exe_path' (string expected, got no value)"
-t:set_work_dir('/var'), t:work_dir() => ?
+t:set_work_dir('/var'), t:work_dir() => true , "/var"
 (t:set_work_dir()) => ERR "[string \"return (t:set_work_dir())\"]:1: bad argument #1 to 'set_work_dir' (string expected, got no value)"
 type(t:stdin()), type(t:stdout()), type(t:stderr()), t:stdin() == t:stdin() => ?
 t:suspend() => false
 t:resume() => false
-t:terminate() => ?
-t:kill() => ?
-t:interrupt() => ?
+t:terminate() => false , "*** -[NSConcreteTask terminate]: task not launched"
+t:kill() => false
+t:interrupt() => false , "*** -[NSConcreteTask interrupt]: task not launched"
 t:termination_status() => nil , "*** -[NSConcreteTask terminationStatus]: task not launched"
 t:termination_reason() => nil , "*** -[NSConcreteTask terminationReason]: task not launched"
 t:wait_until_exit() => true
@@ -59,7 +59,7 @@ t:wait_until_exit() => true
 (function() local t = run() local r = table.pack(t:kill()) return r.n, r[1], fin(t) end)() => ?
 (function() local t = run() local r = table.pack(t:interrupt()) return r.n, r[1], fin(t) end)() => ?
 (function() local t = run() local a = table.pack(pcall(t.set_args, t, {})) local b = table.pack(pcall(t.launch, t)) fin(t) return a[1], a[2], b.n, b[1], b[2], b[3] end)() => false , "bad argument #1 to '?' (task is launched)" , 2 , false , "bad argument #1 to '?' (task is launched)" , nil
-(function() local t = run() fin(t) return t:kill(), t:terminate(), t:launch() end)() => ?
+(function() local t = run() fin(t) return t:kill(), t:terminate(), t:launch() end)() => ERR "[string \"return (function() local t = run() fin(t) ret...\"]:1: calling 'launch' on bad self (task is launched)"
 (function() local t = run() fin(t) return select('#', t:release()), select('#', t:release()) end)() => 0 , 0
 ]=]
 new = function(...) return sys.task('/bin/df', ...) end
@@ -81,7 +81,7 @@ t:set_env({ A = 'x' }), t:env() => true , {A="x"}
 (t:set_env('x')) => ERR "[string \"return (t:set_env('x'))\"]:1: bad argument #1 to 'set_env' (table expected, got string)"
 t:set_exe_path('/bin/ps'), t:exe_path() => true , "/bin/ps"
 (t:set_exe_path()) => ERR "[string \"return (t:set_exe_path())\"]:1: bad argument #1 to 'set_exe_path' (string expected, got no value)"
-t:set_work_dir('/var'), t:work_dir() => ?
+t:set_work_dir('/var'), t:work_dir() => true , "/var"
 (t:set_work_dir()) => ERR "[string \"return (t:set_work_dir())\"]:1: bad argument #1 to 'set_work_dir' (string expected, got no value)"
 type(t:stdin()), type(t:stdout()), type(t:stderr()), t:stdin() == t:stdin() => ?
 t:suspend() => false
