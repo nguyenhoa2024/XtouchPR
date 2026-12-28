@@ -93,6 +93,9 @@ exports.image = {};
 var screen = make('screen', 'init/1 init_home_on_bottom init_home_on_right init_home_on_left init_home_on_top', {});
 screen.ORIENTATION_HOME_ON_BOTTOM = 0; screen.ORIENTATION_HOME_ON_RIGHT = 1; screen.ORIENTATION_HOME_ON_LEFT = 2; screen.ORIENTATION_HOME_ON_TOP = 3;
 make('screen', 'orientation keep unkeep image ocr_text/6 find_image/6 find_color is_colors is_color', screen);
+['init', 'init_home_on_bottom', 'init_home_on_right', 'init_home_on_left', 'init_home_on_top', 'keep', 'unkeep'].forEach(function (n) {          // they answer nothing in JavaScript
+  var run = screen[n]; screen[n] = fn(n, run.length, function () { run.apply(null, arguments); });
+});
 screen.captureCanvas = later(fn('captureCanvas', 0, function () { return screen.captureCanvasSync.apply(screen, arguments); }));
 screen.captureCanvasSync = fn('captureCanvasSync', 0, function () {        // observed: left, top, right, bottom in any order, the last ones included, no number is 0; fewer than four is the whole screen
   var a = Array.prototype.slice.call(arguments, 0, 4).map(function (v) { return Math.min(Math.max(Math.trunc(Number(v)) || 0, 0), 0xffff); });
@@ -110,15 +113,18 @@ exports.key = allLater(make('key', 'down/2 up/2 press/2', {}));
 
 var plist = {};
 [['read', 'read'], ['write', 'write'], ['load', 'load'], ['dump', 'dump'], ['dataConvert', 'data_convert']].forEach(function (pair) {
-  var n = pair[0], run = function (args) {                               // [value, null] or [null, message]
-    try { var r = call('plist', pair[1], args); } catch (e) { return [null, 'plist.' + n + 'Sync: ' + e.message]; }
-    if (Array.isArray(r) && r.length === 2 && (r[0] === null || r[0] === false) && typeof r[1] === 'string') return [null, r[1]];
+  var n = pair[0], run = function (name, args) {                         // [value, null] or [null, message]; messages as observed on 2026-12-28
+    if (n === 'dump' && (typeof args[0] !== 'object' || args[0] === null)) return [null, 'plist.' + name + ': root must be Array or Object'];
+    try { var r = call('plist', pair[1], args); } catch (e) { return [null, 'plist.' + name + ': ' + e.message]; }
+    if (Array.isArray(r) && r.length === 2 && (r[0] === null || r[0] === false) && typeof r[1] === 'string')
+      return [null, 'plist.' + name + ': ' + (n === 'read' && /file not found/.test(r[1]) ? 'read file failed' : r[1].replace(/^plist\.\w+: /, ''))];
+    if (r === undefined && n === 'load') return [null, 'plist.' + name + ': The data couldn\u2019t be read because it isn\u2019t in the correct format.'];
+    if ((n === 'dataConvert' || n === 'dump') && Buffer.isBuffer(r)) r = r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength);
+    if (r === false && n === 'write') return [false, 'plist.' + name + ': write file failed'];
     return [r === undefined ? null : r, null];
   };
-  plist[n + 'Sync'] = fn(n + 'Sync', 0, function () { return run(Array.prototype.slice.call(arguments)); });
-});
-['read', 'write', 'load', 'dump', 'dataConvert'].forEach(function (n) {
-  plist[n] = fn(n, 0, function () { var args = Array.prototype.slice.call(arguments); return new Promise(function (resolve) { var r = plist[n + 'Sync'].apply(null, args); if (r[1] !== null) throw new Error(r[1]); resolve(r[0]); }); });
+  plist[n + 'Sync'] = fn(n + 'Sync', 0, function () { return run(n + 'Sync', Array.prototype.slice.call(arguments)); });
+  plist[n] = fn(n, 0, function () { var args = Array.prototype.slice.call(arguments); return new Promise(function (resolve) { var r = run(n, args); if (r[1] !== null) throw new Error(r[1]); resolve(r[0]); }); });
 });
 plist = { readSync: plist.readSync, writeSync: plist.writeSync, loadSync: plist.loadSync, dumpSync: plist.dumpSync, dataConvertSync: plist.dataConvertSync, read: plist.read, write: plist.write, load: plist.load,
   dump: plist.dump, dataConvert: plist.dataConvert };
@@ -127,12 +133,17 @@ exports.plist = plist;
 var sys = make('sys', 'log version xtversion cfversion mtime ctlbyname MGCopyAnswer=MGCopyAnswer mgcopyanswer toast msleep/1 port', {}), ctlbyname = sys.ctlbyname;
 sys.ctlbyname = fn('ctlbyname', 0, function (name) { if (typeof name !== 'string') throw new Error('name must be a string'); var v = ctlbyname.apply(null, arguments); return typeof v === 'string' ? Buffer.from(v, 'utf8') : v; });
 sys.msleep = fn('msleep', 1, function (ms) { return new Promise(function (resolve) { internal.timers.setTimeout(function () { resolve(); }, Number(ms) || 0); }); });
+['MGCopyAnswer', 'mgcopyanswer'].forEach(function (n) { var run = sys[n]; sys[n] = fn(n, run.length, function () { var v = run.apply(null, arguments); return v === undefined ? null : v; }); });
 exports.sys = sys;
 
 var app = make('app', 'bundlePath bundle_path dataPath data_path groupInfo group_info pluginInfo plugin_info localizedName localized_name teamId team_id entitlements type idfv ' +
   'iconData=png_data_for_bid icon_data=png_data_for_bid launch run kill close isRunning is_running quit pidForBid pid_for_bid bidForPid bid_for_pid infoForPid info_for_pid stateForPid state_for_pid ' +
   'nowPlayingBid now_playing_bid usedMemory used_memory frontBid front_bid frontPid front_pid openUrl open_url bundles allProcs all_procs lsof setBadge set_badge popBanner pop_banner', {});
-Object.keys(app).forEach(function (n) { var run = app[n]; app[n] = fn(n, 0, function () { try { var r = run.apply(null, arguments); } catch (e) { if (/^bad argument/.test(e.message)) return null; throw e; } return r; }); });
+Object.keys(app).forEach(function (n) { var run = app[n]; app[n] = fn(n, 0, function () { try { var r = run.apply(null, arguments); } catch (e) { if (/^bad argument/.test(e.message)) return null; throw e; }
+  if (Array.isArray(r) && r.length === 2 && (r[0] === null || r[0] === undefined)) r = null;                 // the script's nil, message is null here
+  if (/^(localized|bundlePath|bundle_path|data|team|entitlements|icon|infoFor|info_for|bidFor|bid_for)/.test(n) && r === undefined) r = null;
+  if (/^(group|entitlements)/.test(n) && Array.isArray(r) && !r.length) r = {};
+  return r; }); });
 exports.app = app;
 
 var device = make('device', 'resetIdle reset_idle lockScreen lock_screen unlockScreen unlock_screen isScreenLocked is_screen_locked frontOrientation=front_orien front_orien lockOrientation=lock_orien lock_orien ' +
