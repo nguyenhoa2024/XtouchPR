@@ -30,6 +30,7 @@
 
 extern void moc_host_log(const char *m);
 #include "HostPool.h"
+#include "mocpath.h"                                                     /* after every system header: hard-coded original paths, and the root helper where the system refuses the app */
 extern int moc_host_should_stop(void);
 extern char **environ;
 
@@ -185,7 +186,12 @@ PATH1(n_rmdir, rmdir(a))
 PATH1(n_unlink, unlink(a))
 PATH2(n_rename, rename(a, b))
 PATH1(n_chmod, chmod(a, (mode_t)num(ctx, count, args, 1, 0)))
-PATH1(n_lchmod, fchmodat(AT_FDCWD, a, (mode_t)num(ctx, count, args, 1, 0), AT_SYMLINK_NOFOLLOW))
+#if defined(__APPLE__)
+PATH1(n_lchmod, lchmod(a, (mode_t)num(ctx, count, args, 1, 0)))
+#else
+static int link_mode(const char *path, mode_t m) { MOC_P1(path); return fchmodat(AT_FDCWD, path, m, AT_SYMLINK_NOFOLLOW); }
+PATH1(n_lchmod, link_mode(a, (mode_t)num(ctx, count, args, 1, 0)))
+#endif
 PATH1(n_chown, chown(a, (uid_t)num(ctx, count, args, 1, -1), (gid_t)num(ctx, count, args, 2, -1)))
 PATH1(n_lchown, lchown(a, (uid_t)num(ctx, count, args, 1, -1), (gid_t)num(ctx, count, args, 2, -1)))
 PATH1(n_truncate, truncate(a, (off_t)num(ctx, count, args, 1, 0)))
@@ -194,7 +200,10 @@ PATH2(n_link, link(a, b))
 PATH1(n_access, access(a, (int)num(ctx, count, args, 1, F_OK)))
 static int set_times(const char *path, double at, double mt, int follow) {      /* seconds */
   struct timespec t[2] = {{(time_t)at, (long)((at - (double)(time_t)at) * 1e9)}, {(time_t)mt, (long)((mt - (double)(time_t)mt) * 1e9)}};
-  return utimensat(AT_FDCWD, path, t, follow ? 0 : AT_SYMLINK_NOFOLLOW);
+  MOC_P1(path);
+  int r = utimensat(AT_FDCWD, path, t, follow ? 0 : AT_SYMLINK_NOFOLLOW);
+  if (r && follow && (errno == EACCES || errno == EPERM || errno == EROFS)) { struct utimbuf u = {(time_t)at, (time_t)mt}; return utime(path, &u); }      /* the root helper knows whole seconds */
+  return r;
 }
 PATH1(n_utimes, set_times(a, num(ctx, count, args, 1, 0), num(ctx, count, args, 2, 0), 1))
 PATH1(n_lutimes, set_times(a, num(ctx, count, args, 1, 0), num(ctx, count, args, 2, 0), 0))

@@ -24,6 +24,7 @@
 #include "ffi_jscore.h"
 #include <math.h>
 #include <time.h>
+#include "mocpath.h"                                                     /* after every system header */
 #define DEFINE(ret, name, args) ret (*name) args;
 MOC_JSC_FUNCTIONS(DEFINE)
 void *(*JSObjectGetTypedArrayBytesPtr)(Ctx, Obj, Val *);
@@ -419,6 +420,8 @@ static int dofile_run(lua_State *L) {
   Context *c = context_arg(L);
   const char *path = luaL_checkstring(L, 2);
   FILE *f = fopen(path, "rb");
+  if (f && fgetc(f) == EOF && ferror(f)) { fclose(f); f = NULL; }        /* a folder opens, but cannot be read: not an empty script */
+  if (f) rewind(f);
   if (!f) {                                                              /* a real Error of a named source, so its JSON has line, column, sourceURL and stack as the original's (there: of its own file) */
     luaL_gsub(L, path, "\\", "\\\\"); luaL_gsub(L, lua_tostring(L, -1), "'", "\\'"); luaL_gsub(L, lua_tostring(L, -1), "\n", "\\n"); luaL_gsub(L, lua_tostring(L, -1), "\r", "\\r");
     lua_pushfstring(L, "throw new Error('dofile: Cannot find module \\'%s\\'')", lua_tostring(L, -1));
