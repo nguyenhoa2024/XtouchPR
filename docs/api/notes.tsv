@@ -52,3 +52,4 @@ module	argchecker|posix\._base	bad_arg|argerror	ERROR-ONLY	việc của hàm là
 module	posix.*	hostid|gethostid	ERROR-ONLY	trả nil “unsupported by this host”, bản gốc cũng vậy	tests/compat/matrix_posix.lua
 global		os\.(exit|restart)|lua_restart|lua_exit|luaExit|thread\.exit	ERROR-ONLY	không quay về: bài kiểm xem điều xảy ra sau đó	tests/run-automation.sh
 module	unix	execl|execlp|execvp|execve|exit|_exit	ERROR-ONLY	không quay về: bài kiểm xem điều xảy ra sau đó	tests/extlibs/matrix_ready.lua
+js		.*form-data.*\._(ensureStarted|pumpQueue|pumpStream)	INCOMPLETE	nửa trong của luồng gửi: gọi thẳng thì báo lỗi rõ; append, pipe, submit, getBuffer không cần chúng	Lua/compat/jsnode/form-data.js
