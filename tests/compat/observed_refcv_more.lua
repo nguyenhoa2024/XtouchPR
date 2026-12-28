@@ -1,6 +1,6 @@
 -- Pictures, marks, colours, positions, boxes and texts of the recognizers: what 1.3.8-20261225111225 answered on 28 Dec 2026.
 -- "?" = run but not compared: needs Vision or onnxruntime, file of the phone, and what is different on purpose (load_pixels_data reads B, G, R, A here; dm_find_str says more).
-D = file.currentdir() .. '/'
+D = (file.currentdir() == '/' and XXT_LOG_PATH or file.currentdir()) .. '/'       -- on the phone the current folder is /, in the original too
 local LAZY = {} local E = setmetatable({}, { __index = function(t, k) local f = LAZY[k] if f then f(t) return rawget(t, k) end return _G[k] end }) local cv = require('image.cv') E.cv, E.image = cv, setmetatable({ cv = cv }, { __index = image })
 local function num(v) if math.type(v) == 'integer' then return tostring(v) end local s = ('%.5g'):format(v) return 'f:' .. (s == '-0' and '0' or s) end
 local function fnv(s) local h = 2166136261 for i = 1, #s do h = ((h ~ s:byte(i)) * 16777619) & 0xffffffff end return ('%08x'):format(h) end

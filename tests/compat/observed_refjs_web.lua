@@ -3,7 +3,8 @@
 -- `~ index our answer | reason` (index into the array of the answer, * for the whole). `=> ?` was not answered or not asked, `~ ?` cannot be replayed on the PC: both with the reason, neither is counted as compared.
 -- Not to be run on the original as a whole: it was asked there in small batches.
 local ok, js = pcall(require, 'jscore') if not ok then sys.log('SKIPPED: ' .. tostring(js)) return end
-local DIR = rawget(_G, 'REFJS_D') or 'cb_refjs_d'
+local PHONE = file.currentdir() == '/'      -- the iPhone: files go to the log folder, and what only a PC answers in another way must be the original's answer there
+local DIR = rawget(_G, 'REFJS_D') or (PHONE and XXT_LOG_PATH .. '/' or '') .. 'cb_refjs_d'
 local PRE = [=====[var D=__DIR__;
 function $N(v,d){var t=typeof v,i,o,k;
 if(v===undefined)return 'undef';if(v===null||t==='boolean')return v;if(t==='string')return v.split(D).join('<D>').slice(0,1500);
@@ -53,7 +54,7 @@ local function section(name, setup, lines)
     if l:sub(1, 5) == '=> ?' .. ' ' then asked = nil count.open = count.open + 1
     elseif l:sub(1, 3) == '=> ' then want = l:sub(4)
     elseif l:sub(1, 4) == '~ ? ' then asked = nil count.open = count.open + 1
-    elseif l:sub(1, 2) == '~ ' then local i, t = l:match('^~ (%S+) (.*) | ') over[i] = t
+    elseif l:sub(1, 2) == '~ ' then local i, t, why = l:match('^~ (%S+) (.*) | (.*)$') if not (PHONE and (why:find('PC of the test', 1, true) or why:find('Linux here', 1, true) or why:find('operating system byte', 1, true))) then over[i] = t end
     else finish() asked = l end
   end
   finish() ev('require("fs").rmSync(D,{recursive:true,force:true});0')
@@ -548,5 +549,5 @@ CB(function(cb){Z.unzip(Z.gzipSync(IN),cb)})
 ~ 1 "THROW RangeError: The \"level\" option is out of range. [ERR_OUT_OF_RANGE]" | options are checked when the stream is made, as in Node.js
 ~ 3 "Buffer(10):1f8b0800000000000003" | the operating system byte of the header (3 = Unix as Node.js writes, 19 = Darwin); every reader ignores it
 ]=====])
-sys.log(('refjs: %d equal, %d different on purpose, %d not compared'):format(count.equal, count.purpose, count.open))
+print(('refjs: %d equal, %d different on purpose, %d not compared'):format(count.equal, count.purpose, count.open))
 if #bad > 0 then error(#bad .. ' answers changed\n' .. table.concat(bad, '\n'), 0) end

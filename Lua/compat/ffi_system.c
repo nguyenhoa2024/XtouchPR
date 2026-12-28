@@ -245,7 +245,8 @@ static const void *key_arg(lua_State *L, int i) { return lua_type(L, i) == LUA_T
 static int l_assoc_set(lua_State *L) {
   id o = object_arg(L, 1);
   const void *key = key_arg(L, 2);
-  id value = lua_isnoneornil(L, 3) ? NULL : object_arg(L, 3);
+  id value = object_arg(L, 3);
+  if (lua_type(L, 4) == LUA_TSTRING) return luaL_argerror(L, 4, lua_pushfstring(L, "invalid option '%s'", lua_tostring(L, 4)));      /* the words the original takes are not known; a number is taken only here */
   lua_Integer policy = luaL_optinteger(L, 4, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   luaL_argcheck(L, o, 1, "object expected");
   objc_setAssociatedObject(o, key, value, (objc_AssociationPolicy)policy);

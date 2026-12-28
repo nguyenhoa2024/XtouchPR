@@ -50,7 +50,7 @@ def main():
                     draw("icon.svg", pixels).convert("RGB").save(ICON / filename, optimize=True)      # opaque: iOS cuts the corners
                     rendered.add(pixels)
                 images.append(dict(idiom=idiom, size=f"{size}x{size}", scale=f"{scale}x", filename=filename))
-    # Launch screen (UILaunchScreen in project.yml): the mark alone on the page colour of the app.
+    # Launch screen (iOS/LaunchScreen.storyboard): the mark alone on the page colour of the app.
     LOGO.mkdir(exist_ok=True)
     BACK.mkdir(exist_ok=True)
     logos = []

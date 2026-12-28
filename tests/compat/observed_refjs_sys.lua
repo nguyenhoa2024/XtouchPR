@@ -3,7 +3,8 @@
 -- `~ index our answer | reason` (index into the array of the answer, * for the whole). `=> ?` was not answered or not asked, `~ ?` cannot be replayed on the PC: both with the reason, neither is counted as compared.
 -- Not to be run on the original as a whole: it was asked there in small batches.
 local ok, js = pcall(require, 'jscore') if not ok then sys.log('SKIPPED: ' .. tostring(js)) return end
-local DIR = rawget(_G, 'REFJS_D') or 'cb_refjs_d'
+local PHONE = file.currentdir() == '/'      -- the iPhone: files go to the log folder, and what only a PC answers in another way must be the original's answer there
+local DIR = rawget(_G, 'REFJS_D') or (PHONE and XXT_LOG_PATH .. '/' or '') .. 'cb_refjs_d'
 local PRE = [=====[var D=__DIR__;
 function $N(v,d){var t=typeof v,i,o,k;
 if(v===undefined)return 'undef';if(v===null||t==='boolean')return v;if(t==='string')return v.split(D).join('<D>').slice(0,1500);
@@ -23,11 +24,14 @@ function on(t,n){return new Promise(function(ok){t.on(n,function(){ok([].slice.c
 function J(v){try{return JSON.stringify($N(v,0))}catch(e){return 'JSON '+E(e)}}
 function Q(f){globalThis.__r=undefined;var r;try{r=f()}catch(e){__r=E(e);return}if(r&&typeof r==='object'&&typeof r.then==='function')r.then(function(v){__r=J(v)},function(e){__r='REJECT '+E(e)});else __r=J(r)}
 ]=====]
+-- OpenSSL 1.1.1, the version of the application: other numbers and words in its own error texts; the old ciphers are there, as in the original. The PC has version 3 as well.
+-- `~11 answer | reason`: only with 1.1.1; `~P index answer | reason`: only on the iPhone.
+local V11 = js.context():eval("(function(){try{require('crypto').createPrivateKey('x')}catch(e){return String(String(e.message).indexOf('error:0909006C')>=0)}return 'false'})()"):to_string() == 'true'
 local bad, count = {}, {equal = 0, purpose = 0, open = 0}
 local function same(c, got, want, over)
-  c:set('__g', got) c:set('__w', want) c:set('__o', over)
+  c:set('__g', got) c:set('__w', want) c:set('__o', over) c:set('__v11', V11)
   return c:eval([[(function () {
-    function norm(v) { if (Array.isArray(v)) return v.map(norm); if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = norm(v[k]) }); return o } return v }
+    function norm(v) { if (__v11 && typeof v === 'string') return v.replace(/error:[0-9A-F]{8}:.*$/, 'error of OpenSSL'); if (Array.isArray(v)) return v.map(norm); if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = norm(v[k]) }); return o } return v }
     function parse(t) { try { return JSON.parse(t) } catch (e) { return t } }
     var g = parse(__g), w = parse(__w), o = JSON.parse(__o);
     Object.keys(o).forEach(function (i) { if (i === '*') w = parse(o[i]); else w[i] = JSON.parse(o[i]) });
@@ -53,7 +57,9 @@ local function section(name, setup, lines)
     if l:sub(1, 5) == '=> ?' .. ' ' then asked = nil count.open = count.open + 1
     elseif l:sub(1, 3) == '=> ' then want = l:sub(4)
     elseif l:sub(1, 4) == '~ ? ' then asked = nil count.open = count.open + 1
-    elseif l:sub(1, 2) == '~ ' then local i, t = l:match('^~ (%S+) (.*) | ') over[i] = t
+    elseif l:sub(1, 4) == '~11 ' then if V11 then over['*'] = l:match('^~11 (.*) | ') end
+    elseif l:sub(1, 3) == '~P ' then if PHONE then local i, t = l:match('^~P (%S+) (.*) | ') over[i] = t end
+    elseif l:sub(1, 2) == '~ ' then local i, t, why = l:match('^~ (%S+) (.*) | (.*)$') if not (V11 and why:find('old ciphers', 1, true) or PHONE and (why:find('on the PC', 1, true) or why:find('PC of the test', 1, true) or why:find('operating system byte', 1, true))) then over[i] = t end
     else finish() asked = l end
   end
   finish() ev('require("fs").rmSync(D,{recursive:true,force:true});0')
@@ -289,7 +295,7 @@ A(app,['bundles','all_procs','allProcs'])
 ~ * ["undefined","object","object"] | a call without argument collects, as Bun does; the original wants a cdata
 (async function(){var S='cb.refjs.none',o=[],l=['localized_name','bundle_path','data_path','team_id','group_info','plugin_info','icon_data','entitlements','pid_for_bid','is_running'];for(var i=0;i<l.length;i++){var v;try{v=await app[l[i]](S)}catch(e){v='THROW '+e.message}o.push([l[i],v===undefined?'undefined':v])}return o})()
 => [["localized_name",null],["bundle_path",null],["data_path",null],["team_id",null],["group_info",{}],["plugin_info",[]],["icon_data","Buffer(9881):89504e470d0a1a0a0000000d4948445200000078000000780806000000396436d2000000017352474200aece1ce90000006c655849664d4d002a000000080004011a0005000000010000003e011b0005000000010000004601280003000000010002000087690004000000010000004e00000000000000900000000100000090000000010002a00200040000000100000078a003000400000001000000780000000062c8bce80000000970485973000016250000162501495224f00000001c69444f540000000200"],["entitlements",null],["pid_for_bid",0],["is_running",false]]
-~ 6 ["icon_data",null] | the original gives the picture of an empty icon for an unknown app; null tells that there is none
+~ 6 ["icon_data",null] | on the PC there are no icons; the iPhone gives the picture of an empty icon for an unknown app, as in the original
 (async function(){var o=await device.is_vpn_on(),p=await device.vpn_status();return [Object.keys(o).map(function(k){return k+' '+T(o[k])}),Object.keys(p).map(function(k){return k+' '+T(p[k])}),JSON.stringify(o)===JSON.stringify(p)]})()
 => [["connected boolean","status string"],["connected boolean","status string"],true]
 (async function(){var a=await app.info_for_pid(999999);return [T(a),a&&Object.keys(a),T(await app.state_for_pid(999999)),T(await app.used_memory(999999)),T(await app.bid_for_pid(999999))]})()
@@ -314,6 +320,7 @@ A(app,['bundles','all_procs','allProcs'])
 section("crypto", [=====[var C=crypto;var K16=Buffer.alloc(16,7),IV=Buffer.alloc(16,9),K32=Buffer.alloc(32,5);var RP=C.generateKeyPairSync("rsa",{modulusLength:1024});]=====], [=====[
 [C.createHash('sha256').update('abc').digest('hex'),C.createHash('md5').update('a').update(Buffer.from('bc')).digest('base64'),C.createHash('sha1').update('616263','hex').digest('hex'),C.createHash('SHA512').update('').digest('hex'),C.createHash('sha384').digest('latin1').length,Buffer.isBuffer(C.createHash('md5').digest()),C.createHash('ripemd160').update('a').digest('hex')]
 => THROW Error: Digest method not supported
+~11 ["ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","kAFQmDzST7DWlj99KOF/cg==","a9993e364706816aba3e25717850c26c9cd0d89d","cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",48,true,"0bdc9d2d256b3ee9daae347be6f4dc835a467ffe"] | ripemd160 is there too; the original has not got it
 (function(){var h=C.createHash('md5').update('a'),k=h.copy();return [h.update('b').digest('hex'),k.digest('hex'),X(function(){return h.digest()}),X(function(){return h.update('q')}),X(function(){return h.copy()})]})()
 => ["187ef4436122d1cc2f40dc2b92f0eba0","0cc175b9c0f1b6a831c399e269772661","THROW Error: Digest already called","THROW Error: Digest already called","[emitter]"]
 ~ 2 "THROW Error: Digest already called [ERR_CRYPTO_HASH_FINALIZED]" | same text, with Node's error code added
@@ -702,9 +709,11 @@ CB(function(cb){C.exec('echo ex',cb)})
 => ["THROW Error: spawn failed","",""]
 ~ 0 null | there is a shell on the PC (the phone of the comparison has none)
 ~ 1 "ex\n" | there is a shell on the PC (the phone of the comparison has none)
+~P 0 "THROW Error: spawn failed [ENOENT]" | same text, with Node's error code added
 X(function(){return C.execSync('echo ex')})
 => "THROW Error: The file “sh” couldn’t be opened because there is no such file."
 ~ * "ex\n" | there is a shell on the PC (the phone of the comparison has none)
+~P * "THROW Error: The file “sh” couldn’t be opened because there is no such file. [ENOENT]" | same text, with Node's error code added
 ]=====])
 section("ffi", [=====[var F=bun_ffi,G=__jsc_native_bun_ffi,L1=process.platform==='linux'?'libc.so.6':'/usr/lib/libSystem.B.dylib',B=BunboxStructLite;]=====], [=====[
 [F===require('bun:ffi'),F===require('ffi'),Object.keys(G).filter(function(k){return G[k]!==F[k]})]
@@ -1022,7 +1031,7 @@ P.open(no,'r')
 => ["0123456789","W"]
 (async function(){W('wt');var l=[],w=n.watch(D+'/wt',function(e,f){l.push(e,f)});await wait(150);W('wt','new');await wait(400);w.close();return [w instanceof n.FSWatcher,l.slice(0,2)]})()
 => [true,["rename","wt"]]
-~ 1 ["change","wt"] | the kind of the first event comes from the system (Linux here)
+~ 1 ["change","wt"] | writeFileSync writes into the file, as in Node.js; the original puts a new file in its place
 [X(function(){return n.watch(no)}),X(function(){return typeof new n.FSWatcher()}),X(function(){return typeof new n.FileHandle(5)})]
 => [{"path":"<D>/none/x","on":"[fn ]","once":"[fn ]","close":"[fn ]","ref":"[fn ]","unref":"[fn ]"},"THROW TypeError: fs.watch: path must be a string [ERR_INVALID_ARG_TYPE]","object"]
 ~ 0 "THROW Error: ENOENT: No such file or directory, stat '<D>/none/x' [ENOENT]" | a missing file is reported as in Node.js
@@ -1032,5 +1041,5 @@ P.open(no,'r')
 CB(function(cb){__jsc_native_fs.rm(W('nrm'),{force:true},function(e){cb(e,fs.existsSync(D+'/nrm'))})})
 => ?  the original never calls the callback of this native function
 ]=====])
-sys.log(('refjs: %d equal, %d different on purpose, %d not compared'):format(count.equal, count.purpose, count.open))
+print(('refjs: %d equal, %d different on purpose, %d not compared'):format(count.equal, count.purpose, count.open))
 if #bad > 0 then error(#bad .. ' answers changed\n' .. table.concat(bad, '\n'), 0) end

@@ -105,7 +105,7 @@ static int ossl2(void) {
   MOC_OSSL2(LOAD)
   state = 1;
 #else
-  void *h = dlopen("libcrypto.so.3", RTLD_NOW);
+  const char *own = getenv("MOC_LIBCRYPTO"); void *h = own && *own ? dlopen(own, RTLD_NOW) : dlopen("libcrypto.so.3", RTLD_NOW);
   if (!h) h = dlopen("libcrypto.so.1.1", RTLD_NOW);
   state = h ? 1 : -1;
   MOC_OSSL2(LOAD)

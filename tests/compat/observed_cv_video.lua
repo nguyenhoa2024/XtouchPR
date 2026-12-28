@@ -170,7 +170,7 @@ end
 print('observed_cv_video video ok')
 
 -- ---------- videoio: Motion JPEG in AVI ----------
-local dir = os.getenv('HOME') .. '/' local path = dir .. 'cb_cvvideo_test.avi'
+local dir = (file.currentdir() == '/' and XXT_LOG_PATH or os.getenv('HOME')) .. '/' local path = dir .. 'cb_cvvideo_test.avi'
 err("bad argument #1 to '?' (string expected, got no value)", vio.open_writer) err("bad argument #2 to '?' (fourcc must be four bytes)", vio.open_writer, path, 'MJ', 10, 32, 24) err("bad argument #3 to '?' (number expected, got string)", vio.open_writer, path, 'MJPG', 'a', 32, 24)
 err("bad argument #4 to '?' (number expected, got no value)", vio.open_writer, path, 'MJPG', 10) err("bad argument #5 to '?' (number expected, got table)", vio.open_writer, path, 'MJPG', 10, 32, {}) err("bad argument #4 to '?' (invalid video dimensions)", vio.open_writer, path, 'MJPG', 10, 0, 24)
 do local w, why = vio.open_writer(path, 'XVID', 10, 32, 24) eq(w, nil) eq(why, 'unsupported video codec; use avc1/H264 or MJPG/JPEG') w, why = vio.open_writer(dir .. 'cb_cvvideo_nodir/x.avi', 'MJPG', 10, 32, 24) eq(w, nil) eq(why, 'No such file or directory')
@@ -179,8 +179,8 @@ do local w, why = vio.open_writer(path, 'XVID', 10, 32, 24) eq(w, nil) eq(why, '
   for _, four in ipairs { 'MJPG', 'avc1' } do w, why = vio.open_writer(dir .. 'cb_cvvideo_test.xyz', four, 10, 32, 24) eq(w, nil) eq(why, 'unsupported video container') end
   err("bad argument #3 to '?' (fps must be positive)", vio.open_writer, path, 'MJPG', 0, 32, 24)
   w = vio.open_writer(path, 'MJPG', 10, 32, 24) local ok, said = w:release() eq(ok, false) eq(said, 'could not save video file: No message available on STREAM') eq(io.open(path), nil) eq(select('#', w:release()), 0)
-  proc_put('stub.video', 'absent')                                                                  -- a build without the system's video host; with it: observed_cv_h264.lua
-  w, why = vio.open_writer(dir .. 'cb_cvvideo_test.mp4', 'avc1', 10, 32, 24) eq(w, nil) eq(why, 'image.cv.videoio.open_writer: MP4 and MOV are not available in XtouchPR here; use MJPG in an .avi file') eq(io.open(dir .. 'cb_cvvideo_test.mp4'), nil) proc_put('stub.video', '') end
+  if file.currentdir() ~= '/' then proc_put('stub.video', 'absent')                                                                  -- a build without the system's video host; with it: observed_cv_h264.lua
+  w, why = vio.open_writer(dir .. 'cb_cvvideo_test.mp4', 'avc1', 10, 32, 24) eq(w, nil) eq(why, 'image.cv.videoio.open_writer: MP4 and MOV are not available in XtouchPR here; use MJPG in an .avi file') eq(io.open(dir .. 'cb_cvvideo_test.mp4'), nil) proc_put('stub.video', '') end end
 local w = vio.open_writer(path, 'MJPG', 12.5, 32, 24) do local mt = getmetatable(w) eq(mt.__name, 'cv.vision.writer') eq(mt.__index, mt) local ks = {} for k in pairs(mt) do ks[#ks + 1] = k end table.sort(ks) eq(table.concat(ks, ' '), '__gc __index __name release write') end
 local m = cv.mat.zeros(24, 32, 'uint8C3') for i = 1, 5 do m:set(0, 0, { i * 9, 0, 0 }) eq(w:write(m), true) end
 do local pic = image.new(32, 24) eq(w:write(pic), true) pic:destroy() end
@@ -203,7 +203,7 @@ c:release() c:release() err("bad argument #1 to '?' (object has been released)",
 -- read() on the PC gives nil only because this build cannot decode a JPEG: the reader hands over exactly the bytes of the frame, and with a picture this build does decode (PNG) it answers a matrix.
 do
   local codecs = cv.imgcodecs local real, got = codecs.imdecode, nil codecs.imdecode = function(d, f) got = d return real(d, f) end
-  local r = vio.open_file(path) r:read() r:release() eq(got:sub(1, 10), 'JPEG 32x24')
+  local r = vio.open_file(path) r:read() r:release() eq(got:sub(1, 10) == 'JPEG 32x24' or got:sub(1, 3) == '\xFF\xD8\xFF', true, 'bytes of the frame')
   local png = codecs.imencode('.png', cv.mat.zeros(24, 32, 'uint8C3')) local f = io.open(path, 'rb') local whole = f:read('a') f:close()
   if type(png) == 'string' then
     local at = whole:find('movi', 1, true) local movi = 'movi00dc' .. string.pack('<I4', #png) .. png .. (#png % 2 == 1 and '\0' or '') local body = whole:sub(9, at - 9) .. 'LIST' .. string.pack('<I4', #movi) .. movi

@@ -1,7 +1,7 @@
 -- image.cv, cv.mat and the cv.vision objects: what 1.3.8-20261225111225 answered on 28 Dec 2026.
 -- Small pictures made here (preamble); whole numbers by a hash of the bytes, others with five digits. "?" = run but not compared: no JPEG decoder on the PC, file of the phone, alpha kept unmultiplied here.
 -- Left out: lines whose fifth digit hangs on the last bit of the arithmetic (shift of a picture to itself, spectra that are almost zero), one Lanczos picture.
-D = file.currentdir() .. '/'
+D = (file.currentdir() == '/' and XXT_LOG_PATH or file.currentdir()) .. '/'       -- on the phone the current folder is /, in the original too
 local LAZY = {} local E = setmetatable({}, { __index = function(t, k) local f = LAZY[k] if f then f(t) return rawget(t, k) end return _G[k] end }) local cv = require('image.cv') E.cv, E.image = cv, setmetatable({ cv = cv }, { __index = image })
 local function num(v) if math.type(v) == 'integer' then return tostring(v) end local s = ('%.5g'):format(v) return 'f:' .. (s == '-0' and '0' or s) end
 local function fnv(s) local h = 2166136261 for i = 1, #s do h = ((h ~ s:byte(i)) * 16777619) & 0xffffffff end return ('%08x'):format(h) end

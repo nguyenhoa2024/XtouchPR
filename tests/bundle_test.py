@@ -32,7 +32,7 @@ def info(widget=False):
     block = spec[spec.index("Generated/Info.plist"):spec.index("ASSETCATALOG_COMPILER_APPICON_NAME")]
     out = {k: "text" for k in re.findall(r"^        ([A-Z][\w~]*):", block, re.M)}
     icon = lambda *n: {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon", "CFBundleIconFiles": list(n)}}
-    out.update(common, CFBundleIdentifier=B.APP_ID, CFBundleExecutable="XtouchPR", MocServerURL="https://example.org", UILaunchScreen={"UIColorName": "LaunchBackground", "UIImageName": "LaunchLogo"},
+    out.update(common, CFBundleIdentifier=B.APP_ID, CFBundleExecutable="XtouchPR", MocServerURL="https://example.org", UILaunchStoryboardName="LaunchScreen",
                UIBackgroundModes=["audio", "fetch", "processing"], BGTaskSchedulerPermittedIdentifiers=[B.APP_ID + ".refresh"])
     out["CFBundleIcons"], out["CFBundleIcons~ipad"] = icon("AppIcon60x60"), icon("AppIcon60x60", "AppIcon76x76")
     return out
@@ -44,7 +44,7 @@ rights = plistlib.loads(B.source("Entitlements.plist"))
 
 
 def package(**app):
-    files = {"AppIcon60x60@2x.png": b"x", "AppIcon76x76@2x~ipad.png": b"x", "Assets.car": b"AppIcon LaunchLogo LaunchBackground AccentColor", "Info.plist": plistlib.dumps(info()), W + "Info.plist": plistlib.dumps(info(True)),
+    files = {"AppIcon60x60@2x.png": b"x", "AppIcon76x76@2x~ipad.png": b"x", "Assets.car": b"AppIcon LaunchLogo LaunchBackground AccentColor", "LaunchScreen.storyboardc/Info.plist": plistlib.dumps({}), "Info.plist": plistlib.dumps(info()), W + "Info.plist": plistlib.dumps(info(True)),
              "XtouchPR": image(**{**dict(libraries=libraries, body=body, signed=rights), **app}), W + "MocWidget": image(libraries=libraries[:1], signed=plistlib.loads(B.source("MocWidget.entitlements"))),
              "PrivacyInfo.xcprivacy": B.source("Resources/PrivacyInfo.xcprivacy"), W + "PrivacyInfo.xcprivacy": B.source("Resources/Widget/PrivacyInfo.xcprivacy"), "onnxruntime-notices.txt": B.source("Resources/onnxruntime-notices.txt")}
     for folder in ("models", "tessdata"):
@@ -67,7 +67,7 @@ def expect(files, word, states=("FAIL",), **more):
 whole = package(); expect(whole, None)
 def without(name): f = dict(whole); del f[name]; return f
 for name in sorted(whole):                                          # every file of the package is needed
-    word = "Info.plist" if name.endswith("Info.plist") else name.split("/")[-1].split("@")[0].replace("AppIcon60x60", "home screen").replace("AppIcon76x76", "home screen").replace(".car", "")
+    word = "launch screen" if "storyboardc" in name else "Info.plist" if name.endswith("Info.plist") else name.split("/")[-1].split("@")[0].replace("AppIcon60x60", "home screen").replace("AppIcon76x76", "home screen").replace(".car", "")
     expect(without(name), word)
 for name in ("models/ppocr_ch/dict.txt", "tessdata/eng.traineddata"): expect(dict(whole, **{name: b"other"}), name)
 def plist(change, name="Info.plist"): d = plistlib.loads(whole[name]); change(d); return dict(whole, **{name: plistlib.dumps(d)})

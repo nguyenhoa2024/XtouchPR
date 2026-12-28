@@ -208,8 +208,8 @@ def checks(p, other_version=False):
     for key, tail in (("CFBundleIcons", "@2x.png"), ("CFBundleIcons~ipad", "@2x~ipad.png")):
         icon = info.get(key, {}).get("CFBundlePrimaryIcon", {}); files = icon.get("CFBundleIconFiles", [])
         yield test(icon.get("CFBundleIconName") == "AppIcon" and files and (files[-1] + tail) in p.files, "icon of the home screen, " + key, str(icon))
-    launch = info.get("UILaunchScreen", {})
-    yield test(launch.get("UIColorName") in names and launch.get("UIImageName") in names, "launch screen", str(launch))
+    launch = str(info.get("UILaunchStoryboardName", ""))
+    yield test(launch and "UILaunchScreen" not in info and (launch + ".storyboardc/Info.plist") in p.files, "launch screen", launch or "no storyboard")
     odd = [f for f in p.files if re.search(r"\.(lua|py|sh|c|h|m|mm|cpp|swift|md|env|p12|pem|key|mobileprovision|yml|a|o|so|map)$|(^|/)(\.git|\.env|node_modules)", f) and not f.endswith("embedded.mobileprovision")]
     yield test(not odd, "no sources, keys or private files", ", ".join(odd[:5]))
 

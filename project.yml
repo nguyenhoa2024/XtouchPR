@@ -132,11 +132,8 @@ targets:
         # Chạy nền cho Scheduler (BGTaskScheduler). Là khoá Info.plist (KHÔNG phải Entitlements).
         UIBackgroundModes: [audio, fetch, processing]          # audio: a running script plays silence so that it keeps running when it opens another application
         BGTaskSchedulerPermittedIdentifiers: [com.xtouchpr.XXTExplorer.refresh]
-        # Màn hình khởi động: dấu PR trên nền sáng hoặc tối theo máy (iOS/Assets.xcassets/generate_icons.py).
-        UILaunchScreen:
-          UIColorName: LaunchBackground
-          UIImageName: LaunchLogo
-          UIImageRespectsSafeAreaInsets: true
+        # Launch screen: the mark at 160 points in the middle, light or dark (iOS/LaunchScreen.storyboard). Not UILaunchScreen: iOS 15.8 stretched its picture over the whole screen on one test phone.
+        UILaunchStoryboardName: LaunchScreen
         # White status bar text on the coloured navigation bars, as the original. No screen hides or changes it, and SwiftUI on iOS 15 offers no way to choose it per screen.
         UIStatusBarStyle: UIStatusBarStyleLightContent
         UIViewControllerBasedStatusBarAppearance: false

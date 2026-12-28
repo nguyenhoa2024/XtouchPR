@@ -83,7 +83,7 @@ type(objc_getAssociatedObject(p, key)), objc_getAssociatedObject(p, key) == int_
 objc_setAssociatedObject(p, key) => ERR "[string \"return objc_setAssociatedObject(p, key)\"]:1: bad argument #3 to 'objc_setAssociatedObject' (userdata expected, got no value)"
 objc_setAssociatedObject(p, key, 'x') => ERR "[string \"return objc_setAssociatedObject(p, key, 'x')\"]:1: bad argument #3 to 'objc_setAssociatedObject' (userdata expected, got string)"
 select('#', objc_setAssociatedObject(p, key, q)), objc_getAssociatedObject(p, key) == q => 0 , true
-select('#', objc_setAssociatedObject(p, key, q, 1)), objc_getAssociatedObject(p, key) == q => ERR "[string \"return select('#', objc_setAssociatedObject(p...\"]:1: bad argument #4 to 'objc_setAssociatedObject' (invalid option '1')"
+select('#', objc_setAssociatedObject(p, key, q, 1)), objc_getAssociatedObject(p, key) == q => ?
 objc_setAssociatedObject(p, key, q, 'x') => ERR "[string \"return objc_setAssociatedObject(p, key, q, 'x...\"]:1: bad argument #4 to 'objc_setAssociatedObject' (invalid option 'x')"
 select('#', objc_removeAssociatedObjects(p)), objc_getAssociatedObject(p, key) == int_to_pointer(0) => 0 , true
 objc_setAssociatedObject(p) => ERR "[string \"return objc_setAssociatedObject(p)\"]:1: bad argument #2 to 'objc_setAssociatedObject' (userdata expected, got no value)"

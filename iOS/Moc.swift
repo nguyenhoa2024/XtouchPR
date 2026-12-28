@@ -157,7 +157,7 @@ private final class LicenseRequestDelegate: NSObject, URLSessionTaskDelegate {
     }
 }
 
-/// What iOS shows while the application starts (UILaunchScreen in project.yml), kept for the moment until the licence on this device has been read.
+/// What iOS shows while the application starts (iOS/LaunchScreen.storyboard), kept for the moment until the licence on this device has been read.
 private struct LaunchCover: View {
     var body: some View {
         ZStack {

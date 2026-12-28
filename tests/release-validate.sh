@@ -174,8 +174,10 @@ for row in images:
 check(slots=={(i,n,s) for i,ns,ss in [("iphone",[20,29,40,60],[2,3]),("ipad",[20,29,40,76],[1,2]),("ipad",[83.5],[2]),("ios-marketing",[1024],[1])] for n in ns for s in ss},"18 icon slots")
 check(not subprocess.check_output(["git","status","--porcelain","--untracked-files=all","--",":(glob)**/Entitlements.plist"]),"Entitlements unchanged")
 check(app["info"]["path"]=="Generated/Info.plist" and app["settings"]["ASSETCATALOG_COMPILER_APPICON_NAME"]=="AppIcon","Info source and catalog")
-info=app["info"]["properties"]; launch=info["UILaunchScreen"]
-for kind,name in (("colorset",launch["UIColorName"]),("imageset",launch["UIImageName"])):
+info=app["info"]["properties"]; board=P("iOS",info["UILaunchStoryboardName"]+".storyboard").read_text()
+import xml.etree.ElementTree as ET
+view=ET.fromstring(board); logo=view.find(".//imageView"); check(view.get("launchScreen")=="YES" and "UILaunchScreen" not in info and {c.get("firstAttribute"):c.get("constant") for c in logo.iter("constraint")}=={"width":"160","height":"160"},"launch screen with a fixed size")
+for kind,name in (("colorset",view.find(".//view/color").get("name")),("imageset",logo.get("image"))):
     folder=P("iOS/Assets.xcassets",name+"."+kind); rows=json.loads((folder/"Contents.json").read_text())["images" if kind=="imageset" else "colors"]
     check(rows and all((folder/r["filename"]).read_bytes()[:8]==b"\x89PNG\r\n\x1a\n" for r in rows if kind=="imageset"),"launch screen "+name)
 check(len(info["UISupportedInterfaceOrientations"])==3 and len(info["UISupportedInterfaceOrientations~ipad"])==4 and app["settings"]["TARGETED_DEVICE_FAMILY"]=="1,2","iPhone and iPad orientations")

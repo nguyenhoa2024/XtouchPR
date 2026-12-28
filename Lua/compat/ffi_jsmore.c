@@ -90,13 +90,13 @@ typedef int (*PassFn)(char *, int, int, void *);
   X(int, EVP_PBE_scrypt, EVP_PBE_scrypt, (const char *, size_t, const unsigned char *, size_t, uint64_t, uint64_t, uint64_t, uint64_t, unsigned char *, size_t)) \
   X(const void *, EVP_get_cipherbyname, EVP_get_cipherbyname, (const char *)) X(void *, EVP_CIPHER_CTX_new, EVP_CIPHER_CTX_new, (void)) X(void, EVP_CIPHER_CTX_free, EVP_CIPHER_CTX_free, (void *)) \
   X(int, EVP_CipherInit_ex, EVP_CipherInit_ex, (void *, const void *, void *, const unsigned char *, const unsigned char *, int)) X(int, EVP_CipherUpdate, EVP_CipherUpdate, (void *, unsigned char *, int *, const unsigned char *, int)) \
-  X(int, EVP_CipherFinal_ex, EVP_CipherFinal_ex, (void *, unsigned char *, int *)) X(int, EVP_CIPHER_CTX_ctrl, EVP_CIPHER_CTX_ctrl, (void *, int, int, void *)) X(int, EVP_CIPHER_CTX_set_padding, EVP_CIPHER_CTX_set_padding, (void *, int)) \
+  X(int, EVP_CipherFinal_ex, EVP_CipherFinal_ex, (void *, unsigned char *, int *)) X(int, EVP_CIPHER_CTX_ctrl, EVP_CIPHER_CTX_ctrl, (void *, int, int, void *)) X(int, EVP_CIPHER_CTX_set_padding, EVP_CIPHER_CTX_set_padding, (void *, int)) X(void, EVP_CIPHER_CTX_set_flags, EVP_CIPHER_CTX_set_flags, (void *, int)) \
   X(int, EVP_CIPHER_CTX_set_key_length, EVP_CIPHER_CTX_set_key_length, (void *, int)) X(int, EVP_CIPHER_key_length, EVP_CIPHER_get_key_length, (const void *)) X(int, EVP_CIPHER_iv_length, EVP_CIPHER_get_iv_length, (const void *)) \
   X(int, EVP_CIPHER_block_size, EVP_CIPHER_get_block_size, (const void *)) X(unsigned long, EVP_CIPHER_flags, EVP_CIPHER_get_flags, (const void *)) X(int, EVP_CIPHER_nid, EVP_CIPHER_get_nid, (const void *)) \
   X(void *, BIO_new_mem_buf, BIO_new_mem_buf, (const void *, int)) X(void *, BIO_new, BIO_new, (const void *)) X(const void *, BIO_s_mem, BIO_s_mem, (void)) X(int, BIO_free, BIO_free, (void *)) X(long, BIO_ctrl, BIO_ctrl, (void *, int, long, void *)) \
   X(void *, PEM_read_bio_PrivateKey, PEM_read_bio_PrivateKey, (void *, void **, PassFn, void *)) X(void *, PEM_read_bio_PUBKEY, PEM_read_bio_PUBKEY, (void *, void **, PassFn, void *)) \
   X(void *, PEM_read_bio_RSAPublicKey, PEM_read_bio_RSAPublicKey, (void *, void **, PassFn, void *)) X(void *, PEM_read_bio_X509, PEM_read_bio_X509, (void *, void **, PassFn, void *)) \
-  X(void *, X509_get_pubkey, X509_get_pubkey, (void *)) X(void, X509_free, X509_free, (void *)) X(void *, d2i_AutoPrivateKey, d2i_AutoPrivateKey, (void **, const unsigned char **, long)) \
+  X(void *, X509_get_pubkey, X509_get_pubkey, (void *)) X(void, X509_free, X509_free, (void *)) X(void *, d2i_AutoPrivateKey, d2i_AutoPrivateKey, (void **, const unsigned char **, long)) X(void *, d2i_PrivateKey, d2i_PrivateKey, (int, void **, const unsigned char **, long)) \
   X(void *, d2i_PUBKEY, d2i_PUBKEY, (void **, const unsigned char **, long)) X(void *, d2i_RSAPublicKey, d2i_RSAPublicKey, (void **, const unsigned char **, long)) \
   X(void *, d2i_PKCS8PrivateKey_bio, d2i_PKCS8PrivateKey_bio, (void *, void **, PassFn, void *)) X(void *, EVP_PKEY_new, EVP_PKEY_new, (void)) X(int, EVP_PKEY_set1_RSA, EVP_PKEY_set1_RSA, (void *, void *)) \
   X(void, RSA_free, RSA_free, (void *)) X(void, EVP_PKEY_free, EVP_PKEY_free, (void *)) X(int, EVP_PKEY_base_id, EVP_PKEY_get_base_id, (const void *)) X(int, EVP_PKEY_bits, EVP_PKEY_get_bits, (const void *)) \
@@ -135,7 +135,8 @@ static int ossl(void) {                                                  /* 1: t
   MOC_OSSL(LOAD)
   state = 1;
 #else
-  void *h = dlopen("libcrypto.so.3", RTLD_NOW);
+  const char *own = getenv("MOC_LIBCRYPTO");                             /* the PC tests: the version iOS has (tests/run-automation.sh) */
+  void *h = own && *own ? dlopen(own, RTLD_NOW) : dlopen("libcrypto.so.3", RTLD_NOW);
   if (!h) h = dlopen("libcrypto.so.1.1", RTLD_NOW);
   state = h ? 1 : -1;
 #define LOAD(ret, name, alt, args) if (h && !(*(void **)&o_##name = dlsym(h, #name)) && !(*(void **)&o_##name = dlsym(h, #alt))) state = -1;
@@ -331,6 +332,7 @@ NATIVE(c_cipher_new) {                                                   /* (nam
   unsigned long f = o_EVP_CIPHER_flags(c);
   void *x = o_EVP_CIPHER_CTX_new();
   o_ERR_clear_error();
+  if (x) o_EVP_CIPHER_CTX_set_flags(x, 1);                               /* EVP_CIPHER_CTX_FLAG_WRAP_ALLOW: 1.1.1 (iOS) refuses the key wrap modes (AES-KW of crypto.subtle) without it */
   int ok = x && o_EVP_CipherInit_ex(x, c, NULL, NULL, NULL, enc) == 1;
   if (ok && (f & 0x200000)) ok = o_EVP_CIPHER_CTX_ctrl(x, 0x9, (int)in, NULL) == 1;                         /* AEAD: the length of the nonce */
   if (ok && tag >= 0 && ((f & 0xF0007) == 7 || (f & 0xF0007) == 0x10003)) ok = o_EVP_CIPHER_CTX_ctrl(x, 0x11, tag, NULL) == 1;
@@ -428,7 +430,10 @@ NATIVE(c_pk_parse) {                                                     /* (byt
     if (!key) { pw.asked = 0; bio = o_BIO_new_mem_buf(p, (int)n); key = o_PEM_read_bio_PrivateKey(bio, NULL, pass_cb, &pw); o_BIO_free(bio); }
   } else if (priv) {
     if (type && !strcmp(type, "pkcs8") && pw.p) { bio = o_BIO_new_mem_buf(p, (int)n); key = o_d2i_PKCS8PrivateKey_bio(bio, NULL, pass_cb, &pw); o_BIO_free(bio); }
-    else { q = p; key = o_d2i_AutoPrivateKey(NULL, &q, (long)n); }
+    else {      /* OpenSSL 1.1.1 (iOS) tells the kinds apart by the number of members: an EC key without its public half counts as PKCS#8 and is refused, so the kind is said */
+      if (type && !strcmp(type, "sec1")) { q = p; key = o_d2i_PrivateKey(408, NULL, &q, (long)n); if (!key) o_ERR_clear_error(); }
+      if (!key) { q = p; key = o_d2i_AutoPrivateKey(NULL, &q, (long)n); }
+    }
   } else {
     q = p;
     if (type && !strcmp(type, "pkcs1")) key = from_rsa(o_d2i_RSAPublicKey(NULL, &q, (long)n)); else key = o_d2i_PUBKEY(NULL, &q, (long)n);

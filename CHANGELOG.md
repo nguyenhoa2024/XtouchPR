@@ -2,7 +2,15 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.50 — chưa phát hành
+## 0.51 — chưa phát hành
+
+### Sửa lỗi
+- Logo lúc mở ứng dụng luôn đúng cỡ, không còn bị phóng to và méo ở một số máy.
+- `jscore`: `createECDH().setPrivateKey`, khoá EC dạng `sec1`, mã hoá `aes-wrap` và AES-KW chạy được trên iPhone.
+- `objc.try`, `objc.trycatch` trả kết quả của hàm và nhận một đối số, như bản gốc.
+- `objc_setAssociatedObject` báo lỗi khi thiếu đối số thứ ba, như bản gốc.
+
+## 0.50 (build 54) — 2026-12-29
 
 ### Sửa lỗi
 - `ssl`: `conn:sethost` từ chối máy chủ có chứng chỉ sai tên. Trước đây hàm nhận tên nhưng không kiểm, script tưởng đã an toàn.

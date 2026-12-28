@@ -265,8 +265,29 @@ objc.block, objc.newblock, objc.new_block = new_block, new_block, new_block
 
 -- ---------- exceptions ----------
 function objc.throw(e) if type(e) == 'userdata' then e = light(e) else e = tostring(e) end return objc_throw(e) end
-objc.try = objc_try_only
-objc.trycatch = objc_try_catch objc.try_catch = objc_try_catch
+-- objc.try(f, ...) -> true, results of f(...), or false, exception or error of Lua. objc.trycatch(f [, handler]) gives f no arguments and calls the handler with an exception (not with an error of Lua);
+-- the exception is returned all the same, and an error in the handler takes its place. Asked on 29 Dec 2026. The global objc_try_catch and objc_try_only pass no results on.
+local function attempt(f, ...)
+  local a, n, r = { ... }, select('#', ...), nil
+  local ok, e = objc_try_only(function() r = { f(unpack(a, 1, n)) } end)
+  if ok then return true, unpack(r) end
+  if type(e) == 'userdata' and not debug.getmetatable(e) then objc_autorelease(objc_retain(e)) return false, cast(id_t, e), true end      -- an exception comes as its address
+  return false, e
+end
+local function wants_function(v, n, name, word) if type(v) ~= 'function' then error(("bad argument #%d to 'objc.%s' (%s expected, got %s)"):format(n, name, word, v == nil and 'no value' or kind_of(v)), 3) end end
+local function two(ok, e) return ok, e end
+function objc.try(f, ...)
+  wants_function(f, 1, 'try', 'function')
+  local r = table.pack(attempt(f, ...)) if r[1] then return unpack(r, 1, r.n) end
+  return two(r[1], r[2])
+end
+function objc.try_catch(f, handler)
+  wants_function(f, 1, 'try_catch', 'function') if handler ~= nil then wants_function(handler, 2, 'try_catch', 'opt.function') end
+  local r = table.pack(attempt(f)) if r[1] then return unpack(r, 1, r.n) end
+  if r[3] and handler then local ok, e = attempt(handler, r[2]) if not ok then return false, e end end
+  return two(r[1], r[2])
+end
+objc.trycatch = objc.try_catch
 
 -- ---------- dispatch: the C functions (they take blocks), async and sync also with Lua functions ----------
 local function i64(v) return cast('long long', v) end
