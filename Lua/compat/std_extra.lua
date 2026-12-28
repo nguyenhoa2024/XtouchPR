@@ -345,7 +345,8 @@ do
   local function kind(TASK, ns)                                          -- ns: sys.task0, which is an NSTask in the original: other error texts, another default of qos
   local T = {} local TM = { __name = TASK, __index = T }                  -- the methods alone, as the original's table: scripts list them
   local function words(...) local t = { ... } for i = 1, #t do t[i] = tostring(t[i]) end return t end
-  local function make(...) local argv = words(...) return new(TM, TASK, { path = argv[1], argv = argv, io = {}, uid = 0, gid = 0, pgid = 0, qos = ns and 33 or 0 }) end      -- (program, argument, …): the program sees its path as argv[0]
+  local function full(p) if not ns and p:sub(1, 1) ~= '/' then p = (lfs.currentdir() .. '/' .. p):gsub('^//', '/') end return p end
+  local function make(...) local argv = words(...) if argv[1] then argv[1] = full(argv[1]) end return new(TM, TASK, { path = argv[1], argv = argv, io = {}, uid = 0, gid = 0, pgid = 0, qos = ns and 33 or 0 }) end      -- (program, argument, …): the program sees its path as argv[0]
   local function idle(t) if not t.started then return t end local at = getinfo(2, 'n') error((at and at.namewhat == 'method' and "calling '%s' on bad self (task is launched)" or "bad argument #1 to '%s' (task is launched)"):format(at and at.name or '?'), 3) end
   local function stream(t, s) local v = t.io[s] if v == nil then v = pipe() t.io[s] = v end return v end                    -- a stream nobody has set is a pipe
   for _, s in ipairs { 'stdin', 'stdout', 'stderr' } do
@@ -364,9 +365,9 @@ do
   end
   function T.args(t) t = own(t, TASK) local o = {} for i = 2, #t.argv do o[#o + 1] = t.argv[i] end return setmetatable(o, json.array_mt) end
   function T.exe_path(t) return own(t, TASK).path end
-  function T.set_exe_path(t, ...)                                        -- a relative path counts from the working directory
+  function T.set_exe_path(t, ...)                                        -- sys.task: a relative path counts from the folder of the script, not from work_dir; sys.task0 keeps it as it is
     t = idle(own(t, TASK)) local p = ... if type(p) ~= 'string' and type(p) ~= 'number' then cbad(2, 'set_exe_path', 'string', select('#', ...) + 1, p) end
-    p = tostring(p) if p:sub(1, 1) ~= '/' then p = ((t.cwd or lfs.currentdir()) .. '/' .. p):gsub('^//', '/') end t.path = p t.argv[1] = p return true
+    p = full(tostring(p)) t.path = p t.argv[1] = p return true
   end
   function T.set_args(t, ...)
     t = idle(own(t, TASK)) local a = ... if type(a) ~= 'table' then cbad(2, 'set_args', 'table', select('#', ...) + 1, a) end
