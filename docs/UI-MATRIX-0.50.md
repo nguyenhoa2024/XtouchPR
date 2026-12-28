@@ -40,7 +40,7 @@ Cột “Trạng thái hiện” ghi màn có gì khi đang tải / trống / l�
 | Studio ảnh / OCR | `iOS/ImageLab.swift` | có / có / có | `labimage`, `canvaszoom`, `pickercode` | TEST-PASS |
 | Nhật ký script | `iOS/LogViewer.swift` | có / có / có | `scriptlog`, `logbuffer` | TEST-PASS |
 | Bảng tự động hoá | `iOS/AutomationPanel.swift` | có / có / có | `autosample` | TEST-SKIP |
-| Lịch chạy | `iOS/SchedulerPanel.swift` | có / có / có | chưa có bài cho màn | TEST-SKIP |
+| Lịch chạy | `iOS/SchedulerPanel.swift` | có / có / có | `logbuffer` (tính giờ, chạy bù, đồng hồ bị vặn lùi, máy bận) | TEST-PASS |
 | Ghi thao tác | `iOS/RecorderScreen.swift` | — / — / có | `recording` | TEST-PASS |
 | Điều khiển máy khác | `iOS/RemoteControl.swift` | có / có / có | `xxtclient` | TEST-PASS |
 | Khác, giới thiệu | `iOS/MoreScreen.swift` | — / — / có | chưa có bài cho màn | TEST-SKIP |
