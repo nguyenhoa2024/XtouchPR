@@ -436,7 +436,10 @@ static void *volume_loop(void *p) {
     CFRelease(w->client); CFRelease(w->end); free(w);
     return NULL;
 }
+/* See SystemControl.h. */
+int moc_hid_may_listen(void) { return moc_signed_with("com.apple.private.hid.client.event-monitor") != 0 || moc_signed_with(SEND_RIGHT) != 0; }
 static int volume_start(void) {
+    if (!moc_hid_may_listen()) return 1;
     fn_client_create make = (fn_client_create)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
     p_register = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventCallback"); p_unregister = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientUnregisterEventCallback");
     p_schedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientScheduleWithRunLoop"); p_unschedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientUnscheduleWithRunLoop");

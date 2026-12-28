@@ -97,10 +97,11 @@ long IOHIDEventGetIntegerValue(void *e, uint32_t field){ return ((int*)e)[1 + (f
 static uint64_t event_stamp = 77; uint64_t IOHIDEventGetTimeStamp(void *e){ (void)e; return event_stamp; }            /* mach_absolute_time() of this test is 1: the stamp of what HID.c sends */
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
 static void on_volume(int usage, int down){ size_t l = strlen(volume); snprintf(volume + l, sizeof volume - l, "%X%c", usage, down ? '+' : '-'); }
+int moc_hid_may_listen(void); int moc_hid_watch_volume(void (*changed)(int, int)); static void heard(int u, int d){ (void)u; (void)d; }
 int main(int argc, char **argv){
     if(argc > 1 && !strcmp(argv[1], "refused")){                             /* iOS gives a client and throws the events away: nobody may hear "done" */
         signed_right = 0; moc_hid_touch(0, 1, 10, 10);
-        CHECK(!moc_hid_available() && moc_hid_key2("HOMEBUTTON", 1) == 1 && moc_hid_send_text("a") == 1 && moc_hid_key_known("HOMEBUTTON") == -1 && !rec[0], "a build without the right");
+        CHECK(!moc_hid_available() && moc_hid_key2("HOMEBUTTON", 1) == 1 && moc_hid_send_text("a") == 1 && moc_hid_key_known("HOMEBUTTON") == -1 && !moc_hid_may_listen() && moc_hid_watch_volume(heard) == 1 && !rec[0], "a build without the right");
         puts(fails ? "HIDLOGIC FAIL" : "HIDLOGIC OK"); return fails != 0;
     }
     moc_hid_prepare(); moc_hid_prepare(); usleep(20000);                       /* a thread makes the client; whoever asks meanwhile waits for it instead of hearing "not available" */
