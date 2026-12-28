@@ -157,6 +157,7 @@ Cập nhật: 2026-12-28 13:00. Các dòng 50-xx mới qua bài kiểm trên PC;
 | 50-34 | `sys.task0` coi đối số thứ hai là tên chương trình; `pipe:read(n)` không đọc đúng n byte; `setnonblock` trả sai | 0.50 | 🟡 | như bản gốc; `tests/compat/observed_refstd_*.lua` |
 | 50-35 | `sz.http`, `sz.i82.http`, `sz.ftp` trả kết quả của `http.*`, `ftp.*` | 0.50 | 🟡 | trả như bản gốc, `https://` vẫn chạy; `tests/compat_net/observed_refstd_net.lua` |
 | 50-36 | Câu lỗi của `no_os_execute`, `json2`, `file_manager_copy/move`, `thread.timer_stop` nêu sai tên hàm hoặc dòng | 0.50 | 🟡 | `tests/compat/observed_refstd_*.lua` |
+| 50-37 | Lỗi giữa chừng để lại tệp hoặc ống còn mở (`sys.task`, `sz.ftp.upload`); `sz.ftp.download` báo xong khi ghi tệp hỏng; đường dẫn FTP có `%25` bị giải mã hai lần; đọc được dữ liệu cũ sau khi đóng `pipe`; `phase_correlate` ảnh rất lớn dùng tới 512 MB; bấm Dừng không ngắt được `fit_ellipse` dài | 0.50 | 🟡 | Codex rà, Claude đọc lại; `tests/engine_cleanup.lua`, `tests/image_fit_edges.c` (ASan, UBSan) |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |

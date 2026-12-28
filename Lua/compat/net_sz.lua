@@ -13,24 +13,48 @@ local function request(method, url, seconds, headers, body)
   local http, ltn12 = require 'socket.http', require 'ltn12' local out, h = {}, { ['User-Agent'] = 'sz.so', ['Content-Type'] = 'application/x-www-form-urlencoded' }
   for k, v in pairs(type(headers) == 'table' and headers or {}) do for old in pairs(h) do if old:lower() == tostring(k):lower() then h[old] = nil end end h[k] = v end
   if body ~= nil then body = tostring(body) h['Content-Length'] = #body end
+  local req = { url = url, method = method, headers = h, source = body and ltn12.source.string(body) or nil, sink = ltn12.sink.table(out) }
   local before = http.TIMEOUT seconds = tonumber(seconds) if seconds then http.TIMEOUT = seconds end
-  local ok, r, status, got = pcall(http.request, { url = url, method = method, headers = h, source = body and ltn12.source.string(body) or nil, sink = ltn12.sink.table(out) })
+  local ok, r, status, got = pcall(function() return http.request(req) end)
   http.TIMEOUT = before if not ok then error(r, 0) end if not r then return -1, {}, '', status end return status, got, table.concat(out)
 end
 local function only(status, _, body) if status == 200 then return body end return nil end
 local HTTP = { get = function(url) return (only(request('GET', url))) end, post = function(url, body) return (only(request('POST', url, nil, nil, body == nil and '' or body))) end }
 local I82 = { get = function(url, seconds, headers) return request('GET', url, seconds, headers) end, post = function(url, seconds, headers, body) return request('POST', url, seconds, headers, body == nil and '' or body) end }
 -- download(url, file) -> true | nil, reason.  upload(file, url of a folder) -> bytes sent | nil, reason: the file keeps its name.
+local function remote(url)
+  local codec = require 'socket.url'
+  local u, why = codec.parse(url)
+  if not u or not u.host then return nil, why or 'missing hostname' end
+  if u.user then u.user = codec.unescape(u.user) end
+  if u.password then u.password = codec.unescape(u.password) end
+  return u
+end
 local function download(url, path)
-  assert(url) assert(path) local out, u = {}, require 'socket.url'.parse(url)
-  local ok, e = require 'socket.ftp'.get { host = u.host, port = u.port, user = u.user, password = u.password, path = require 'socket.url'.unescape(u.path or '/'), sink = require 'ltn12'.sink.table(out) }
-  if not ok then return nil, e end local f, why = io.open(path, 'wb') if not f then return nil, why end f:write(table.concat(out)) f:close() return true
+  assert(url) assert(path)
+  local u, why = remote(url)
+  if not u then return nil, why end
+  -- The file is touched only when all of the data is here. LuaSocket decodes the path once.
+  local out = {} u.sink = require 'ltn12'.sink.table(out)
+  local ok, e = require 'socket.ftp'.get(u) if not ok then return nil, e end
+  local f <close>, err = io.open(path, 'wb') if not f then return nil, err end
+  ok, e = f:write(table.concat(out)) if not ok then return nil, e end
+  ok, e = f:close() if not ok then return nil, e end
+  return true
 end
 local function upload(path, url)
-  assert(path) assert(url) local f, why = io.open(path, 'rb') if not f then return nil, why end
-  local u = require 'socket.url'.parse(url) local folder = require 'socket.url'.unescape(u.path or '/') if folder:sub(-1) ~= '/' then folder = folder .. '/' end
-  local sent, e = require 'socket.ftp'.put { host = u.host, port = u.port, user = u.user, password = u.password, path = folder .. path:match('[^/]*$'), source = require 'ltn12'.source.file(f) }
-  if not sent then if io.type(f) == 'file' then f:close() end return nil, e end return sent + 0.0
+  assert(path) assert(url)
+  local f <close>, err = io.open(path, 'rb')
+  if not f then return nil, err end
+  local u, why = remote(url)
+  if not u then return nil, why end
+  local folder = u.path or '/'
+  if folder:sub(-1) ~= '/' and not folder:match('%%2[fF]$') then folder = folder .. '/' end
+  u.path = folder .. require('socket.url').escape(path:match('[^/]*$'))
+  u.source = require 'ltn12'.source.file(f)
+  local sent, e = require 'socket.ftp'.put(u)
+  if not sent then return nil, e end
+  return sent + 0.0
 end
 return function()
   same_as('socket')

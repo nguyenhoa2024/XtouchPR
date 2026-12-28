@@ -129,6 +129,14 @@ bash tests/cvfeat/run.sh "$dir/cvfeat" akaze sift surf
 cc -std=c11 -O0 -w -ffunction-sections -fdata-sections -I Lua -I iOS tests/cvfeat/weights_once.c -Wl,--gc-sections -lm -lpthread -o "$dir/weights_once"
 "$dir/weights_once" || { echo "WEIGHTS FAIL"; exit 1; }
 
+# 3d-cv3f) Ellipses of points on a line, NaN and infinity, Stop inside long loops, phase_correlate of 1x1 and too large pictures; with sanitizers. Symbols of the application are not called.
+cc -std=gnu11 -w -O1 -g -fsanitize=address,undefined,float-divide-by-zero -fno-sanitize-recover=undefined,float-divide-by-zero -I Lua -I Lua/compat -I iOS tests/image_fit_edges.c Lua/*.c -Wl,--unresolved-symbols=ignore-all -lm -ldl -o "$dir/fit_edges"
+"$dir/fit_edges" || { echo "FIT EDGES FAIL"; exit 1; }
+
+# 3d-cv3g) sys.task, pipes and sz.ftp after an error: nothing stays open, no false success.
+cc -std=gnu11 -w -O1 -I Lua -I iOS tests/lua_plain.c Lua/*.c -lm -ldl -o "$dir/lua_plain"
+"$dir/lua_plain" tests/engine_cleanup.lua || { echo "ENGINE CLEANUP FAIL"; exit 1; }
+
 # 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
 cc -std=c11 -O1 -I Lua -I iOS -DMOC_TEST_ZIP_LIMITS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
 "$dir/zipapi" | tail -1 | grep -q "ZIPAPI OK"

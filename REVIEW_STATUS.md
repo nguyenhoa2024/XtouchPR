@@ -175,5 +175,7 @@ Báo cáo đầy đủ: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md` (bảng %, dan
 | Codex, `f88625c..b33b0d5` | `image.cv`, `yolo_*`, `paddleocr_*`, `profile`, `ssl` | 3, đã vá cả ba, Claude đọc lại từng dòng | HANDBOOK, TYPECHECK, cvfeat 662/662 đạt; bộ kiểm đầy đủ chưa chạy lại |
 | Codex, `5f6c11ea..cc7a083c` | bảng từng lệnh, mô-đun `unix` | 1 lỗi engine, 4 chỗ bảng đếm quá dễ, đã vá | API MATRIX OK, HANDBOOK OK |
 | Codex, phần engine của cùng khoảng đó, từng hàm một | `objc`, HID, vòng chạy, `posix`, `spawn`, `cffi` | 1; bản vá của Codex là đoán, Claude hỏi bản gốc rồi vá theo câu trả lời | FFI OK |
+| Codex, sau khi gộp nhánh `task/50-calls` (`7ff5eaf9`) | `package_info`, `ftpPut`, chờ Wi-Fi, bài kiểm | đã vá ở `c309ac79` | HANDBOOK OK, COMPAT-NET OK |
+| Codex, `d82590ff..27e2d43a` | `fit_ellipse*`, `phase_correlate`, `sys.task`, `pipe`, `sz.http`, `sz.ftp` | 9 chỗ. Claude giữ phần lớn, bỏ hai câu lỗi mới không có căn cứ ở bản gốc và trả lại thứ tự kiểm của `sz.ftp.upload` mà bản vá làm lệch | HANDBOOK, TYPECHECK, COMPAT-NET, CVFEAT đạt; ASan/UBSan đạt |
 
 Codex từ chối soát phần lỗi bộ nhớ C, nên phần đó do một agent Claude làm với ASan/UBSan. Codex chưa soát hết từng tham số của mọi hàm đã đổi. Chưa có gì của 0.50 chạy trên iPhone.

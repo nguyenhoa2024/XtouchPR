@@ -319,7 +319,7 @@ do
   local Pipe = { __name = PIPE } Pipe.__index = Pipe
   local function new(mt, kind, d) local o = N.userdata(mt) d.kind = kind data[o] = d return o end
   local function pipe() local r, w = N.pipe() if not r then error(w, 3) end return new(Pipe, PIPE, { r = r, w = w }) end
-  local function shut(p, k) local fd = p[k] p[k] = nil if fd then N.close(fd) end return true end
+  local function shut(p, k) if k == 'r' then p.kept = nil end local fd = p[k] p[k] = nil if fd then N.close(fd) end return true end
   function Pipe.wclose(p) return shut(own(p, PIPE), 'w') end function Pipe.rclose(p) return shut(own(p, PIPE), 'r') end function Pipe.close(p) p = own(p, PIPE) shut(p, 'r') return shut(p, 'w') end
   function Pipe.get_rfd(p) return own(p, PIPE).r or -1 end function Pipe.get_wfd(p) return own(p, PIPE).w or -1 end
   local EMPTY = 'Bad file descriptor'
@@ -378,14 +378,16 @@ do
     if folder then return 'The launch path does not exist.' end if c == 2 then return ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('([^/]*)/*$')) end return path .. ': ' .. tostring(e) end
   function T.launch(t)                                                   -- true | false, reason
     t = idle(own(t, TASK)) if not t.path then return false, ns and 'The file doesn’t exist.' or 'The launch path is not set.' end local fds, tmp = {}, {}
-    local function undo(...) for _, f in ipairs(tmp) do N.close(f) end return ... end
+    local cleanup <close> = setmetatable(tmp, { __close = function(files)
+      for _, fd in ipairs(files) do N.close(fd) end
+    end })
     for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do
       local v = stream(t, s) local p = data[v]
-      if v == 'std' or v == false then fds[s] = i - 1 elseif p then fds[s] = i == 1 and p.r or i > 1 and p.w or nil if not fds[s] then return undo(false, s .. ': the pipe is closed') end
-      elseif v ~= '/dev/null' then local fd, e = N.open(v, i == 1 and 'r' or 'w') if not fd then return undo(false, v .. ': ' .. e) end fds[s] = fd tmp[#tmp + 1] = fd end
+      if v == 'std' or v == false then fds[s] = i - 1 elseif p then fds[s] = i == 1 and p.r or i > 1 and p.w or nil if not fds[s] then return false, s .. ': the pipe is closed' end
+      elseif v ~= '/dev/null' then local fd, e = N.open(v, i == 1 and 'r' or 'w') if not fd then return false, v .. ': ' .. e end fds[s] = fd tmp[#tmp + 1] = fd end
     end
     local env if t.envs then env = {} for k, v in next, t.envs do env[tostring(k)] = tostring(v) end end
-    local pid, e, c = N.spawn(t.path, t.argv, { stdin = fds.stdin, stdout = fds.stdout, stderr = fds.stderr, cwd = t.cwd, env = env }) undo()
+    local pid, e, c = N.spawn(t.path, t.argv, { stdin = fds.stdin, stdout = fds.stdout, stderr = fds.stderr, cwd = t.cwd, env = env })
     if not pid then return false, why(t.path, e, c) end
     t.started, t.id = true, pid
     -- The child has its own ends now: ours are closed so that the reader sees the end of the data.
@@ -410,7 +412,15 @@ do
   local function signal(t, s, group) poll(t, true) if t.how then return true end return N.kill_group(t.id, s, group) == true end
   for n, s in next, { interrupt = 2, terminate = 15 } do T[n] = function(t) t = own(t, TASK) if not t.started then return false, off(t, n) end return signal(t, s) end end
   for n, s in next, { kill = 9, suspend = N.SIGSTOP, resume = N.SIGCONT } do T[n] = function(t) t = own(t, TASK) if not t.started then return false end if ns and n ~= 'kill' then poll(t, true) if t.how then return false end end return signal(t, s, true) end end
-  function T.release(t) local d = data[t] if d and d.kind == TASK and d.dead then return end d = own(t, TASK) d.free, d.dead = true, true end                     -- the program goes on when the object is gone
+  function T.release(t)
+    local d = data[t]
+    if d and d.kind == TASK and d.dead then return end
+    d = own(t, TASK)
+    d.free, d.dead = true, true
+    local input = data[d.io.stdin]
+    if input and not input.asked and not input.given then shut(input, 'w') end
+    d.io = nil  -- Separately held pipes stay usable.
+  end
   function T.termination_status(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, off(t, 'terminationStatus') end return t.code end
   function T.termination_reason(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, off(t, 'terminationReason') end return t.how end      -- "exit", "signal"
   function TM.__gc(o) local t = data[o] if t and t.started and not t.how and not t.free then pcall(N.kill_group, t.id, 9, true) end end
@@ -489,7 +499,7 @@ do
   -- The function of the module is named as the line that called it names it, and that line stands in front; '?' and no line through pcall. `bare`: without "field", "local".
   local own = {}
   local function blame(i, what, bare)
-    local level, at = 2, nil repeat level = level + 1 at = getinfo(level, 'nf') until not at or own[at.func]
+    local level, at = 1, nil repeat level = level + 1 at = getinfo(level, 'nf') until not at or own[at.func]
     local name = at and at.name and at.namewhat ~= '' and (bare and '' or at.namewhat .. ' ') .. "'" .. at.name .. "'" or "'?'" error(("bad argument #%d to %s (%s)"):format(i, name, what), at and level + 1 or 0)
   end
   local function text(i, n, v)                                           -- a number is its digits
