@@ -292,10 +292,7 @@ def replays():
             for l in s.split("\n"):
                 e, m, want = l.partition(" => ")
                 if m and want != "?": e = re.sub(r"'[^']*'|\"[^\"]*\"", "''", e); out |= set(re.findall(r"(?<![\w.:])[A-Za-z_][\w.]*", e)) | set(re.findall(r"(?<=[\w)\]]):[A-Za-z_]\w*(?=\()", e))
-    for t in glob.glob(path("tests", "compat", "observed_*.lua")):               # these files hold nothing but answers of the original: what they call has been asked
-        for l in text(t).split("\n"):
-            if not l.startswith("--"): out |= set(re.findall(r"(?<![\w.:])[A-Za-z_][\w.]*(?=[ (,)])", l))
-    return out - {"sys.dismiss_alerts", "screen.capture3"}                       # called there in passing, no answer compared
+    return out
 NO_RETURN = re.compile(r"(?:unistd\.|stdlib\.|deprecated\.)?(?:exec|execp|execx|execlp|_exit|abort)")
 _replay = {}
 def replayed(tests, name):
