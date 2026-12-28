@@ -155,11 +155,14 @@ static void *block_new(MocKept *k, int count) {
   Block8 b = ^P(P a, P b_, P c, P d, P e, P f, P g, P h) { P args[8] = {a, b_, c, d, e, f, g, h}; BlockCall call = {count, args, NULL, 0, NULL, NULL}; block_call(k, &call); return call.value; };
   return (void *)Block_copy(b);
 }
-static int count_arg(lua_State *L, int i) { lua_Integer n = luaL_optinteger(L, i, 8); luaL_argcheck(L, n >= 0 && n <= 8, i, "0 to 8 arguments"); return (int)n; }
+/* Pointers and counts are taken as they come here, as in the original (asked 28 Dec 2026): what is no pointer is NULL, what is no number is the default. Another kind of userdata stays an error. */
+static void *loose_ptr(lua_State *L, int i) { return lua_type(L, i) == LUA_TUSERDATA ? moc_ptr_arg(L, i) : lua_touserdata(L, i); }
+static lua_Integer loose_int(lua_State *L, int i, lua_Integer otherwise) { int ok; lua_Integer n = lua_tointegerx(L, i, &ok); return ok ? n : otherwise; }
+static int count_arg(lua_State *L, int i) { lua_Integer n = loose_int(L, i, 8); luaL_argcheck(L, n >= 0 && n <= 8, i, "0 to 8 arguments"); return (int)n; }
 static int l_block_8(lua_State *L) { luaL_checktype(L, 1, LUA_TFUNCTION); lua_pushlightuserdata(L, block_new(moc_keep(L, 1), 8)); return 1; }
 static int l_block_x(lua_State *L) { luaL_checktype(L, 1, LUA_TFUNCTION); int n = count_arg(L, 2); lua_pushlightuserdata(L, block_new(moc_keep(L, 1), n)); return 1; }
 /* A block that returns a structure through memory: one type per size, because the callee writes the whole structure. */
-#define SIZES(X) X(3) X(4) X(5) X(6) X(7) X(8) X(9) X(10) X(11) X(12) X(13) X(14) X(15) X(16)
+#define SIZES(X) X(1) X(2) X(3) X(4) X(5) X(6) X(7) X(8) X(9) X(10) X(11) X(12) X(13) X(14) X(15) X(16)
 #define STRET_TYPE(n) typedef struct { uint64_t v[n]; } S##n;
 SIZES(STRET_TYPE)
 #define STRET_NEW(n) case n: { S##n (^b)(P, P, P, P, P, P, P, P) = ^S##n(P a, P b_, P c, P d, P e, P f, P g, P h) { \
@@ -167,22 +170,22 @@ SIZES(STRET_TYPE)
 static void *stret_new(MocKept *k, int words, int count) { switch (words) { SIZES(STRET_NEW) default: return NULL; } }
 static int l_block_x_stret(lua_State *L) {                               /* (function, bytes [, arguments]) */
   luaL_checktype(L, 1, LUA_TFUNCTION);
-  lua_Integer size = luaL_optinteger(L, 2, 32);
-  luaL_argcheck(L, size > 16 && size <= 128 && size % 8 == 0, 2, "24 to 128 bytes, a multiple of 8");
+  lua_Integer size = loose_int(L, 2, 32);
+  luaL_argcheck(L, size > 0 && size <= 128 && size % 8 == 0, 2, "8 to 128 bytes, a multiple of 8");
   int n = count_arg(L, 3);
   lua_pushlightuserdata(L, stret_new(moc_keep(L, 1), (int)(size / 8), n));
   return 1;
 }
 static int l_block_wrap(lua_State *L) {                                  /* block around a C function with up to 7 pointer or integer arguments */
-  P (*fn)(P, P, P, P, P, P, P) = (P(*)(P, P, P, P, P, P, P))moc_ptr_opt(L, 1);
+  P (*fn)(P, P, P, P, P, P, P) = (P(*)(P, P, P, P, P, P, P))loose_ptr(L, 1);
   P (^b)(P, P, P, P, P, P, P) = ^P(P a, P b_, P c, P d, P e, P f, P g) { return fn ? fn(a, b_, c, d, e, f, g) : NULL; };
   lua_pushlightuserdata(L, (void *)Block_copy(b));
   return 1;
 }
-static int l_block_release(lua_State *L) { void *b = moc_ptr_opt(L, 1); if (b) Block_release(b); return 0; }
+static int l_block_release(lua_State *L) { void *b = loose_ptr(L, 1); if (b) Block_release(b); return 0; }
 /* Pointer signing exists on arm64e only; this app is arm64, where a plain address is callable. */
 static int l_block_sign(lua_State *L) { if (!moc_ptr_arg(L, 1)) return luaL_argerror(L, 1, "block expected"); lua_settop(L, 1); return 1; }
-static int l_ptr_same(lua_State *L) { lua_pushlightuserdata(L, lua_isnoneornil(L, 1) ? NULL : moc_ptr_any(L, 1)); return 1; }
+static int l_ptr_same(lua_State *L) { lua_pushlightuserdata(L, lua_isinteger(L, 1) ? moc_ptr_any(L, 1) : loose_ptr(L, 1)); return 1; }
 
 /* MOC_DISPATCH_TEST: tests/ffi.sh on Linux, where tests/ffi/mockhid.c has the functions of IOKit */
 #if defined(__APPLE__) || defined(MOC_DISPATCH_TEST)
@@ -233,8 +236,8 @@ static int l_description(lua_State *L) {
   return 1;
 }
 static void do_release(void *p) { objc_release((id)p); }
-static int l_retain(lua_State *L) { id o = object_arg(L, 1); lua_pushlightuserdata(L, (void *)(o ? objc_retain(o) : o)); return 1; }
-static int l_autorelease(lua_State *L) { id o = object_arg(L, 1); lua_pushlightuserdata(L, (void *)(o ? objc_autorelease(o) : o)); return 1; }
+static int l_retain(lua_State *L) { id o = object_arg(L, 1); if (o) objc_retain(o); return 0; }                /* no result, as in the original (28 Dec 2026) */
+static int l_autorelease(lua_State *L) { id o = object_arg(L, 1); if (o) objc_autorelease(o); return 0; }
 static int l_release(lua_State *L) { id o = object_arg(L, 1); if (o) moc_unlocked(L, do_release, (void *)o); return 0; }
 static int l_pool_push(lua_State *L) { lua_pushlightuserdata(L, objc_autoreleasePoolPush()); return 1; }
 static int l_pool_pop(lua_State *L) { void *pool = moc_ptr_arg(L, 1); luaL_argcheck(L, pool, 1, "pool expected"); moc_unlocked(L, objc_autoreleasePoolPop, pool); return 0; }
@@ -248,7 +251,7 @@ static int l_assoc_set(lua_State *L) {
   objc_setAssociatedObject(o, key, value, (objc_AssociationPolicy)policy);
   return 0;
 }
-static int l_assoc_get(lua_State *L) { id o = object_arg(L, 1); const void *key = key_arg(L, 2); moc_ptr_push(L, o ? (void *)objc_getAssociatedObject(o, key) : NULL); return 1; }
+static int l_assoc_get(lua_State *L) { id o = object_arg(L, 1); const void *key = key_arg(L, 2); lua_pushlightuserdata(L, o ? (void *)objc_getAssociatedObject(o, key) : NULL); return 1; }      /* none: NULL, not nil */
 static int l_assoc_remove(lua_State *L) { id o = object_arg(L, 1); if (o) objc_removeAssociatedObjects(o); return 0; }
 
 /* objc_throw(exception object) or objc_throw(text [, name]). The exception travels as a Lua error, so it never crosses Lua's own C frames; objc_try_catch gives the object back. */
@@ -258,6 +261,7 @@ static int l_throw(lua_State *L) {
     id e = SEND(id, id, id, id)((id)objc_getClass("NSException"), sel_registerName("exceptionWithName:reason:userInfo:"), text(name), text(reason), NULL);
     return moc_objc_raise(L, (void *)objc_retain(e));
   }
+  if (!lua_isuserdata(L, 1)) luaL_checkinteger(L, 1);
   id e = (id)(lua_isinteger(L, 1) ? (void *)(intptr_t)lua_tointeger(L, 1) : moc_ptr_arg(L, 1));      /* the original takes the address as a number */
   luaL_argcheck(L, e, 1, "exception expected");
   return moc_objc_raise(L, (void *)objc_retain(e));
@@ -284,9 +288,10 @@ static int l_try_catch(lua_State *L) {                                   /* (fun
   if (!lua_isnil(L, 3)) { lua_pushvalue(L, 3); lua_call(L, 0, 0); }
   return rc ? lua_error(L) : 0;                                          /* results are not passed on, as in the original */
 }
-static int l_try_only(lua_State *L) {                                    /* (function, ...) -> true or false, exception */
+static int l_try_only(lua_State *L) {                                    /* (function) -> true or false, exception; the function gets no arguments */
   luaL_checktype(L, 1, LUA_TFUNCTION);
-  int rc = lua_pcall(L, lua_gettop(L) - 1, 0, 0);
+  lua_settop(L, 1);
+  int rc = lua_pcall(L, 0, 0, 0);
   if (rc) push_caught(L);
   lua_pushboolean(L, !rc); lua_insert(L, 1);
   return rc ? 2 : 1;
@@ -319,7 +324,7 @@ static void do_choose(void *p) {
 }
 static int l_choose(lua_State *L) {
   Class wanted = (Class)objc_getClass(luaL_checkstring(L, 1));
-  if (!wanted) { lua_newtable(L); return 1; }
+  if (!wanted) { lua_pushnil(L); return 1; }
   unsigned total = 0;
   Class *all = objc_copyClassList(&total);
   size_t least = class_getInstanceSize(wanted);
@@ -349,33 +354,43 @@ static int l_choose(lua_State *L) {
 #define HID(ret, name, ...) static ret (*name)(__VA_ARGS__); if (!name) name = (ret(*)(__VA_ARGS__))symbol(IOKIT, "IOHID" #name); if (!name) return missing(L, "IOHID" #name)
 static void *event_arg(lua_State *L, int i) { void *e = moc_ptr_arg(L, i); if (!e) luaL_argerror(L, i, "event expected"); return e; }
 static uint32_t u32(lua_State *L, int i) { return (uint32_t)luaL_checkinteger(L, i); }
-static uint32_t opt32(lua_State *L, int i) { return (uint32_t)luaL_optinteger(L, i, 0); }
+static uint32_t loose32(lua_State *L, int i) { return (uint32_t)lua_tointeger(L, i); }                                                  /* the original does not look at the options of append and remove */
+static int flag(lua_State *L, int i) { luaL_checktype(L, i, LUA_TBOOLEAN); return lua_toboolean(L, i); }
 static int push_event(lua_State *L, void *e) { if (!e) { lua_pushnil(L); lua_pushliteral(L, "cannot create the event"); return 2; } lua_pushlightuserdata(L, e); return 1; }
-static int l_hid_digitizer(lua_State *L) {                               /* (allocator, time, transducer, index, identity, mask, buttons, x, y, z, pressure, barrel pressure, range, touch, options) */
-  HID(void *, EventCreateDigitizerEvent, void *, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, Bool, Bool, uint32_t);
+/* (allocator, time, transducer, mask, buttons, index, identity, x, y, z, pressure, barrel pressure, range, touch, options): the order of the newest original, asked 28 Dec 2026, not that of the C function.
+   The flags are int for the C function (boolean_t): `touch` is passed on the stack, where a one byte value leaves the other three undefined, and iOS then saw a finger that is not there. */
+static int l_hid_digitizer(lua_State *L) {
+  HID(void *, EventCreateDigitizerEvent, void *, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, int, int, uint32_t);
   void *allocator = moc_ptr_opt(L, 1);
   uint64_t time = (uint64_t)luaL_checkinteger(L, 2);
-  return push_event(L, EventCreateDigitizerEvent(allocator, time, u32(L, 3), u32(L, 4), u32(L, 5), u32(L, 6), u32(L, 7), luaL_checknumber(L, 8), luaL_checknumber(L, 9), luaL_checknumber(L, 10),
-    luaL_checknumber(L, 11), luaL_checknumber(L, 12), (Bool)lua_toboolean(L, 13), (Bool)lua_toboolean(L, 14), opt32(L, 15)));
+  uint32_t kind = u32(L, 3), mask = u32(L, 4), buttons = u32(L, 5), index = u32(L, 6), identity = u32(L, 7);
+  double v[5];
+  for (int i = 0; i < 5; i++) v[i] = luaL_checknumber(L, 8 + i);
+  int range = flag(L, 13), touch = flag(L, 14);
+  return push_event(L, EventCreateDigitizerEvent(allocator, time, kind, index, identity, mask, buttons, v[0], v[1], v[2], v[3], v[4], range, touch, u32(L, 15)));
 }
 static int l_hid_finger(lua_State *L) {                                  /* (allocator, time, index, identity, mask, x, y, z, pressure, twist, minor, major, quality, density, irregularity, range, touch, options) */
-  HID(void *, EventCreateDigitizerFingerEventWithQuality, void *, uint64_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, double, double, double, double, double, Bool, Bool, uint32_t);
+  HID(void *, EventCreateDigitizerFingerEventWithQuality, void *, uint64_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, double, double, double, double, double, int, int, uint32_t);
   void *allocator = moc_ptr_opt(L, 1);
   uint64_t time = (uint64_t)luaL_checkinteger(L, 2);
-  return push_event(L, EventCreateDigitizerFingerEventWithQuality(allocator, time, u32(L, 3), u32(L, 4), u32(L, 5), luaL_checknumber(L, 6), luaL_checknumber(L, 7), luaL_checknumber(L, 8),
-    luaL_checknumber(L, 9), luaL_checknumber(L, 10), luaL_checknumber(L, 11), luaL_checknumber(L, 12), luaL_checknumber(L, 13), luaL_checknumber(L, 14), luaL_checknumber(L, 15),
-    (Bool)lua_toboolean(L, 16), (Bool)lua_toboolean(L, 17), opt32(L, 18)));
+  uint32_t index = u32(L, 3), identity = u32(L, 4), mask = u32(L, 5);
+  double v[10];
+  for (int i = 0; i < 10; i++) v[i] = luaL_checknumber(L, 6 + i);
+  int range = flag(L, 16), touch = flag(L, 17);
+  return push_event(L, EventCreateDigitizerFingerEventWithQuality(allocator, time, index, identity, mask, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], range, touch, u32(L, 18)));
 }
 static int l_hid_keyboard(lua_State *L) {                                /* (allocator, time, usage page, usage, down, options) */
-  HID(void *, EventCreateKeyboardEvent, void *, uint64_t, uint32_t, uint32_t, Bool, uint32_t);
+  HID(void *, EventCreateKeyboardEvent, void *, uint64_t, uint32_t, uint32_t, int, uint32_t);
   void *allocator = moc_ptr_opt(L, 1);
   uint64_t time = (uint64_t)luaL_checkinteger(L, 2);
-  return push_event(L, EventCreateKeyboardEvent(allocator, time, u32(L, 3), u32(L, 4), (Bool)lua_toboolean(L, 5), opt32(L, 6)));
+  uint32_t page = u32(L, 3), usage = u32(L, 4);
+  int down = lua_isnumber(L, 5) ? lua_tonumber(L, 5) != 0 : flag(L, 5);      /* here, and not for a finger, a number will do too */
+  return push_event(L, EventCreateKeyboardEvent(allocator, time, page, usage, down, lua_isnone(L, 6) ? 0 : u32(L, 6)));
 }
-static int l_hid_append(lua_State *L) { HID(void, EventAppendEvent, void *, void *, uint32_t); void *e = event_arg(L, 1); EventAppendEvent(e, event_arg(L, 2), opt32(L, 3)); return 0; }
-static int l_hid_remove(lua_State *L) { HID(void, EventRemoveEvent, void *, void *, uint32_t); void *e = event_arg(L, 1); EventRemoveEvent(e, event_arg(L, 2), opt32(L, 3)); return 0; }
+static int l_hid_append(lua_State *L) { HID(void, EventAppendEvent, void *, void *, uint32_t); void *e = event_arg(L, 1); EventAppendEvent(e, event_arg(L, 2), loose32(L, 3)); return 0; }
+static int l_hid_remove(lua_State *L) { HID(void, EventRemoveEvent, void *, void *, uint32_t); void *e = event_arg(L, 1); EventRemoveEvent(e, event_arg(L, 2), loose32(L, 3)); return 0; }
 static int l_hid_type(lua_State *L) { HID(uint32_t, EventGetType, void *); lua_pushinteger(L, EventGetType(event_arg(L, 1))); return 1; }
-static int l_hid_parent(lua_State *L) { HID(void *, EventGetParent, void *); moc_ptr_push(L, EventGetParent(event_arg(L, 1))); return 1; }
+static int l_hid_parent(lua_State *L) { HID(void *, EventGetParent, void *); lua_pushlightuserdata(L, EventGetParent(event_arg(L, 1))); return 1; }
 static int l_hid_flags(lua_State *L) { HID(uint32_t, EventGetEventFlags, void *); lua_pushinteger(L, EventGetEventFlags(event_arg(L, 1))); return 1; }
 static int l_hid_set_flags(lua_State *L) { HID(void, EventSetEventFlags, void *, uint32_t); void *e = event_arg(L, 1); EventSetEventFlags(e, u32(L, 2)); return 0; }
 static int l_hid_sender(lua_State *L) { HID(uint64_t, EventGetSenderID, void *); lua_pushinteger(L, (lua_Integer)EventGetSenderID(event_arg(L, 1))); return 1; }
@@ -383,13 +398,13 @@ static int l_hid_set_sender(lua_State *L) { HID(void, EventSetSenderID, void *, 
 static int l_hid_time(lua_State *L) { HID(uint64_t, EventGetTimeStamp, void *); lua_pushinteger(L, (lua_Integer)EventGetTimeStamp(event_arg(L, 1))); return 1; }
 static int l_hid_set_time(lua_State *L) { HID(void, EventSetTimeStamp, void *, uint64_t); void *e = event_arg(L, 1); EventSetTimeStamp(e, (uint64_t)luaL_checkinteger(L, 2)); return 0; }
 static int l_hid_int(lua_State *L) { HID(Index, EventGetIntegerValue, void *, uint32_t); void *e = event_arg(L, 1); lua_pushinteger(L, EventGetIntegerValue(e, u32(L, 2))); return 1; }
-static int l_hid_int_opt(lua_State *L) { HID(Index, EventGetIntegerValueWithOptions, void *, uint32_t, uint32_t); void *e = event_arg(L, 1); lua_pushinteger(L, EventGetIntegerValueWithOptions(e, u32(L, 2), opt32(L, 3))); return 1; }
+static int l_hid_int_opt(lua_State *L) { HID(Index, EventGetIntegerValueWithOptions, void *, uint32_t, uint32_t); void *e = event_arg(L, 1); lua_pushinteger(L, EventGetIntegerValueWithOptions(e, u32(L, 2), u32(L, 3))); return 1; }
 static int l_hid_float(lua_State *L) { HID(double, EventGetFloatValue, void *, uint32_t); void *e = event_arg(L, 1); lua_pushnumber(L, EventGetFloatValue(e, u32(L, 2))); return 1; }
-static int l_hid_float_opt(lua_State *L) { HID(double, EventGetFloatValueWithOptions, void *, uint32_t, uint32_t); void *e = event_arg(L, 1); lua_pushnumber(L, EventGetFloatValueWithOptions(e, u32(L, 2), opt32(L, 3))); return 1; }
+static int l_hid_float_opt(lua_State *L) { HID(double, EventGetFloatValueWithOptions, void *, uint32_t, uint32_t); void *e = event_arg(L, 1); lua_pushnumber(L, EventGetFloatValueWithOptions(e, u32(L, 2), u32(L, 3))); return 1; }
 static int l_hid_set_int(lua_State *L) { HID(void, EventSetIntegerValue, void *, uint32_t, Index); void *e = event_arg(L, 1); uint32_t f = u32(L, 2); EventSetIntegerValue(e, f, (Index)luaL_checkinteger(L, 3)); return 0; }
-static int l_hid_set_int_opt(lua_State *L) { HID(void, EventSetIntegerValueWithOptions, void *, uint32_t, Index, uint32_t); void *e = event_arg(L, 1); uint32_t f = u32(L, 2); Index v = (Index)luaL_checkinteger(L, 3); EventSetIntegerValueWithOptions(e, f, v, opt32(L, 4)); return 0; }
+static int l_hid_set_int_opt(lua_State *L) { HID(void, EventSetIntegerValueWithOptions, void *, uint32_t, Index, uint32_t); void *e = event_arg(L, 1); uint32_t f = u32(L, 2); Index v = (Index)luaL_checkinteger(L, 3); EventSetIntegerValueWithOptions(e, f, v, u32(L, 4)); return 0; }
 static int l_hid_set_float(lua_State *L) { HID(void, EventSetFloatValue, void *, uint32_t, double); void *e = event_arg(L, 1); uint32_t f = u32(L, 2); EventSetFloatValue(e, f, luaL_checknumber(L, 3)); return 0; }
-static int l_hid_set_float_opt(lua_State *L) { HID(void, EventSetFloatValueWithOptions, void *, uint32_t, double, uint32_t); void *e = event_arg(L, 1); uint32_t f = u32(L, 2); double v = luaL_checknumber(L, 3); EventSetFloatValueWithOptions(e, f, v, opt32(L, 4)); return 0; }
+static int l_hid_set_float_opt(lua_State *L) { HID(void, EventSetFloatValueWithOptions, void *, uint32_t, double, uint32_t); void *e = event_arg(L, 1); uint32_t f = u32(L, 2); double v = luaL_checknumber(L, 3); EventSetFloatValueWithOptions(e, f, v, u32(L, 4)); return 0; }
 static int l_hid_children(lua_State *L) {                                /* -> list of events */
   HID(Ref, EventGetChildren, void *);
   Ref list = EventGetChildren(event_arg(L, 1));
@@ -399,7 +414,7 @@ static int l_hid_children(lua_State *L) {                                /* -> l
   return 1;
 }
 static int l_hid_data_length(lua_State *L) { HID(Index, EventGetAttributeDataLength, void *); lua_pushinteger(L, EventGetAttributeDataLength(event_arg(L, 1))); return 1; }
-static int l_hid_data_ptr(lua_State *L) { HID(const void *, EventGetAttributeDataPtr, void *); moc_ptr_push(L, EventGetAttributeDataPtr(event_arg(L, 1))); return 1; }
+static int l_hid_data_ptr(lua_State *L) { HID(const void *, EventGetAttributeDataPtr, void *); lua_pushlightuserdata(L, (void *)(uintptr_t)EventGetAttributeDataPtr(event_arg(L, 1))); return 1; }
 static int l_hid_data(lua_State *L) {
   HID(const void *, EventGetAttributeDataPtr, void *); HID(Index, EventGetAttributeDataLength, void *);
   void *e = event_arg(L, 1);
@@ -619,6 +634,7 @@ static void do_call(void *p) {
 }
 static int no_center(lua_State *L) { lua_pushboolean(L, 0); lua_pushliteral(L, "CPDistributedMessagingCenter: not available on this iOS version"); return 2; }
 static int message_send(lua_State *L, int reply) {                       /* (center, message [, table]) */
+  luaL_checkstring(L, 1);
   const char *name = luaL_checkstring(L, 2);
   Call c = {.center = center(L, 1), .what = reply};
   if (!lua_istable(L, 3)) return luaL_argerror(L, 3, "user_info must be a dictionary");
@@ -689,11 +705,7 @@ static int l_msg_run(lua_State *L) { return server(L, 2); }
 static int l_msg_run_here(lua_State *L) { return server(L, 3); }
 static int l_msg_stop(lua_State *L) { return server(L, 4); }
 
-static int l_sb_ping(lua_State *L) {                                     /* SpringBoard answers? */
-  unsigned (*port)(void) = (unsigned(*)(void))symbol("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", "SBSSpringBoardServerPort");
-  lua_pushboolean(L, port && port());
-  return 1;
-}
+static int l_sb_ping(lua_State *L) { lua_pushnil(L); return 1; }          /* asks the part of the original inside SpringBoard; without it (no jailbreak) the original gives nil too, asked 28 Dec 2026 */
 extern void NSLog(id format, ...);
 static int l_nslog(lua_State *L) { id s = (id)(uintptr_t)moc_to_object(L, 1); NSLog(text("%@"), s); if (s) CFRelease((Ref)s); return 0; }
 void moc_system_leave(void) { if (last) { objc_release(last); last = NULL; } }
