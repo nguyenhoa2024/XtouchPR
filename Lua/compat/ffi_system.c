@@ -668,12 +668,16 @@ static int l_sb_ping(lua_State *L) {                                     /* Spri
 }
 extern void NSLog(id format, ...);
 static int l_nslog(lua_State *L) { id s = (id)(uintptr_t)moc_to_object(L, 1); NSLog(text("%@"), s); if (s) CFRelease((Ref)s); return 0; }
-static int l_msgtest(lua_State *L) { lua_pushnil(L); lua_pushliteral(L, "need more arg"); return 2; }
 void moc_system_leave(void) { if (last) { objc_release(last); last = NULL; } }
 #else
 void moc_system_leave(void) {}
 #endif
 
+static int l_msgtest(lua_State *L) {                                     /* (text, text): the arguments are looked at as in the original; what it does with them there is not known, so nothing is done here */
+  if (lua_gettop(L) >= 2) { luaL_checkstring(L, 1); luaL_checkstring(L, 2); }
+  lua_pushnil(L); lua_pushstring(L, lua_gettop(L) > 2 ? "msgtest: an internal test of the original, not made here" : "need more arg");
+  return 2;
+}
 /* For ffi_objc.lua: object(value) -> object the caller does not own; value(object) -> value. */
 static int l_object(lua_State *L) {
   Ref o = moc_to_object(L, 1);
@@ -689,7 +693,7 @@ const luaL_Reg MOC_OBJECT_FNS[] = {{"object", l_object}, {"value", l_value}, {NU
 const luaL_Reg MOC_SYSTEM_FNS[] = {
   {"Block_release", l_block_release}, {"release_fixed_block", l_block_release}, {"new_fixed_block_8", l_block_8}, {"new_fixed_block_x", l_block_x}, {"new_fixed_block_x_stret", l_block_x_stret},
   {"new_block_to_wrap_funcptr", l_block_wrap}, {"sign_block_invoke", l_block_sign}, {"sign_block_copy_helper", l_block_sign}, {"sign_block_dispose_helper", l_block_sign},
-  {"make_ptr_callable", l_ptr_same}, {"make_ptr_readable", l_ptr_same},
+  {"msgtest", l_msgtest}, {"make_ptr_callable", l_ptr_same}, {"make_ptr_readable", l_ptr_same},
 #ifdef MOC_HID_EVENTS
   {"IOHIDEventAppendEvent", l_hid_append}, {"IOHIDEventCreateDigitizerEvent", l_hid_digitizer}, {"IOHIDEventCreateDigitizerFingerEventWithQuality", l_hid_finger}, {"IOHIDEventCreateKeyboardEvent", l_hid_keyboard},
   {"IOHIDEventGetAttributeData", l_hid_data}, {"IOHIDEventGetAttributeDataLength", l_hid_data_length}, {"IOHIDEventGetAttributeDataPtr", l_hid_data_ptr}, {"IOHIDEventGetChildren", l_hid_children},
@@ -706,7 +710,7 @@ const luaL_Reg MOC_SYSTEM_FNS[] = {
   {"notification_center_post", l_note_post}, {"notification_center_register_callback", l_note_register}, {"notify_post", l_notify_post}, {"post_distributed_notification", l_note_post_distributed},
   {"cpdistributed_messaging_center_register_callback", l_msg_register}, {"cpdistributed_messaging_center_run_server", l_msg_run}, {"cpdistributed_messaging_center_run_server_on_current_thread", l_msg_run_here},
   {"cpdistributed_messaging_center_send_message", l_msg_send}, {"cpdistributed_messaging_center_send_message_and_receive_reply", l_msg_ask}, {"cpdistributed_messaging_center_stop_server", l_msg_stop},
-  {"sb_ping", l_sb_ping}, {"msgtest", l_msgtest}, {"_nslog", l_nslog},
+  {"sb_ping", l_sb_ping}, {"_nslog", l_nslog},
 #endif
   {NULL, NULL}};
 #else

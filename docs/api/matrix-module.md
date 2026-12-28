@@ -250,54 +250,54 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('captcha_recognizer').Slider` | có | có | có | Lua/compat/image_models.lua:198 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('captcha_recognizer').new` | có | có | có | Lua/compat/image_models.lua:193 → Lua/compat/image_models.lua:111 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('captcha_recognizer').providers` | có | có | có | Lua/compat/image_models.lua:191 → Lua/compat/image_models.lua:108 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('captcha_recognizer').version` | có | có | có | Lua/compat/image_models.lua:190 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('captcha_recognizer').Slider` | có | có | có | Lua/compat/image_models.lua:200 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('captcha_recognizer').new` | có | có | có | Lua/compat/image_models.lua:195 → Lua/compat/image_models.lua:111 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('captcha_recognizer').providers` | có | có | có | Lua/compat/image_models.lua:193 → Lua/compat/image_models.lua:108 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('captcha_recognizer').version` | có | có | có | Lua/compat/image_models.lua:192 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## cjson
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('cjson').decode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/handbook/json.lua:36 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('cjson').decode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('cjson').decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('cjson').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('cjson').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson').encode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/extlibs/samples.lua:235 | PC đạt (6 bài) | không | TEST-PASS |  |
+| `require('cjson').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:38 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson').encode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/extlibs/samples.lua:235 | PC đạt (7 bài) | không | TEST-PASS |  |
 | `require('cjson').encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('cjson').encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('cjson').encode_indent` | có | có | có | Lua/compat/std.lua:121 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('cjson').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('cjson').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:37 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('cjson').encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('cjson').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson').encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson').encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('cjson').encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('cjson').encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('cjson').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson').new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/handbook/json.lua:34 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('cjson').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:34 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson').new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (6 bài) | không | TEST-PASS |  |
 
 ## cjson.safe
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('cjson.safe').decode` | có | có | có | Lua/compat/std.lua:124 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('cjson.safe').decode` | có | có | có | Lua/compat/std.lua:124 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('cjson.safe').decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('cjson.safe').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('cjson.safe').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson.safe').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson.safe').encode` | có | có | có | Lua/compat/std.lua:114 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('cjson.safe').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:38 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson.safe').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson.safe').encode` | có | có | có | Lua/compat/std.lua:114 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('cjson.safe').encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('cjson.safe').encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('cjson.safe').encode_indent` | có | có | có | Lua/compat/std.lua:121 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('cjson.safe').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('cjson.safe').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:37 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('cjson.safe').encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('cjson.safe').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson.safe').encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson.safe').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson.safe').encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('cjson.safe').encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('cjson.safe').encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('cjson.safe').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson.safe').new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('cjson.safe').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:34 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('cjson.safe').new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 
 ## copas
 
@@ -307,12 +307,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('copas').addserver` | có | có | có | third_party/copas/copas.lua:1414 → third_party/copas/copas.lua:539 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('copas').addthread` | có | có | có | third_party/copas/copas.lua:1467 | tests/compat_net/observed_netrest.lua:25; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua; tests/compat_net/oldtls.lua:52 | PC đạt (6 bài) | không | TEST-PASS |  |
 | `require('copas').cancelall` | — | có NEW | có | third_party/copas/copas.lua:1873 | tests/compat_net/oss.lua:44 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('copas').close` | có | có | có | third_party/copas/copas.lua:554 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua; tests/compat_net/oldtls.lua:51 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('copas').connect` | có | có | có | third_party/copas/copas.lua:841 → iOS/AutoBridge.c:7066 | tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:52; tests/compat_net/tls.lua:42 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('copas').close` | có | có | có | third_party/copas/copas.lua:554 → iOS/AutoBridge.c:7069 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua; tests/compat_net/oldtls.lua:51 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('copas').connect` | có | có | có | third_party/copas/copas.lua:841 → iOS/AutoBridge.c:7069 | tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:52; tests/compat_net/tls.lua:42 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('copas').debug.socket` | có | có | có | third_party/copas/copas.lua:2264 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').debug.start` | có | có | có | third_party/copas/copas.lua:2115 → third_party/copas/copas.lua:50 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').debug.stop` | có | có | có | third_party/copas/copas.lua:2125 → third_party/copas/copas.lua:50 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('copas').dohandshake` | có | có | có | third_party/copas/copas.lua:980 → third_party/copas/copas.lua:886 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').dohandshake` | có | có | có | third_party/copas/copas.lua:980 → third_party/copas/copas.lua:886 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('copas').exit` | — | có NEW | có | third_party/copas/copas.lua:1848 | tests/compat_net/oss.lua:41 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').exiting` | — | có NEW | có | third_party/copas/copas.lua:1856 | tests/compat_net/oss.lua:41 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').finished` | có | có | có | third_party/copas/copas.lua:1832 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:42 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -320,21 +320,21 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('copas').geterrorhandler` | có | có | có | third_party/copas/copas.lua:1278 → third_party/copas/copas.lua:1261 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').getsocketname` | có | có | có | third_party/copas/copas.lua:2033 → third_party/copas/copas.lua:2016 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').getthreadname` | có | có | có | third_party/copas/copas.lua:2048 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:31 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('copas').gettime` | — | có NEW | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('copas').gettime` | — | có NEW | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('copas').gettimeouts` | có | có | có | third_party/copas/copas.lua:1555 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').gettraceback` | có | có | có | third_party/copas/copas.lua:1241 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').handler` | có | có | có | third_party/copas/copas.lua:1220 | tests/compat_net/libs.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').issleeping` | — | có NEW | có | third_party/copas/copas.lua:1526 | tests/compat_net/oss.lua:41 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').loop` | có | có | có | third_party/copas/copas.lua:1990 → third_party/copas/copas.lua:1840 | tests/compat_net/observed_netrest.lua:25; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua:18; tests/compat_net/oldtls.lua:52 | PC đạt (6 bài) | không | TEST-PASS |  |
-| `require('copas').pause` | có | có | có | third_party/copas/copas.lua:1495 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:22 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('copas').pauseforever` | có | có | có | third_party/copas/copas.lua:1507 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('copas').receive` | có | có | có | third_party/copas/copas.lua:620 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua; tests/compat_net/oldtls.lua:51 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('copas').receivePartial` | có | có | có | third_party/copas/copas.lua:720 → iOS/AutoBridge.c:7066 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: timeout | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('copas').receivefrom` | có | có | có | third_party/copas/copas.lua:679 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('copas').receivepartial` = `require('copas').receivePartial` | có | có | có | third_party/copas/copas.lua:720 → iOS/AutoBridge.c:7066 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: timeout | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('copas').removeserver` | có | có | có | third_party/copas/copas.lua:1424 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('copas').pause` | có | có | có | third_party/copas/copas.lua:1495 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:22 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('copas').pauseforever` | có | có | có | third_party/copas/copas.lua:1507 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').receive` | có | có | có | third_party/copas/copas.lua:620 → iOS/AutoBridge.c:7069 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua; tests/compat_net/oldtls.lua:51 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('copas').receivePartial` | có | có | có | third_party/copas/copas.lua:720 → iOS/AutoBridge.c:7069 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: timeout | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('copas').receivefrom` | có | có | có | third_party/copas/copas.lua:679 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').receivepartial` = `require('copas').receivePartial` | có | có | có | third_party/copas/copas.lua:720 → iOS/AutoBridge.c:7069 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: timeout | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('copas').removeserver` | có | có | có | third_party/copas/copas.lua:1424 → iOS/AutoBridge.c:7069 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('copas').removethread` | có | có | có | third_party/copas/copas.lua:1472 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('copas').send` | có | có | có | third_party/copas/copas.lua:782 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua; tests/compat_net/oldtls.lua:51 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('copas').send` | có | có | có | third_party/copas/copas.lua:782 → iOS/AutoBridge.c:7069 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua; tests/compat_net/oldtls.lua:51 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('copas').sendto` | có | có | có | third_party/copas/copas.lua:835 → third_party/luasocket/src/udp.c:174 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').setErrorHandler` | có | có | có | third_party/copas/copas.lua:1266 → third_party/copas/copas.lua:1261 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').seterrorhandler` = `require('copas').setErrorHandler` | có | có | có | third_party/copas/copas.lua:1266 → third_party/copas/copas.lua:1261 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -344,7 +344,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('copas').settimeouts` | có | có | có | third_party/copas/copas.lua:572 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').sleep` | có | có | có | third_party/copas/copas.lua:1488 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').status` | có | có | có | third_party/copas/copas.lua:1974 → third_party/copas/copas.lua:1911 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('copas').step` | có | có | có | third_party/copas/copas.lua:1796 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').step` | có | có | có | third_party/copas/copas.lua:1796 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').timeout` | có | có | có | third_party/copas/copas.lua:1563 | tests/compat_net/observed_netgap.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').useSocketTimeoutErrors` | có | có | có | third_party/copas/copas.lua:1287 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').waitforexit` | — | có NEW | có | third_party/copas/copas.lua:1862 | tests/compat_net/oss.lua:41 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -361,12 +361,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('copas.http').parseRequest` | có | có | có | third_party/copas/copas/http.lua:448 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.http').request` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 | tests/compat_net/observed_netrest.lua:25; tests/compat_net/observed_sockext.lua:26 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('copas.lock').destroy` | có | có | có | third_party/copas/copas/lock.lua:57 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('copas.lock').get` | có | có | có | third_party/copas/copas/lock.lua:111 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas.lock').get` | có | có | có | third_party/copas/copas/lock.lua:111 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.lock').new` | có | có | có | third_party/copas/copas/lock.lua:25 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.lock').release` | có | có | có | third_party/copas/copas/lock.lua:162 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.queue').add_worker` | có | có | có | third_party/copas/copas/queue.lua:185 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.queue').destroy` | có | có | có | third_party/copas/copas/queue.lua:161 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('copas.queue').finish` | có | có | có | third_party/copas/copas/queue.lua:108 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas.queue').finish` | có | có | có | third_party/copas/copas/queue.lua:108 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.queue').get_size` | có | có | có | third_party/copas/copas/queue.lua:81 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.queue').get_workers` | có | có | có | third_party/copas/copas/queue.lua:212 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.queue').new` | có | có | có | third_party/copas/copas/queue.lua:22 → third_party/copas/copas/queue.lua:14 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -389,7 +389,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('coxpcall').pcall` = `pcall` | có | có | có | Lua/lbaselib.c:485 | tests/compat/image_observed.lua:16; tests/compat/observed_behav2.lua:13; tests/compat/observed_behav3.lua; tests/compat/observed_behav3_dict.lua:13 | PC đạt (88 bài) | không | TEST-PASS |  |
+| `require('coxpcall').pcall` = `pcall` | có | có | có | Lua/lbaselib.c:485 | tests/compat/image_observed.lua:16; tests/compat/observed_behav2.lua:13; tests/compat/observed_behav3.lua; tests/compat/observed_behav3_dict.lua:13 | PC đạt (96 bài) | không | TEST-PASS |  |
 | `require('coxpcall').running` = `coroutine.running` | có | có | có | Lua/lcorolib.c:190 | tests/compat/observed_sysmods.lua:117; tests/compat_net/oss.lua:41; tests/ffi/dispatch.lua:11; tests/ffi/jscore.lua:13 | PC đạt (7 bài) | không | TEST-PASS |  |
 | `require('coxpcall').xpcall` = `xpcall` | có | có | có | iOS/AutoBridge.c:1847 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
 
@@ -415,10 +415,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('ddddocr').available_colors` | có | có | có | Lua/compat/image_models.lua:103 | tests/compat/observed_cs.lua:652; tests/compat/image.lua:36 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('ddddocr').new` | có | có | có | Lua/compat/image_models.lua:122 → Lua/compat/image_models.lua:111 | tests/compat/observed_n4ml_async.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('ddddocr').slide_comparison` | có | có | có | Lua/compat/image_models.lua:178 → Lua/compat/image_models.lua:169 | tests/compat/observed_cs.lua:8; tests/compat/image.lua:36 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('ddddocr').slide_match` | có | có | có | Lua/compat/image_models.lua:170 → Lua/compat/image_models.lua:169 | tests/compat/observed_cs.lua:8; tests/compat/image.lua:37 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('ddddocr').version` | có | có | có | Lua/compat/image_models.lua:98 | tests/compat/image.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ddddocr').new` | có | có | có | Lua/compat/image_models.lua:122 → Lua/compat/image_models.lua:111 | tests/compat/observed_n4ml_async.lua:10; tests/compat/matrix_recognizers.lua | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('ddddocr').slide_comparison` | có | có | có | Lua/compat/image_models.lua:180 → Lua/compat/image_models.lua:171 | tests/compat/observed_cs.lua:8; tests/compat/image.lua:36 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('ddddocr').slide_match` | có | có | có | Lua/compat/image_models.lua:172 → Lua/compat/image_models.lua:171 | tests/compat/observed_cs.lua:8; tests/compat/image.lua:37 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('ddddocr').version` | có | có | có | Lua/compat/image_models.lua:98 | tests/compat/image.lua:36; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 
 ## dm
 
@@ -449,15 +449,15 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('ev').Async.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Async.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:18; tests/compat_net/matrix_ev.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('ev').Child.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('ev').IO.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:12 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('ev').Idle.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('ev').Loop.new` | có | có | có | Lua/compat/net_ev.lua:98 → Lua/compat/net_ev.lua:12 | tests/compat_net/ev.lua:4 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Idle.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:18; tests/compat_net/matrix_ev.lua | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('ev').Loop.new` | có | có | có | Lua/compat/net_ev.lua:98 → Lua/compat/net_ev.lua:12 | tests/compat_net/ev.lua:4; tests/compat_net/matrix_ev.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('ev').Signal.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:22 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('ev').Stat.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('ev').Timer.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:14 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('ev').object_count` | có | có | có | Lua/compat/net_ev.lua:100 | tests/compat_net/ev.lua:25 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Timer.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:14; tests/compat_net/matrix_ev.lua | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('ev').object_count` | có | có | có | Lua/compat/net_ev.lua:100 | tests/compat_net/ev.lua:25; tests/compat_net/matrix_ev.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('ev').version` | có | có | có | Lua/compat/net_ev.lua:99 | tests/compat/observed_cbase.lua:103; tests/compat_net/ev.lua:25 | PC đạt (2 bài) | không | TEST-PASS |  |
 
 ## ffi
@@ -468,7 +468,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('ffi').addressof` = `ffi.addressof` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').alignof` = `ffi.alignof` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').cast` = `ffi.cast` | — | — | có |  | tests/ffi/blocks.lua:12; tests/ffi/matrix_alien.lua; tests/ffi/threads.lua:12 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('ffi').cdef` = `ffi.cdef` | — | — | có |  | tests/ffi/blocks.lua:11; tests/ffi/dispatch.lua:3; tests/ffi/enums.lua:2; tests/ffi/matrix_alien.lua | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('ffi').cdef` = `ffi.cdef` | — | — | có |  | tests/ffi/blocks.lua:11; tests/ffi/dispatch.lua:3; tests/ffi/enums.lua:2; tests/ffi/matrix_alien.lua | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').copy` = `ffi.copy` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').errno` = `ffi.errno` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').eval` = `ffi.eval` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
@@ -477,7 +477,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('ffi').istype` = `ffi.istype` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').load` = `ffi.load` | — | — | có |  | tests/ffi/threads.lua:3 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('ffi').metatype` = `ffi.metatype` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('ffi').new` = `ffi.new` | — | — | có |  | tests/ffi/blocks.lua:8; tests/ffi/enums.lua:4; tests/ffi/matrix_alien.lua; tests/ffi/objc.lua:7 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('ffi').new` = `ffi.new` | — | — | có |  | tests/ffi/blocks.lua:8; tests/ffi/enums.lua:4; tests/ffi/matrix_alien.lua; tests/ffi/matrix_cffi.lua | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').offsetof` = `ffi.offsetof` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').sizeof` = `ffi.sizeof` | — | — | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('ffi').string` = `ffi.string` | — | — | có |  | tests/ffi/blocks.lua:9; tests/ffi/dispatch.lua:9; tests/ffi/matrix_alien.lua; tests/ffi/objc.lua:27 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
@@ -494,11 +494,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('file').appends` = `file.appends` | — | — | có | Lua/compat/std.lua:158 → iOS/AutoBridge.c:2898 | tests/handbook (C); tests/handbook/file.lua:7 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').attrs` = `file.attrs` | — | — | có | Lua/compat/std.lua:185 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15; tests/handbook/origpath.lua:10 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').base` = `file_manager.base` | — | — | có | iOS/AutoBridge.c:6081 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').chdir` = `file.chdir` | — | — | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7399 | tests/compat/observed_n4sys.lua:24; tests/handbook (C); tests/handbook/origpath.lua:17; tests/handbook/regress58.lua:9 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').chdir` = `file.chdir` | — | — | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7402 | tests/compat/observed_n4sys.lua:24; tests/handbook (C); tests/handbook/origpath.lua:17; tests/handbook/regress58.lua:9 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').copy` = `file.copy` | — | — | có | Lua/compat/std.lua:187 → Lua/compat/std.lua:43 | tests/compat/observed_files.lua:36; tests/compat/observed_n4sys.lua:12; tests/handbook (C); tests/handbook/file.lua:33 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').crc` = `file.crc32` | — | — | có | Lua/compat/std.lua:171 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('file').crc32` = `file.crc32` | — | — | có | Lua/compat/std.lua:169 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').currentdir` = `file.currentdir` | — | — | có | Lua/handbook/handbook.lua:229 → iOS/AutoBridge.c:7392 | tests/compat/observed_backends.lua:6; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:5; tests/compat/observed_jsnode.lua:169 | PC đạt (42 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').currentdir` = `file.currentdir` | — | — | có | Lua/handbook/handbook.lua:229 → iOS/AutoBridge.c:7395 | tests/compat/observed_backends.lua:6; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:5; tests/compat/observed_jsnode.lua:169 | PC đạt (43 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').dir` = `file_manager.dir` | — | — | có | iOS/AutoBridge.c:6079 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('file').exist` = `file.exists` | — | — | có | Lua/compat/std.lua:171 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').exists` = `file.exists` | — | — | có | Lua/compat/std.lua:154 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
@@ -529,21 +529,21 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('file').move` = `file.move` | — | — | có | Lua/compat/std.lua:187 → Lua/compat/std.lua:43 | tests/compat/observed_files.lua:37; tests/compat/observed_n4sys.lua:11; tests/handbook (C); tests/handbook/file.lua:34 | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').mtime` = `file_manager.mtime` | — | — | có | iOS/AutoBridge.c:2908 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('file').name` = `file_manager.name` | — | — | có | iOS/AutoBridge.c:6078 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').path.add_component` = `path_add_component` | — | — | có | Lua/compat/std.lua:207 → Lua/compat/std.lua:194 | tests/handbook (C); tests/handbook/file.lua:49 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.add_extension` = `path_add_extension` | — | — | có | Lua/compat/std.lua:209 → Lua/compat/std.lua:194 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.add_component` = `path_add_component` | — | — | có | Lua/compat/std.lua:207 → Lua/compat/std.lua:194 | tests/compat/matrix_ts.lua; tests/handbook (C); tests/handbook/file.lua:49 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.add_extension` = `path_add_extension` | — | — | có | Lua/compat/std.lua:209 → Lua/compat/std.lua:194 | tests/compat/matrix_ts.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').path.components` = `path_components` | — | — | có | Lua/compat/std.lua:200 → Lua/compat/std.lua:194 | tests/compat_net/observed_netrest.lua:68; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.extension` = `path_extension` | — | — | có | Lua/compat/std.lua:205 → Lua/compat/std.lua:194 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.find` = `file.path.find` | — | — | có | Lua/compat/std.lua:223 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').path.last_component` = `path_last_component` | — | — | có | Lua/compat/std.lua:201 → Lua/compat/std.lua:194 | tests/handbook (C); tests/handbook/file.lua:49 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.extension` = `path_extension` | — | — | có | Lua/compat/std.lua:205 → Lua/compat/std.lua:194 | tests/compat/matrix_ts.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.find` = `file.path.find` | — | — | có | Lua/compat/std.lua:223 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.last_component` = `path_last_component` | — | — | có | Lua/compat/std.lua:201 → Lua/compat/std.lua:194 | tests/compat/matrix_ts.lua; tests/handbook (C); tests/handbook/file.lua:49 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').path.normalize` = `path_normalize` | — | — | có | Lua/compat/std.lua:217 → Lua/compat/std.lua:194 | tests/compat/observed_cbase.lua:84; tests/compat/observed_files.lua:69; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.remove_extension` = `path_remove_extension` | — | — | có | Lua/compat/std.lua:206 → Lua/compat/std.lua:194 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.remove_last_component` = `path_remove_last_component` | — | — | có | Lua/compat/std.lua:202 → Lua/compat/std.lua:194 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.remove_extension` = `path_remove_extension` | — | — | có | Lua/compat/std.lua:206 → Lua/compat/std.lua:194 | tests/compat/matrix_ts.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.remove_last_component` = `path_remove_last_component` | — | — | có | Lua/compat/std.lua:202 → Lua/compat/std.lua:194 | tests/compat/matrix_ts.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').path.resolve_symlinks` = `path_resolve_symlinks` | — | — | có | Lua/compat/std.lua:219 → iOS/AutoBridge.c:1962 | tests/compat/observed_cbase.lua:84; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').read` = `file_manager.read` | — | — | có | iOS/AutoBridge.c:2869 | tests/compat_net/http.lua:25; tests/handbook (C); tests/handbook/regress57.lua:10; tests/handbook/regress58.lua:9 | PC đạt (6 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('file').read_lines` = `file_manager.read_lines` | — | — | có | iOS/AutoBridge.c:3061 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('file').reads` = `file.reads` | — | — | có | Lua/compat/std.lua:155 → iOS/AutoBridge.c:2869 | tests/compat/observed_1223.lua:14; tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/input.lua:122 | PC đạt (16 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').relative` = `file_manager.relative` | — | — | có | iOS/AutoBridge.c:6091 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').remove` = `file.remove` | — | — | có | Lua/compat/std.lua:190 → Lua/compat/std.lua:43 | tests/compat/observed_backends.lua:37; tests/compat/observed_files.lua:33; tests/compat/observed_n4sys.lua:49; tests/compat/input.lua:122 | PC đạt (17 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').remove` = `file.remove` | — | — | có | Lua/compat/std.lua:190 → Lua/compat/std.lua:43 | tests/compat/observed_backends.lua:37; tests/compat/observed_files.lua:33; tests/compat/observed_n4sys.lua:49; tests/compat/input.lua:122 | PC đạt (18 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').remove_line` = `file.remove_line` | — | — | có | Lua/compat/std.lua:174 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:25 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').save` = `file_manager.save` | — | — | có | iOS/AutoBridge.c:6090 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('file').set_line` = `file.set_line` | — | — | có | Lua/compat/std.lua:176 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
@@ -556,7 +556,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('file').touch` = `file.touch` | — | — | có | Lua/compat/std.lua:184 → Lua/compat/std_libs.c:23 | tests/compat/observed_files.lua:69; tests/handbook (C); tests/handbook/file.lua:15; tests/handbook/origpath.lua:10 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').type` = `file_manager.type` | — | — | có | iOS/AutoBridge.c:6082 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('file').unzip` = `file.unzip` | — | — | có | Lua/compat/std.lua:191 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/handbook (C); tests/handbook/file.lua:62 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').write` = `file_manager.write` | — | — | có | iOS/AutoBridge.c:2897 | tests/compat/system_root.lua:24; tests/compat_net/http.lua:26; tests/compat_net/zip.lua:11; tests/extlibs-ssl (C) | PC đạt (9 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').write` = `file_manager.write` | — | — | có | iOS/AutoBridge.c:2897 | tests/compat/system.lua:49; tests/compat/system_root.lua:24; tests/compat_net/http.lua:26; tests/compat_net/zip.lua:11 | PC đạt (10 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('file').writes` = `file.writes` | — | — | có | Lua/compat/std.lua:158 → iOS/AutoBridge.c:2897 | tests/compat/observed_1223.lua:14; tests/compat/observed_cy.lua:42; tests/compat/observed_n4net.lua:33; tests/compat/observed_names2.lua:4 | PC đạt (18 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').zip` = `file.zip` | — | — | có | Lua/compat/std.lua:191 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/compat/std_more.lua:48; tests/handbook (C) | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 
@@ -655,7 +655,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('image.cv').count_non_zero` = `cv.mat:count_non_zero` | có | có | có | Lua/compat/image_cv.lua:218 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cv_video.lua:161; tests/compat/observed_cvn.lua:10; tests/compat/observed_mask.lua:4 | PC đạt (6 bài) | không | TEST-PASS |  |
 | `require('image.cv').create_hanning_window` | có | có | có | Lua/compat/image_cv.lua:210 → Lua/compat/image_cv.c:83 | tests/compat/observed_cvn.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('image.cv').cvt_color` = `cv.mat:cvt_color` | có | có | có | Lua/compat/image_cv.lua:203 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:429; tests/compat/observed_cv_akaze.lua:31; tests/compat/observed_cv_brisk.lua:33; tests/compat/observed_cv_feat.lua:139; tests/device/image_check.lua:61 | PC đạt (16 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `require('image.cv').detect_templates` | có | có | có | Lua/compat/image_cv.lua:341 → Lua/compat/image_cv.c:83 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('image.cv').detect_templates` | có | có | có | Lua/compat/image_cv.lua:341 → Lua/compat/image_cv.c:83 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('image.cv').dilate` = `cv.mat:dilate` | có | có | có | Lua/compat/image_cv.lua:163 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cvn.lua:487 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('image.cv').distance_transform` = `cv.mat:distance_transform` | có | có | có | Lua/compat/image_cv.lua:173 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('image.cv').divide` = `cv.mat:divide` | có | có | có | Lua/compat/image_cv.lua:93 → Lua/compat/image_cv.c:83 | tests/compat/observed_cvn.lua:10; tests/compat/observed_new1225.lua:70 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -675,15 +675,15 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('image.cv').find_image` | có | có | có | Lua/compat/image_cv.lua:341 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:511; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('image.cv').find_image_old` | có | có | có | Lua/compat/image_cv.lua:341 → Lua/compat/image_cv.c:83 | tests/compat/observed_cvn.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('image.cv').find_non_zero` = `cv.mat:find_non_zero` | có | có | có | Lua/compat/image_cv.lua:219 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:510; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('image.cv').find_polygon` | có | có | có | Lua/compat/image_cv.lua:341 → Lua/compat/image_cv.c:83 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('image.cv').find_shapes` | có | có | có | Lua/compat/image_cv.lua:341 → Lua/compat/image_cv.c:83 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('image.cv').find_polygon` | có | có | có | Lua/compat/image_cv.lua:341 → Lua/compat/image_cv.c:83 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('image.cv').find_shapes` | có | có | có | Lua/compat/image_cv.lua:341 → Lua/compat/image_cv.c:83 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('image.cv').fit_ellipse` | có | có | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:510; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('image.cv').fit_ellipse_ams` | có | có | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('image.cv').fit_ellipse_direct` | có | có | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('image.cv').fit_ellipse_ams` | có | có | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('image.cv').fit_ellipse_direct` | có | có | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('image.cv').fit_line` | có | có | có | Lua/compat/image_cv.lua:298 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('image.cv').flip` = `cv.mat:flip` | có | có | có | Lua/compat/image_cv.lua:183 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cvn.lua:10; tests/compat/observed_new1225.lua:48 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('image.cv').flood_fill` = `cv.mat:flood_fill` | có | có | có | Lua/compat/image_cv.lua:327 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:509; tests/compat/observed_cvn.lua:1291; tests/compat/image.lua:25 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('image.cv').from_image` | có | có | có | Lua/compat/image_cv.lua:73 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua; tests/compat/observed_cv_akaze.lua:31; tests/compat/observed_cv_brisk.lua:33; tests/compat/observed_cv_feat.lua:120 | PC đạt (13 bài) | không | TEST-PASS |  |
+| `require('image.cv').from_image` | có | có | có | Lua/compat/image_cv.lua:73 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua; tests/compat/observed_cv_akaze.lua:31; tests/compat/observed_cv_brisk.lua:33; tests/compat/observed_cv_feat.lua:120 | PC đạt (14 bài) | không | TEST-PASS |  |
 | `require('image.cv').gaussian_blur` = `cv.mat:gaussian_blur` | có | có | có | Lua/compat/image_cv.lua:133 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cvn.lua:10; tests/compat/observed_new1225.lua:48; tests/compat/image.lua:30; tests/device/image_check.lua:62 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('image.cv').get_affine_transform` | có | có | có | Lua/compat/image_cv.lua:243 → Lua/compat/image_cv.c:83 | tests/compat/observed_cvn.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('image.cv').get_perspective_transform` | có | có | có | Lua/compat/image_cv.lua:243 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:435; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -732,8 +732,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('image.cv').imgproc.filter_2d` | — | có NEW | có | Lua/compat/image_cv_more.lua:110 → Lua/compat/image_cv.c:83 | tests/compat/observed_cv_more.lua:16 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('image.cv').imgproc.find_contours` | — | có NEW | có | Lua/compat/image_cv.lua:251 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua; tests/compat/observed_cvn.lua:10; tests/compat/observed_new1225.lua:48; tests/compat/image.lua:23 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('image.cv').imgproc.fit_ellipse` | — | có NEW | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:510; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('image.cv').imgproc.fit_ellipse_ams` | — | có NEW | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('image.cv').imgproc.fit_ellipse_direct` | — | có NEW | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('image.cv').imgproc.fit_ellipse_ams` | — | có NEW | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('image.cv').imgproc.fit_ellipse_direct` | — | có NEW | có | Lua/compat/image_cv.lua:296 → Lua/compat/image_cv.c:83 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('image.cv').imgproc.fit_line` | — | có NEW | có | Lua/compat/image_cv.lua:298 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('image.cv').imgproc.flood_fill` | — | có NEW | có | Lua/compat/image_cv.lua:327 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:509; tests/compat/observed_cvn.lua:1291; tests/compat/image.lua:25 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('image.cv').imgproc.gaussian_blur` | — | có NEW | có | Lua/compat/image_cv.lua:133 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cvn.lua:10; tests/compat/observed_new1225.lua:48; tests/compat/image.lua:30 | PC đạt (4 bài) | không | TEST-PASS |  |
@@ -788,7 +788,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('image.cv').mat.eye` | — | có NEW | có | Lua/compat/image_cv_more.lua:56 → Lua/compat/image_cv.c:83 | tests/compat/observed_cv_more.lua:16 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('image.cv').mat.from_bytes` | — | có NEW | có | Lua/compat/image_cv_more.lua:62 → Lua/compat/image_cv.c:83 | tests/compat/observed_cv_hog.lua:7; tests/compat/observed_cv_more.lua:16; tests/compat/observed_cv_obj.lua:108; tests/compat/observed_cv_video.lua:146 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('image.cv').mat.from_table` | — | có NEW | có | Lua/compat/image_cv_more.lua:57 → Lua/compat/image_cv.c:83 | tests/compat/observed_cv_feat2.lua:100; tests/compat/observed_cv_more.lua:16; tests/compat/observed_cv_video.lua:104; tests/compat/observed_tmpl2.lua:30 | PC đạt (4 bài) | không | TEST-PASS |  |
-| `require('image.cv').mat.is` | có | có | có | Lua/compat/image_cv.lua:12 | tests/compat/observed_cv_more.lua:11; tests/compat/image.lua:19 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('image.cv').mat.is` | có | có | có | Lua/compat/image_cv.lua:12 → Lua/compat/image_cv.c:22 | tests/compat/observed_cv_more.lua:11; tests/compat/image.lua:19 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('image.cv').mat.ones` | — | có NEW | có | Lua/compat/image_cv_more.lua:55 → Lua/compat/image_cv.c:83 | tests/compat/observed_cv_more.lua:16; tests/compat/observed_cv_video.lua:92 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('image.cv').mat.zeros` | — | có NEW | có | Lua/compat/image_cv_more.lua:54 → Lua/compat/image_cv.c:83 | tests/compat/observed_cv_akaze.lua:23; tests/compat/observed_cv_brisk.lua:25; tests/compat/observed_cv_feat2.lua:22; tests/compat/observed_cv_h264.lua:23 | PC đạt (9 bài) | không | TEST-PASS |  |
 | `require('image.cv').match_shapes` | có | có | có | Lua/compat/image_cv.lua:274 → Lua/compat/image_cv.c:83 | tests/compat/observed_cs.lua:432; tests/compat/observed_cvn.lua:10 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -890,14 +890,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('lcurl').__getregistry` | có | có | có | third_party/lua-curl/src/lcurl.c:223 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lcurl').__getregistry` | có | có | có | third_party/lua-curl/src/lcurl.c:223 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl').easy` | có | có | có | third_party/lua-curl/src/lcurl.c:106 | tests/compat_net/lcurl.lua:11; tests/compat_net/lcurl_auth.lua:19; tests/compat_net/lcurl_own.lua:4; tests/compat_net/oldtls.lua:19 | PC đạt (6 bài) | không | INCOMPLETE | không có TLS-SRP (mbedTLS không hỗ trợ) (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
 | `require('lcurl').easy_option_by_id` | có | có | có | third_party/lua-curl/src/lcurl.c:180 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl').easy_option_by_name` | có | có | có | third_party/lua-curl/src/lcurl.c:195 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl').error` | có | có | có | third_party/lua-curl/src/lcerror.c:268 | tests/extlibs/lcurl.lua:13 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl').form` | có | có | có | third_party/lua-curl/src/lcurl.c:118 | tests/compat_net/lcurl.lua:29; tests/extlibs/lcurl.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('lcurl').ieasy_options` | có | có | có | third_party/lua-curl/src/lcurl.c:210 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('lcurl').init` | có | có | có | third_party/lua-curl/src/lcurl.c:74 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lcurl').init` | có | có | có | third_party/lua-curl/src/lcurl.c:74 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl').multi` | có | có | có | third_party/lua-curl/src/lcurl.c:110 | tests/compat_net/lcurl.lua:57; tests/compat_net/lcurl_auth.lua:55; tests/compat_net/lcurl_own.lua:7; tests/compat_net/oldtls.lua:20 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('lcurl').share` | có | có | có | third_party/lua-curl/src/lcurl.c:114 | tests/compat_net/lcurl.lua:58; tests/extlibs/lcurl.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('lcurl').url` | có | có | có | third_party/lua-curl/src/lcurl.c:124 | tests/compat_net/lcurl.lua:60; tests/extlibs/lcurl.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -908,7 +908,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('lcurl.safe').__getregistry` | có | có | có | third_party/lua-curl/src/lcurl.c:223 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lcurl.safe').__getregistry` | có | có | có | third_party/lua-curl/src/lcurl.c:223 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl.safe').easy` | có | có | có | third_party/lua-curl/src/lcurl.c:82 | tests/extlibs-ssl (C); tests/extlibs/lcurl.lua:14 | PC đạt (2 bài) | không | INCOMPLETE | không có TLS-SRP (mbedTLS không hỗ trợ) (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
 | `require('lcurl.safe').easy_option_by_id` | có | có | có | third_party/lua-curl/src/lcurl.c:180 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl.safe').easy_option_by_name` | có | có | có | third_party/lua-curl/src/lcurl.c:195 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -927,14 +927,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('lfs').attributes` = `lfs.attributes` | — | — | có | Lua/compat/std.lua:140 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (9 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('lfs').chdir` = `lfs.chdir` | — | — | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C); tests/device/root_check.lua:46 | PC đạt (5 bài); iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('lfs').chdir` = `lfs.chdir` | — | — | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7402 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C); tests/device/root_check.lua:46 | PC đạt (5 bài); iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('lfs').currentdir` = `lfs.currentdir` | — | — | có | Lua/compat/std.lua:224 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33; tests/device/root_check.lua:46 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
-| `require('lfs').dir` = `lfs.dir` | — | — | có | Lua/compat/std.lua:235 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat_net/matrix_files.lua; tests/extlibs/samples.lua:234 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('lfs').dir` = `lfs.dir` | — | — | có | Lua/compat/std.lua:235 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat/matrix_ts.lua; tests/compat_net/matrix_files.lua | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('lfs').link` = `lfs.link` | — | — | có | Lua/compat/std.lua:161 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('lfs').lock` = `lfs.lock` | — | — | có | Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('lfs').lock_dir` = `lfs.lock_dir` | — | — | có | Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('lfs').mkdir` = `lfs.mkdir` | — | — | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/matrix_posix.lua:18; tests/device/root_check.lua:22 | PC đạt (8 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
-| `require('lfs').rmdir` = `lfs.rmdir` | — | — | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/ts_actions.lua:113 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('lfs').mkdir` = `lfs.mkdir` | — | — | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/matrix_posix.lua:18; tests/device/root_check.lua:22 | PC đạt (11 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
+| `require('lfs').rmdir` = `lfs.rmdir` | — | — | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/matrix_recognizers.lua | PC đạt (9 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('lfs').setmode` = `lfs.setmode` | — | — | có | Lua/compat/std_shell.lua:17 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('lfs').symlinkattributes` = `lfs.symlinkattributes` | — | — | có | Lua/compat/std.lua:140 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6; tests/device/root_check.lua:13 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
 | `require('lfs').touch` = `lfs.touch` | — | — | có | Lua/compat/std.lua:184 → Lua/compat/std_libs.c:23 | tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
@@ -1023,7 +1023,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('lsqlite3').last_detail` | — | — | có | third_party/lsqlite3/lsqlite3.c:82 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('lsqlite3').lversion` | có | có | có | third_party/lsqlite3/lsqlite3.c:2397 | tests/extlibs/sqlite.lua:2 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lsqlite3').open` | có | có | có | Lua/extlibs/extlibs.c:408 → third_party/lsqlite3/lsqlite3.c:2361 | tests/extlibs-ssl (C); tests/extlibs/origpath.lua:3; tests/extlibs/samples.lua:172; tests/extlibs/sqlite.lua:45 | PC đạt (4 bài) | không | TEST-PASS |  |
-| `require('lsqlite3').open_memory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2367 | tests/extlibs-ssl (C); tests/extlibs/matrix_sqlite.lua:11; tests/extlibs/sqlite.lua:3 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('lsqlite3').open_memory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2367 | tests/extlibs-ssl (C); tests/extlibs/matrix_sqlite.lua:11; tests/extlibs/matrix_text.lua:10; tests/extlibs/sqlite.lua:3 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('lsqlite3').open_ptr` | có | có | có | third_party/lsqlite3/lsqlite3.c:2376 | tests/extlibs/sqlite.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lsqlite3').temp_directory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2309 | tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:54 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('lsqlite3').version` | có | có | có | third_party/lsqlite3/lsqlite3.c:2297 | tests/extlibs/sqlite.lua:2 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1160,7 +1160,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('mobdebug').handle` | có | có | có | third_party/mobdebug/mobdebug.lua:1218 → iOS/AutoBridge.c:6274 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').line` | có | có | có | third_party/mobdebug/mobdebug.lua:277 → third_party/mobdebug/mobdebug.lua:153 | tests/compat_net/oss.lua:66 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mobdebug').listen` | có | có | có | third_party/mobdebug/mobdebug.lua:1579 → iOS/AutoBridge.c:6274 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mobdebug').loadstring` = `load` | có | có | có | Lua/lbaselib.c:400 | tests/compat/observed_behav2.lua:12; tests/compat/observed_behav3.lua:12; tests/compat/observed_behav3_dict.lua:12; tests/compat/observed_cs.lua:824 | PC đạt (36 bài) | không | TEST-PASS |  |
+| `require('mobdebug').loadstring` = `load` | có | có | có | Lua/lbaselib.c:400 | tests/compat/observed_behav2.lua:12; tests/compat/observed_behav3.lua:12; tests/compat/observed_behav3_dict.lua:12; tests/compat/observed_cs.lua:824 | PC đạt (45 bài) | không | TEST-PASS |  |
 | `require('mobdebug').loop` | có | có | có | third_party/mobdebug/mobdebug.lua:1169 → third_party/mobdebug/mobdebug.lua:1093 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').moai` | có | có | có | third_party/mobdebug/mobdebug.lua:1629 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').off` | có | có | có | third_party/mobdebug/mobdebug.lua:1189 → third_party/mobdebug/mobdebug.lua:747 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1193,20 +1193,20 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('mqtt.ioloop').create` | có | có | có | third_party/luamqtt/mqtt/ioloop.lua:149 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.ioloop').get` = `require('mqtt').get_ioloop` | có | có | có | third_party/luamqtt/mqtt/ioloop.lua:163 → third_party/luamqtt/mqtt/ioloop.lua:149 | tests/compat_net/oss.lua:57 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.luasocket').connect` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:11 → third_party/luasocket/src/tcp.c:434 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.luasocket').receive` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:33 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.luasocket').send` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:26 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.luasocket').settimeout` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:44 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.luasocket').shutdown` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:21 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket').receive` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:33 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket').send` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:26 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket').settimeout` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:44 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket').shutdown` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:21 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.luasocket-copas').connect` | có | có | có | third_party/luamqtt/mqtt/luasocket-copas.lua:13 → third_party/luasocket/src/tcp.c:434 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.luasocket-copas').receive` | có | có | có | third_party/luamqtt/mqtt/luasocket-copas.lua:34 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.luasocket-copas').send` | có | có | có | third_party/luamqtt/mqtt/luasocket-copas.lua:28 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.luasocket-copas').settimeout` | có | có | có | third_party/luamqtt/mqtt/luasocket-copas.lua:40 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket-copas').settimeout` | có | có | có | third_party/luamqtt/mqtt/luasocket-copas.lua:40 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.luasocket-copas').shutdown` | có | có | có | third_party/luamqtt/mqtt/luasocket-copas.lua:23 → third_party/luasocket/src/tcp.c:349 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.luasocket_ssl').connect` | có | có | có | third_party/luamqtt/mqtt/luasocket_ssl.lua:13 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: luasocket connect failed: socket.connect failed: connection refused | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('mqtt.luasocket_ssl').receive` = `require('mqtt.luasocket').receive` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:33 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.luasocket_ssl').send` = `require('mqtt.luasocket').send` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:26 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.luasocket_ssl').settimeout` = `require('mqtt.luasocket').settimeout` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:44 → iOS/AutoBridge.c:7066 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.luasocket_ssl').shutdown` | có | có | có | third_party/luamqtt/mqtt/luasocket_ssl.lua:44 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mqtt.luasocket_ssl').receive` = `require('mqtt.luasocket').receive` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:33 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket_ssl').send` = `require('mqtt.luasocket').send` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:26 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket_ssl').settimeout` = `require('mqtt.luasocket').settimeout` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:44 → iOS/AutoBridge.c:7069 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket_ssl').shutdown` | có | có | có | third_party/luamqtt/mqtt/luasocket_ssl.lua:44 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.protocol').check_packet_id` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:328 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.protocol').check_qos` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:319 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt.protocol').combine` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:484 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1226,7 +1226,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('mqtt.protocol').packet_mt.__tostring` = `require('mqtt.protocol').packet_tostring` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:453 → third_party/luamqtt/mqtt/protocol.lua:515 | tests/compat_net/matrix_libs.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('mqtt.protocol').packet_tostring` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:522 → third_party/luamqtt/mqtt/protocol.lua:515 | tests/compat_net/matrix_libs.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('mqtt.protocol').parse_packet_connect` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:600 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('mqtt.protocol').parse_packet_connect_input` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:617 → third_party/luamqtt/mqtt/protocol.lua:165 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mqtt.protocol').parse_packet_connect_input` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:617 → third_party/luamqtt/mqtt/protocol.lua:165 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('mqtt.protocol').parse_string` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:165 → third_party/luamqtt/mqtt/bit53.lua:10 | tests/compat_net/matrix_libs.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('mqtt.protocol').parse_uint16` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:212 → third_party/luamqtt/mqtt/bit53.lua:4 | tests/compat_net/matrix_libs.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('mqtt.protocol').parse_uint16_nonzero` | có | có | có | third_party/luamqtt/mqtt/protocol.lua:227 → third_party/luamqtt/mqtt/protocol.lua:212 | tests/compat_net/matrix_libs.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1263,7 +1263,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('ncnn').clamp` | — | có NEW | có | Lua/compat/image_ncnn.lua:35 → iOS/TensorCore.h:781 | tests/compat/observed_ncnn.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ncnn').clip_boxes` | — | có NEW | có | Lua/compat/image_ncnn.lua:25 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ncnn').clip_keypoints` | — | có NEW | có | Lua/compat/image_ncnn.lua:80 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('ncnn').concat` | — | có NEW | có | Lua/compat/image_ncnn.lua:97 → iOS/TensorCore.h:781 | tests/compat/observed_ncnn.lua:42; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('ncnn').concat` | — | có NEW | có | Lua/compat/image_ncnn.lua:97 → iOS/TensorCore.h:781 | tests/compat/observed_ncnn.lua:42 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ncnn').create_decoder` | — | có NEW | có | Lua/compat/image_ncnn.lua:115 → iOS/TensorCore.h:781 | tests/compat/observed_ncnn.lua:50; tests/compat/observed_pix2.lua:19 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('ncnn').crop_masks_by_boxes` | — | có NEW | có | Lua/compat/image_ncnn.lua:80 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ncnn').ctc_greedy_decode` | — | có NEW | có | Lua/compat/image_ncnn.lua:80 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1372,7 +1372,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('onnxruntime').clamp` | có | có | có | Lua/handbook/coreml.lua:463 → iOS/TensorCore.h:781 | tests/compat/observed_pix2.lua:23 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('onnxruntime').clip_boxes` | có | có | có | Lua/handbook/coreml.lua:196 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua; tests/handbook/coreml.lua:65 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('onnxruntime').clip_keypoints` | có | có | có | Lua/handbook/coreml.lua:214 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua; tests/handbook/coreml.lua:65 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('onnxruntime').concat` | có | có | có | Lua/handbook/coreml.lua:491 → iOS/TensorCore.h:781 | tests/handbook (C); tests/handbook/coreml.lua:100; tests/handbook/regress56.lua:13; tests/handbook/regress57.lua:13 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('onnxruntime').concat` | có | có | có | Lua/handbook/coreml.lua:491 → iOS/TensorCore.h:781 | tests/handbook/coreml.lua:100; tests/handbook/regress56.lua:13; tests/handbook/regress57.lua:13 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('onnxruntime').configure` | có | có | có | Lua/handbook/coreml.lua:995 → Lua/handbook/coreml.lua:997 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: onnxruntime: bản dựng này không có thư viện ONNX Runtime; dùng coreml cho suy luận | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('onnxruntime').create_decoder` | có | có | có | Lua/handbook/coreml.lua:494 → iOS/TensorCore.h:781 | tests/compat/observed_n4ml.lua:179; tests/compat/observed_ort.lua:11; tests/handbook/coreml.lua:78 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('onnxruntime').crop_masks_by_boxes` | có | có | có | Lua/handbook/coreml.lua:332 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua; tests/handbook/coreml.lua:84 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1388,7 +1388,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('onnxruntime').map` | có | có | có | Lua/handbook/coreml.lua:874 → iOS/TensorCore.h:781 | tests/compat/observed_ort.lua:13; tests/handbook/tokenizer.lua:59 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('onnxruntime').mask_iou` | có | có | có | Lua/handbook/coreml.lua:498 → iOS/TensorCore.h:781 | tests/handbook/coreml.lua:84 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('onnxruntime').mask_to_polygon` | có | có | có | Lua/handbook/coreml.lua:499 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua; tests/handbook/coreml.lua:85 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('onnxruntime').matmul` | có | có | có | Lua/compat/TensorCore.h:781 → iOS/TensorCore.h:429 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('onnxruntime').matmul` | có | có | có | Lua/compat/TensorCore.h:781 → iOS/TensorCore.h:429 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('onnxruntime').nms` | có | có | có | Lua/handbook/coreml.lua:492 → iOS/TensorCore.h:781 | tests/compat/observed_n4ml.lua:169; tests/handbook/coreml.lua:61; tests/handbook/tokenizer.lua:50 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('onnxruntime').obb_records_from_rows` | có | có | có | Lua/handbook/coreml.lua:496 → iOS/TensorCore.h:781 | tests/compat/matrix_tensors.lua; tests/handbook/coreml.lua:69 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('onnxruntime').optional` | có | có | có | Lua/handbook/coreml.lua:935 → iOS/TensorCore.h:781 | tests/compat/observed_ort.lua:14; tests/handbook/tokenizer.lua:60 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1464,24 +1464,24 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('openssl').bn.__mul` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21; tests/extlibs/matrix_openssl.lua | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.__pow` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30; tests/extlibs/matrix_openssl.lua | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.__sub` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21; tests/extlibs/matrix_openssl.lua | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `require('openssl').bn.__tostring` | có | có | có | Lua/extlibs/openssl.lua:135 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.__tostring` | có | có | có | Lua/extlibs/openssl.lua:135 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('openssl').bn.__unm` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31; tests/extlibs/matrix_openssl.lua | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `require('openssl').bn.abs` | có | có | có | Lua/extlibs/openssl.lua:317 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('openssl').bn.add` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('openssl').bn.abs` = `require('path').chdir` | có | có | có | Lua/extlibs/openssl.lua:317 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('openssl').bn.add` = `require('path').tmpdir` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('openssl').bn.addmod` | có | có | có | Lua/extlibs/openssl.lua:318 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('openssl').bn.aprime` | có | có | có | Lua/extlibs/openssl.lua:324 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('openssl').bn.bits` | có | có | có | Lua/extlibs/openssl.lua:322 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31; tests/extlibs/matrix_openssl.lua | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.bits` = `require('path').cdate` | có | có | có | Lua/extlibs/openssl.lua:322 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31; tests/extlibs/matrix_openssl.lua | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.compare` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('openssl').bn.div` | có | có | có | Lua/extlibs/openssl.lua:314 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('openssl').bn.div` = `require('path').copy` | có | có | có | Lua/extlibs/openssl.lua:314 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('openssl').bn.divmod` | có | có | có | Lua/extlibs/openssl.lua:315 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:32 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('openssl').bn.gcd` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.gcd` = `require('path').remove` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.invmod` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.isneg` | có | có | có | Lua/extlibs/openssl.lua:323 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.isodd` | có | có | có | Lua/extlibs/openssl.lua:323 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('openssl').bn.isone` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('openssl').bn.isprime` | có | có | có | Lua/extlibs/openssl.lua:324 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.iszero` | có | có | có | Lua/extlibs/openssl.lua:323 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('openssl').bn.mod` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.mod` = `require('path').getatime` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.mul` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('openssl').bn.mulmod` | có | có | có | Lua/extlibs/openssl.lua:318 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('openssl').bn.neg` | có | có | có | Lua/extlibs/openssl.lua:317 → Lua/extlibs/openssl.lua:11 | tests/extlibs/matrix_openssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1683,13 +1683,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path').new` | có | có | có | third_party/lua-path/path.lua:566 → third_party/lua-path/path.lua:538 | tests/compat/observed_oss.lua:81 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path').normalize` | có | có | có | third_party/lua-path/path.lua:124 → third_party/lua-path/path.lua:542 | tests/compat/observed_oss.lua:80 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path').normalize_sep` | có | có | có | third_party/lua-path/path.lua:68 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('path').normolize` | có | có | có | third_party/lua-path/path.lua:70 → third_party/lua-path/path.lua:542 | tests/compat/observed_oss.lua:80 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('path').normolize` = `require('openssl').bn.mul` | có | có | có | third_party/lua-path/path.lua:70 → third_party/lua-path/path.lua:542 | tests/compat/observed_oss.lua:80 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path').normolize_sep` | có | có | có | third_party/lua-path/path.lua:64 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('path').normpath` | có | có | có | third_party/lua-path/path.lua:530 → third_party/lua-path/path.lua:542 | tests/compat/observed_oss.lua:80 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path').quote` | có | có | có | third_party/lua-path/path.lua:41 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('path').remove` | có | có | có | third_party/lua-path/path.lua:478 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path').remove_dir_end` | có | có | có | third_party/lua-path/path.lua:52 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('path').remove_impl` | có | có | có | third_party/lua-path/path.lua:493 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('path').remove_impl` | có | có | có | third_party/lua-path/path.lua:493 → third_party/lua-path/path.lua:542 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('path').rename` | có | có | có | third_party/lua-path/path.lua:380 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path').rmdir` | có | có | có | third_party/lua-path/path.lua:375 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path').root` | có | có | có | third_party/lua-path/path.lua:88 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1707,11 +1707,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.findfile').load` | có | có | có | third_party/lua-path/path/findfile.lua:21 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').atime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:33 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').attributes` = `lfs.attributes` | có | có | có | Lua/compat/std.lua:140 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (9 bài) | không | TEST-PASS |  |
-| `require('path.fs').chdir` = `lfs.chdir` | có | có | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
+| `require('path.fs').chdir` = `lfs.chdir` | có | có | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7402 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
 | `require('path.fs').copy` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:57 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').ctime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:31 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').currentdir` = `lfs.currentdir` | có | có | có | Lua/compat/std.lua:224 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('path.fs').dir` = `lfs.dir` | có | có | có | Lua/compat/std.lua:235 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat_net/matrix_files.lua; tests/extlibs/samples.lua:234 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('path.fs').dir` = `lfs.dir` | có | có | có | Lua/compat/std.lua:235 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat/matrix_ts.lua; tests/compat_net/matrix_files.lua | PC đạt (6 bài) | không | TEST-PASS |  |
 | `require('path.fs').each` | có | có | có | third_party/lua-path/path/findfile.lua:59 → third_party/lua-path/path/findfile.lua:25 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').each_impl` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:277 → third_party/lua-path/path/lfs/impl/fs.lua:121 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').exists` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:39 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1720,11 +1720,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.fs').isfile` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:43 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').islink` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:45 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').link` = `lfs.link` | có | có | có | Lua/compat/std.lua:161 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('path.fs').mkdir` = `lfs.mkdir` | có | có | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/matrix_posix.lua:18 | PC đạt (8 bài) | không | TEST-PASS |  |
+| `require('path.fs').mkdir` = `lfs.mkdir` | có | có | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/matrix_posix.lua:18 | PC đạt (11 bài) | không | TEST-PASS |  |
 | `require('path.fs').move` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:98 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').mtime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:35 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').remove` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:113 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('path.fs').rmdir` = `lfs.rmdir` | có | có | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/ts_actions.lua:113 | PC đạt (7 bài) | không | TEST-PASS |  |
+| `require('path.fs').rmdir` = `lfs.rmdir` | có | có | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/matrix_recognizers.lua | PC đạt (9 bài) | không | TEST-PASS |  |
 | `require('path.fs').setmode` = `lfs.setmode` | có | có | có | Lua/compat/std_shell.lua:17 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').size` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:37 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.fs').symlinkattributes` = `lfs.symlinkattributes` | có | có | có | Lua/compat/std.lua:140 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6 | PC đạt (5 bài) | không | TEST-PASS |  |
@@ -1732,11 +1732,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.fs').touch` = `lfs.touch` | có | có | có | Lua/compat/std.lua:184 → Lua/compat/std_libs.c:23 | tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').atime` = `require('path.fs').atime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:33 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').attributes` = `lfs.attributes` | có | có | có | Lua/compat/std.lua:140 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (9 bài) | không | TEST-PASS |  |
-| `require('path.lfs.fs').chdir` = `lfs.chdir` | có | có | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
+| `require('path.lfs.fs').chdir` = `lfs.chdir` | có | có | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7402 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
 | `require('path.lfs.fs').copy` = `require('path.fs').copy` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:57 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').ctime` = `require('path.fs').ctime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:31 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').currentdir` = `lfs.currentdir` | có | có | có | Lua/compat/std.lua:224 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('path.lfs.fs').dir` = `lfs.dir` | có | có | có | Lua/compat/std.lua:235 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat_net/matrix_files.lua; tests/extlibs/samples.lua:234 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').dir` = `lfs.dir` | có | có | có | Lua/compat/std.lua:235 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat/matrix_ts.lua; tests/compat_net/matrix_files.lua | PC đạt (6 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').each` = `require('path.fs').each` | có | có | có | third_party/lua-path/path/findfile.lua:59 → third_party/lua-path/path/findfile.lua:25 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').each_impl` = `require('path.fs').each_impl` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:277 → third_party/lua-path/path/lfs/impl/fs.lua:121 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').exists` = `require('path.fs').exists` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:39 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1745,11 +1745,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.lfs.fs').isfile` = `require('path.fs').isfile` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:43 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').islink` = `require('path.fs').islink` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:45 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').link` = `lfs.link` | có | có | có | Lua/compat/std.lua:161 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('path.lfs.fs').mkdir` = `lfs.mkdir` | có | có | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/matrix_posix.lua:18 | PC đạt (8 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').mkdir` = `lfs.mkdir` | có | có | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/matrix_posix.lua:18 | PC đạt (11 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').move` = `require('path.fs').move` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:98 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').mtime` = `require('path.fs').mtime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:35 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').remove` = `require('path.fs').remove` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:113 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('path.lfs.fs').rmdir` = `lfs.rmdir` | có | có | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/ts_actions.lua:113 | PC đạt (7 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').rmdir` = `lfs.rmdir` | có | có | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/matrix_posix.lua; tests/compat/matrix_recognizers.lua | PC đạt (9 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').setmode` = `lfs.setmode` | có | có | có | Lua/compat/std_shell.lua:17 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').size` = `require('path.fs').size` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:37 → Lua/compat/std_libs.c | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').symlinkattributes` = `lfs.symlinkattributes` | có | có | có | Lua/compat/std.lua:140 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6 | PC đạt (5 bài) | không | TEST-PASS |  |
@@ -1791,13 +1791,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.module').new` = `require('path').new` | có | có | có | third_party/lua-path/path.lua:566 → third_party/lua-path/path.lua:538 | tests/compat/observed_oss.lua:81 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.module').normalize` = `require('path').normalize` | có | có | có | third_party/lua-path/path.lua:124 → third_party/lua-path/path.lua:542 | tests/compat/observed_oss.lua:80 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.module').normalize_sep` = `require('path').normalize_sep` | có | có | có | third_party/lua-path/path.lua:68 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('path.module').normolize` = `require('path').normolize` | có | có | có | third_party/lua-path/path.lua:70 → third_party/lua-path/path.lua:542 | tests/compat/observed_oss.lua:80 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('path.module').normolize` = `require('openssl').bn.mul` | có | có | có | third_party/lua-path/path.lua:70 → third_party/lua-path/path.lua:542 | tests/compat/observed_oss.lua:80 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.module').normolize_sep` = `require('path').normolize_sep` | có | có | có | third_party/lua-path/path.lua:64 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('path.module').normpath` = `require('path').normpath` | có | có | có | third_party/lua-path/path.lua:530 → third_party/lua-path/path.lua:542 | tests/compat/observed_oss.lua:80 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.module').quote` = `require('path').quote` | có | có | có | third_party/lua-path/path.lua:41 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('path.module').remove` = `require('path').remove` | có | có | có | third_party/lua-path/path.lua:478 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.module').remove_dir_end` = `require('path').remove_dir_end` | có | có | có | third_party/lua-path/path.lua:52 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('path.module').remove_impl` = `require('path').remove_impl` | có | có | có | third_party/lua-path/path.lua:493 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('path.module').remove_impl` = `require('path').remove_impl` | có | có | có | third_party/lua-path/path.lua:493 → third_party/lua-path/path.lua:542 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('path.module').rename` = `require('path').rename` | có | có | có | third_party/lua-path/path.lua:380 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.module').rmdir` = `require('path').rmdir` | có | có | có | third_party/lua-path/path.lua:375 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('path.module').root` = `require('path').root` | có | có | có | third_party/lua-path/path.lua:88 → third_party/lua-path/path.lua:542 | tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1825,14 +1825,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').S_ISLNK` | có | có | có | third_party/luaposix/ext/posix/sys/stat.c:133 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('posix').S_ISREG` | có | có | có | third_party/luaposix/ext/posix/sys/stat.c:147 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('posix').S_ISSOCK` | có | có | có | third_party/luaposix/ext/posix/sys/stat.c:161 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('posix')._exit` | có | có | có | Lua/compat/std_posix.lua:21 → iOS/AutoBridge.c:1909 | tests/compat/matrix_posixproc.lua; tests/device/std_check.lua:39 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `require('posix').abort` | có | có | có | Lua/compat/std_posix.lua:27 → iOS/AutoBridge.c:1909 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix')._exit` | có | có | có | Lua/compat/std_posix.lua:23 → iOS/AutoBridge.c:1909 | tests/compat/matrix_posixproc.lua; tests/device/std_check.lua:39 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `require('posix').abort` | có | có | có | Lua/compat/std_posix.lua:29 → iOS/AutoBridge.c:1909 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('posix').accept` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:504 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').access` | có | có | có | third_party/luaposix/ext/posix/unistd.c:96 | tests/compat/std_new.lua:47; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix').alarm` = `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:23 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('posix').alarm` = `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:25 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('posix').basename` | có | có | có | third_party/luaposix/ext/posix/libgen.c:36 | tests/compat/std_new.lua:45; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').bind` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:596 → third_party/luaposix/ext/posix/sys/socket.c:456 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').chdir` | có | có | có | Lua/compat/std_posix.lua:24 → Lua/compat/std_posix.lua:5 | tests/compat/matrix_posixproc.lua:37; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix').chdir` | có | có | có | Lua/compat/std_posix.lua:26 → Lua/compat/std_posix.lua:5 | tests/compat/matrix_posixproc.lua:37; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').chmod` | có | có | có | third_party/luaposix/lib/posix/compat.lua:152 → third_party/luaposix/ext/posix/sys/stat.c:302 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').chown` | có | có | có | third_party/luaposix/ext/posix/unistd.c:172 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').close` | có | có | có | third_party/luaposix/ext/posix/unistd.c:197 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:18; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua | PC đạt (4 bài) | không | TEST-PASS |  |
@@ -1859,10 +1859,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').ftruncate` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1266 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').getaddrinfo` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:342 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getcwd` | có | có | có | third_party/luaposix/ext/posix/unistd.c:448 | tests/compat/matrix_posixproc.lua:37; tests/compat/std_new.lua:45; tests/compat_net/matrix_files.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('posix').getegid` = `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:483 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix').getegid` = `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:483 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('posix').getenv` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:48 | tests/compat/std_new.lua:45 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:497 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:497 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').getgrent` | có | có | có | third_party/luaposix/ext/posix/grp.c:91 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getgrgid` | có | có | có | third_party/luaposix/ext/posix/grp.c:116 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getgrnam` | có | có | có | third_party/luaposix/ext/posix/grp.c:144 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1875,7 +1875,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').getpeername` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:940 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:657 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getpid` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:396 → third_party/luaposix/ext/posix/unistd.c:483 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix').getppid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:684 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix').getppid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:684 | tests/compat/matrix_posix.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').getpwent` | có | có | có | third_party/luaposix/ext/posix/pwd.c:87 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getpwnam` | có | có | có | third_party/luaposix/ext/posix/pwd.c:112 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getpwuid` | có | có | có | third_party/luaposix/ext/posix/pwd.c:140 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1883,7 +1883,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').getsockname` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:917 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getsockopt` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:820 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').gettimeofday` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:761 → third_party/luaposix/ext/posix/sys/time.c:56 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/compat/matrix_posix.lua; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('posix').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/compat/matrix_posix.lua; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('posix').gmtime` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:773 → third_party/luaposix/ext/posix/time.c:192 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:48 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').grantpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:94 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: unsupported by this host | không | SOURCE-READY | cần bài kiểm gọi đúng |
@@ -1891,8 +1891,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').isatty` | có | có | có | third_party/luaposix/ext/posix/unistd.c:738 | tests/compat/matrix_posixproc.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').isgraph` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:787 → third_party/luaposix/ext/posix/ctype.c:42 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:45 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').isprint` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:796 → third_party/luaposix/ext/posix/ctype.c:56 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix').kill` | có | có | có | Lua/compat/std_posix.lua:31 → Lua/compat/std_posix.lua:4 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:17 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix').killpg` | có | có | có | Lua/compat/std_posix.lua:32 → Lua/compat/std_posix.lua:6 | tests/compat/matrix_posixproc.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix').kill` | có | có | có | Lua/compat/std_posix.lua:33 → Lua/compat/std_posix.lua:4 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:17 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix').killpg` | có | có | có | Lua/compat/std_posix.lua:34 → Lua/compat/std_posix.lua:6 | tests/compat/matrix_posixproc.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('posix').lchown` | có | có | có | third_party/luaposix/ext/posix/unistd.c:766 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').link` | có | có | có | third_party/luaposix/ext/posix/unistd.c:791 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').linkat` | có | có | có | third_party/luaposix/ext/posix/unistd.c:816 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1916,12 +1916,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').openpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:195 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').openpty` | có | có | có | third_party/luaposix/lib/posix/init.lua:146 → third_party/luaposix/ext/posix/unistd.c:197 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').pathconf` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:430 → third_party/luaposix/lib/posix/deprecated.lua:242 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix').pclose` | có | có | có | Lua/compat/std_posix.lua:85 → third_party/luaposix/ext/posix/unistd.c:197 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix').pclose` | có | có | có | Lua/compat/std_posix.lua:87 → third_party/luaposix/ext/posix/unistd.c:197 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').pipe` | có | có | có | third_party/luaposix/ext/posix/unistd.c:904 | tests/compat/matrix_posix.lua:19; tests/compat/matrix_posixproc.lua:18; tests/compat/std_new.lua:47 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('posix').popen` | có | có | có | Lua/compat/std_posix.lua:61 → third_party/luaposix/ext/posix/unistd.c:904 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').popen_pipeline` | có | có | có | Lua/compat/std_posix.lua:70 → third_party/luaposix/ext/posix/unistd.c:197 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix').popen` | có | có | có | Lua/compat/std_posix.lua:63 → third_party/luaposix/ext/posix/unistd.c:904 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix').popen_pipeline` | có | có | có | Lua/compat/std_posix.lua:72 → third_party/luaposix/ext/posix/unistd.c:197 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').ptsname` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:217 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').raise` | có | có | có | Lua/compat/std_posix.lua:33 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:40; tests/device/std_check.lua:32 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `require('posix').raise` | có | có | có | Lua/compat/std_posix.lua:35 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:40; tests/device/std_check.lua:32 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
 | `require('posix').read` | có | có | có | third_party/luaposix/ext/posix/unistd.c:930 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:18; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('posix').readlink` | có | có | có | third_party/luaposix/ext/posix/unistd.c:965 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').realpath` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:240 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1933,7 +1933,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').send` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:622 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:50 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').sendto` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:646 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').set_errno` | có | có | có | third_party/luaposix/ext/posix/errno.c:65 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix').setenv` | có | có | có | Lua/compat/std_posix.lua:28 → Lua/compat/std_posix.lua:5 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_n4sys.lua:47; tests/compat/system_root.lua:30; tests/compat_net/lcurl_own.lua:8 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('posix').setenv` | có | có | có | Lua/compat/std_posix.lua:30 → Lua/compat/std_posix.lua:5 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_n4sys.lua:47; tests/compat/system_root.lua:30; tests/compat_net/lcurl_own.lua:8 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('posix').setgrent` | có | có | có | third_party/luaposix/ext/posix/grp.c:165 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').setlogmask` | có | có | có | third_party/luaposix/lib/posix/compat.lua:256 → third_party/luaposix/ext/posix/syslog.c:115 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').setpid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1036 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
@@ -1944,7 +1944,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').sleep` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1075 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').socket` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:154 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').socketpair` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:181 | tests/compat/std_new.lua:50 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').spawn` | có | có | có | Lua/compat/std_posix.lua:56 → Lua/compat/std_proc.c:433 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix').spawn` | có | có | có | Lua/compat/std_posix.lua:58 → Lua/compat/std_proc.c:433 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').stat` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:477 → third_party/luaposix/lib/posix/deprecated.lua:242 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:45; tests/compat_net/matrix_files.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('posix').statvfs` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:508 → third_party/luaposix/lib/posix/deprecated.lua:242 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').strftime` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:939 → third_party/luaposix/ext/posix/time.c:215 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:48 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1974,7 +1974,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').wait` | có | có | có | third_party/luaposix/ext/posix/sys/wait.c:40 | tests/compat/observed_speed2.lua:31; tests/compat/matrix_posixproc.lua:17; tests/compat/std_new.lua:51; tests/device/std_check.lua:39 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('posix').write` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1221 | tests/compat/matrix_posixproc.lua:27; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('posix._base').argerror` | có | có | có | third_party/luaposix/lib/posix/_base.lua:56 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('posix._base').argscheck` | có | có | có | third_party/luaposix/lib/posix/_base.lua:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix._base').argscheck` | có | có | có | third_party/luaposix/lib/posix/_base.lua:65 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix._base').band` | có | có | có | third_party/luaposix/lib/posix/_bitwise.lua:15 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix._base').bnot` | có | có | có | third_party/luaposix/lib/posix/_bitwise.lua:29 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix._base').bor` | có | có | có | third_party/luaposix/lib/posix/_bitwise.lua:22 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2024,8 +2024,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.dirent').files` = `require('posix').files` | có | có | có | third_party/luaposix/ext/posix/dirent.c:96 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.errno').errno` | có | có | có | third_party/luaposix/ext/posix/errno.c:46 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.errno').set_errno` = `require('posix').set_errno` | có | có | có | third_party/luaposix/ext/posix/errno.c:65 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.fcntl').fcntl` | có | có | có | Lua/compat/std_posix.lua:37 → third_party/luaposix/ext/posix/fcntl.c:71 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.fcntl').open` | có | có | có | third_party/luaposix/ext/posix/fcntl.c:139 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix.fcntl').fcntl` | có | có | có | Lua/compat/std_posix.lua:39 → third_party/luaposix/ext/posix/fcntl.c:71 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: fcntl: Bad file descriptor | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('posix.fcntl').open` | có | có | có | third_party/luaposix/ext/posix/fcntl.c:139 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: /no/such/x: No such file or directory | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('posix.fnmatch').fnmatch` | có | có | có | third_party/luaposix/ext/posix/fnmatch.c:39 | tests/compat/std_new.lua:45; tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('posix.glob').glob` | có | có | có | third_party/luaposix/ext/posix/glob.c:39 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.grp').endgrent` = `require('posix').endgrent` | có | có | có | third_party/luaposix/ext/posix/grp.c:67 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2035,22 +2035,22 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.grp').setgrent` = `require('posix').setgrent` | có | có | có | third_party/luaposix/ext/posix/grp.c:165 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.libgen').basename` = `require('posix').basename` | có | có | có | third_party/luaposix/ext/posix/libgen.c:36 | tests/compat/std_new.lua:45; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.libgen').dirname` = `require('posix').dirname` | có | có | có | third_party/luaposix/ext/posix/libgen.c:66 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua; tests/compat_net/matrix_net.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('posix.poll').poll` | có | có | có | third_party/luaposix/ext/posix/poll.c:220 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix.poll').poll` | có | có | có | third_party/luaposix/ext/posix/poll.c:220 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.poll').rpoll` = `require('posix').rpoll` | có | có | có | third_party/luaposix/ext/posix/poll.c:272 | tests/compat/std_new.lua:47 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.pwd').endpwent` = `require('posix').endpwent` | có | có | có | third_party/luaposix/ext/posix/pwd.c:63 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.pwd').getpwent` = `require('posix').getpwent` | có | có | có | third_party/luaposix/ext/posix/pwd.c:87 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.pwd').getpwnam` = `require('posix').getpwnam` | có | có | có | third_party/luaposix/ext/posix/pwd.c:112 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.pwd').getpwuid` = `require('posix').getpwuid` | có | có | có | third_party/luaposix/ext/posix/pwd.c:140 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.pwd').setpwent` = `require('posix').setpwent` | có | có | có | third_party/luaposix/ext/posix/pwd.c:161 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.signal').kill` = `require('posix').kill` | có | có | có | Lua/compat/std_posix.lua:31 → Lua/compat/std_posix.lua:4 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:17 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.signal').killpg` = `require('posix').killpg` | có | có | có | Lua/compat/std_posix.lua:32 → Lua/compat/std_posix.lua:6 | tests/compat/matrix_posixproc.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('posix.signal').raise` = `require('posix').raise` | có | có | có | Lua/compat/std_posix.lua:33 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix.signal').kill` = `require('posix').kill` | có | có | có | Lua/compat/std_posix.lua:33 → Lua/compat/std_posix.lua:4 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:17 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix.signal').killpg` = `require('posix').killpg` | có | có | có | Lua/compat/std_posix.lua:34 → Lua/compat/std_posix.lua:6 | tests/compat/matrix_posixproc.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix.signal').raise` = `require('posix').raise` | có | có | có | Lua/compat/std_posix.lua:35 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('posix.signal').signal` | có | có | có | Lua/compat/std_proc.c:349 | tests/extlibs/unix_lib.lua:81 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('posix.stdio').ctermid` = `require('posix').ctermid` | có | có | có | third_party/luaposix/ext/posix/stdio.c:29 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.stdio').fdopen` = `require('posix').fdopen` | có | có | có | third_party/luaposix/ext/posix/stdio.c:110 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.stdio').fileno` = `require('posix').fileno` | có | có | có | third_party/luaposix/ext/posix/stdio.c:52 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.stdio').rename` = `require('posix').rename` | có | có | có | third_party/luaposix/ext/posix/stdio.c:135 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.stdlib').abort` = `require('posix').abort` | có | có | có | Lua/compat/std_posix.lua:27 → iOS/AutoBridge.c:1909 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix.stdlib').abort` = `require('posix').abort` | có | có | có | Lua/compat/std_posix.lua:29 → iOS/AutoBridge.c:1909 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('posix.stdlib').getenv` = `require('posix').getenv` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:48 | tests/compat/std_new.lua:45 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.stdlib').grantpt` = `require('posix').grantpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:94 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.stdlib').mkdtemp` = `require('posix').mkdtemp` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:113 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2058,10 +2058,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.stdlib').openpt` = `require('posix').openpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:195 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.stdlib').ptsname` = `require('posix').ptsname` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:217 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.stdlib').realpath` = `require('posix').realpath` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:240 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.stdlib').setenv` = `require('posix').setenv` | có | có | có | Lua/compat/std_posix.lua:28 → Lua/compat/std_posix.lua:5 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_n4sys.lua:47; tests/compat/system_root.lua:30; tests/compat_net/lcurl_own.lua:8 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('posix.stdlib').setenv` = `require('posix').setenv` | có | có | có | Lua/compat/std_posix.lua:30 → Lua/compat/std_posix.lua:5 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_n4sys.lua:47; tests/compat/system_root.lua:30; tests/compat_net/lcurl_own.lua:8 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('posix.stdlib').unlockpt` = `require('posix').unlockpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:298 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys').euidaccess` = `require('posix').euidaccess` | có | có | có | third_party/luaposix/lib/posix/init.lua:75 → third_party/luaposix/ext/posix/unistd.c:96 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.sys').spawn` = `require('posix').spawn` | có | có | có | Lua/compat/std_posix.lua:56 → Lua/compat/std_proc.c:433 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix.sys').spawn` = `require('posix').spawn` | có | có | có | Lua/compat/std_posix.lua:58 → Lua/compat/std_proc.c:433 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('posix.sys').timeradd` = `require('posix').timeradd` | có | có | có | third_party/luaposix/lib/posix/init.lua:249 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.sys').timercmp` = `require('posix').timercmp` | có | có | có | third_party/luaposix/lib/posix/init.lua:274 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:50 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.sys').timersub` = `require('posix').timersub` | có | có | có | third_party/luaposix/lib/posix/init.lua:285 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2069,8 +2069,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.sys.msg').msgget` | có | có | có | third_party/luaposix/ext/posix/sys/msg.c:166 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.sys.msg').msgrcv` = `require('posix').msgrcv` | có | có | có | third_party/luaposix/ext/posix/sys/msg.c:241 | tests/compat/matrix_posixproc.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys.msg').msgsnd` = `require('posix').msgsnd` | có | có | có | third_party/luaposix/ext/posix/sys/msg.c:187 | tests/compat/matrix_posixproc.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.sys.resource').getrlimit` | có | có | có | third_party/luaposix/ext/posix/sys/resource.c:67 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.sys.resource').setrlimit` | có | có | có | Lua/compat/std_posix.lua:40 → third_party/luaposix/ext/posix/sys/resource.c:103 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix.sys.resource').getrlimit` | có | có | có | third_party/luaposix/ext/posix/sys/resource.c:67 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.sys.resource').setrlimit` | có | có | có | Lua/compat/std_posix.lua:42 → third_party/luaposix/ext/posix/sys/resource.c:103 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys.socket').accept` = `require('posix').accept` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:504 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys.socket').bind` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:456 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys.socket').connect` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:431 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2101,11 +2101,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.sys.stat').mkdir` | có | có | có | third_party/luaposix/ext/posix/sys/stat.c:258 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys.stat').mkfifo` | có | có | có | third_party/luaposix/ext/posix/sys/stat.c:278 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys.stat').stat` | có | có | có | third_party/luaposix/ext/posix/sys/stat.c:302 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.sys.stat').umask` | có | có | có | Lua/compat/std_posix.lua:39 → third_party/luaposix/ext/posix/sys/stat.c:322 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.sys.stat').umask` | có | có | có | Lua/compat/std_posix.lua:41 → third_party/luaposix/ext/posix/sys/stat.c:322 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys.statvfs').statvfs` | có | có | có | third_party/luaposix/ext/posix/sys/statvfs.c:83 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.sys.time').gettimeofday` | có | có | có | third_party/luaposix/ext/posix/sys/time.c:56 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.sys.times').times` | có | có | có | third_party/luaposix/ext/posix/sys/times.c:72 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.sys.utsname').uname` | có | có | có | third_party/luaposix/ext/posix/sys/utsname.c:61 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix.sys.time').gettimeofday` | có | có | có | third_party/luaposix/ext/posix/sys/time.c:56 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.sys.times').times` | có | có | có | third_party/luaposix/ext/posix/sys/times.c:72 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.sys.utsname').uname` | có | có | có | third_party/luaposix/ext/posix/sys/utsname.c:61 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.sys.wait').wait` = `require('posix').wait` | có | có | có | third_party/luaposix/ext/posix/sys/wait.c:40 | tests/compat/observed_speed2.lua:31; tests/compat/matrix_posixproc.lua:17; tests/compat/std_new.lua:51; tests/device/root_check.lua:66 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('posix.syslog').LOG_MASK` = `require('posix').LOG_MASK` | có | có | có | third_party/luaposix/ext/posix/syslog.c:115 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.syslog').closelog` = `require('posix').closelog` | có | có | có | third_party/luaposix/ext/posix/syslog.c:80 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2127,31 +2127,31 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.time').strftime` | có | có | có | third_party/luaposix/ext/posix/time.c:287 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.time').strptime` | có | có | có | third_party/luaposix/ext/posix/time.c:313 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.time').time` | có | có | có | third_party/luaposix/ext/posix/time.c:343 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.unistd')._exit` = `require('posix')._exit` | có | có | có | Lua/compat/std_posix.lua:21 → iOS/AutoBridge.c:1909 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix.unistd')._exit` = `require('posix')._exit` | có | có | có | Lua/compat/std_posix.lua:23 → iOS/AutoBridge.c:1909 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('posix.unistd').access` = `require('posix').access` | có | có | có | third_party/luaposix/ext/posix/unistd.c:96 | tests/compat/std_new.lua:47; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').alarm` = `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:23 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `require('posix.unistd').chdir` = `require('posix').chdir` | có | có | có | Lua/compat/std_posix.lua:24 → Lua/compat/std_posix.lua:5 | tests/compat/matrix_posixproc.lua:37; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').alarm` = `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:25 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('posix.unistd').chdir` = `require('posix').chdir` | có | có | có | Lua/compat/std_posix.lua:26 → Lua/compat/std_posix.lua:5 | tests/compat/matrix_posixproc.lua:37; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').chown` = `require('posix').chown` | có | có | có | third_party/luaposix/ext/posix/unistd.c:172 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').close` = `require('posix').close` | có | có | có | third_party/luaposix/ext/posix/unistd.c:197 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:18; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').dup` = `require('posix').dup` | có | có | có | third_party/luaposix/ext/posix/unistd.c:257 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').dup2` = `require('posix').dup2` | có | có | có | third_party/luaposix/ext/posix/unistd.c:279 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').exec` | có | có | có | Lua/compat/std_posix.lua:8 → third_party/luaposix/ext/posix/unistd.c:337 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').execp` | có | có | có | Lua/compat/std_posix.lua:8 → third_party/luaposix/ext/posix/unistd.c:354 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').exec` | có | có | có | Lua/compat/std_posix.lua:10 → third_party/luaposix/ext/posix/unistd.c:337 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').execp` | có | có | có | Lua/compat/std_posix.lua:10 → third_party/luaposix/ext/posix/unistd.c:354 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').fork` = `require('unix').fork` | có | có | có | Lua/compat/std_proc.c:433 | tests/compat/observed_speed2.lua:31; tests/compat/matrix_posixproc.lua:17; tests/compat/std_new.lua:51; tests/extlibs-ssl (C) | PC đạt (6 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').fsync` = `require('posix').fsync` | có | có | có | third_party/luaposix/ext/posix/unistd.c:430 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').ftruncate` = `require('posix').ftruncate` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1266 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getcwd` = `require('posix').getcwd` | có | có | có | third_party/luaposix/ext/posix/unistd.c:448 | tests/compat/matrix_posixproc.lua:37; tests/compat/std_new.lua:45; tests/compat_net/matrix_files.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').getegid` = `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:483 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:497 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').getegid` = `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:483 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:497 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getgroups` = `require('posix').getgroups` | có | có | có | third_party/luaposix/ext/posix/unistd.c:529 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').gethostid` = `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: unsupported by this host | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('posix.unistd').getlogin` = `require('posix').getlogin` | có | có | có | third_party/luaposix/ext/posix/unistd.c:570 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getopt` = `require('posix').getopt` | có | có | có | third_party/luaposix/ext/posix/unistd.c:617 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getpgrp` = `require('posix').getpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:657 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').getpid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:670 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').getppid` = `require('posix').getppid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:684 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/compat/matrix_posix.lua; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').getpid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:670 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').getppid` = `require('posix').getppid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:684 | tests/compat/matrix_posix.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/compat/matrix_posix.lua; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').isatty` = `require('posix').isatty` | có | có | có | third_party/luaposix/ext/posix/unistd.c:738 | tests/compat/matrix_posixproc.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').lchown` = `require('posix').lchown` | có | có | có | third_party/luaposix/ext/posix/unistd.c:766 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').link` = `require('posix').link` | có | có | có | third_party/luaposix/ext/posix/unistd.c:791 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2265,72 +2265,72 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('socket').__unload` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').bind` | có | có | có | third_party/luasocket/lua/socket.lua:27 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_asyncreq.lua:19; tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netrest.lua:23; tests/compat_net/observed_sockext.lua:47; tests/device/net_check.lua:6 | PC đạt (13 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `require('socket').__unload` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/luasocket.c:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket').bind` | có | có | có | third_party/luasocket/lua/socket.lua:27 → iOS/AutoBridge.c:7069 | tests/compat_net/observed_asyncreq.lua:19; tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netrest.lua:23; tests/compat_net/observed_sockext.lua:47; tests/device/net_check.lua:6 | PC đạt (13 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('socket').choose` | có | có | có | third_party/luasocket/lua/socket.lua:58 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').connect` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:434 | tests/compat_net/observed_sockext.lua:47; tests/compat_net/matrix_libs.lua:19; tests/extlibs-ssl (C); tests/extlibs/socket.lua:17 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('socket').connect` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/tcp.c:434 | tests/compat_net/observed_sockext.lua:47; tests/compat_net/matrix_libs.lua:19; tests/extlibs-ssl (C); tests/extlibs/socket.lua:17 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('socket').connect4` | có | có | có | third_party/luasocket/lua/socket.lua:19 → third_party/luasocket/src/tcp.c:434 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: connection refused | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('socket').connect6` | có | có | có | third_party/luasocket/lua/socket.lua:23 → third_party/luasocket/src/tcp.c:434 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: connection refused | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket').dns.getaddrinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:165 | tests/extlibs/socket.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').dns.gethostname` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:228 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').dns.getnameinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:80 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: temporary failure in name resolution | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket').dns.tohostname` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:66 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').dns.toip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:134 | tests/extlibs/socket.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').gettime` = `require('copas').gettime` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('socket').dns.getaddrinfo` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:165 | tests/extlibs/socket.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').dns.gethostname` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:228 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').dns.getnameinfo` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:80 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: temporary failure in name resolution | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket').dns.tohostname` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:66 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').dns.toip` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:134 | tests/extlibs/socket.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').gettime` = `require('copas').gettime` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('socket').newtry` | có | có | có | third_party/copas/copas.lua:98 → third_party/copas/copas.lua:50 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket').protect` | có | có | có | third_party/copas/copas.lua:92 → third_party/copas/copas.lua:82 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').select` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/select.c:52 | tests/compat_net/oldtls.lua:43; tests/extlibs/socket.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('socket').sink` | có | có | có | third_party/luasocket/lua/socket.lua:59 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').select` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/select.c:52 | tests/compat_net/oldtls.lua:43; tests/extlibs/socket.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('socket').sink` | có | có | có | third_party/luasocket/lua/socket.lua:59 | tests/compat_net/matrix_libs.lua; tests/compat_net/matrix_ssl.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('socket').sinkt.close-when-done` | có | có | có | third_party/luasocket/lua/socket.lua:79 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sinkt.default` | có | có | có | third_party/luasocket/lua/socket.lua:93 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sinkt.http-chunked` | — | có NEW | có | third_party/copas/copas/http.lua:102 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sinkt.keep-open` = `require('socket').sinkt.default` | có | có | có | third_party/luasocket/lua/socket.lua:93 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').skip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:56 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket').sleep` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:201 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket').source` | có | có | có | third_party/luasocket/lua/socket.lua:59 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').skip` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/luasocket.c:56 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket').sleep` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/timeout.c:201 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket').source` | có | có | có | third_party/luasocket/lua/socket.lua:59 | tests/compat_net/matrix_libs.lua; tests/compat_net/matrix_ssl.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('socket').sourcet.by-length` | có | có | có | third_party/luasocket/lua/socket.lua:109 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sourcet.default` | có | có | có | third_party/luasocket/lua/socket.lua:125 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sourcet.http-chunked` | — | có NEW | có | third_party/copas/copas/http.lua:76 → third_party/copas/copas/http.lua:45 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sourcet.until-closed` = `require('socket').sourcet.default` | có | có | có | third_party/luasocket/lua/socket.lua:125 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').tcp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:422 | tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netgap.lua:15; tests/compat_net/observed_netrest.lua:60; tests/compat_net/observed_sockext.lua:96; tests/device/net_check.lua:42 | PC đạt (10 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `require('socket').tcp4` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:426 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').tcp6` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:430 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').tcp` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/tcp.c:422 | tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netgap.lua:15; tests/compat_net/observed_netrest.lua:60; tests/compat_net/observed_sockext.lua:96; tests/device/net_check.lua:42 | PC đạt (10 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `require('socket').tcp4` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/tcp.c:426 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').tcp6` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/tcp.c:430 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket').try` | có | có | có | third_party/copas/copas.lua:99 → third_party/copas/copas.lua:50 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').udp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:485 | tests/compat_net/observed_netgap.lua:16; tests/compat_net/matrix_libs.lua; tests/extlibs-ssl (C); tests/extlibs/socket.lua:12 | PC đạt (4 bài) | không | TEST-PASS |  |
-| `require('socket').udp4` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:489 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket').udp6` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:493 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').__unload` = `require('socket').__unload` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').connect` = `require('socket').connect` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:434 | tests/compat_net/observed_sockext.lua:47; tests/compat_net/matrix_libs.lua:19; tests/extlibs-ssl (C); tests/extlibs/socket.lua:17 | PC đạt (4 bài) | không | TEST-PASS |  |
-| `require('socket.core').dns.getaddrinfo` = `require('socket').dns.getaddrinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:165 | tests/extlibs/socket.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').dns.gethostname` = `require('socket').dns.gethostname` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:228 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').dns.getnameinfo` = `require('socket').dns.getnameinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:80 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: temporary failure in name resolution | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket.core').dns.tohostname` = `require('socket').dns.tohostname` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:66 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').dns.toip` = `require('socket').dns.toip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:134 | tests/extlibs/socket.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').gettime` = `require('copas').gettime` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('socket').udp` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/udp.c:485 | tests/compat_net/observed_netgap.lua:16; tests/compat_net/matrix_libs.lua; tests/extlibs-ssl (C); tests/extlibs/socket.lua:12 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('socket').udp4` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/udp.c:489 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').udp6` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/udp.c:493 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').__unload` = `require('socket').__unload` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/luasocket.c:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.core').connect` = `require('socket').connect` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/tcp.c:434 | tests/compat_net/observed_sockext.lua:47; tests/compat_net/matrix_libs.lua:19; tests/extlibs-ssl (C); tests/extlibs/socket.lua:17 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('socket.core').dns.getaddrinfo` = `require('socket').dns.getaddrinfo` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:165 | tests/extlibs/socket.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').dns.gethostname` = `require('socket').dns.gethostname` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:228 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').dns.getnameinfo` = `require('socket').dns.getnameinfo` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:80 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: temporary failure in name resolution | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket.core').dns.tohostname` = `require('socket').dns.tohostname` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:66 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').dns.toip` = `require('socket').dns.toip` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/inet.c:134 | tests/extlibs/socket.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').gettime` = `require('copas').gettime` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/matrix_libs.lua; tests/compat_net/oss.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('socket.core').newtry` = `require('socket').newtry` | có | có | có | third_party/copas/copas.lua:98 → third_party/copas/copas.lua:50 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.core').protect` = `require('socket').protect` | có | có | có | third_party/copas/copas.lua:92 → third_party/copas/copas.lua:82 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').select` = `require('socket').select` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/select.c:52 | tests/compat_net/oldtls.lua:43; tests/extlibs/socket.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('socket.core').skip` = `require('socket').skip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:56 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket.core').sleep` = `require('socket').sleep` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:201 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket.core').tcp` = `require('socket').tcp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:422 | tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netgap.lua:15; tests/compat_net/observed_netrest.lua:60; tests/compat_net/observed_sockext.lua:96 | PC đạt (10 bài) | không | TEST-PASS |  |
-| `require('socket.core').tcp4` = `require('socket').tcp4` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:426 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').tcp6` = `require('socket').tcp6` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:430 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').udp` = `require('socket').udp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:485 | tests/compat_net/observed_netgap.lua:16; tests/compat_net/matrix_libs.lua; tests/extlibs-ssl (C); tests/extlibs/socket.lua:12 | PC đạt (4 bài) | không | TEST-PASS |  |
-| `require('socket.core').udp4` = `require('socket').udp4` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:489 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('socket.core').udp6` = `require('socket').udp6` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:493 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').select` = `require('socket').select` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/select.c:52 | tests/compat_net/oldtls.lua:43; tests/extlibs/socket.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('socket.core').skip` = `require('socket').skip` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/luasocket.c:56 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket.core').sleep` = `require('socket').sleep` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/timeout.c:201 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket.core').tcp` = `require('socket').tcp` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/tcp.c:422 | tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netgap.lua:15; tests/compat_net/observed_netrest.lua:60; tests/compat_net/observed_sockext.lua:96 | PC đạt (10 bài) | không | TEST-PASS |  |
+| `require('socket.core').tcp4` = `require('socket').tcp4` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/tcp.c:426 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').tcp6` = `require('socket').tcp6` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/tcp.c:430 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').udp` = `require('socket').udp` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/udp.c:485 | tests/compat_net/observed_netgap.lua:16; tests/compat_net/matrix_libs.lua; tests/extlibs-ssl (C); tests/extlibs/socket.lua:12 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('socket.core').udp4` = `require('socket').udp4` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/udp.c:489 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').udp6` = `require('socket').udp6` | có | có | có | Lua/compat/AutoBridge.c:7069 → third_party/luasocket/src/udp.c:493 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.ftp').command` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: connection refused | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket.ftp').genericform` | có | có | có | third_party/luasocket/lua/ftp.lua:255 → third_party/luasocket/src/except.c:45 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.ftp').genericform` | có | có | có | third_party/luasocket/lua/ftp.lua:255 → third_party/luasocket/src/except.c:45 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.ftp').get` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: connection refused | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('socket.ftp').open` | có | có | có | third_party/luasocket/lua/ftp.lua:37 → third_party/luasocket/src/except.c:61 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('socket.ftp').put` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: connection refused | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('socket.http').genericform` | có | có | có | third_party/luasocket/lua/http.lua:392 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.http').genericform` | có | có | có | third_party/luasocket/lua/http.lua:392 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.http').open` | có | có | có | Lua/compat/net_sockext.lua:66 → third_party/luasocket/lua/http.lua:122 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('socket.http').request` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 |  |  | không | MISMATCH | Content-Length không nguyên: bản gốc đọc mãi, ở đây đọc tới khi đóng kết nối (cố ý) (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
 | `require('socket.serial')` | có | có | có | third_party/luasocket/src/serial.c:144 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.smtp').message` | có | có | có | third_party/luasocket/lua/smtp.lua:233 → third_party/luasocket/lua/smtp.lua:223 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.smtp').open` | có | có | có | third_party/luasocket/lua/smtp.lua:116 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('socket.smtp').send` | có | có | có | third_party/copas/copas.lua:590 → third_party/copas/copas.lua:93 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/matrix_libs.lua; tests/compat_net/oldtls.lua:51 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('socket.tp').connect` | có | có | có | third_party/luasocket/lua/tp.lua:129 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_sockext.lua:63 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.tp').connect` | có | có | có | third_party/luasocket/lua/tp.lua:129 → iOS/AutoBridge.c:7069 | tests/compat_net/observed_sockext.lua:63 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.unix').__call` | có | có | có | third_party/luasocket/src/unix.c:25 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.unix').dgram` = `require('socket.unix').udp` | có | có | có | third_party/luasocket/src/unixdgram.c:382 | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.unix').stream` = `require('socket.unix').tcp` | có | có | có | third_party/luasocket/src/unixstream.c:333 | tests/compat_net/libs.lua:7; tests/compat_net/matrix_libs.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2350,16 +2350,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('spawn').run` | có | có | có | Lua/compat/ffi_spawn.lua:20 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/ffi_check.lua:68 | PC: từ chối: signal; iPhone đạt | không | TEST-PASS |  |
-| `require('spawn').start` | có | có | có | Lua/compat/ffi_spawn.lua:16 → Lua/compat/ffi.c:72 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('spawn').start` | có | có | có | Lua/compat/ffi_spawn.lua:16 → Lua/compat/ffi.c:72 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('spawn').system` | có | có | có | Lua/compat/ffi_spawn.lua:25 | tests/ffi/blocks.lua:33 | PC đạt (1 bài) | không | UNVERIFIED |  |
 
 ## spawn.posix
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('spawn.posix').new_attr` | có | có | có | third_party/lua-spawn/spawn_posix.c:84 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('spawn.posix').new_file_actions` | có | có | có | third_party/lua-spawn/spawn_posix.c:323 | tests/ffi/blocks.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('spawn.posix').spawn` | có | có | có | third_party/lua-spawn/spawn_posix.c:43 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('spawn.posix').new_attr` | có | có | có | third_party/lua-spawn/spawn_posix.c:84 | tests/ffi/matrix_cffi.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('spawn.posix').new_file_actions` | có | có | có | third_party/lua-spawn/spawn_posix.c:323 | tests/ffi/blocks.lua:35; tests/ffi/matrix_cffi.lua | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('spawn.posix').spawn` | có | có | có | third_party/lua-spawn/spawn_posix.c:43 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('spawn.posix').spawnp` | có | có | có | third_party/lua-spawn/spawn_posix.c:64 | tests/ffi/blocks.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## spawn.wait
@@ -2372,78 +2372,78 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('ssl').loadcertificate` = `require('ssl.x509').load` | có | có | có | third_party/luasec/luasec_mbedtls.c:636 | tests/compat_net/observed_certhost.lua:80; tests/compat_net/observed_sockext.lua:89; tests/compat_net/oldtls.lua:15; tests/compat_net/tls.lua:34 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('ssl').loadcertificate` = `require('ssl.x509').load` | có | có | có | third_party/luasec/luasec_mbedtls.c:639 | tests/compat_net/observed_certhost.lua:80; tests/compat_net/observed_sockext.lua:89; tests/compat_net/oldtls.lua:15; tests/compat_net/tls.lua:34 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('ssl').newcontext` | có | có | có | third_party/luasec/ssl.lua:69 → third_party/luasec/ssl.lua:22 | tests/compat_net/oldtls.lua:55; tests/compat_net/tls.lua:37 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('ssl').wrap` | có | có | có | third_party/luasec/ssl.lua:245 → third_party/luasec/ssl.lua:69 | tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_sockext.lua:97; tests/compat_net/download.lua:26; tests/compat_net/oldtls.lua:29 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('ssl.clientparams')` | — | có NEW | có | Lua/compat/image_ncnn.lua:166 | tests/compat/observed_ncnn.lua:75 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('ssl.context').checkkey` | có | có | có | third_party/luasec/luasec_mbedtls.c:198 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').create` | có | có | có | third_party/luasec/luasec_mbedtls.c:167 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').loadcert` | có | có | có | third_party/luasec/luasec_mbedtls.c:187 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').loadkey` | có | có | có | third_party/luasec/luasec_mbedtls.c:191 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').locations` | có | có | có | third_party/luasec/luasec_mbedtls.c:202 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setalpn` | có | có | có | third_party/luasec/luasec_mbedtls.c:257 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setalpncb` | có | có | có | third_party/luasec/luasec_mbedtls.c:258 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setcipher` | có | có | có | third_party/luasec/luasec_mbedtls.c:219 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setciphersuites` | có | có | có | third_party/luasec/luasec_mbedtls.c:220 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setclientpskcb` | có | có | có | third_party/luasec/luasec_mbedtls.c:263 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setcurve` | có | có | có | third_party/luasec/luasec_mbedtls.c:245 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setcurveslist` = `require('ssl.context').setcurve` | có | có | có | third_party/luasec/luasec_mbedtls.c:245 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setdane` | có | có | có | third_party/luasec/luasec_mbedtls.c:267 |  |  | không | INCOMPLETE | báo “DANE is not supported”: mbedTLS không có DANE, bản gốc (OpenSSL) nhận (tests/compat_net/matrix_ssl.lua) |
-| `require('ssl.context').setdepth` | có | có | có | third_party/luasec/luasec_mbedtls.c:221 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setdhparam` | có | có | có | third_party/luasec/luasec_mbedtls.c:266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setmode` | có | có | có | third_party/luasec/luasec_mbedtls.c:178 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setoptions` | có | có | có | third_party/luasec/luasec_mbedtls.c:236 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setpskhint` | có | có | có | third_party/luasec/luasec_mbedtls.c:265 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setserverpskcb` | có | có | có | third_party/luasec/luasec_mbedtls.c:264 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setverify` | có | có | có | third_party/luasec/luasec_mbedtls.c:222 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').compression` | có | có | có | third_party/luasec/luasec_mbedtls.c:537 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').copyright` | có | có | có | third_party/luasec/luasec_mbedtls.c:547 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').create` | có | có | có | third_party/luasec/luasec_mbedtls.c:409 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').info` | có | có | có | third_party/luasec/luasec_mbedtls.c:538 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').setfd` | có | có | có | third_party/luasec/luasec_mbedtls.c:526 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').setmethod` | có | có | có | third_party/luasec/luasec_mbedtls.c:546 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').checkkey` | có | có | có | third_party/luasec/luasec_mbedtls.c:200 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').create` | có | có | có | third_party/luasec/luasec_mbedtls.c:167 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').loadcert` | có | có | có | third_party/luasec/luasec_mbedtls.c:187 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: error loading certificate (No such file or directory) | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('ssl.context').loadkey` | có | có | có | third_party/luasec/luasec_mbedtls.c:191 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('ssl.context').locations` | có | có | có | third_party/luasec/luasec_mbedtls.c:204 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: error loading CA locations (No such file or directory) | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('ssl.context').setalpn` | có | có | có | third_party/luasec/luasec_mbedtls.c:260 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setalpncb` | có | có | có | third_party/luasec/luasec_mbedtls.c:261 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setcipher` | có | có | có | third_party/luasec/luasec_mbedtls.c:222 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setciphersuites` | có | có | có | third_party/luasec/luasec_mbedtls.c:223 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setclientpskcb` | có | có | có | third_party/luasec/luasec_mbedtls.c:266 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setcurve` | có | có | có | third_party/luasec/luasec_mbedtls.c:248 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setcurveslist` = `require('ssl.context').setcurve` | có | có | có | third_party/luasec/luasec_mbedtls.c:248 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setdane` | có | có | có | third_party/luasec/luasec_mbedtls.c:270 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | INCOMPLETE | báo “DANE is not supported”: mbedTLS không có DANE, bản gốc (OpenSSL) nhận (tests/compat_net/matrix_ssl.lua) |
+| `require('ssl.context').setdepth` | có | có | có | third_party/luasec/luasec_mbedtls.c:224 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setdhparam` | có | có | có | third_party/luasec/luasec_mbedtls.c:269 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setmode` | có | có | có | third_party/luasec/luasec_mbedtls.c:178 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setoptions` | có | có | có | third_party/luasec/luasec_mbedtls.c:239 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setpskhint` | có | có | có | third_party/luasec/luasec_mbedtls.c:268 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setserverpskcb` | có | có | có | third_party/luasec/luasec_mbedtls.c:267 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.context').setverify` | có | có | có | third_party/luasec/luasec_mbedtls.c:225 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.core').compression` | có | có | có | third_party/luasec/luasec_mbedtls.c:540 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: closed | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('ssl.core').copyright` | có | có | có | third_party/luasec/luasec_mbedtls.c:550 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.core').create` | có | có | có | third_party/luasec/luasec_mbedtls.c:412 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.core').info` | có | có | có | third_party/luasec/luasec_mbedtls.c:541 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.core').setfd` | có | có | có | third_party/luasec/luasec_mbedtls.c:529 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.core').setmethod` | có | có | có | third_party/luasec/luasec_mbedtls.c:549 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ssl.https').request` | có | có | có | third_party/luasec/https.lua:116 → third_party/luasec/https.lua:45 | tests/compat_net/download.lua:25; tests/compat_net/oldtls.lua:45; tests/compat_net/tls.lua:11 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('ssl.https').tcp` | có | có | có | third_party/luasec/https.lua:74 → third_party/copas/copas.lua:99 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.x509').load` | có | có | có | third_party/luasec/luasec_mbedtls.c:636 | tests/compat_net/observed_certhost.lua:80; tests/compat_net/observed_sockext.lua:89; tests/compat_net/oldtls.lua:15; tests/compat_net/tls.lua:34 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('ssl.https').tcp` | có | có | có | third_party/luasec/https.lua:74 → third_party/copas/copas.lua:99 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ssl.x509').load` | có | có | có | third_party/luasec/luasec_mbedtls.c:639 | tests/compat_net/observed_certhost.lua:80; tests/compat_net/observed_sockext.lua:89; tests/compat_net/oldtls.lua:15; tests/compat_net/tls.lua:34 | PC đạt (4 bài) | không | TEST-PASS |  |
 
 ## sz
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('sz').cjson.decode` = `require('cjson').decode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/handbook/json.lua:36 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('sz').cjson.decode` = `require('cjson').decode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.decode_allow_comment` = `require('cjson').decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.decode_array_with_array_mt` = `require('cjson').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('sz').cjson.decode_invalid_numbers` = `require('cjson').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson.decode_max_depth` = `require('cjson').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson.encode` = `require('cjson').encode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/extlibs/samples.lua:235 | PC đạt (6 bài) | không | TEST-PASS |  |
+| `require('sz').cjson.decode_invalid_numbers` = `require('cjson').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:38 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson.decode_max_depth` = `require('cjson').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson.encode` = `require('cjson').encode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/extlibs/samples.lua:235 | PC đạt (7 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.encode_empty_table_as_object` = `require('cjson').encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.encode_escape_forward_slash` = `require('cjson').encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.encode_indent` = `require('cjson').encode_indent` | có | có | có | Lua/compat/std.lua:121 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('sz').cjson.encode_invalid_numbers` = `require('cjson').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson.encode_invalid_numbers` = `require('cjson').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:37 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').cjson.encode_keep_buffer` = `require('cjson').encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('sz').cjson.encode_max_depth` = `require('cjson').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson.encode_number_precision` = `require('cjson').encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson.encode_max_depth` = `require('cjson').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson.encode_number_precision` = `require('cjson').encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('sz').cjson.encode_skip_unsupported_value_types` = `require('cjson').encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.encode_sort_keys` = `require('cjson').encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('sz').cjson.encode_sparse_array` = `require('cjson').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson.new` = `require('cjson').new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/handbook/json.lua:34 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('sz').cjson_safe.decode` = `require('cjson.safe').decode` | có | có | có | Lua/compat/std.lua:124 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').cjson.encode_sparse_array` = `require('cjson').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:34 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson.new` = `require('cjson').new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/compat/matrix_json.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (6 bài) | không | TEST-PASS |  |
+| `require('sz').cjson_safe.decode` = `require('cjson.safe').decode` | có | có | có | Lua/compat/std.lua:124 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').cjson_safe.decode_allow_comment` = `require('cjson.safe').decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').cjson_safe.decode_array_with_array_mt` = `require('cjson.safe').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('sz').cjson_safe.decode_invalid_numbers` = `require('cjson.safe').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson_safe.decode_max_depth` = `require('cjson.safe').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson_safe.encode` = `require('cjson.safe').encode` | có | có | có | Lua/compat/std.lua:114 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').cjson_safe.decode_invalid_numbers` = `require('cjson.safe').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:38 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson_safe.decode_max_depth` = `require('cjson.safe').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson_safe.encode` = `require('cjson.safe').encode` | có | có | có | Lua/compat/std.lua:114 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').cjson_safe.encode_empty_table_as_object` = `require('cjson.safe').encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').cjson_safe.encode_escape_forward_slash` = `require('cjson.safe').encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').cjson_safe.encode_indent` = `require('cjson.safe').encode_indent` | có | có | có | Lua/compat/std.lua:121 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('sz').cjson_safe.encode_invalid_numbers` = `require('cjson.safe').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson_safe.encode_invalid_numbers` = `require('cjson.safe').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:37 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').cjson_safe.encode_keep_buffer` = `require('cjson.safe').encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('sz').cjson_safe.encode_max_depth` = `require('cjson.safe').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson_safe.encode_number_precision` = `require('cjson.safe').encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson_safe.encode_max_depth` = `require('cjson.safe').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson_safe.encode_number_precision` = `require('cjson.safe').encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('sz').cjson_safe.encode_skip_unsupported_value_types` = `require('cjson.safe').encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').cjson_safe.encode_sort_keys` = `require('cjson.safe').encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('sz').cjson_safe.encode_sparse_array` = `require('cjson.safe').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson_safe.new` = `require('cjson.safe').new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').cjson_safe.encode_sparse_array` = `require('cjson.safe').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:34 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').cjson_safe.new` = `require('cjson.safe').new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').color.blue` = `color.blue` | — | — | có | iOS/AutoBridge.c:5220 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').color.distance` = `color.distance` | — | — | có | iOS/AutoBridge.c:5200 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').color.explode` = `color.explode` | — | — | có | iOS/AutoBridge.c:5193 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -2465,22 +2465,22 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').json.decode` = `json.decode` | có | có | có | Lua/compat/std.lua:123 → iOS/AutoBridge.c:2495 | tests/compat/observed_dc.lua:19; tests/compat/observed_spd.lua:6; tests/compat_net/observed_asyncreq.lua:12; tests/compat_net/observed_n4net.lua:10 | PC đạt (16 bài) | không | TEST-PASS |  |
 | `require('sz').json.decode_allow_comment` = `json.decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').json.decode_array_with_array_mt` = `json.decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('sz').json.decode_invalid_numbers` = `json.decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').json.decode_max_depth` = `json.decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').json.decode_invalid_numbers` = `json.decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:38 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').json.decode_max_depth` = `json.decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').json.dump` = `json.dump` | — | — | có | iOS/AutoBridge.c:6101 → iOS/AutoBridge.c:2897 | tests/handbook/json.lua:39; tests/handbook/origpath.lua:16 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('sz').json.encode` = `json.encode` | có | có | có | Lua/compat/std.lua:117 → third_party/lua-cjson/lua_cjson.c:2124 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_dc.lua; tests/compat/observed_uielem.lua:8; tests/compat/matrix_json.lua | PC đạt (14 bài) | không | TEST-PASS |  |
 | `require('sz').json.encode_empty_table_as_object` = `json.encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').json.encode_escape_forward_slash` = `json.encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').json.encode_indent` = `json.encode_indent` | có | có | có | Lua/compat/std.lua:121 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('sz').json.encode_invalid_numbers` = `json.encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').json.encode_invalid_numbers` = `json.encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:37 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').json.encode_keep_buffer` = `json.encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('sz').json.encode_max_depth` = `json.encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').json.encode_number_precision` = `json.encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').json.encode_max_depth` = `json.encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:36 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').json.encode_number_precision` = `json.encode_number_precision` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('sz').json.encode_skip_unsupported_value_types` = `json.encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').json.encode_sort_keys` = `json.encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('sz').json.encode_sparse_array` = `json.encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').json.encode_sparse_array` = `json.encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook (C); tests/handbook/json.lua:34 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').json.load` = `json.load` | — | — | có | iOS/AutoBridge.c:6099 → iOS/AutoBridge.c:2869 | tests/handbook/json.lua:39; tests/handbook/origpath.lua:16 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('sz').json.new` = `json.new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').json.new` = `json.new` | có | có | có | Lua/compat/std.lua:111 → Lua/compat/std_cjson.c | tests/compat/matrix_json.lua; tests/compat/matrix_modules.lua; tests/compat/matrix_std.lua; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').plist.data` = `plist.data` | — | — | có | iOS/AutoBridge.c:5505 → iOS/AutoBridge.c:5504 | tests/compat/observed_spd.lua; tests/compat/observed_uin.lua; tests/handbook (C); tests/handbook/file.lua | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('sz').plist.data_convert` = `plist.data_convert` | có | có | có | Lua/compat/std.lua:427 → Lua/compat/std.lua:417 | tests/compat/observed_spd.lua:22; tests/handbook (C); tests/handbook/file.lua:64 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').plist.date` = `plist.date` | — | — | có | iOS/AutoBridge.c:5506 → iOS/AutoBridge.c:5504 | tests/compat/observed_spd.lua; tests/handbook (C); tests/handbook/file.lua | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
@@ -2495,34 +2495,34 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').plist.uid` = `plist.uid` | — | — | có | iOS/AutoBridge.c:5510 → iOS/AutoBridge.c:5504 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').plist.wrap_tag` = `plist.wrap_tag` | — | — | có | iOS/AutoBridge.c:5512 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').plist.write` = `plist.write` | có | có | có | Lua/compat/std.lua:23 → iOS/AutoBridge.c:5863 | tests/compat/observed_files.lua:70; tests/compat/system_root.lua:17; tests/handbook (C); tests/handbook/file.lua:65 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('sz').pos.angleBetween` = `pos.angleBetween` | có | có | có | Lua/compat/ts.c:67 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').pos.angle_between` = `pos.angleBetween` | có | có | có | Lua/compat/ts.c:67 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').pos.angleBetween` = `pos.angleBetween` | có | có | có | Lua/compat/ts.c:67 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').pos.angle_between` = `pos.angleBetween` | có | có | có | Lua/compat/ts.c:67 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.click` = `pos.click` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:246 | tests/compat/observed_n4touch.lua:178; tests/compat/ts_actions.lua:40 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('sz').pos.cmpColor` = `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.cmpMultiPosColor` = `pos.cmpMultiPosColor` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.cmp_color` = `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.compare_color` = `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.dbclick` = `pos.dbclick` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:246 | tests/compat/ts_actions.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').pos.distanceBetween` = `pos.distanceBetween` | có | có | có | Lua/compat/ts.c:68 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').pos.distance_between` = `pos.distanceBetween` | có | có | có | Lua/compat/ts.c:68 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').pos.distanceBetween` = `pos.distanceBetween` | có | có | có | Lua/compat/ts.c:68 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').pos.distance_between` = `pos.distanceBetween` | có | có | có | Lua/compat/ts.c:68 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.double_click` = `pos.double_click` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:246 | tests/compat/ts_actions.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.gmatchUI` = `pos.gmatchUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').pos.is` = `pos.is` | có | có | có | Lua/compat/ts.c:61 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').pos.is` = `pos.is` | có | có | có | Lua/compat/ts.c:61 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.isNotUI` = `pos.isNotUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.isUI` = `pos.isUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.new` = `pos.new` | có | có | có | Lua/compat/ts.c:51 | tests/compat/observed_cvn.lua:1061; tests/compat/ts_screen.lua; tests/compat/ts_values.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('sz').pos.polarProjection` = `pos.polarProjection` | có | có | có | Lua/compat/ts.c:70 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').pos.polar_projection` = `pos.polarProjection` | có | có | có | Lua/compat/ts.c:70 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').pos.polarProjection` = `pos.polarProjection` | có | có | có | Lua/compat/ts.c:70 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').pos.polar_projection` = `pos.polarProjection` | có | có | có | Lua/compat/ts.c:70 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.touchMoveTo` = `pos.touchMoveTo` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:246 | tests/compat/ts_actions.lua:42 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.touch_move_to` = `pos.touch_move_to` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:246 | tests/compat/observed_n4touch.lua:178; tests/compat/ts_actions.lua:41 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('sz').pos.unpack` = `pos.unpack` | có | có | có | Lua/compat/ts.c:62 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').pos.unpack` = `pos.unpack` | có | có | có | Lua/compat/ts.c:62 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').sqlite3.__newindex` = `require('lsqlite3').__newindex` | có | có | có | third_party/lsqlite3/lsqlite3.c:2384 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('sz').sqlite3.backup_init` = `require('lsqlite3').backup_init` | có | có | có | third_party/lsqlite3/lsqlite3.c:1713 | tests/extlibs/sqlite.lua:46 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').sqlite3.complete` = `require('lsqlite3').complete` | có | có | có | third_party/lsqlite3/lsqlite3.c:2302 | tests/extlibs/sqlite.lua:55 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').sqlite3.last_detail` = `require('lsqlite3').last_detail` | — | — | có | third_party/lsqlite3/lsqlite3.c:82 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').sqlite3.lversion` = `require('lsqlite3').lversion` | có | có | có | third_party/lsqlite3/lsqlite3.c:2397 | tests/extlibs/sqlite.lua:2 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').sqlite3.open` = `require('lsqlite3').open` | có | có | có | Lua/extlibs/extlibs.c:408 → third_party/lsqlite3/lsqlite3.c:2361 | tests/extlibs-ssl (C); tests/extlibs/origpath.lua:3; tests/extlibs/samples.lua:172; tests/extlibs/sqlite.lua:45 | PC đạt (4 bài) | không | TEST-PASS |  |
-| `require('sz').sqlite3.open_memory` = `require('lsqlite3').open_memory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2367 | tests/extlibs-ssl (C); tests/extlibs/matrix_sqlite.lua:11; tests/extlibs/sqlite.lua:3 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').sqlite3.open_memory` = `require('lsqlite3').open_memory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2367 | tests/extlibs-ssl (C); tests/extlibs/matrix_sqlite.lua:11; tests/extlibs/matrix_text.lua:10; tests/extlibs/sqlite.lua:3 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').sqlite3.open_ptr` = `require('lsqlite3').open_ptr` | có | có | có | third_party/lsqlite3/lsqlite3.c:2376 | tests/extlibs/sqlite.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').sqlite3.temp_directory` = `require('lsqlite3').temp_directory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2309 | tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:54 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('sz').sqlite3.version` = `require('lsqlite3').version` | có | có | có | third_party/lsqlite3/lsqlite3.c:2297 | tests/extlibs/sqlite.lua:2 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2537,19 +2537,19 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').system.chown` = `sys.chown` | có | có | có | Lua/compat/system.lua:476 → iOS/AutoBridge.c:2021 | tests/compat/observed_rights.lua:32; tests/handbook/regress61.lua:31 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('sz').system.clear_dir` = `sys.clear_dir` | có | có | có | Lua/handbook/handbook.lua:341 → iOS/AutoBridge.c:6224 | tests/handbook (C); tests/handbook/file.lua:66 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').system.clock` = `sys.clock` | — | — | có | iOS/AutoBridge.c:1307 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('sz').system.ctlbyname` = `sys.ctlbyname` | có | có | có | iOS/AutoBridge.c:7484 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.ctlbyname(hw.nosuchname): chỉ có trên iOS | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
+| `require('sz').system.ctlbyname` = `sys.ctlbyname` | có | có | có | iOS/AutoBridge.c:7487 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.ctlbyname(hw.nosuchname): chỉ có trên iOS | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('sz').system.dismiss_alerts` = `sys.dismiss_alerts` | có | có | có | Lua/compat/system.lua:309 → iOS/AutoBridge.c:1251 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.dismiss_alerts: chỉ có trên iOS, hoặc hệ thống từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('sz').system.dlopen` = `sys.dlopen` | có | có | có | Lua/compat/system.lua:479 → Lua/compat/std_proc.c:554 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.free_disk_space` = `sys.free_disk_space` | có | có | có | Lua/compat/system.lua:289 → Lua/compat/system.lua:13 | tests/compat/system.lua:35; tests/handbook/device.lua:14 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `require('sz').system.getegid` = `sys.getegid` | có | có | có | Lua/compat/std.lua:305 → Lua/compat/std_proc.c:448 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').system.getegid` = `sys.getegid` | có | có | có | Lua/compat/std.lua:305 → Lua/compat/std_proc.c:448 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').system.geteuid` = `sys.geteuid` | có | có | có | Lua/compat/std_proc.c:445 | tests/compat/observed_1223.lua:8; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').system.getgid` = `sys.getgid` | có | có | có | Lua/compat/std.lua:305 → Lua/compat/std_proc.c:447 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.getpgid` = `sys.getpgid` | có | có | có | Lua/compat/std_proc.c:449 | tests/compat/observed_n4sys.lua:39; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').system.getpid` = `sys.getpid` | có | có | có | iOS/AutoBridge.c:1960 | tests/compat/shell_mv_volumes.lua:5; tests/compat/std_new.lua:74; tests/compat/ts_actions.lua:128; tests/extlibs/unix.lua:32 | PC đạt (6 bài) | không | UNVERIFIED |  |
-| `require('sz').system.getppid` = `sys.getppid` | có | có | có | iOS/AutoBridge.c:1961 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').system.getppid` = `sys.getppid` | có | có | có | iOS/AutoBridge.c:1961 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').system.getuid` = `sys.getuid` | có | có | có | Lua/compat/std_proc.c:446 | tests/compat/observed_1223.lua:8; tests/compat/observed_cbase.lua:103; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').system.halt` = `sys.halt` | có | có | có | Lua/compat/system.lua:295 → Lua/compat/system.lua:294 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.halt: reboot3: no | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
-| `require('sz').system.hide_keyboard` = `sys.hide_keyboard` | có | có | có | Lua/compat/system.lua:316 | tests/compat/matrix_act.lua:4 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').system.hide_keyboard` = `sys.hide_keyboard` | có | có | có | Lua/compat/system.lua:316 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.input_box` = `sys.input_box` | có | có | có | Lua/handbook/handbook.lua:1576 → Lua/handbook/handbook.lua:1536 | tests/compat/observed_n6page.lua:4; tests/handbook (C); tests/handbook/device.lua:20 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').system.input_text` = `sys.input_text` | có | có | có | Lua/compat/system.lua:459 → Lua/handbook/handbook.lua:12 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('sz').system.interface_language` = `sys.interface_language` | — | có NEW | có | Lua/compat/system_net.lua:350 | tests/compat/observed_netobj.lua:10; tests/compat/observed_new1225.lua:21; tests/compat/observed_sysmods.lua:92; tests/compat/system.lua:14 | PC đạt (4 bài) | không | TEST-PASS |  |
@@ -2564,15 +2564,15 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').system.lchownmod_r` = `sys.lchownmod_r` | có | có | có | Lua/compat/system.lua:477 → Lua/compat/system.lua:473 | tests/compat/observed_rights.lua:40; tests/handbook (C); tests/handbook/device.lua:35 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').system.local_ip` = `sys.local_ip` | — | — | có | iOS/AutoBridge.c:2078 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').system.localwifiaddr` = `device.ifaddrs` | có | có | có | Lua/compat/system.lua:183 → Lua/compat/system.lua:13 | tests/compat/hb_device.lua:16; tests/compat/system.lua:36; tests/handbook/device.lua:28 | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `require('sz').system.location_services` = `sys.location_services` | — | có NEW | có | Lua/handbook/handbook.lua:733 → iOS/AutoBridge.c:7463 | tests/handbook/device.lua:16 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').system.log` = `sys.log` | có | có | có | Lua/handbook/handbook.lua:134 → iOS/AutoBridge.c:1273 | tests/compat/observed_files.lua:76; tests/compat/observed_jsgap.lua:54; tests/compat/observed_line_errors.lua:7; tests/compat/observed_n4sys.lua:49 | PC đạt (48 bài) | không | TEST-PASS |  |
+| `require('sz').system.location_services` = `sys.location_services` | — | có NEW | có | Lua/handbook/handbook.lua:733 → iOS/AutoBridge.c:7466 | tests/handbook/device.lua:16 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').system.log` = `sys.log` | có | có | có | Lua/handbook/handbook.lua:134 → iOS/AutoBridge.c:1273 | tests/compat/observed_files.lua:76; tests/compat/observed_jsgap.lua:54; tests/compat/observed_line_errors.lua:7; tests/compat/observed_n4sys.lua:49 | PC đạt (56 bài) | không | TEST-PASS |  |
 | `require('sz').system.lstat` = `sys.lstat` | — | — | có | iOS/AutoBridge.c:2001 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').system.memory_info` = `sys.memory_info` | có | có | có | Lua/compat/system.lua:288 | tests/handbook/device.lua:14 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.mgcopyanswer` = `sys.MGCopyAnswer` | có | có | có | Lua/compat/system.lua:285 → Lua/compat/system.lua:284 | tests/compat/input.lua:80; tests/compat/system.lua:35; tests/compat/system_hb.lua:16; tests/handbook/system.lua:10 | PC đạt (4 bài) | không | UNVERIFIED |  |
 | `require('sz').system.mkdir_p` = `sys.mkdir_p` | có | có | có | Lua/handbook/handbook.lua:244 → Lua/handbook/handbook.lua:12 | tests/compat/observed_spd.lua:24; tests/handbook (C); tests/handbook/origpath.lua:6; tests/handbook/regress61.lua:29 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').system.mode_to_permstr` = `sys.mode_to_permstr` | có | có | có | Lua/compat/std.c:54 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('sz').system.msleep` = `sys.msleep` | có | có | có | Lua/handbook/handbook.lua:516 → iOS/AutoBridge.c:1251 | tests/compat/observed_jsgap.lua:51; tests/compat/observed_jsnode.lua:111; tests/compat/observed_jsurl.lua:146; tests/compat/observed_n4touch.lua:170 | PC đạt (35 bài) | không | TEST-PASS |  |
-| `require('sz').system.mtime` = `sys.mtime` | có | có | có | iOS/AutoBridge.c:1927 | tests/compat/observed_n4touch.lua:163; tests/compat/observed_n6page.lua:4; tests/compat/input.lua:6; tests/compat/jsnet_formdata.lua:11 | PC đạt (19 bài) | không | TEST-PASS |  |
+| `require('sz').system.msleep` = `sys.msleep` | có | có | có | Lua/handbook/handbook.lua:516 → iOS/AutoBridge.c:1251 | tests/compat/observed_jsgap.lua:51; tests/compat/observed_jsnode.lua:111; tests/compat/observed_jsurl.lua:146; tests/compat/observed_n4touch.lua:170 | PC đạt (38 bài) | không | TEST-PASS |  |
+| `require('sz').system.mtime` = `sys.mtime` | có | có | có | iOS/AutoBridge.c:1927 | tests/compat/observed_n4touch.lua:163; tests/compat/observed_n6page.lua:4; tests/compat/input.lua:6; tests/compat/jsnet_formdata.lua:11 | PC đạt (20 bài) | không | TEST-PASS |  |
 | `require('sz').system.net_time` = `sys.net_time` | có | có | có | Lua/handbook/handbook.lua:684 → Lua/handbook/handbook.lua:12 | tests/handbook/device.lua:16 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.nohup` = `sys.nohup` | có | có | có | Lua/compat/std.lua:310 → Lua/compat/std_proc.c:349 | tests/compat/std_new.lua:41; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').system.osversion` = `sys.version` | có | có | có | Lua/compat/std.lua:409 → iOS/AutoBridge.c:3803 | tests/compat/observed_spd.lua:37 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2586,14 +2586,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').system.reduce_motion_slide` = `sys.reduce_motion_slide` | — | có NEW | có | Lua/compat/system.lua:180 → Lua/compat/system.lua:209 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.remove_all_xattrs` = `sys.remove_all_xattrs` | có | có | có | Lua/compat/system.lua:478 → Lua/compat/std_proc.c:497 | tests/compat/std_new.lua:37; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').system.respring` = `sys.respring` | — | có NEW | có | Lua/compat/system_net.lua:209 | tests/compat/system_sysmods.lua:3 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').system.rm_rf` = `sys.rm_rf` | có | có | có | Lua/compat/std.lua:313 → Lua/compat/std.lua:30 | tests/compat/std_new.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').system.rnd` = `sys.rnd` | có | có | có | Lua/handbook/handbook.lua:683 → iOS/AutoBridge.c:7453 | tests/handbook/device.lua:15; tests/handbook/shapes.lua:20 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').system.rm_rf` = `sys.rm_rf` | có | có | có | Lua/compat/std.lua:313 → Lua/compat/std.lua:51 | tests/compat/std_new.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').system.rnd` = `sys.rnd` | có | có | có | Lua/handbook/handbook.lua:683 → iOS/AutoBridge.c:7456 | tests/handbook/device.lua:15; tests/handbook/shapes.lua:20 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').system.runtime_ports` = `sys.runtime_ports` | — | có NEW | có | Lua/compat/system.lua:435 → Lua/compat/system.lua:434 | tests/compat/observed_new1225.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').system.set_assistive_touch` = `sys.set_assistive_touch` | — | có NEW | có | Lua/compat/system.lua:210 → Lua/compat/system.lua:13 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('sz').system.set_autolock_time` = `sys.set_autolock_time` | — | có NEW | có | Lua/compat/system.lua:218 → Lua/compat/system.lua:13 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('sz').system.set_language` = `sys.set_language` | có | có | có | Lua/compat/system.lua:307 → Lua/compat/system.lua:306 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('sz').system.set_language` = `sys.set_language` | có | có | có | Lua/compat/system.lua:307 → Lua/compat/system.lua:306 | tests/compat/system.lua:48 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.set_locale` = `sys.set_locale` | có | có | có | Lua/compat/system.lua:307 → Lua/compat/system.lua:306 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.set_locale: chỉ có trên iOS, hoặc hệ thống từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
-| `require('sz').system.set_location_services` = `sys.set_location_services` | — | có NEW | có | Lua/compat/system.lua:297 → Lua/compat/system.lua:13 | tests/handbook/device.lua:16 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('sz').system.set_location_services` = `sys.set_location_services` | — | có NEW | có | Lua/compat/system.lua:297 → Lua/compat/system.lua:13 | tests/compat/system.lua:48; tests/handbook/device.lua:16 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').system.set_personalized_advertising` = `sys.set_personalized_advertising` | — | có NEW | có | Lua/compat/system.lua:303 → Lua/compat/system.lua:13 | tests/compat/system_hb.lua:7 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.set_reduce_motion` = `sys.set_reduce_motion` | — | có NEW | có | Lua/compat/system.lua:210 → Lua/compat/system.lua:13 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('sz').system.set_reduce_motion_slide` = `sys.set_reduce_motion_slide` | — | có NEW | có | Lua/compat/system.lua:210 → Lua/compat/system.lua:13 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
@@ -2628,7 +2628,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('table_deep').deep_copy` = `table.deep_copy` | có | có | có | Lua/handbook/handbook.lua:47 → Lua/handbook/handbook.lua:12 | tests/compat/observed_dc.lua:17; tests/handbook (C); tests/handbook/regress60.lua:33; tests/handbook/text.lua:36 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('table_deep').deep_dump` = `table.deep_dump` | có | có | có | Lua/handbook/handbook.lua:113 → Lua/handbook/handbook.lua:109 | tests/compat/observed_1223.lua:11; tests/compat/observed_cbase.lua:62; tests/handbook (C); tests/handbook/text.lua:31 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('table_deep').deep_print` = `table.deep_print` | có | có | có | Lua/handbook/handbook.lua:132 → Lua/handbook/handbook.lua:109 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('table_deep').dump_t` | có | có | có | Lua/compat/std_extra.lua:157 | tests/compat/std_new.lua:67 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('table_deep').dump_t` | có | có | có | Lua/compat/std_extra.lua:157 | tests/compat/std_new.lua:67; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('table_deep').load_string` = `table.load_string` | có | có | có | Lua/handbook/handbook.lua:139 → Lua/handbook/handbook.lua:12 | tests/compat/observed_1223.lua:13; tests/compat/observed_cbase.lua:60; tests/compat/observed_uin.lua:38; tests/compat/std_new.lua:67 | PC đạt (6 bài) | không | TEST-PASS |  |
 
 ## timerwheel
@@ -2641,31 +2641,31 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('ui_element').clear_text` = `ui_element.clear_text` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('ui_element').clear_text` = `ui_element.clear_text` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('ui_element').click` = `ui_element.click` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/hb_input.lua:41; tests/compat/input.lua:149 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('ui_element').decrease` = `ui_element.decrease` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ui_element').decrease` = `ui_element.decrease` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('ui_element').expand` = `ui_element.expand` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/uielem_observe.lua:23; tests/device/sysmisc_check.lua:21 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
 | `require('ui_element').find` = `ui_element.find` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:38; tests/compat/input.lua:148 | PC đạt (3 bài) | không | INCOMPLETE | chưa trả minValue, maxValue của thanh trượt (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `require('ui_element').find_all` = `ui_element.find_all` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:39; tests/compat/input.lua:147 | PC đạt (3 bài) | không | INCOMPLETE | chưa trả minValue, maxValue của thanh trượt (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `require('ui_element').get_auto_restart_call_count` = `ui_element.get_auto_restart_call_count` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:16; tests/compat/input.lua:144 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('ui_element').get_ui_snapshot_once` = `ui_element.get_ui_snapshot_once` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:130 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ui_element').hit_test` = `ui_element.hit_test` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:170 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('ui_element').increase` = `ui_element.increase` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ui_element').input_text` = `ui_element.input_text` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ui_element').increase` = `ui_element.increase` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('ui_element').input_text` = `ui_element.input_text` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('ui_element').list_text_elements` = `ui_element.list_text_elements` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:140; tests/compat/input.lua:144; tests/device/sysmisc_check.lua:25 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('ui_element').observe` = `ui_element.observe` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:208; tests/compat/uielem_observe.lua:13; tests/device/sysmisc_check.lua:11 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED | hàm gọi lại nhận gì ở bản gốc chưa biết (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `require('ui_element').release` = `ui_element.release` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:106; tests/compat/uielem_observe.lua:23; tests/device/sysmisc_check.lua:21 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('ui_element').release_handle` = `ui_element.release_handle` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:108 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ui_element').scroll` = `ui_element.scroll` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: target not found | không | MISMATCH | bộ chọn không khớp: bản gốc treo, ở đây nil và lý do (cố ý) (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
-| `require('ui_element').set_auto_restart_call_count_threshold` = `ui_element.set_auto_restart_call_count_threshold` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ui_element').set_auto_restart_call_count_threshold` = `ui_element.set_auto_restart_call_count_threshold` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('ui_element').set_checked` = `ui_element.set_checked` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/input.lua:150 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('ui_element').set_text` = `ui_element.set_text` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ui_element').set_text` = `ui_element.set_text` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('ui_element').set_value` = `ui_element.set_value` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: target not found | không | MISMATCH | bộ chọn không khớp: bản gốc treo, ở đây nil và lý do (cố ý) (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `require('ui_element').snapshot` = `ui_element.snapshot` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:116; tests/compat/hb_input.lua:37; tests/compat/input.lua:147 | PC đạt (3 bài) | không | INCOMPLETE | chưa trả minValue, maxValue của thanh trượt (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `require('ui_element').springboard_state` = `ui_element.springboard_state` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:182 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ui_element').stop_service` = `ui_element.stop_service` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:185; tests/compat/input.lua:145 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('ui_element').text_element_at_position` = `ui_element.text_element_at_position` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:171; tests/compat/hb_input.lua:40; tests/compat/input.lua:145 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('ui_element').toggle` = `ui_element.toggle` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ui_element').toggle` = `ui_element.toggle` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
 
 ## ui_elerthelper
 
@@ -2700,7 +2700,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix')._exit` = `require('unix').exit` | có | có | có | Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('unix').accept` | có | có | có | third_party/lunix/src/unix.c:5297 | tests/extlibs/unix_lib.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').access` | có | có | có | third_party/lunix/src/unix.c:5338 | tests/extlibs/unix.lua:25; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:23 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:25 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('unix').arc4random` | có | có | có | third_party/lunix/src/unix.c:5360 | tests/extlibs/unix.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').arc4random_buf` | có | có | có | Lua/extlibs/unix.lua:15 → Lua/extlibs/unix.lua:7 | tests/extlibs/unix.lua:40; tests/extlibs/unix_lib.lua:74 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('unix').arc4random_stir` | có | có | có | third_party/lunix/src/unix.c:5395 | tests/extlibs/unix_lib.lua:74 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2714,7 +2714,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix').chroot` | có | có | có | third_party/lunix/src/unix.c:5569 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Operation not permitted | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('unix').clearerr` | có | có | có | third_party/lunix/src/unix.c:5581 | tests/extlibs/unix_lib.lua:14 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').clock_gettime` | có | có | có | third_party/lunix/src/unix.c:5590 | tests/extlibs/unix.lua:34; tests/extlibs/unix_lib.lua:36 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('unix').close` | có | có | có | third_party/lunix/src/unix.c:5706 | tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:11 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').close` | có | có | có | third_party/lunix/src/unix.c:5706 | tests/compat/matrix_rest.lua:87; tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:11 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('unix').closedir` | có | có | có | third_party/lunix/src/unix.c:5742 | tests/extlibs/unix_lib.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').closelog` | có | có | có | third_party/lunix/src/unix.c:5747 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:35 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').compl` | có | có | có | third_party/lunix/src/unix.c:5685 | tests/extlibs/unix.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2753,10 +2753,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix').getaddrinfo` | có | có | có | third_party/lunix/src/unix.c:6701 | tests/extlibs/unix_lib.lua:58 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').getc` | có | có | có | Lua/extlibs/lunix.c:276 | tests/extlibs/unix_lib.lua:14 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('unix').getcwd` | có | có | có | third_party/lunix/src/unix.c:6758 | tests/extlibs/unix.lua:28; tests/extlibs/unix_lib.lua:26 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:483 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:483 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('unix').getenv` | có | có | có | Lua/extlibs/unix.lua:12 | tests/extlibs/unix.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:497 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:497 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').getgrgid` | có | có | có | third_party/lunix/src/unix.c:6843 | tests/extlibs/unix_lib.lua:71 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').getgrnam` | có | có | có | third_party/lunix/src/unix.c:6843 | tests/extlibs/unix_lib.lua:71 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').getgroups` | có | có | có | third_party/lunix/src/unix.c:6924 | tests/extlibs/unix_lib.lua:72 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2775,9 +2775,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix').getpwuid` | có | có | có | third_party/lunix/src/unix.c:7380 | tests/extlibs/unix.lua:46; tests/extlibs/unix_lib.lua:71 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').getrlimit` | có | có | có | third_party/lunix/src/unix.c:7599 | tests/extlibs/unix.lua:46; tests/extlibs/unix_lib.lua:92 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').getrusage` | có | có | có | third_party/lunix/src/unix.c:7628 | tests/extlibs/unix_lib.lua:72 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').getsockname` | có | có | có | third_party/lunix/src/unix.c:7663 | tests/extlibs/unix_lib.lua:42 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getsockname` | có | có | có | third_party/lunix/src/unix.c:7663 | tests/compat/matrix_rest.lua:85; tests/extlibs/unix_lib.lua:42 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').gettimeofday` | có | có | có | third_party/lunix/src/unix.c:7644 | tests/extlibs/unix.lua:33 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:20 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/compat/matrix_posix.lua; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/compat/matrix_posix.lua; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('unix').grantpt` | có | có | có | third_party/lunix/src/unix.c:7710 | tests/extlibs/unix_lib.lua:75 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').ioctl` | có | có | có | third_party/lunix/src/unix.c:7722 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('unix').isatty` | có | có | có | third_party/lunix/src/unix.c:7822 | tests/extlibs/unix_lib.lua:72 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2795,7 +2795,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix').mkpath` | có | có | có | Lua/extlibs/lunix.c:272 | tests/extlibs/unix.lua:27; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('unix').open` | có | có | có | Lua/extlibs/lunix.c:300 | tests/extlibs-ssl (C); tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:12 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('unix').openat` | — | — | có | Lua/extlibs/lunix.c:300 | tests/extlibs/unix_lib.lua:19 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('unix').opendir` | có | có | có | third_party/lunix/src/unix.c:8477 | tests/extlibs/unix_lib.lua:24 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').opendir` | có | có | có | third_party/lunix/src/unix.c:8477 | tests/compat/matrix_rest.lua; tests/extlibs/unix_lib.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').openlog` | có | có | có | third_party/lunix/src/unix.c:8517 | tests/compat/matrix_posixproc.lua:35; tests/extlibs/unix_lib.lua:92 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').pathconf` | có | có | có | third_party/lunix/src/unix.c:8547 | tests/extlibs/unix_lib.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').pipe` | có | có | có | third_party/lunix/src/unix.c:8571 | tests/extlibs-ssl (C); tests/extlibs/unix.lua:44; tests/extlibs/unix_lib.lua:33 | PC đạt (3 bài) | không | TEST-PASS |  |
@@ -2816,7 +2816,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix').recv` | có | có | có | third_party/lunix/src/unix.c:8905 | tests/extlibs/unix_lib.lua:44 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').recvfrom` | có | có | có | third_party/lunix/src/unix.c:8925 | tests/extlibs/unix_lib.lua:53 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').recvfromto` | có | có | có | Lua/extlibs/lunix.c:275 | tests/extlibs/unix_lib.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('unix').regcomp` | có | có | có | third_party/lunix/src/unix.c:9276 | tests/extlibs/unix_lib.lua:65 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').regcomp` | có | có | có | third_party/lunix/src/unix.c:9276 | tests/compat/matrix_rest.lua; tests/extlibs/unix_lib.lua:65 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').regerror` | có | có | có | third_party/lunix/src/unix.c:9303 | tests/extlibs/unix_lib.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').regexec` | có | có | có | third_party/lunix/src/unix.c:9312 | tests/extlibs/unix_lib.lua:65 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').regfree` | có | có | có | third_party/lunix/src/unix.c:9389 | tests/extlibs/unix_lib.lua:66 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2850,7 +2850,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix').sigtimedwait` | có | có | có | Lua/extlibs/lunix.c:286 | tests/extlibs/unix_lib.lua:83 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('unix').sigwait` | có | có | có | Lua/extlibs/lunix.c:286 | tests/extlibs/unix_lib.lua:83 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('unix').sleep` | có | có | có | Lua/extlibs/unix.lua:10 → iOS/AutoBridge.c:1251 | tests/extlibs/unix.lua:35; tests/extlibs/unix_lib.lua:86 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `require('unix').socket` | có | có | có | third_party/lunix/src/unix.c:9976 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:41 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').socket` | có | có | có | third_party/lunix/src/unix.c:9976 | tests/compat/matrix_rest.lua:85; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:41 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('unix').socketpair` | có | có | có | third_party/lunix/src/unix.c:9991 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:47 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').stat` | có | có | có | third_party/lunix/src/unix.c:10170 | tests/extlibs/samples.lua:231; tests/extlibs/unix.lua:11; tests/extlibs/unix_lib.lua:11; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('unix').strerror` | có | có | có | third_party/lunix/src/unix.c:10188 | tests/extlibs/unix.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2899,7 +2899,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('websocket.client_gcd')` | có | có | có | Lua/compat/net_wsgcd.lua:109 → Lua/compat/net_wsgcd.lua:55 | tests/compat_net/observed_wsgcd.lua:22 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.client_sync')` | có | có | có | third_party/lua-websockets/websocket/client_sync.lua:5 | tests/compat_net/tls.lua:47 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.ev_common').async_send` | có | có | có | third_party/lua-websockets/websocket/ev_common.lua:21 → third_party/lua-websockets/websocket/ev_common.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.ev_common').message_io` | có | có | có | third_party/lua-websockets/websocket/ev_common.lua:99 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.ev_common').message_io` | có | có | có | third_party/lua-websockets/websocket/ev_common.lua:99 → iOS/AutoBridge.c:7069 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.frame').decode` | có | có | có | third_party/lua-websockets/websocket/frame.lua:107 → Lua/compat/std_libs.c:2 | tests/compat_net/tls.lua:47 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.frame').decode_close` | có | có | có | third_party/lua-websockets/websocket/frame.lua:187 → third_party/lua-websockets/websocket/tools.lua:27 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.frame').encode` | có | có | có | third_party/lua-websockets/websocket/frame.lua:70 → Lua/compat/std_libs.c:2 | tests/compat_net/observed_wsgcd.lua:12; tests/compat_net/tls.lua:47 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2912,13 +2912,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('websocket.handshake').http_headers` | có | có | có | third_party/lua-websockets/websocket/handshake.lua:14 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.handshake').sec_websocket_accept` | có | có | có | third_party/lua-websockets/websocket/handshake.lua:7 → Lua/compat/net_wsgcd.lua:21 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.handshake').upgrade_request` | có | có | có | third_party/lua-websockets/websocket/handshake.lua:42 | tests/compat_net/matrix_libs.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('websocket.server_copas').listen` | có | có | có | third_party/lua-websockets/websocket/server_copas.lua:52 → third_party/lua-websockets/websocket/server_copas.lua:13 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.server_ev').listen` | có | có | có | third_party/lua-websockets/websocket/server_ev.lua:142 → third_party/lua-websockets/websocket/server_ev.lua:14 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.server_copas').listen` | có | có | có | third_party/lua-websockets/websocket/server_copas.lua:52 → third_party/lua-websockets/websocket/server_copas.lua:13 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('websocket.server_ev').listen` | có | có | có | third_party/lua-websockets/websocket/server_ev.lua:142 → third_party/lua-websockets/websocket/server_ev.lua:14 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('websocket.server_gcd').listen` | có | có | có | Lua/compat/net_wsgcd.lua:164 → Lua/compat/net_wsgcd.lua:51 | tests/compat_net/observed_n4net.lua:27; tests/compat_net/observed_wsgcd.lua:26; tests/compat_net/stream.lua:22 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('websocket.sync').extend` | có | có | có | third_party/lua-websockets/websocket/sync.lua:192 → third_party/lua-websockets/websocket/sync.lua:8 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('websocket.tools').base64.encode` | có | có | có | third_party/lua-websockets/websocket/tools.lua:161 → third_party/luasocket/src/mime.c:350 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('websocket.tools').create_tcp_for_family` | — | có NEW | có | Lua/compat/net_wsgcd.lua:29 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_wsgcd.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('websocket.tools').generate_key` | có | có | có | third_party/lua-websockets/websocket/tools.lua:185 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.tools').create_tcp_for_family` | — | có NEW | có | Lua/compat/net_wsgcd.lua:29 → iOS/AutoBridge.c:7069 | tests/compat_net/observed_wsgcd.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('websocket.tools').generate_key` | có | có | có | third_party/lua-websockets/websocket/tools.lua:185 → Lua/compat/std_libs.c:2 | tests/compat_net/matrix_ssl.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.tools').parse_url` | có | có | có | third_party/lua-websockets/websocket/tools.lua:167 | tests/compat_net/observed_netrest.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.tools').read_int16` | có | có | có | third_party/lua-websockets/websocket/tools.lua:27 → third_party/lua-websockets/websocket/tools.lua:18 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.tools').read_int32` | có | có | có | third_party/lua-websockets/websocket/tools.lua:32 → third_party/lua-websockets/websocket/tools.lua:18 | tests/compat_net/matrix_net.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2985,7 +2985,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('yolo_backend_common').provider_list_contains` | có | có | có | Lua/compat/image_models.lua:42 | tests/compat/matrix_yolocommon.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('yolo_backend_common').push_unique` | có | có | có | Lua/compat/image_models.lua:19 | tests/compat/matrix_yolocommon.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('yolo_backend_common').resolve_class_names` | có | có | có | Lua/compat/image_models.lua:35 | tests/compat/matrix_yolocommon.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('yolo_backend_common').resolve_image_input` | có | có | có | Lua/compat/image_models.lua:88 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('yolo_backend_common').resolve_image_input` | có | có | có | Lua/compat/image_models.lua:88 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('yolo_backend_common').resolve_image_object` | có | có | có | Lua/compat/image_models.lua:80 → iOS/AutoBridge.c:4069 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('yolo_backend_common').resolve_label_path` | có | có | có | Lua/compat/image_models.lua:59 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('yolo_backend_common').resolve_named_resource` | có | có | có | Lua/compat/image_models.lua:55 | tests/compat/matrix_yolocommon.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -3077,8 +3077,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('zlib').adler32` | có | có | có | Lua/compat/std_libs.c:50 | tests/compat_net/libs.lua:5 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('zlib').crc32` | có | có | có | Lua/compat/std_libs.c:51 | tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `require('zlib').deflate` | có | có | có | Lua/compat/std_libs.c | tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5; tests/device/net_check.lua:40 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `require('zlib').inflate` | có | có | có | Lua/compat/std_libs.c | tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5; tests/device/net_check.lua:40 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `require('zlib').version` | có | có | có | Lua/compat/std_libs.c | tests/compat_net/matrix_libs.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('zlib').adler32` | có | có | có | Lua/compat/std_libs.c:50 | tests/compat/matrix_zlib.lua; tests/compat_net/libs.lua:5 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('zlib').crc32` | có | có | có | Lua/compat/std_libs.c:51 | tests/compat/matrix_zlib.lua; tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('zlib').deflate` | có | có | có | Lua/compat/std_libs.c | tests/compat/matrix_zlib.lua; tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5; tests/device/net_check.lua:40 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `require('zlib').inflate` | có | có | có | Lua/compat/std_libs.c | tests/compat/matrix_zlib.lua; tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5; tests/device/net_check.lua:40 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `require('zlib').version` | có | có | có | Lua/compat/std_libs.c | tests/compat/matrix_zlib.lua; tests/compat_net/matrix_libs.lua | PC đạt (2 bài) | không | TEST-PASS |  |

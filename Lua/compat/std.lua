@@ -338,7 +338,8 @@ function lua_closure_dump(...) local f = check(1, nil, 'lua_closure_dump', 'func
 
 -- ---------- package ----------
 package.cpath = '/usr/local/lib/lua/5.3/?.so;/usr/local/lib/lua/5.3/loadall.so;./?.so;' .. (XXT_LIB_PATH or '') .. '/?.so'
-function package.loadlib(path, fn) if type(path) ~= 'string' then error("bad argument #1 to 'loadlib' (string expected)", 2) end if type(fn) ~= 'string' then error("bad argument #2 to 'loadlib' (string expected)", 2) end      -- C modules are built for Lua 5.3 and another program: loading one here would crash
+function package.loadlib(...)
+  local path, fn = ... for i = 1, 2 do local t = type((select(i, ...))) if select('#', ...) < i then t = 'no value' end if t ~= 'string' and t ~= 'number' then error(("bad argument #%d to 'loadlib' (string expected, got %s)"):format(i, t), 2) end end path = tostring(path)     -- C modules are built for Lua 5.3 and another program: loading one here would crash
   if not N.access(path, 0) then return nil, path .. ': no such file', 'open' end return nil, 'C libraries cannot be loaded into XtouchPR', 'absent' end
 
 -- System functions that need root, for all parts (docs/ROOT-SYSTEM.md): the answer as a table | nil, reason, code (an errno value; -1 = no root process).

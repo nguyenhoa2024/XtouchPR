@@ -7058,6 +7058,7 @@ static int dbg_sethook(lua_State *L){
 /* The error on top of the stack, thrown again. LuaSocket was called from C, so its argument errors know neither the name nor the line of the call: they are given here, as luaL_argerror would. */
 static int dbg_sock_error(lua_State *L){
     const char *m = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : NULL; char *end;
+    if(m && !strcmp(m, "host and serv cannot be both nil")) return luaL_error(L, "%s", m);
     if(!m || strncmp(m, "bad argument #", 14)) return lua_error(L);
     long n = strtol(m + 14, &end, 10);
     size_t k = strlen(end); if(strncmp(end, " to '?' (", 9) || end[k-1] != ')') return lua_error(L);

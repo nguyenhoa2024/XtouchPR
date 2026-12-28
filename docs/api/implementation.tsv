@@ -445,14 +445,14 @@ global		cv.warp_affine	function	iOS/AutoBridge.c:5038
 global		cv.warp_perspective	function	iOS/AutoBridge.c:5105		
 global		debug	table			
 global		debug.debug	function	Lua/compat/std.lua:333		
-global		debug.gethook	function	iOS/AutoBridge.c:7106		
+global		debug.gethook	function	iOS/AutoBridge.c:7109		
 global		debug.getinfo	function	Lua/ldblib.c:149		
 global		debug.getlocal	function	iOS/AutoBridge.c:6910		
 global		debug.getmetatable	function	Lua/compat/std.lua:327		
 global		debug.getregistry	function	Lua/compat/std.lua:332		
 global		debug.getupvalue	function	iOS/AutoBridge.c:6948		
 global		debug.getuservalue	function	Lua/ldblib.c:65		
-global		debug.sethook	function	iOS/AutoBridge.c:7021		
+global		debug.sethook	function	iOS/AutoBridge.c:7023		
 global		debug.setlocal	function	iOS/AutoBridge.c:6930		
 global		debug.setmetatable	function	Lua/ldblib.c:56		
 global		debug.setupvalue	function	iOS/AutoBridge.c:6957		
@@ -671,10 +671,10 @@ global		ffi.typeof	function
 global		file	table			
 global		file.appends	function	Lua/compat/std.lua:158	iOS/AutoBridge.c:2898	
 global		file.attrs	function	Lua/compat/std.lua:185	Lua/compat/std.lua:43	
-global		file.chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7399	
+global		file.chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7402	
 global		file.copy	function	Lua/compat/std.lua:187	Lua/compat/std.lua:43	
 global		file.crc32	function	Lua/compat/std.lua:169	Lua/compat/std.lua:43	
-global		file.currentdir	function	Lua/handbook/handbook.lua:229	iOS/AutoBridge.c:7392	
+global		file.currentdir	function	Lua/handbook/handbook.lua:229	iOS/AutoBridge.c:7395	
 global		file.exists	function	Lua/compat/std.lua:154	Lua/compat/std.lua:43	
 global		file.find	function	Lua/handbook/handbook.lua:387	iOS/AutoBridge.c:3022	
 global		file.get_line	function	Lua/compat/std.lua:173	Lua/compat/std.lua:43	
@@ -724,11 +724,11 @@ global		file_manager.append	function	iOS/AutoBridge.c:2898
 global		file_manager.appends	function	Lua/compat/std.lua:158	iOS/AutoBridge.c:2898	file.appends
 global		file_manager.attrs	function	Lua/compat/std.lua:185	Lua/compat/std.lua:43	file.attrs
 global		file_manager.base	function	iOS/AutoBridge.c:6081		
-global		file_manager.chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7399	file.chdir
+global		file_manager.chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7402	file.chdir
 global		file_manager.copy	function	Lua/compat/std.lua:187	Lua/compat/std.lua:43	file.copy
 global		file_manager.crc	function	Lua/compat/std.lua:171	Lua/compat/std.lua:43	file.crc32
 global		file_manager.crc32	function	Lua/compat/std.lua:169	Lua/compat/std.lua:43	file.crc32
-global		file_manager.currentdir	function	Lua/handbook/handbook.lua:229	iOS/AutoBridge.c:7392	file.currentdir
+global		file_manager.currentdir	function	Lua/handbook/handbook.lua:229	iOS/AutoBridge.c:7395	file.currentdir
 global		file_manager.dir	function	iOS/AutoBridge.c:6079		
 global		file_manager.exist	function	Lua/compat/std.lua:171	Lua/compat/std.lua:43	file.exists
 global		file_manager.exists	function	Lua/compat/std.lua:154	Lua/compat/std.lua:43	file.exists
@@ -852,7 +852,7 @@ global		getUserApp	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10
 global		getVPNStatus	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
 global		getVersion	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
 global		get_call_address	function	Lua/compat/system.lua:414	Lua/compat/system.lua:411	
-global		get_elapsed_ms	function	iOS/AutoBridge.c:7452		
+global		get_elapsed_ms	function	iOS/AutoBridge.c:7455		
 global		get_environ	function	Lua/compat/std_proc.c:463		
 global		get_exe_dir	function	Lua/compat/std.lua:432	Lua/compat/std_proc.c:545	
 global		get_exe_environ	function	Lua/compat/std_proc.c:463		get_environ
@@ -861,7 +861,7 @@ global		getmetatable	function	Lua/lbaselib.c:126
 global		gps	table			
 global		gps.clear	function	Lua/compat/system.lua:161	Lua/compat/std.c:104	
 global		gps.fake	function	Lua/compat/system.lua:161	Lua/compat/std.c:104	fakeGPS
-global		hid_event_register_callback	function	Lua/compat/ffi_system.c:421		
+global		hid_event_register_callback	function	Lua/compat/ffi_system.c:442		
 global		hid_recording	function	Lua/compat/input.lua:312	Lua/compat/input.c:113	
 global		hid_start_record	function	Lua/compat/input.lua:311	Lua/compat/input.c:113	
 global		hid_stop_record	function	Lua/compat/input.lua:313	Lua/compat/input.c:114	
@@ -925,7 +925,7 @@ global		image.oper_merge	function	Lua/handbook/handbook.lua:1360	Lua/handbook/ha
 global		image.release_cgimage	function	Lua/compat/image.c:316		
 global		image.release_uiimage	function	Lua/compat/image.c:316		image.release_cgimage
 global		image.type	function	Lua/compat/image.lua:12	iOS/AutoBridge.c:4069	
-global		image.vision_supported_recognition_languages	function	Lua/handbook/handbook.lua:1405	iOS/AutoBridge.c:7473	
+global		image.vision_supported_recognition_languages	function	Lua/handbook/handbook.lua:1405	iOS/AutoBridge.c:7476	
 global		imageOperMerge	function	Lua/compat/system.lua:415	Lua/compat/system.lua:13	
 global		init	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
 global		initLog	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
@@ -1020,7 +1020,7 @@ global		lfs._COPYRIGHT	string
 global		lfs._DESCRIPTION	string			
 global		lfs._VERSION	string			
 global		lfs.attributes	function	Lua/compat/std.lua:140	Lua/compat/std_libs.c	
-global		lfs.chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7399	
+global		lfs.chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7402	
 global		lfs.currentdir	function	Lua/compat/std.lua:224	Lua/compat/std_libs.c	
 global		lfs.dir	function	Lua/compat/std.lua:235	Lua/compat/std_libs.c	
 global		lfs.link	function	Lua/compat/std.lua:161	Lua/compat/std_libs.c:35	
@@ -1444,7 +1444,7 @@ global		sys.chmod	function	Lua/compat/system.lua:476	iOS/AutoBridge.c:2026
 global		sys.chown	function	Lua/compat/system.lua:476	iOS/AutoBridge.c:2021	
 global		sys.clear_dir	function	Lua/handbook/handbook.lua:341	iOS/AutoBridge.c:6224	
 global		sys.clock	function	iOS/AutoBridge.c:1307		
-global		sys.ctlbyname	function	iOS/AutoBridge.c:7484		
+global		sys.ctlbyname	function	iOS/AutoBridge.c:7487		
 global		sys.dismiss_alerts	function	Lua/compat/system.lua:309	iOS/AutoBridge.c:1251	
 global		sys.dlopen	function	Lua/compat/system.lua:479	Lua/compat/std_proc.c:554	
 global		sys.free_disk_space	function	Lua/compat/system.lua:289	Lua/compat/system.lua:13	
@@ -1470,7 +1470,7 @@ global		sys.lchown	function	Lua/compat/system.lua:476	iOS/AutoBridge.c:2030
 global		sys.lchown_r	function	Lua/compat/system.lua:477	Lua/compat/system.lua:473	
 global		sys.lchownmod_r	function	Lua/compat/system.lua:477	Lua/compat/system.lua:473	
 global		sys.local_ip	function	iOS/AutoBridge.c:2078		
-global		sys.location_services	function	Lua/handbook/handbook.lua:733	iOS/AutoBridge.c:7463	
+global		sys.location_services	function	Lua/handbook/handbook.lua:733	iOS/AutoBridge.c:7466	
 global		sys.log	function	Lua/handbook/handbook.lua:134	iOS/AutoBridge.c:1273	
 global		sys.lstat	function	iOS/AutoBridge.c:2001		
 global		sys.memory_info	function	Lua/compat/system.lua:288		
@@ -1492,8 +1492,8 @@ global		sys.reduce_motion	function	Lua/compat/system.lua:207	Lua/compat/system.l
 global		sys.reduce_motion_slide	function	Lua/compat/system.lua:180	Lua/compat/system.lua:209	
 global		sys.remove_all_xattrs	function	Lua/compat/system.lua:478	Lua/compat/std_proc.c:497	
 global		sys.respring	function	Lua/compat/system_net.lua:209		
-global		sys.rm_rf	function	Lua/compat/std.lua:313	Lua/compat/std.lua:30	
-global		sys.rnd	function	Lua/handbook/handbook.lua:683	iOS/AutoBridge.c:7453	
+global		sys.rm_rf	function	Lua/compat/std.lua:313	Lua/compat/std.lua:51	
+global		sys.rnd	function	Lua/handbook/handbook.lua:683	iOS/AutoBridge.c:7456	
 global		sys.runtime_ports	function	Lua/compat/system.lua:435	Lua/compat/system.lua:434	
 global		sys.set_assistive_touch	function	Lua/compat/system.lua:210	Lua/compat/system.lua:13	
 global		sys.set_autolock_time	function	Lua/compat/system.lua:218	Lua/compat/system.lua:13	
@@ -1566,7 +1566,7 @@ global		thread.pump	function	Lua/handbook/handbook.lua:613	Lua/handbook/handbook
 global		thread.register_event	function	Lua/handbook/handbook.lua:569	Lua/handbook/handbook.lua:541	
 global		thread.resume	function	Lua/compat/AutoBridge.c:6085	iOS/AutoBridge.c:6085	
 global		thread.run	function	Lua/handbook/handbook.lua:546	Lua/handbook/handbook.lua:541	
-global		thread.run_loop	function	Lua/handbook/handbook.lua:630	iOS/AutoBridge.c:7452	
+global		thread.run_loop	function	Lua/handbook/handbook.lua:630	iOS/AutoBridge.c:7455	
 global		thread.running	function	Lua/compat/AutoBridge.c:6085	iOS/AutoBridge.c:6085	
 global		thread.set_block	function	Lua/handbook/handbook.lua:621	Lua/handbook/handbook.lua:541	
 global		thread.set_daemon	function	Lua/handbook/handbook.lua:624	Lua/handbook/handbook.lua:541	
@@ -1575,17 +1575,17 @@ global		thread.set_strict_sleep	function	Lua/handbook/handbook.lua:623	Lua/handb
 global		thread.sleep	function	Lua/compat/std.lua:402	Lua/compat/std.lua:400	
 global		thread.start	function	iOS/AutoBridge.c:6087		
 global		thread.status	function	Lua/compat/AutoBridge.c:6085	iOS/AutoBridge.c:6085	
-global		thread.timer_start	function	Lua/handbook/handbook.lua:595	iOS/AutoBridge.c:7452	
-global		thread.timer_stop	function	Lua/handbook/handbook.lua:603	iOS/AutoBridge.c:7452	timer.cancel
+global		thread.timer_start	function	Lua/handbook/handbook.lua:595	iOS/AutoBridge.c:7455	
+global		thread.timer_stop	function	Lua/handbook/handbook.lua:603	iOS/AutoBridge.c:7455	timer.cancel
 global		thread.unregister_event	function	Lua/handbook/handbook.lua:578	Lua/handbook/handbook.lua:541	
-global		thread.wait	function	Lua/handbook/handbook.lua:555	iOS/AutoBridge.c:7452	
+global		thread.wait	function	Lua/handbook/handbook.lua:555	iOS/AutoBridge.c:7455	
 global		thread.wrap	function	Lua/compat/AutoBridge.c:6085	iOS/AutoBridge.c:6085	
-global		thread.yield	function	Lua/handbook/handbook.lua:607	iOS/AutoBridge.c:7502	
+global		thread.yield	function	Lua/handbook/handbook.lua:607	iOS/AutoBridge.c:7505	
 global		timer	table			
-global		timer.after	function	Lua/handbook/handbook.lua:636	iOS/AutoBridge.c:7452	
-global		timer.cancel	function	Lua/handbook/handbook.lua:603	iOS/AutoBridge.c:7452	
+global		timer.after	function	Lua/handbook/handbook.lua:636	iOS/AutoBridge.c:7455	
+global		timer.cancel	function	Lua/handbook/handbook.lua:603	iOS/AutoBridge.c:7455	
 global		timer.elapsed	function	Lua/handbook/handbook.lua:635	Lua/handbook/handbook.lua:12	
-global		timer.every	function	Lua/handbook/handbook.lua:636	iOS/AutoBridge.c:7452	
+global		timer.every	function	Lua/handbook/handbook.lua:636	iOS/AutoBridge.c:7455	
 global		timer.sleep	function	Lua/handbook/handbook.lua:516	iOS/AutoBridge.c:1251	sys.msleep
 global		timer.tick	function	iOS/AutoBridge.c:1295		sys.tick
 global		toast	function	Lua/compat/input.lua:427		
@@ -1762,19 +1762,19 @@ global		x509_verify	function	Lua/compat/net.lua:44
 global		xpcall	function	iOS/AutoBridge.c:1847		
 global		xpp	table			
 global		xpp.bundle_path	function	Lua/xui/xui.lua:117		
-global		xpp.dismiss_ui	function	Lua/xui/xui.lua:529	iOS/AutoBridge.c:7317	xui.dismiss
+global		xpp.dismiss_ui	function	Lua/xui/xui.lua:529	iOS/AutoBridge.c:7320	xui.dismiss
 global		xpp.info	function	Lua/xui/xui.lua:110	Lua/xui/xui.lua:81	
 global		xpp.reload_ui	function	Lua/compat/input.lua:419	Lua/compat/input.lua:418	xui.reload
 global		xpp.resource_path	function	Lua/compat/input.lua:421	Lua/xui/xui.lua:120	
 global		xpp.setup_ui	function	Lua/compat/input.lua:419	Lua/compat/input.lua:416	xui.setup
 global		xpp.show_ui	function	Lua/compat/input.lua:419	Lua/compat/input.lua:417	xui.show
-global		xpp.ui_dismiss	function	Lua/xui/xui.lua:529	iOS/AutoBridge.c:7317	xui.dismiss
+global		xpp.ui_dismiss	function	Lua/xui/xui.lua:529	iOS/AutoBridge.c:7320	xui.dismiss
 global		xpp.ui_reload	function	Lua/compat/input.lua:419	Lua/compat/input.lua:418	xui.reload
 global		xpp.ui_setup	function	Lua/compat/input.lua:419	Lua/compat/input.lua:416	xui.setup
 global		xpp.ui_show	function	Lua/compat/input.lua:419	Lua/compat/input.lua:417	xui.show
 global		xpp.xui	table			
 global		xpp.xui.clear	function	Lua/compat/input.lua:415	Lua/compat/input.lua:24	xui.clear
-global		xpp.xui.dismiss	function	Lua/xui/xui.lua:529	iOS/AutoBridge.c:7317	xui.dismiss
+global		xpp.xui.dismiss	function	Lua/xui/xui.lua:529	iOS/AutoBridge.c:7320	xui.dismiss
 global		xpp.xui.get	function	Lua/compat/input.lua:408	Lua/compat/input.lua:24	xui.get
 global		xpp.xui.read	function	Lua/compat/input.lua:413	Lua/compat/input.lua:24	xui.read
 global		xpp.xui.reload	function	Lua/compat/input.lua:406	Lua/compat/input.lua:418	xui.reload
@@ -1784,7 +1784,7 @@ global		xpp.xui.show	function	Lua/compat/input.lua:340	Lua/compat/input.lua:417	
 global		xpp.xui.write	function	Lua/compat/input.lua:414	Lua/compat/input.lua:24	xui.write
 global		xui	table			
 global		xui.clear	function	Lua/compat/input.lua:415	Lua/compat/input.lua:24	
-global		xui.dismiss	function	Lua/xui/xui.lua:529	iOS/AutoBridge.c:7317	
+global		xui.dismiss	function	Lua/xui/xui.lua:529	iOS/AutoBridge.c:7320	
 global		xui.get	function	Lua/compat/input.lua:408	Lua/compat/input.lua:24	
 global		xui.read	function	Lua/compat/input.lua:413	Lua/compat/input.lua:24	
 global		xui.reload	function	Lua/compat/input.lua:406	Lua/compat/input.lua:418	
@@ -1930,11 +1930,11 @@ module	cURL.safe	multi_init	function	third_party/lua-curl/lua/cURL/impl/cURL.lua
 module	cURL.safe	share_init	function	third_party/lua-curl/lua/cURL/impl/cURL.lua:481		
 module	cURL.utils	find_ca_bundle	function	third_party/lua-curl/lua/cURL/utils.lua:22		
 module	captcha_recognizer	AUTHOR	string			
-module	captcha_recognizer	Slider	function	Lua/compat/image_models.lua:198		
+module	captcha_recognizer	Slider	function	Lua/compat/image_models.lua:200		
 module	captcha_recognizer	VERSION	string			
-module	captcha_recognizer	new	function	Lua/compat/image_models.lua:193	Lua/compat/image_models.lua:111	
-module	captcha_recognizer	providers	function	Lua/compat/image_models.lua:191	Lua/compat/image_models.lua:108	
-module	captcha_recognizer	version	function	Lua/compat/image_models.lua:190		
+module	captcha_recognizer	new	function	Lua/compat/image_models.lua:195	Lua/compat/image_models.lua:111	
+module	captcha_recognizer	providers	function	Lua/compat/image_models.lua:193	Lua/compat/image_models.lua:108	
+module	captcha_recognizer	version	function	Lua/compat/image_models.lua:192		
 module	cjson	_NAME	string			
 module	cjson	_VERSION	string			
 module	cjson	array_mt	table			
@@ -1989,8 +1989,8 @@ module	copas	addserver	function	third_party/copas/copas.lua:1414	third_party/cop
 module	copas	addthread	function	third_party/copas/copas.lua:1467		
 module	copas	autoclose	boolean			
 module	copas	cancelall	function	third_party/copas/copas.lua:1873		
-module	copas	close	function	third_party/copas/copas.lua:554	iOS/AutoBridge.c:7066	
-module	copas	connect	function	third_party/copas/copas.lua:841	iOS/AutoBridge.c:7066	
+module	copas	close	function	third_party/copas/copas.lua:554	iOS/AutoBridge.c:7069	
+module	copas	connect	function	third_party/copas/copas.lua:841	iOS/AutoBridge.c:7069	
 module	copas	debug	table			
 module	copas	debug.socket	function	third_party/copas/copas.lua:2264		
 module	copas	debug.start	function	third_party/copas/copas.lua:2115	third_party/copas/copas.lua:50	
@@ -2003,22 +2003,22 @@ module	copas	flush	function	third_party/copas/copas.lua:1024
 module	copas	geterrorhandler	function	third_party/copas/copas.lua:1278	third_party/copas/copas.lua:1261	
 module	copas	getsocketname	function	third_party/copas/copas.lua:2033	third_party/copas/copas.lua:2016	
 module	copas	getthreadname	function	third_party/copas/copas.lua:2048		
-module	copas	gettime	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/timeout.c:191	
+module	copas	gettime	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/timeout.c:191	
 module	copas	gettimeouts	function	third_party/copas/copas.lua:1555		
 module	copas	gettraceback	function	third_party/copas/copas.lua:1241		
 module	copas	handler	function	third_party/copas/copas.lua:1220		
 module	copas	issleeping	function	third_party/copas/copas.lua:1526		
 module	copas	loop	function	third_party/copas/copas.lua:1990	third_party/copas/copas.lua:1840	
-module	copas	pause	function	third_party/copas/copas.lua:1495	iOS/AutoBridge.c:7066	
-module	copas	pauseforever	function	third_party/copas/copas.lua:1507	iOS/AutoBridge.c:7066	
-module	copas	receive	function	third_party/copas/copas.lua:620	iOS/AutoBridge.c:7066	
-module	copas	receivePartial	function	third_party/copas/copas.lua:720	iOS/AutoBridge.c:7066	
-module	copas	receivefrom	function	third_party/copas/copas.lua:679	iOS/AutoBridge.c:7066	
-module	copas	receivepartial	function	third_party/copas/copas.lua:720	iOS/AutoBridge.c:7066	require('copas').receivePartial
-module	copas	removeserver	function	third_party/copas/copas.lua:1424	iOS/AutoBridge.c:7066	
+module	copas	pause	function	third_party/copas/copas.lua:1495	iOS/AutoBridge.c:7069	
+module	copas	pauseforever	function	third_party/copas/copas.lua:1507	iOS/AutoBridge.c:7069	
+module	copas	receive	function	third_party/copas/copas.lua:620	iOS/AutoBridge.c:7069	
+module	copas	receivePartial	function	third_party/copas/copas.lua:720	iOS/AutoBridge.c:7069	
+module	copas	receivefrom	function	third_party/copas/copas.lua:679	iOS/AutoBridge.c:7069	
+module	copas	receivepartial	function	third_party/copas/copas.lua:720	iOS/AutoBridge.c:7069	require('copas').receivePartial
+module	copas	removeserver	function	third_party/copas/copas.lua:1424	iOS/AutoBridge.c:7069	
 module	copas	removethread	function	third_party/copas/copas.lua:1472		
 module	copas	running	boolean			
-module	copas	send	function	third_party/copas/copas.lua:782	iOS/AutoBridge.c:7066	
+module	copas	send	function	third_party/copas/copas.lua:782	iOS/AutoBridge.c:7069	
 module	copas	sendto	function	third_party/copas/copas.lua:835	third_party/luasocket/src/udp.c:174	
 module	copas	setErrorHandler	function	third_party/copas/copas.lua:1266	third_party/copas/copas.lua:1261	
 module	copas	seterrorhandler	function	third_party/copas/copas.lua:1266	third_party/copas/copas.lua:1261	require('copas').setErrorHandler
@@ -2028,7 +2028,7 @@ module	copas	settimeout	function	third_party/copas/copas.lua:561
 module	copas	settimeouts	function	third_party/copas/copas.lua:572		
 module	copas	sleep	function	third_party/copas/copas.lua:1488		
 module	copas	status	function	third_party/copas/copas.lua:1974	third_party/copas/copas.lua:1911	
-module	copas	step	function	third_party/copas/copas.lua:1796	iOS/AutoBridge.c:7066	
+module	copas	step	function	third_party/copas/copas.lua:1796	iOS/AutoBridge.c:7069	
 module	copas	timeout	function	third_party/copas/copas.lua:1563		
 module	copas	useSocketTimeoutErrors	function	third_party/copas/copas.lua:1287		
 module	copas	waitforexit	function	third_party/copas/copas.lua:1862		
@@ -2058,13 +2058,13 @@ module	copas.http	parseRequest	function	third_party/copas/copas/http.lua:448
 module	copas.http	request	function	third_party/copas/copas.lua:93	third_party/copas/copas.lua:82	
 module	copas.lock	__index	table			
 module	copas.lock	destroy	function	third_party/copas/copas/lock.lua:57		
-module	copas.lock	get	function	third_party/copas/copas/lock.lua:111	iOS/AutoBridge.c:7066	
+module	copas.lock	get	function	third_party/copas/copas/lock.lua:111	iOS/AutoBridge.c:7069	
 module	copas.lock	new	function	third_party/copas/copas/lock.lua:25		
 module	copas.lock	release	function	third_party/copas/copas/lock.lua:162		
 module	copas.queue	__index	table			
 module	copas.queue	add_worker	function	third_party/copas/copas/queue.lua:185		
 module	copas.queue	destroy	function	third_party/copas/copas/queue.lua:161		
-module	copas.queue	finish	function	third_party/copas/copas/queue.lua:108	iOS/AutoBridge.c:7066	
+module	copas.queue	finish	function	third_party/copas/copas/queue.lua:108	iOS/AutoBridge.c:7069	
 module	copas.queue	get_size	function	third_party/copas/copas/queue.lua:81		
 module	copas.queue	get_workers	function	third_party/copas/copas/queue.lua:212		
 module	copas.queue	new	function	third_party/copas/copas/queue.lua:22	third_party/copas/copas/queue.lua:14	
@@ -2104,8 +2104,8 @@ module	ddddocr	AUTHOR	string
 module	ddddocr	VERSION	string			
 module	ddddocr	available_colors	function	Lua/compat/image_models.lua:103		
 module	ddddocr	new	function	Lua/compat/image_models.lua:122	Lua/compat/image_models.lua:111	
-module	ddddocr	slide_comparison	function	Lua/compat/image_models.lua:178	Lua/compat/image_models.lua:169	
-module	ddddocr	slide_match	function	Lua/compat/image_models.lua:170	Lua/compat/image_models.lua:169	
+module	ddddocr	slide_comparison	function	Lua/compat/image_models.lua:180	Lua/compat/image_models.lua:171	
+module	ddddocr	slide_match	function	Lua/compat/image_models.lua:172	Lua/compat/image_models.lua:171	
 module	ddddocr	version	function	Lua/compat/image_models.lua:98		
 module	dm	FindMatrix	function	iOS/AutoBridge.c:6368	iOS/AutoBridge.c:6295	
 module	dm	FindStr	function	iOS/AutoBridge.c:6346	iOS/AutoBridge.c:6295	
@@ -2214,11 +2214,11 @@ module	file	append	function	iOS/AutoBridge.c:2898		file_manager.append
 module	file	appends	function	Lua/compat/std.lua:158	iOS/AutoBridge.c:2898	file.appends
 module	file	attrs	function	Lua/compat/std.lua:185	Lua/compat/std.lua:43	file.attrs
 module	file	base	function	iOS/AutoBridge.c:6081		file_manager.base
-module	file	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7399	file.chdir
+module	file	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7402	file.chdir
 module	file	copy	function	Lua/compat/std.lua:187	Lua/compat/std.lua:43	file.copy
 module	file	crc	function	Lua/compat/std.lua:171	Lua/compat/std.lua:43	file.crc32
 module	file	crc32	function	Lua/compat/std.lua:169	Lua/compat/std.lua:43	file.crc32
-module	file	currentdir	function	Lua/handbook/handbook.lua:229	iOS/AutoBridge.c:7392	file.currentdir
+module	file	currentdir	function	Lua/handbook/handbook.lua:229	iOS/AutoBridge.c:7395	file.currentdir
 module	file	dir	function	iOS/AutoBridge.c:6079		file_manager.dir
 module	file	exist	function	Lua/compat/std.lua:171	Lua/compat/std.lua:43	file.exists
 module	file	exists	function	Lua/compat/std.lua:154	Lua/compat/std.lua:43	file.exists
@@ -2516,7 +2516,7 @@ module	image.cv	mat	table
 module	image.cv	mat.eye	function	Lua/compat/image_cv_more.lua:56	Lua/compat/image_cv.c:83	
 module	image.cv	mat.from_bytes	function	Lua/compat/image_cv_more.lua:62	Lua/compat/image_cv.c:83	
 module	image.cv	mat.from_table	function	Lua/compat/image_cv_more.lua:57	Lua/compat/image_cv.c:83	
-module	image.cv	mat.is	function	Lua/compat/image_cv.lua:12		
+module	image.cv	mat.is	function	Lua/compat/image_cv.lua:12	Lua/compat/image_cv.c:22	
 module	image.cv	mat.ones	function	Lua/compat/image_cv_more.lua:55	Lua/compat/image_cv.c:83	
 module	image.cv	mat.zeros	function	Lua/compat/image_cv_more.lua:54	Lua/compat/image_cv.c:83	
 module	image.cv	match_shapes	function	Lua/compat/image_cv.lua:274	Lua/compat/image_cv.c:83	
@@ -4060,7 +4060,7 @@ module	lfs	_COPYRIGHT	string
 module	lfs	_DESCRIPTION	string			
 module	lfs	_VERSION	string			
 module	lfs	attributes	function	Lua/compat/std.lua:140	Lua/compat/std_libs.c	lfs.attributes
-module	lfs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7399	lfs.chdir
+module	lfs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7402	lfs.chdir
 module	lfs	currentdir	function	Lua/compat/std.lua:224	Lua/compat/std_libs.c	lfs.currentdir
 module	lfs	dir	function	Lua/compat/std.lua:235	Lua/compat/std_libs.c	lfs.dir
 module	lfs	link	function	Lua/compat/std.lua:161	Lua/compat/std_libs.c:35	lfs.link
@@ -4372,19 +4372,19 @@ module	mqtt.const	v50	number
 module	mqtt.ioloop	create	function	third_party/luamqtt/mqtt/ioloop.lua:149		
 module	mqtt.ioloop	get	function	third_party/luamqtt/mqtt/ioloop.lua:163	third_party/luamqtt/mqtt/ioloop.lua:149	require('mqtt').get_ioloop
 module	mqtt.luasocket	connect	function	third_party/luamqtt/mqtt/luasocket.lua:11	third_party/luasocket/src/tcp.c:434	
-module	mqtt.luasocket	receive	function	third_party/luamqtt/mqtt/luasocket.lua:33	iOS/AutoBridge.c:7066	
-module	mqtt.luasocket	send	function	third_party/luamqtt/mqtt/luasocket.lua:26	iOS/AutoBridge.c:7066	
-module	mqtt.luasocket	settimeout	function	third_party/luamqtt/mqtt/luasocket.lua:44	iOS/AutoBridge.c:7066	
-module	mqtt.luasocket	shutdown	function	third_party/luamqtt/mqtt/luasocket.lua:21	iOS/AutoBridge.c:7066	
+module	mqtt.luasocket	receive	function	third_party/luamqtt/mqtt/luasocket.lua:33	iOS/AutoBridge.c:7069	
+module	mqtt.luasocket	send	function	third_party/luamqtt/mqtt/luasocket.lua:26	iOS/AutoBridge.c:7069	
+module	mqtt.luasocket	settimeout	function	third_party/luamqtt/mqtt/luasocket.lua:44	iOS/AutoBridge.c:7069	
+module	mqtt.luasocket	shutdown	function	third_party/luamqtt/mqtt/luasocket.lua:21	iOS/AutoBridge.c:7069	
 module	mqtt.luasocket-copas	connect	function	third_party/luamqtt/mqtt/luasocket-copas.lua:13	third_party/luasocket/src/tcp.c:434	
 module	mqtt.luasocket-copas	receive	function	third_party/luamqtt/mqtt/luasocket-copas.lua:34		
 module	mqtt.luasocket-copas	send	function	third_party/luamqtt/mqtt/luasocket-copas.lua:28		
-module	mqtt.luasocket-copas	settimeout	function	third_party/luamqtt/mqtt/luasocket-copas.lua:40	iOS/AutoBridge.c:7066	
+module	mqtt.luasocket-copas	settimeout	function	third_party/luamqtt/mqtt/luasocket-copas.lua:40	iOS/AutoBridge.c:7069	
 module	mqtt.luasocket-copas	shutdown	function	third_party/luamqtt/mqtt/luasocket-copas.lua:23	third_party/luasocket/src/tcp.c:349	
 module	mqtt.luasocket_ssl	connect	function	third_party/luamqtt/mqtt/luasocket_ssl.lua:13		
-module	mqtt.luasocket_ssl	receive	function	third_party/luamqtt/mqtt/luasocket.lua:33	iOS/AutoBridge.c:7066	require('mqtt.luasocket').receive
-module	mqtt.luasocket_ssl	send	function	third_party/luamqtt/mqtt/luasocket.lua:26	iOS/AutoBridge.c:7066	require('mqtt.luasocket').send
-module	mqtt.luasocket_ssl	settimeout	function	third_party/luamqtt/mqtt/luasocket.lua:44	iOS/AutoBridge.c:7066	require('mqtt.luasocket').settimeout
+module	mqtt.luasocket_ssl	receive	function	third_party/luamqtt/mqtt/luasocket.lua:33	iOS/AutoBridge.c:7069	require('mqtt.luasocket').receive
+module	mqtt.luasocket_ssl	send	function	third_party/luamqtt/mqtt/luasocket.lua:26	iOS/AutoBridge.c:7069	require('mqtt.luasocket').send
+module	mqtt.luasocket_ssl	settimeout	function	third_party/luamqtt/mqtt/luasocket.lua:44	iOS/AutoBridge.c:7069	require('mqtt.luasocket').settimeout
 module	mqtt.luasocket_ssl	shutdown	function	third_party/luamqtt/mqtt/luasocket_ssl.lua:44		
 module	mqtt.protocol	check_packet_id	function	third_party/luamqtt/mqtt/protocol.lua:328		
 module	mqtt.protocol	check_qos	function	third_party/luamqtt/mqtt/protocol.lua:319		
@@ -4729,7 +4729,7 @@ module	openssl	asn1.BOOLEAN	number
 module	openssl	asn1.CONSTRUCTED	number			
 module	openssl	asn1.CONTEXT_SPECIFIC	number			
 module	openssl	asn1.ENUMERATED	number			
-module	openssl	asn1.EOC	number			require('posix').gmtime
+module	openssl	asn1.EOC	number			
 module	openssl	asn1.EXTERNAL	number			
 module	openssl	asn1.GENERALIZEDTIME	number			
 module	openssl	asn1.GENERALSTRING	number			
@@ -4760,7 +4760,7 @@ module	openssl	asn1.UNIVERSAL	number
 module	openssl	asn1.UNIVERSALSTRING	number			
 module	openssl	asn1.UTCTIME	number			
 module	openssl	asn1.UTF8STRING	number			
-module	openssl	asn1.VIDEOTEXSTRING	number			
+module	openssl	asn1.VIDEOTEXSTRING	number			require('posix').timercmp
 module	openssl	asn1.VISIBLESTRING	number			
 module	openssl	asn1.d2i_asn1type	function	Lua/extlibs/openssl.lua:11		
 module	openssl	asn1.get_object	function	Lua/extlibs/openssl.lua:11		
@@ -4801,22 +4801,22 @@ module	openssl	bn.__pow	function	Lua/extlibs/openssl.lua:328	Lua/extlibs/openssl
 module	openssl	bn.__sub	function	Lua/extlibs/openssl.lua:328	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.__tostring	function	Lua/extlibs/openssl.lua:135	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.__unm	function	Lua/extlibs/openssl.lua:328	Lua/extlibs/openssl.lua:11	
-module	openssl	bn.abs	function	Lua/extlibs/openssl.lua:317	Lua/extlibs/openssl.lua:11	
-module	openssl	bn.add	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	
+module	openssl	bn.abs	function	Lua/extlibs/openssl.lua:317	Lua/extlibs/openssl.lua:11	require('path').chdir
+module	openssl	bn.add	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	require('path').tmpdir
 module	openssl	bn.addmod	function	Lua/extlibs/openssl.lua:318	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.aprime	function	Lua/extlibs/openssl.lua:324	Lua/extlibs/openssl.lua:11	
-module	openssl	bn.bits	function	Lua/extlibs/openssl.lua:322	Lua/extlibs/openssl.lua:11	
+module	openssl	bn.bits	function	Lua/extlibs/openssl.lua:322	Lua/extlibs/openssl.lua:11	require('path').cdate
 module	openssl	bn.compare	function	Lua/extlibs/openssl.lua:11		
-module	openssl	bn.div	function	Lua/extlibs/openssl.lua:314	Lua/extlibs/openssl.lua:11	
+module	openssl	bn.div	function	Lua/extlibs/openssl.lua:314	Lua/extlibs/openssl.lua:11	require('path').copy
 module	openssl	bn.divmod	function	Lua/extlibs/openssl.lua:315	Lua/extlibs/openssl.lua:11	
-module	openssl	bn.gcd	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	
+module	openssl	bn.gcd	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	require('path').remove
 module	openssl	bn.invmod	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.isneg	function	Lua/extlibs/openssl.lua:323	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.isodd	function	Lua/extlibs/openssl.lua:323	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.isone	function	Lua/extlibs/openssl.lua:11		
 module	openssl	bn.isprime	function	Lua/extlibs/openssl.lua:324	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.iszero	function	Lua/extlibs/openssl.lua:323	Lua/extlibs/openssl.lua:11	
-module	openssl	bn.mod	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	
+module	openssl	bn.mod	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	require('path').getatime
 module	openssl	bn.mul	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.mulmod	function	Lua/extlibs/openssl.lua:318	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.neg	function	Lua/extlibs/openssl.lua:317	Lua/extlibs/openssl.lua:11	
@@ -4996,7 +4996,7 @@ module	openssl	pkey.RSA-PSS	number
 module	openssl	pkey.SM2	number			
 module	openssl	pkey.X25519	number			
 module	openssl	pkey.X448	number			
-module	openssl	pkey.X9.42 DH	number			require('path').getatime
+module	openssl	pkey.X9.42 DH	number			
 module	openssl	pkey.as_sm2	function	Lua/extlibs/openssl.lua:11		
 module	openssl	pkey.bits	function	Lua/extlibs/openssl.lua:322	Lua/extlibs/openssl.lua:11	
 module	openssl	pkey.ctx_new	function	Lua/extlibs/openssl.lua:11		
@@ -5194,7 +5194,7 @@ module	path	mtime	function	third_party/lua-path/path.lua:301	third_party/lua-pat
 module	path	new	function	third_party/lua-path/path.lua:566	third_party/lua-path/path.lua:538	
 module	path	normalize	function	third_party/lua-path/path.lua:124	third_party/lua-path/path.lua:542	
 module	path	normalize_sep	function	third_party/lua-path/path.lua:68	third_party/lua-path/path.lua:542	
-module	path	normolize	function	third_party/lua-path/path.lua:70	third_party/lua-path/path.lua:542	
+module	path	normolize	function	third_party/lua-path/path.lua:70	third_party/lua-path/path.lua:542	require('openssl').bn.mul
 module	path	normolize_sep	function	third_party/lua-path/path.lua:64	third_party/lua-path/path.lua:542	
 module	path	normpath	function	third_party/lua-path/path.lua:530	third_party/lua-path/path.lua:542	
 module	path	quote	function	third_party/lua-path/path.lua:41	third_party/lua-path/path.lua:542	
@@ -5219,7 +5219,7 @@ module	path.findfile	load	function	third_party/lua-path/path/findfile.lua:21
 module	path.fs	DIR_SEP	string			
 module	path.fs	atime	function	third_party/lua-path/path/lfs/impl/fs.lua:33	Lua/compat/std_libs.c	
 module	path.fs	attributes	function	Lua/compat/std.lua:140	Lua/compat/std_libs.c	lfs.attributes
-module	path.fs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7399	lfs.chdir
+module	path.fs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7402	lfs.chdir
 module	path.fs	copy	function	third_party/lua-path/path/lfs/impl/fs.lua:57		
 module	path.fs	ctime	function	third_party/lua-path/path/lfs/impl/fs.lua:31	Lua/compat/std_libs.c	
 module	path.fs	currentdir	function	Lua/compat/std.lua:224	Lua/compat/std_libs.c	lfs.currentdir
@@ -5245,7 +5245,7 @@ module	path.fs	touch	function	Lua/compat/std.lua:184	Lua/compat/std_libs.c:23	lf
 module	path.lfs.fs	DIR_SEP	string			
 module	path.lfs.fs	atime	function	third_party/lua-path/path/lfs/impl/fs.lua:33	Lua/compat/std_libs.c	require('path.fs').atime
 module	path.lfs.fs	attributes	function	Lua/compat/std.lua:140	Lua/compat/std_libs.c	lfs.attributes
-module	path.lfs.fs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7399	lfs.chdir
+module	path.lfs.fs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7402	lfs.chdir
 module	path.lfs.fs	copy	function	third_party/lua-path/path/lfs/impl/fs.lua:57		require('path.fs').copy
 module	path.lfs.fs	ctime	function	third_party/lua-path/path/lfs/impl/fs.lua:31	Lua/compat/std_libs.c	require('path.fs').ctime
 module	path.lfs.fs	currentdir	function	Lua/compat/std.lua:224	Lua/compat/std_libs.c	lfs.currentdir
@@ -5310,7 +5310,7 @@ module	path.module	mtime	function	third_party/lua-path/path.lua:301	third_party/
 module	path.module	new	function	third_party/lua-path/path.lua:566	third_party/lua-path/path.lua:538	require('path').new
 module	path.module	normalize	function	third_party/lua-path/path.lua:124	third_party/lua-path/path.lua:542	require('path').normalize
 module	path.module	normalize_sep	function	third_party/lua-path/path.lua:68	third_party/lua-path/path.lua:542	require('path').normalize_sep
-module	path.module	normolize	function	third_party/lua-path/path.lua:70	third_party/lua-path/path.lua:542	require('path').normolize
+module	path.module	normolize	function	third_party/lua-path/path.lua:70	third_party/lua-path/path.lua:542	require('openssl').bn.mul
 module	path.module	normolize_sep	function	third_party/lua-path/path.lua:64	third_party/lua-path/path.lua:542	require('path').normolize_sep
 module	path.module	normpath	function	third_party/lua-path/path.lua:530	third_party/lua-path/path.lua:542	require('path').normpath
 module	path.module	quote	function	third_party/lua-path/path.lua:41	third_party/lua-path/path.lua:542	require('path').quote
@@ -5765,14 +5765,14 @@ module	posix	_SC_SAVED_IDS	number
 module	posix	_SC_STREAM_MAX	number			
 module	posix	_SC_TZNAME_MAX	number			
 module	posix	_SC_VERSION	number			
-module	posix	_exit	function	Lua/compat/std_posix.lua:21	iOS/AutoBridge.c:1909	
-module	posix	abort	function	Lua/compat/std_posix.lua:27	iOS/AutoBridge.c:1909	
+module	posix	_exit	function	Lua/compat/std_posix.lua:23	iOS/AutoBridge.c:1909	
+module	posix	abort	function	Lua/compat/std_posix.lua:29	iOS/AutoBridge.c:1909	
 module	posix	accept	function	third_party/luaposix/ext/posix/sys/socket.c:504		
 module	posix	access	function	third_party/luaposix/ext/posix/unistd.c:96		
-module	posix	alarm	function	Lua/compat/std_posix.lua:23	Lua/compat/std_posix.lua:6	require('unix').alarm
+module	posix	alarm	function	Lua/compat/std_posix.lua:25	Lua/compat/std_posix.lua:6	require('unix').alarm
 module	posix	basename	function	third_party/luaposix/ext/posix/libgen.c:36		
 module	posix	bind	function	third_party/luaposix/lib/posix/deprecated.lua:596	third_party/luaposix/ext/posix/sys/socket.c:456	
-module	posix	chdir	function	Lua/compat/std_posix.lua:24	Lua/compat/std_posix.lua:5	
+module	posix	chdir	function	Lua/compat/std_posix.lua:26	Lua/compat/std_posix.lua:5	
 module	posix	chmod	function	third_party/luaposix/lib/posix/compat.lua:152	third_party/luaposix/ext/posix/sys/stat.c:302	
 module	posix	chown	function	third_party/luaposix/ext/posix/unistd.c:172		
 module	posix	close	function	third_party/luaposix/ext/posix/unistd.c:197		
@@ -5804,10 +5804,10 @@ module	posix	fsync	function	third_party/luaposix/ext/posix/unistd.c:430
 module	posix	ftruncate	function	third_party/luaposix/ext/posix/unistd.c:1266		
 module	posix	getaddrinfo	function	third_party/luaposix/ext/posix/sys/socket.c:342		
 module	posix	getcwd	function	third_party/luaposix/ext/posix/unistd.c:448		
-module	posix	getegid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:483	require('unix').getegid
+module	posix	getegid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:483	require('unix').getegid
 module	posix	getenv	function	third_party/luaposix/ext/posix/stdlib.c:48		
-module	posix	geteuid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:497	require('unix').geteuid
-module	posix	getgid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:511	require('unix').getgid
+module	posix	geteuid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:497	require('unix').geteuid
+module	posix	getgid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:511	require('unix').getgid
 module	posix	getgrent	function	third_party/luaposix/ext/posix/grp.c:91		
 module	posix	getgrgid	function	third_party/luaposix/ext/posix/grp.c:116		
 module	posix	getgrnam	function	third_party/luaposix/ext/posix/grp.c:144		
@@ -5828,7 +5828,7 @@ module	posix	getrlimit	function	third_party/luaposix/lib/posix/deprecated.lua:74
 module	posix	getsockname	function	third_party/luaposix/ext/posix/sys/socket.c:917		
 module	posix	getsockopt	function	third_party/luaposix/ext/posix/sys/socket.c:820		
 module	posix	gettimeofday	function	third_party/luaposix/lib/posix/deprecated.lua:761	third_party/luaposix/ext/posix/sys/time.c:56	
-module	posix	getuid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:698	require('unix').getuid
+module	posix	getuid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:698	require('unix').getuid
 module	posix	glob	table			
 module	posix	gmtime	function	third_party/luaposix/lib/posix/deprecated.lua:773	third_party/luaposix/ext/posix/time.c:192	
 module	posix	grantpt	function	third_party/luaposix/ext/posix/stdlib.c:94		
@@ -5838,8 +5838,8 @@ module	posix	if_nametoindex	function	third_party/luaposix/ext/posix/sys/socket.c
 module	posix	isatty	function	third_party/luaposix/ext/posix/unistd.c:738		
 module	posix	isgraph	function	third_party/luaposix/lib/posix/deprecated.lua:787	third_party/luaposix/ext/posix/ctype.c:42	
 module	posix	isprint	function	third_party/luaposix/lib/posix/deprecated.lua:796	third_party/luaposix/ext/posix/ctype.c:56	
-module	posix	kill	function	Lua/compat/std_posix.lua:31	Lua/compat/std_posix.lua:4	
-module	posix	killpg	function	Lua/compat/std_posix.lua:32	Lua/compat/std_posix.lua:6	
+module	posix	kill	function	Lua/compat/std_posix.lua:33	Lua/compat/std_posix.lua:4	
+module	posix	killpg	function	Lua/compat/std_posix.lua:34	Lua/compat/std_posix.lua:6	
 module	posix	lchown	function	third_party/luaposix/ext/posix/unistd.c:766		
 module	posix	libgen	table			
 module	posix	link	function	third_party/luaposix/ext/posix/unistd.c:791		
@@ -5864,14 +5864,14 @@ module	posix	openlog	function	third_party/luaposix/lib/posix/deprecated.lua:853	
 module	posix	openpt	function	third_party/luaposix/ext/posix/stdlib.c:195		
 module	posix	openpty	function	third_party/luaposix/lib/posix/init.lua:146	third_party/luaposix/ext/posix/unistd.c:197	
 module	posix	pathconf	function	third_party/luaposix/lib/posix/deprecated.lua:430	third_party/luaposix/lib/posix/deprecated.lua:242	
-module	posix	pclose	function	Lua/compat/std_posix.lua:85	third_party/luaposix/ext/posix/unistd.c:197	
+module	posix	pclose	function	Lua/compat/std_posix.lua:87	third_party/luaposix/ext/posix/unistd.c:197	
 module	posix	pipe	function	third_party/luaposix/ext/posix/unistd.c:904		
 module	posix	poll	table			
-module	posix	popen	function	Lua/compat/std_posix.lua:61	third_party/luaposix/ext/posix/unistd.c:904	
-module	posix	popen_pipeline	function	Lua/compat/std_posix.lua:70	third_party/luaposix/ext/posix/unistd.c:197	
+module	posix	popen	function	Lua/compat/std_posix.lua:63	third_party/luaposix/ext/posix/unistd.c:904	
+module	posix	popen_pipeline	function	Lua/compat/std_posix.lua:72	third_party/luaposix/ext/posix/unistd.c:197	
 module	posix	ptsname	function	third_party/luaposix/ext/posix/stdlib.c:217		
 module	posix	pwd	table			
-module	posix	raise	function	Lua/compat/std_posix.lua:33	Lua/compat/std_posix.lua:6	
+module	posix	raise	function	Lua/compat/std_posix.lua:35	Lua/compat/std_posix.lua:6	
 module	posix	read	function	third_party/luaposix/ext/posix/unistd.c:930		
 module	posix	readlink	function	third_party/luaposix/ext/posix/unistd.c:965		
 module	posix	realpath	function	third_party/luaposix/ext/posix/stdlib.c:240		
@@ -5884,7 +5884,7 @@ module	posix	sched	table
 module	posix	send	function	third_party/luaposix/ext/posix/sys/socket.c:622		
 module	posix	sendto	function	third_party/luaposix/ext/posix/sys/socket.c:646		
 module	posix	set_errno	function	third_party/luaposix/ext/posix/errno.c:65		
-module	posix	setenv	function	Lua/compat/std_posix.lua:28	Lua/compat/std_posix.lua:5	
+module	posix	setenv	function	Lua/compat/std_posix.lua:30	Lua/compat/std_posix.lua:5	
 module	posix	setgrent	function	third_party/luaposix/ext/posix/grp.c:165		
 module	posix	setlogmask	function	third_party/luaposix/lib/posix/compat.lua:256	third_party/luaposix/ext/posix/syslog.c:115	
 module	posix	setpid	function	third_party/luaposix/ext/posix/unistd.c:1036		
@@ -5896,7 +5896,7 @@ module	posix	signal	table
 module	posix	sleep	function	third_party/luaposix/ext/posix/unistd.c:1075		
 module	posix	socket	function	third_party/luaposix/ext/posix/sys/socket.c:154		
 module	posix	socketpair	function	third_party/luaposix/ext/posix/sys/socket.c:181		
-module	posix	spawn	function	Lua/compat/std_posix.lua:56	Lua/compat/std_proc.c:433	
+module	posix	spawn	function	Lua/compat/std_posix.lua:58	Lua/compat/std_proc.c:433	
 module	posix	stat	function	third_party/luaposix/lib/posix/deprecated.lua:477	third_party/luaposix/lib/posix/deprecated.lua:242	
 module	posix	statvfs	function	third_party/luaposix/lib/posix/deprecated.lua:508	third_party/luaposix/lib/posix/deprecated.lua:242	
 module	posix	stdio	table			
@@ -6101,7 +6101,7 @@ module	posix.fcntl	O_RSYNC	number
 module	posix.fcntl	O_SYNC	number			
 module	posix.fcntl	O_TRUNC	number			
 module	posix.fcntl	O_WRONLY	number			
-module	posix.fcntl	fcntl	function	Lua/compat/std_posix.lua:37	third_party/luaposix/ext/posix/fcntl.c:71	
+module	posix.fcntl	fcntl	function	Lua/compat/std_posix.lua:39	third_party/luaposix/ext/posix/fcntl.c:71	
 module	posix.fcntl	open	function	third_party/luaposix/ext/posix/fcntl.c:139		
 module	posix.fcntl	version	string			
 module	posix.fnmatch	FNM_NOESCAPE	number			
@@ -6174,9 +6174,9 @@ module	posix.signal	SIGXCPU	number
 module	posix.signal	SIGXFSZ	number			
 module	posix.signal	SIG_DFL	string			
 module	posix.signal	SIG_IGN	string			
-module	posix.signal	kill	function	Lua/compat/std_posix.lua:31	Lua/compat/std_posix.lua:4	require('posix').kill
-module	posix.signal	killpg	function	Lua/compat/std_posix.lua:32	Lua/compat/std_posix.lua:6	require('posix').killpg
-module	posix.signal	raise	function	Lua/compat/std_posix.lua:33	Lua/compat/std_posix.lua:6	require('posix').raise
+module	posix.signal	kill	function	Lua/compat/std_posix.lua:33	Lua/compat/std_posix.lua:4	require('posix').kill
+module	posix.signal	killpg	function	Lua/compat/std_posix.lua:34	Lua/compat/std_posix.lua:6	require('posix').killpg
+module	posix.signal	raise	function	Lua/compat/std_posix.lua:35	Lua/compat/std_posix.lua:6	require('posix').raise
 module	posix.signal	signal	function	Lua/compat/std_proc.c:349		
 module	posix.signal	version	string			
 module	posix.stdio	BUFSIZ	number			
@@ -6191,7 +6191,7 @@ module	posix.stdio	fdopen	function	third_party/luaposix/ext/posix/stdio.c:110		r
 module	posix.stdio	fileno	function	third_party/luaposix/ext/posix/stdio.c:52		require('posix').fileno
 module	posix.stdio	rename	function	third_party/luaposix/ext/posix/stdio.c:135		require('posix').rename
 module	posix.stdio	version	string			
-module	posix.stdlib	abort	function	Lua/compat/std_posix.lua:27	iOS/AutoBridge.c:1909	require('posix').abort
+module	posix.stdlib	abort	function	Lua/compat/std_posix.lua:29	iOS/AutoBridge.c:1909	require('posix').abort
 module	posix.stdlib	getenv	function	third_party/luaposix/ext/posix/stdlib.c:48		require('posix').getenv
 module	posix.stdlib	grantpt	function	third_party/luaposix/ext/posix/stdlib.c:94		require('posix').grantpt
 module	posix.stdlib	mkdtemp	function	third_party/luaposix/ext/posix/stdlib.c:113		require('posix').mkdtemp
@@ -6199,11 +6199,11 @@ module	posix.stdlib	mkstemp	function	third_party/luaposix/ext/posix/stdlib.c:154
 module	posix.stdlib	openpt	function	third_party/luaposix/ext/posix/stdlib.c:195		require('posix').openpt
 module	posix.stdlib	ptsname	function	third_party/luaposix/ext/posix/stdlib.c:217		require('posix').ptsname
 module	posix.stdlib	realpath	function	third_party/luaposix/ext/posix/stdlib.c:240		require('posix').realpath
-module	posix.stdlib	setenv	function	Lua/compat/std_posix.lua:28	Lua/compat/std_posix.lua:5	require('posix').setenv
+module	posix.stdlib	setenv	function	Lua/compat/std_posix.lua:30	Lua/compat/std_posix.lua:5	require('posix').setenv
 module	posix.stdlib	unlockpt	function	third_party/luaposix/ext/posix/stdlib.c:298		require('posix').unlockpt
 module	posix.stdlib	version	string			
 module	posix.sys	euidaccess	function	third_party/luaposix/lib/posix/init.lua:75	third_party/luaposix/ext/posix/unistd.c:96	require('posix').euidaccess
-module	posix.sys	spawn	function	Lua/compat/std_posix.lua:56	Lua/compat/std_proc.c:433	require('posix').spawn
+module	posix.sys	spawn	function	Lua/compat/std_posix.lua:58	Lua/compat/std_proc.c:433	require('posix').spawn
 module	posix.sys	timeradd	function	third_party/luaposix/lib/posix/init.lua:249		require('posix').timeradd
 module	posix.sys	timercmp	function	third_party/luaposix/lib/posix/init.lua:274		require('posix').timercmp
 module	posix.sys	timersub	function	third_party/luaposix/lib/posix/init.lua:285		require('posix').timersub
@@ -6231,7 +6231,7 @@ module	posix.sys.resource	RLIM_INFINITY	number
 module	posix.sys.resource	RLIM_SAVED_CUR	number			
 module	posix.sys.resource	RLIM_SAVED_MAX	number			
 module	posix.sys.resource	getrlimit	function	third_party/luaposix/ext/posix/sys/resource.c:67		
-module	posix.sys.resource	setrlimit	function	Lua/compat/std_posix.lua:40	third_party/luaposix/ext/posix/sys/resource.c:103	
+module	posix.sys.resource	setrlimit	function	Lua/compat/std_posix.lua:42	third_party/luaposix/ext/posix/sys/resource.c:103	
 module	posix.sys.resource	version	string			
 module	posix.sys.socket	AF_INET	number			
 module	posix.sys.socket	AF_INET6	number			
@@ -6335,7 +6335,7 @@ module	posix.sys.stat	lstat	function	third_party/luaposix/ext/posix/sys/stat.c:2
 module	posix.sys.stat	mkdir	function	third_party/luaposix/ext/posix/sys/stat.c:258		
 module	posix.sys.stat	mkfifo	function	third_party/luaposix/ext/posix/sys/stat.c:278		
 module	posix.sys.stat	stat	function	third_party/luaposix/ext/posix/sys/stat.c:302		
-module	posix.sys.stat	umask	function	Lua/compat/std_posix.lua:39	third_party/luaposix/ext/posix/sys/stat.c:322	
+module	posix.sys.stat	umask	function	Lua/compat/std_posix.lua:41	third_party/luaposix/ext/posix/sys/stat.c:322	
 module	posix.sys.stat	version	string			
 module	posix.sys.statvfs	ST_NOSUID	number			
 module	posix.sys.statvfs	ST_RDONLY	number			
@@ -6548,23 +6548,23 @@ module	posix.unistd	_SC_SAVED_IDS	number
 module	posix.unistd	_SC_STREAM_MAX	number			
 module	posix.unistd	_SC_TZNAME_MAX	number			
 module	posix.unistd	_SC_VERSION	number			
-module	posix.unistd	_exit	function	Lua/compat/std_posix.lua:21	iOS/AutoBridge.c:1909	require('posix')._exit
+module	posix.unistd	_exit	function	Lua/compat/std_posix.lua:23	iOS/AutoBridge.c:1909	require('posix')._exit
 module	posix.unistd	access	function	third_party/luaposix/ext/posix/unistd.c:96		require('posix').access
-module	posix.unistd	alarm	function	Lua/compat/std_posix.lua:23	Lua/compat/std_posix.lua:6	require('unix').alarm
-module	posix.unistd	chdir	function	Lua/compat/std_posix.lua:24	Lua/compat/std_posix.lua:5	require('posix').chdir
+module	posix.unistd	alarm	function	Lua/compat/std_posix.lua:25	Lua/compat/std_posix.lua:6	require('unix').alarm
+module	posix.unistd	chdir	function	Lua/compat/std_posix.lua:26	Lua/compat/std_posix.lua:5	require('posix').chdir
 module	posix.unistd	chown	function	third_party/luaposix/ext/posix/unistd.c:172		require('posix').chown
 module	posix.unistd	close	function	third_party/luaposix/ext/posix/unistd.c:197		require('posix').close
 module	posix.unistd	dup	function	third_party/luaposix/ext/posix/unistd.c:257		require('posix').dup
 module	posix.unistd	dup2	function	third_party/luaposix/ext/posix/unistd.c:279		require('posix').dup2
-module	posix.unistd	exec	function	Lua/compat/std_posix.lua:8	third_party/luaposix/ext/posix/unistd.c:337	
-module	posix.unistd	execp	function	Lua/compat/std_posix.lua:8	third_party/luaposix/ext/posix/unistd.c:354	
+module	posix.unistd	exec	function	Lua/compat/std_posix.lua:10	third_party/luaposix/ext/posix/unistd.c:337	
+module	posix.unistd	execp	function	Lua/compat/std_posix.lua:10	third_party/luaposix/ext/posix/unistd.c:354	
 module	posix.unistd	fork	function	Lua/compat/std_proc.c:433		require('unix').fork
 module	posix.unistd	fsync	function	third_party/luaposix/ext/posix/unistd.c:430		require('posix').fsync
 module	posix.unistd	ftruncate	function	third_party/luaposix/ext/posix/unistd.c:1266		require('posix').ftruncate
 module	posix.unistd	getcwd	function	third_party/luaposix/ext/posix/unistd.c:448		require('posix').getcwd
-module	posix.unistd	getegid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:483	require('unix').getegid
-module	posix.unistd	geteuid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:497	require('unix').geteuid
-module	posix.unistd	getgid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:511	require('unix').getgid
+module	posix.unistd	getegid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:483	require('unix').getegid
+module	posix.unistd	geteuid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:497	require('unix').geteuid
+module	posix.unistd	getgid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:511	require('unix').getgid
 module	posix.unistd	getgroups	function	third_party/luaposix/ext/posix/unistd.c:529		require('posix').getgroups
 module	posix.unistd	gethostid	function	Lua/compat/unistd.c:714	third_party/luaposix/ext/posix/unistd.c:714	require('posix').hostid
 module	posix.unistd	getlogin	function	third_party/luaposix/ext/posix/unistd.c:570		require('posix').getlogin
@@ -6572,7 +6572,7 @@ module	posix.unistd	getopt	function	third_party/luaposix/ext/posix/unistd.c:617	
 module	posix.unistd	getpgrp	function	third_party/luaposix/ext/posix/unistd.c:657		require('posix').getpgrp
 module	posix.unistd	getpid	function	third_party/luaposix/ext/posix/unistd.c:670		
 module	posix.unistd	getppid	function	third_party/luaposix/ext/posix/unistd.c:684		require('posix').getppid
-module	posix.unistd	getuid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:698	require('unix').getuid
+module	posix.unistd	getuid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:698	require('unix').getuid
 module	posix.unistd	isatty	function	third_party/luaposix/ext/posix/unistd.c:738		require('posix').isatty
 module	posix.unistd	lchown	function	third_party/luaposix/ext/posix/unistd.c:766		require('posix').lchown
 module	posix.unistd	link	function	third_party/luaposix/ext/posix/unistd.c:791		require('posix').link
@@ -6651,32 +6651,32 @@ module	socket	_DATAGRAMSIZE	number
 module	socket	_SETSIZE	number			
 module	socket	_SOCKETINVALID	number			
 module	socket	_VERSION	string			
-module	socket	__unload	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/luasocket.c:65	
-module	socket	bind	function	third_party/luasocket/lua/socket.lua:27	iOS/AutoBridge.c:7066	
+module	socket	__unload	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/luasocket.c:65	
+module	socket	bind	function	third_party/luasocket/lua/socket.lua:27	iOS/AutoBridge.c:7069	
 module	socket	choose	function	third_party/luasocket/lua/socket.lua:58		
-module	socket	connect	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:434	
+module	socket	connect	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:434	
 module	socket	connect4	function	third_party/luasocket/lua/socket.lua:19	third_party/luasocket/src/tcp.c:434	
 module	socket	connect6	function	third_party/luasocket/lua/socket.lua:23	third_party/luasocket/src/tcp.c:434	
 module	socket	dns	table			
-module	socket	dns.getaddrinfo	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:165	
-module	socket	dns.gethostname	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:228	
-module	socket	dns.getnameinfo	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:80	
-module	socket	dns.tohostname	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:66	
-module	socket	dns.toip	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:134	
+module	socket	dns.getaddrinfo	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:165	
+module	socket	dns.gethostname	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:228	
+module	socket	dns.getnameinfo	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:80	
+module	socket	dns.tohostname	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:66	
+module	socket	dns.toip	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:134	
 module	socket	ftp	table			
-module	socket	gettime	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/timeout.c:191	require('copas').gettime
+module	socket	gettime	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/timeout.c:191	require('copas').gettime
 module	socket	headers	table			
 module	socket	newtry	function	third_party/copas/copas.lua:98	third_party/copas/copas.lua:50	
 module	socket	protect	function	third_party/copas/copas.lua:92	third_party/copas/copas.lua:82	
-module	socket	select	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/select.c:52	
+module	socket	select	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/select.c:52	
 module	socket	sink	function	third_party/luasocket/lua/socket.lua:59		
 module	socket	sinkt	table			
 module	socket	sinkt.close-when-done	function	third_party/luasocket/lua/socket.lua:79		
 module	socket	sinkt.default	function	third_party/luasocket/lua/socket.lua:93		
 module	socket	sinkt.http-chunked	function	third_party/copas/copas/http.lua:102		
 module	socket	sinkt.keep-open	function	third_party/luasocket/lua/socket.lua:93		require('socket').sinkt.default
-module	socket	skip	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/luasocket.c:56	
-module	socket	sleep	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/timeout.c:201	
+module	socket	skip	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/luasocket.c:56	
+module	socket	sleep	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/timeout.c:201	
 module	socket	smtp	table			
 module	socket	source	function	third_party/luasocket/lua/socket.lua:59		
 module	socket	sourcet	table			
@@ -6684,39 +6684,39 @@ module	socket	sourcet.by-length	function	third_party/luasocket/lua/socket.lua:10
 module	socket	sourcet.default	function	third_party/luasocket/lua/socket.lua:125		
 module	socket	sourcet.http-chunked	function	third_party/copas/copas/http.lua:76	third_party/copas/copas/http.lua:45	
 module	socket	sourcet.until-closed	function	third_party/luasocket/lua/socket.lua:125		require('socket').sourcet.default
-module	socket	tcp	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:422	
-module	socket	tcp4	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:426	
-module	socket	tcp6	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:430	
+module	socket	tcp	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:422	
+module	socket	tcp4	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:426	
+module	socket	tcp6	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:430	
 module	socket	tp	table			
 module	socket	try	function	third_party/copas/copas.lua:99	third_party/copas/copas.lua:50	
-module	socket	udp	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:485	
-module	socket	udp4	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:489	
-module	socket	udp6	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:493	
+module	socket	udp	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:485	
+module	socket	udp4	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:489	
+module	socket	udp6	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:493	
 module	socket	url	table			
 module	socket.core	_DATAGRAMSIZE	number			
 module	socket.core	_SETSIZE	number			
 module	socket.core	_SOCKETINVALID	number			
 module	socket.core	_VERSION	string			
-module	socket.core	__unload	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/luasocket.c:65	require('socket').__unload
-module	socket.core	connect	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:434	require('socket').connect
+module	socket.core	__unload	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/luasocket.c:65	require('socket').__unload
+module	socket.core	connect	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:434	require('socket').connect
 module	socket.core	dns	table			
-module	socket.core	dns.getaddrinfo	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:165	require('socket').dns.getaddrinfo
-module	socket.core	dns.gethostname	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:228	require('socket').dns.gethostname
-module	socket.core	dns.getnameinfo	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:80	require('socket').dns.getnameinfo
-module	socket.core	dns.tohostname	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:66	require('socket').dns.tohostname
-module	socket.core	dns.toip	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/inet.c:134	require('socket').dns.toip
-module	socket.core	gettime	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/timeout.c:191	require('copas').gettime
+module	socket.core	dns.getaddrinfo	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:165	require('socket').dns.getaddrinfo
+module	socket.core	dns.gethostname	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:228	require('socket').dns.gethostname
+module	socket.core	dns.getnameinfo	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:80	require('socket').dns.getnameinfo
+module	socket.core	dns.tohostname	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:66	require('socket').dns.tohostname
+module	socket.core	dns.toip	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/inet.c:134	require('socket').dns.toip
+module	socket.core	gettime	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/timeout.c:191	require('copas').gettime
 module	socket.core	newtry	function	third_party/copas/copas.lua:98	third_party/copas/copas.lua:50	require('socket').newtry
 module	socket.core	protect	function	third_party/copas/copas.lua:92	third_party/copas/copas.lua:82	require('socket').protect
-module	socket.core	select	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/select.c:52	require('socket').select
-module	socket.core	skip	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/luasocket.c:56	require('socket').skip
-module	socket.core	sleep	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/timeout.c:201	require('socket').sleep
-module	socket.core	tcp	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:422	require('socket').tcp
-module	socket.core	tcp4	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:426	require('socket').tcp4
-module	socket.core	tcp6	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:430	require('socket').tcp6
-module	socket.core	udp	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:485	require('socket').udp
-module	socket.core	udp4	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:489	require('socket').udp4
-module	socket.core	udp6	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:493	require('socket').udp6
+module	socket.core	select	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/select.c:52	require('socket').select
+module	socket.core	skip	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/luasocket.c:56	require('socket').skip
+module	socket.core	sleep	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/timeout.c:201	require('socket').sleep
+module	socket.core	tcp	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:422	require('socket').tcp
+module	socket.core	tcp4	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:426	require('socket').tcp4
+module	socket.core	tcp6	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:430	require('socket').tcp6
+module	socket.core	udp	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:485	require('socket').udp
+module	socket.core	udp4	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:489	require('socket').udp4
+module	socket.core	udp6	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:493	require('socket').udp6
 module	socket.ftp	PASSWORD	string			
 module	socket.ftp	TIMEOUT	number			
 module	socket.ftp	USER	string			
@@ -6839,7 +6839,7 @@ module	socket.smtp	send	function	third_party/copas/copas.lua:590	third_party/cop
 module	socket.tp	MAXLINE	number			
 module	socket.tp	MAXREPLY	number			
 module	socket.tp	TIMEOUT	number			
-module	socket.tp	connect	function	third_party/luasocket/lua/tp.lua:129	iOS/AutoBridge.c:7066	
+module	socket.tp	connect	function	third_party/luasocket/lua/tp.lua:129	iOS/AutoBridge.c:7069	
 module	socket.unix	__call	function	third_party/luasocket/src/unix.c:25		
 module	socket.unix	dgram	function	third_party/luasocket/src/unixdgram.c:382		require('socket.unix').udp
 module	socket.unix	stream	function	third_party/luasocket/src/unixstream.c:333		require('socket.unix').tcp
@@ -6865,7 +6865,7 @@ module	spawn.wait	waitpid	function	Lua/compat/ffi_spawn.lua:5	Lua/compat/ffi.c:5
 module	ssl	_COPYRIGHT	string			
 module	ssl	_VERSION	string			
 module	ssl	config	table			
-module	ssl	loadcertificate	function	third_party/luasec/luasec_mbedtls.c:636		require('ssl.x509').load
+module	ssl	loadcertificate	function	third_party/luasec/luasec_mbedtls.c:639		require('ssl.x509').load
 module	ssl	newcontext	function	third_party/luasec/ssl.lua:69	third_party/luasec/ssl.lua:22	
 module	ssl	wrap	function	third_party/luasec/ssl.lua:245	third_party/luasec/ssl.lua:69	
 module	ssl.clientparams	(call)	function	Lua/compat/image_ncnn.lua:166		
@@ -7018,40 +7018,40 @@ module	ssl.config	protocols.tlsv1	boolean
 module	ssl.config	protocols.tlsv1_1	boolean			
 module	ssl.config	protocols.tlsv1_2	boolean			
 module	ssl.config	protocols.tlsv1_3	boolean			
-module	ssl.context	checkkey	function	third_party/luasec/luasec_mbedtls.c:198		
+module	ssl.context	checkkey	function	third_party/luasec/luasec_mbedtls.c:200		
 module	ssl.context	create	function	third_party/luasec/luasec_mbedtls.c:167		
 module	ssl.context	loadcert	function	third_party/luasec/luasec_mbedtls.c:187		
 module	ssl.context	loadkey	function	third_party/luasec/luasec_mbedtls.c:191		
-module	ssl.context	locations	function	third_party/luasec/luasec_mbedtls.c:202		
-module	ssl.context	setalpn	function	third_party/luasec/luasec_mbedtls.c:257		
-module	ssl.context	setalpncb	function	third_party/luasec/luasec_mbedtls.c:258		
-module	ssl.context	setcipher	function	third_party/luasec/luasec_mbedtls.c:219		
-module	ssl.context	setciphersuites	function	third_party/luasec/luasec_mbedtls.c:220		
-module	ssl.context	setclientpskcb	function	third_party/luasec/luasec_mbedtls.c:263		
-module	ssl.context	setcurve	function	third_party/luasec/luasec_mbedtls.c:245		
-module	ssl.context	setcurveslist	function	third_party/luasec/luasec_mbedtls.c:245		require('ssl.context').setcurve
-module	ssl.context	setdane	function	third_party/luasec/luasec_mbedtls.c:267		
-module	ssl.context	setdepth	function	third_party/luasec/luasec_mbedtls.c:221		
-module	ssl.context	setdhparam	function	third_party/luasec/luasec_mbedtls.c:266		
+module	ssl.context	locations	function	third_party/luasec/luasec_mbedtls.c:204		
+module	ssl.context	setalpn	function	third_party/luasec/luasec_mbedtls.c:260		
+module	ssl.context	setalpncb	function	third_party/luasec/luasec_mbedtls.c:261		
+module	ssl.context	setcipher	function	third_party/luasec/luasec_mbedtls.c:222		
+module	ssl.context	setciphersuites	function	third_party/luasec/luasec_mbedtls.c:223		
+module	ssl.context	setclientpskcb	function	third_party/luasec/luasec_mbedtls.c:266		
+module	ssl.context	setcurve	function	third_party/luasec/luasec_mbedtls.c:248		
+module	ssl.context	setcurveslist	function	third_party/luasec/luasec_mbedtls.c:248		require('ssl.context').setcurve
+module	ssl.context	setdane	function	third_party/luasec/luasec_mbedtls.c:270		
+module	ssl.context	setdepth	function	third_party/luasec/luasec_mbedtls.c:224		
+module	ssl.context	setdhparam	function	third_party/luasec/luasec_mbedtls.c:269		
 module	ssl.context	setmode	function	third_party/luasec/luasec_mbedtls.c:178		
-module	ssl.context	setoptions	function	third_party/luasec/luasec_mbedtls.c:236		
-module	ssl.context	setpskhint	function	third_party/luasec/luasec_mbedtls.c:265		
-module	ssl.context	setserverpskcb	function	third_party/luasec/luasec_mbedtls.c:264		
-module	ssl.context	setverify	function	third_party/luasec/luasec_mbedtls.c:222		
+module	ssl.context	setoptions	function	third_party/luasec/luasec_mbedtls.c:239		
+module	ssl.context	setpskhint	function	third_party/luasec/luasec_mbedtls.c:268		
+module	ssl.context	setserverpskcb	function	third_party/luasec/luasec_mbedtls.c:267		
+module	ssl.context	setverify	function	third_party/luasec/luasec_mbedtls.c:225		
 module	ssl.core	SOCKET_INVALID	number			
-module	ssl.core	compression	function	third_party/luasec/luasec_mbedtls.c:537		
-module	ssl.core	copyright	function	third_party/luasec/luasec_mbedtls.c:547		
-module	ssl.core	create	function	third_party/luasec/luasec_mbedtls.c:409		
-module	ssl.core	info	function	third_party/luasec/luasec_mbedtls.c:538		
-module	ssl.core	setfd	function	third_party/luasec/luasec_mbedtls.c:526		
-module	ssl.core	setmethod	function	third_party/luasec/luasec_mbedtls.c:546		
+module	ssl.core	compression	function	third_party/luasec/luasec_mbedtls.c:540		
+module	ssl.core	copyright	function	third_party/luasec/luasec_mbedtls.c:550		
+module	ssl.core	create	function	third_party/luasec/luasec_mbedtls.c:412		
+module	ssl.core	info	function	third_party/luasec/luasec_mbedtls.c:541		
+module	ssl.core	setfd	function	third_party/luasec/luasec_mbedtls.c:529		
+module	ssl.core	setmethod	function	third_party/luasec/luasec_mbedtls.c:549		
 module	ssl.https	PORT	number			
 module	ssl.https	TIMEOUT	number			
 module	ssl.https	_COPYRIGHT	string			
 module	ssl.https	_VERSION	string			
 module	ssl.https	request	function	third_party/luasec/https.lua:116	third_party/luasec/https.lua:45	
 module	ssl.https	tcp	function	third_party/luasec/https.lua:74	third_party/copas/copas.lua:99	
-module	ssl.x509	load	function	third_party/luasec/luasec_mbedtls.c:636		
+module	ssl.x509	load	function	third_party/luasec/luasec_mbedtls.c:639		
 module	sz	_AUTHOR	string			
 module	sz	_DESCRIPTION	string			
 module	sz	_VERSION	string			
@@ -7296,7 +7296,7 @@ module	sz	system.chmod	function	Lua/compat/system.lua:476	iOS/AutoBridge.c:2026	
 module	sz	system.chown	function	Lua/compat/system.lua:476	iOS/AutoBridge.c:2021	sys.chown
 module	sz	system.clear_dir	function	Lua/handbook/handbook.lua:341	iOS/AutoBridge.c:6224	sys.clear_dir
 module	sz	system.clock	function	iOS/AutoBridge.c:1307		sys.clock
-module	sz	system.ctlbyname	function	iOS/AutoBridge.c:7484		sys.ctlbyname
+module	sz	system.ctlbyname	function	iOS/AutoBridge.c:7487		sys.ctlbyname
 module	sz	system.dismiss_alerts	function	Lua/compat/system.lua:309	iOS/AutoBridge.c:1251	sys.dismiss_alerts
 module	sz	system.dlopen	function	Lua/compat/system.lua:479	Lua/compat/std_proc.c:554	sys.dlopen
 module	sz	system.free_disk_space	function	Lua/compat/system.lua:289	Lua/compat/system.lua:13	sys.free_disk_space
@@ -7323,7 +7323,7 @@ module	sz	system.lchown_r	function	Lua/compat/system.lua:477	Lua/compat/system.l
 module	sz	system.lchownmod_r	function	Lua/compat/system.lua:477	Lua/compat/system.lua:473	sys.lchownmod_r
 module	sz	system.local_ip	function	iOS/AutoBridge.c:2078		sys.local_ip
 module	sz	system.localwifiaddr	function	Lua/compat/system.lua:183	Lua/compat/system.lua:13	device.ifaddrs
-module	sz	system.location_services	function	Lua/handbook/handbook.lua:733	iOS/AutoBridge.c:7463	sys.location_services
+module	sz	system.location_services	function	Lua/handbook/handbook.lua:733	iOS/AutoBridge.c:7466	sys.location_services
 module	sz	system.log	function	Lua/handbook/handbook.lua:134	iOS/AutoBridge.c:1273	sys.log
 module	sz	system.lstat	function	iOS/AutoBridge.c:2001		sys.lstat
 module	sz	system.memory_info	function	Lua/compat/system.lua:288		sys.memory_info
@@ -7345,8 +7345,8 @@ module	sz	system.reduce_motion	function	Lua/compat/system.lua:207	Lua/compat/sys
 module	sz	system.reduce_motion_slide	function	Lua/compat/system.lua:180	Lua/compat/system.lua:209	sys.reduce_motion_slide
 module	sz	system.remove_all_xattrs	function	Lua/compat/system.lua:478	Lua/compat/std_proc.c:497	sys.remove_all_xattrs
 module	sz	system.respring	function	Lua/compat/system_net.lua:209		sys.respring
-module	sz	system.rm_rf	function	Lua/compat/std.lua:313	Lua/compat/std.lua:30	sys.rm_rf
-module	sz	system.rnd	function	Lua/handbook/handbook.lua:683	iOS/AutoBridge.c:7453	sys.rnd
+module	sz	system.rm_rf	function	Lua/compat/std.lua:313	Lua/compat/std.lua:51	sys.rm_rf
+module	sz	system.rnd	function	Lua/handbook/handbook.lua:683	iOS/AutoBridge.c:7456	sys.rnd
 module	sz	system.runtime_ports	function	Lua/compat/system.lua:435	Lua/compat/system.lua:434	sys.runtime_ports
 module	sz	system.set_assistive_touch	function	Lua/compat/system.lua:210	Lua/compat/system.lua:13	sys.set_assistive_touch
 module	sz	system.set_autolock_time	function	Lua/compat/system.lua:218	Lua/compat/system.lua:13	sys.set_autolock_time
@@ -7841,7 +7841,7 @@ module	unix	_SC_VERSION	number
 module	unix	_exit	function	Lua/extlibs/unix.lua:25	Lua/extlibs/unix.lua:7	require('unix').exit
 module	unix	accept	function	third_party/lunix/src/unix.c:5297		
 module	unix	access	function	third_party/lunix/src/unix.c:5338		
-module	unix	alarm	function	Lua/compat/std_posix.lua:23	Lua/compat/std_posix.lua:6	
+module	unix	alarm	function	Lua/compat/std_posix.lua:25	Lua/compat/std_posix.lua:6	
 module	unix	arc4random	function	third_party/lunix/src/unix.c:5360		
 module	unix	arc4random_buf	function	Lua/extlibs/unix.lua:15	Lua/extlibs/unix.lua:7	
 module	unix	arc4random_stir	function	third_party/lunix/src/unix.c:5395		
@@ -7895,10 +7895,10 @@ module	unix	gai_strerror	function	third_party/lunix/src/unix.c:6557
 module	unix	getaddrinfo	function	third_party/lunix/src/unix.c:6701		
 module	unix	getc	function	Lua/extlibs/lunix.c:276		
 module	unix	getcwd	function	third_party/lunix/src/unix.c:6758		
-module	unix	getegid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:483	
+module	unix	getegid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:483	
 module	unix	getenv	function	Lua/extlibs/unix.lua:12		
-module	unix	geteuid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:497	
-module	unix	getgid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:511	
+module	unix	geteuid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:497	
+module	unix	getgid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:511	
 module	unix	getgrgid	function	third_party/lunix/src/unix.c:6843		
 module	unix	getgrnam	function	third_party/lunix/src/unix.c:6843		
 module	unix	getgroups	function	third_party/lunix/src/unix.c:6924		
@@ -7919,7 +7919,7 @@ module	unix	getrlimit	function	third_party/lunix/src/unix.c:7599
 module	unix	getrusage	function	third_party/lunix/src/unix.c:7628		
 module	unix	getsockname	function	third_party/lunix/src/unix.c:7663		
 module	unix	gettimeofday	function	third_party/lunix/src/unix.c:7644		
-module	unix	getuid	function	Lua/compat/std_posix.lua:20	third_party/luaposix/ext/posix/unistd.c:698	
+module	unix	getuid	function	Lua/compat/std_posix.lua:22	third_party/luaposix/ext/posix/unistd.c:698	
 module	unix	grantpt	function	third_party/lunix/src/unix.c:7710		
 module	unix	ioctl	function	third_party/lunix/src/unix.c:7722		
 module	unix	isatty	function	third_party/lunix/src/unix.c:7822		
@@ -8044,7 +8044,7 @@ module	websocket.client_ev	(call)	function	third_party/lua-websockets/websocket/
 module	websocket.client_gcd	(call)	function	Lua/compat/net_wsgcd.lua:109	Lua/compat/net_wsgcd.lua:55	
 module	websocket.client_sync	(call)	function	third_party/lua-websockets/websocket/client_sync.lua:5		
 module	websocket.ev_common	async_send	function	third_party/lua-websockets/websocket/ev_common.lua:21	third_party/lua-websockets/websocket/ev_common.lua:7	
-module	websocket.ev_common	message_io	function	third_party/lua-websockets/websocket/ev_common.lua:99	iOS/AutoBridge.c:7066	
+module	websocket.ev_common	message_io	function	third_party/lua-websockets/websocket/ev_common.lua:99	iOS/AutoBridge.c:7069	
 module	websocket.frame	BINARY	number			
 module	websocket.frame	CLOSE	number			
 module	websocket.frame	CONTINUATION	number			
@@ -8069,7 +8069,7 @@ module	websocket.server_gcd	listen	function	Lua/compat/net_wsgcd.lua:164	Lua/com
 module	websocket.sync	extend	function	third_party/lua-websockets/websocket/sync.lua:192	third_party/lua-websockets/websocket/sync.lua:8	
 module	websocket.tools	base64	table			
 module	websocket.tools	base64.encode	function	third_party/lua-websockets/websocket/tools.lua:161	third_party/luasocket/src/mime.c:350	
-module	websocket.tools	create_tcp_for_family	function	Lua/compat/net_wsgcd.lua:29	iOS/AutoBridge.c:7066	
+module	websocket.tools	create_tcp_for_family	function	Lua/compat/net_wsgcd.lua:29	iOS/AutoBridge.c:7069	
 module	websocket.tools	generate_key	function	third_party/lua-websockets/websocket/tools.lua:185	Lua/compat/std_libs.c:2	
 module	websocket.tools	parse_url	function	third_party/lua-websockets/websocket/tools.lua:167		
 module	websocket.tools	read_int16	function	third_party/lua-websockets/websocket/tools.lua:27	third_party/lua-websockets/websocket/tools.lua:18	
@@ -8333,40 +8333,40 @@ object	FILE*	setnonblock	function	Lua/compat/std_proc.c:310		dpopen.setnonblock
 object	FILE*	setvbuf	function	Lua/liolib.c:757		
 object	FILE*	wclose	function	Lua/compat/std_proc.c:313		dpopen.wclose
 object	FILE*	write	function	Lua/liolib.c:725		
-object	SSL:Certificate	checkhost	function	third_party/luasec/luasec_mbedtls.c:675		
-object	SSL:Certificate	digest	function	third_party/luasec/luasec_mbedtls.c:685		
-object	SSL:Certificate	extensions	function	third_party/luasec/luasec_mbedtls.c:697		
-object	SSL:Certificate	getsignaturename	function	third_party/luasec/luasec_mbedtls.c:693		
-object	SSL:Certificate	issued	function	third_party/luasec/luasec_mbedtls.c:702		
-object	SSL:Certificate	issuer	function	third_party/luasec/luasec_mbedtls.c:651		
-object	SSL:Certificate	notafter	function	third_party/luasec/luasec_mbedtls.c:654		
-object	SSL:Certificate	notafter_t	function	third_party/luasec/luasec_mbedtls.c:662		
-object	SSL:Certificate	notbefore	function	third_party/luasec/luasec_mbedtls.c:653		
-object	SSL:Certificate	notbefore_t	function	third_party/luasec/luasec_mbedtls.c:661		
-object	SSL:Certificate	pem	function	third_party/luasec/luasec_mbedtls.c:691		
-object	SSL:Certificate	pubkey	function	third_party/luasec/luasec_mbedtls.c:692		
-object	SSL:Certificate	serial	function	third_party/luasec/luasec_mbedtls.c:684		
-object	SSL:Certificate	setencode	function	third_party/luasec/luasec_mbedtls.c:695		
-object	SSL:Certificate	subject	function	third_party/luasec/luasec_mbedtls.c:650		
-object	SSL:Certificate	validat	function	third_party/luasec/luasec_mbedtls.c:683		
-object	SSL:Connection	close	function	third_party/luasec/luasec_mbedtls.c:418		
-object	SSL:Connection	dohandshake	function	third_party/luasec/luasec_mbedtls.c:510		
-object	SSL:Connection	exportkeyingmaterial	function	third_party/luasec/luasec_mbedtls.c:627		
-object	SSL:Connection	getalpn	function	third_party/luasec/luasec_mbedtls.c:548		
-object	SSL:Connection	getfd	function	third_party/luasec/luasec_mbedtls.c:532		
-object	SSL:Connection	getfinished	function	third_party/luasec/luasec_mbedtls.c:625		
-object	SSL:Connection	getpeercertificate	function	third_party/luasec/luasec_mbedtls.c:590		
-object	SSL:Connection	getpeerchain	function	third_party/luasec/luasec_mbedtls.c:592		
-object	SSL:Connection	getpeerfinished	function	third_party/luasec/luasec_mbedtls.c:626		
-object	SSL:Connection	getpeerverification	function	third_party/luasec/luasec_mbedtls.c:604		
-object	SSL:Connection	getsniname	function	third_party/luasec/luasec_mbedtls.c:579		
-object	SSL:Connection	info	function	third_party/luasec/ssl.lua:266	third_party/luasec/luasec_mbedtls.c:537	
-object	SSL:Connection	receive	function	third_party/luasec/luasec_mbedtls.c:528		
-object	SSL:Connection	send	function	third_party/luasec/luasec_mbedtls.c:527		
-object	SSL:Connection	sethost	function	third_party/luasec/luasec_mbedtls.c:557		
-object	SSL:Connection	sethostflags	function	third_party/luasec/luasec_mbedtls.c:565		
-object	SSL:Connection	settimeout	function	third_party/luasec/luasec_mbedtls.c:531		
-object	SSL:Connection	sni	function	third_party/luasec/luasec_mbedtls.c:572		
+object	SSL:Certificate	checkhost	function	third_party/luasec/luasec_mbedtls.c:678		
+object	SSL:Certificate	digest	function	third_party/luasec/luasec_mbedtls.c:688		
+object	SSL:Certificate	extensions	function	third_party/luasec/luasec_mbedtls.c:700		
+object	SSL:Certificate	getsignaturename	function	third_party/luasec/luasec_mbedtls.c:696		
+object	SSL:Certificate	issued	function	third_party/luasec/luasec_mbedtls.c:705		
+object	SSL:Certificate	issuer	function	third_party/luasec/luasec_mbedtls.c:654		
+object	SSL:Certificate	notafter	function	third_party/luasec/luasec_mbedtls.c:657		
+object	SSL:Certificate	notafter_t	function	third_party/luasec/luasec_mbedtls.c:665		
+object	SSL:Certificate	notbefore	function	third_party/luasec/luasec_mbedtls.c:656		
+object	SSL:Certificate	notbefore_t	function	third_party/luasec/luasec_mbedtls.c:664		
+object	SSL:Certificate	pem	function	third_party/luasec/luasec_mbedtls.c:694		
+object	SSL:Certificate	pubkey	function	third_party/luasec/luasec_mbedtls.c:695		
+object	SSL:Certificate	serial	function	third_party/luasec/luasec_mbedtls.c:687		
+object	SSL:Certificate	setencode	function	third_party/luasec/luasec_mbedtls.c:698		
+object	SSL:Certificate	subject	function	third_party/luasec/luasec_mbedtls.c:653		
+object	SSL:Certificate	validat	function	third_party/luasec/luasec_mbedtls.c:686		
+object	SSL:Connection	close	function	third_party/luasec/luasec_mbedtls.c:421		
+object	SSL:Connection	dohandshake	function	third_party/luasec/luasec_mbedtls.c:513		
+object	SSL:Connection	exportkeyingmaterial	function	third_party/luasec/luasec_mbedtls.c:630		
+object	SSL:Connection	getalpn	function	third_party/luasec/luasec_mbedtls.c:551		
+object	SSL:Connection	getfd	function	third_party/luasec/luasec_mbedtls.c:535		
+object	SSL:Connection	getfinished	function	third_party/luasec/luasec_mbedtls.c:628		
+object	SSL:Connection	getpeercertificate	function	third_party/luasec/luasec_mbedtls.c:593		
+object	SSL:Connection	getpeerchain	function	third_party/luasec/luasec_mbedtls.c:595		
+object	SSL:Connection	getpeerfinished	function	third_party/luasec/luasec_mbedtls.c:629		
+object	SSL:Connection	getpeerverification	function	third_party/luasec/luasec_mbedtls.c:607		
+object	SSL:Connection	getsniname	function	third_party/luasec/luasec_mbedtls.c:582		
+object	SSL:Connection	info	function	third_party/luasec/ssl.lua:266	third_party/luasec/luasec_mbedtls.c:540	
+object	SSL:Connection	receive	function	third_party/luasec/luasec_mbedtls.c:531		
+object	SSL:Connection	send	function	third_party/luasec/luasec_mbedtls.c:530		
+object	SSL:Connection	sethost	function	third_party/luasec/luasec_mbedtls.c:560		
+object	SSL:Connection	sethostflags	function	third_party/luasec/luasec_mbedtls.c:568		
+object	SSL:Connection	settimeout	function	third_party/luasec/luasec_mbedtls.c:534		
+object	SSL:Connection	sni	function	third_party/luasec/luasec_mbedtls.c:575		
 object	XXTJSCContextPtrMeta	check_syntax	function	Lua/compat/ffi_jscore.c:353		
 object	XXTJSCContextPtrMeta	dofile	function	Lua/compat/ffi_jscore.c:417		
 object	XXTJSCContextPtrMeta	dofile_async	function	Lua/compat/ffi_jscore.c:438		
@@ -8478,6 +8478,7 @@ object	_LuaDispatchSourceCallback	merge_data	function	Lua/compat/ffi_apple.c:417
 object	_LuaDispatchSourceCallback	release	function	Lua/compat/ffi_apple.c:420		
 object	_LuaDispatchSourceCallback	resume	function	Lua/compat/ffi_apple.c:419		
 object	_LuaDispatchSourceCallback	suspend	function	Lua/compat/ffi_apple.c:418		
+object	_LuaHIDEventCallbackHandle	release	function	Lua/compat/ffi_system.c:426		
 object	alien buffer	get	function	third_party/alien/alien.c:1098		
 object	alien buffer	set	function	third_party/alien/alien.c:1045		
 object	alien buffer	topointer	function	third_party/alien/alien.c:1027		
@@ -8721,7 +8722,7 @@ object	cv.mat	count_non_zero	function	Lua/compat/image_cv.lua:218	Lua/compat/ima
 object	cv.mat	cvn_x	function	iOS/AutoBridge.c:5526		
 object	cv.mat	cvt_color	function	Lua/compat/image_cv.lua:203	Lua/compat/image_cv.c:83	
 object	cv.mat	depth	function	Lua/compat/image_cv.lua:529	Lua/compat/image_cv.c:83	
-object	cv.mat	destroy	function	Lua/compat/image_cv.lua:84	Lua/compat/image_cv.c:99	
+object	cv.mat	destroy	function	Lua/compat/image_cv.lua:84	Lua/compat/image_cv.c:22	
 object	cv.mat	dilate	function	Lua/compat/image_cv.lua:163	Lua/compat/image_cv.c:83	
 object	cv.mat	distance_transform	function	Lua/compat/image_cv.lua:173	Lua/compat/image_cv.c:83	
 object	cv.mat	divide	function	Lua/compat/image_cv.lua:93	Lua/compat/image_cv.c:83	
@@ -8783,7 +8784,7 @@ object	cv.mat	subtract	function	Lua/compat/image_cv.lua:418	Lua/compat/image_cv.
 object	cv.mat	sum	function	Lua/compat/image_cv.lua:217	Lua/compat/image_cv.c:83	
 object	cv.mat	threshold	function	Lua/compat/image_cv.lua:123	Lua/compat/image_cv.c:83	
 object	cv.mat	to_image	function	Lua/compat/image_cv.lua:74	Lua/compat/image_cv.c:83	
-object	cv.mat	to_table	function	Lua/compat/image_cv.lua:84	Lua/compat/image_cv.c:99	
+object	cv.mat	to_table	function	Lua/compat/image_cv.lua:84	Lua/compat/image_cv.c:22	
 object	cv.mat	transpose	function	Lua/compat/image_cv.lua:182	Lua/compat/image_cv.c:83	
 object	cv.mat	type	function	Lua/compat/image_cv.lua:8	Lua/compat/image_cv.c:83	
 object	cv.mat	warp_affine	function	Lua/compat/image_cv.lua:58	Lua/compat/image_cv.c:83	
@@ -8833,12 +8834,12 @@ object	image_object	color_of_point	function	iOS/AutoBridge.c:4185		image_object:
 object	image_object	compare	function	iOS/AutoBridge.c:4114		
 object	image_object	copy	function	iOS/AutoBridge.c:4126		
 object	image_object	crop	function	iOS/AutoBridge.c:4082		
-object	image_object	cv_binarization	function	Lua/compat/image.lua:39	iOS/AutoBridge.c:7573	image_object:cv_binarize
-object	image_object	cv_binarization_copy	function	Lua/compat/image.lua:40	iOS/AutoBridge.c:7573	image_object:cv_binarize_copy
-object	image_object	cv_binarize	function	Lua/compat/image.lua:39	iOS/AutoBridge.c:7573	
-object	image_object	cv_binarize_copy	function	Lua/compat/image.lua:40	iOS/AutoBridge.c:7573	
-object	image_object	cv_binaryzation	function	Lua/compat/image.lua:39	iOS/AutoBridge.c:7573	image_object:cv_binarize
-object	image_object	cv_binaryzation_copy	function	Lua/compat/image.lua:40	iOS/AutoBridge.c:7573	image_object:cv_binarize_copy
+object	image_object	cv_binarization	function	Lua/compat/image.lua:39	iOS/AutoBridge.c:7576	image_object:cv_binarize
+object	image_object	cv_binarization_copy	function	Lua/compat/image.lua:40	iOS/AutoBridge.c:7576	image_object:cv_binarize_copy
+object	image_object	cv_binarize	function	Lua/compat/image.lua:39	iOS/AutoBridge.c:7576	
+object	image_object	cv_binarize_copy	function	Lua/compat/image.lua:40	iOS/AutoBridge.c:7576	
+object	image_object	cv_binaryzation	function	Lua/compat/image.lua:39	iOS/AutoBridge.c:7576	image_object:cv_binarize
+object	image_object	cv_binaryzation_copy	function	Lua/compat/image.lua:40	iOS/AutoBridge.c:7576	image_object:cv_binarize_copy
 object	image_object	cv_compare_image	function	Lua/compat/image.lua:311	iOS/AutoBridge.c:4069	
 object	image_object	cv_detect_templates	function	Lua/compat/image.lua:269	iOS/AutoBridge.c:4069	
 object	image_object	cv_find_image	function	Lua/compat/image.lua:209	iOS/AutoBridge.c:4069	
@@ -8875,8 +8876,8 @@ object	image_object	qr_scan	function	Lua/compat/image.lua:141	Lua/compat/image_c
 object	image_object	replace_color	function	iOS/AutoBridge.c:4209		
 object	image_object	resize	function	Lua/compat/image.lua:44	Lua/compat/image.c:213	
 object	image_object	resize_copy	function	Lua/compat/image.lua:43	Lua/compat/image.c:213	
-object	image_object	save_to_album	function	iOS/AutoBridge.c:7559		
-object	image_object	save_to_album_safe	function	iOS/AutoBridge.c:7559		image_object:save_to_album
+object	image_object	save_to_album	function	iOS/AutoBridge.c:7562		
+object	image_object	save_to_album_safe	function	iOS/AutoBridge.c:7562		image_object:save_to_album
 object	image_object	save_to_jpeg_file	function	Lua/compat/image.lua:50	Lua/compat/image_cv.c:83	
 object	image_object	save_to_png_file	function	iOS/AutoBridge.c:4594		
 object	image_object	set_color	function	iOS/AutoBridge.c:4199		
@@ -9041,6 +9042,7 @@ object	openssl.bio	push	function	third_party/lua-openssl/src/moc.c:44	third_part
 object	openssl.bio	read	function	third_party/lua-openssl/src/moc.c:44	third_party/lua-openssl/src/bio.c:389	
 object	openssl.bio	ssl	function	third_party/lua-openssl/src/moc.c:44	third_party/lua-openssl/src/bio.c:797	
 object	openssl.bio	write	function	third_party/lua-openssl/src/moc.c:44	third_party/lua-openssl/src/bio.c:458	
+object	openssl.bn	__tostring	function	third_party/lua-openssl/src/lbn.c:96		
 object	openssl.bn	bits	function	third_party/lua-openssl/src/moc.c:44	third_party/lua-openssl/src/lbn.c:81	
 object	openssl.bn	gcd	function	third_party/lua-openssl/src/moc.c:44	third_party/lua-openssl/src/lbn.c:495	
 object	openssl.bn	isneg	function	third_party/lua-openssl/src/moc.c:44	third_party/lua-openssl/src/lbn.c:214	
@@ -9238,27 +9240,28 @@ object	simulated_location.session	reset	function	Lua/compat/system_sim.c:99
 object	simulated_location.session	set	function	Lua/compat/system_sim.c:97		
 object	simulated_location.session	start	function	Lua/compat/system_sim.c:100		
 object	simulated_location.session	stop	function	Lua/compat/system_sim.c:101		
-object	tcp{client}	close	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:301	
-object	tcp{client}	getfd	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:195	
-object	tcp{client}	receive	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:162	
-object	tcp{client}	send	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:157	
-object	tcp{client}	settimeout	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:378	
-object	tcp{master}	close	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:301	
-object	tcp{master}	connect	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:274	
-object	tcp{master}	getfd	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:195	
-object	tcp{master}	settimeout	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:378	
-object	tcp{server}	accept	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:221	
-object	tcp{server}	close	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:301	
-object	tcp{server}	getfd	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:195	
-object	tcp{server}	getsockname	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:369	
-object	tcp{server}	settimeout	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/tcp.c:378	
-object	udp{unconnected}	close	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:427	
-object	udp{unconnected}	getsockname	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:356	
-object	udp{unconnected}	receive	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:234	
-object	udp{unconnected}	receivefrom	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:263	
-object	udp{unconnected}	sendto	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:174	
-object	udp{unconnected}	setsockname	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:437	
-object	udp{unconnected}	settimeout	function	Lua/compat/AutoBridge.c:7066	third_party/luasocket/src/udp.c:380	
+object	struct sockaddr	__tostring	function	third_party/lunix/src/unix.c:9063		
+object	tcp{client}	close	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:301	
+object	tcp{client}	getfd	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:195	
+object	tcp{client}	receive	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:162	
+object	tcp{client}	send	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:157	
+object	tcp{client}	settimeout	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:378	
+object	tcp{master}	close	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:301	
+object	tcp{master}	connect	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:274	
+object	tcp{master}	getfd	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:195	
+object	tcp{master}	settimeout	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:378	
+object	tcp{server}	accept	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:221	
+object	tcp{server}	close	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:301	
+object	tcp{server}	getfd	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:195	
+object	tcp{server}	getsockname	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:369	
+object	tcp{server}	settimeout	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/tcp.c:378	
+object	udp{unconnected}	close	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:427	
+object	udp{unconnected}	getsockname	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:356	
+object	udp{unconnected}	receive	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:234	
+object	udp{unconnected}	receivefrom	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:263	
+object	udp{unconnected}	sendto	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:174	
+object	udp{unconnected}	setsockname	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:437	
+object	udp{unconnected}	settimeout	function	Lua/compat/AutoBridge.c:7069	third_party/luasocket/src/udp.c:380	
 object	uimatcher	destroy	function	Lua/compat/image.c:51		
 object	uimatcher	is_destroyed	function	Lua/compat/image.c:94		
 object	uimatcher	match	function	Lua/compat/image.c:83	iOS/AutoBridge.c:3883	
