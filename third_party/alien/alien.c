@@ -124,18 +124,12 @@ static void *luaL_testudata(lua_State *L, int ud, const char *tname) {
 # error "cannot find alloca"
 #endif
 
-/* XtouchPR: integers keep all 64 bits (upstream converts through double). Values that a double holds exactly are still returned as floats, like upstream. */
-static long long alien_tolonglong(lua_State *L, int i) { return lua_isinteger(L, i) ? (long long)lua_tointeger(L, i) : (long long)lua_tonumber(L, i); }
-static unsigned long long alien_toulonglong(lua_State *L, int i) {
-  if(lua_isinteger(L, i)) return (unsigned long long)lua_tointeger(L, i);
-  lua_Number n = lua_tonumber(L, i);
-  return n < 0 ? (unsigned long long)(long long)n : (unsigned long long)n;
-}
-#define alien_exact(v) ((v) <= (1LL << 53))
-static void alien_pushsigned(lua_State *L, long long v) { if(alien_exact(v) && v >= -(1LL << 53)) lua_pushnumber(L, (lua_Number)v); else lua_pushinteger(L, v); }
-static void alien_pushunsigned(lua_State *L, unsigned long long v) {
-  if(alien_exact(v)) lua_pushnumber(L, (lua_Number)v); else if(v <= 0x7fffffffffffffffULL) lua_pushinteger(L, (lua_Integer)v); else lua_pushnumber(L, (lua_Number)v);
-}
+/* XtouchPR: integers are integers of Lua, all 64 bits (upstream goes through double). As in the original (28 Dec 2026): results of whole types are integers, an unsigned value of 2^63 or more is negative, a number with a
+   fraction is 0 where a whole one is wanted. */
+static long long alien_tolonglong(lua_State *L, int i) { return (long long)lua_tointeger(L, i); }
+static unsigned long long alien_toulonglong(lua_State *L, int i) { return (unsigned long long)lua_tointeger(L, i); }
+#define alien_pushsigned(L, v) lua_pushinteger(L, (lua_Integer)(v))
+#define alien_pushunsigned(L, v) lua_pushinteger(L, (lua_Integer)(v))
 
 #define ALIEN_LIBRARY_META "alien library"
 #define ALIEN_FUNCTION_META "alien function"
@@ -524,12 +518,12 @@ static int alien_callback_run(lua_State *L) {
   lua_rawgeti(L, LUA_REGISTRYINDEX, ac->fn_ref);
   for(i = 0; i < ac->nparams; i++) {
     switch(ac->params[i]) {
-    case AT_byte: lua_pushnumber(L, (signed char)*((int*)args[i])); break;
-    case AT_char: lua_pushnumber(L, (unsigned char)*((int*)args[i])); break;
-    case AT_short: lua_pushnumber(L, (short)*((int*)args[i])); break;
-    case AT_ushort: lua_pushnumber(L, (unsigned short)*((unsigned int*)args[i])); break;
-    case AT_int: lua_pushnumber(L, *((int*)args[i])); break;
-    case AT_uint: lua_pushnumber(L, *((unsigned int*)args[i])); break;
+    case AT_byte: lua_pushinteger(L, (signed char)*((int*)args[i])); break;
+    case AT_char: lua_pushinteger(L, (unsigned char)*((int*)args[i])); break;
+    case AT_short: lua_pushinteger(L, (short)*((int*)args[i])); break;
+    case AT_ushort: lua_pushinteger(L, (unsigned short)*((unsigned int*)args[i])); break;
+    case AT_int: lua_pushinteger(L, *((int*)args[i])); break;
+    case AT_uint: lua_pushinteger(L, *((unsigned int*)args[i])); break;
     case AT_long: alien_pushsigned(L, (long)*((long*)args[i])); break;
     case AT_ulong: alien_pushunsigned(L, (unsigned long)*((unsigned long*)args[i])); break;
     case AT_ptrdiff_t: alien_pushsigned(L, *((ptrdiff_t*)args[i])); break;
@@ -543,9 +537,9 @@ static int alien_callback_run(lua_State *L) {
         ptr ? lua_pushlightuserdata(L, ptr) : lua_pushnil(L);
       }
       break;
-    case AT_refchar: lua_pushnumber(L, **((unsigned char**)args[i])); break;
-    case AT_refint: lua_pushnumber(L, **((int**)args[i])); break;
-    case AT_refuint: lua_pushnumber(L, **((unsigned int**)args[i])); break;
+    case AT_refchar: lua_pushinteger(L, **((unsigned char**)args[i])); break;
+    case AT_refint: lua_pushinteger(L, **((int**)args[i])); break;
+    case AT_refuint: lua_pushinteger(L, **((unsigned int**)args[i])); break;
     case AT_refdouble: lua_pushnumber(L, **((double**)args[i])); break;
     case AT_longlong: alien_pushsigned(L, *((long long*)args[i])); break;
     case AT_ulonglong: alien_pushunsigned(L, *((unsigned long long*)args[i])); break;
@@ -753,16 +747,16 @@ static int alien_function_call(lua_State *L) {
       arg = alloca(sizeof(unsigned char)); *((unsigned char*)arg) = (unsigned char)lua_tointeger(L, j);
       break;
     case AT_short:
-      arg = alloca(sizeof(short)); *((short*)arg) = (short)lua_tonumber(L, j);
+      arg = alloca(sizeof(short)); *((short*)arg) = (short)lua_tointeger(L, j);
       break;
     case AT_ushort:
-      arg = alloca(sizeof(unsigned short)); *((unsigned short*)arg) = (unsigned short)lua_tonumber(L, j);
+      arg = alloca(sizeof(unsigned short)); *((unsigned short*)arg) = (unsigned short)lua_tointeger(L, j);
       break;
     case AT_int:
-      arg = alloca(sizeof(int)); *((int*)arg) = (int)lua_tonumber(L, j);
+      arg = alloca(sizeof(int)); *((int*)arg) = (int)lua_tointeger(L, j);
       break;
     case AT_uint:
-      arg = alloca(sizeof(unsigned int)); *((unsigned int*)arg) = (unsigned int)lua_tonumber(L, j);
+      arg = alloca(sizeof(unsigned int)); *((unsigned int*)arg) = (unsigned int)lua_tointeger(L, j);
       break;
     case AT_long:
       arg = alloca(sizeof(long)); *((long*)arg) = (long)alien_tolonglong(L, j);
@@ -796,19 +790,19 @@ static int alien_function_call(lua_State *L) {
     case AT_refchar:
       arg = alloca(sizeof(char *));
       *((char **)arg) = alloca(sizeof(char));
-      **((char **)arg) = (char)lua_tonumber(L, j);
+      **((char **)arg) = (char)lua_tointeger(L, j);
       nrefc++;
       break;
     case AT_refint:
       arg = alloca(sizeof(int *));
       *((int **)arg) = alloca(sizeof(int));
-      **((int **)arg) = (int)lua_tonumber(L, j);
+      **((int **)arg) = (int)lua_tointeger(L, j);
       nrefi++;
       break;
     case AT_refuint:
       arg = alloca(sizeof(unsigned int *));
       *((unsigned int **)arg) = alloca(sizeof(unsigned int));
-      **((unsigned int **)arg) = (unsigned int)lua_tonumber(L, j);
+      **((unsigned int **)arg) = (unsigned int)lua_tointeger(L, j);
       nrefui++;
       break;
     case AT_refdouble:
@@ -835,12 +829,12 @@ static int alien_function_call(lua_State *L) {
   pret = NULL;
   switch(af->ret_type) {
   case AT_void: alien_invoke(L, cif, af->fn, NULL, args); lua_pushnil(L); break;
-  case AT_byte: alien_invoke(L, cif, af->fn, &iret, args); lua_pushnumber(L, (signed char)iret); break;
-  case AT_char: alien_invoke(L, cif, af->fn, &iret, args); lua_pushnumber(L, (unsigned char)iret); break;
-  case AT_short: alien_invoke(L, cif, af->fn, &iret, args); lua_pushnumber(L, (short)iret); break;
-  case AT_ushort: alien_invoke(L, cif, af->fn, &iret, args); lua_pushnumber(L, (unsigned short)iret); break;
-  case AT_int: alien_invoke(L, cif, af->fn, &iret, args); lua_pushnumber(L, iret); break;
-  case AT_uint: alien_invoke(L, cif, af->fn, &iret, args); lua_pushnumber(L, (unsigned int)iret); break;
+  case AT_byte: alien_invoke(L, cif, af->fn, &iret, args); lua_pushinteger(L, (signed char)iret); break;
+  case AT_char: alien_invoke(L, cif, af->fn, &iret, args); lua_pushinteger(L, (unsigned char)iret); break;
+  case AT_short: alien_invoke(L, cif, af->fn, &iret, args); lua_pushinteger(L, (short)iret); break;
+  case AT_ushort: alien_invoke(L, cif, af->fn, &iret, args); lua_pushinteger(L, (unsigned short)iret); break;
+  case AT_int: alien_invoke(L, cif, af->fn, &iret, args); lua_pushinteger(L, iret); break;
+  case AT_uint: alien_invoke(L, cif, af->fn, &iret, args); lua_pushinteger(L, (unsigned int)iret); break;
   case AT_long: alien_invoke(L, cif, af->fn, &lret, args); alien_pushsigned(L, lret); break;
   case AT_ulong: alien_invoke(L, cif, af->fn, &ulret, args); alien_pushunsigned(L, ulret); break;
   case AT_ptrdiff_t: alien_invoke(L, cif, af->fn, &lret, args); alien_pushsigned(L, lret); break;
@@ -859,9 +853,9 @@ static int alien_function_call(lua_State *L) {
   }
   for(i = 0; i < nargs; i++) {
     switch(af->params[i]) {
-    case AT_refchar: lua_pushnumber(L, **(char **)args[i]); break;
-    case AT_refint: lua_pushnumber(L, **(int **)args[i]); break;
-    case AT_refuint: lua_pushnumber(L, **(unsigned int **)args[i]); break;
+    case AT_refchar: lua_pushinteger(L, **(char **)args[i]); break;
+    case AT_refint: lua_pushinteger(L, **(int **)args[i]); break;
+    case AT_refuint: lua_pushinteger(L, **(unsigned int **)args[i]); break;
     case AT_refdouble: lua_pushnumber(L, **(double **)args[i]); break;
     default: break;
     }
@@ -1055,10 +1049,10 @@ static int alien_buffer_set(lua_State *L) {
   switch(type) {
   case AT_byte: b[offset] = (signed char)lua_tointeger(L, 3); break;
   case AT_char: b[offset] = (unsigned char)lua_tointeger(L, 3); break;
-  case AT_short: *((short*)(&b[offset])) = (short)lua_tonumber(L, 3); break;
-  case AT_ushort: *((unsigned short*)(&b[offset])) = (unsigned short)lua_tonumber(L, 3); break;
-  case AT_int: *((int*)(&b[offset])) = (int)lua_tonumber(L, 3); break;
-  case AT_uint: *((unsigned int*)(&b[offset])) = (unsigned int)lua_tonumber(L, 3); break;
+  case AT_short: *((short*)(&b[offset])) = (short)lua_tointeger(L, 3); break;
+  case AT_ushort: *((unsigned short*)(&b[offset])) = (unsigned short)lua_tointeger(L, 3); break;
+  case AT_int: *((int*)(&b[offset])) = (int)lua_tointeger(L, 3); break;
+  case AT_uint: *((unsigned int*)(&b[offset])) = (unsigned int)lua_tointeger(L, 3); break;
   case AT_long: *((long*)(&b[offset])) = (long)alien_tolonglong(L, 3); break;
   case AT_ulong: *((unsigned long*)(&b[offset])) = (unsigned long)alien_toulonglong(L, 3); break;
   case AT_ptrdiff_t: *((ptrdiff_t*)(&b[offset])) = (ptrdiff_t)alien_tolonglong(L, 3); break;
@@ -1123,12 +1117,12 @@ static int alien_buffer_get(lua_State *L) {
     ptrdiff_t offset = luaL_checkinteger(L, 2) - 1;
     int type = luaL_checkoption(L, 3, "char", alien_typenames);
     switch(type) {
-    case AT_byte: lua_pushnumber(L, (signed char)b[offset]); break;
-    case AT_char: lua_pushnumber(L, (unsigned char)b[offset]); break;
-    case AT_short: lua_pushnumber(L, *((short*)(&b[offset]))); break;
-    case AT_ushort: lua_pushnumber(L, *((unsigned short*)(&b[offset]))); break;
-    case AT_int: lua_pushnumber(L, *((int*)(&b[offset]))); break;
-    case AT_uint: lua_pushnumber(L, *((unsigned int*)(&b[offset]))); break;
+    case AT_byte: lua_pushinteger(L, (signed char)b[offset]); break;
+    case AT_char: lua_pushinteger(L, (unsigned char)b[offset]); break;
+    case AT_short: lua_pushinteger(L, *((short*)(&b[offset]))); break;
+    case AT_ushort: lua_pushinteger(L, *((unsigned short*)(&b[offset]))); break;
+    case AT_int: lua_pushinteger(L, *((int*)(&b[offset]))); break;
+    case AT_uint: lua_pushinteger(L, *((unsigned int*)(&b[offset]))); break;
     case AT_long: alien_pushsigned(L, *((long*)(&b[offset]))); break;
     case AT_ulong: alien_pushunsigned(L, *((unsigned long*)(&b[offset]))); break;
     case AT_ptrdiff_t: alien_pushsigned(L, *((ptrdiff_t*)(&b[offset]))); break;
@@ -1170,7 +1164,7 @@ static int alien_buffer_get(lua_State *L) {
       size = luaL_checkinteger(L, 2); \
     else
 
-#define alien_udata2x(name, type) alien_udata2i(name, type, lua_pushnumber)
+#define alien_udata2x(name, type) alien_udata2i(name, type, lua_pushinteger)
 #define alien_udata2i(name, type, push) \
   alien_udata2x_head(name, type, type *) \
       size = 1; \
@@ -1199,8 +1193,8 @@ alien_udata2i(long, long, alien_pushsigned)
 alien_udata2i(ulong, unsigned long, alien_pushunsigned)
 alien_udata2i(ptrdiff_t, ptrdiff_t, alien_pushsigned)
 alien_udata2i(size_t, size_t, alien_pushunsigned)
-alien_udata2x(float, float)
-alien_udata2x(double, double)
+alien_udata2i(float, float, lua_pushnumber)
+alien_udata2i(double, double, lua_pushnumber)
 
 static int alien_isnull(lua_State *L) {
   luaL_checktype(L, 1, LUA_TLIGHTUSERDATA);
@@ -1219,7 +1213,7 @@ static int alien_table_new(lua_State *L) {
 }
 
 static int alien_errno(lua_State *L) {
-  lua_pushnumber(L, errno);
+  lua_pushinteger(L, errno);
   return 1;
 }
 
