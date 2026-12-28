@@ -8,7 +8,7 @@ Tệp này trả lời “làm tới đâu rồi”. Cập nhật mỗi lần s�
 
 ## 1. Đang làm và còn lại
 
-Cập nhật: 2026-12-26 20:03
+Cập nhật: 2026-12-28 13:00. Các dòng 50-xx mới qua bài kiểm trên PC; chưa build, chưa chạy trên iPhone.
 
 | Mã | Việc | Bản | Trạng thái | Ghi chú |
 |---|---|---|---|---|
@@ -122,6 +122,24 @@ Cập nhật: 2026-12-26 20:03
 | 48-06 | Web Control: ảnh nhỏ cạnh danh sách script tải lại liên tục khi màn hình đứng yên (596 KB trong 13 giây); mỗi lần đổi trang tải lại 137 KB | 0.48 | ✅ | ảnh nhỏ dùng `/api/screen/stream?every=250`; trang có `ETag`, trả 304 khi chưa đổi (`still` trong `iOS/WebControl.swift`); PC: WEBSERVER, CONSOLE, WEBKIT đạt; chờ đo lại trên máy 27/12/2026 trên máy, bản 0.48 (51): 7 trang trả 304, ảnh nhỏ 25–27 KB trong 12 giây trên cả hai máy; CPU tăng, xem 49-01 |
 | 48-07 | Web Control, trang Cập nhật: để tiếng khác mà hướng dẫn vẫn lẫn tiếng Việt; ô nhập ở Từ điển chữ không có tên cho trình đọc màn hình | 0.48 | ✅ | `iOS/WebUpgradePage.swift`, `iOS/WebMatrixDictPage.swift`; WEB L10N, WEBKIT đạt 27/12/2026 trên máy, bản 0.48 (51): trang mới có trên cả hai máy |
 | 49-01 | Web Control: ảnh nhỏ cạnh danh sách script nhìn màn hình 4 lần mỗi giây kể cả khi đứng yên | 0.49 | ✅ | đứng yên thì 1 lần mỗi giây (`Show.pause`, `iOS/WebControl.swift`): đo trên máy 2,8 % CPU, 23 KB trong 14 giây (0.47: 4,3 %, 596 KB; không mở web 1,3 %). Màn hình đang đổi: 10,4 % với 4 ảnh mỗi giây, build 53 còn 2,5 ảnh mỗi giây như nhịp của 0.47. Số 10,1 % ghi ở 48-06 là đo ở màn hình chính, nơi kim giây của biểu tượng Đồng hồ luôn chạy. 28/12/2026, build 53: đứng yên 2,4–2,6 % CPU trên hai máy (không mở web 1,3 %); đang cuộn thêm 1,4–2,3 % |
+| 50-02 | Đối tượng `ev`, sự kiện HID, kênh tin nhắn, `image`, `coreml`, `onnx`, `ncnn`, `ui_element`, `jscore`: thiếu hàm và câu lỗi so với bản gốc mới nhất | 0.50 | 🟡 | `docs/ORIGINAL-20261225.md` lượt `objs`; `tests/compat/objs_census.lua`, `observed_objs.lua`. Đổi so với 0.49: `hid_event_register_callback` và `cpdistributed_messaging_center_register_callback` trả về một đối tượng có `release()`; script phải giữ đối tượng đó, như bản gốc |
+| 50-03 | `dpopen`, `io.popen`: máy đầy bộ nhớ vẫn trả kết quả bị cắt như thể đủ; lỗi mất sau lần đọc đầu | 0.50 | 🟡 | nay báo lỗi và giữ lỗi tới khi đóng; `tests/compat/popen_full.lua` |
+| 50-04 | Số ngoài 32 bit làm dừng cả engine ở `ui_element`, đếm ngược hộp thoại, trợ giúp giao diện | 0.50 | 🟡 | sửa ở phần đọc tham số; tìm bằng đọc code |
+| 50-05 | `jscore`, `ncnn`, Paddle, ghi H.264 không nhận đường dẫn kiểu bản gốc hoặc tệp chỉ root đọc được | 0.50 | 🟡 | dùng chung cách đổi đường dẫn với các lệnh khác |
+| 50-06 | Chạm, phím khi thiếu quyền HID vẫn báo thành công; `permission.status('screen_capture')` sai; chụp ra cửa sổ của chính app khi app nằm sau | 0.50 | 🟡 | nay báo không làm được; `docs/PERMISSIONS-0.50.md` |
+| 50-07 | Đổi thời gian tự khoá không đọc lại xem đã đổi chưa | 0.50 | 🟡 | đọc lại, chờ tối đa 2 giây; đo trên hai máy mất 140–205 ms |
+| 50-08 | `path.scripts`, `path.images`, `path.logs` trỏ sai thư mục | 0.50 | 🟡 | nay là `lua/scripts`, `res`, `log`; thư mục cũ do script đã tạo được giữ dùng tiếp |
+| 50-09 | Hàm đệm chuỗi của `string` lỗi với `math.mininteger`; `sys.rm_rf("")` không báo lỗi | 0.50 | 🟡 | `tests/compat/pad_length.lua`, `codex_*.lua` (11 nhóm) |
+| 50-10 | Giao diện app: trình soạn toàn màn hình thiếu thanh tìm; nút RunCommand của XUI không chạy; ô cổng, thông báo trong tấm phủ, lỗi nhật ký; duyệt thư mục gốc làm chậm luồng chính | 0.50 | 🟡 | `tests/ui_matrix.py`, `docs/UI-MATRIX-0.50.md`; 22 mục phải bấm tay trên máy |
+| 50-11 | Web Control: nút Chạy ở đầu trang có thể chạy nhầm script khi lựa chọn vừa đổi; lô tải lên lỗi mất nút Thử lại; trả lời đến muộn đè dữ liệu mới; thư mục 5.000 tệp mất 18 giây | 0.50 | 🟡 | dưới 0,35 giây; `tests/webpage/console_faults.py` 49 tình huống |
+| 50-12 | `image.cv`: `find_transform_ecc`, Farneback, `find_homography`, `estimate_affine_*`, `bf_matcher` có `cross_check` lệch số | 0.50 | 🟡 | trùng OpenCV 3.4.20 bản arm64: video 177/177, mô hình 60/60 |
+| 50-13 | `image.cv`: `dilate` với nhân không đối xứng bị xoay ngược; `lanczos4` tính như cubic; `resize` kiểu `area` với ảnh 16 bit và số thực sai trọng số | 0.50 | 🟡 | `Lua/compat/image_cv_remap.h`; nhóm `img` 562/562. Script dựa vào kết quả `dilate` cũ sẽ thấy khác |
+| 50-14 | `image.cv`: thiếu `rho`, nhân có chỗ trống, hit-miss (số 7), nội suy số 5, viền `transparent`; `roi`, `reshape` không dùng chung điểm ảnh với ảnh gốc | 0.50 | 🟡 | `rho` 40/40; `tests/compat/observed_cv_warp.lua`. Viền `transparent` ở `warp_perspective` và `remap` chưa hỏi bản gốc |
+| 50-15 | `image` không ghi/đọc WebP, HDR, Sun raster như bản gốc; góc đầu của mã QR sai; độ tin mặc định của homography | 0.50 | 🟡 | libwebp 1.3.2; `tests/compat/observed_known28.lua` |
+| 50-16 | `yolo_*`, `paddleocr_*`: chuẩn bị ảnh, tuỳ chọn và thứ tự dòng chữ khác bản gốc | 0.50 | 🟡 | theo kết quả hỏi bản gốc 28/12/2026; `rec_batch` và tuỳ chọn `coreml_*` vẫn bị bỏ qua |
+| 50-17 | `ssl`: câu lỗi khi bắt tay hỏng khác bản gốc; `profile.list` chỉ trả tên | 0.50 | 🟡 | còn 3 câu lỗi `ssl` hiếm gặp chưa trùng |
+| 50-18 | Bộ kiểm trên PC: hai phép so OpenCV bị bỏ qua mà vẫn tính là đạt, do thư viện nằm trong `/tmp` mất khi khởi động lại; `cvobj`, `cvvideo` chưa từng có trong bộ kiểm đầy đủ | 0.50 | 🟡 | thư viện chuyển chỗ bền; `tests/deps-check.sh`; `tests/parallel.py` đếm riêng mục bỏ qua |
+| 50-19 | Gói TIPA chưa có bước tự kiểm nội dung | 0.50 | 🟡 | `tests/check-app-bundle.sh`, `tests/bundle.py`: 99 phép kiểm, chạy trong `release-tipa.sh` |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
