@@ -52,6 +52,8 @@ M['dd/slider'] = fixed([info('images', T(FLOAT, [1, 3, 640, 640]))], [info('outp
 # a detector with a fixed answer for yolo_onnx: 8 rows of x, y, w, h and two classes; the same file was given to the original
 yrows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .8, .05], [44, 40, 10, 20, .1, .7], [5, 5, 2, 2, .01, .01]] + [[9, 9, 2, 2, .01, .01]] * 4
 M['det'] = fixed([info('images', T(FLOAT, [1, 3, 64, 64]))], [info('output0', T(FLOAT, [1, 6, 8]))], [node('Identity', ['a'], ['output0'])], [init('a', FLOAT, [1, 6, 8], f(*[r[k] for k in range(6) for r in yrows]))])
+crows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .05, .8], [44, 40, 10, 20, .1, .7], [5, 5, 2, 2, .01, .01]] + [[9, 9, 2, 2, .01, .01]] * 4      # two boxes of different classes at one place
+M['clash'] = fixed([info('images', T(FLOAT, [1, 3, 64, 64]))], [info('output0', T(FLOAT, [1, 6, 8]))], [node('Identity', ['a'], ['output0'])], [init('a', FLOAT, [1, 6, 8], f(*[r[k] for k in range(6) for r in crows]))])
 # the same for keypoints (one class, 17 points of three numbers) and masks (80 classes, 32 coefficients, 32 small pictures); the original was asked with these numbers on 26 Dec 2026
 heads = [[20, 20, 16, 16, .9], [21, 21, 16, 16, .8], [44, 40, 10, 20, .7], [5, 5, 2, 2, .01]]
 prows = [h + [x for k in range(17) for x in (10 * (a + 1) + k, 5 * (a + 1) + 2 * k, k / 20)] for a, h in enumerate(heads)]

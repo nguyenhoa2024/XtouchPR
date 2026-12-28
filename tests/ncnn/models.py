@@ -46,6 +46,8 @@ def fixed(name, values, w, h, c=0):
         'Reshape          shape    1 1 a out0 ' + shape], [(True, [0.0] * (3 * n)), (False, values)])
 yrows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .8, .05], [44, 40, 10, 20, .1, .7], [5, 5, 2, 2, .01, .01]] + [[9, 9, 2, 2, .01, .01]] * 4
 fixed('det', [r[k] for k in range(6) for r in yrows], 8, 6)
+crows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .05, .8], [44, 40, 10, 20, .1, .7], [5, 5, 2, 2, .01, .01]] + [[9, 9, 2, 2, .01, .01]] * 4      # two boxes of different classes at one place
+fixed('clash', [r[k] for k in range(6) for r in crows], 8, 6)
 fixed('rec', [6.0 if k == i else 0.0 for i in [1, 1, 2, 0, 3, 0] for k in range(5)], 5, 6)
 fixed('ocrdet', [0.9 if (16 <= y < 32 and 8 <= xx < 40) else 0.0 for y in range(64) for xx in range(64)], 64, 64, 1)
 # keypoints and masks: the numbers of tests/ort/models.py `pose`, `seg`; the original was asked with them on 26 Dec 2026
