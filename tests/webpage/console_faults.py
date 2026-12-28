@@ -23,6 +23,7 @@ class Phone:
     def when(p, key, *acts, has=""):
         """The next requests of `key` (METHOD /path) whose address or body holds `has`: each act is a Held, a status, DROP or (status, body), or a list of them in that order."""
         for a in acts: p.plan.append([key, has, a if isinstance(a, list) else [a]])
+    def whole(p): return p.selected if p.selected[:1] in ("/", "") else "/var/mobile/Media/1ferver" + S + "/" + p.selected
     def said(p, path): return [b for m, q, b in p.calls if q.split("?")[0] == path]
 phone = Phone()
 class Device(http.server.BaseHTTPRequestHandler):
@@ -70,8 +71,10 @@ class Device(http.server.BaseHTTPRequestHandler):
             me.lock.release()
             try: return self.ok(dict(list=l))
             finally: me.lock.acquire()
-        if p == "/get_selected_script_file": return self.ok(dict(filename=me.selected))
+        if p == "/get_selected_script_file": return self.ok(dict(filename=me.selected, **(dict(path=me.whole()) if j.get("path") else {})))
         if p == "/select_script_file": me.selected = j["filename"]; return self.ok()
+        if p == "/launch_script_file" and j.get("reported") and j["filename"] != me.whole(): return self.out(dict(code=1, message="failed", detail="selection changed"))
+        if p == "/launch_script_file" and j.get("reported"): j = {}
         if p == "/launch_script_file": me.ran.append((j.get("filename", me.selected), me.files.get(S + "/" + j.get("filename", me.selected), (b"", 0))[0].decode())); return self.ok()
         if p == "/read_file": f = me.files.get(q["filename"]); return self.out(f[0], "text/plain") if f else self.out({}, c=404)
         if p == "/write_file" and self.command == "POST": me.put(j["filename"], base64.b64decode(j["data"])); return self.ok()
@@ -230,7 +233,11 @@ def H7_selection_changed_before_launch():
     v = View("/script_choose.html"); late = Held(); v.js("BT('Run now',ROW('other.lua')).click();return 1;"); phone.when("POST /launch_script_file", late); came(lambda: phone.said("/launch_script_file")); phone.selected = "third.lua"; late.set(); came(lambda: phone.ran); check([x[0] for x in phone.ran] == ["other.lua"], "ran %s" % phone.ran)
 @case
 def H7_header_runs_what_it_shows():
-    v = View("/script_choose.html"); phone.selected = "third.lua"; v.click("Run"); came(lambda: phone.ran); check([x[0] for x in phone.ran] == ["main.lua"], "the head shows main.lua, ran %s" % phone.ran); check(v.until("return document.getElementById('state').title;", lambda t: "third" in t, 8).endswith("third.lua"), "a choice made on the phone is shown soon")
+    v = View("/script_choose.html"); phone.selected = "third.lua"; v.click("Run"); t = v.until(TOAST, lambda t: "has changed" in t, 3); check(phone.ran == [] and "Press Run again" in t, "the head shows main.lua, ran %s, said %r" % (phone.ran, t)); check(v.until("return document.getElementById('state').title;", lambda t: "third" in t, 2).endswith("third.lua"), "and shows the new choice at once"); v.until("return document.getElementById('run').disabled;", False, 3); v.click("Run"); came(lambda: phone.ran); check([x[0] for x in phone.ran] == ["third.lua"], "then that one runs: %s" % phone.ran)
+    phone.selected = "main.lua"; phone.ran[:] = []; w = View("/panel.html"); w.until("return document.querySelector('.chip').title;", "main.lua", 4); phone.selected = "third.lua"; w.js("document.getElementById('mocRun').click();return 1;"); t = w.until("return document.querySelector('.chip').textContent;", lambda t: "has changed" in t, 3); check(phone.ran == [] and "has changed" in t, "the other pages: ran %s, said %r" % (phone.ran, t)); check(w.until("return document.querySelector('.chip').title;", "third.lua", 3) == "third.lua", "and they show the new choice")
+@case
+def H7_same_name_at_two_places():
+    at = "/var/mobile/Media/1ferver/main.lua"; phone.put("/main.lua", b"home"); v = View("/script_choose.html"); phone.selected = at; v.click("Run"); t = v.until(TOAST, lambda t: "has changed" in t, 3); check(phone.ran == [] and "has changed" in t, "the same name elsewhere is another script: ran %s, said %r" % (phone.ran, t)); v.until("return document.getElementById('run').disabled;", False, 3); v.wait(0.3); v.click("Run"); came(lambda: phone.ran); check([x[0] for x in phone.ran] == [at], "then that one: %s" % phone.ran)
 @case
 def H7_files_elsewhere_have_their_whole_name():
     phone.put("/main.lua", b"x"); v = View("/script_choose.html?path=/"); v.js("ROW('main.lua').querySelector('.n').click();return 1;"); came(lambda: phone.said("/select_script_file")); check(json.loads(phone.said("/select_script_file")[0])["filename"] == "/var/mobile/Media/1ferver/main.lua", "%s" % phone.said("/select_script_file"))
@@ -261,6 +268,11 @@ def M10_what_cannot_be_read_is_said():
 def M10_failed_upload_and_retry():
     v = View("/script_choose.html"); phone.when("POST /mkdir", 500); phone.when("PUT /api/file", 500, has="n1.lua"); v.js("DROPIT([D('p',[F('n1.lua'),F('n2.lua')])]);return 1;"); came(lambda: content("p/n2.lua")); t = v.until(TROUBLE, lambda t: "n1.lua" in t, 4); check(content("p/n2.lua") == b"new" and "n1.lua" in t and "1 files not uploaded" in t, "the rest goes on, the failure stays: %r" % t); v.click("Retry"); check(came(lambda: content("p/n1.lua")) and v.until(TROUBLE, "") == "", "Retry sends only that")
     phone.when("PUT /api/file", DROP, has="m2.lua"); v.js("DROPIT([1,2,3,4].map(function(i){return new File(['x'],'m'+i+'.lua')}));return 1;"); t = v.until(TROUBLE, lambda t: "m2.lua" in t, 6); check("3 files not uploaded" in t and not content("m3.lua"), "a broken line stops it: %r" % t); v.click("Retry"); check(came(lambda: all(content("m%d.lua" % i) for i in (1, 2, 3, 4))), "and Retry goes on: %s" % sorted(phone.files))
+@case
+def M10_two_lots_keep_their_own_retry():
+    phone.dirs.add(S + "/B"); late = Held(); phone.when("PUT /api/file", [late, 500], has="a1.lua"); v = View("/script_choose.html"); v.js("DROPIT([new File(['x'],'a1.lua')]);return 1;"); came(lambda: any(m == "PUT" for m, q, _ in list(phone.calls))); v.js("ROW('B').querySelector('.n').click();return 1;"); v.wait(0.3); v.js("DROPIT([new File(['y'],'b1.lua')]);return 1;"); v.wait(0.2); late.set(); check(came(lambda: content("B/b1.lua") == b"y"), "the second lot"); v.wait(0.5)
+    t = v.js(TROUBLE); check("a1.lua" in t and "1 files not uploaded" in t, "the failure of the first is still said: %r" % t); phone.when("PUT /api/file", 500, has="c1.lua"); v.js("DROPIT([new File(['z'],'c1.lua')]);return 1;"); t = v.until(TROUBLE, lambda t: "c1.lua" in t, 4); check("a1.lua" in t and "c1.lua" in t, "both are said: %r" % t)
+    v.click("Retry"); check(came(lambda: content("a1.lua") == b"x") and not content("B/a1.lua"), "Retry of the first, in its own folder: %s" % sorted(phone.files)); t = v.until(TROUBLE, lambda t: "a1.lua" not in t, 3); check("c1.lua" in t and "a1.lua" not in t, "the other stays: %r" % t); v.click("Retry"); check(came(lambda: content("B/c1.lua") == b"z") and v.until(TROUBLE, "", 3) == "", "and has its own")
 @case
 def M11_hidden_log_is_quiet():
     v = View("/log.html"); came(lambda: phone.streams); v.wait(0.3); v.js("HIDE(true);return 1;"); check(came(lambda: phone.streams[-1].dead, 3), "the stream is given back"); phone.streams[-1].dead = True; n = len(phone.streams); v.wait(4.5); check(len(phone.streams) == n, "none is opened in a hidden tab: %d" % (len(phone.streams) - n)); v.js("HIDE(false);HIDE(false);return 1;"); v.wait(1.2); check(sum(not s.dead for s in phone.streams) == 1, "one when it is seen: %s" % [s.dead for s in phone.streams])
