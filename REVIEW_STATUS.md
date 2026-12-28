@@ -173,5 +173,7 @@ Báo cáo đầy đủ: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md` (bảng %, dan
 | Codex, 11 nhóm lệnh | `file`, `http`, `json`, `plist`, `sqlite`, `string`, `sys`, `table`, `thread`, `utils`, `zip` | vá ở `ea026d7`, `e01a054` | `tests/compat/codex_*.lua` |
 | Codex, các mảng `objs`, `uiaudit`, `webfix` | sau khi gộp | vá ở `df37ea4`, `f7f88a6`, `78d45b5` | bộ kiểm đầy đủ trên `f88625c`: 93/93 mục đạt, 2 phép kiểm bị bỏ qua |
 | Codex, `f88625c..b33b0d5` | `image.cv`, `yolo_*`, `paddleocr_*`, `profile`, `ssl` | 3, đã vá cả ba, Claude đọc lại từng dòng | HANDBOOK, TYPECHECK, cvfeat 662/662 đạt; bộ kiểm đầy đủ chưa chạy lại |
+| Codex, `5f6c11ea..cc7a083c` | bảng từng lệnh, mô-đun `unix` | 1 lỗi engine, 4 chỗ bảng đếm quá dễ, đã vá | API MATRIX OK, HANDBOOK OK |
+| Codex, phần engine của cùng khoảng đó, từng hàm một | `objc`, HID, vòng chạy, `posix`, `spawn`, `cffi` | 1; bản vá của Codex là đoán, Claude hỏi bản gốc rồi vá theo câu trả lời | FFI OK |
 
 Codex từ chối soát phần lỗi bộ nhớ C, nên phần đó do một agent Claude làm với ASan/UBSan. Codex chưa soát hết từng tham số của mọi hàm đã đổi. Chưa có gì của 0.50 chạy trên iPhone.

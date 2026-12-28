@@ -30,6 +30,7 @@ eq(why(objc.tolua), B .. 'no value)', 'tolua') eq(why(objc.tolua, nil), B .. 'ni
 eq(objc.tolua(objc.toobj(true)), 1, 'NSNumber') eq(math.type(objc.tolua(objc.toobj(5))), 'integer', 'integer') eq(objc.tolua(objc.toobj(1.5)), 1.5, 'float') eq(#objc.tolua(objc.toobj 'a\0b'), 3, 'text with a zero (the original ends it there)')
 local t = objc.tolua(objc.toobj { a = { 1, { b = 'c' } } }) eq(t.a[2].b, 'c', 'nested')
 local f, a, i = objc.ipairs(objc.toobj { 'a' }) eq(type(f), 'function', 'ipairs') eq(type(a), 'userdata', 'ipairs') eq(i, 0, 'ipairs') f, a, i = objc.pairs(objc.toobj { k = 1 }) eq(type(a), 'table', 'pairs') eq(i, nil, 'pairs')
+do local seen = {} for i, k in objc.ipairs(objc.toobj { a = 'x', b = 'y', c = 'z' }) do eq(i, #seen + 1, 'number of a key') seen[i] = objc.tolua(k) end table.sort(seen) eq(table.concat(seen), 'abc', 'ipairs of a dictionary: its keys') end
 eq(why(objc.ipairs, 5), "bad argument #1 to 'objc.class' (object, class or class name expected, got number)", 'ipairs') eq(why(objc.ipairs, objc.toobj 'x'), "bad argument #1 to 'objc.ipairs' (NSArray or NSDictionary object expected, got cdata)", 'ipairs')
 eq(why(objc.pairs, objc.toobj 'x'), "bad argument #1 to 'objc.pairs' (NSArray or NSDictionary object expected, got cdata)", 'pairs')
 for _, k in ipairs { 'block', 'new_block', 'newblock' } do for _, x in ipairs { 5, 'x', {}, true } do eq(why(objc[k], x), "bad argument #1(callback) to 'objc.newblock' (function or callable object expected, got " .. type(x) .. ')', k) end end

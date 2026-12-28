@@ -235,7 +235,10 @@ function objc.tolua(...)                                                        
   local r = N.value(light(v)) if type(r) == 'userdata' then error(TOLUA:format 'cdata', 2) end return numbers(r)
 end
 local function collection(v, name) local c = to_class(v, 1, 2) if not (objc.isa(c, 'NSArray') or objc.isa(c, 'NSDictionary')) then error(("bad argument #1 to 'objc.%s' (NSArray or NSDictionary object expected, got %s)"):format(name, kind_of(v)), 3) end end
-function objc.ipairs(a) collection(a, 'ipairs') local n = ffi.tonumber(send(a, 'count')) return function(a, i) if i < n then i = i + 1 return i, (send(a, 'objectAtIndex', i - 1)) end end, a, 0 end
+function objc.ipairs(a)                                                                              -- of a dictionary: its keys, numbered (asked 28 Dec 2026)
+  collection(a, 'ipairs') if objc.isa(a, 'NSDictionary') then local e = send(a, 'keyEnumerator') return function(_, i) local k = send(e, 'nextObject') if k ~= nil then return i + 1, k end end, a, 0 end
+  local n = ffi.tonumber(send(a, 'count')) return function(a, i) if i < n then i = i + 1 return i, (send(a, 'objectAtIndex', i - 1)) end end, a, 0
+end
 function objc.pairs(d) collection(d, 'pairs') local e = objc.isa(d, 'NSDictionary') and send(d, 'keyEnumerator') or nil if not e then return objc.ipairs(d) end return function() local k = send(e, 'nextObject') if k ~= nil then return k, (send(d, 'objectForKey', k)) end end, {}, nil end
 
 -- ---------- blocks ----------
