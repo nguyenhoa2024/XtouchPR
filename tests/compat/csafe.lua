@@ -18,7 +18,7 @@ local function row(kind) local o, s = cv.copy_make_border(m, 0, 0, 7, 7, kind), 
 for kind, want in pairs { reflect = '11233211233211233', reflect101 = '23212321232123212', wrap = '31231231231231231' } do assert(row(kind) == want, kind .. ' ' .. row(kind)) end
 -- a transform of fewer than eight columns
 for _, n in ipairs { 1, 2, 4, 8, 16 } do local a, b = mat.zeros(n, n), mat.zeros(n, n) for y = 0, n - 1 do for x = 0, n - 1 do local v = (x * 37 + y * 91 + x * x * y * 13) % 200 a:set(y, x, v) b:set((y + (n > 2 and 1 or 0)) % n, x, v) end end
-  local p = cv.imgproc.phase_correlate(a, b) assert(math.abs(p.x) < 1e-9 and math.abs(p.y - (n > 2 and 1 or 0)) < 1e-9, n) end
+  local p = cv.imgproc.phase_correlate(a, b) local half = n == 1 and 0.5 or 0 assert(math.abs(p.x - half) < 1e-9 and math.abs(p.y - (n > 2 and 1 or half)) < 1e-9, n) end      -- odd sizes: OpenCV 3.4.20 counts from the middle, n / 2
 -- a picture without key points gives descriptors without rows: no input for what reads neighbours, and nothing to divide by
 for _, kind in ipairs { 'orb', 'sift', 'akaze' } do local _, e = cv.features2d[kind]():detect_and_compute(mat.zeros(90, 90)) local r, c = e:shape() if type(r) == 'table' then r, c = r[1], r[2] end assert(r == 0, kind)
   assert(cv.core.count_non_zero(e) == 0 and cv.core.sum(e)[1] == 0)

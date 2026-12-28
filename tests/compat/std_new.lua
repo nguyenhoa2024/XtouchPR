@@ -77,7 +77,7 @@ file.remove(D)
 do local t = sys.task() eq(t:getpid(), 0) eq(t:set_exe_path('/bin/echo'), true) eq(t:exe_path(), '/bin/echo') eq(#t:args(), 0) eq(t:set_args { 'a', 'b c', 3 }, true) eq(table.concat(t:args(), ','), 'a,b c,3')
   bad('table expected, got string', t.set_args, t, 'x', 'y') bad('table expected, got no value', t.set_args, t) bad('table expected, got nil', t.set_args, t, nil) bad('string expected, got no value', t.set_exe_path, t) bad('string expected, got table', t.set_exe_path, t, {})
   eq(t:launch(), true) eq(t:getpid() == t:pid() and t:getpid() > 0, true) bad('task is launched', t.set_args, t, {}) t:wait_until_exit() eq(t:stdout():read(), 'a b c 3\n')
-  t = sys.task0('/bin/sh', 'zero', '-c', 'echo $0') eq(table.concat(t:args(), ','), 'zero,-c,echo $0') eq(t:set_args { 'other', '-c', 'echo $0' }, true) t:launch() t:wait_until_exit() eq(t:stdout():read(), 'other\n') end
+  t = sys.task0('/bin/sh', '-c', 'echo $0') eq(table.concat(t:args(), ','), '-c,echo $0') eq(t:set_args { '-c', 'echo $0 $V', 'name' }, true) eq(t:set_env { V = 5 }, true) t:launch() t:wait_until_exit() local p = t:stdout() eq(p:read(3), 'nam') eq(p:read(), 'e 5\n') t:release() bad('task is destroyed', t.pid, t) end
 -- modules that scripts require by name
 for _, n in ipairs { 'accelerometer', 'app', 'clear', 'device', 'file', 'ftp', 'http', 'image', 'json', 'key', 'pasteboard', 'plist', 'screen', 'sys', 'thread', 'touch', 'utils', 'vpnconf', 'webview', 'xpp' } do local ok, m = pcall(require, n) if not ok or m ~= _G[n] then error('require ' .. n .. ': ' .. tostring(m)) end end
 do local d = file.currentdir() .. '/noexec' assert(file.mkdir_p(d .. '/a/b')) require('no_os_execute').rm_rf(d) eq(file.exists(d), false) end

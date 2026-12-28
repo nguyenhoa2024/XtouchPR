@@ -275,9 +275,9 @@ static int k_clahe(lua_State *L){                                           /* (
         int sum=0; unsigned char *t=lut+(size_t)(j*tx+i)*256; for(int k=0;k<256;k++){ sum+=hist[k]; double v=rint((double)((float)sum*scale)); t[k]=(unsigned char)(v>255?255:v); }
     }
     Mat *o=mat_new(L,H,W,1,U8); const float iw=1.f/(float)w, ih=1.f/(float)h;
-    for(int y=0;y<H;y++){ check_stop(L,y); float fy=(float)y*ih-0.5f; int y1=(int)floorf(fy), y2=y1+1; float ya=fy-(float)y1; if(y1<0) y1=0; if(y2>ty-1) y2=ty-1;
-        for(int x=0;x<W;x++){ float fx=(float)x*iw-0.5f; int x1=(int)floorf(fx), x2=x1+1; float xa=fx-(float)x1; if(x1<0) x1=0; if(x2>tx-1) x2=tx-1; int v=m->data[(size_t)y*(size_t)W+(size_t)x];
-            float r=((float)lut[(size_t)(y1*tx+x1)*256+(size_t)v]*(1-xa)+(float)lut[(size_t)(y1*tx+x2)*256+(size_t)v]*xa)*(1-ya)+((float)lut[(size_t)(y2*tx+x1)*256+(size_t)v]*(1-xa)+(float)lut[(size_t)(y2*tx+x2)*256+(size_t)v]*xa)*ya; double z=rint((double)r); o->data[(size_t)y*(size_t)W+(size_t)x]=(unsigned char)(z>255?255:z); } }
+    for(int y=0;y<H;y++){ check_stop(L,y); float fy=fmaf((float)y,ih,-0.5f); int y1=(int)floorf(fy), y2=y1+1; float ya=fy-(float)y1; if(y1<0) y1=0; if(y2>ty-1) y2=ty-1;
+        for(int x=0;x<W;x++){ float fx=fmaf((float)x,iw,-0.5f); int x1=(int)floorf(fx), x2=x1+1; float xa=fx-(float)x1; if(x1<0) x1=0; if(x2>tx-1) x2=tx-1; int v=m->data[(size_t)y*(size_t)W+(size_t)x];
+            const unsigned char *u=lut+(size_t)(y1*tx)*256+v, *d=lut+(size_t)(y2*tx)*256+v; float r=fmaf(fmaf((float)u[x1*256],1-xa,(float)u[x2*256]*xa),1-ya,fmaf((float)d[x1*256],1-xa,(float)d[x2*256]*xa)*ya); double z=rint((double)r); o->data[(size_t)y*(size_t)W+(size_t)x]=(unsigned char)(z>255?255:z); } }
     return 1;
 }
 /* exact Euclidean distance to the nearest zero (lower envelope of parabolas), or the city block / chessboard one */
@@ -664,20 +664,14 @@ static int k_corners(lua_State *L){                                         /* (
     lua_createtable(L,kept,0); for(int i=0;i<kept;i++){ lua_createtable(L,0,2); lua_pushinteger(L,idx[i]%w); lua_setfield(L,-2,"x"); lua_pushinteger(L,idx[i]/w); lua_setfield(L,-2,"y"); lua_rawseti(L,-2,i+1); } return 1;
 #undef G
 }
-static int k_phase(lua_State *L){                                           /* (a, b, window) -> x, y, response. Sides are padded with zeros to powers of two */
-    Mat *a=mat(L,1), *b=mat(L,2), *k=lua_isnoneornil(L,3)?NULL:mat(L,3); if(a->ch!=1 || b->ch!=1 || a->rows!=b->rows || a->cols!=b->cols || (k && (k->rows!=a->rows || k->cols!=a->cols))) return luaL_error(L,"image.cv.phase_correlate: matrices of one channel and the same size expected"); int w=2, h=2; while(w<a->cols) w*=2; while(h<a->rows) h*=2; size_t n=(size_t)w*(size_t)h; if(n>1u<<24) return luaL_error(L,"image.cv.phase_correlate: too large");
-    double *v=room(L,2*n), *col=room(L,16*(size_t)h), *tw=room(L,(size_t)w), *th=room(L,(size_t)h); memset(v,0,2*n*sizeof(double)); shp_twiddle(tw,w); shp_twiddle(th,h); for(int y=0;y<a->rows;y++) for(int x=0;x<a->cols;x++){ double f=k?get_at(k,y,x,0):1; v[2*((size_t)y*(size_t)w+(size_t)x)]=get_at(a,y,x,0)*f; v[2*((size_t)y*(size_t)w+(size_t)x)+1]=get_at(b,y,x,0)*f; }
-    shp_fft2(v,w,h,tw,th,h,-1,col); double *c=room(L,2*n); for(int y=0;y<h;y++) for(int x=0;x<w;x++){ size_t i=(size_t)y*(size_t)w+(size_t)x, j=(size_t)((h-y)%h)*(size_t)w+(size_t)((w-x)%w); double p=v[2*i], q=v[2*i+1], r=v[2*j], s=v[2*j+1], ar=(p+r)/2, ai=(q-s)/2, br=(q+s)/2, bi=(r-p)/2, re=ar*br+ai*bi, im=ai*br-ar*bi, d=sqrt(re*re+im*im); c[2*i]=d>DBL_EPSILON?re/d:0; c[2*i+1]=d>DBL_EPSILON?im/d:0; }
-    shp_fft2(c,w,h,tw,th,h,1,col); size_t best=0; for(size_t i=1;i<n;i++) if(c[2*i]>c[2*best]) best=i; int px=(int)(best%(size_t)w), py=(int)(best/(size_t)w); double sx=0, sy=0, s=0; for(int dy=-2;dy<=2;dy++) for(int dx=-2;dx<=2;dx++){ double z=c[2*((size_t)((py+dy+h)%h)*(size_t)w+(size_t)((px+dx+w)%w))]; sx+=dx*z; sy+=dy*z; s+=z; }
-    double X=px+(s!=0?sx/s:0), Y=py+(s!=0?sy/s:0); if(X>w/2.0) X-=w; if(Y>h/2.0) Y-=h; lua_pushnumber(L,-X); lua_pushnumber(L,-Y); lua_pushnumber(L,s/(double)n); return 3;
-}
 #include "image_geom.h"
+#include "image_cv_fit.h"
 #include "image_paddle.h"
 static const luaL_Reg K[] = {
     {"gray",k_gray}, {"circles",k_circles}, {"text",k_text}, {"text_width",k_text_width},
     {"net",k_net}, {"net_run",k_net_run}, {"net_bits",k_net_bits}, {"net_read",k_net_read}, {"net_grow",k_net_grow}, {"net_object",k_net_object},
     {"new",k_new}, {"info",k_info}, {"get",k_get}, {"set",k_set}, {"from_image",k_from_image}, {"to_image",k_to_image}, {"convert",k_convert}, {"table",k_table}, {"fill",k_fill}, {"destroy",mat_gc}, {"entry",k_entry}, {"assign",k_assign}, {"view",k_view}, {"step",k_step},
-    {"arith",k_arith}, {"range",k_range}, {"threshold",k_threshold}, {"filter",k_filter}, {"adaptive",k_adaptive}, {"median",k_median}, {"bilateral",k_bilateral}, {"morph",k_morph}, {"canny",k_canny}, {"lut",k_lut}, {"clahe",k_clahe}, {"distance",k_distance},
+    {"arith",k_arith}, {"range",k_range}, {"threshold",k_threshold}, {"filter",k_filter}, {"adaptive",k_adaptive}, {"median",k_median}, {"bilateral",k_bilateral}, {"morph",k_morph}, {"canny",k_canny}, {"lut",k_lut}, {"clahe",k_clahe}, {"ellipse",k_ellipse}, {"distance",k_distance},
     {"resize",k_resize}, {"warp",k_warp}, {"sub_pix",k_sub_pix}, {"remap",k_remap}, {"warp_map",k_warp_map}, {"remap_map",k_remap_map}, {"resize_exact",k_resize_exact}, {"resize_map",k_resize_map}, {"turn",k_turn}, {"border",k_border}, {"concat",k_concat}, {"crop",k_crop}, {"pick",k_pick}, {"merge",k_merge}, {"insert",k_insert}, {"color",k_color},
     {"stats",k_stats}, {"nonzero",k_nonzero}, {"hist",k_hist}, {"reduce",k_reduce}, {"components",k_components}, {"contours",k_contours}, {"fill_polys",k_fill_polys}, {"path",k_path}, {"circle",k_circle}, {"flood",k_flood},
     {"match",k_match}, {"segments",k_segments}, {"corners",k_corners}, {"phase",k_phase}, {"min_rect",k_min_rect}, {"hull",k_hull}, {"corners4",k_corners4}, {"min_circle",k_min_circle}, {"rect_meet",k_rect_meet}, {"convex_meet",k_convex_meet}, {"fit_line",k_fit_line}, {"triangle",k_triangle}, {"approx",k_approx}, {"moments",k_moments}, {"hu",k_hu}, {"overlap",k_overlap}, {NULL,NULL}};

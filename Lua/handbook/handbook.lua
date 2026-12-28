@@ -601,7 +601,7 @@ do
     local id = spawn(fn, onerr) local t = tasks[id] t.wake, t.timer = now() + ms, true return id      -- a task that begins later: thread.wait, thread.kill, set_daemon and current_id know its number, as in the original
   end
   function thread.timer_stop(id)                                                       -- a timer that has just fired answers true once (450 ms: the original looks at its finished tasks every 300 ms or so)
-    alive() if id == nil then return thread.kill() elseif type(id) ~= 'number' then wrong(1, 'thread_id', 'thread.timer_stop', 'number', id, 1) end
+    alive() if id == nil then return thread.kill() elseif type(id) ~= 'number' then wrong(1, 'thread_id', 'thread.kill', 'number', id, 1) end
     if tasks[id] or timers[id] then return thread.kill(id) end local at = fired[id] fired[id] = nil return at ~= nil and now() - at < 450
   end
   function thread.yield(...)                                                            -- the other tasks run once; no pause

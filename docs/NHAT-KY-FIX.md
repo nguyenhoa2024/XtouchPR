@@ -151,7 +151,13 @@ Cập nhật: 2026-12-28 13:00. Các dòng 50-xx mới qua bài kiểm trên PC;
 | 50-28 | `objc.ipairs` với từ điển báo lỗi | 0.50 | 🟡 | Codex tìm ra; hỏi bản gốc 28/12/2026: trả khoá, đánh số từ 1; `tests/ffi/observed_objc.lua` |
 | 50-29 | `app.install` báo lỗi với mọi gói IPA hợp lệ | 0.50 | 🟡 | đọc nhầm số byte thay vì mục trong gói; `tests/compat/system_zcalls.lua`; Codex sửa thêm: luôn đóng gói khi đọc lỗi; cài thật chưa thử trên iPhone |
 | 50-30 | LuaPanda không dừng ở điểm dừng nằm trong coroutine | 0.50 | 🟡 | `Lua/compat/chunk.c`; `tests/compat_net/debug_panda.lua` |
-| 50-31 | `ftpPut(địa chỉ, tệp trong máy)` không nhận thứ tự này | 0.50 | 🟡 | nhận cả hai thứ tự; Codex sửa thêm: chỉ `ftp://` mới tính là địa chỉ; chưa so với bản gốc |
+| 50-31 | `ftpPut(địa chỉ, tệp trong máy)` không nhận thứ tự này | 0.50 | 🟡 | nhận cả hai thứ tự; Codex sửa thêm: chỉ `ftp://` mới tính là địa chỉ; bản gốc chỉ nhận địa chỉ trước, tệp sau (hỏi 28/12/2026) |
+| 50-32 | `image.cv`: `phase_correlate`, `fit_ellipse`, `clahe`, nền MOG2, `hough_circles` lệch bản gốc | 0.50 | 🟡 | sửa theo câu trả lời của bản gốc 28/12/2026; `tests/compat/observed_refcv.lua`, `observed_refcv_more.lua` |
+| 50-33 | yolo: `attach_segmentation_masks` sai cỡ mặt nạ; `resolve_named_resource`, `resolve_label_path` hiểu sai đối số | 0.50 | 🟡 | `tests/compat/observed_yoloprof.lua`, `observed_refcv_more.lua` |
+| 50-34 | `sys.task0` coi đối số thứ hai là tên chương trình; `pipe:read(n)` không đọc đúng n byte; `setnonblock` trả sai | 0.50 | 🟡 | như bản gốc; `tests/compat/observed_refstd_*.lua` |
+| 50-35 | `sz.http`, `sz.i82.http`, `sz.ftp` trả kết quả của `http.*`, `ftp.*` | 0.50 | 🟡 | trả như bản gốc, `https://` vẫn chạy; `tests/compat_net/observed_refstd_net.lua` |
+| 50-36 | Câu lỗi của `no_os_execute`, `json2`, `file_manager_copy/move`, `thread.timer_stop` nêu sai tên hàm hoặc dòng | 0.50 | 🟡 | `tests/compat/observed_refstd_*.lua` |
+| 50-37 | Lỗi giữa chừng để lại tệp hoặc ống còn mở (`sys.task`, `sz.ftp.upload`); `sz.ftp.download` báo xong khi ghi tệp hỏng; đường dẫn FTP có `%25` bị giải mã hai lần; đọc được dữ liệu cũ sau khi đóng `pipe`; `phase_correlate` ảnh rất lớn dùng tới 512 MB; bấm Dừng không ngắt được `fit_ellipse` dài | 0.50 | 🟡 | Codex rà, Claude đọc lại; `tests/engine_cleanup.lua`, `tests/image_fit_edges.c` (ASan, UBSan) |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |

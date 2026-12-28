@@ -86,5 +86,7 @@ T('curl', function()
   local ok, safe = pcall(require, 'lcurl.safe') if not ok then return end eq(select('#', safe.init()), 0, 'lcurl.safe.init') eq(select('#', safe.init(3)), 0, 'a second time changes nothing') local made = require 'cURL.impl.cURL'(safe) local h = assert(made.easy { url = 'http://' .. host .. ':' .. HTTP .. '/' }) local n = 0 assert(h:setopt_writefunction(function(s) n = n + #s end)) assert(h:perform()) assert(h:getinfo_response_code() > 0) h:close() eq(made._VERSION ~= nil, true, 'cURL.impl.cURL')
 end)
 T('serial', function() eq(type(require 'socket.serial'), 'function', 'socket.serial') local s, e = require 'socket.serial'('/none/tty') eq(s, nil, 'no such device') eq(e, 'No such file or directory', 'its reason') end)
+-- the original takes a self-signed certificate in both (asked on 28 Dec 2026)
+if os.getenv 'TLS_PORT' then T('sz over TLS', function() local sz, H = require 'sz', 'https://localhost:' .. os.getenv 'TLS_PORT' .. '/echo' assert(sz.http.get(H):find('"method": "GET"', 1, true)) assert(sz.http.post(H, 'a=1'):find('"body": "a=1"', 1, true)) local code, head, body = sz.i82.http.get(H, 5) eq(code, 200, 'i82') eq(type(head), 'table', 'i82') assert(body:find('"path": "/echo"', 1, true)) end) end
 T('leaving', function() eq(select('#', socket.__unload()), 0, '__unload') eq(select('#', require('socket.core').__unload()), 0, '__unload') local c, s = pair() c:send 'x' eq(s:receive(1), 'x', 'sockets work on') c:close() s:close() end)
 if #wrong > 0 then error(table.concat(wrong, '\n'), 0) end sys.log("CALLS OK")

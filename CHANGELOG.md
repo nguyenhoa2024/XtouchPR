@@ -15,6 +15,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `jscore`, `ncnn`, Paddle nhận đường dẫn kiểu bản gốc.
 - Web Control: nút Chạy chỉ chạy đúng script đang hiện; mỗi lô tải lên có nút Thử lại riêng; thư mục hàng nghìn tệp mở nhanh.
 - `app.install` không còn báo lỗi với gói IPA hợp lệ. LuaPanda dừng được ở điểm dừng trong coroutine. `ftpPut` nhận cả địa chỉ trước, tệp sau.
+- `image.cv`: `phase_correlate`, `fit_ellipse`, `clahe`, nền MOG2 tính đúng như bản gốc; `hough_circles` có thêm `[1]`, `[2]`, `[3]`.
+- `pipe:read(n)` đọc đúng n byte; `setnonblock` trả trạng thái trước đó.
 - App: nút RunCommand của giao diện XUI chạy được; lỗi nhật ký và dịch vụ nền được hiện ra.
 
 ### Thêm
@@ -24,6 +26,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thanh tìm trong trình soạn toàn màn hình.
 
 ### Đổi hành vi, script cũ cần xem lại
+- `sz.http.get`, `sz.http.post` chỉ trả nội dung, và chỉ khi mã là 200; `sz.i82.http` trả mã, tiêu đề, nội dung. Hai nhóm này không kiểm chứng chỉ `https`, như bản gốc.
+- `sz.ftp.upload(tệp, địa chỉ thư mục)` giữ tên tệp và trả số byte. `sz.ftp.download` trả `true`, hoặc `nil` và lý do.
+- `sys.task0(chương trình, …)`: mọi đối số sau là của chương trình, không còn tên riêng. `sys.task` tính đường dẫn tương đối từ thư mục của script.
+- `yolo_profile_runtime.attach_segmentation_masks` trả mặt nạ cỡ đầu vào của mạng. `yolo_backend_common.resolve_label_path` trả `nil` với tên không có sẵn.
 - `hid_event_register_callback` và `cpdistributed_messaging_center_register_callback` trả về một đối tượng; phải giữ nó trong biến, nếu không hàm sẽ thôi được gọi. Bản gốc cũng vậy.
 - `path.scripts`, `path.images`, `path.logs` là `lua/scripts`, `res`, `log`; thư mục cũ đã có thì vẫn dùng.
 - `dilate` với nhân không đối xứng cho kết quả khác bản 0.49.

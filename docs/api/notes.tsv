@@ -60,7 +60,6 @@ global		profile\.filter|wLog	UNVERIFIED	chưa hỏi bản gốc: không rõ có 
 global		lua_restart	UNVERIFIED	khởi động lại script: không ghi được câu trả lời trong một lượt hỏi	docs/ORIGINAL-20261225.md “Lượt ask”
 global		ui_element_builtin\.(click|expand|set_checked|set_auto_restart_call_count_threshold)	UNVERIFIED	lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc	docs/ORIGINAL-20261225.md “ui_element 0.6.6”
 object	async_alert\{object\}	dismiss	UNVERIFIED	cần một hộp thoại đang hiện: không gọi trên bản gốc	docs/ORIGINAL-20261225.md “Lượt ask”
-object	XXTNSTaskPtrMeta	interrupt|termination_(reason|status)	UNVERIFIED	cần một chương trình đang chạy hoặc đã chạy bằng sys.task0: lượt này chỉ hỏi đối tượng chưa chạy; sys.task đã đối chiếu	docs/ORIGINAL-20261225.md “Lượt ask”
 object	XXTNSTaskPtrMeta	set_(qos|std\w+)	REFERENCE	trả lời ngày 28/12/2026	tests/compat/matrix_pos.lua:35, tests/compat/observed_ask28.lua
 object	XXTTask2PtrMeta	interrupt|set_(gid|pgid|qos|std\w+)|termination_(reason|status)	REFERENCE	trả lời ngày 24/12 và 28/12/2026	tests/compat/observed_cx.lua:1200, 1313, 1316, 1318; tests/compat/observed_ask28.lua
 object	XXTNSPipePtrMeta	rclose	REFERENCE	trả lời ngày 24/12/2026	tests/compat/observed_cx.lua:1317
@@ -106,3 +105,65 @@ module	posix|posix\.unistd|unix	tcsetpgrp|setsid	ERROR-ONLY	lời gọi đúng c
 web		GET /download_encript|POST /encript|POST /encript_file|POST /api/check-xxt	MISMATCH	định dạng mã hoá riêng của bản gốc: ở đây từ chối và nói rõ (cố ý)	tests/webserver/client.py
 web		POST /set_no_(nosim|low_power|need_pushid)_alert_on	PLATFORM-UNSUPPORTED	tuỳ chọn chỉ có trên iOS 12 trở xuống đã jailbreak; tắt thì được	tests/webserver/client.py
 web		POST /update_deb	PLATFORM-UNSUPPORTED	gói .deb cần jailbreak; ở đây dùng trang /upgrade với gói .tipa	tests/webserver/client.py
+# refcv (28 Dec 2026): answers of 1.3.8-20261225111225 the scan of the tests does not see (metamethods, methods several objects share, modules under a short name, whole tests run on the original)
+module	image\.cv	(core\.)?repeat	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv.lua, tests/compat/observed_refcv_more.lua
+module	ncnn	box_points|clip_keypoints|crop_masks_by_boxes|ctc_greedy_decode|db_postprocess|decode_dense_detection|decode_matrix_candidates|decode_yolo_obb|mask_to_polygon|obb_records_from_rows|points_to_records|records_from_boxes|reshape_keypoints|resize_masks|rotated_nms|scale_keypoints|scale_points|threshold_masks	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026 (gọi qua m., nc.)	tests/compat/matrix_tensors.lua, tests/compat/matrix_masks.lua
+module	yolo_backend_common	available_provider_names_contains|bounds_from_points|build_decoder_schema|build_label_search_roots|build_ort_model_info|build_ort_session_options|build_search_roots|clamp|clip_box|clone_array|contains_null_byte|ends_with|enrich_detection|enrich_obb_detection|file_exists|flatten_tensor_to_vector|normalize_class_names|normalize_provider_list|normalize_task|obb_points_from_xywhr|parent_dir|parse_classify_options|parse_detect_options|provider_list_contains|push_unique|resolve_class_names|scale_box_to_original|split_lines	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026 (gọi qua Y.)	tests/compat/matrix_yolocommon.lua
+module	yolo_backend_common	copy_decoder_schema_overrides|resolve_image_object|resolve_label_path|resolve_named_resource|shallow_copy_table	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+module	yolo_profile_runtime	attach_.*|base_task_for_profile_task|build_.*|close_instance|decode_.*|deep_copy|deep_merge|enrich_detections|filter_detections|materialize_.*|normalize_profile_task|parse_task_call_options|pick_first_output|resolve_.*|run_.*|select_feature_columns	REFERENCE	bản gốc chạy nguyên bài kiểm này ngày 28/12/2026; hai dòng khác đã sửa	tests/compat/observed_yoloprof.lua
+module	yolo_coreml	new|create|open	UNVERIFIED	câu báo lỗi trùng bản gốc; mở thật cần mô hình CoreML đã biên dịch trên máy thử	tests/compat/observed_refcv_more.lua, tests/compat/observed_yoloprof.lua
+module	yolo_coreml	clear_compiled_model_cache	UNVERIFIED	xoá mô hình đã biên dịch của bản gốc trên máy của chủ dự án nên không gọi	tests/compat/observed_backends.lua
+module	ddddocr	new	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026 (gọi qua M.)	tests/compat/matrix_recognizers.lua
+module	captcha_recognizer	providers	REFERENCE	hai bản trả cùng danh sách trên cùng máy thử ngày 28/12/2026; PC không có onnxruntime nên bài kiểm chỉ chạy, không so	tests/compat/observed_refcv_more.lua
+global		image\.load_pixels_data	MISMATCH	bản gốc đọc 4 byte là điểm ảnh 10 bit mở rộng của màn hình (mỗi kênh (v - 384) / 2, kẹp 0..255); ở đây là B, G, R, A đúng như screen.surfbytes của ta trả (cố ý)	tests/compat/observed_refcv_more.lua, docs/ORIGINAL-20261225.md
+global		matrix_dict\.load_string	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	matrix_dict_object	add_with_dict|copy|dump|remove|size	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	color(\{method\})?|colorcall(\{class\})?|poscall(\{class\})?	__.*	REFERENCE	câu trả lời của bản gốc (dùng toán tử)	tests/compat/observed_refcv_more.lua
+object	pos(\{method\})?	__(lt|newindex|tostring)	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	uimatcher	destroy|is_destroyed|match	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	image_object	__tostring|is_destroyed	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	image_object	dm_find_str	MISMATCH	cùng chỗ, cùng chữ; mỗi mục ở đây có thêm line và sim (mở rộng)	tests/compat/observed_refcv_more.lua
+object	image_object	apple_ocr|detect_rectangles	UNVERIFIED	chỉ so được kiểu kết quả và đối tượng async; chữ và khung do Vision của máy đọc, PC không có Vision	tests/compat/observed_refcv_more.lua
+object	(apple_ocr|detect_rectangles)_request_object	destroy|is|is_done	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	coreml\.decoder	decode|schema|task	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	coreml\.tracker	close|reset|state|update	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	coreml_vision_request_object	.*	UNVERIFIED	cần mô hình CoreML đã biên dịch trên máy thử; mới đối chiếu tên	tests/compat/observed_names1226.lua
+object	paddle_ocr_context	destroy|predict	UNVERIFIED	cần thư viện và mô hình Paddle; mới đối chiếu hàm tạo	tests/compat/observed_paddle.lua
+object	cv\.mat	add|astype|bytes|clone|compare|depth|get|line|mean|normalize|repeat|reshape|resize|set|shape|size|sum|transpose|type	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv.lua
+object	cv\.vision\.(background|capture|detector|feature|hog|matcher|qr|writer)	.*	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv.lua
+object	cv\.vision\.cascade	detect_multi_scale|release	REFERENCE	câu trả lời của bản gốc ngày 26/12/2026 với hai tệp tự viết	tests/compat/observed_cv_hog.lua
+# refstd (28 Dec 2026): compared with the newest original in a form the replay counter does not see
+global		addTSOcrDictEx|checkScriptAuth|closeLog|deviceIsAuth|findImage|findImageFuzzy|findImageInRegion|findImageInRegionFuzzy|getVPNStatus|initLog|keepScreen|string\.(base64|sha256)|app\.(mem_base_address|views_info)	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_behav3.lua
+global		debug\.gethook	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_values.lua
+global		screen\.current_init_orien	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_global.lua
+global		CFRunLoopRun	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/ffi/observed_ask_ffi.lua
+global		screen\.compile	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_screen.lua
+global		ftp\.list|http\.(cookies_for_url|new_proxy_session)	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat_net/observed_refstd_net.lua
+global		ui_element_builtin\.(list_text_elements|observe|release|text_element_at_position)	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_uielem.lua
+module	alerthelper	equalPattern|plainPattern|getRules	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_elert.lua
+module	ui_elerthelper	getRules|isEnabled|clearRules|stop|reload	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_elert.lua
+module	localization	accept_language|configured_language|current|from_accept_language|localizer|normalize|request_scope|text	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_sysmods.lua
+module	ui_element	get_ui_snapshot_once|hit_test|release|release_handle|springboard_state	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_uielem.lua
+module	websocket\.tools	create_tcp_for_family	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/observed_wsgcd.lua
+module	websocket\.client_gcd	\(call\)	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/observed_wsgcd.lua
+module	ssl\.clientparams	\(call\)	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_ncnn.lua
+module	websocket\.bit	arshift|bnot|bor|btest|bxor|extract|lrotate|lshift|replace|rol|ror|rrotate|rshift	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/matrix_net.lua
+module	coxpcall	xpcall	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_pos.lua
+module	lyaml\.functional	iscallable	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_modules.lua
+module	zlib	deflate|inflate	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/matrix_zlib.lua
+module	ev	Loop\.new	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/matrix_ev.lua
+module	alien	array|defstruct	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/ffi/matrix_alien.lua
+object	XXTNSTaskPtrMeta	args|env|exe_path|getpid|is_running|kill|launch|pid|qos|release|resume|set_args|set_env|set_exe_path|set_work_dir|stderr|stdin|stdout|suspend|terminate|wait_until_exit|work_dir	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_tasks.lua
+object	XXTTask2PtrMeta	args|env|exe_path|getpid|is_running|launch|pid|qos|release|set_args|set_env|set_exe_path|set_work_dir|stderr|stdin|stdout|wait_until_exit|work_dir	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_tasks.lua
+object	XXTNSPipePtrMeta	close|read|wclose|write	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_tasks.lua
+object	FILE\*	getfd|getpid|setnonblock|wclose	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_tasks.lua
+object	proxy_session_object	cookies_for_url|copy|delete|delete_cookies_for_url|get|get_stream|head|move|options|post|put|request|trace	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat_net/observed_refstd_net.lua
+object	directory metatable	close|next	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_lfs.lua
+object	lock metatable	free	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/compat/observed_refstd_lfs.lua
+object	async_http_request_object	cancel|is_completion|is_response_ready|progress|read_chunk|response_head|results	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat_net/observed_asyncreq.lua
+object	xxtouch\.hardware_(keyboard|mouse|gamepad)	disconnect|get_properties|is_connected	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_behav1225.lua
+object	app\.xxtouch\.ui_element\.observer	add|close|is_running|last_error|remove	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_uielem.lua
+object	app\.xxtouch\.ui_element\.snapshot	find|find_all	REFERENCE	đã so với bản gốc 1.3.8-20261225	tests/compat/observed_uielem.lua
+object	_LuaDispatchSourceCallback	.*	REFERENCE	đã so với bản gốc 1.3.8-20261225	docs/ORIGINAL-20261225.md “dispatch_source_register_callback”
+object	_LuaHIDEventCallbackHandle	release	REFERENCE	đã so với bản gốc 1.3.8-20261225	docs/ORIGINAL-20261225.md “hid_event_register_callback”
+object	cffi_cdata_handle	__add	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/ffi/observed_ask_cdata.lua
