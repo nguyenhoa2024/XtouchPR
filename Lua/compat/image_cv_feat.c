@@ -265,7 +265,8 @@ static float dist_u8(const unsigned char *a, const unsigned char *b, int n, int 
 static float dist(const Mat *q, int i, const Mat *t, int j, int norm){ size_t w=(size_t)q->cols; return q->type==U8 ? dist_u8(q->data+w*(size_t)i,t->data+w*(size_t)j,q->cols,norm) : dist_f32((const float*)(const void*)q->data+w*(size_t)i,(const float*)(const void*)t->data+w*(size_t)j,q->cols,norm); }
 extern int moc_img_stop(void);                                               /* the script was asked to stop */
 /* (query, train, norm, k, cross) -> for each row of the query a list of { row of train from 1, distance }, nearest first, of equal ones the earlier row; the library's sentence when the matrices do not fit.
-   cross: only the pair of which each is the nearest of the other (k must be 1). */
+   cross: only the pair of which each is the nearest of the other (k must be 1). A row of the query whose own nearest prefers another row gets nothing, also when some farther row of train has it as its
+   nearest: OpenCV 3.4.20 asks both directions, and the original drops such a pair too (asked 2026-12-28). */
 static int f_match(lua_State *L){
     static const char *const NORM[]={"l1","l2","hamming","hamming2",NULL}; Mat *q=mat(L,1), *t=mat(L,2); int norm=luaL_checkoption(L,3,NULL,NORM), K=(int)luaL_checkinteger(L,4), cross=lua_toboolean(L,5);
 #define SAYS(file, line, what, fn) do { lua_pushliteral(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"); return lua_error(L); } while(0)
@@ -278,8 +279,9 @@ static int f_match(lua_State *L){
     if(K>t->rows) K=t->rows;
     lua_createtable(L,q->rows,0);
     if(cross){
-        float *best=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)q->rows,0); int *at=(int*)(void*)(best+q->rows); for(int i=0;i<q->rows;i++){ best[i]=FLT_MAX; at[i]=-1; }
-        for(int j=0;j<t->rows;j++){ if(!(j&15) && moc_img_stop()) return luaL_error(L,"stopped"); int idx=-1; float d0=FLT_MAX; for(int i=0;i<q->rows;i++){ float d=dist(q,i,t,j,norm); if(d<d0){ d0=d; idx=i; } } if(idx>=0 && d0<best[idx]){ best[idx]=d0; at[idx]=j; } }
+        float *best=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)q->rows+sizeof(int)*(size_t)t->rows,0); int *at=(int*)(void*)(best+q->rows), *of=at+q->rows; for(int i=0;i<q->rows;i++){ best[i]=FLT_MAX; at[i]=-1; }
+        for(int j=0;j<t->rows;j++){ if(!(j&15) && moc_img_stop()) return luaL_error(L,"stopped"); int idx=-1; float d0=FLT_MAX; for(int i=0;i<q->rows;i++){ float d=dist(q,i,t,j,norm); if(d<d0){ d0=d; idx=i; } } of[j]=idx; if(idx>=0 && d0<best[idx]){ best[idx]=d0; at[idx]=j; } }
+        for(int i=0;i<q->rows;i++){ if(!(i&15) && moc_img_stop()) return luaL_error(L,"stopped"); int first=-1; float d0=FLT_MAX; for(int j=0;j<t->rows;j++){ float d=dist(q,i,t,j,norm); if(d<d0){ d0=d; first=j; } } if(first<0 || of[first]!=i) at[i]=-1; }
         for(int i=0;i<q->rows;i++){ lua_createtable(L,1,0); if(at[i]>=0){ lua_createtable(L,2,0); lua_pushinteger(L,at[i]+1); lua_rawseti(L,-2,1); lua_pushnumber(L,best[i]); lua_rawseti(L,-2,2); lua_rawseti(L,-2,1); } lua_rawseti(L,-3,i+1); }
         lua_pop(L,1); return 1;
     }

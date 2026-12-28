@@ -24,7 +24,7 @@ end
 local function robust(kind, method, thr, iters, conf, refine, file)
   local a, b = {}, {} for l in io.lines(DIR .. file) do local x, y, u, v = l:match('(%S+) (%S+) (%S+) (%S+)') a[#a + 1] = { x = tonumber(x), y = tonumber(y) } b[#b + 1] = { x = tonumber(u), y = tonumber(v) } end
   local m, mask = cv.calib3d[({ homography = 'find_homography', affine = 'estimate_affine_2d', partial = 'estimate_affine_partial_2d' })[kind]](a, b, { method = method, threshold = tonumber(thr), max_iters = tonumber(iters), confidence = tonumber(conf), refine_iters = tonumber(refine) })
-  if not m then return out('nil') end local w, h = m:size() local t = {} for i = 0, w * h - 1 do t[#t + 1] = ('%.9g '):format(m:get(i // 3, i % 3)) end t[#t + 1] = '|' for i = 0, #a - 1 do t[#t + 1] = mask:get(i, 0) ~= 0 and '1' or '0' end out(table.concat(t))
+  if not m then return out('nil') end local w, h = m:size() local t = {} for i = 0, w * h - 1 do t[#t + 1] = ('%.17g '):format(m:get(i // 3, i % 3)) end t[#t + 1] = '|' for i = 0, #a - 1 do t[#t + 1] = mask:get(i, 0) ~= 0 and '1' or '0' end out(table.concat(t))
 end
 local function match(norm, cross, k, q, t)
   q, t, k = readmat(q), readmat(t), tonumber(k)

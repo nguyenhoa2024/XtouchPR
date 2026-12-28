@@ -47,7 +47,7 @@ static void robust(std::istringstream &in){
   // the command gives nil for fewer pairs than the model needs; the library raises an error
   if((int)a.size()>=(kind=="homography"?4:kind=="affine"?3:2)) M=kind=="homography"?findHomography(a,b,how,thr,mask,iters,conf):kind=="affine"?estimateAffine2D(a,b,mask,how,thr,(size_t)iters,conf,(size_t)refine):estimateAffinePartial2D(a,b,mask,how,thr,(size_t)iters,conf,(size_t)refine);
   if(M.empty()){ printf("nil\n"); return; }
-  for(int i=0;i<(int)M.total();i++) printf("%.9g ",M.at<double>(i/3,i%3)); printf("|"); for(int i=0;i<(int)mask.total();i++) printf("%d",mask.data[i]?1:0); printf("\n");
+  for(int i=0;i<(int)M.total();i++) printf("%.17g ",M.at<double>(i/3,i%3)); printf("|"); for(int i=0;i<(int)mask.total();i++) printf("%d",mask.data[i]?1:0); printf("\n");
 }
 static void match(std::istringstream &in){
   std::string norm, qf, tf; int cross, k; in>>norm>>cross>>k>>qf>>tf; Mat q=readmat(qf), t=readmat(tf); std::vector<std::vector<DMatch> > r;

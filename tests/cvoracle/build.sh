@@ -27,7 +27,9 @@ for k in "$@"; do
       X=(-DBUILD_LIST=$OBJ,xfeatures2d,video -DOPENCV_EXTRA_MODULES_PATH="$D/src/opencv_contrib-3.4.20/modules" -DOPENCV_ENABLE_NONFREE=ON -DOPENCV_SKIP_FEATURES2D_DOWNLOADING=ON
          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_FLAGS="-mfma -ffp-contract=on" -DCMAKE_CXX_FLAGS="-mfma -ffp-contract=on" -DCPU_BASELINE=SSE4_2 -DCPU_DISPATCH=);;
     arm64) mkdir "$W/src"; tar -xf "$D/dl/opencv-3.4.20.tar.gz" -C "$W/src"; S=$W/src/opencv-3.4.20; patch -s -d "$S" -p1 < "$HERE/arm64.patch"; R=${MOC_ARM_ROOT:?}
-      F="--gcc-toolchain=$R/usr -ffp-contract=on"
+      # Newer clang takes the products of a loop such as d+=t*t out of the sum (they are rounded then) to make them four at a time; the library in the original does not: rows of 27 float32 numbers were
+      # asked there on 2026-12-26 (cv.features2d.bf_matcher), every product joins its sum unrounded.
+      F="--gcc-toolchain=$R/usr -ffp-contract=on -mllvm -force-ordered-reductions=false"
       X=(-DBUILD_LIST=$OBJ,xfeatures2d,video -DOPENCV_EXTRA_MODULES_PATH="$D/src/opencv_contrib-3.4.20/modules" -DOPENCV_ENABLE_NONFREE=ON -DOPENCV_SKIP_FEATURES2D_DOWNLOADING=ON
          -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_SYSROOT="$R" -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER_TARGET=aarch64-linux-gnu
          -DCMAKE_CXX_COMPILER_TARGET=aarch64-linux-gnu -DCMAKE_C_FLAGS="$F" -DCMAKE_CXX_FLAGS="$F -stdlib=libstdc++" -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" -DCMAKE_CROSSCOMPILING_EMULATOR="${MOC_QEMU_ARM:?}"

@@ -12,12 +12,10 @@ deb() {  # suite, architecture, package, folder to unpack into
   [ -f "$D/dl/${f##*/}" ] || { curl -fsSL -o "$D/dl/part" "$M/$f"; mv "$D/dl/part" "$D/dl/${f##*/}"; }
   echo "$h  $D/dl/${f##*/}" | sha256sum -c --quiet; mkdir -p "$4"; dpkg-deb -x "$D/dl/${f##*/}" "$4"; echo "$3 $v $2 sha256 $h" >> "$V"
 }
-if [ ! -d "$D/root/usr/lib" ]; then
-  : > "$V"; for p in libc6 libc6-dev libstdc++6 libstdc++-10-dev libgcc-s1 libgcc-10-dev linux-libc-dev libgomp1; do deb bullseye arm64 $p "$D/root.part"; done
-  # links to absolute places must stay inside the folder
-  find "$D/root.part" -type l -lname '/*' | while read -r l; do t=$(readlink "$l"); ln -sfn "$(realpath -m --relative-to="$(dirname "$l")" "$D/root.part$t")" "$l"; done
-  mv "$D/root.part" "$D/root"
-fi
+mkdir -p "$D/root"; touch "$V"; fresh=
+for p in libc6 libc6-dev libstdc++6 libstdc++-10-dev libgcc-s1 libgcc-10-dev linux-libc-dev libgomp1 zlib1g zlib1g-dev; do grep -q "^$p " "$V" || { deb bullseye arm64 $p "$D/root"; fresh=1; }; done
+# links to absolute places must stay inside the folder
+[ -z "$fresh" ] || find "$D/root" -type l -lname '/*' | while read -r l; do t=$(readlink "$l"); ln -sfn "$(realpath -m --relative-to="$(dirname "$l")" "$D/root$t")" "$l"; done
 if [ ! -x "$D/qemu-aarch64-static" ]; then deb bookworm amd64 qemu-user-static "$D/q"; cp "$D/q/usr/bin/qemu-aarch64-static" "$D/"; rm -rf "$D/q"; fi
 if [ "${2:-}" = paddle ] && [ ! -d "$D/paddle/cxx" ]; then
   f=inference_lite_lib.armlinux.armv8.gcc.with_extra.tar.gz; h=841e8b8b3809c6e7bba94f5b0c9dd42dbd9a94f31fb6dd1e7803824bfc524ecc
