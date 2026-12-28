@@ -43,13 +43,33 @@ struct RootEntry: Identifiable, Equatable {
     }
     static func matching(_ all: [RootEntry], _ query: String) -> [RootEntry] { query.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(query) } }
 
-    /// Where the link at `path` leads: "." and ".." of a relative target are taken out; links on the way stay as they are.
-    static func target(of path: String, to text: String) -> String {
-        var out = text.hasPrefix("/") ? [] : PathBytes.split((path as NSString).deletingLastPathComponent)
-        for part in PathBytes.split(text) {
-            if PathBytes.equal(part, "..") { _ = out.popLast() } else if !PathBytes.equal(part, ".") { out.append(part) }
+    /// Where the link at `path` leads, without "." and "..". As the system walks it: ".." after a link goes up from the folder the link leads to, not from the one it lies in.
+    /// Other links on the way stay as they are. Throws when a link on the way may not be read: a guess could open the wrong folder.
+    static func target(of path: String, to text: String) throws -> String {
+        var left = 40                                              // links in a circle
+        func walk(_ start: [String], _ text: String) throws -> [String] {
+            var out = text.hasPrefix("/") ? [] : start
+            for part in PathBytes.split(text) where !PathBytes.equal(part, ".") {
+                guard PathBytes.equal(part, "..") else { out.append(part); continue }
+                while let next = try linkText("/" + out.joined(separator: "/")) {
+                    left -= 1
+                    guard left > 0 else { throw POSIXError(.ELOOP) }
+                    out = try walk(Array(out.dropLast()), next)
+                }
+                _ = out.popLast()
+            }
+            return out
         }
-        return "/" + out.joined(separator: "/")
+        return "/" + (try walk(PathBytes.split((path as NSString).deletingLastPathComponent), text)).joined(separator: "/")
+    }
+    /// nil: no link, or nothing there.
+    private static func linkText(_ path: String) throws -> String? {
+        var b = [UInt8](repeating: 0, count: 4096)
+        let n = b.withUnsafeMutableBytes { readlink(path, $0.baseAddress!.assumingMemoryBound(to: CChar.self), $0.count) }
+        if n >= 0 { return String(decoding: b[..<n], as: UTF8.self) }
+        let e = errno
+        if e == EINVAL || e == ENOENT || e == ENOTDIR { return nil }
+        throw POSIXError(POSIXErrorCode(rawValue: e) ?? .EIO)
     }
 }
 

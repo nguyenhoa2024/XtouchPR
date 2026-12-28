@@ -250,4 +250,13 @@ do {
     eq(seen == [8080, 8080, 8080, 7000, 8080] ? "ok" : "\(seen)", "ok", "port: 70000 brings the old one back"); d.settle(); eq(d.text, "8080", "port: settled")
     for (t, w) in [("1023", 8080), ("1024", 1024), ("65535", 65535), ("65536", 8080), ("", 8080), ("-9000", 8080), ("+9000", 8080), ("9 000", 8080), ("٩٠٠٠", 8080)] { var d = PortDraft(8080); d.text = t; d.settle(); eq(String(d.port), String(w), "port \(t)") }
 }
+// The field and its setting together, as PortEntry connects them: − and + go on from the typed number, valid or not, and the setting changes once.
+do {
+    var value = 8080, sets = 0, d = PortDraft(value)
+    func plus(_ by: Int) { let n = d.base(value) + by; d.step(to: n); if value != n { value = n; sets += 1 }; d.follow(value, typing: true) }
+    d.text = "9000"; plus(1); eq("\(value) \(d.text) \(sets)", "9001 9001 1", "port: + while 9000 is being typed")
+    d.text = "70000"; plus(-1); eq("\(value) \(d.text) \(sets)", "9000 9000 2", "port: - after a number out of range")
+    d.text = "95"; d.follow(9000, typing: true); eq(d.text, "95", "port: its own setting does not disturb the typing"); d.follow(5000, typing: true); eq(d.text, "5000", "port: a change from elsewhere")
+    eq(String(PortDraft(0).base(8080)), "8080", "port: before the field appears")
+}
 if fails == 0 { print("EDITORCORE OK") } else { print("EDITORCORE FAIL (\(fails))"); exit(1) }
