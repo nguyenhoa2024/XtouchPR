@@ -52,6 +52,7 @@ static void drop(Shared *s) {
   for (Shared **p = &all; *p; p = &(*p)->next) if (*p == s) { *p = s->next; moc_jscore_contexts--; break; }
   moc_jsnet_release(s->ctx);
   moc_jsffi_release(s->ctx);
+  moc_jsnode_release(s->ctx);
   JSGlobalContextRelease(s->ctx);
   free(s);
 }

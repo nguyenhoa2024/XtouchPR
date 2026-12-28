@@ -49,6 +49,9 @@ if js_there and made then
   local other = J.context() local ok, e = pcall(c.set, c, 'o', { other:eval('({a:1})') }) assert(not ok and e:find('another context')) assert(c:set('o', other:eval('"text"')) and c:get('o'):to_string() == 'text')
   local t = {} for _ = 1, 40 do t = { t, t } end ok, e = pcall(c.set, c, 'x', t) assert(not ok and e:find('too many values'))
   assert(select(2, pcall(c.set_json, c, nil, '1')):find('string expected') and select(2, pcall(c.set_json, c, 'k', nil)):find('string expected'))
+  -- many rounds of PBKDF2 (the answers are Python's), and files and pipes nobody closed: they go with the context
+  assert(c:eval([[var C = require('crypto'); C.pbkdf2Sync('pass', 'salt', 150001, 70, 'sha512').toString('hex').slice(-20) + C.pbkdf2Sync('pass', 'salt', 210001, 40, 'sha256').toString('hex').slice(-20)]]):to_string() == '0b1d43dc863c025df33e0c1ea05a53374373677e')
+  if open_files then local last for i = 1, 6 do local x = J.context() x:eval([[var fs = require('fs'); for (var i = 0; i < 5; i++) fs.openSync('kept' + i, 'w'); fs.closeSync(fs.openSync('kept0', 'r')); require('child_process').spawn('/bin/true', [])]]) x = nil collectgarbage() collectgarbage() if i == 2 then last = open_files() end end assert(open_files() <= last, open_files() .. ' descriptors, then ' .. last) for i = 0, 4 do os.remove('kept' .. i) end end
 end
 -- drawing on matrices of more than 64 channels
 for _, n in ipairs { 5, 64, 65, 512 } do local m = mat.zeros(20, 20, 'uint8c' .. n) local box = { { x = 2, y = 2 }, { x = 15, y = 3 }, { x = 9, y = 16 } }

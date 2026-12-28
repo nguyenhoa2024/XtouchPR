@@ -17,6 +17,7 @@
 #include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <pthread.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -126,6 +127,31 @@ NATIVE(n_stat) {
   return r ? failed(ctx) : stat_list(ctx, &st);
 }
 NATIVE(n_fstat) { UNUSED; struct stat st; return fstat((int)num(ctx, count, args, 0, -1), &st) ? failed(ctx) : stat_list(ctx, &st); }
+/* The files and pipes a context has open: Node's go with its process, these when the context goes. A number that names another file by then was closed elsewhere and is left alone. */
+typedef struct { Obj of; int fd; dev_t dev; ino_t ino; } Open;
+static Open *opened;
+static size_t open_count, open_room;
+static pthread_mutex_t open_mu = PTHREAD_MUTEX_INITIALIZER;
+int moc_js_fd(Ctx ctx, int fd, int keep) {                               /* 0: no memory, fd is closed */
+  Obj of = JSContextGetGlobalObject(ctx);
+  struct stat st;
+  int ok = 1;
+  pthread_mutex_lock(&open_mu);
+  for (size_t i = 0; i < open_count; i++) if (opened[i].fd == fd) { opened[i] = opened[--open_count]; break; }
+  if (keep && !fstat(fd, &st)) {
+    if (open_count == open_room) { size_t n = open_room ? open_room * 2 : 16; Open *p = realloc(opened, n * sizeof *p); if (p) { opened = p; open_room = n; } else ok = 0; }
+    if (ok) opened[open_count++] = (Open){of, fd, st.st_dev, st.st_ino}; else close(fd);
+  }
+  pthread_mutex_unlock(&open_mu);
+  return ok;
+}
+void moc_jsnode_release(Ctx ctx) {
+  Obj of = JSContextGetGlobalObject(ctx);
+  struct stat st;
+  pthread_mutex_lock(&open_mu);
+  for (size_t i = 0; i < open_count;) if (opened[i].of != of) i++; else { Open o = opened[i]; opened[i] = opened[--open_count]; if (!fstat(o.fd, &st) && st.st_dev == o.dev && st.st_ino == o.ino) close(o.fd); }
+  pthread_mutex_unlock(&open_mu);
+}
 /* As the engine's io.open: a FIFO, a socket or a device could block the script for ever, so they are refused. */
 NATIVE(n_open) {
   UNUSED;
@@ -135,9 +161,10 @@ NATIVE(n_open) {
   free(path);
   if (fd >= 0 && (fstat(fd, &st) || !(S_ISREG(st.st_mode) || S_ISDIR(st.st_mode)))) { close(fd); errno = EACCES; fd = -1; }
   if (fd >= 0) fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+  if (fd >= 0 && !moc_js_fd(ctx, fd, 1)) { fd = -1; errno = ENOMEM; }
   return done(ctx, fd);
 }
-NATIVE(n_close) { UNUSED; return done(ctx, close((int)num(ctx, count, args, 0, -1))); }
+NATIVE(n_close) { UNUSED; int fd = (int)num(ctx, count, args, 0, -1); moc_js_fd(ctx, fd, 0); return done(ctx, close(fd)); }
 static Val transfer(Ctx ctx, size_t count, const Val args[], int out) {
   size_t size = 0;
   unsigned char *p = bytes(ctx, count, args, 1, &size);

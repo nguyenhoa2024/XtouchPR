@@ -8,7 +8,7 @@
 #include "../../third_party/brotli/c/include/brotli/encode.h"
 
 /* ---------- Brotli ---------- */
-typedef struct { BrotliEncoderState *enc; BrotliDecoderState *dec; int ended; } BrStream;
+typedef struct { BrotliEncoderState *enc; BrotliDecoderState *dec; int ended, hinted; size_t slice; } BrStream;     /* slice: bytes in one call of the encoder, so that Stop is seen between them */
 static void br_free(void *p) { BrStream *b = p; if (b->enc) BrotliEncoderDestroyInstance(b->enc); if (b->dec) BrotliDecoderDestroyInstance(b->dec); free(b); }
 NATIVE(br_new) {
   UNUSED;
@@ -20,9 +20,12 @@ NATIVE(br_new) {
   if (!b->enc && !b->dec) { free(b); return z_error(ctx, -4, "not enough memory"); }
   char **list = strings(ctx, count > 1 ? args[1] : NULL, &n);
   int ok = 1;
+  b->slice = 65536;
   for (size_t i = 0; i + 1 < n && ok; i += 2) {
     int key = atoi(list[i]); uint32_t value = (uint32_t)strtoul(list[i + 1], NULL, 10);
     ok = pack ? BrotliEncoderSetParameter(b->enc, (BrotliEncoderParameter)key, value) : BrotliDecoderSetParameter(b->dec, (BrotliDecoderParameter)key, value);
+    if (key == BROTLI_PARAM_QUALITY && value < 2) b->slice = 1u << 24;         /* these two cut the text where a call ends */
+    if (key == BROTLI_PARAM_SIZE_HINT && value) b->hinted = 1;
   }
   strings_free(list);
   if (!ok) { br_free(b); return z_error(ctx, -2, "Initialization failed"); }
@@ -41,24 +44,27 @@ NATIVE(br_step) {
   int code = 0;
   cap = b->enc ? n / 2 + 1024 : n * 4 + 1024;
   uint8_t *out = malloc(cap);
+  if (b->enc && n > b->slice && !b->hinted) BrotliEncoderSetParameter(b->enc, BROTLI_PARAM_SIZE_HINT, (uint32_t)(n < 1u << 30 ? n : 1u << 30));      /* what the encoder takes from a first call with everything */
+  b->hinted = 1;
   while (out) {
     if (len == cap) {
       if ((double)cap > most) { code = -5; why = "TOOBIG"; break; }
-      uint8_t *more = cap < 0x40000000 ? realloc(out, cap * 2) : NULL;
+      uint8_t *more = cap < Z_MOST ? realloc(out, cap * 2) : NULL;
       if (!more) { free(out); out = NULL; break; }
       out = more; cap *= 2;
     }
-    size_t left = cap - len; uint8_t *to = out + len;
+    if (moc_host_should_stop()) { code = -5; why = "stopped"; break; }
+    size_t left = cap - len > Z_PART ? Z_PART : cap - len, room_ = left, most_in = n > b->slice ? b->slice : n, in = most_in; uint8_t *to = out + len;
     if (b->enc) {
       if (b->ended) break;
-      if (!BrotliEncoderCompressStream(b->enc, op == 2 ? BROTLI_OPERATION_FINISH : op == 1 ? BROTLI_OPERATION_FLUSH : BROTLI_OPERATION_PROCESS, &n, &p, &left, &to, NULL)) { code = -2; why = "Compression failed"; break; }
-      len = cap - left;
+      if (!BrotliEncoderCompressStream(b->enc, most_in < n ? BROTLI_OPERATION_PROCESS : op == 2 ? BROTLI_OPERATION_FINISH : op == 1 ? BROTLI_OPERATION_FLUSH : BROTLI_OPERATION_PROCESS, &in, &p, &left, &to, NULL)) { code = -2; why = "Compression failed"; break; }
+      len += room_ - left; n -= most_in - in;
       if (op == 2 && BrotliEncoderIsFinished(b->enc)) { b->ended = 1; break; }
       if (!n && !BrotliEncoderHasMoreOutput(b->enc) && op != 2) break;
     } else {
       if (b->ended) break;                                                 /* bytes after the end are not looked at */
       BrotliDecoderResult r = BrotliDecoderDecompressStream(b->dec, &n, &p, &left, &to, NULL);
-      len = cap - left;
+      len += room_ - left;
       if (r == BROTLI_DECODER_RESULT_ERROR) { code = BrotliDecoderGetErrorCode(b->dec); why = BrotliDecoderErrorString((BrotliDecoderErrorCode)code); break; }
       if (r == BROTLI_DECODER_RESULT_SUCCESS) { b->ended = 1; break; }
       if (r == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT) { if (op == 2) { code = 1; why = "incomplete"; } break; }
@@ -74,6 +80,7 @@ NATIVE(br_step) {
 #define MOC_OSSL2(X) \
   X(void *, BN_new, BN_new, (void)) X(void, BN_free, BN_free, (void *)) X(void *, BN_bin2bn, BN_bin2bn, (const unsigned char *, int, void *)) X(void *, BN_CTX_new, BN_CTX_new, (void)) X(void, BN_CTX_free, BN_CTX_free, (void *)) \
   X(int, BN_mod_exp, BN_mod_exp, (void *, const void *, const void *, const void *, void *)) X(int, BN_generate_prime_ex, BN_generate_prime_ex, (void *, int, int, const void *, const void *, void *)) \
+  X(void *, BN_GENCB_new, BN_GENCB_new, (void)) X(void, BN_GENCB_free, BN_GENCB_free, (void *)) X(void, BN_GENCB_set, BN_GENCB_set, (void *, int (*)(int, int, void *), void *)) \
   X(int, BN_is_prime_ex, BN_is_prime_ex, (const void *, int, void *, void *)) X(int, BN_is_zero, BN_is_zero, (const void *)) \
   X(void *, BN_get_rfc2409_prime_768, BN_get_rfc2409_prime_768, (void *)) X(void *, BN_get_rfc2409_prime_1024, BN_get_rfc2409_prime_1024, (void *)) X(void *, BN_get_rfc3526_prime_1536, BN_get_rfc3526_prime_1536, (void *)) \
   X(void *, BN_get_rfc3526_prime_2048, BN_get_rfc3526_prime_2048, (void *)) X(void *, BN_get_rfc3526_prime_3072, BN_get_rfc3526_prime_3072, (void *)) X(void *, BN_get_rfc3526_prime_4096, BN_get_rfc3526_prime_4096, (void *)) \
@@ -130,6 +137,8 @@ NATIVE(bn_group) {
 NATIVE(bn_modexp) {
   UNUSED;
   if (!ossl2()) return NO_OSSL;
+  size_t en, mn; bytes(ctx, count, args, 1, &en); bytes(ctx, count, args, 2, &mn);
+  if (mn > 2048 || en > 8192) return string(ctx, "modulus too large");       /* OpenSSL's own Diffie-Hellman stops at 10000 bits; more would take minutes that nothing can end */
   void *b = bn_arg(ctx, count, args, 0), *e = bn_arg(ctx, count, args, 1), *m = bn_arg(ctx, count, args, 2), *r = o_BN_new(), *c = o_BN_CTX_new();
   Val v = b && e && m && r && c && !o_BN_is_zero(m) && o_BN_mod_exp(r, b, e, m, c) == 1 ? give_bn(ctx, r) : oerr(ctx, "bad numbers");
   if (b) o_BN_free(b);
@@ -139,11 +148,14 @@ NATIVE(bn_modexp) {
   if (c) o_BN_CTX_free(c);
   return v;
 }
+static int prime_goes_on(int a, int b, void *cb) { (void)a; (void)b; (void)cb; return !moc_host_should_stop(); }
 NATIVE(bn_prime) {
   UNUSED;
   if (!ossl2()) return NO_OSSL;
-  void *r = o_BN_new(), *add = bn_arg(ctx, count, args, 2), *rem = bn_arg(ctx, count, args, 3);
-  Val v = r && o_BN_generate_prime_ex(r, (int)num(ctx, count, args, 0, 0), num(ctx, count, args, 1, 0) != 0, add, rem, NULL) == 1 ? give_bn(ctx, r) : oerr(ctx, "no prime");
+  void *cb = o_BN_GENCB_new(), *r = cb ? o_BN_new() : NULL, *add = bn_arg(ctx, count, args, 2), *rem = bn_arg(ctx, count, args, 3);
+  if (cb) o_BN_GENCB_set(cb, prime_goes_on, NULL);
+  Val v = r && o_BN_generate_prime_ex(r, (int)num(ctx, count, args, 0, 0), num(ctx, count, args, 1, 0) != 0, add, rem, cb) == 1 ? give_bn(ctx, r) : oerr(ctx, "no prime");
+  if (cb) o_BN_GENCB_free(cb);
   if (r) o_BN_free(r);
   if (add) o_BN_free(add);
   if (rem) o_BN_free(rem);
@@ -152,8 +164,10 @@ NATIVE(bn_prime) {
 NATIVE(bn_is_prime) {
   UNUSED;
   if (!ossl2()) return NO_OSSL;
-  void *p = bn_arg(ctx, count, args, 0), *c = o_BN_CTX_new();
-  int r = p && c ? o_BN_is_prime_ex(p, (int)num(ctx, count, args, 1, 0), c, NULL) : -1;
+  void *p = bn_arg(ctx, count, args, 0), *c = o_BN_CTX_new(), *cb = o_BN_GENCB_new();
+  if (cb) o_BN_GENCB_set(cb, prime_goes_on, NULL);
+  int r = p && c && cb ? o_BN_is_prime_ex(p, (int)num(ctx, count, args, 1, 0), c, cb) : -1;
+  if (cb) o_BN_GENCB_free(cb);
   if (p) o_BN_free(p);
   if (c) o_BN_CTX_free(c);
   return r < 0 ? oerr(ctx, "bad number") : number(ctx, r);

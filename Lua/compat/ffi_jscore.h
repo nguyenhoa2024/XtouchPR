@@ -37,6 +37,8 @@ void moc_jsffi_host(Ctx ctx, Obj host);                                 /* ffi_j
 void moc_jsffi_release(Ctx ctx);                                         /* its callbacks answer 0 from now on */
 void moc_jspdf_host(Ctx ctx, Obj canvas);                                /* ffi_jspdf.c: adds letters, PNG, JPEG and PDF of the system to host.canvas */
 const char *moc_jsnode_source(const char *name, size_t *size);           /* jsnode_embed.c: the JavaScript of the runtime, by file name */
+int moc_js_fd(Ctx ctx, int fd, int keep);                                 /* the context has this file or pipe open (keep), or no more */
+void moc_jsnode_release(Ctx ctx);                                        /* closes those it still has */
 /* ffi_jsnet.c: sockets of the runtime */
 void moc_jsnet_host(Ctx ctx, Obj host);                                 /* adds host.net */
 void moc_jsnet_release(Ctx ctx);                                         /* closes what the context still holds */
