@@ -74,13 +74,14 @@ local function main_output(self) local p = profiles[self] return p and type(p.ou
 local function infer(self, v)
   if self.closed then error('object is closed', 3) end local im = picture(v) local lib = ort()
   local other = runner[self] if other then local outs, meta = other(self, im) if not outs then error(meta, 3) end return outs[main_output(self)] or outs[1], meta, outs end
-  local t, meta = lib.tensor_from_image(im, { width = self.input_width, height = self.input_height, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, resize_mode = 'letterbox', pad_color = 0x727272 }) if not t then error(meta, 3) end
+  local t, meta = lib.tensor_from_image(im, { width = self.input_width, height = self.input_height, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, resize_mode = self.task == 'classify' and 'stretch' or 'letterbox', pad_color = 0x727272 }) if not t then error(meta, 3) end
   local out, e = self.session:run({ t }) if not out then error(e, 3) end return out[main_output(self)] or out[1], meta, out
 end
 local function limits(self, o)
   if type(o) == 'number' then o = { confidence = o } elseif type(o) ~= 'table' then o = {} end local set if type(o.class_ids) == 'table' then set = {} for _, c in ipairs(o.class_ids) do set[c] = true end end
   return tonumber(o.confidence) or tonumber(o.conf) or self.confidence, tonumber(o.iou) or self.iou, math.tointeger(tonumber(o.max_det) or 0) or 0, set, o
 end
+local function f32(v) return (('<f'):unpack(('<f'):pack(v))) end                       -- with a tracker or a profile the original's places are numbers of 32 bits (28 Dec 2026)
 local function fit(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
 local function decode(self, out, least, over, most, set)
   local list, e = self.decoder:decode(out, { confidence = least, iou = over }) if not list then error(e, 3) end
@@ -107,7 +108,7 @@ local function add_keypoints(list, out, m, p)
   local row = reader(out) if not row then return end local start, count, dim = math.tointeger(p.keypoint_start), math.tointeger(p.keypoint_count), math.tointeger(p.keypoint_dim) or 3
   for _, d in ipairs(list) do
     local v, points = d.row_index and row(d.row_index), {} if v then if #v < start + count * dim then error('slice range out of range', 3) end
-      for k = 1, count do local at = start + (k - 1) * dim points[k] = { x = fit((v[at + 1] - m.offset_x) / m.scale_x, 0, m.src_width), y = fit((v[at + 2] - m.offset_y) / m.scale_y, 0, m.src_height), score = dim > 2 and v[at + 3] or nil } end
+      for k = 1, count do local at = start + (k - 1) * dim points[k] = { x = f32(fit((v[at + 1] - m.offset_x) / m.scale_x, 0, m.src_width)), y = f32(fit((v[at + 2] - m.offset_y) / m.scale_y, 0, m.src_height)), score = dim > 2 and v[at + 3] or nil } end
       d.keypoints = points end
   end
 end
@@ -131,22 +132,27 @@ local function detections(self, v, o, with_rows, parts)
   if #list > 0 and list[1].box == nil then error('detections need a box: this object decodes ' .. tostring(self.task), 3) end
   if with_rows or p then rows_of(out, list, p and type(p.decode) == 'table' and p.decode.class_start) end
   local w, h, names, raw = m.src_width, m.src_height, self.class_names, {}
+  local f32 = (with_rows or p) and f32 or function(v) return v end
   for i, d in ipairs(list) do
     local b = d.box raw[i] = b
-    local x1, y1, x2, y2 = fit((b[1] - m.offset_x) / m.scale_x, 0, w), fit((b[2] - m.offset_y) / m.scale_y, 0, h), fit((b[3] - m.offset_x) / m.scale_x, 0, w), fit((b[4] - m.offset_y) / m.scale_y, 0, h)
+    local x1, y1, x2, y2 = f32(fit((b[1] - m.offset_x) / m.scale_x, 0, w)), f32(fit((b[2] - m.offset_y) / m.scale_y, 0, h)), f32(fit((b[3] - m.offset_x) / m.scale_x, 0, w)), f32(fit((b[4] - m.offset_y) / m.scale_y, 0, h))
     d.box, d.x1, d.y1, d.x2, d.y2, d.width, d.height, d.cx, d.cy = { x1, y1, x2, y2 }, x1, y1, x2, y2, x2 - x1, y2 - y1, (x1 + x2) / 2, (y1 + y2) / 2
     if names then d.label = names[d.class_id + 1] end
   end
   if parts == 'pose' then add_keypoints(list, out, m, p.pose) elseif parts == 'seg' then add_masks(self, list, raw, out, outs[type(p.outputs) == 'table' and math.tointeger(tonumber(p.outputs.proto)) or 2], p.seg) end
   return list
 end
+-- The middle, then the corners are cut at the picture, the sides w and h stay as they are. A detector with a profile reads the angle from the last number of the row (original, 28 Dec 2026).
+local turned = setmetatable({}, { __mode = 'k' })
 local function rotated(self, v, o)
-  local least, over, most, set = limits(self, o) local out, m = infer(self, v) local list = decode(self, out, least, over, most, set) local names = self.class_names
+  local least, over, most, set = limits(self, o) local out, m = infer(self, v) local names, p, with = self.class_names, profiles[self], self
+  if self.task ~= 'obb' and p then local d = type(p.decode) == 'table' and p.decode or {} if not turned[self] then turned[self] = assert(ort().create_decoder { task = 'obb', box_format = 'cxcywh', class_start = d.class_start or 4, class_end = d.class_end or -1, score_mode = 'class_only', prediction_layout = 'auto', angle_index = -1 }) end with = { decoder = turned[self] } end
+  local list, w, h = decode(with, out, least, over, most, set), m.src_width, m.src_height
   for _, d in ipairs(list) do
     if d.theta == nil then error('rotated boxes need an obb model: this object decodes ' .. tostring(self.task), 3) end
-    d.cx, d.cy, d.w, d.h = (d.cx - m.offset_x) / m.scale_x, (d.cy - m.offset_y) / m.scale_y, d.w / m.scale_x, d.h / m.scale_y
+    d.cx, d.cy, d.w, d.h = fit((d.cx - m.offset_x) / m.scale_x, 0, w), fit((d.cy - m.offset_y) / m.scale_y, 0, h), d.w / m.scale_x, d.h / m.scale_y
     local c, s = math.cos(d.theta), math.sin(d.theta) local ax, ay, bx, by = d.w / 2 * c, d.w / 2 * s, -d.h / 2 * s, d.h / 2 * c
-    d.points = { { x = d.cx + ax + bx, y = d.cy + ay + by }, { x = d.cx + ax - bx, y = d.cy + ay - by }, { x = d.cx - ax - bx, y = d.cy - ay - by }, { x = d.cx - ax + bx, y = d.cy - ay + by } }
+    local function at(x, y) return { x = fit(d.cx + x, 0, w), y = fit(d.cy + y, 0, h) } end d.points = { at(ax + bx, ay + by), at(ax - bx, ay - by), at(-ax - bx, -ay - by), at(-ax + bx, -ay + by) }
     local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge for _, p in ipairs(d.points) do x1, y1, x2, y2 = math.min(x1, p.x), math.min(y1, p.y), math.max(x2, p.x), math.max(y2, p.y) end
     d.box, d.x1, d.y1, d.x2, d.y2, d.width, d.height = { x1, y1, x2, y2 }, x1, y1, x2, y2, x2 - x1, y2 - y1 if names then d.label = names[d.class_id + 1] end
   end
@@ -157,11 +163,11 @@ function M:track(v, o)
   local list = detections(self, v, o, true, kind_of(self)) if not self.tracker then self.tracker = tracker() end
   local r, e = self.tracker:update(list) if not r then error(e, 2) end return r
 end
-function M:obb(v, o) if self.task == 'detect' then return detections(self, v, o) end return rotated(self, v, o) end M.detect_obb = M.obb
+function M:obb(v, o) if self.task == 'detect' and not profiles[self] then return detections(self, v, o) end return rotated(self, v, o) end M.detect_obb = M.obb
 function M:classify(v, o)
-  o = type(o) == 'table' and o or {} local classes
-  if self.task == 'classify' then local out = infer(self, v) local e classes, e = self.decoder:decode(out, { top_k = math.tointeger(tonumber(o.topk) or 5) or 5 }) if not classes then error(e, 2) end
-  else classes = {} for i, d in ipairs(detections(self, v, o)) do classes[i] = { box = d.box, class_id = d.class_id, score = d.score } end end
+  o = type(o) == 'table' and o or {} local classes local top = math.tointeger(tonumber(o.topk) or 5) or 5
+  if self.task == 'classify' then local out = infer(self, v) local e classes, e = self.decoder:decode(out, { top_k = top }) if not classes then error(e, 2) end
+  else classes = {} local least, over, most, set = limits(self, o) for i, d in ipairs(decode(self, infer(self, v), least, over, most, set)) do if i > top then break end classes[i] = { box = d.box, class_id = d.class_id, score = d.score } end end      -- a detector: the first `topk` boxes as the model gives them, not turned into places of the picture (original, 28 Dec 2026)
   local best = classes[1] or {} return { class_id = best.class_id, score = best.score, classes = classes }
 end
 function M:pose(v, o)
@@ -207,8 +213,9 @@ local function read_line(self, t)
   for i, c in ipairs(best) do c = math.tointeger(c) - 1 if c ~= 0 and c ~= last then ids[#ids + 1] = c text[#text + 1] = self.charset[c + 1] or '' sum = sum + top[i] end last = c end
   return { text = table.concat(text), indices = ids, confidence = #ids > 0 and sum / #ids or 0.0 }
 end
-local function line_size(self, w, h) local H = self.rec.model_info.input_shape[3] if math.type(H) ~= 'integer' or H < 1 then H = 48 end local step = self.rec_config.bucket_width_stride return math.max(step, math.ceil(H * w / math.max(h, 1) / step) * step), H end
-local LINE = { layout = 'nchw', channel_order = 'bgr', scale = 1 / 255, mean = { 0.5, 0.5, 0.5 }, std = { 0.5, 0.5, 0.5 } }
+local function line_size(self, w, h) local H = self.rec.model_info.input_shape[3] if math.type(H) ~= 'integer' or H < 1 then H = 32 end return math.max(1, math.ceil(H * w / math.max(h, 1))), H end
+-- Asked of the original on 28 Dec 2026 with models that give their own input back: red first, the width of the line rounded up (`bucket_width` has no effect on single lines), 32 rows when the model does not name a height.
+local LINE = { layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, mean = { 0.5, 0.5, 0.5 }, std = { 0.5, 0.5, 0.5 } }
 local function with(base, more) local o = {} for k, v in pairs(base) do o[k] = v end for k, v in pairs(more) do o[k] = v end return o end
 function O:recognize_line(v)
   local im = picture(v) alive(self) local w, h = im:size() local W, H = line_size(self, w, h)
@@ -217,8 +224,8 @@ end
 function O:classification(v) return self:recognize_line(v).text end                           -- without a direction model the original answers with the text of the line
 local function find(self, im)
   local det = rawget(self, 'det') if det == nil then error('no detection model: give det_model_path', 3) end local c, lib = self.det_config, ort() local w, h = im:size()
-  local r = math.min(1, c.max_side_len / math.max(w, h)) local function side(v) return math.max(32, math.floor(v * r / 32 + 0.5) * 32) end local W, H = side(w), side(h)
-  local t, e = lib.tensor_from_image(im, { width = W, height = H, layout = 'nchw', channel_order = 'bgr', scale = 1 / 255, mean = { 0.485, 0.456, 0.406 }, std = { 0.229, 0.224, 0.225 } }) if not t then error(e, 3) end
+  local r = math.min(1, c.max_side_len / math.max(w, h)) local function side(v) return math.max(32, math.floor(v * r / 32) * 32) end local W, H = side(w), side(h)
+  local t, e = lib.tensor_from_image(im, { width = W, height = H, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, mean = { 0.485, 0.456, 0.406 }, std = { 0.229, 0.224, 0.225 } }) if not t then error(e, 3) end
   local list, why = lib.db_postprocess(run(det, t), { thresh = c.det_db_thresh, box_thresh = c.det_db_box_thresh, unclip_ratio = c.det_db_unclip_ratio, use_dilate = c.det_db_use_dilate, use_polygon_score = c.det_use_polygon_score,
     meta = { scale_x = W / w, scale_y = H / h, src_width = w, src_height = h } }) if not list then error(why, 3) end
   local out = {} for i, d in ipairs(list) do
@@ -231,7 +238,11 @@ function O:detect(v) local im = picture(v) alive(self) return find(self, im) end
 function O:ocr(v)
   local im = picture(v) alive(self) local found, lib, texts = find(self, im), ort(), {}
   for i, d in ipairs(found) do
-    local W, H = line_size(self, d.w, d.h) local t, e = lib.tensor_from_quad(im, d.box, with(LINE, { width = W, height = H })) if not t then error(e, 2) end
+    local b = d.box local function side(p, q) return math.floor(math.sqrt((p.x - q.x) ^ 2 + (p.y - q.y) ^ 2) + 0.5) end local w, h = math.max(side(b[1], b[2]), side(b[4], b[3])), math.max(side(b[1], b[4]), side(b[2], b[3]))
+    if h >= 1.5 * w then                                                                     -- a tall place is text turned a quarter: read from top to bottom. The cut out pixels are turned, so the first row is the last column, one pixel inside
+      local ux, uy = (b[2].x - b[1].x) / math.max(w, 1), (b[2].y - b[1].y) / math.max(w, 1) local function at(q) return { x = q.x - ux, y = q.y - uy } end b, w, h = { at(b[2]), at(b[3]), at(b[4]), at(b[1]) }, h, w
+    end
+    local W, H = line_size(self, w, h) local t, e = lib.tensor_from_quad(im, b, with(LINE, { width = W, height = H })) if not t then error(e, 2) end
     local r = read_line(self, t) d.det_confidence, d.confidence, d.text = d.confidence, r.confidence, r.text texts[i] = r.text
   end
   return { lines = found, text = table.concat(texts, '\n') }
