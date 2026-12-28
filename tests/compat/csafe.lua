@@ -53,3 +53,10 @@ end
 -- drawing on matrices of more than 64 channels
 for _, n in ipairs { 5, 64, 65, 512 } do local m = mat.zeros(20, 20, 'uint8c' .. n) local box = { { x = 2, y = 2 }, { x = 15, y = 3 }, { x = 9, y = 16 } }
   for _, f in ipairs { function() return cv.fill_poly(m, { box }, 7) end, function() return cv.polylines(m, { box }, true, 7, 2) end, function() return cv.line(m, 1, 1, 18, 18, 7, 1) end, function() return cv.circle(m, 9, 9, 5, 7, -1) end, function() return cv.rectangle(m, 1, 1, 8, 8, 7, -1) end, function() return cv.put_text(m, 'Ab', 2, 15, 0, 0.5, 7) end, function() return cv.flood_fill(m, 0, 19, 7) end, function() return cv.copy_make_border(m, 1, 1, 1, 1, cv.BORDER_CONSTANT, 7) end } do pcall(f) end end
+-- roi and reshape: the matrix they came from goes first, by destroy or by the collector; views of views; nothing is kept
+do local function rss() local f = io.open('/proc/self/statm') if not f then return 0 end local _, r = f:read('n', 'n') f:close() return r * 4096 end
+  local m = mat.zeros(6, 8, 'uint8c3') m:set(3, 4, 77, 1) local r = m:roi(2, 1, 4, 4) local rr = r:roi(1, 1, 2, 3) local flat = m:reshape(1, 48, 3) assert(rr:get(1, 1, 1) == 77 and flat:get(0, 28, 1) == 77)
+  m:destroy() assert(not pcall(m.get, m, 0, 0)) rr:set(0, 0, 9, 2) assert(r:get(1, 1, 2) == 9 and flat:get(0, 19, 2) == 9) r:destroy() r = nil collectgarbage() flat:set(0, 28, 5, 1) assert(rr:get(1, 1, 1) == 5) flat = nil collectgarbage() assert(rr:get(1, 1, 1) == 5 and rr:get(0, 0, 2) == 9)
+  cv.circle(rr, 0, 0, 1, 200, -1) local low
+  for i = 1, 400 do local a = mat.zeros(1000, 1000) local b, c = a:roi(1, 1, 900, 900), a:reshape(500, 2000) local d = b:roi(3, 3, 5, 5) if i % 3 == 0 then a:destroy() elseif i % 3 == 1 then b:destroy() c:destroy() end d:set(0, 0, i % 256) assert(d:get(0, 0) == i % 256) if i % 40 == 0 then a, b, c, d = nil, nil, nil, nil collectgarbage() low = low or rss() end end
+  collectgarbage() if not os.getenv('ASAN_OPTIONS') then assert(rss() - low < 100e6, 'views are kept') end end
