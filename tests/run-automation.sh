@@ -531,10 +531,14 @@ if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/
   mkdir -p "$dir/fz"; box=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$dir/fz" "$dir/fz" --unshare-all --die-with-parent --new-session --setenv HOME "$dir/fz" --setenv TMPDIR "$dir/fz" --chdir "$dir/fz")
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz.lua" 1 8 1500 | tail -1 | grep -q "FUZZ OK"
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
+  "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_cv.lua" 1 6 1500 | tail -1 | grep -q "FUZZ OK"
+  "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_pics.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
+  cc -std=c11 -O1 -w -I Lua -I iOS -I Lua/compat -I tests tests/waitany.c iOS/AutoBridge.c tests/hoststub.c $(printf '%s\n' "${LUA[@]}" | grep -vx 'Lua/compat/ffi.c') -lm -lpthread -o "$dir/waitany" 2>/dev/null
+  "${box[@]}" "$dir/waitany" | tail -1 | grep -q "WAITANY OK"
   "${box[@]}" env ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1 "$dir/fuzz" "$PWD/tests/fuzz_unix.lua" 1 6 4000 | tail -1 | grep -q "FUZZ OK"
   "${box[@]}" env ASAN_OPTIONS=detect_leaks=0 "$dir/fuzz" "$PWD/tests/fuzz_modules.lua" 1 6 2500 | tail -1 | grep -q "FUZZ OK"      # a Lua function given to JavaScript stays allocated: 8 bytes, by design
 else echo "SKIP: random calls need bwrap"; fi
-echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 24 000 lời gọi unix + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
+echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 24 000 lời gọi unix + 6 000 dữ liệu hỏng cho các bộ đọc + 15 000 lời gọi image.cv và tệp ảnh hỏng (ASan/UBSan), waitpid for any child"
 
 # 3y1c2) Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
 if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null; then
