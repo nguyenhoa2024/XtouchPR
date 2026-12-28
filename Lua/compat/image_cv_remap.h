@@ -86,7 +86,7 @@ static int k_warp_map(lua_State *L){
         else memset(t,0,sizeof t);
         const int bh=h<16?(int)h:16, bw=w<1024/bh?(int)w:1024/bh;           /* the library's blocks: the sums start anew at each */
         for(int y=0;y<h;y++){ check_stop(L,y); for(int x=0;x<w;x+=bw){ const int n=w-x<bw?(int)w-x:bw; double X0=t[0]*x+t[1]*y+t[2], Y0=t[3]*x+t[4]*y+t[5], W0=t[6]*x+t[7]*y+t[8];
-            for(int i=0;i<n;i++){ double W=W0+t[6]*i; W=W!=0?(how?32.:1.)/W:0; int X=sat32((X0+t[0]*i)*W), Y=sat32((Y0+t[3]*i)*W); if(how){ at[i]=(unsigned short)((Y&31)*32+(X&31)); X>>=5; Y>>=5; } xy[2*i]=sat16(X); xy[2*i+1]=sat16(Y); }
+            for(int i=0;i<n;i++){ double W=W0+t[6]*i; W=W!=0?(how?32.:1.)/W:0; double U=(X0+t[0]*i)*W, V=(Y0+t[3]*i)*W; if(i<(n&~15)){ U=round(U); V=round(V); }      /* sixteen at a time: halves go away from zero there */ int X=sat32(U), Y=sat32(V); if(how){ at[i]=(unsigned short)((Y&31)*32+(X&31)); X>>=5; Y>>=5; } xy[2*i]=sat16(X); xy[2*i+1]=sat16(Y); }
             remap_row(m,o,y,x,xy,at,n,how,b,cval); } }
     }
     lua_pushvalue(L,place); return 1;

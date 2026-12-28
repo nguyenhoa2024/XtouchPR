@@ -100,4 +100,6 @@ for i in range(240):
     m = [1 + r.uniform(-.5, .5), r.uniform(-.6, .6), r.uniform(-9, 9), r.uniform(-.6, .6), 1 + r.uniform(-.5, .5), r.uniform(-9, 9)] if i % 9 else [1, 0, 2, 0, 1, 1]
     img(w, h, r.choice((1, 1, 2, 3, 4)), kind, i, op, *[repr(v) for v in ([] if op == 'remap' else m if op == 'affine' else m + [r.uniform(-.01, .01), r.uniform(-.01, .01), 1])], *r.choice(((w, h), (33, 20), (80, 12))), how, b)
 for i in range(160): w, h = r.choice(((9, 7), (24, 18), (3, 5), (40, 31), (2, 2))); dw, dh = r.choice(((w * 2, h * 2), (max(1, w // 2), max(1, h // 2)), (13, 11), (w, 1), (37, 50), (5, 40))); img(w, h, r.choice((1, 2, 3, 4)), ('uint16', 'int16', 'float32', 'float64', 'uint8')[i % 5], i, 'resize', dw, dh, (1, 2, 4, 3)[i // 5 % 4])
+for i in range(30):      # places in the middle between two steps: the library rounds sixteen of a row away from zero and the rest to even
+    f = r.choice((.5, 1.5, .25)) if i % 3 == 0 else r.randrange(1, 64, 2) / 64.; img(23, 17, r.choice((1, 3)), r.choice(('uint8', 'uint16', 'float32')), i, 'perspective' if i % 5 else 'affine', *[repr(v) for v in [1, 0, -f, 0, 1, f - 3] + ([0, 0, 1] if i % 5 else [])], *r.choice(((37, 20), (16, 12), (9, 30))), i % 3, r.choice((0, 1, 4)))
 for g, l in lists.items(): open(D + g + '.txt', 'w').write('\n'.join(l) + '\n')
