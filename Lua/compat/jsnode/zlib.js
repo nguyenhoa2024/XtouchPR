@@ -46,7 +46,7 @@ function settings(options) {
 function taken(r, most) {
   if (typeof r !== 'number') {
     if (r[1] === 'TOOBIG') throw coded(RangeError, 'ERR_BUFFER_TOO_LARGE', 'Cannot create a Buffer larger than ' + most + ' bytes');
-    var e = new Error(r[0] === 2 ? 'Dictionary needed but not provided' : r[0] === -5 ? 'inflate failed' : r[1] || codeTexts[r[0]] || 'zlib error');
+    var e = new Error(r[0] === 2 && r[1] === 'Missing dictionary' ? 'Dictionary needed but not provided' : r[0] === -5 ? 'inflate failed' : r[1] || codeTexts[r[0]] || 'zlib error');
     e.errno = r[0]; e.code = codeNames[r[0]] || 'Z_ERRNO';
     throw e;
   }
