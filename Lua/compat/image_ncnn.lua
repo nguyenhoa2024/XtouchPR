@@ -21,7 +21,10 @@ local function wrap(t) local m = E.object(MAT) inner[m] = t return m end
 MAT.__tostring = function(m) local t = inner[m] if not t then return 'ncnn.mat{destroyed}' end return ('ncnn.mat{%s,%dD}'):format(t:type(), #t:shape()) end
 -- What a call gave: tensors become matrices, also inside one table (topk, sort, lists of results).
 local function out(v) if is_tensor(v) then return wrap(v) end if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do o[k] = is_tensor(x) and wrap(x) or x end return o end return v end
-local function words(e) local keep = tostring(e):match('^(.* expects tensor shape %[N, K%*D%])$') or tostring(e):match('^keypoint_count is required when tensor width .*$') if keep then return keep end return (tostring(e):gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
+-- What the original says about shapes keeps the word tensor; boxes of clip_boxes and scale_boxes are "boxes" (asked 28 Dec 2026).
+local function words(e) e = tostring(e) local box = e:match('^(%l+_boxes) expects tensor shape %[N, 4%]$') if box == 'clip_boxes' or box == 'scale_boxes' then return box .. ' expects boxes shape [N, 4]' end
+  if e:find(' expects tensor shape [', 1, true) or e:find('^%l+_count is required when tensor width ') then return e end if e == 'rotated boxes tensor must have shape [5] or [N, 5]' then return 'rotated boxes must have shape [5] or [N, 5]' end if e == 'boxes must have shape [N, 4]' then return 'nms expects boxes shape [N, 4]' elseif e == 'boxes must have shape [N, 5]' then return 'rotated boxes must have shape [5] or [N, 5]' end
+  return (e:gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
 local function self_of(m) local t = inner[m] if t == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end if not t then bad(1, '?', 'ncnn.mat has been destroyed') end return t end
 -- (results of a pcall) -> the same for the script; an error keeps its words with the names of this module
 local function again(e) e = tostring(e) local i, w = e:match("^bad argument #(%-?%d+) to '[^']*' %((.*)%)$") error('\1' .. (i or 0) .. ':' .. words(w or e), 0) end
