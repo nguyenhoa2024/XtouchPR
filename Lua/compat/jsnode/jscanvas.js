@@ -183,6 +183,7 @@ function Path2D(from) {
   var t = new Track(); states.set(this, t);
   if (from instanceof Path2D) t.append(UNIT, states.get(from)); else if (typeof from === 'string') svgPath(t, from);
 }
+[[CanvasGradient, 'CanvasGradient'], [CanvasPattern, 'CanvasPattern'], [Path2D, 'Path2D']].forEach(function (p) { hide(p[0].prototype, Symbol.toStringTag, { value: p[1], configurable: true }); });
 // The path calls a context and a Path2D share: get(this) answers [track, matrix].
 function pathCalls(into, get, names, hidden) {
   var calls = {

@@ -449,4 +449,15 @@ Q([=[~ image.load_data()]=], [=[THROW Error: plain message]=])
 image.load_data = function() return nil, 'failed' end
 Q([=[~ image.load_data()]=], [=[THROW Error: Failed to load image]=])
 image.load_data = real
+-- Object.prototype.toString, setAuthTag of a cipher, the promisified forms, require.resolve.paths: asked on the original on 28 Dec 2026.
+for _, p in ipairs { { "createHash('md5')", 'Hash' }, { "createHmac('md5', 'k')", 'Hmac' }, { "createCipheriv('aes-128-cbc', '0123456789abcdef', '0123456789abcdef')", 'Cipher' }, { "createDecipheriv('aes-128-cbc', '0123456789abcdef', '0123456789abcdef')", 'Cipher' },
+  { "getDiffieHellman('modp1')", 'DiffieHellman' }, { "createECDH('prime256v1')", 'ECDH' }, { "createSign('sha256')", 'Sign' }, { "createVerify('sha256')", 'Verify' } } do
+  Q("(function () { var x = require('crypto')." .. p[1] .. "; return [Object.prototype.toString.call(x), x[Symbol.toStringTag]] })()", '["[object ' .. p[2] .. ']","' .. p[2] .. '"]')
+end
+Q([=[require('crypto').createCipheriv('aes-128-gcm', '0123456789abcdef', '012345678901').setAuthTag(Buffer.alloc(16))]=], [=[THROW Error: setAuthTag is only valid for decryption]=])
+Q([=[['deflate', 'inflate', 'gzip', 'gunzip', 'deflateRaw', 'inflateRaw', 'unzip', 'brotliCompress', 'brotliDecompress'].map(function (k) { return typeof require('zlib')[k][require('util').promisify.custom] }).filter(function (t) { return t !== 'function' }).length]=], '0')
+Q([=[~ (function () { var z = require('zlib'), p = require('util').promisify; return p(z.gzip)('abc').then(p(z.gunzip)).then(String) })()]=], '"abc"')
+Q([=[~ (function () { var z = require('zlib'), p = require('util').promisify; return p(z.brotliCompress)('abc').then(p(z.brotliDecompress)).then(String) })()]=], '"abc"')
+Q([=[~ require('util').promisify(require('zlib').gunzip)('abc').then(function () { return 'read' }, function (e) { return e instanceof Error })]=], 'true')
+Q([=[[require.resolve.paths('fs'), require.resolve.paths('x').length, require.resolve.paths('x')[0] === require.getBaseDir()]]=], '[null,1,true]')
 if #bad > 0 then error(#bad .. ' of ' .. n .. ' differ:\n' .. table.concat(bad, '\n'), 0) end

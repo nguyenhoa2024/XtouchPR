@@ -196,6 +196,14 @@ function brStep(s, pack, bytes, op) {
   var create = function (options) { return new C(options); };
   [[sync, d[0] + 'Sync'], [later, d[0]], [C, d[1]], [create, 'create' + d[1]]].forEach(function (p) { Object.defineProperty(p[0], 'name', { value: p[1] }); zlib[p[1]] = p[0]; });
 });
+// util.promisify takes these, as the original has them; the promise is that of the call with a callback.
+var custom = internal.require('util').promisify.custom;
+['deflate', 'inflate', 'gzip', 'gunzip', 'deflateRaw', 'inflateRaw', 'unzip', 'brotliCompress', 'brotliDecompress'].forEach(function (name) {
+  var run = zlib[name];
+  Object.defineProperty(run, custom, { configurable: true, value: function (buffer, options) {
+    return new Promise(function (resolve, reject) { run(buffer, options === undefined ? {} : options, function (e, out) { if (e) reject(e); else resolve(out); }); });
+  } });
+});
 Object.keys(constants).forEach(function (k) { Object.defineProperty(zlib, k, { value: constants[k], enumerable: true, writable: false, configurable: false }); });
 // `length` of each function as the original listed it (2026-12-26)
 'crc32/2 deflateSync/2 inflateSync/2 deflateRawSync/2 inflateRawSync/2 gzipSync/2 gunzipSync/2 unzipSync/2 deflate/3 inflate/3 deflateRaw/3 inflateRaw/3 gzip/3 gunzip/3 unzip/3 createDeflate/1 createInflate/1 createDeflateRaw/1 createInflateRaw/1 createGzip/1 createGunzip/1 createUnzip/1 Deflate/1 Inflate/1 DeflateRaw/1 InflateRaw/1 Gzip/1 Gunzip/1 Unzip/1 brotliCompressSync/2 brotliDecompressSync/2 brotliCompress/3 brotliDecompress/3 createBrotliCompress/1 createBrotliDecompress/1 BrotliCompress/1 BrotliDecompress/1'.split(' ').forEach(function (item) { var p = item.split('/'), f = zlib[p[0]]; if (typeof f === 'function' && f.length !== Number(p[1])) Object.defineProperty(f, 'length', { value: Number(p[1]), configurable: true }); });

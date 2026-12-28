@@ -18,6 +18,7 @@ local TYPES = { float32 = 'float32', float = 'float32', double = 'double', float
 local function is_mat(v) return inner[v] ~= nil end
 local function is_tensor(v) return type(v) == 'userdata' and got(v) == 'onnxruntime.tensor' end
 local function wrap(t) local m = E.object(MAT) inner[m] = t return m end
+MAT.__gc = function(m) inner[m] = false end                   -- only this handle: other mats may share the tensor
 MAT.__tostring = function(m) local t = inner[m] if not t then return 'ncnn.mat{destroyed}' end return ('ncnn.mat{%s,%dD}'):format(t:type(), #t:shape()) end
 -- What a call gave: tensors become matrices, also inside one table (topk, sort, lists of results).
 local function out(v) if is_tensor(v) then return wrap(v) end if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do o[k] = is_tensor(x) and wrap(x) or x end return o end return v end

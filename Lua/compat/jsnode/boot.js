@@ -173,7 +173,7 @@
     // Its own require: names relative to this file also when it is called later, from a callback.
     var own = function (name) { dirs.push(module.path); try { return require(name); } finally { dirs.pop(); } };
     own.resolve = function (name) { dirs.push(module.path); try { return require.resolve(name); } finally { dirs.pop(); } };
-    own.cache = fileCache; own.main = mainModule || module;
+    own.resolve.paths = require.resolve.paths; own.cache = fileCache; own.main = mainModule || module;
     module.require = own;
     fileCache[file] = module;
     if (!mainModule) mainModule = module;
@@ -212,6 +212,7 @@
     if (!file) throw missing(name);
     return file;
   };
+  require.resolve.paths = function paths(name) { return builtinName(String(name)) ? null : [require.getBaseDir()]; };      // one folder, no node_modules
   require.cache = fileCache;
   require.builtinModules = builtinNames.slice();
   // Modules a script gives itself: register(name, module) makes require(name) answer that value, preload(name, source) runs the source as a module now.
@@ -233,7 +234,7 @@
   function requireFrom(dir) {
     function inside(run) { return function (name) { dirs.push(dir); try { return run(name); } finally { dirs.pop(); } }; }
     var own = inside(function (name) { return require(name); });
-    own.resolve = inside(function (name) { return require.resolve(name); }); own.cache = fileCache; own.main = mainModule;
+    own.resolve = inside(function (name) { return require.resolve(name); }); own.resolve.paths = require.resolve.paths; own.cache = fileCache; own.main = mainModule;
     ['builtinModules', 'isBuiltin', 'register', 'setBaseDir', 'getBaseDir'].forEach(function (k) { own[k] = require[k]; });
     return own;
   }
