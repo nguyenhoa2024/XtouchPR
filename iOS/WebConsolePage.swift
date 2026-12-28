@@ -215,7 +215,7 @@ function call(path,opt,again){opt=opt||{};var h=Object.assign({},opt.headers),mi
  return (token?Promise.resolve():enter(opt.quiet)).then(function(){mine=token;if(token)h.Authorization="Bearer "+token;return fetch(path,Object.assign({},opt,{headers:h}))}).then(function(r){if(r.status!==401||again)return r;
   if(token===mine){token="";store.set("sessionStorage","moc_token","")}                       // another request may have signed in again meanwhile
   return (token?Promise.resolve():enter(opt.quiet)).then(function(){return call(path,opt,true)})})}
-function post(path,body){return call(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}).then(function(r){return r.json().catch(function(){return null}).then(function(j){if(!r.ok||!j||j.code!==0)throw new Error(j&&(j.message||j.error)||"HTTP "+r.status);return j.data})})}
+function post(path,body){return call(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}).then(function(r){return r.json().catch(function(){return null}).then(function(j){if(!r.ok||!j||j.code!==0)throw Object.assign(new Error(j&&(j.message||j.error)||"HTTP "+r.status),{detail:j&&j.detail});return j.data})})}
 function files(dir){return post("/file_list",{directory:dir}).then(function(d){return (d&&d.list||d||[]).filter(function(f){return f.name!=="."&&f.name!==".."})})}
 // The folder is looked at again before something is put there: a file that was made meanwhile must not be lost.
 function there(path){var i=path.lastIndexOf("/");return files(path.slice(0,i)||"/").then(function(l){return l.filter(function(f){return f.name===path.slice(i+1)})[0]||null})}
@@ -256,15 +256,18 @@ function state(poll){if(poll&&polling)return Promise.resolve();var me=++asked,st
  return call("/api/status",{quiet:!!poll,signal:stop?stop.signal:undefined}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){if(me===asked){running=!!j.running;paused=!!j.paused;show()}}).catch(function(){if(me===asked){$("state").className="chip";$("state").lastChild.textContent=$("sub").textContent=L("Mất kết nối","Not connected")}}).then(function(){clearTimeout(t);if(polling===me)polling=0})}
 function show(){$("state").className="chip"+(running?" on":"");$("state").lastChild.textContent=running?(paused?L("Tạm dừng","Paused"):L("Đang chạy","Running"))+(chosen?" · "+chosen.split("/").pop():""):chosen?chosen.split("/").pop():L("Sẵn sàng","Ready");$("state").title=$("sub").textContent=$("state").lastChild.textContent;$("sub").className=running?"on":"";$("run").disabled=running||!!acting.run;$("stop").disabled=!running;$("pause").disabled=!running||!!acting.pause;$("pause").firstChild.replaceChildren(svg(paused?"run":"pause"));word("pause",paused?L("Tiếp tục","Resume"):L("Tạm dừng","Pause"))}
 var onChosen=null,which=0,reported="";
-function selected(quiet){var me=++which;return call("/get_selected_script_file",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",quiet:!!quiet}).then(function(r){return r.json()}).then(function(j){if(me!==which||!j||j.code!==0)return chosen;var d=j.data,now=d&&(d.filename||d)||"";if(typeof now!=="string")now="";reported=now;if(now&&!/^\/?lua\//.test(now)&&now[0]!=="/")now="/lua/scripts/"+now;
+function selected(quiet){var me=++which;return call("/get_selected_script_file",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"path":true}',quiet:!!quiet}).then(function(r){return r.json()}).then(function(j){if(me!==which||!j||j.code!==0)return chosen;var d=j.data,now=d&&(d.filename||d)||"";if(typeof now!=="string")now="";reported=d&&d.path||"";if(reported.indexOf(home+"/")===0)now=reported.slice(home.length);if(now&&!/^\/?lua\//.test(now)&&now[0]!=="/")now="/lua/scripts/"+now;
  if(now!==chosen){chosen=now;show();if(onChosen)onChosen()}return chosen}).catch(function(){return chosen})}
 function short(p){return p.replace(/^\/?lua\/scripts\//,"")}
 // The phone looks for a name in lua/scripts first: a file elsewhere is named with its whole path, else one of the same name there would be taken for it.
 function whole(p){return /^\/?lua\/scripts\//.test(p)?short(p):p.indexOf(home+"/")===0?p:home+(p[0]==="/"?"":"/")+p}
 // The script is named in the request: what was chosen meanwhile, here or on the phone, is never run in its place.
-function launch(p,named){return post("/launch_script_file",!p?{}:named?{filename:p,reported:true}:{filename:whole(p)}).then(function(){say(L("Đã chạy","Started"));setTimeout(state,300)})}
+function launch(p){return begin({filename:whole(p)})}
+// The button in the head: the script shown there, by its whole path. The phone refuses when another one is chosen by now.
+function launchShown(){return begin({filename:reported,reported:true}).catch(function(e){if(e.detail==="selection changed")e=new Error(L("Script được chọn vừa đổi, chưa chạy gì. Hãy bấm Chạy lại.","The chosen script has changed, nothing was run. Press Run again."));throw e})}
+function begin(what){return post("/launch_script_file",what).then(function(){say(L("Đã chạy","Started"));setTimeout(state,300)})}
 function order(k,fn){return task(function(){if(acting[k])return;acting[k]=true;show();return fn().then(function(){return new Promise(function(ok){setTimeout(ok,200)}).then(function(){return state()})},function(e){selected();return state().then(function(){throw e})}).finally(function(){acting[k]=false;show()})})}
-$("run").onclick=order("run",function(){return launch(reported,true)});$("stop").onclick=order("stop",function(){return post("/stop_script")});$("pause").onclick=order("pause",function(){return post(paused?"/resume_script":"/pause_script")});
+$("run").onclick=order("run",function(){return launchShown()});$("stop").onclick=order("stop",function(){return post("/stop_script")});$("pause").onclick=order("pause",function(){return post(paused?"/resume_script":"/pause_script")});
 show();state().then(function(){return selected()});setInterval(function(){if(document.hidden||leaving)return;state(true);if(++rounds%2===0)selected(true)},2500);
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&!leaving){polling=0;state(true);selected(true)}});
 // --- live screen: pictures one after the other, touches in the order they were made
@@ -363,7 +366,7 @@ function logs(big){var box=el("div",{class:"logs"+(big?" big":"")}),hold=false,a
 var P={};
 // --- scripts
 P.script_choose=function(){
- var dir=query.get("path")||"/lua/scripts",list=el("div",{class:"list"}),crumb=el("div",{class:"crumb"}),filter=el("input",{placeholder:L("Tìm…","Search…"),type:"search","aria-label":L("Tìm","Search"),on:{input:draw}}),items=[],ready=false,turn=0,lost=strip(),unsent=strip(),drop,head=el("div",{class:"labels"}),
+ var dir=query.get("path")||"/lua/scripts",list=el("div",{class:"list"}),crumb=el("div",{class:"crumb"}),filter=el("input",{placeholder:L("Tìm…","Search…"),type:"search","aria-label":L("Tìm","Search"),on:{input:draw}}),items=[],ready=false,turn=0,lost=strip(),unsent=el("div"),drop,head=el("div",{class:"labels"}),
   only=store.get("localStorage","moc_only")!=="0",sort=(store.get("localStorage","moc_sort")||"date-").match(/^(name|size|date)([+-])$/)||["","date","-"],by=sort[1],up_=sort[2]==="+";
  var BIN=/^(zip|gz|7z|tar|deb|ipa|tipa|db|sqlite|dylib|nb|onnx|mlmodel|mp3|m4a|wav|mp4|mov|pdf|ttf|otf|dat|bin|xxt)$/;
  function under(d,n){return (d==="/"?"":d)+"/"+n}
@@ -409,12 +412,13 @@ P.script_choose=function(){
  var lots=Promise.resolve(),sending=0;
  addEventListener("beforeunload",function(e){if(sending){e.preventDefault();e.returnValue=""}});
  function up(l,base,lost){deliver([].map.call(l,function(f){return{to:f.rel||f.webkitRelativePath||f.name,file:f.file||f}}),base,lost||[])}
- function deliver(a,base,lost){sending++;lots=lots.then(function(){return send(a,base,lost)}).catch(fail).then(function(){sending--})}
+ // at: the message of this lot, with its own Retry; it stays until it is tried again or closed, whatever becomes of the other lots.
+ function deliver(a,base,lost,at){if(at)trouble(at);sending++;lots=lots.then(function(){return send(a,base,lost,at||unsent.appendChild(strip()))}).catch(fail).then(function(){sending--})}
  function overwrite(a){return confirm(a.map(function(f){return f.to}).slice(0,8).join("\n")+(a.length>8?"\n…":"")+"\n\n"+L("Đã có trên máy. Ghi đè?","Already on the device. Overwrite?"))}
  // Names that are taken are asked for once, before anything is sent. Everything else is sent as new only (If-None-Match), so a file that is there after all, or in a folder below, is not replaced: those are asked for together at the end.
- function send(a,base,lost){var n=0,q=a.slice(),taken=[],left=[],said="",made={};trouble(unsent);
-  function step(f){var parts=f.to.split("/").slice(0,-1),at="",dirs=Promise.resolve(),over=[];say(L("Đang tải lên ","Uploading ")+f.to+"…");
-   parts.forEach(function(d){at+=(at?"/":"")+d;var p=under(base,at);over.push(p);if(!made[p])dirs=dirs.then(function(){return post("/mkdir",{directory:p}).then(function(){made[p]=1},function(){})})});       // one that is there already is refused as well: the file will tell
+ function send(a,base,lost,at){var n=0,q=a.slice(),taken=[],left=[],said="",made={};
+  function step(f){var parts=f.to.split("/").slice(0,-1),way="",dirs=Promise.resolve(),over=[];say(L("Đang tải lên ","Uploading ")+f.to+"…");
+   parts.forEach(function(d){way+=(way?"/":"")+d;var p=under(base,way);over.push(p);if(!made[p])dirs=dirs.then(function(){return post("/mkdir",{directory:p}).then(function(){made[p]=1},function(){})})});       // one that is there already is refused as well: the file will tell
    return dirs.then(function(){return call("/api/file?path="+encodeURIComponent(under(base,f.to)),{method:"PUT",headers:f.over?{}:{"If-None-Match":"*"},body:f.file})}).then(function(r){
      if(r.ok){n++;over.forEach(function(p){made[p]=1});return}if(r.status===412&&!f.over){taken.push(f);return}
      return r.json().catch(function(){return{}}).then(function(j){left.push(f);said=f.to+": "+(j.message||"HTTP "+r.status);if(r.status===401||r.status===403){left=left.concat(q);q=[]}})},
@@ -424,7 +428,7 @@ P.script_choose=function(){
     if(q.length){step(q.shift()).then(go_,function(e){said=why(e);go_()});return}
     if(taken.length){var t=taken;taken=[];if(overwrite(t)){t.forEach(function(f){f.over=true});q=t;go_();return}}done()})()})}).then(function(){
     say(n+L(" tệp đã tải lên"," files uploaded"),left.length>0);
-    trouble(unsent,[left.length?left.length+L(" tệp chưa tải lên"," files not uploaded")+". "+said:"",lost.length?L("Không đọc được, đã bỏ qua: ","Could not be read, skipped: ")+lost.slice(0,8).join(", ")+(lost.length>8?"…":""):""].filter(Boolean).join("\n"),left.length?function(){deliver(left,base,[])}:null,true);
+    trouble(at,[left.length?left.length+L(" tệp chưa tải lên"," files not uploaded")+". "+said:"",lost.length?L("Không đọc được, đã bỏ qua: ","Could not be read, skipped: ")+lost.slice(0,8).join(", ")+(lost.length>8?"…":""):""].filter(Boolean).join("\n"),left.length?function(){deliver(left,base,[],at)}:null,true);if(at.hidden)at.remove();
     if(n||base===dir)return load()})}
  function make(folder){var n=prompt(folder?L("Tên thư mục","Folder name"):L("Tên tệp","File name"),folder?"":"script.lua");if(!n)return;if(folder)return post("/mkdir",{directory:join(n)}).then(load);
   if(!/\.[^.\/]+$/.test(n))n+=".lua";var p=join(n);return there(p).then(function(f){if(f)throw new Error(n+": "+L("đã có tệp tên này","this name is taken"));return post("/write_file",{filename:p,data:text64(/\.lua$/i.test(n)?"-- "+n+"\n":"")})}).then(function(){edit(p)})}

@@ -2195,7 +2195,10 @@ extension WebControlServer {
             }
         case "/get_selected_script_file":
             DispatchQueue.main.async {
-                self.compatReply(conn, 0, done, data: ["filename": AutomationHost.shared.selectedScriptURL.map(WebControlServer.selectedName) ?? ""])
+                // "path": true (own pages) also asks for the whole path: a name alone may be that of a file in lua/scripts or of one outside of it.
+                let chosen = AutomationHost.shared.selectedScriptURL; var data = ["filename": chosen.map(WebControlServer.selectedName) ?? ""]
+                if body["path"] as? Bool == true { data["path"] = chosen?.path ?? "" }
+                self.compatReply(conn, 0, done, data: data)
             }
         case "/check_syntax":
             // The same bytes that /spawn would run, of any length and in any encoding.
@@ -2205,13 +2208,14 @@ extension WebControlServer {
             // Chỉ báo code 0 khi host đã TIẾP NHẬN chạy (không báo thành công khi bị từ chối).
             let ticket = AutomationHost.shared.stopTicket, named: URL?
             guard !AutomationHost.shared.occupied else { compatReply(conn, Code.running, Say.running); return }
-            if body["filename"] != nil {                                        // documented: this file, the selection stays
+            if body["reported"] as? Bool == true {                              // own pages: "filename" is the path that /get_selected_script_file gave; only the script that is still chosen runs
+                named = AutomationHost.shared.selectedScriptURL
+                guard body["filename"] as? String == named?.path ?? "" else { compatReply(conn, Code.failed, Say.failed, detail: "selection changed"); return }
+            } else if body["filename"] != nil {                                 // documented: this file, the selection stays
                 guard let name = body["filename"] as? String, !name.isEmpty else { refuse(); return }
-                // "reported" (own pages): the name is one that /get_selected_script_file gave. While that script is still the chosen one it is meant, also when it lies outside of lua/scripts, where a file there may bear the same name.
-                let chosen = body["reported"] as? Bool == true ? AutomationHost.shared.selectedScriptURL.flatMap { WebControlServer.selectedName($0) == name ? $0 : nil } : nil
-                named = chosen ?? WebControlServer.scriptFile(name)
+                named = WebControlServer.scriptFile(name)
             } else { named = AutomationHost.shared.selectedScriptURL }
-            guard let url = named else { compatReply(conn, Code.missing, body["filename"] == nil ? tr("Chưa chọn script") : Say.unreadable); return }
+            guard let url = named else { compatReply(conn, Code.missing, body["filename"] == nil || body["reported"] as? Bool == true ? tr("Chưa chọn script") : Say.unreadable); return }
             let p: AutomationHost.Program
             switch AutomationHost.shared.program(url) {
             case .failure(let error): compatReply(conn, Code.failed, error.message); return

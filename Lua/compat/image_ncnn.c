@@ -32,7 +32,7 @@ static void nc_ex_drop(NcEx *e){ if(e->ex){ moc_ncnn_extractor_close(e->ex); e->
 static int nc_ex_gc(lua_State *L){ nc_ex_drop((NcEx*)luaL_checkudata(L,1,NC_EX)); return 0; }
 static int nc_flag(lua_State *L, int t, const char *k){ int v=-1; if(lua_istable(L,t)){ if(lua_getfield(L,t,k)!=LUA_TNIL) v=lua_toboolean(L,-1); lua_pop(L,1); } return v; }
 static void nc_options(lua_State *L, int t, MocNcnnOptions *o){
-    o->threads=0; if(lua_istable(L,t)){ if(lua_getfield(L,t,"num_threads")==LUA_TNUMBER){ lua_Integer v=0; if(lua_tointegerx(L,-1,NULL)) v=lua_tointeger(L,-1); o->threads = v>0 && v<=64 ? (int)v : 0; } lua_pop(L,1); }
+    o->threads=0; if(lua_istable(L,t)){ if(lua_getfield(L,t,"threads")!=LUA_TNUMBER){ lua_pop(L,1); lua_getfield(L,t,"num_threads"); } if(lua_isnumber(L,-1)){ lua_Integer v=0; if(lua_tointegerx(L,-1,NULL)) v=lua_tointeger(L,-1); o->threads = v>0 && v<=64 ? (int)v : 0; } lua_pop(L,1); }
     o->light=nc_flag(L,t,"light_mode"); if(o->light<0) o->light=nc_flag(L,t,"lightmode"); o->winograd=nc_flag(L,t,"use_winograd_convolution"); o->sgemm=nc_flag(L,t,"use_sgemm_convolution"); o->packing=nc_flag(L,t,"use_packing_layout"); o->int8=nc_flag(L,t,"use_int8_inference");
 }
 static int nc_version(lua_State *L){ if(!NC_HAVE) return 0; lua_pushstring(L,moc_ncnn_version()); return 1; }      /* nil: this program has no ncnn */

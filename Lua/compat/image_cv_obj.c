@@ -12,7 +12,7 @@
 #define PI 3.1415926535897932384626433832795
 enum { U8, S8, U16, S16, S32, F32, F64, NTYPES };
 static const char *const TYPE[NTYPES+1]={"uint8","int8","uint16","int16","int32","float32","float64",NULL};
-typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;      /* the layout of image_cv.c */
+#include "image_cv_view.h"
 static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); if(m->rows<1 || m->cols<1) luaL_argerror(L,i,"the cv.mat has no elements"); return m; }
 static Mat *mat_new(lua_State *L, int rows, int cols, int ch, int type){     /* pushes it; made by image_cv.c (K.new, the upvalue of every function here), where the memory of matrices is counted */
     lua_pushvalue(L,lua_upvalueindex(1)); lua_pushinteger(L,rows); lua_pushinteger(L,cols); lua_pushinteger(L,ch); lua_pushstring(L,TYPE[type]); lua_call(L,4,1); return mat(L,-1);

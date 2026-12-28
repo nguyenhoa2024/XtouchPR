@@ -11,7 +11,7 @@
 #include <string.h>
 
 /* The matrix of image_cv.c, as it lays it out. */
-typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;
+#include "image_cv_view.h"
 enum { U8, S8, U16, S16, S32, F32, F64 };
 static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); if(m->rows<1 || m->cols<1) luaL_argerror(L,i,"the cv.mat has no elements"); return m; }
 extern int moc_img_stop(void);                                               /* the script was asked to stop */
@@ -164,23 +164,36 @@ static void gauss_kernel(float *k, int n, double sigma){
     for(int i=0,x=1-n;i<h;i++,x+=2){ double v=exp((double)(x*x)*scale)*mul; k[i]=k[n-1-i]=(float)v; }
     k[h]=(float)mul;
 }
-/* cv::sepFilter2D with one symmetric kernel of n taps for rows and columns; d may be s; tmp: w * h */
+/* cv::sepFilter2D with one symmetric kernel of n taps for rows and columns; d may be s; tmp: w * h. A row of more than five taps is summed from its left end, a shorter one from its centre (the pair beside
+   it first); a column always from its centre. */
 static void blur_f32(lua_State *L, const float *s, float *d, int w, int h, const float *k, int n, float *tmp){
     int r=n/2; double done=0;
     for(int y=0;y<h;y++){ toil(L,&done,(double)w*n); const float *S=s+(size_t)y*(size_t)w; float *T=tmp+(size_t)y*(size_t)w;
-        for(int x=0;x<w;x++){ float v=k[r]*S[x]; if(x>=r && x<w-r) for(int j=1;j<=r;j++) v+=k[r+j]*(S[x-j]+S[x+j]); else for(int j=1;j<=r;j++) v+=k[r+j]*(S[refl(x-j,w)]+S[refl(x+j,w)]); T[x]=v; } }
+        for(int x=0;x<w;x++){ float v; int in=x>=r && x<w-r;
+#define TAP(j) (in?S[x+(j)]:S[refl(x+(j),w)])
+            if(n>5){ v=k[0]*TAP(-r); for(int j=1;j<n;j++) v+=k[j]*TAP(j-r); }
+            else if(n==1 || (x==w-1 && w%2)){ v=k[r]*S[x]; for(int j=1;j<=r;j++) v+=k[r+j]*(TAP(j)+TAP(-j)); }
+            else { float z=(TAP(-1)+TAP(1))*k[r+1]; v=S[x]*k[r]+z; if(n==5) v+=(TAP(2)+TAP(-2))*k[r+2]; }
+#undef TAP
+            T[x]=v; } }
     for(int y=0;y<h;y++){ toil(L,&done,(double)w*n); float *o=d+(size_t)y*(size_t)w; const float *c=tmp+(size_t)y*(size_t)w;
         for(int x=0;x<w;x++) o[x]=k[r]*c[x];
         for(int j=1;j<=r;j++){ const float *p=tmp+(size_t)refl(y-j,h)*(size_t)w, *q=tmp+(size_t)refl(y+j,h)*(size_t)w; for(int x=0;x<w;x++) o[x]+=k[r+j]*(q[x]+p[x]); } }
 }
-/* cv::resize, INTER_LINEAR, of cn single precision channels; tmp: sh * dw * cn */
+/* cv::resize, INTER_LINEAR, of cn single precision channels; tmp: sh * dw * cn. Exactly half the size in both directions is the mean of four. */
 static void resize_f32(const float *s, int sw, int sh, float *d, int dw, int dh, int cn, float *tmp){
     if(sw==dw && sh==dh){ memcpy(d,s,sizeof(float)*(size_t)sw*(size_t)sh*(size_t)cn); return; }
-    double scx=(double)sw/dw, scy=(double)sh/dh;
-    for(int x=0;x<dw;x++){ float fx=(float)((x+0.5)*scx-0.5); int sx=flr(fx); fx-=(float)sx; if(sx<0){ fx=0; sx=0; } if(sx>=sw-1){ fx=0; sx=sw-1; } int s1=sx+1<sw?sx+1:sx; float a0=1.f-fx, a1=fx;
-        for(int y=0;y<sh;y++) for(int c=0;c<cn;c++){ const float *S=s+(size_t)y*(size_t)sw*(size_t)cn; tmp[((size_t)y*(size_t)dw+(size_t)x)*(size_t)cn+(size_t)c]=sx>=sw-1?S[sx*cn+c]:S[sx*cn+c]*a0+S[s1*cn+c]*a1; } }
-    for(int y=0;y<dh;y++){ float fy=(float)((y+0.5)*scy-0.5); int sy=flr(fy); fy-=(float)sy; if(sy<0){ fy=0; sy=0; } if(sy>=sh-1){ fy=0; sy=sh-1; } int s1=sy+1<sh?sy+1:sy; float b0=1.f-fy, b1=fy;
-        const float *S0=tmp+(size_t)sy*(size_t)dw*(size_t)cn, *S1=tmp+(size_t)s1*(size_t)dw*(size_t)cn; float *o=d+(size_t)y*(size_t)dw*(size_t)cn; for(int x=0;x<dw*cn;x++) o[x]=S0[x]*b0+S1[x]*b1; }
+    double scx=1./((double)dw/sw), scy=1./((double)dh/sh); const size_t sl=(size_t)sw*(size_t)cn, dl=(size_t)dw*(size_t)cn;
+    if(fabs(scx-2)<DBL_EPSILON && fabs(scy-2)<DBL_EPSILON){
+        for(int y=0;y<dh;y++){ const float *S=s+2*(size_t)y*sl; float *o=d+(size_t)y*dl; const int four=cn==1?dw&~3:0;
+            for(int x=0;x<dw;x++) for(int c=0;c<cn;c++){ const float *q=S+2*x*cn+c; float u=q[0]+q[cn]; if(x<four){ float v=q[sl]+q[sl+(size_t)cn]; u+=v; } else { u+=q[sl]; u+=q[sl+(size_t)cn]; } o[x*cn+c]=u*0.25f; } }
+        return;
+    }
+    int full=0; for(int x=0;x<dw;x++){ float fx=(float)((x+0.5)*scx-0.5); if(flr(fx)+1<sw) full=x+1; else break; } full=(full*cn)&~3;       /* so many values of a row are made four at a time: products and sum rounded apart */
+    for(int x=0;x<dw;x++){ float fx=(float)((x+0.5)*scx-0.5); int sx=flr(fx); fx-=(float)sx; if(sx<0){ fx=0; sx=0; } if(sx>=sw-1){ fx=0; sx=sw-1; } float a0=1.f-fx, a1=fx;
+        for(int y=0;y<sh;y++) for(int c=0;c<cn;c++){ const float *S=s+(size_t)y*sl+sx*cn+c; float *o=tmp+(size_t)y*dl+x*cn+c; if(sx>=sw-1) *o=S[0]; else if(x*cn+c<full){ float p=S[0]*a0, q=S[cn]*a1; *o=p+q; } else *o=S[0]*a0+S[cn]*a1; } }
+    for(int y=0;y<dh;y++){ float fy=(float)((y+0.5)*scy-0.5); int sy=flr(fy); fy-=(float)sy; int r0=sy<0?0:sy>=sh?sh-1:sy, r1=sy+1<0?0:sy+1>=sh?sh-1:sy+1; float b0=1.f-fy, b1=fy;
+        const float *S0=tmp+(size_t)r0*dl, *S1=tmp+(size_t)r1*dl; float *o=d+(size_t)y*dl; for(size_t x=0;x<dl;x++) o[x]=S0[x]*b0+S1[x]*b1; }
 }
 /* cv::warpAffine / warpPerspective with WARP_INVERSE_MAP and a border of zeros: positions in 1/32 of a pixel. f: single precision plane, INTER_LINEAR; u: bytes, INTER_NEAREST. M: 6 or 9 numbers. */
 static int short_of(int v){ return v<-32768?-32768:v>32767?32767:v; }
@@ -217,6 +230,17 @@ static void warp(lua_State *L, const float *fs, float *fd, const unsigned char *
 #define MULADD(a, b, c) fmaf(a,b,c)
 #define REDUCE(s) (((s)[0]+(s)[1])+((s)[2]+(s)[3]))
 #endif
+/* A sum a*al + b*be + g of matrices as the library's expressions compute it: cv::addWeighted works in double precision and rounds once, at the end; a factor of exactly 1 without g makes it cv::scaleAdd,
+   in single precision. */
+static float weighted(float a, double al, float b, double be, double g){
+    if(g==0){ if(al==1) return MULADD(b,(float)be,a); if(be==1) return MULADD(a,(float)al,b); }
+#ifdef MOC_CV_SSE_ORDER
+    return (float)(a*al+(b*be+g));
+#else
+    return (float)fma(a,al,fma(b,be,g));
+#endif
+}
+static float mul2(float a, float b, float c, float d){ float p=a*b, q=c*d; return p+q; }      /* two products made first, each rounded, then their sum */
 static double dot_f32(const float *a, const float *b, int len){
     double r=0; int i=0, len0=len&~3;
     while(i<len0){
@@ -254,6 +278,13 @@ static int invert_f32(const float *s, float *d, int n){
     return 1;
 }
 
+/* an n x n matrix times a vector as cv::gemm forms it: up to four elements in single precision, more in double precision, four sums joined at the end */
+static void times(const float *m, const float *v, float *d, int n){
+    for(int i=0;i<n;i++){ const float *a=m+i*n;
+        if(n==2) d[i]=a[0]*v[0]+a[1]*v[1]; else if(n==3) d[i]=a[0]*v[0]+a[1]*v[1]+a[2]*v[2]; else if(n==4) d[i]=a[0]*v[0]+a[1]*v[1]+a[2]*v[2]+a[3]*v[3];
+        else { double s0=0, s1=0, s2=0, s3=0; int k=0; for(;k<=n-4;k+=4){ s0+=(double)a[k]*v[k]; s1+=(double)a[k+1]*v[k+1]; s2+=(double)a[k+2]*v[k+2]; s3+=(double)a[k+3]*v[k+3]; } for(;k<n;k++) s0+=(double)a[k]*v[k]; d[i]=(float)(s0+s1+s2+s3); } }
+}
+
 /* ---------- findTransformECC ---------- */
 enum { TRANSLATION, EUCLIDEAN, AFFINE, HOMOGRAPHY };
 static void to_f32(const Mat *m, float *d){ size_t n=(size_t)m->rows*(size_t)m->cols; if(m->type==U8) for(size_t i=0;i<n;i++) d[i]=(float)m->data[i]; else memcpy(d,m->data,n*sizeof(float)); }
@@ -286,7 +317,7 @@ static int v_ecc(lua_State *L){
     for(size_t i=0;i<nd;i++) pm[i]=Mk?Mk->data[i]>0:1;
     to_f32(T,tf); blur_f32(L,tf,tf,ws,hs,kernel,gs,tmp);
     for(size_t i=0;i<nd;i++) pmf[i]=pm[i]; blur_f32(L,pmf,pmf,wd,hd,kernel,gs,tmp);
-    for(size_t i=0;i<nd;i++){ float v=(float)(pmf[i]*(0.5/0.95)); int q=rnd(v); pm[i]=(unsigned char)(q<0?0:q>255?255:q); pmf[i]=(float)pm[i]; }
+    for(size_t i=0;i<nd;i++){ float v=pmf[i]*(float)(0.5/0.95); int q=rnd(v); pm[i]=(unsigned char)(q<0?0:q>255?255:q); pmf[i]=(float)pm[i]; }
     to_f32(Im,imf); blur_f32(L,imf,imf,wd,hd,kernel,gs,tmp);
     for(int y=0;y<hd;y++) for(int x=0;x<wd;x++){ size_t i=(size_t)y*(size_t)wd+(size_t)x;
         gx[i]=(-0.5f*imf[(size_t)y*(size_t)wd+(size_t)refl(x-1,wd)]+0.5f*imf[(size_t)y*(size_t)wd+(size_t)refl(x+1,wd)])*pmf[i];
@@ -305,21 +336,21 @@ static int v_ecc(lua_State *L){
             for(int x=0;x<ws;x++){ float X=(float)x;
                 if(motion==AFFINE){ j[x]=a[x]*X; j[ws+x]=b[x]*X; j[2*ws+x]=a[x]*Y; j[3*ws+x]=b[x]*Y; j[4*ws+x]=a[x]; j[5*ws+x]=b[x]; }
                 else if(motion==TRANSLATION){ j[x]=a[x]; j[ws+x]=b[x]; }
-                else if(motion==EUCLIDEAN){ float h0=map[0], h1=map[3], hx=X*-h1+Y*-h0, hy=X*h0+Y*-h1; j[x]=a[x]*hx+b[x]*hy; j[ws+x]=a[x]; j[2*ws+x]=b[x]; }
-                else { float den=X*map[6]+Y*map[7]+1.f, hx=(X*-map[0]+Y*-map[1]+-map[2])/den, hy=(X*-map[3]+Y*-map[4]+-map[5])/den, ad=a[x]/den, bd=b[x]/den, t=hx*ad+hy*bd;
+                else if(motion==EUCLIDEAN){ float h0=map[0], h1=map[3], hx=weighted(X,-h1,Y,-h0,0), hy=weighted(X,h0,Y,-h1,0); j[x]=mul2(a[x],hx,b[x],hy); j[ws+x]=a[x]; j[2*ws+x]=b[x]; }
+                else { float den=weighted(X,map[6],Y,map[7],1), hx=weighted(X,-map[0],Y,-map[1],-map[2])/den, hy=weighted(X,-map[3],Y,-map[4],-map[5])/den, ad=a[x]/den, bd=b[x]/den, t=mul2(hx,ad,hy,bd);
                     j[x]=ad*X; j[ws+x]=bd*X; j[2*ws+x]=t*X; j[3*ws+x]=ad*Y; j[4*ws+x]=bd*Y; j[5*ws+x]=t*Y; j[6*ws+x]=ad; j[7*ws+x]=bd; }
             } }
         project(jac,jac,ws,hs,np,hess,1); invert_f32(hess,hinv,np);
         const double corr=dot_f32(tzm,iw,(int)ns); last=rho; rho=corr/(inorm*tnorm);
         if(rho!=rho){ lua_pushnil(L); lua_pushliteral(L,"NaN encountered."); return 2; }
         project(jac,iw,ws,hs,np,ip,0); project(jac,tzm,ws,hs,np,tp,0);
-        for(int i=0;i<np;i++){ double s=0; for(int k=0;k<np;k++) s+=(double)hinv[i*np+k]*ip[k]; iph[i]=(float)s; }
+        times(hinv,ip,iph,np);
         const double ln=inorm*inorm-dot_f32(ip,iph,np), ld=corr-dot_f32(tp,iph,np);
         if(ld<=0.0){ lua_pushnil(L); lua_pushliteral(L,"The algorithm stopped before its convergence. The correlation is going to be minimized. Images may be uncorrelated or non-overlapped"); return 2; }
-        const float lambda=(float)(ln/ld);
-        for(size_t i=0;i<ns;i++) tmp[i]=tzm[i]*lambda+iw[i]*-1.f;
+        const double lambda=ln/ld;
+        for(size_t i=0;i<ns;i++) tmp[i]=weighted(tzm[i],lambda,iw[i],-1,0);
         project(jac,tmp,ws,hs,np,ep,0);
-        for(int i=0;i<np;i++){ double s=0; for(int k=0;k<np;k++) s+=(double)hinv[i*np+k]*ep[k]; dp[i]=(float)s; }
+        times(hinv,ep,dp,np);
         if(motion==TRANSLATION){ map[2]+=dp[0]; map[5]+=dp[1]; }
         else if(motion==AFFINE){ map[0]+=dp[0]; map[3]+=dp[1]; map[1]+=dp[2]; map[4]+=dp[3]; map[2]+=dp[4]; map[5]+=dp[5]; }
         else if(motion==HOMOGRAPHY){ map[0]+=dp[0]; map[3]+=dp[1]; map[6]+=dp[2]; map[1]+=dp[3]; map[4]+=dp[4]; map[7]+=dp[5]; map[2]+=dp[6]; map[5]+=dp[7]; }
@@ -336,8 +367,14 @@ static void fb_gaussian(int n, double sigma, float *g, float *xg, float *xxg, do
     double G[36]={0}, inv[36];
     for(int y=-n;y<=n;y++) for(int x=-n;x<=n;x++){ G[0]+=g[y]*g[x]; G[7]+=g[y]*g[x]*x*x; G[21]+=g[y]*g[x]*x*x*x*x; G[35]+=g[y]*g[x]*x*x*y*y; }
     G[14]=G[3]=G[4]=G[18]=G[24]=G[7]; G[28]=G[21]; G[22]=G[27]=G[35];
-    for(int i=0;i<36;i++) inv[i]=i%7==0;                                     /* the inverse by elimination; the matrix is symmetric and positive definite */
-    for(int i=0;i<6;i++){ double p=1/G[i*6+i]; for(int k=0;k<6;k++){ G[i*6+k]*=p; inv[i*6+k]*=p; } for(int j=0;j<6;j++) if(j!=i){ double f=G[j*6+i]; if(f!=0) for(int k=0;k<6;k++){ G[j*6+k]-=f*G[i*6+k]; inv[j*6+k]-=f*inv[i*6+k]; } } }
+    for(int i=0;i<36;i++) inv[i]=i%7==0;                                     /* the inverse as cv::invert finds it with DECOMP_CHOLESKY; all zeros when the matrix is not positive definite */
+    int good=1;
+    for(int i=0;i<6 && good;i++){ double r; for(int j=0;j<i;j++){ r=G[i*6+j]; for(int k=0;k<j;k++) r-=G[i*6+k]*G[j*6+k]; G[i*6+j]=r*G[j*6+j]; } r=G[i*6+i]; for(int k=0;k<i;k++){ double z=G[i*6+k]; r-=z*z; } if(r<DBL_EPSILON) good=0; else G[i*6+i]=1./sqrt(r); }
+    if(!good) memset(inv,0,sizeof inv);
+    else {
+        for(int i=0;i<6;i++) for(int j=0;j<6;j++){ double r=inv[i*6+j]; for(int k=0;k<i;k++) r-=G[i*6+k]*inv[k*6+j]; inv[i*6+j]=r*G[i*6+i]; }
+        for(int i=5;i>=0;i--) for(int j=0;j<6;j++){ double r=inv[i*6+j]; for(int k=5;k>i;k--) r-=G[k*6+i]*inv[k*6+j]; inv[i*6+j]=r*G[i*6+i]; }
+    }
     *ig11=inv[7]; *ig03=inv[3]; *ig33=inv[21]; *ig55=inv[35];
 }
 static void fb_poly_exp(lua_State *L, const float *src, float *dst, int width, int height, int n, double sigma){
@@ -451,7 +488,7 @@ static int v_farneback(lua_State *L){
                 }
                 for(size_t i=0;i<(size_t)width*(size_t)height*2;i++) flow[i]=(float)(flow[i]*scale);
             } else memset(flow,0,sizeof(float)*(size_t)width*(size_t)height*2);
-        } else { float *t=(float*)room(L,sizeof(float)*(size_t)ph*(size_t)width*2); resize_f32(prev_flow,pw,ph,flow,width,height,2,t); lua_pop(L,1); for(size_t i=0;i<(size_t)width*(size_t)height*2;i++) flow[i]=(float)(flow[i]*(1./pyr)); }
+        } else { float *t=(float*)room(L,sizeof(float)*(size_t)ph*(size_t)width*2); resize_f32(prev_flow,pw,ph,flow,width,height,2,t); lua_pop(L,1); for(size_t i=0;i<(size_t)width*(size_t)height*2;i++) flow[i]*=(float)(1./pyr); }
         float *kernel=(float*)room(L,sizeof(float)*(size_t)smooth); gauss_kernel(kernel,smooth,sigma);
         for(int i=0;i<2;i++){ to_f32(img[i],fimg); blur_f32(L,fimg,blurred,w0,h0,kernel,smooth,tmp); resize_f32(blurred,w0,h0,I,width,height,1,tmp); fb_poly_exp(L,I,R[i],width,height,poly_n,poly_sigma); }
         lua_pop(L,1);

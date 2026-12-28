@@ -1,0 +1,64 @@
+diff -ru a/modules/core/include/opencv2/core/hal/intrin_sse.hpp b/modules/core/include/opencv2/core/hal/intrin_sse.hpp
+--- a/modules/core/include/opencv2/core/hal/intrin_sse.hpp
++++ b/modules/core/include/opencv2/core/hal/intrin_sse.hpp
+@@ -46,6 +46,7 @@
+ #define OPENCV_HAL_SSE_HPP
+ 
+ #include <algorithm>
++#include <immintrin.h>
+ #include "opencv2/core/utility.hpp"
+ 
+ #define CV_SIMD128 1
+@@ -1357,7 +1358,7 @@
+ 
+ inline v_float32x4 v_fma(const v_float32x4& a, const v_float32x4& b, const v_float32x4& c)
+ {
+-#if CV_FMA3
++#if 1 /* arm64: v_fma is one rounding */
+     return v_float32x4(_mm_fmadd_ps(a.val, b.val, c.val));
+ #else
+     return v_float32x4(_mm_add_ps(_mm_mul_ps(a.val, b.val), c.val));
+@@ -1366,7 +1367,7 @@
+ 
+ inline v_float64x2 v_fma(const v_float64x2& a, const v_float64x2& b, const v_float64x2& c)
+ {
+-#if CV_FMA3
++#if 1 /* arm64: v_fma is one rounding */
+     return v_float64x2(_mm_fmadd_pd(a.val, b.val, c.val));
+ #else
+     return v_float64x2(_mm_add_pd(_mm_mul_pd(a.val, b.val), c.val));
+@@ -1708,7 +1709,9 @@
+ 
+ OPENCV_HAL_IMPL_SSE_REDUCE_OP_4_SUM(v_uint32x4, unsigned, __m128i, epi32, OPENCV_HAL_NOP, OPENCV_HAL_NOP, si128_si32)
+ OPENCV_HAL_IMPL_SSE_REDUCE_OP_4_SUM(v_int32x4, int, __m128i, epi32, OPENCV_HAL_NOP, OPENCV_HAL_NOP, si128_si32)
+-OPENCV_HAL_IMPL_SSE_REDUCE_OP_4_SUM(v_float32x4, float, __m128, ps, _mm_castps_si128, _mm_castsi128_ps, ss_f32)
++/* arm64: vaddvq_f32 adds neighbours first, (0+1)+(2+3) */
++inline float v_reduce_sum(const v_float32x4& a)
++{ float CV_DECL_ALIGNED(16) b[4]; _mm_store_ps(b, a.val); return (b[0] + b[1]) + (b[2] + b[3]); }
+ 
+ inline int v_reduce_sum(const v_int16x8& a)
+ { return v_reduce_sum(v_expand_low(a) + v_expand_high(a)); }
+diff -ru a/modules/features2d/src/brisk.cpp b/modules/features2d/src/brisk.cpp
+--- a/modules/features2d/src/brisk.cpp
++++ b/modules/features2d/src/brisk.cpp
+@@ -773,7 +773,7 @@
+           direction0 += tmp0;
+           direction1 += tmp1;
+         }
+-        kp.angle = (float)(atan2((float) direction1, (float) direction0) / CV_PI * 180.0);
++        kp.angle = (float)(atan2f((float) direction1, (float) direction0) / CV_PI * 180.0);
+ 
+         if (!doDescriptors)
+         {
+diff -ru a/modules/features2d/src/sift.simd.hpp b/modules/features2d/src/sift.simd.hpp
+--- a/modules/features2d/src/sift.simd.hpp
++++ b/modules/features2d/src/sift.simd.hpp
+@@ -584,7 +584,7 @@
+     area.allocate(RBin, len, CV_SIMD_WIDTH);
+     area.allocate(CBin, len, CV_SIMD_WIDTH);
+     area.allocate(hist, histlen, CV_SIMD_WIDTH);
+-    area.allocate(rawDst, len, CV_SIMD_WIDTH);
++    area.allocate(rawDst, std::max(len, d*d*n), CV_SIMD_WIDTH); /* upstream writes d*d*n numbers whatever len is */
+     area.commit();
+     Mag = Y;
+ 

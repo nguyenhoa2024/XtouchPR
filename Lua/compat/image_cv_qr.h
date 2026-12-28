@@ -83,8 +83,8 @@ static void qr_upright(const Mat *m, double *c){
     l=l<0?0:l; t=t<0?0:t; r=r>=m->cols?m->cols-1:r; b=b>=m->rows?m->rows-1:b;
     for(int y=t;y<=b;y++) for(int x=l;x<=r;x++) if(m->data[(size_t)y*(size_t)m->cols+(size_t)x]<level){ if(x<nl) nl=x; if(x>nr) nr=x; if(y<nt) nt=y; if(y>nb) nb=y; }
     if(nr<0) return;
-    /* the original names them from the picture's top left clockwise, however the code is turned (observed with codes turned by 90, 180 and 270 degrees) */
-    c[0]=nl; c[1]=nt; c[2]=nr; c[3]=nt; c[4]=nr; c[5]=nb; c[6]=nl; c[7]=nb;
+    /* the first corner stays the code's own top left one, wherever it lies in the picture (original, 28 Dec 2026, codes turned by 90, 180 and 270 degrees and mirrored) */
+    for(int k=0;k<4;k++){ c[2*k]=fabs(c[2*k]-x0)<=fabs(c[2*k]-x1)?nl:nr; c[2*k+1]=fabs(c[2*k+1]-y0)<=fabs(c[2*k+1]-y1)?nt:nb; }
 }
 static void qr_push(lua_State *L, const QrWork *w, int size){
     lua_pushlstring(L,(const char*)w->data.payload,(size_t)w->data.payload_len); lua_pushinteger(L,size);

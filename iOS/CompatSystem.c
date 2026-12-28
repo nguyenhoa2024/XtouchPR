@@ -612,9 +612,11 @@ static int profiles_(lua_State *L){
     if(is(list, "NSArray") || is(list, "NSSet")) push(L, list, 0); else lua_newtable(L);
     return 1;
 }
+/* profile(identifier): what the system tells about it, as in the original: PayloadIdentifier, PayloadContent, InstallDate ...; then its data | nothing */
 static int profile_(lua_State *L){
-    id c = profiles(), key = text(luaL_checkstring(L, 1)), p = ask1(c, "installedProfileWithIdentifier:", key);
+    id c = profiles(), key = text(luaL_checkstring(L, 1)), p = ask1(c, "installedProfileWithIdentifier:", key), stub = answers(p, "stubDictionary") ? ask(p, "stubDictionary") : NULL;
     if(!p) return 0;
+    if(is(stub, "NSDictionary")){ push(L, stub, 0); push(L, ask1(c, "installedProfileDataWithIdentifier:", key), 0); return 2; }
     static const char *const names[] = {"identifier","UUID","displayName","organization","profileDescription","installDate","expiryDate",NULL};
     lua_newtable(L); for(int i = 0; names[i]; i++) set(L, names[i], ask(p, names[i]));
     set(L, "data", ask1(c, "installedProfileDataWithIdentifier:", key)); return 1;

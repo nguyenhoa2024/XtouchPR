@@ -108,6 +108,23 @@
     },
     {
       "type": "library",
+      "name": "libwebp",
+      "version": "1.3.2",
+      "description": "Encoder and decoder of WebP behind image.cv imgcodecs. Compiled through Lua/compat/webp_1.c to webp_5.c. Source in third_party/libwebp/.",
+      "purl": "pkg:github/webmproject/libwebp@v1.3.2",
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "hashes": [{ "alg": "SHA-256", "content": "2a499607df669e40258e53d0ade8035ba4ec0175244869d1025d460562aa09b4" }],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/webmproject/libwebp/archive/refs/tags/v1.3.2.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/webmproject/libwebp" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "source tarball (tag v1.3.2)" },
+        { "name": "local_patch", "value": "include lines rewritten to relative paths; mux, demux, MIPS and MSA files left out" }
+      ]
+    },
+    {
+      "type": "library",
       "name": "Brotli",
       "version": "1.2.0",
       "description": "Brotli compression and decompression behind zlib.brotli* of jscore contexts. Compiled through Lua/compat/brotli_dec.c and brotli_enc1.c to brotli_enc3.c. Source in third_party/brotli/.",

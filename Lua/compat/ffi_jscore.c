@@ -44,7 +44,7 @@ int moc_jscore_open(lua_State *L);
 typedef struct Shared { Ctx ctx; int refs, dead, busy; Obj step; double due; struct Shared *next; } Shared;      /* step, due: the runtime's event loop (settle) */
 static Shared *all;
 int moc_jscore_contexts;                                                /* how many are alive: sys.msleep asks before it calls moc_jscore_idle */
-typedef struct { Shared *s; Ctx ctx; } Context;                          /* ctx: NULL once this object is released */
+typedef struct { Shared *s; Ctx ctx; int shared; } Context;                          /* ctx: NULL once this object is released */
 typedef struct { Shared *s; Ctx ctx; Val v; } Value;
 static const char k_shared = 0, k_preload = 0;
 static void drop(Shared *s) {
@@ -382,7 +382,7 @@ static int evaluate(lua_State *L, Context *c, const char *code, const char *name
   Outgoing o = {.ctx = c->ctx, .code = text(code), .name = name ? text(name) : caller_name(L)};
   return run(L, &o);
 }
-static int l_eval(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); return evaluate(L, c, code, luaL_optstring(L, 3, NULL)); }
+static int l_eval(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); return evaluate(L, c, code, lua_type(L, 3) == LUA_TSTRING ? lua_tostring(L, 3) : NULL); }      /* a name that is no text counts as none (seen 2026-12-28) */
 /* Seen: the code has run when this returns, nothing comes back, an exception is not told, a function as second argument is accepted and not called. */
 static int l_eval_async(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); evaluate(L, c, code, lua_type(L, 3) == LUA_TSTRING ? lua_tostring(L, 3) : NULL); return 0; }
 static int syntax(lua_State *L, Ctx ctx, const char *code, const char *name) {      /* true, or false and the error; without a name the error has no sourceURL */
@@ -482,7 +482,7 @@ static int dofile_run(lua_State *L) {
   luaL_pushresult(&b);
   return define(L, c, path, 1);
 }
-static int l_dofile_async(lua_State *L) { l_dofile(L); return 0; }      /* not seen apart from "returns nothing": taken to be as eval_async */
+static int l_dofile_async(lua_State *L) { l_dofile(L); return 0; }      /* seen 2026-12-28: the file has run when this returns, as with eval_async */
 /* Seen: no result, any argument; a timer that is not due stays (pump does not wait). */
 static int l_pump(lua_State *L) { Context *c = context_arg(L); settle(L, c->s); return 0; }
 static int l_inspection(lua_State *L) { context_arg(L); lua_pushboolean(L, 0); return 1; }      /* seen: false, also with (false); never turned on here */
@@ -532,7 +532,8 @@ static int ctx_value(lua_State *L) { Context *c = context_arg(L); push_value(L, 
 static int ctx_global(lua_State *L) { Context *c = context_arg(L); push_value(L, c->ctx, JSContextGetGlobalObject(c->ctx)); return 1; }
 static int ctx_pointer(lua_State *L) { lua_pushlightuserdata(L, (void *)context_arg(L)->ctx); return 1; }
 static int ctx_gc(lua_State *L) { Context *c = luaL_checkudata(L, 1, CTX); if (c->ctx) drop(c->s); c->ctx = NULL; return 0; }
-static int ctx_release(lua_State *L) { Context *c = luaL_checkudata(L, 1, CTX); if (c->ctx) c->s->dead = 1; return ctx_gc(L); }      /* its values end with it: "value context is destroyed" */
+static int ctx_release(lua_State *L) { Context *c = luaL_checkudata(L, 1, CTX); if (c->ctx && !c->shared) c->s->dead = 1; return ctx_gc(L); }      /* its values end with it: "value context is destroyed".
+   An object of shared_context() lets go of itself only: seen, the next shared_context() still has the globals */
 static int ctx_text(lua_State *L) {
   Context *c = luaL_checkudata(L, 1, CTX);
   if (!c->ctx || c->s->dead) lua_pushliteral(L, "[jscore context: destroyed]"); else lua_pushfstring(L, "[jscore context:%p]", (void *)c->ctx);
@@ -750,7 +751,7 @@ static void create(lua_State *L) {
 }
 static int l_context(lua_State *L) {
   Context *c = lua_newuserdatauv(L, sizeof *c, 0);
-  *c = (Context){NULL, NULL};
+  *c = (Context){NULL, NULL, 0};
   luaL_setmetatable(L, CTX);
   create(L);
   return 1;
@@ -765,9 +766,9 @@ static int l_shared(lua_State *L) {                                      /* one 
     owner = lua_touserdata(L, 1);
   }
   Context *c = lua_newuserdatauv(L, sizeof *c, 0);
-  *c = (Context){NULL, NULL};
+  *c = (Context){NULL, NULL, 0};
   luaL_setmetatable(L, CTX);
-  c->s = owner->s; c->ctx = owner->ctx; c->s->refs++;
+  c->s = owner->s; c->ctx = owner->ctx; c->shared = 1; c->s->refs++;
   return 1;
 }
 static int l_preload(lua_State *L) {                                     /* seen: (name, code) -> true; the module is there in contexts made afterwards */
