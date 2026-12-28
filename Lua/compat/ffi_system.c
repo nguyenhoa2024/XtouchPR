@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+extern void moc_lua_poll(lua_State *L);
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 typedef signed long Index;
@@ -28,6 +29,20 @@ extern const char kCFTypeArrayCallBacks, kCFTypeDictionaryKeyCallBacks, kCFTypeD
 
 /* ---------- values <-> objects ---------- */
 #define UTF8 0x08000100
+/* Raises what to_object would raise, before there are objects that the error would leave behind. */
+static void sendable(lua_State *L, int i, int depth, unsigned *count) {
+  int type = lua_type(L, i);
+  if (depth > 32) luaL_error(L, "table nested too deeply");
+  if (type == LUA_TFUNCTION || type == LUA_TUSERDATA || type == LUA_TTHREAD) luaL_error(L, "a %s cannot be sent", lua_typename(L, type));
+  if (++*count > 2000000) luaL_error(L, "too many values");              /* a table that is in many places is copied to each */
+  if (type != LUA_TTABLE) return;
+  if ((*count & 255) == 0) moc_lua_poll(L);
+  luaL_checkstack(L, 8, NULL);
+  i = lua_absindex(L, i);
+  lua_Unsigned n = lua_rawlen(L, i);
+  for (lua_Unsigned k = 1; k <= n; k++) { lua_rawgeti(L, i, (lua_Integer)k); sendable(L, -1, depth + 1, count); lua_pop(L, 1); }
+  if (!n) for (lua_pushnil(L); lua_next(L, i); lua_pop(L, 1)) sendable(L, -1, depth + 1, count);
+}
 static Ref to_object(lua_State *L, int i, int depth) {
   int type = lua_type(L, i);
   if (depth > 32) luaL_error(L, "table nested too deeply");
@@ -73,7 +88,7 @@ static Ref to_object(lua_State *L, int i, int depth) {
     default: luaL_error(L, "a %s cannot be sent", lua_typename(L, type)); return NULL;
   }
 }
-Ref moc_to_object(lua_State *L, int i) { return to_object(L, i, 0); }
+Ref moc_to_object(lua_State *L, int i) { unsigned count = 0; sendable(L, i, 0, &count); return to_object(L, i, 0); }
 static void push_text(lua_State *L, Ref s) {
   Index length = CFStringGetLength(s), used = 0, done = 0;
   luaL_Buffer b;
@@ -121,7 +136,7 @@ static void block_result(lua_State *L, void *arg) {
   }
   switch (lua_type(L, -1)) {
     case LUA_TBOOLEAN: c->value = (void *)(intptr_t)lua_toboolean(L, -1); break;
-    case LUA_TNUMBER: c->value = (void *)(intptr_t)(lua_isinteger(L, -1) ? lua_tointeger(L, -1) : (lua_Integer)lua_tonumber(L, -1)); break;
+    case LUA_TNUMBER: { lua_Integer v = 0; if (lua_isinteger(L, -1)) v = lua_tointeger(L, -1); else if (!lua_numbertointeger(lua_tonumber(L, -1), &v)) v = 0; c->value = (void *)(intptr_t)v; break; }
     case LUA_TSTRING: c->value = (void *)(uintptr_t)lua_tostring(L, -1); lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, c->kept); break;      /* kept until the next call returns text */
     default: c->value = lua_touserdata(L, -1);
   }
