@@ -5,9 +5,14 @@ local types = { 'uint8', 'int8', 'uint16', 'int16', 'int32', 'float32', 'float64
 local nan, inf = 0 / 0, math.huge
 local function pick(t) return t[R(#t)] end
 local empty = {} for _, k in ipairs { 'orb', 'sift', 'akaze' } do local ok, p, d = pcall(function() return cv.features2d[k]():detect_and_compute(mat.zeros(90, 90)) end) if ok and type(d) == 'userdata' then empty[#empty + 1] = d end end
-local function noise(h, w, t, c) local m = mat.zeros(h, w, t, c) for _ = 1, math.min(h * w, 400) do m:set(R(0, h - 1), R(0, w - 1), R(0, 255)) end return m end
+local function noise(h, w, t, c) local m = mat.zeros(h, w, (t or 'uint8') .. 'c' .. (c or 1)) for _ = 1, math.min(h * w, 400) do m:set(R(0, h - 1), R(0, w - 1), R(0, 255), R(0, (c or 1) - 1)) end return m end
 local function m8() return noise(pick { 1, 2, 7, 16, 40, 97 }, pick { 1, 2, 7, 16, 40, 97 }) end
-local function any() local k = R(12) if k == 1 and #empty > 0 then return pick(empty) elseif k <= 6 then return m8() elseif k == 7 then return noise(R(1, 40), R(1, 40), 'uint8', 3) end return noise(R(1, 30), R(1, 30), pick(types), R(1, 4)) end
+-- regions and other shapes of matrices that are still in use, or were
+local shown = {}
+local function view() local m = #shown > 0 and R(4) > 1 and pick(shown) or noise(R(1, 30), R(1, 30), pick(types), R(2) == 1 and 1 or R(1, 4)) if R(8) == 1 then collectgarbage() end
+  local ok, v = pcall(function() local r, c, ch = m:rows(), m:cols(), m:channels() if R(3) == 1 then local n = r * c * ch local a = pick { 1, r, n } return m:reshape(a, n // a) end local x, y = R(0, c - 1), R(0, r - 1) return m:roi(x, y, R(1, c - x), R(1, r - y)) end)
+  if not ok then return m end shown[R(1, 12)] = R(2) == 1 and v or m return v end
+local function any() local k = R(12) if R(4) == 1 then return view() elseif R(40) == 1 then return noise(R(1, 6), R(1, 6), pick(types), pick { 5, 63, 64, 65, 200, 512 }) end if k == 1 and #empty > 0 then return pick(empty) elseif k <= 6 then return m8() elseif k == 7 then return noise(R(1, 40), R(1, 40), 'uint8', 3) end return noise(R(1, 30), R(1, 30), pick(types), R(1, 4)) end
 local odd = { nan, inf, -inf, 1e300, -1e300, 1e9, -1e9, 2147483647, -2147483648, 0, 0.5, -1, 1, 3, 1 << 40 }
 local function num() local k = R(8) if k == 1 then return pick(odd) elseif k <= 5 then return R(-2, 40) end return R() * 60 - 5 end
 local function pts(n) local o = {} for i = 1, n or R(0, 9) do o[i] = { x = num(), y = num() } end return o end

@@ -87,17 +87,17 @@ static DPt *dr_points(lua_State *L, int i, int *n){                          /* 
     *n=(int)k; return v;
 }
 static int k_path(lua_State *L){                                            /* (mat, points, closed?, thickness, colour); a negative thickness fills a convex polygon */
-    Mat *m=mat(L,1); double c[64]; list_arg(L,5,c,m->ch,0); int n, closed=lua_toboolean(L,3); lua_Integer t=luaL_checkinteger(L,4); DPt *v=dr_points(L,2,&n); Pen p={m,c}; if(t>32767) return luaL_error(L,"image.cv: thickness out of range");
+    Mat *m=mat(L,1); double c[MAXCH]; list_arg(L,5,c,m->ch,0); int n, closed=lua_toboolean(L,3); lua_Integer t=luaL_checkinteger(L,4); DPt *v=dr_points(L,2,&n); Pen p={m,c}; if(t>32767) return luaL_error(L,"image.cv: thickness out of range");
     if(t<0){ if(n>0) dr_convex(&p,v,n,0); } else { for(int i=0;i<n;i++){ v[i].x*=DR_ONE; v[i].y*=DR_ONE; } dr_path(&p,v,n,closed,t); }
     lua_settop(L,1); return 1;
 }
 static int k_circle(lua_State *L){                                          /* (mat, x, y, radius, thickness, colour) */
-    Mat *m=mat(L,1); lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), r=luaL_checkinteger(L,4), t=luaL_checkinteger(L,5); double c[64]; list_arg(L,6,c,m->ch,0); Pen p={m,c}; if(r<0 || r>1000000 || t>32767 || x>10000000 || x< -10000000 || y>10000000 || y< -10000000) return luaL_error(L,"image.cv.circle: radius, place or thickness out of range");
+    Mat *m=mat(L,1); lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), r=luaL_checkinteger(L,4), t=luaL_checkinteger(L,5); double c[MAXCH]; list_arg(L,6,c,m->ch,0); Pen p={m,c}; if(r<0 || r>1000000 || t>32767 || x>10000000 || x< -10000000 || y>10000000 || y< -10000000) return luaL_error(L,"image.cv.circle: radius, place or thickness out of range");
     if(t>1) dr_ring(&p,x,y,r,t); else dr_circle(&p,x,y,r,t<0);
     lua_settop(L,1); return 1;
 }
 static int k_fill_polys(lua_State *L){                                      /* (mat, { points, … }, colour): even-odd over all, borders included. Ends of rows are rounded, as in OpenCV 3.4 (the 4.x library cuts them) */
-    Mat *m=mat(L,1); luaL_checktype(L,2,LUA_TTABLE); double c[64]; list_arg(L,3,c,m->ch,0); Pen p={m,c}; int polys=(int)lua_rawlen(L,2); size_t total=0, k=0; for(int i=1;i<=polys;i++){ lua_rawgeti(L,2,i); total+=lua_rawlen(L,-1)/2; lua_pop(L,1); } if(total>4000000) return luaL_error(L,"image.cv: too many points");
+    Mat *m=mat(L,1); luaL_checktype(L,2,LUA_TTABLE); double c[MAXCH]; list_arg(L,3,c,m->ch,0); Pen p={m,c}; int polys=(int)lua_rawlen(L,2); size_t total=0, k=0; for(int i=1;i<=polys;i++){ lua_rawgeti(L,2,i); total+=lua_rawlen(L,-1)/2; lua_pop(L,1); } if(total>4000000) return luaL_error(L,"image.cv: too many points");
     DEdge *e=(DEdge*)lua_newuserdatauv(L,sizeof *e*(total+1),0); int64_t *x=(int64_t*)lua_newuserdatauv(L,sizeof *x*(total+1),0); int base=lua_gettop(L), low=INT_MIN;
     for(int i=1;i<=polys;i++){ int n; lua_rawgeti(L,2,i); DPt *v=dr_points(L,lua_gettop(L),&n); for(int j=0,h=n-1;j<n;h=j++){ dr_line(&p,v[h],v[j]); if(v[h].y==v[j].y) continue; DPt a=v[h].y<v[j].y?v[h]:v[j]; e[k].y0=(int)a.y; e[k].y1=(int)(v[h].y<v[j].y?v[j].y:v[h].y); e[k].x=a.x*DR_ONE; e[k].dx=(v[j].x-v[h].x)*DR_ONE/(v[j].y-v[h].y); if(e[k].y1>low) low=e[k].y1; k++; } lua_settop(L,base); }
     qsort(e,k,sizeof *e,dr_by_row); if(k && low>m->rows) low=m->rows;

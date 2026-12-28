@@ -3,7 +3,7 @@ local cv = require('image.cv') local mat, nan, inf = cv.mat, 0 / 0, math.huge
 -- the sum of the sides is larger than an int
 local a, t = mat.zeros(1, 1 << 24), {} for i = 1, 257 do t[i] = a end
 assert(not pcall(cv.hconcat, t)) assert(not pcall(cv['repeat'], a, 1, 257)) a = mat.zeros(1 << 24, 1) for i = 1, 257 do t[i] = a end assert(not pcall(cv.vconcat, t)) a, t = nil, nil collectgarbage()
-t = {} for i = 1, 70 do t[i] = mat.zeros(2, 2) end assert(not pcall(cv.merge, t))
+t = {} for i = 1, 513 do t[i] = mat.zeros(2, 2) end assert(not pcall(cv.merge, t))
 -- steps of the Hough transform wider than the picture, and lines beyond place 32767
 local m = mat.zeros(20, 20) for x = 0, 19 do m:set(3, x, 255) end for _, r in ipairs { 1.7, 11.44, 30, 81, 1000, 1e6, 1e300 } do assert(type(cv.hough_lines_p(m, r, 0.01, 3)) == 'table') end
 m = mat.zeros(7, 1) m:set(6, 0, 255) for i = 1, 200 do cv.hough_lines_p(m, i * 0.11, 0.05, 1) end
@@ -50,3 +50,6 @@ if js_there and made then
   local t = {} for _ = 1, 40 do t = { t, t } end ok, e = pcall(c.set, c, 'x', t) assert(not ok and e:find('too many values'))
   assert(select(2, pcall(c.set_json, c, nil, '1')):find('string expected') and select(2, pcall(c.set_json, c, 'k', nil)):find('string expected'))
 end
+-- drawing on matrices of more than 64 channels
+for _, n in ipairs { 5, 64, 65, 512 } do local m = mat.zeros(20, 20, 'uint8c' .. n) local box = { { x = 2, y = 2 }, { x = 15, y = 3 }, { x = 9, y = 16 } }
+  for _, f in ipairs { function() return cv.fill_poly(m, { box }, 7) end, function() return cv.polylines(m, { box }, true, 7, 2) end, function() return cv.line(m, 1, 1, 18, 18, 7, 1) end, function() return cv.circle(m, 9, 9, 5, 7, -1) end, function() return cv.rectangle(m, 1, 1, 8, 8, 7, -1) end, function() return cv.put_text(m, 'Ab', 2, 15, 0, 0.5, 7) end, function() return cv.flood_fill(m, 0, 19, 7) end, function() return cv.copy_make_border(m, 1, 1, 1, 1, cv.BORDER_CONSTANT, 7) end } do pcall(f) end end
