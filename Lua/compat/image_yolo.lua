@@ -82,6 +82,7 @@ local function limits(self, o)
   return tonumber(o.confidence) or tonumber(o.conf) or self.confidence, tonumber(o.iou) or self.iou, math.tointeger(tonumber(o.max_det) or 0) or 0, set, o
 end
 local function f32(v) return (('<f'):unpack(('<f'):pack(v))) end                       -- with a tracker or a profile the original's places are numbers of 32 bits (28 Dec 2026)
+local floats = setmetatable({}, { __mode = 'k' })                                          -- detectors whose places are never whole numbers (yolo_ncnn: 0.0 at the edge, where yolo_onnx gives 0; 28 Dec 2026)
 local function fit(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
 local function decode(self, out, least, over, most, set)
   local list, e = self.decoder:decode(out, { confidence = least, iou = over }) if not list then error(e, 3) end
@@ -132,7 +133,7 @@ local function detections(self, v, o, with_rows, parts)
   if #list > 0 and list[1].box == nil then error('detections need a box: this object decodes ' .. tostring(self.task), 3) end
   if with_rows or p then rows_of(out, list, p and type(p.decode) == 'table' and p.decode.class_start) end
   local w, h, names, raw = m.src_width, m.src_height, self.class_names, {}
-  local f32 = (with_rows or p) and f32 or function(v) return v end
+  local f32 = (with_rows or p) and f32 or floats[self] and function(v) return v + 0.0 end or function(v) return v end
   for i, d in ipairs(list) do
     local b = d.box raw[i] = b
     local x1, y1, x2, y2 = f32(fit((b[1] - m.offset_x) / m.scale_x, 0, w)), f32(fit((b[2] - m.offset_y) / m.scale_y, 0, h)), f32(fit((b[3] - m.offset_x) / m.scale_x, 0, w)), f32(fit((b[4] - m.offset_y) / m.scale_y, 0, h))
@@ -185,7 +186,7 @@ function M:close() if not self.closed then self.closed = true if self.session th
 
 -- ---------- paddleocr_onnx ----------
 -- Text with PP-OCR models in ONNX form (files of the user: a recogniser, its dictionary, optionally a detector). Fields, defaults, results and messages: the original's answers to two small fixed models
--- (tests/ort/models.py: pp_rec, pp_det), 26 Dec 2026. How the picture is prepared for the models could not be seen with fixed models: it follows the public PaddleOCR examples (Apache-2.0).
+-- (tests/ort/models.py: pp_rec, pp_det), 26 Dec 2026. How the picture is prepared: its answers to models that give their own input back, 28 Dec 2026 (tests/ort/observed_prep.lua).
 local P = { AUTHOR = 'XXTouch', VERSION = '0.1.1' } P.__index = P MODULES.paddleocr_onnx = P
 local O = {} O.__index = O O.__tostring = function(self) return self.closed and 'paddleocr_onnx{closed}' or 'paddleocr_onnx{open}' end
 local function resource(path, name) if path == nil then error('resource not found: ' .. name, 3) end if not there(path) then error('resource not found: ' .. tostring(path), 3) end return path end
@@ -213,7 +214,10 @@ local function read_line(self, t)
   for i, c in ipairs(best) do c = math.tointeger(c) - 1 if c ~= 0 and c ~= last then ids[#ids + 1] = c text[#text + 1] = self.charset[c + 1] or '' sum = sum + top[i] end last = c end
   return { text = table.concat(text), indices = ids, confidence = #ids > 0 and sum / #ids or 0.0 }
 end
-local function line_size(self, w, h) local H = self.rec.model_info.input_shape[3] if math.type(H) ~= 'integer' or H < 1 then H = 32 end return math.max(1, math.ceil(H * w / math.max(h, 1))), H end
+local function line_size(self, w, h)
+  local H = self.rec.model_info.input_shape[3] if math.type(H) ~= 'integer' or H < 1 then H = self.rec.rows or 32 end local W = math.max(1, math.ceil(H * w / math.max(h, 1)))
+  local c = self.rec_config local step = self.rec.rows and c.bucket_width and tonumber(c.bucket_width_stride) or 1 if step > 1 then W = math.ceil(W / step) * step end return math.tointeger(W) or W, H      -- rows: a model that cannot name its height (ncnn), see image_yolo_backends.lua
+end
 -- Asked of the original on 28 Dec 2026 with models that give their own input back: red first, the width of the line rounded up (`bucket_width` has no effect on single lines), 32 rows when the model does not name a height.
 local LINE = { layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, mean = { 0.5, 0.5, 0.5 }, std = { 0.5, 0.5, 0.5 } }
 local function with(base, more) local o = {} for k, v in pairs(base) do o[k] = v end for k, v in pairs(more) do o[k] = v end return o end
@@ -252,5 +256,5 @@ function O:get_model_info() local det = rawget(self, 'det') return { det = det a
 function O:close() if not self.closed then self.closed = true self.rec.session:close() local det = rawget(self, 'det') if det then det.session:close() end end return nil end
 -- yolo_ncnn, paddleocr_ncnn, yolo_coreml, yolo_profile_runtime: image_yolo_backends.lua, on the parts above
 if E.more then for name, module in pairs(E.more { image = image, is = is_image, tracker = tracker, tasks = TASKS, profile = PROFILE, schema = SCHEMA, hidden = hidden, runner = runner, there = there, copy = copy, lines = lines, picture = picture,
-  profiles = profiles, profile_of = profile_of, schema_with = schema_with, same = SAME, dictionary = E.dictionary, profile_runtime = E.profile_runtime, words = words, yolo = M, ocr = O, limits = limits, decode = decode }) do MODULES[name] = module end end
+  profiles = profiles, profile_of = profile_of, schema_with = schema_with, same = SAME, dictionary = E.dictionary, profile_runtime = E.profile_runtime, words = words, yolo = M, ocr = O, limits = limits, decode = decode, floats = floats }) do MODULES[name] = module end end
 return MODULES

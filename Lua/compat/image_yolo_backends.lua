@@ -17,8 +17,8 @@ local function class(name, base, close)
   function C:close() if not self.closed then self.closed = true close(self) if self.tracker then self.tracker:close() end if self.decoder then self.decoder:release() end end return nil end
   return C
 end
--- The picture as the detectors want it: in the middle of the input, sides in proportion, grey around it, RGB from 0 to 1. -> tensor {1, 3, H, W}, how it lies
-local function letterboxed(lib, self, im) return lib.tensor_from_image(im, { width = self.input_width, height = self.input_height, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, resize_mode = 'letterbox', pad_color = 0x727272 }) end
+-- The picture as the detectors want it: in the middle of the input, sides in proportion, grey around it, RGB from 0 to 1; for classification it fills the whole input (original, yolo_onnx and yolo_ncnn, 28 Dec 2026). -> tensor {1, 3, H, W}, how it lies
+local function letterboxed(lib, self, im) return lib.tensor_from_image(im, { width = self.input_width, height = self.input_height, layout = 'nchw', channel_order = 'rgb', scale = 1 / 255, resize_mode = self.task == 'classify' and 'stretch' or 'letterbox', pad_color = 0x727272 }) end
 -- What every detector object has, whatever runs the model.
 local function detector(C, o, info)
   local asked = o.task == nil and 'detect' or tostring(o.task) local profile = P.profile[asked:lower()] or fail('unsupported profile task: ' .. asked) local task = profile == 'track' and 'detect' or profile
@@ -68,7 +68,7 @@ YN.new = function(o)
   self.input_name, self.param_path, self.model_path, self.use_vulkan_compute, self.decoder_schema = input, param, model, false, nil self.class_agnostic, self.layout = o.class_agnostic and true or false, o.layout or 'nchw'
   local info = self.model_info info.input_shape, info.input_width, info.input_height, info.output_names, info.providers, info.use_vulkan_compute, info.task = { 3, self.input_height, self.input_width }, self.input_width, self.input_height, P.copy(names), { 'cpu' }, false, self.task
   info.outputs = {} for i, n in ipairs(names) do info.outputs[i] = { name = n, shape = {} } end
-  local run = forward_ncnn(net, input, names)
+  P.floats[self] = true local run = forward_ncnn(net, input, names)
   P.runner[self] = function(me, im) local t, meta = letterboxed(ort(), me, im) if not t then return nil, meta end local out, e = run(t) if not out then return nil, e end return out, meta end
   return self
 end
@@ -95,7 +95,7 @@ PN.new = function(o)
   local charset = dict and P.lines(dict) or P.words(P.dictionary()) table.insert(charset, 1, '') charset[#charset + 1] = ' '
   local self = setmetatable({ closed = false, charset = charset, det_config = { det_db_box_thresh = 0.5, det_db_thresh = 0.3, det_db_unclip_ratio = 1.6, det_db_use_dilate = false, det_use_polygon_score = true, max_side_len = 960 },
     rec_config = { apply_softmax = false, batch = false, batch_min_size = 3, batch_size = 8, bucket_width = true, bucket_width_stride = 16, values_are_probabilities = true } }, PNO)
-  self.rec = ocr_model('rec', rp, rb, o) self.rec.dict_path = dict
+  self.rec = ocr_model('rec', rp, rb, o) self.rec.dict_path, self.rec.rows = dict, 48            -- lines are 48 rows high and as wide as the next multiple of rec_config.bucket_width_stride (original, 28 Dec 2026)
   if dp ~= nil then local ok, det = pcall(ocr_model, 'det', dp, db, o) if not ok then self.rec.net:close() error(det, 2) end self.det, self.det_session = det, det end
   return self
 end
