@@ -81,7 +81,8 @@ methods.bytes = entry(function(...) return N.bytes(self_mat((...), select('#', .
 local GAPS = "OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/core/src/matrix.cpp:1116: error: (-13:Image step is wrong) The matrix is not continuous, thus its number of rows can not be changed in function 'reshape'\n"
 methods.reshape = entry(function(...)                                                             -- (rows, columns[, channels])
   local n, m, r, c, k = select('#', ...), ... self_mat(m, n) r, c = int32(r, 2, n), int32(c, 3, n) local rows, cols, ch, d = info(m) if k == nil then k = ch else k = int32(k, 4, n) end if r < 1 or c < 1 or k < 1 then bad(2, 'dimensions must be positive') end
-  if r * c * k ~= rows * cols * ch then bad(3, 'reshape dimensions and channels must preserve the number of elements') end local step = K.step(m)
+  local count = rows * cols * ch
+  if r * c > count or r * c * k ~= count then bad(3, 'reshape dimensions and channels must preserve the number of elements') end local step = K.step(m)
   if rows == 1 or step == cols * ch * WIDTH[d] then step = c * k * WIDTH[d] elseif r ~= rows then error(GAPS, 0) end return K.view(m, 0, step, r, c, k)
 end)
 methods.roi = entry(function(...)

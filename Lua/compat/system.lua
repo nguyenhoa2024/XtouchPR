@@ -383,14 +383,27 @@ do
   -- The short names of our earlier versions (identifier, displayName ...) are there as well in what `fetch` gives.
   local SHORT = { identifier = 'PayloadIdentifier', UUID = 'PayloadUUID', displayName = 'PayloadDisplayName', organization = 'PayloadOrganization', profileDescription = 'PayloadDescription', installDate = 'InstallDate', expiryDate = 'PayloadExpirationDate' }
   local function dates(t) for k, v in pairs(t) do if type(v) == 'table' then dates(v) elseif type(k) == 'string' and k:find('^%u.*Date$') and math.type(v) == 'float' then t[k] = date_text(v) end end return t end
+  local function details(id, fetch)
+    if not N.profile then return nil end
+    local t, data = N.profile(id)
+    if not t then return nil end
+    for short, long in pairs(SHORT) do
+      if t[long] == nil then t[long] = t[short] end
+      if not fetch then t[short] = nil end
+    end
+    t.PayloadIdentifier = t.PayloadIdentifier or id
+    if fetch then
+      for short, long in pairs(SHORT) do if t[short] == nil then t[short] = t[long] end end
+      t.data = t.data or data
+    else t.data = nil end
+    return dates(t)
+  end
   function M.list(...)
     local v, o = ..., {} if v ~= nil then v = math.tointeger(number('profile.list', 1, nil, ...)) end if not N.profiles then return list({}), missing('profile.list') end
-    for _, id in ipairs(N.profiles(v) or {}) do local t = N.profile and N.profile(id) o[#o + 1] = t and dates(t) or { PayloadIdentifier = id } end return list(o)
+    for _, id in ipairs(N.profiles(v) or {}) do o[#o + 1] = details(id, false) or { PayloadIdentifier = id } end return list(o)
   end
   M.filter = M.list
-  function M.fetch(...) local id = text('profile.fetch', 1, nil, ...) if not N.profile then return nil end
-    local t, data = N.profile(id) if not t then return nil end if t.PayloadIdentifier then for short, long in pairs(SHORT) do if t[short] == nil then t[short] = t[long] end end t.data = t.data or data end return dates(t)
-  end
+  function M.fetch(...) return details(text('profile.fetch', 1, nil, ...), true) end
   local function put(fn, queued) return function(...)
     local path = text(fn, 1, nil, ...) local data = file.exists(path) == 'file' and file.read(path)
     if not data then return nil, ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('[^/]*$')) end

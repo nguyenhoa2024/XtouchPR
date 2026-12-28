@@ -19,7 +19,12 @@ static void weights2(int n, float *tab, short *itab){
         int sum=0; for(int a=0;a<n;a++){ float vy=t[i*n+a]; for(int b=0;b<n;b++){ float v=vy*t[j*n+b]; tab[a*n+b]=v; sum+=itab[a*n+b]=sat16((int)lrintf(v*32768)); } }
         if(sum!=32768){ int diff=sum-32768, h=n/2, M=h*n+h, m=M; for(int a=h;a<h+2;a++) for(int b=h;b<h+2;b++){ int k=a*n+b; if(k>=n*n) continue; if(itab[k]<itab[m]) m=k; else if(itab[k]>itab[M]) M=k; } if(diff<0) itab[M]=(short)(itab[M]-diff); else itab[m]=(short)(itab[m]-diff); } }
 }
-static void weights_ready(void){ static int done; if(done) return; weights2(2,WT2f[0][0],WT2i[0][0]); weights2(4,WT4f[0][0],WT4i[0][0]); weights2(8,WT8f[0][0],WT8i[0][0]); done=1; }
+#include <pthread.h>
+static void init_weights(void){ weights2(2,WT2f[0][0],WT2i[0][0]); weights2(4,WT4f[0][0],WT4i[0][0]); weights2(8,WT8f[0][0],WT8i[0][0]); }
+static void weights_ready(void){
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, init_weights);
+}
 #define CAST_U8(v)  (((v)+16384)>>15<0?0:((v)+16384)>>15>255?255:(uint8_t)(((v)+16384)>>15))
 #define CAST_U16(v) (uint16_t)fminf(fmaxf(rintf(v),0.f),65535.f)
 #define CAST_S16(v) (int16_t)fminf(fmaxf(rintf(v),-32768.f),32767.f)
