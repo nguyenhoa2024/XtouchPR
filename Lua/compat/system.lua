@@ -7,6 +7,7 @@ local json, msleep = json, sys.msleep
 local function add(t, k, v) if t[k] == nil then t[k] = v end end
 if N.array_metatable then N.array_metatable(json.array_mt) end P.no_limit = N.no_limit
 local function list(t) return setmetatable(t, json.array_mt) end
+local function date_text(v) return ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v + 0.0005)), math.floor((v + 0.0005) % 1 * 1000)) end      -- how the original writes a date
 
 -- ---------- arguments ----------
 -- Level 3 is the caller of the public function: the helpers below reach `bad` by a tail call, so they must be called by the public function itself. `label` is the parameter name some of the original's messages contain; those functions take no number for a string.
@@ -273,7 +274,7 @@ do
     local DATES = { addedAt = 1, lastAutoJoined = 1, lastJoined = 1, lastUpdated = 1, prevJoined = 1, WiFiNetworkPasswordModificationDate = 1 }      -- dates are text in the original
     function device.wifi_info()
       local t = N.wifi_now() if not t then return old.wifi_info() end
-      for k, v in pairs(t) do if type(v) == 'number' and (DATES[k] or math.type(v) == 'float' and v > 1e8) then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v + 0.0005)), math.floor((v + 0.0005) % 1 * 1000)) end end return t
+      for k, v in pairs(t) do if type(v) == 'number' and (DATES[k] or math.type(v) == 'float' and v > 1e8) then t[k] = date_text(v) end end return t
     end
   end
 end
@@ -378,13 +379,31 @@ end
 -- ---------- profile: configuration profiles ----------
 do
   local M = {} profile = M package.loaded.profile = M
-  -- A profile is its own dictionary with the date of installation as text, in list() and in fetch() (the original was asked on 28 Dec 2026: names and types of one profile).
-  local function shown(t) if type(t) == 'table' then for k, v in pairs(t) do if type(v) == 'table' then shown(v) elseif type(v) == 'number' and tostring(k):find 'Date$' then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v + 0.0005)), math.floor((v + 0.0005) % 1 * 1000)) end end end return t end
-  local function one(id) return N.profile and shown(N.profile(id)) or nil end
-  local function ids(fn, v) if not N.profiles then return nil, missing(fn) end return N.profiles(v) or {} end
-  function M.list(...) local v = ... if v ~= nil then v = math.tointeger(number('profile.list', 1, nil, ...)) end local all, e = ids('profile.list', v) if not all then return list({}), e end local o = {} for i, id in ipairs(all) do o[i] = one(id) or { PayloadIdentifier = id } end return list(o) end
+  -- list([flags]) -> a table for each profile, fetch(identifier) -> the table of one: PayloadIdentifier, PayloadDisplayName, PayloadContent = { ... }, InstallDate = 'Date<|:|>...' and so on (the original's, 28 Dec 2026).
+  -- The short names of our earlier versions (identifier, displayName ...) are there as well in what `fetch` gives.
+  local SHORT = { identifier = 'PayloadIdentifier', UUID = 'PayloadUUID', displayName = 'PayloadDisplayName', organization = 'PayloadOrganization', profileDescription = 'PayloadDescription', installDate = 'InstallDate', expiryDate = 'PayloadExpirationDate' }
+  local function dates(t) for k, v in pairs(t) do if type(v) == 'table' then dates(v) elseif type(k) == 'string' and k:find('^%u.*Date$') and math.type(v) == 'float' then t[k] = date_text(v) end end return t end
+  local function details(id, fetch)
+    if not N.profile then return nil end
+    local t, data = N.profile(id)
+    if not t then return nil end
+    for short, long in pairs(SHORT) do
+      if t[long] == nil then t[long] = t[short] end
+      if not fetch then t[short] = nil end
+    end
+    t.PayloadIdentifier = t.PayloadIdentifier or id
+    if fetch then
+      for short, long in pairs(SHORT) do if t[short] == nil then t[short] = t[long] end end
+      t.data = t.data or data
+    else t.data = nil end
+    return dates(t)
+  end
+  function M.list(...)
+    local v, o = ..., {} if v ~= nil then v = math.tointeger(number('profile.list', 1, nil, ...)) end if not N.profiles then return list({}), missing('profile.list') end
+    for _, id in ipairs(N.profiles(v) or {}) do o[#o + 1] = details(id, false) or { PayloadIdentifier = id } end return list(o)
+  end
   M.filter = M.list
-  function M.fetch(...) local id = text('profile.fetch', 1, nil, ...) return one(id) end
+  function M.fetch(...) return details(text('profile.fetch', 1, nil, ...), true) end
   local function put(fn, queued) return function(...)
     local path = text(fn, 1, nil, ...) local data = file.exists(path) == 'file' and file.read(path)
     if not data then return nil, ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('[^/]*$')) end
@@ -392,7 +411,7 @@ do
   end end
   M.install, M.import = put('profile.install', false), put('profile.import', true)                     -- import: waits in Settings until the user accepts it (assumed)
   function M.remove(...) local id = text('profile.remove', 1, nil, ...) if N.profile_remove and N.profile and N.profile(id) then N.profile_remove(id) end end
-  function M.clear() for _, id in ipairs(ids('profile.clear') or {}) do M.remove(id) end end
+  function M.clear() for _, id in ipairs(N.profiles and N.profiles() or {}) do M.remove(id) end end
   package.loaded.vpnconf = vpnconf vpnconf._VERSION = '0.9'                              -- the getters agree with 0.9 (observed 2026-12-25); what connects or changes a configuration was not compared
   local select_, delete, create = vpnconf.select, vpnconf.delete, vpnconf.create
   do local all = vpnconf.list local function mark(l, ...) if type(l) == 'table' and getmetatable(l) == nil then list(l) end return l, ... end function vpnconf.list(...) return mark(all(...)) end end      -- the original's list carries a metatable (taken to be the array mark)

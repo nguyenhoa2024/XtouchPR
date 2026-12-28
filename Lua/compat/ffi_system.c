@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+extern void moc_lua_poll(lua_State *L);
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
 typedef signed long Index;
@@ -31,6 +32,20 @@ extern const char kCFTypeArrayCallBacks, kCFTypeDictionaryKeyCallBacks, kCFTypeD
 
 /* ---------- values <-> objects ---------- */
 #define UTF8 0x08000100
+/* Raises what to_object would raise, before there are objects that the error would leave behind. */
+static void sendable(lua_State *L, int i, int depth, unsigned *count) {
+  int type = lua_type(L, i);
+  if (depth > 32) luaL_error(L, "table nested too deeply");
+  if (type == LUA_TFUNCTION || type == LUA_TUSERDATA || type == LUA_TTHREAD) luaL_error(L, "a %s cannot be sent", lua_typename(L, type));
+  if (++*count > 2000000) luaL_error(L, "too many values");              /* a table that is in many places is copied to each */
+  if (type != LUA_TTABLE) return;
+  if ((*count & 255) == 0) moc_lua_poll(L);
+  luaL_checkstack(L, 8, NULL);
+  i = lua_absindex(L, i);
+  lua_Unsigned n = lua_rawlen(L, i);
+  for (lua_Unsigned k = 1; k <= n; k++) { lua_rawgeti(L, i, (lua_Integer)k); sendable(L, -1, depth + 1, count); lua_pop(L, 1); }
+  if (!n) for (lua_pushnil(L); lua_next(L, i); lua_pop(L, 1)) sendable(L, -1, depth + 1, count);
+}
 static Ref to_object(lua_State *L, int i, int depth) {
   int type = lua_type(L, i);
   if (depth > 32) luaL_error(L, "table nested too deeply");
@@ -76,7 +91,7 @@ static Ref to_object(lua_State *L, int i, int depth) {
     default: luaL_error(L, "a %s cannot be sent", lua_typename(L, type)); return NULL;
   }
 }
-Ref moc_to_object(lua_State *L, int i) { return to_object(L, i, 0); }
+Ref moc_to_object(lua_State *L, int i) { unsigned count = 0; sendable(L, i, 0, &count); return to_object(L, i, 0); }
 static void push_text(lua_State *L, Ref s) {
   Index length = CFStringGetLength(s), used = 0, done = 0;
   luaL_Buffer b;
@@ -124,7 +139,7 @@ static void block_result(lua_State *L, void *arg) {
   }
   switch (lua_type(L, -1)) {
     case LUA_TBOOLEAN: c->value = (void *)(intptr_t)lua_toboolean(L, -1); break;
-    case LUA_TNUMBER: c->value = (void *)(intptr_t)(lua_isinteger(L, -1) ? lua_tointeger(L, -1) : (lua_Integer)lua_tonumber(L, -1)); break;
+    case LUA_TNUMBER: { lua_Integer v = 0; if (lua_isinteger(L, -1)) v = lua_tointeger(L, -1); else if (!lua_numbertointeger(lua_tonumber(L, -1), &v)) v = 0; c->value = (void *)(intptr_t)v; break; }
     case LUA_TSTRING: c->value = (void *)(uintptr_t)lua_tostring(L, -1); lua_pushvalue(L, -1); lua_rawsetp(L, LUA_REGISTRYINDEX, c->kept); break;      /* kept until the next call returns text */
     default: c->value = lua_touserdata(L, -1);
   }
@@ -404,28 +419,29 @@ static int l_hid_set_data(lua_State *L) {
 static int l_hid_client(lua_State *L) { HID(void *, EventSystemClientCreate, void *); moc_ptr_push(L, EventSystemClientCreate(moc_ptr_opt(L, 1))); return 1; }
 static int l_hid_dispatch(lua_State *L) { HID(void, EventSystemClientDispatchEvent, void *, void *); void *c = event_arg(L, 1); EventSystemClientDispatchEvent(c, event_arg(L, 2)); return 0; }
 
-/* What registering a callback gives: handle:release() ends it, also twice. A handle the script did not keep changes nothing: the callback then lasts until the script ends. */
+/* What a registration gives (observed 2026-12-28 on 1.3.8-20261225): a userdata with one method, release(), which gives nothing and can be called again. It must be kept: the original
+   lets the function go once the handle is collected or released (asked for all three kinds with a weak table), so nothing arrives any more. The registration is NULL when there is none (any more). */
+typedef struct { void *registration; int ref; } Handle;                  /* ref: the function */
 static int handle_release(lua_State *L, const char *kind) {
-  void **h = luaL_checkudata(L, 1, kind), *o = *h;
-  *h = NULL;
-  if (o) moc_cancel_registration(o);                                     /* unknown when the script ended already: it was cancelled then */
+  Handle *h = luaL_checkudata(L, 1, kind), was = *h;
+  *h = (Handle){NULL, LUA_NOREF};
+  if (was.registration && moc_cancel_registration(was.registration)) luaL_unref(L, LUA_REGISTRYINDEX, was.ref);      /* unknown when the script ended already: it was cancelled then */
   return 0;
 }
-static int handle_gc(lua_State *L) { (void)L; return 0; }
-static void handle_push(lua_State *L, const char *kind, lua_CFunction release, void (*cancel)(void *), void *o) {
-  void **h = lua_newuserdata(L, sizeof *h);
-  *h = o;
+static Handle *handle_new(lua_State *L, const char *kind, lua_CFunction release) {
+  Handle *h = lua_newuserdata(L, sizeof *h);
+  *h = (Handle){NULL, LUA_NOREF};
   if (luaL_newmetatable(L, kind)) {
     lua_newtable(L); lua_pushcfunction(L, release); lua_setfield(L, -2, "release"); lua_setfield(L, -2, "__index");
-    lua_pushcfunction(L, handle_gc); lua_setfield(L, -2, "__gc");
+    lua_pushcfunction(L, release); lua_setfield(L, -2, "__gc");
   }
   lua_setmetatable(L, -2);
-  moc_push_registration(L, cancel, o);
+  return h;
 }
-#define HID_HANDLE "_LuaHIDEventCallbackHandle"
-static int l_hid_release(lua_State *L) { return handle_release(L, HID_HANDLE); }
 
 /* hid_event_register_callback([run loop,] function) -> handle. The function gets (event, service) while that run loop runs; needs the entitlement for watching HID events. */
+#define HID_HANDLE "_LuaHIDEventCallbackHandle"
+static int l_hid_release(lua_State *L) { return handle_release(L, HID_HANDLE); }
 typedef void (*EventCallback)(void *target, void *refcon, void *service, void *event);
 extern Ref CFRunLoopGetCurrent(void);
 extern const Ref kCFRunLoopDefaultMode;
@@ -437,20 +453,22 @@ static void hid_cancel(void *p) {
   void (*unschedule)(void *, Ref, Ref) = (void(*)(void *, Ref, Ref))symbol(IOKIT, "IOHIDEventSystemClientUnscheduleWithRunLoop");
   if (unregister) unregister(w->client, hid_event, NULL, w);
   if (unschedule) unschedule(w->client, w->loop, kCFRunLoopDefaultMode);
+  w->kept->ref = LUA_NOREF;
   CFRelease(w->client); CFRelease(w->loop);                              /* w stays: an event may be on its way */
 }
 static int l_hid_register(lua_State *L) {
   luaL_checktype(L, 2, LUA_TFUNCTION);
   HID(void *, EventSystemClientCreate, void *); HID(void, EventSystemClientScheduleWithRunLoop, void *, Ref, Ref); HID(void, EventSystemClientRegisterEventCallback, void *, EventCallback, void *, void *);
   Ref loop = lua_isuserdata(L, 1) ? moc_ptr_opt(L, 1) : NULL;               /* anything else is ignored, as in the original */
-  void *client = EventSystemClientCreate(NULL);
+  Handle *handle = handle_new(L, HID_HANDLE, l_hid_release); void *client = EventSystemClientCreate(NULL);
   if (!client) { lua_pushnil(L); lua_pushliteral(L, "no HID event client"); return 2; }
   HidWatch *w = malloc(sizeof *w);
   if (!w) return luaL_error(L, "not enough memory");
   *w = (HidWatch){client, CFRetain(loop ? loop : CFRunLoopGetCurrent()), moc_keep(L, 2)};
   EventSystemClientScheduleWithRunLoop(client, w->loop, kCFRunLoopDefaultMode);
   EventSystemClientRegisterEventCallback(client, hid_event, NULL, w);
-  handle_push(L, HID_HANDLE, l_hid_release, hid_cancel, w);
+  moc_push_registration(L, hid_cancel, w);
+  *handle = (Handle){w, w->kept->ref};
   return 1;
 }
 
@@ -516,14 +534,9 @@ static void note_run(MocKept *k, Ref info, int again) {
 }
 static void note_arrived(Ref center, void *observer, Ref name, const void *object, Ref info) { (void)center; (void)name; (void)object; note_run(observer, info, 0); }
 typedef struct { Ref center; MocKept *kept; } Observer;
-static void note_cancel(void *p) { Observer *o = p; CFNotificationCenterRemoveEveryObserver(o->center, o->kept); free(o); }
+static void note_cancel(void *p) { Observer *o = p; CFNotificationCenterRemoveEveryObserver(o->center, o->kept); o->kept->ref = LUA_NOREF; free(o); }
 #define NOTE_HANDLE "_LuaCFNotificationCenterCallbackHandle"
-static int l_note_release(lua_State *L) {
-  void **h = luaL_checkudata(L, 1, NOTE_HANDLE), *o = *h;
-  *h = NULL;
-  if (o) moc_cancel_registration(o);                                     /* unknown when the script ended already: it was cancelled then */
-  return 0;
-}
+static int l_note_release(lua_State *L) { return handle_release(L, NOTE_HANDLE); }
 static int l_note_register(lua_State *L) {
   luaL_checktype(L, 1, LUA_TTABLE);
   Ref center = NULL;
@@ -536,13 +549,7 @@ static int l_note_register(lua_State *L) {
   int name = lua_gettop(L);
   luaL_checktype(L, 2, LUA_TFUNCTION);
   const void *object = lua_getfield(L, 1, "object") == LUA_TLIGHTUSERDATA ? lua_touserdata(L, -1) : NULL;
-  void **handle = lua_newuserdata(L, sizeof *handle);
-  *handle = NULL;
-  if (luaL_newmetatable(L, NOTE_HANDLE)) {
-    lua_newtable(L); lua_pushcfunction(L, l_note_release); lua_setfield(L, -2, "release"); lua_setfield(L, -2, "__index");
-    lua_pushcfunction(L, l_note_release); lua_setfield(L, -2, "__gc");
-  }
-  lua_setmetatable(L, -2);
+  Handle *handle = handle_new(L, NOTE_HANDLE, l_note_release);
   if (!center) return 1;
   Observer *o = malloc(sizeof *o);
   if (!o) return luaL_error(L, "not enough memory");
@@ -551,7 +558,7 @@ static int l_note_register(lua_State *L) {
   CFNotificationCenterAddObserver(center, o->kept, note_arrived, n, object, 4);      /* deliver immediately */
   CFRelease(n);
   moc_push_registration(L, note_cancel, o);
-  *handle = o;
+  *handle = (Handle){o, o->kept->ref};
   return 1;
 }
 
@@ -566,29 +573,33 @@ static id center(lua_State *L, int i) {                                  /* NULL
 typedef struct { Ref name, info; id reply; } Message;
 static int message_push(lua_State *L, void *arg) { Message *m = arg; moc_push_object(L, m->name); moc_push_object(L, m->info); return 2; }
 static void message_reply(lua_State *L, void *arg) { if (lua_istable(L, -1)) { Message *m = arg; m->reply = (id)(uintptr_t)moc_to_object(L, -1); } }
-static id message_arrived(id self, SEL cmd, id name, id info) {          /* handleMessage:userInfo: of MocMessageTarget; the target's associated object names the function */
+/* One of these for each centre and message name, for as long as the app runs: registering again only changes the function, so a late message finds the present one or none, never a freed one. */
+typedef struct Dispatcher { struct Dispatcher *next; id center, name, target; MocKept kept; struct Answer *current; } Dispatcher;
+static Dispatcher *dispatchers;                                          /* touched with the script lock held */
+static const char k_message = 0;                                        /* key of the associated object that holds the dispatcher of a target */
+static id message_arrived(id self, SEL cmd, id name, id info) {          /* handleMessage:userInfo: of MocMessageTarget */
   (void)cmd;
-  MocKept *k = NULL;
-  id box = objc_getAssociatedObject(self, (const void *)sel_registerName(name ? SEND(const char *)(name, sel_registerName("UTF8String")) : ""));
-  if (box) k = SEND(void *)(box, sel_registerName("pointerValue"));
-  if (!k) return NULL;
+  id box = objc_getAssociatedObject(self, &k_message);
+  Dispatcher *d = box ? SEND(void *)(box, sel_registerName("pointerValue")) : NULL;
+  if (!d) return NULL;
   Message m = {(Ref)name, (Ref)info, NULL};
-  MocKeptCall c = {k, message_push, message_reply, 1, &m};
+  MocKeptCall c = {&d->kept, message_push, message_reply, 1, &m};     /* whether there is a function is seen under the script lock */
   moc_kept_run(&c, moc_lock_on_main() ? 2000 : -1);
   return m.reply ? objc_autorelease(m.reply) : NULL;
 }
-static id message_target(void) {
-  static id target;
-  if (!target) {
-    Class c = objc_allocateClassPair((Class)objc_getClass("NSObject"), "MocMessageTarget", 0);
+static id message_target(Dispatcher *d) {
+  static Class c;
+  if (!c) {
+    c = objc_allocateClassPair((Class)objc_getClass("NSObject"), "MocMessageTarget", 0);
     if (!c) return NULL;
     class_addMethod(c, sel_registerName("handleMessage:userInfo:"), (IMP)(void *)message_arrived, "@@:@@");
     objc_registerClassPair(c);
-    target = SEND(id)(SEND(id)((id)c, sel_registerName("alloc")), sel_registerName("init"));
   }
+  id target = SEND(id)(SEND(id)((id)c, sel_registerName("alloc")), sel_registerName("init"));
+  if (target) objc_setAssociatedObject(target, &k_message, SEND(id, const void *)((id)objc_getClass("NSValue"), sel_registerName("valueWithPointer:"), d), OBJC_ASSOCIATION_RETAIN);
   return target;
 }
-typedef struct { id center, name, info, result; int answer, what; } Call;
+typedef struct { id center, name, info, result, target; int answer, what; } Call;
 static void run_here(void *center) { SEND(void)((id)center, sel_registerName("runServerOnCurrentThread")); }
 static void do_call(void *p) {
   Call *c = p;
@@ -602,7 +613,8 @@ static void do_call(void *p) {
       break;
     case 3: SEND(void)(c->center, sel_registerName("runServerOnCurrentThread")); break;
     case 4: SEND(void)(c->center, sel_registerName("stopServer")); break;
-    default: SEND(void, id, id, SEL)(c->center, sel_registerName("registerForMessageName:target:selector:"), c->name, message_target(), sel_registerName("handleMessage:userInfo:"));
+    case 5: SEND(void, id, id, SEL)(c->center, sel_registerName("registerForMessageName:target:selector:"), c->name, c->target, sel_registerName("handleMessage:userInfo:")); break;
+    case 6: if (class_respondsToSelector(object_getClass(c->center), sel_registerName("unregisterForMessageName:"))) SEND(void, id)(c->center, sel_registerName("unregisterForMessageName:"), c->name);
   }
 }
 static int no_center(lua_State *L) { lua_pushboolean(L, 0); lua_pushliteral(L, "CPDistributedMessagingCenter: not available on this iOS version"); return 2; }
@@ -621,30 +633,46 @@ static int message_send(lua_State *L, int reply) {                       /* (cen
 }
 static int l_msg_send(lua_State *L) { return message_send(L, 0); }
 static int l_msg_ask(lua_State *L) { return message_send(L, 1); }
+/* cpdistributed_messaging_center_register_callback(center, message, function) -> handle. Registering a message again replaces its function; the old handle then has nothing left to take away. */
 #define MESSAGE_HANDLE "_LuaCPDistributedMessagingCenterCallbackHandle"
-typedef struct { id center, box; SEL key; } Listener;
-static void message_cancel(void *p) {                                    /* p stays: its address must not come back for another registration while a handle holds it */
-  Listener *l = p;
-  if (objc_getAssociatedObject(message_target(), (const void *)l->key) == l->box) {      /* else registered again since: that one goes on */
-    if (class_respondsToSelector(object_getClass(l->center), sel_registerName("unregisterForMessageName:"))) SEND(void, id)(l->center, sel_registerName("unregisterForMessageName:"), text(sel_getName(l->key)));
-    objc_setAssociatedObject(message_target(), (const void *)l->key, NULL, OBJC_ASSOCIATION_RETAIN);
+typedef struct Answer { Dispatcher *at; } Answer;                         /* one registration */
+static void answer_cancel(void *p) {
+  Answer *a = p; Dispatcher *d = a->at;
+  if (d->current == a) {
+    d->current = NULL; d->kept.ref = LUA_NOREF;
+    Call c = {.center = d->center, .name = d->name, .what = 6}; do_call(&c);
   }
-  objc_release(l->center); objc_release(l->box);
+  free(a);
+}
+static Dispatcher *dispatcher(id center, id name) {
+  for (Dispatcher *d = dispatchers; d; d = d->next) if (d->center == center && SEND(signed char, id)(d->name, sel_registerName("isEqualToString:"), name)) return d;
+  Dispatcher *d = malloc(sizeof *d);
+  if (!d) return NULL;
+  *d = (Dispatcher){dispatchers, center, name, NULL, {0, LUA_NOREF}, NULL};
+  if (!(d->target = message_target(d))) { free(d); return NULL; }
+  objc_retain(center); objc_retain(name);
+  return dispatchers = d;
 }
 static int l_msg_release(lua_State *L) { return handle_release(L, MESSAGE_HANDLE); }
-static int l_msg_register(lua_State *L) {                                /* (center, message, function) -> handle */
+static int l_msg_register(lua_State *L) {                                /* (center, message, function) */
   Call c = {.center = center(L, 1), .what = 5};
   const char *name = luaL_checkstring(L, 2);
   luaL_checktype(L, 3, LUA_TFUNCTION);
-  if (!c.center || !message_target()) return no_center(L);
-  id box = SEND(id, const void *)((id)objc_getClass("NSValue"), sel_registerName("valueWithPointer:"), moc_keep(L, 3));
-  objc_setAssociatedObject(message_target(), (const void *)sel_registerName(name), box, OBJC_ASSOCIATION_RETAIN);
+  Handle *handle = handle_new(L, MESSAGE_HANDLE, l_msg_release);
   c.name = text(name);
-  Listener *l = malloc(sizeof *l);
-  if (!l) return luaL_error(L, "not enough memory");
-  *l = (Listener){(id)objc_retain(c.center), (id)objc_retain(box), sel_registerName(name)};
+  moc_lock_start(L);
+  Dispatcher *d = c.center ? dispatcher(c.center, c.name) : NULL;
+  if (!d) return no_center(L);
+  MocKept *k = moc_keep(L, 3);
+  Answer *a = malloc(sizeof *a);
+  if (!a) { free(k); return luaL_error(L, "not enough memory"); }
+  *a = (Answer){d};
+  moc_push_registration(L, answer_cancel, a);
+  d->kept = *k; d->current = a;
+  *handle = (Handle){a, k->ref};
+  free(k);
+  c.target = d->target;
   moc_unlocked(L, do_call, &c);
-  handle_push(L, MESSAGE_HANDLE, l_msg_release, message_cancel, l);
   return 1;
 }
 static void server_stop(void *p) { Call c = {.center = (id)p, .what = 4}; do_call(&c); objc_release((id)p); }

@@ -160,7 +160,7 @@ local function point_only(v) return num(v.x) and num(v.y) and v.width == nil and
 
 -- ---------- the functions, once for every way of naming them ----------
 local Shot = {}                                                                             -- methods of a snapshot
-local SHOT = { __index = Shot, __gc = function(s) for _, e in ipairs(owner[s] or {}) do local h = rawget(e, 'elementHandle') if type(h) == 'string' then drop(h) end end end }      -- the tables keep their fields; their handles are gone
+local SHOT = { __index = Shot, __name = 'app.xxtouch.ui_element.snapshot', __gc = function(s) for _, e in ipairs(owner[s] or {}) do local h = rawget(e, 'elementHandle') if type(h) == 'string' then drop(h) end end end }      -- the tables keep their fields; their handles are gone
 local function listing(c, o, combo) conflict(c, o) o.x, o.y = nil, nil local list, e = fetch(o, { hits = o.include_hit_state }) if not list or #list == 0 then return no('cannot get app ui elements', e) end list = dressed(list, combo or o.include_hit_state) if wants(o, false) then retain_all(list, c.side) end return list end
 -- What find and find_all of the tables read: the first list of the application, with children and hit state. What a snapshot reads: the other lists too.
 local function reading(c, o, tree) conflict(c, o) o.x, o.y = nil, nil local list, e, pid = fetch(o, { tree = tree, hits = not o.exclude_hit_state }) if not list or #list == 0 then return no('cannot get app ui elements', e) end return dressed(list, true), nil, pid end

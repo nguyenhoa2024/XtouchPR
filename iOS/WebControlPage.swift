@@ -76,6 +76,7 @@ enum WebControlPage {
     <button id="loginBtn">Đăng nhập</button>
     <span role="status" id="loginMsg" class="muted"></span>
   </div>
+  <p id="logoutNote" class="err hidden" role="alert">Đã đăng xuất ở trang này, nhưng máy chưa xác nhận. <button type="button" id="logoutRetry" class="secondary">Thử lại</button></p>
 </section>
 
 <section id="panel" class="hidden half">
@@ -195,6 +196,7 @@ enum WebControlPage {
     <li>minizip-ng 4.0.7 — Zlib</li>
     <li>quirc 1.2 — ISC</li>
     <li>Brotli 1.2.0 — MIT</li>
+    <li>libwebp 1.3.2 — BSD-3-Clause</li>
     <li>PaddleOCR PP-OCRv5 — Apache-2.0</li>
     <li>ncnn 20260526 — BSD-3-Clause</li>
     <li>opencv-video 3.4.20 — BSD-3-Clause</li>
@@ -327,7 +329,7 @@ enum WebControlPage {
     restoreKept();
   }
   function showLoggedOut(msg) {
-    gen++; resetButtons();
+    gen++; resetButtons(); $("logoutNote").classList.add("hidden");
     token = ""; role = "";
     ss(function (s) { s.removeItem("moc_token"); s.removeItem("moc_role"); });
     stopLive(); logLines = []; closeEditor(true); setDir("");
@@ -626,7 +628,7 @@ enum WebControlPage {
   function release(id, g) { if (g === gen) { $(id).disabled = false; } }
   function resetButtons() {
     ["runBtn", "scriptRun", "editSave", "editCheck", "editRun"].forEach(function (id) { $(id).disabled = false; });
-    fileOps = [];
+    fileOps = []; pausing = false; engineOn = false; pauseState();
   }
   // Thao tác ghi đang chạy { path, dir } (lưu, chạy-có-lưu, tạo, đổi tên, xoá, tải lên): thao tác mới chạm CÙNG tệp hoặc
   // thư mục cha/con bị từ chối tới khi xong — các yêu cầu độc lập không về sai thứ tự (PUT muộn tạo lại tệp vừa xoá…) — R17-03.
@@ -1532,10 +1534,18 @@ enum WebControlPage {
   function toggleAutoLog() {
     if ($("logAuto").checked) { startStream(); } else { stopLive(); setMsg("logMsg", ""); }
   }
+  // Nobody looks at a page in the background: its stream is given back (the device has four for everybody) and opened again, with the last lines, when the page is seen.
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { if (stream || streamRetry) { stopLive(); } }
+    else if (token && $("logAuto").checked && !stream && !streamRetry && !logTimer) { startStream(); }
+  });
   function reloadLog() { if (stream || streamRetry) { startStream(); } else { loadLog(); } }
 
+  // Only the newest question counts, whatever order the answers come in. pausing: a pause or resume is on its way; the button waits until the device has said how it stands.
+  var statusSeq = 0, pausing = false, engineOn = false;
+  function pauseState() { $("pauseBtn").textContent = paused ? "Tiếp tục" : "Tạm dừng"; $("pauseBtn").disabled = !engineOn || pausing; }
   function refresh() {
-    var g = gen;
+    var g = gen, me = ++statusSeq;
     setMsg("statusMsg", "");
     api("/api/status")
       .then(function (r) {
@@ -1543,12 +1553,10 @@ enum WebControlPage {
         return r.json();
       })
       .then(function (s) {
-        if (g !== gen) { return; }
+        if (g !== gen || me !== statusSeq) { return; }
         var html = "";
         html += "<dt>Engine</dt><dd>" + (s.engineRunning ? (s.enginePaused ? "Tạm dừng" : "Đang chạy") : "Rảnh") + "</dd>";
-        paused = !!s.enginePaused;
-        $("pauseBtn").textContent = paused ? "Tiếp tục" : "Tạm dừng";
-        $("pauseBtn").disabled = !s.engineRunning;
+        paused = !!s.enginePaused; engineOn = !!s.engineRunning; pauseState();
         html += "<dt>Tác vụ bật</dt><dd>" + fmt(s.scheduledEnabled) + "</dd>";
         html += "<dt>Kế tiếp</dt><dd>" + fmt(s.nextRunName) + "</dd>";
         html += "<dt>Giờ kế tiếp</dt><dd>" + fmt(s.nextRunAt) + "</dd>";
@@ -1556,12 +1564,12 @@ enum WebControlPage {
         html += "<dt>Kết quả</dt><dd>" + (s.lastRunName ? (s.lastRunOK ? "OK" : "Lỗi") : "—") + "</dd>";
         $("statusList").innerHTML = html;
       })
-      .catch(function (e) { if (e !== STALE && g === gen) { setMsg("statusMsg", "Không tải được trạng thái", "err muted"); } });
+      .catch(function (e) { if (e !== STALE && g === gen && me === statusSeq) { pauseState(); setMsg("statusMsg", "Không tải được trạng thái", "err muted"); } });
   }
 
   function run() {
     var code = $("script").value;
-    if (!code.trim()) { return; }
+    if (!code.trim()) { setMsg("runMsg", "Chưa có mã để chạy", "err"); $("script").focus(); return; }
     var g = gen;
     $("runBtn").disabled = true; setMsg("runMsg", "Đang gửi…");
     var done = report("runMsg", "Đã bắt đầu", "err", function () { setTimeout(refresh, 800); });
@@ -1580,19 +1588,33 @@ enum WebControlPage {
   }
 
   function togglePause() {
+    if (pausing) { return; }
+    var g = gen, net = netError("statusMsg", "err muted"), done = report("statusMsg", "", "err muted", function () {});
+    pausing = true; statusSeq++; pauseState();                       // an answer that is on its way tells how it was before
     api(paused ? "/api/script/resume" : "/api/script/pause", { method: "POST" })
       .then(outcome)
-      .then(report("statusMsg", "", "err muted", function () { setTimeout(refresh, 300); }))
-      .catch(netError("statusMsg", "err muted"));
+      .then(function (res) { done(res); if (g !== gen) { return; } if (!res.ok) { pausing = false; pauseState(); return; } setTimeout(function () { if (g === gen) { pausing = false; refresh(); } }, 300); },
+            function (e) { if (g === gen) { pausing = false; pauseState(); } throw e; })
+      .catch(net);
   }
 
-  // Đăng xuất NGAY trên trang (thế hệ mới), rồi báo máy chủ bằng token cũ — không chờ phản hồi.
+  // Đăng xuất NGAY trên trang (thế hệ mới), rồi báo máy chủ bằng token cũ — không chờ phản hồi. The device did not say yes: that is shown, its session may live on.
   function logout() {
     if (dirty() && !window.confirm("Đăng xuất và bỏ thay đổi chưa lưu của " + editing.name + "?")) { return; }
     var h = authHeaders();
     if (role === "admin") { kept = null; }              // viewer đăng xuất để quản trị vào lại: nội dung đang giữ vẫn còn
     showLoggedOut("");
-    fetch("/api/logout", { method: "POST", headers: h }).catch(function () {});
+    tellLogout(h);
+  }
+  function tellLogout(h) {
+    var g = gen, over = false, timer = setTimeout(unsure, 8000);
+    function unsure() {
+      if (over || g !== gen) { return; }
+      over = true; clearTimeout(timer);
+      $("logoutRetry").onclick = function () { $("logoutNote").classList.add("hidden"); tellLogout(h); };
+      $("logoutNote").classList.remove("hidden");
+    }
+    fetch("/api/logout", { method: "POST", headers: h }).then(function (r) { if (!r.ok && r.status !== 401) { throw new Error("HTTP " + r.status); } clearTimeout(timer); over = true; }).catch(unsure);
   }
 
   $("loginBtn").addEventListener("click", login);

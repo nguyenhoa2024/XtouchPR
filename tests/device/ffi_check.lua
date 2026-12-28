@@ -51,15 +51,25 @@ check('objc.dispatch', function() local D = objc.dispatch local q, n = D.queue_c
 check('IOHIDEvent keyboard', function() local e = IOHIDEventCreateKeyboardEvent(nil, mach_absolute_time and mach_absolute_time() or 1, 7, 4, true, 0) eq(IOHIDEventGetType(e), 3) eq(IOHIDEventGetIntegerValue(e, 0x30000), 7) eq(IOHIDEventGetIntegerValue(e, 0x30001), 4) IOHIDEventSetSenderID(e, 0x1234) eq(IOHIDEventGetSenderID(e), 0x1234) IOHIDEventSetIntegerValue(e, 0x30001, 5) eq(IOHIDEventGetIntegerValue(e, 0x30001), 5) CFRelease(e) end)
 check('IOHIDEvent digitizer', function() local h = IOHIDEventCreateDigitizerEvent(nil, 1, 3, 99, 1, 0, 0, 0, 0, 0, 0, 0, false, false, 0) local f = IOHIDEventCreateDigitizerFingerEventWithQuality(nil, 1, 1, 2, 3, 0.25, 0.5, 0, 0, 0, 5, 5, 1, 1, 1, true, true, 0) IOHIDEventAppendEvent(h, f, 0)
   eq(#IOHIDEventGetChildren(h), 1) assert(math.abs(IOHIDEventGetFloatValue(f, 0xB0000) - 0.25) < 1e-4, 'x') assert(math.abs(IOHIDEventGetFloatValue(f, 0xB0001) - 0.5) < 1e-4, 'y') IOHIDEventSetTimeStamp(f, 5) eq(IOHIDEventGetTimeStamp(f), 5) CFRelease(f) CFRelease(h) end)
-info('hid_event_register_callback', function() return hid_event_register_callback(nil, function() end) and 'client made' end)
+check('hid_event_register_callback', function() local h = hid_event_register_callback(nil, function() end) eq(type(h), 'userdata') eq(getmetatable(h).__name, '_LuaHIDEventCallbackHandle') eq(select('#', h:release()), 0) h:release() end)
 
 -- ---------- notifications and messages ----------
 local held = {}                                                           -- a registration lives as long as its handle, as in the original
 check('local notification', function() local got, n = nil, 0 held[1] = notification_center_register_callback({ center = 'local', name = 'XTFfiCheck' }, function(...) n = n + 1 got = select('#', ...) == 1 and ... or nil end) eq(select('#', notification_center_post('local', 'XTFfiCheck', { a = 1, b = { 'x' } })), 0) eq(got.a, 1) eq(got.b[1], 'x') held[1]:release() notification_center_post('local', 'XTFfiCheck') eq(n, 1) end)
 check('darwin notification', function() local n = 0 held[2] = notification_center_register_callback({ center = 'darwin', name = 'com.xtouchpr.ffi-check' }, function(t) if t == nil then n = n + 1 end end) eq(notify_post 'com.xtouchpr.ffi-check', 0) notification_center_post('darwin', 'com.xtouchpr.ffi-check') sys.msleep(300) assert(n >= 1, n) end)
 check('distributed notification', function() local got held[3] = notification_center_register_callback({ center = 'distributed', name = 'com.xtouchpr.ffi-check2' }, function(t) got = t and t.v end) post_distributed_notification('com.xtouchpr.ffi-check2', { v = 5 }) sys.msleep(300) eq(got, 5) end)
-info('CPDistributedMessagingCenter', function() local c = 'com.xtouchpr.ffi-check' cpdistributed_messaging_center_register_callback(c, 'ask', function(name, t) return { answer = (t.n or 0) + 1 } end) local ok, e = cpdistributed_messaging_center_run_server(c) if not ok then return e end
-  local r = cpdistributed_messaging_center_send_message_and_receive_reply(c, 'ask', { n = 41 }) cpdistributed_messaging_center_stop_server(c) return r and r.answer or 'no reply' end)
+do local c = 'com.xtouchpr.ffi-check' local h = cpdistributed_messaging_center_register_callback(c, 'ask', function(name, t) return { answer = (t.n or 0) + 1 } end) local up, why = cpdistributed_messaging_center_run_server(c)
+  local function ask() local r = cpdistributed_messaging_center_send_message_and_receive_reply(c, 'ask', { n = 41 }) return r and r.answer end
+  check('message handle', function() eq(type(h), 'userdata') eq(getmetatable(h).__name, '_LuaCPDistributedMessagingCenterCallbackHandle') end)
+  if up then check('message reply', function() eq(ask(), 42) end) else info('message reply NOT CHECKED, no service', function() return why end) end
+  check('message handle released twice', function() eq(select('#', h:release()), 0) eq(select('#', h:release()), 0) end)
+  if up then check('no reply after release', function() eq(ask(), nil) end) check('registered again', function() h = cpdistributed_messaging_center_register_callback(c, 'ask', function() return { answer = 'again' } end) eq(ask(), 'again') h:release() end) end
+  cpdistributed_messaging_center_stop_server(c) end
+-- The function goes when its handle is collected (so asked on the original, 28 Dec 2026) and stays while the handle is kept.
+for kind, register in pairs { notification = function(f) return notification_center_register_callback({ center = 'local', name = 'XTFfiGone' }, f) end, message = function(f) return cpdistributed_messaging_center_register_callback('com.xtouchpr.ffi-gone', 'ask', f) end, hid = function(f) return hid_event_register_callback(nil, f) end } do
+  check('collected ' .. kind .. ' handle', function() local weak, n = setmetatable({}, { __mode = 'v' }), 0 local function f() return function() n = n + 1 end end
+    do local g = f() weak.dropped = g register(g) end local h do local g = f() weak.kept = g h = register(g) end for _ = 1, 4 do collectgarbage() end eq(weak.dropped, nil, 'dropped') assert(weak.kept, 'the function of a kept handle is gone') h:release() end)
+end
 info('sb_ping', sb_ping)
 check('NSLog', function() NSLog('ffi check %@ %d', { 1 }, 5) NSLog 'plain' end)
 

@@ -7,6 +7,26 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ### Sửa lỗi
 - `ssl`: `conn:sethost` từ chối máy chủ có chứng chỉ sai tên. Trước đây hàm nhận tên nhưng không kiểm, script tưởng đã an toàn.
 - `ssl`: `sethostflags`, `checkhost` làm đúng mọi cờ và kiểu dấu `*` như bản gốc; lý do của `getpeerverification` trùng bản gốc.
+- `dpopen`, `io.popen`: máy đầy bộ nhớ thì báo lỗi; trước đây trả kết quả bị cắt.
+- Số quá lớn trong `ui_element`, hộp thoại không còn làm dừng engine.
+- Chạm và phím khi thiếu quyền báo không làm được, không còn báo thành công giả.
+- `image.cv`: `dilate` không còn xoay ngược nhân; `lanczos4`, `resize` kiểu `area`, `find_transform_ecc`, Farneback, `find_homography` tính đúng như OpenCV 3.4.20.
+- Mã QR: góc đầu tiên là góc trên bên trái của mã. `yolo_*`, `paddleocr_*`: chuẩn bị ảnh, tuỳ chọn và thứ tự dòng chữ như bản gốc.
+- `jscore`, `ncnn`, Paddle nhận đường dẫn kiểu bản gốc.
+- Web Control: nút Chạy chỉ chạy đúng script đang hiện; mỗi lô tải lên có nút Thử lại riêng; thư mục hàng nghìn tệp mở nhanh.
+- App: nút RunCommand của giao diện XUI chạy được; lỗi nhật ký và dịch vụ nền được hiện ra.
+
+### Thêm
+- `image.cv`: `rho`, nhân có chỗ trống, hit-miss, viền `transparent`; đọc và ghi WebP, HDR, Sun raster.
+- Đối tượng của `ev`, `image`, `onnx`, `ncnn`, `coreml`, `jscore` có thêm các hàm của bản gốc mới nhất.
+- `profile.list` trả bảng đầy đủ của từng hồ sơ.
+- Thanh tìm trong trình soạn toàn màn hình.
+
+### Đổi hành vi, script cũ cần xem lại
+- `hid_event_register_callback` và `cpdistributed_messaging_center_register_callback` trả về một đối tượng; phải giữ nó trong biến, nếu không hàm sẽ thôi được gọi. Bản gốc cũng vậy.
+- `path.scripts`, `path.images`, `path.logs` là `lua/scripts`, `res`, `log`; thư mục cũ đã có thì vẫn dùng.
+- `dilate` với nhân không đối xứng cho kết quả khác bản 0.49.
+- `profile.list()` trả danh sách bảng thay vì danh sách mã hồ sơ; lấy mã bằng `.PayloadIdentifier`.
 
 ## 0.49 (build 53) — 2026-12-28
 

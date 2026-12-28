@@ -10,9 +10,22 @@ enum Daemons {
     private static let line = DispatchQueue(label: "vn.moc.daemons", qos: .utility)
 
     /// The licence is confirmed: starts what does not run yet.
-    static func begin() { if UserDefaults.standard.bool(forKey: key) { line.async(execute: start) } }
+    static func begin() { if UserDefaults.standard.bool(forKey: key) { line.async { _ = start() } } }
     /// The option was changed.
-    static func changed() { let on = UserDefaults.standard.bool(forKey: key); line.async { on ? start() : stop() } }
+    static func changed() {
+        let on = UserDefaults.standard.bool(forKey: key)
+        line.async {
+            Status.shared.tell(busy: true, "")
+            Status.shared.tell(busy: false, (on ? start() : stop()) ?? "")
+        }
+    }
+    /// What the settings screen says about the last change: whether the scripts really run or stopped is known only from the answer of the helper.
+    final class Status: ObservableObject {
+        static let shared = Status()
+        @Published private(set) var busy = false
+        @Published private(set) var problem = ""
+        fileprivate func tell(busy: Bool, _ problem: String) { DispatchQueue.main.async { self.busy = busy; self.problem = problem } }
+    }
 
     /// nil: done, `answer` filled in. Not on the main thread.
     private static func ask(_ op: String, _ request: [String: Any], _ answer: inout [String: Any]) -> String? {
@@ -46,28 +59,39 @@ enum Daemons {
         return ask("job_submit", ["label": label, "argv": ["@self", MOC_ENGINE_ARGUMENT, file], "env": ["HOME": "/var/mobile", "CFFIXED_USER_HOME": "/var/mobile"], "keep": keep, "stdout": log, "stderr": log], &answer)
     }
     /// Labels of the jobs that run now; nil: no answer.
-    static func running() -> Set<String>? {
+    static func running() -> Set<String>? { try? jobs().get() }
+    private struct Refused: Error { let why: String }
+    private static func jobs() -> Result<Set<String>, Refused> {
         var answer: [String: Any] = [:]
-        if let why = ask("job_list", [:], &answer) { AutomationHost.shared.appendLog("⚠︎ daemons: " + why); return nil }
+        if let why = ask("job_list", [:], &answer) { AutomationHost.shared.appendLog("⚠︎ daemons: " + why); return .failure(.init(why: why)) }
         let jobs = answer["jobs"] as? [[String: Any]] ?? []
-        return Set(jobs.filter { ($0["supervisor"] as? Int ?? 0) > 0 }.compactMap { $0["label"] as? String })
+        return .success(Set(jobs.filter { ($0["supervisor"] as? Int ?? 0) > 0 }.compactMap { $0["label"] as? String }))
     }
     private static func scripts(_ folder: String) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".lua") && !$0.hasPrefix(".") }.sorted() }
-    private static func start() {
+    /// Both: nil, or the first thing that went wrong.
+    private static func start() -> String? {
         let folder = home + "/daemons", files = scripts(folder)
-        guard !files.isEmpty, let up = running() else { return }
+        if files.isEmpty { return nil }
+        let up: Set<String>
+        switch jobs() { case .success(let s): up = s; case .failure(let e): return e.why }
+        var first: String?
         for f in files {
             let path = real(folder + "/" + f), name = label(path)
             if up.contains(name) { continue }
-            if let why = submit(path, label: name, keep: "failure") { AutomationHost.shared.appendLog("⚠︎ daemons/\(f): \(why)") } else { AutomationHost.shared.appendLog("▶︎ daemons/\(f)") }
+            if let why = submit(path, label: name, keep: "failure") { AutomationHost.shared.appendLog("⚠︎ daemons/\(f): \(why)"); first = first ?? f + ": " + why } else { AutomationHost.shared.appendLog("▶︎ daemons/\(f)") }
         }
+        return first
     }
-    private static func stop() {
+    private static func stop() -> String? {
         let folder = home + "/daemons", prefix = label(folder) + "%2F", known = Set(scripts(folder).map { label(real(folder + "/" + $0)) })
-        for name in running() ?? [] where name.hasPrefix(prefix) || known.contains(name) {
+        let up: Set<String>
+        switch jobs() { case .success(let s): up = s; case .failure(let e): return e.why }
+        var first: String?
+        for name in up where name.hasPrefix(prefix) || known.contains(name) {
             var answer: [String: Any] = [:]
-            if let why = ask("job_remove", ["label": name], &answer) { AutomationHost.shared.appendLog("⚠︎ daemons: " + why) }
+            if let why = ask("job_remove", ["label": name], &answer) { AutomationHost.shared.appendLog("⚠︎ daemons: " + why); first = first ?? why }
         }
+        return first
     }
 
     // ---------- the start-up script while nobody opens the application ----------
@@ -86,10 +110,16 @@ enum Daemons {
 /// The option on the settings screen.
 struct DaemonsOption: View {
     @AppStorage(Daemons.key) private var on = false
-    static var labels: [String] { [tr("Chạy script nền trong thư mục daemons"), "daemon"] }
+    @ObservedObject private var status = Daemons.Status.shared
+    nonisolated static var labels: [String] { [tr("Chạy script nền trong thư mục daemons"), "daemon"] }
     var body: some View {
         Section {
             Toggle(tr("Chạy script nền trong thư mục daemons"), isOn: $on).onChange(of: on) { _ in Daemons.changed() }
+            if status.busy { ProgressView() }
+            else if !status.problem.isEmpty {
+                Text((on ? tr("Chưa chạy được mọi script nền:") : tr("Chưa dừng được script nền, có thể chúng vẫn đang chạy:")) + " " + status.problem).font(.footnote).foregroundColor(.red)
+                Button(tr("Thử lại")) { Daemons.changed() }
+            }
         } footer: {
             Text(tr("Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ."))
         }

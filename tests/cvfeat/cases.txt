@@ -1,0 +1,112 @@
+# group | name | picture | mode | options | mask x0 y0 x1 y1
+# picture: blobs, tex W H seed, flat W H value, rows W H (hex)     mode: dac = detect_and_compute, detect, compute (the detected keypoints backwards, changed by key=value), grid (made up keypoints)
+orb|t320|tex 320 240 7|dac||
+orb|blobs|blobs|dac||
+orb|mask|tex 320 240 7|dac||60 50 260 200
+orb|few|tex 320 240 7|dac|max_features=60|
+orb|sf|tex 401 233 99|dac|scale_factor=1.5 levels=3 fast_threshold=8|
+orb|many|tex 640 480 5|dac|max_features=2000 levels=12 fast_threshold=5|
+orb|deep|tex 333 777 11|dac|max_features=300 scale_factor=1.1 levels=20|
+orb|small|tex 64 64 3|dac||
+orb|comp|tex 320 240 7|compute||
+orb|compshift|tex 320 240 7|compute|shift=3.25|
+orb|compang|tex 320 240 7|compute|ang=77.5|
+orb|det|tex 500 375 31|detect|fast_threshold=0 max_features=5000|
+brisk|blobs|blobs|dac||
+brisk|t320|tex 320 240 7|dac||
+brisk|t320d|tex 320 240 7|detect||
+brisk|t320m|tex 320 240 7|dac||60 50 260 200
+brisk|t401|tex 401 233 99|dac|thresh=12 octaves=2|
+brisk|t333|tex 333 777 11|dac|thresh=45 octaves=5 pattern_scale=1.5|
+brisk|t640|tex 640 480 5|dac|octaves=0|
+brisk|t640b|tex 640 480 5|dac|octaves=1 pattern_scale=0.6|
+brisk|t500|tex 500 375 31|dac|octaves=4 thresh=20 pattern_scale=2.25|
+brisk|t97|tex 97 131 21|dac|thresh=5|
+brisk|t97d|tex 97 131 21|detect|thresh=1 octaves=2|
+brisk|t250|tex 250 190 77|compute|thresh=15 every3=1|
+brisk|t250b|tex 250 190 77|grid||
+brisk|t250c|tex 250 190 77|grid|pattern_scale=0.4|
+brisk|t1000m|tex 1000 700 123|dac|thresh=60 octaves=3|100 0 1000 350
+brisk|t64|tex 64 48 9|dac|thresh=10|
+brisk|t40|tex 40 40 2|dac|octaves=2 thresh=8|
+brisk|t13|tex 13 9 2|dac|octaves=1 thresh=3|
+brisk|t7|tex 7 7 2|dac|octaves=1|
+brisk|t5b|tex 5 9 2|detect|octaves=0|
+brisk|z0|tex 64 48 9|dac|thresh=0 octaves=1|
+brisk|zneg|tex 40 30 9|dac|thresh=-3 octaves=2|
+brisk|t200h|tex 200 150 4|dac|thresh=300|
+brisk|t199|tex 199 151 8|dac|octaves=9|
+brisk|odd|tex 359 361 45|dac|octaves=5 thresh=10|0 0 180 361
+brisk|odd3|tex 300 7 43|dac|octaves=1 thresh=5|
+brisk|ps003|tex 300 200 6|dac|pattern_scale=0.03|
+brisk|ps8|tex 640 480 5|dac|pattern_scale=8|
+brisk|flat|flat 120 90 0|dac||
+akaze|blobs|blobs|dac||
+akaze|blobsm|blobs|dac||100 20 150 60
+akaze|mask|tex 320 240 7|dac||60 50 260 200
+akaze|det|tex 321 240 7|detect||60 50 260 200
+akaze|comp|tex 320 241 7|compute||
+akaze|cshift|tex 322 241 17|compute|shift=3.25|
+akaze|cang|tex 322 241 17|compute|ang=77.5|
+akaze|coct|tex 322 241 17|compute|oct=1|
+akaze|ccid|tex 322 241 17|compute|cid=2|
+akaze|ccid9|tex 322 241 17|compute|cid=99|
+akaze|o0|blobs|dac|octaves=0|
+akaze|l0|blobs|dac|octave_layers=0|
+akaze|blank|flat 100 90 128|dac||
+akaze|l20|blobs|dac|octave_layers=20|
+akaze|l20t|tex 200 150 4|dac|octave_layers=20 octaves=2|
+akaze|thr|tex 200 150 4|dac|threshold=0.01|
+akaze|thrneg|tex 90 70 4|dac|threshold=-1|
+akaze|small|tex 81 41 4|dac|threshold=0.0001|
+akaze|wide|tex 1000 90 6|dac||
+akaze|tall|tex 85 700 6|dac|octaves=8|
+akaze|big|tex 401 303 12|dac||
+sift|blobs|blobs|dac||
+sift|t320|tex 320 240 7|dac||
+sift|mask|tex 320 240 7|dac||60 50 260 200
+sift|det|tex 201 133 5|detect||
+sift|opt|blobs|dac|max_features=10 octave_layers=4 sigma=1.2|
+sift|ct|tex 333 177 11|dac|contrast_threshold=0.01 edge_threshold=5|
+sift|ct0|tex 97 131 21|dac|contrast_threshold=0 edge_threshold=1000|
+sift|ol1|tex 257 131 6|dac|octave_layers=1|
+sift|ol7|tex 200 150 8|dac|octave_layers=7 sigma=2.5|
+sift|sig|tex 200 150 8|dac|sigma=0.8|
+sift|comp|tex 250 190 77|compute||
+sift|cshift|tex 250 190 77|compute|shift=3.25|
+sift|cang|tex 250 190 77|compute|ang=77.5|
+sift|grid|tex 120 100 7|grid|every0=1|
+sift|tiny|tex 20 20 2|dac||
+sift|one|tex 1 1 2|dac||
+surf|t320|tex 320 240 7|dac||
+surf|t401|tex 401 233 99|dac||
+surf|t640|tex 640 480 3|dac|hessian_threshold=400|
+surf|ext|tex 333 177 11|dac|extended=1|
+surf|up|tex 320 240 7|dac|upright=1|
+surf|upext|tex 320 240 7|dac|upright=1 extended=1 hessian_threshold=10|
+surf|o1|tex 201 133 5|dac|octaves=1 octave_layers=1 hessian_threshold=0|
+surf|o6|tex 257 131 6|dac|octaves=6 octave_layers=5 hessian_threshold=5|
+surf|ol30|tex 200 300 8|dac|octaves=2 octave_layers=30|
+surf|t64|tex 64 64 1|dac|hessian_threshold=0|
+surf|t31|tex 31 29 2|dac|hessian_threshold=0|
+surf|one|tex 1 1 2|dac||
+surf|thin|tex 5 300 4|dac||
+surf|mask|tex 320 240 7|dac|hessian_threshold=5|60 50 260 200
+surf|bext|blobs|dac|extended=1|
+surf|bup|blobs|dac|upright=1|
+surf|o0|tex 320 240 7|dac|octaves=0|
+surf|ol0|tex 320 240 7|dac|octave_layers=0|
+surf|neg|tex 320 240 7|dac|hessian_threshold=-1|
+surf|det|tex 97 611 13|detect|upright=1 octaves=2 hessian_threshold=0|
+surf|comp|tex 250 190 77|compute||
+surf|cshift|tex 250 190 77|compute|shift=13.25|
+surf|cup|tex 250 190 77|compute|upright=1 extended=1|
+surf|grid|tex 250 190 77|grid||
+blob|dots|dots 200 150 3|detect||
+blob|dots2|dots 320 240 9|detect|min_area=5 min_distance=3|
+blob|circ|dots 320 240 9|detect|filter_by_circularity=1 min_circularity=0.6 min_area=10|
+blob|conv|dots 320 240 11|detect|filter_by_convexity=0 filter_by_inertia=0|
+blob|light|dots 320 240 11|detect|blob_color=255 filter_by_area=0|
+blob|nocol|dots 320 240 11|detect|filter_by_color=0 min_threshold=20 max_threshold=240 threshold_step=7.5|
+blob|tex|tex 320 240 7|detect||
+blob|blobs|blobs|detect||

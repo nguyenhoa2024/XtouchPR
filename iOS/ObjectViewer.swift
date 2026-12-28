@@ -74,7 +74,7 @@ private struct ObjectNodeView: View {
         }
     }
 
-    @ViewBuilder private func row(_ n: ObjectTree, _ label: String) -> some View {
+    @MainActor @ViewBuilder private func row(_ n: ObjectTree, _ label: String) -> some View {
         NavigationLink {
             if n.isContainer { ObjectNodeView(root: root, node: n, title: n.key.isEmpty ? title : n.key) } else { ObjectValueView(node: n, title: n.key.isEmpty ? title : n.key) }
         } label: {
@@ -84,8 +84,8 @@ private struct ObjectNodeView: View {
             }
         }
         .contextMenu {
-            if !n.isContainer { Button(tr("Sao chép giá trị")) { UIPasteboard.general.string = n.text } }
-            if n.id != root.id { Button(tr("Sao chép đường dẫn")) { UIPasteboard.general.string = root.fullPath(to: n.id) ?? label } }
+            if !n.isContainer { Button(tr("Sao chép giá trị")) { UIPasteboard.general.string = n.text; AppNotices.shared.say(tr("Đã sao chép.")) } }
+            if n.id != root.id { Button(tr("Sao chép đường dẫn")) { UIPasteboard.general.string = root.fullPath(to: n.id) ?? label; AppNotices.shared.say(tr("Đã sao chép.")) } }
         }
     }
 }
@@ -99,6 +99,6 @@ private struct ObjectValueView: View {
             Text(verbatim: LogBuffer.row(node.text, limit: 40_000)).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding()
         }
         .navigationTitle(title)
-        .toolbar { Button(tr("Sao chép")) { UIPasteboard.general.string = node.text }.barItem() }
+        .toolbar { Button(tr("Sao chép")) { UIPasteboard.general.string = node.text; AppNotices.shared.say(tr("Đã sao chép.")) }.barItem() }
     }
 }

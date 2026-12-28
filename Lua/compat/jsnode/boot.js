@@ -172,8 +172,8 @@
     var path = builtin('path'), module = { exports: {}, id: file, filename: file, loaded: false, children: [], paths: [], path: path.dirname(file) }, text = readText(file);
     // Its own require: names relative to this file also when it is called later, from a callback.
     var own = function (name) { dirs.push(module.path); try { return require(name); } finally { dirs.pop(); } };
-    own.resolve = function (name) { dirs.push(module.path); try { return require.resolve(name); } finally { dirs.pop(); } }; own.resolve.paths = require.resolve.paths;
-    own.cache = fileCache; own.main = mainModule || module;
+    own.resolve = function (name) { dirs.push(module.path); try { return require.resolve(name); } finally { dirs.pop(); } };
+    own.resolve.paths = require.resolve.paths; own.cache = fileCache; own.main = mainModule || module;
     module.require = own;
     fileCache[file] = module;
     if (!mainModule) mainModule = module;

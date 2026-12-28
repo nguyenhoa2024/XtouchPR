@@ -1,46 +1,28 @@
-# RUNTIME-PATH-MANAGER — quản lý đường dẫn runtime thống nhất
+# Quản lý đường dẫn lúc chạy
 
-> Trạng thái: SOURCE-READY. Mục tiêu §4 directive: một mô hình path nhất quán cho
-> Lua Engine, Native Engine, UI, OCR, OpenCV, File Manager, Script Manager —
-> không hardcode, phân biệt RO/RW, bảo toàn khi cập nhật, hỗ trợ Unicode.
+Đối chiếu với mã ngày 2026-12-28. Bảng đường dẫn đầy đủ: `docs/IOS-PATH-MATRIX.md`. Tệp này chỉ nói phần nào của mã quyết định việc gì.
 
-## Nguyên tắc
+| Việc | Ở đâu | Bài kiểm (PC) |
+|---|---|---|
+| chọn thư mục chính, chỗ bộ nhớ đệm và dữ liệu phụ, tạo sẵn thư mục | `iOS/AppScope.swift` | `tests/appscope` |
+| đưa hai gốc cho engine (`app.bundle_path`, `app.data_path`) | `iOS/AppInfo.swift` | `tests/apicover.c` |
+| đổi đường dẫn viết cứng của bản gốc, phía Lua và C | `Lua/mocpath.h`, `moc_path_map` trong `Lua/lmochook.c` | `tests/handbook/origpath.lua` |
+| đổi đường dẫn viết cứng, phía Swift | `AppScope.real`, `PathBytes.underHome` | `tests/appscope` |
+| tệp chỉ root mở được | `Lua/mocroot.c`, `moc_fs_readable`, `iOS/RootHelper.c` | `tests/roothelper.c` |
+| so và cắt đường dẫn theo byte | `iOS/PathBytes.swift` | `tests/fileops`, `tests/appscope` |
+| ghi tệp không đi qua liên kết, thay tệp một lần | `iOS/AnchoredFS.swift` | `tests/fileops` |
+| dọn tệp ghi dở | `iOS/TempSweep.swift`, `Lua/moctree.c` | `tests/fileops` |
 
-1. **Một nguồn sự thật**: mọi đường dẫn gốc đến từ host iOS qua `FileManager`
-   (Swift) và lộ cho Lua qua `app.bundle_path()` / `app.data_path()`. Không tầng
-   nào tự dựng UUID hay đường dẫn tuyệt đối, trừ thư mục chính của bản gốc trong `iOS/AppScope.swift`.
-2. **RO vs RW tách bạch**: tài nguyên đóng gói đọc từ `bundle_path`; mọi ghi vào
-   `data_path` (thư mục chính) hoặc Library/Caches/tmp. Xem IOS-PATH-MATRIX.md §3.
-3. **Tự khởi tạo**: thư mục con của app (`scripts/`, `lua/`, `images/`, `logs/`,
-   `config/`) được tạo khi mở app lần đầu nếu chưa có (FIRST-LAUNCH-CHECKLIST.md).
-4. **Không phụ thuộc JB**: không `/var/jb`, không `/Applications`, không container
-   app khác (`/var/mobile/Media/1ferver` là ngoại lệ có chủ ý). Chạy được trên iOS 15–17 non-JB.
+Thư mục tạo sẵn: `lua/scripts`, `res`, `log`, `lib`, `models`, `tessdata`, `caches`.
 
-## Thành phần và đường dẫn dùng
+## Quy tắc khi viết mã mới
 
-| Thành phần | Gốc RO | Gốc RW | Ghi chú |
-|---|---|---|---|
-| Lua Engine (`file.*`, `sys.realpath`) | `bundle_path` | `data_path` | POSIX stdio; OS sandbox giới hạn |
-| Native Engine (zip, ftp, image) | — | `data_path`, `tmp` | ghi tạm vào `tmp/` rồi move |
-| OCR (`vocr`) | `bundle_path/Resources/tessdata` | `Library/Application Support/tessdata` nếu nạp động | models đóng gói RO |
-| OpenCV (`cv`) | `bundle_path` (ảnh mẫu) | `data_path`, `tmp` | Full OpenCV cần build Actions |
-| File Manager (UI) | `bundle_path` (demo) | `data_path` | hiển thị cây `Documents/` |
-| Script Manager (UI) | — | `data_path/scripts` | CRUD script người dùng |
-| Widget (appex) | — | App Group container | READY-PENDING App Group entitlement |
+1. Không tự ghép UUID hay đường dẫn tuyệt đối. Swift hỏi `AppScope`, Lua hỏi `XXT_HOME_PATH` hoặc `path.*`.
+2. Mã C nhận đường dẫn từ script thì có `#include "mocpath.h"` sau mọi header hệ thống. Thư viện bên ngoài tự mở tệp thì đưa cho nó kết quả của `moc_fs_readable` (đọc) hoặc `moc_path_map` (ghi).
+3. Tài nguyên trong ứng dụng chỉ đọc. Tệp của người dùng cùng tên trong thư mục chính được dùng trước (`models`, `tessdata`).
+4. Không dùng `hasPrefix` và `dropFirst(count)` của Swift cho đường dẫn: chúng đếm ký tự, tên có dấu tổ hợp sẽ bị cắt sai. Dùng `PathBytes`.
+5. Không đếm trên quyền ghi: mở tệp lỗi thì trả lỗi cho script.
 
-## Trạng thái triển khai
+## `path.*` cho script
 
-- **FULL (Linux-test được)**: `file.*`, `sys.realpath`, zip/ftp/image ghi tmp.
-- **SOURCE-READY (cần DEVICE-TEST)**: ánh xạ `bundle_path`/`data_path` thực tế,
-  tự tạo thư mục lần đầu (Swift, không compile được trên Linux).
-- **READY-PENDING-PERMISSION**: App Group container cho Widget (cần entitlement
-  `group.com.xtouchpr.*` — chủ dự án xin; không tự sửa Entitlements.plist).
-
-## Việc còn lại (khả thi, chưa làm)
-
-- [ ] (tùy chọn) Thêm namespace tiện ích `path.*` trong PRELUDE (join/scripts/lua/
-  logs/tmp dựng trên `app.data_path()`) — thuần Lua, Linux-test được. Chưa thêm để
-  tránh mở rộng bề mặt chưa cần; `app.bundle_path()`+`app.data_path()` đã đủ dựng
-  đường dẫn.
-- [x] Đường dẫn script cũ `/var/mobile/Media/1ferver/...`: thư mục chính là đúng chỗ đó khi ghi được, ngược lại engine
-  tự dẫn về thư mục chính (`docs/IOS-PATH-MATRIX.md` §2b1).
+`path.data`, `path.bundle`, `path.scripts` (`lua/scripts`), `path.lua`, `path.images` (`res`), `path.logs` (`log`), `path.config`, `path.sub(tên)`, `path.join(…)`, `path.remap_legacy(đường dẫn)`. Trước bản sau 0.49 ba hàm `scripts`, `images`, `logs` trả thư mục không tồn tại. `path.remap_legacy` chỉ còn cần khi script đưa đường dẫn cho nơi không tự đổi, ví dụ hiển thị ra màn hình.

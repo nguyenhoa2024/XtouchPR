@@ -41,8 +41,8 @@ static int sn_wifi_state(lua_State *L){ int busy = sn_wifi_left > 0 && --sn_wifi
 static int sn_wifi_list(lua_State *L){ if(luaL_dostring(L,"return {{SSID='home', channel=36}}")) return lua_error(L); return 1; }
 static int sn_lsof(lua_State *L){ if(luaL_dostring(L,"return {openfiles={{fd=3,path='/f'}}, opensockets={}}")) return lua_error(L); (void)luaL_checkinteger; return 1; }
 static int sn_profiles(lua_State *L){ lua_newtable(L); if(*sn_profile){ lua_pushstring(L,sn_profile); lua_rawseti(L,-2,1); } return 1; }
-static int sn_profile_(lua_State *L){ if(!*sn_profile || !sn_is(L,sn_profile)) return 0; lua_newtable(L); lua_pushstring(L,sn_profile); lua_setfield(L,-2,"PayloadIdentifier"); lua_pushnumber(L,1704164645.25); lua_setfield(L,-2,"InstallDate"); return 1; }
-static int sn_profile_add(lua_State *L){ (void)luaL_checkstring(L,1); snprintf(sn_profile,sizeof sn_profile,"test.profile"); lua_pushstring(L,sn_profile); return 1; }
+static int sn_profile_(lua_State *L){ if(!*sn_profile || !sn_is(L,sn_profile)) return 0; if(sn_is(L,"legacy")) return luaL_dostring(L,"return {identifier='legacy', displayName='Old', installDate=1766900000.25, data='raw'}") ? lua_error(L) : 1; if(luaL_dostring(L,"return {PayloadIdentifier='test.profile', PayloadDisplayName='Test', PayloadVersion=1, InstallDate=1766900000.25, ProfileWasEncrypted=false, PayloadContent={{PayloadType='com.apple.wifi.managed', PayloadExpirationDate=1766900000.5}}}")) return lua_error(L); lua_pushliteral(L,"data"); return 2; }
+static int sn_profile_add(lua_State *L){ (void)luaL_checkstring(L,1); snprintf(sn_profile,sizeof sn_profile,"%s",sn_is(L,"legacy")?"legacy":"test.profile"); lua_pushstring(L,sn_profile); return 1; }
 static int sn_profile_remove(lua_State *L){ if(*sn_profile && sn_is(L,sn_profile)) *sn_profile = 0; lua_pushboolean(L,1); return 1; }
 static int sn_macs(lua_State *L){ lua_newtable(L); lua_pushliteral(L,"00:00:00:00:00:01"); lua_setfield(L,-2,"lo"); return 1; }
 /* The root process (iOS/RootSystem.c): remembers the request, answers what the script set with _test_root(code, answer). */

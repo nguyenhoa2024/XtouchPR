@@ -183,7 +183,7 @@ static void sweep(int dir, const char *path, int depth, Sweep *s) {             
 #ifdef __APPLE__
             if (st.st_flags) fchflags(in, 0);
 #endif
-            sweep(in, here, depth + 1, s);
+            sweep(in, here, depth + 1, s); if (s->code == ECANCELED) break;      /* what is left in it is no failure */
         }
         int gone = !unlinkat(fd, e->d_name, S_ISDIR(st.st_mode) ? AT_REMOVEDIR : 0);
 #ifdef __APPLE__

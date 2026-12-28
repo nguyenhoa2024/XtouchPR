@@ -1168,4 +1168,5 @@ later([[(async () => { var i = new Image(), c = C(4, 1); i.src = createCanvas(3,
 eq(ev [[for (var i = 0; i < 300; i++) { var k = createCanvas(256, 256); k.getContext('2d').fillRect(0, 0, 9, 9); k.dispose() } 'done']], 'done', 'many canvases')
 -- wild numbers
 own([[(c => { var n = [NaN, Infinity, -Infinity, 1e300, -1e300, 1e9, -1e9, 0]; n.forEach(a => n.forEach(b => { c.beginPath(); c.moveTo(a, b); c.lineTo(b, 1); c.arc(a, b, Math.abs(a), 0, b); c.bezierCurveTo(a, b, 1, 1, b, a); c.rect(a, 0, b, 3); c.lineWidth = Math.abs(a); c.setLineDash([3, 1]); c.fill(); c.stroke(); c.fillRect(a, b, b, a); c.shadowBlur = Math.abs(b); c.shadowColor = 'red'; c.strokeRect(a, b, 3, 3); c.shadowColor = 'transparent'; c.drawImage(c.canvas, a, b, b, a); c.getImageData(1, 1, 1, 1) })); return 'alive' })(C(4, 4))]], 'alive')
+eq(ev [[(function () { var x = createCanvas(4, 4).getContext('2d'), t = Object.prototype.toString; return [t.call(new Path2D()), t.call(x.createLinearGradient(0, 0, 1, 1)), t.call(x.createPattern(createCanvas(2, 2), 'repeat'))].join() })()]], '[object Path2D],[object CanvasGradient],[object CanvasPattern]', 'tags')      -- asked 28 Dec 2026
 c:release()

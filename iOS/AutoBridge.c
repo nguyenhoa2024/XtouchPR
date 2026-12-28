@@ -366,6 +366,14 @@ static size_t script_room(void){
     g_img_room = room / 2 > (size_t)128*1024*1024 ? room / 2 : (size_t)128*1024*1024;
     return room;
 }
+/* What one call may still take outside Lua (the pyramids of the feature detectors): what is free now less a reserve. */
+size_t moc_native_room(void){
+#ifdef __APPLE__
+    size_t now = &os_proc_available_memory ? os_proc_available_memory() : 0, keep = (size_t)96*1024*1024;
+    if(now) return now > keep ? now - keep : 0;
+#endif
+    return (size_t)3*1024*1024*1024;
+}
 typedef struct { size_t used, cap; } Mem;
 /* Set only by tests/procapi.c: non-zero makes this allocation fail. A variable, not a weak function: Apple's linker rejects a weak function nobody defines. */
 int (*moc_test_alloc_fails)(void);
@@ -1909,7 +1917,8 @@ static int l_os_restart(lua_State *L){
 static int l_os_exit(lua_State *L){ return ctl_request(L, 1); }
 /* An error in a task without an error callback ends the whole script, as in the original: a pcall around sys.msleep of the script itself cannot catch it. The run ends with that error. */
 static const char k_death_key = 0;
-static int solo_msgh(lua_State *L);
+static int solo_msgh(lua_State *L), solo_meta(lua_State *L);
+static const char *last_words(lua_State *L, char b[64]);
 static int l_hb_die(lua_State *L){
     if(lua_isnoneornil(L,1)){ lua_settop(L,0); lua_pushliteral(L,"nil"); }
     lua_settop(L,1); if(luaL_getmetafield(L,1,"__tostring") != LUA_TNIL){ lua_settop(L,1); lua_pushcfunction(L,solo_msgh); lua_insert(L,1); lua_pcall(L,1,1,0); }      /* its text now: once the end is asked for no function of the script runs any more */
@@ -5010,7 +5019,7 @@ static int l_cv_median_blur(lua_State *L){ /* cv.median_blur(img,ksize=3) (ksize
     unsigned char *dst=img_create(L,w,h);
     if(!dst){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"cv.median_blur: hết bộ nhớ"); return 2; }
     const unsigned char *src=im->rgba; unsigned char win[225];
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ if(!x) CVX_TICK(L,y); for(int c=0;c<4;c++){ int n=0;
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ if(!(x&1023) && stop_now()) return stop_error(L); for(int c=0;c<4;c++){ int n=0;
         for(int dy=-r;dy<=r;dy++){ int yy=cvx_clampi(y+dy,0,h-1); for(int dx=-r;dx<=r;dx++){ int xx=cvx_clampi(x+dx,0,w-1); win[n++]=src[((size_t)yy*w+xx)*4+c]; } }
         for(int i=1;i<n;i++){ unsigned char v=win[i]; int j=i-1; while(j>=0&&win[j]>v){win[j+1]=win[j];j--;} win[j+1]=v; }
         dst[((size_t)y*w+x)*4+c]=win[n/2]; } }
@@ -5063,8 +5072,9 @@ static int l_cv_hough_lines(lua_State *L){ /* cv.hough_lines(img,threshold[,rho=
     int ntheta=(int)nt, nrho=(int)nr; double *cs=(double*)lua_newuserdatauv(L,sizeof(double)*2*(size_t)ntheta,0), *sn=cs+ntheta;
     int *acc=(int*)lua_newuserdatauv(L,sizeof(int)*(size_t)ntheta*(size_t)nrho,0); memset(acc,0,sizeof(int)*(size_t)ntheta*(size_t)nrho);
     for(int t=0;t<ntheta;t++){ double th=t*theta_res; cs[t]=cos(th); sn[t]=sin(th); }
-    const unsigned char *s=im->rgba;
+    const unsigned char *s=im->rgba; size_t work=0;
     for(int y=0;y<h;y++) for(int x=0;x<w;x++){ if(!x) CVX_TICK(L,y); const unsigned char *p=s+((size_t)y*w+x)*4; if(CVX_LUM1000(p)<128000) continue;
+        if((work+=(size_t)ntheta)>1u<<24){ work=0; if(stop_now()) return stop_error(L); }
         for(int t=0;t<ntheta;t++){ double rr=x*cs[t]+y*sn[t]; int ri=(int)((rr+diag)/rho_res+0.5); if(ri<0||ri>=nrho)continue; acc[(size_t)t*nrho+ri]++; } }
     lua_newtable(L); lua_Integer found=0;
     for(int t=0;t<ntheta;t++) for(int ri=0;ri<nrho;ri++){ int v=acc[(size_t)t*nrho+ri]; if(v>=thresh){ if(!(found&4095) && stop_now()) return stop_error(L); lua_newtable(L);
@@ -5168,7 +5178,7 @@ static int l_cv_hough_circles(lua_State *L){ /* cv.hough_circles(img,min_r,max_r
         int lum=(s[((size_t)y*w+x)*4]*299+s[((size_t)y*w+x)*4+1]*587+s[((size_t)y*w+x)*4+2]*114)/1000;
         if(lum<128) continue;
         for(int ri=0;ri<nr;ri++){ int r=min_r+ri*r_step; int steps=(int)(2*M_PI*r); if(steps<8)steps=8;
-            for(int t=0;t<steps;t++){ double th=(2*M_PI*t)/steps; int a=(int)(x-r*cos(th)+0.5), b=(int)(y-r*sin(th)+0.5);
+            for(int t=0;t<steps;t++){ if((t&0xFFFFF)==0xFFFFF && stop_now()) return stop_error(L); double th=(2*M_PI*t)/steps; int a=(int)(x-r*cos(th)+0.5), b=(int)(y-r*sin(th)+0.5);
                 if(a<0||a>=w||b<0||b>=h) continue;
                 acc[((size_t)b*w+a)*nr+ri]++; } }
     }
@@ -6458,10 +6468,12 @@ static const char *PRELUDE =
  "function path.data()   return app.data_path() end\n"
  "function path.bundle() return app.bundle_path() end\n"
  "function path.sub(name) local d = app.data_path(); if not d then return nil end return path.join(d, name) end\n"
- "function path.scripts() return path.sub('scripts') end\n"
+ /* Up to 0.49 the folders were named scripts, images and logs: one that a script has made stays the answer, else the folder the engine really uses. */
+ "function path.kept(old, name) local p = path.sub(old); if p and file.is_dir(p) then return p end return path.sub(name) end\n"
+ "function path.scripts() return path.kept('scripts', 'lua/scripts') end\n"
  "function path.lua()     return path.sub('lua') end\n"
- "function path.images()  return path.sub('images') end\n"
- "function path.logs()    return path.sub('logs') end\n"
+ "function path.images() return path.kept('images', 'res') end\n"
+ "function path.logs() return path.kept('logs', 'log') end\n"
  "function path.config()  return path.sub('config') end\n"
  /* Ánh xạ đường dẫn XXTouch cũ vào sandbox XtouchPR. KHÔNG thoát sandbox:
     chỉ nhận tiền tố 1ferver đã biết, ghép phần đuôi vào data_path. Không khớp -> trả nguyên path. */
@@ -7526,7 +7538,7 @@ static void atexit_run(lua_State *L){
     int ctl = g_ctl_req; g_ctl_req = 0; g_grace_end = run_clock() + ATEXIT_SECONDS;
     lua_sethook(L, hook, LUA_MASKCOUNT, MOC_HOOK_COUNT);
     lua_pushnil(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_death_key);
-    if(lua_pcall(L,0,0,0)){ if(!lua_isstring(L,-1)) lua_rawgetp(L, LUA_REGISTRYINDEX, &k_death_key); const char *m = lua_tostring(L,-1); moc_host_log(m ? m : "register_atexit: bị cắt vì quá 3 giây"); }
+    if(lua_pcall(L,0,0,0)){ if(!lua_isstring(L,-1)) lua_rawgetp(L, LUA_REGISTRYINDEX, &k_death_key); char b[64]; const char *m = last_words(L,b); moc_host_log(m ? m : "register_atexit: bị cắt vì quá 3 giây"); }
     g_grace_end = 0; g_ctl_req = ctl; lua_settop(L,0);
 }
 /* op 0: dấu thời gian -> văn bản (out); 1: văn bản -> dấu thời gian (value). 0 = OK. */
@@ -7801,6 +7813,15 @@ static void xui_deadline(lua_State *L, lua_Debug *ar){
     }
 }
 /* Trình xử lý lỗi của các lần chạy có bảo vệ: đổi lỗi thành CHUỖI ngay trong vùng bảo vệ (đổi số -> chuỗi có cấp phát). */
+/* The text of the error on top, without a call of Lua that could raise: the memory may still be full, and an error without protection ends the whole app. An object that is no text: its __tostring, protected (lcurl's). */
+static const char *last_words(lua_State *L, char b[64]){
+    if(lua_type(L,-1) > LUA_TSTRING){ lua_pushcfunction(L,solo_meta); lua_insert(L,-2); lua_pcall(L,1,1,0); }
+    if(lua_isinteger(L,-1)) snprintf(b, 64, LUA_INTEGER_FMT, (LUAI_UACINT)lua_tointeger(L,-1));
+    else if(lua_type(L,-1) == LUA_TNUMBER){ snprintf(b, 56, LUA_NUMBER_FMT, (LUAI_UACNUMBER)lua_tonumber(L,-1)); if(b[strspn(b, "-0123456789")] == 0) strcat(b, ".0"); }
+    else return lua_type(L,-1) == LUA_TSTRING ? lua_tostring(L,-1) : NULL;
+    return b;
+}
+static int solo_meta(lua_State *L){ if(luaL_getmetafield(L,1,"__tostring") != LUA_TNIL) luaL_tolstring(L,1,NULL); return 1; }
 static int solo_msgh(lua_State *L){ if(lua_type(L,1) != LUA_TSTRING) luaL_tolstring(L,1,NULL); return 1; }
 /* Thông báo lỗi sau lua_pcall mà không cấp phát. */
 static const char *solo_error(lua_State *L){ return lua_type(L,-1) == LUA_TSTRING ? lua_tostring(L,-1) : "thiếu bộ nhớ"; }
@@ -8410,8 +8431,8 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     }
     if(restart) snprintf(out,capacity,"restart");                  /* os.restart(): host chạy lại script */
     else if(err){
-        if(luaL_getmetafield(L,-1,"__tostring") != LUA_TNIL){ lua_pop(L,1); lua_pushcfunction(L,solo_msgh); lua_insert(L,-2); lua_pcall(L,1,1,0); }   /* đối tượng lỗi (vd. lcurl) */
-        const char *m = lua_tostring(L,-1); snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
+        char b[64]; const char *m = last_words(L,b); snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
+    mem.cap += (size_t)8*1024*1024;                                          /* what the script leaves may fill everything: register_atexit and the finalizers still have room */
     atexit_run(L);      /* register_atexit */
     moc_compat_leave(L);
     release_inputs();   /* nhả mọi chạm/phím còn giữ khi dừng/lỗi */

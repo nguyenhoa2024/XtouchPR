@@ -22,28 +22,37 @@
 
 typedef unsigned char uchar;
 /* The matrix of image_cv.c, as it lays it out. */
-typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;
+#include "image_cv_view.h"
 enum { U8, S8, U16, S16, S32, F32, F64 };
 static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
 extern int moc_img_stop(void);                                               /* the script was asked to stop */
 
 /* ---------- memory of one call: everything is given back together, also when the call ends early ---------- */
-typedef struct { void **p; int n, cap; jmp_buf out; const char *why; } Pool;
+typedef struct { void *p; size_t size; } Held;
+typedef struct { Held *p; int n, cap; size_t used, room; jmp_buf out; const char *why; } Pool;      /* room: what the process can still have (AutoBridge.c); beyond it the system would end the application */
+extern size_t moc_native_room(void) __attribute__((weak));
 enum { NO_MEMORY=1, STOPPED, SAYS };
-static void pool_free(Pool *P){ for(int i=0;i<P->n;i++) free(P->p[i]); free(P->p); P->p=NULL; P->n=P->cap=0; }
+static void pool_free(Pool *P){ for(int i=0;i<P->n;i++) free(P->p[i].p); free(P->p); P->p=NULL; P->n=P->cap=0; P->used=0; }
+static int pool_gc(lua_State *L){ pool_free((Pool*)lua_touserdata(L,1)); return 0; }
+/* on the stack of Lua: an error of Lua while the results are pushed gives the memory back as well */
+static Pool *pool_new(lua_State *L){
+    Pool *P=(Pool*)lua_newuserdatauv(L,sizeof *P,0); memset(P,0,sizeof *P); P->room=moc_native_room?moc_native_room():SIZE_MAX;
+    if(luaL_newmetatable(L,"moc.cv.pool")){ lua_pushcfunction(L,pool_gc); lua_setfield(L,-2,"__gc"); } lua_setmetatable(L,-2); return P;
+}
 static void leave(Pool *P, int code){ longjmp(P->out,code); }
 static void *pool_take(Pool *P, size_t size, int zero){
-    if(P->n==P->cap){ int cap=P->cap?P->cap*2:32; void **q=(void**)realloc(P->p,sizeof(void*)*(size_t)cap); if(!q) leave(P,NO_MEMORY); P->p=q; P->cap=cap; }
-    void *m=zero?calloc(size?size:1,1):malloc(size?size:1); if(!m) leave(P,NO_MEMORY); P->p[P->n++]=m; return m;
+    if(P->n==P->cap){ int cap=P->cap?P->cap*2:32; Held *q=(Held*)realloc(P->p,sizeof(Held)*(size_t)cap); if(!q) leave(P,NO_MEMORY); P->p=q; P->cap=cap; }
+    if(size>P->room-P->used) leave(P,NO_MEMORY);
+    void *m=zero?calloc(size?size:1,1):malloc(size?size:1); if(!m) leave(P,NO_MEMORY); P->p[P->n].p=m; P->p[P->n++].size=size; P->used+=size; return m;
 }
 static void *pool_get(Pool *P, size_t size){ return pool_take(P,size,1); }
 static void *pool_raw(Pool *P, size_t size){ return pool_take(P,size,0); }      /* not zeroed: for what is written whole before it is read */
 static void *pool_grow(Pool *P, void *old, size_t size){
     if(!old) return pool_get(P,size);
-    for(int i=P->n-1;i>=0;i--) if(P->p[i]==old){ void *m=realloc(old,size?size:1); if(!m) leave(P,NO_MEMORY); P->p[i]=m; return m; }
+    for(int i=P->n-1;i>=0;i--) if(P->p[i].p==old){ if(size>P->room-(P->used-P->p[i].size)) leave(P,NO_MEMORY); void *m=realloc(old,size?size:1); if(!m) leave(P,NO_MEMORY); P->used+=size-P->p[i].size; P->p[i].p=m; P->p[i].size=size; return m; }
     leave(P,NO_MEMORY); return NULL;
 }
-static void pool_drop(Pool *P, void *old){ for(int i=P->n-1;i>=0;i--) if(P->p[i]==old){ free(old); P->p[i]=P->p[--P->n]; return; } }
+static void pool_drop(Pool *P, void *old){ for(int i=P->n-1;i>=0;i--) if(P->p[i].p==old){ free(old); P->used-=P->p[i].size; P->p[i]=P->p[--P->n]; return; } }
 static void check_stop(Pool *P){ if(moc_img_stop()) leave(P,STOPPED); }
 /* the library's sentence for an assertion that failed */
 #define OPENCV_SAYS(P, file, line, what, fn) do { (P)->why="OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"; leave(P,SAYS); } while(0)
@@ -283,7 +292,7 @@ static int ended(lua_State *L, Pool *P, int code){
 /* a one-channel matrix of bytes, or nothing; -> its bytes */
 static const uchar *gray_arg(lua_State *L, int i, int *w, int *h, int optional){
     if(optional && lua_isnoneornil(L,i)) return NULL;
-    Mat *m=mat(L,i); if(m->type!=U8 || m->ch!=1) luaL_argerror(L,i,"one channel of bytes expected"); *w=m->cols; *h=m->rows; return m->data;
+    Mat *m=mat(L,i); if(m->type!=U8 || m->ch!=1) luaL_argerror(L,i,"one channel of bytes expected"); if(m->rows<1 || m->cols<1) luaL_argerror(L,i,"the cv.mat has no elements"); *w=m->cols; *h=m->rows; return m->data;
 }
 /* (gray, mask | nil, keypoints | nil, descriptors wanted, max_features, scale_factor, levels, fast_threshold) -> keypoints, bytes of the descriptors (32 for each keypoint) | nil */
 static int f_orb(lua_State *L){
@@ -291,11 +300,11 @@ static int f_orb(lua_State *L){
     OrbOptions o; o.nfeatures=(int)luaL_checkinteger(L,5); o.scale=(double)(float)luaL_checknumber(L,6); o.levels=(int)luaL_checkinteger(L,7); o.fast=(int)luaL_checkinteger(L,8);
     if(mask && (mw!=w || mh!=h)) return luaL_argerror(L,2,"mask of another size");
     if(given) luaL_checktype(L,3,LUA_TTABLE);
-    Pool P; memset(&P,0,sizeof P); KPV k={0}; uchar *desc=NULL; int code=setjmp(P.out); if(code) return ended(L,&P,code);
-    if(given) kp_read(L,3,&P,&k);
-    if(w>0 && h>0) orb_run(&P,img,w,h,mask,&k,given,want?&desc:NULL,&o); else k.n=0;
+    Pool *P=pool_new(L); KPV k={0}; uchar *desc=NULL; int code=setjmp(P->out); if(code) return ended(L,P,code);
+    if(given) kp_read(L,3,P,&k);
+    if(w>0 && h>0) orb_run(P,img,w,h,mask,&k,given,want?&desc:NULL,&o); else k.n=0;
     kp_write(L,&k); if(desc && k.n>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*32); else lua_pushnil(L);
-    pool_free(&P); return 2;
+    pool_free(P); return 2;
 }
 /* ---------- cv::FlannBasedMatcher ---------- */
 /* The library's index answers approximately and draws from rand(), so the original itself gives other pairs from one call to the next (observed 2026-12-25). Here every row of the query gets its true
@@ -319,9 +328,9 @@ static int f_nearest(lua_State *L){
     static unsigned char bits[256]; if(!bits[1]) for(int i=1;i<256;i++) bits[i]=(unsigned char)(bits[i>>1]+(i&1));
     lua_createtable(L,q->rows,0); float *near=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)K,0); int *at=(int*)(void*)(near+K); size_t w=(size_t)q->cols;
     for(int i=0;i<q->rows;i++){
-        if(!(i&15) && moc_img_stop()) return luaL_error(L,"stopped");
         int have=0;
         for(int j=0;j<t->rows;j++){
+            if(!(j&4095) && moc_img_stop()) return luaL_error(L,"stopped");
             float d; if(lsh){ const uchar *a=q->data+w*(size_t)i, *b=t->data+w*(size_t)j; int s=0; for(int c=0;c<q->cols;c++) s+=bits[a[c]^b[c]]; d=(float)s; }
             else d=flann_l2((const float*)(const void*)q->data+w*(size_t)i,(const float*)(const void*)t->data+w*(size_t)j,q->cols);
             if(have==K && !(d<near[K-1])) continue; int k=have<K?have++:K-1; while(k>0 && near[k-1]>d){ near[k]=near[k-1]; at[k]=at[k-1]; k--; } near[k]=d; at[k]=j;
@@ -334,12 +343,12 @@ static int f_nearest(lua_State *L){
 /* (matrix, bytes): the bytes become the content of the matrix */
 static int f_put(lua_State *L){
     static const int SIZE[]={1,1,2,2,4,4,8}; Mat *m=mat(L,1); size_t n; const char *s=luaL_checklstring(L,2,&n);
-    if(n!=(size_t)m->rows*(size_t)m->cols*(size_t)m->ch*(size_t)SIZE[m->type]) return luaL_error(L,"image.cv: wrong number of bytes"); memcpy(m->data,s,n); return 0;
+    if(n!=(size_t)m->rows*(size_t)m->cols*(size_t)m->ch*(size_t)SIZE[m->type]) return luaL_error(L,"image.cv: wrong number of bytes"); memcpy(m->data,s,n); wrote(m,0,0); return 0;
 }
 /* (kind[, columns]) -> a matrix without rows: what the original gives for the descriptors of no keypoints, "cv.mat(0x0x1 uint8)" */
 static int f_empty(lua_State *L){
     static const char *const KIND[]={"uint8","int8","uint16","int16","int32","float32","float64",NULL}; int type=luaL_checkoption(L,1,NULL,KIND), cols=(int)luaL_optinteger(L,2,0);
-    Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); m->rows=0; m->cols=cols; m->ch=1; m->type=type; m->data=NULL; luaL_setmetatable(L,"cv.mat");
+    Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); memset(m,0,sizeof *m); m->cols=cols; m->ch=1; m->type=type; m->data=NULL; luaL_setmetatable(L,"cv.mat");
     if(!(m->data=(unsigned char*)calloc(1,64))) return luaL_error(L,"image.cv: out of memory"); return 1;
 }
 #include "image_cv_brisk.h"

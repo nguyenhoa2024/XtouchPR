@@ -77,6 +77,27 @@ static const char *err_text(int e, char *b, size_t n) {
     if (e == MBEDTLS_ERR_SSL_CONN_EOF) return "unexpected eof while reading";
     mbedtls_strerror(e, b, n); return b;
 }
+/* The reasons OpenSSL gives for the alerts of the other side: LuaSec passes them on, and scripts compare them. */
+static const char *alert_text(int n) {
+    static const struct { unsigned char n; const char *text; } A[] = { {10, "sslv3 alert unexpected message"}, {20, "sslv3 alert bad record mac"}, {21, "tlsv1 alert decryption failed"}, {22, "tlsv1 alert record overflow"},
+        {30, "sslv3 alert decompression failure"}, {40, "sslv3 alert handshake failure"}, {41, "sslv3 alert no certificate"}, {42, "sslv3 alert bad certificate"}, {43, "sslv3 alert unsupported certificate"},
+        {44, "sslv3 alert certificate revoked"}, {45, "sslv3 alert certificate expired"}, {46, "sslv3 alert certificate unknown"}, {47, "sslv3 alert illegal parameter"}, {48, "tlsv1 alert unknown ca"},
+        {49, "tlsv1 alert access denied"}, {50, "tlsv1 alert decode error"}, {51, "tlsv1 alert decrypt error"}, {60, "tlsv1 alert export restriction"}, {70, "tlsv1 alert protocol version"}, {71, "tlsv1 alert insufficient security"},
+        {80, "tlsv1 alert internal error"}, {86, "tlsv1 alert inappropriate fallback"}, {90, "tlsv1 alert user cancelled"}, {100, "tlsv1 alert no renegotiation"}, {109, "tlsv13 alert missing extension"}, {110, "tlsv1 unsupported extension"},
+        {111, "tlsv1 certificate unobtainable"}, {112, "tlsv1 unrecognized name"}, {113, "tlsv1 bad certificate status response"}, {114, "tlsv1 bad certificate hash value"}, {116, "tlsv13 alert certificate required"} };
+    for (size_t i = 0; i < sizeof A / sizeof *A; i++) if (A[i].n == n) return A[i].text;
+    return "tlsv1 alert";
+}
+/* Asked of the original on 28 Dec 2026 (OpenSSL's words); the rest is err_text. */
+static const char *conn_text(Conn *c, char *b, size_t n) {
+    int e = c->err, server = c->ctx->mode == MODE_SERVER; const unsigned char *f = c->first.b, *m = c->ssl.MBEDTLS_PRIVATE(in_msg);
+    if (e == MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE) return alert_text(m ? m[1] : 0);
+    if (e == MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION) return "unsupported protocol";
+    if (server && e == MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE) return "no shared cipher";
+    if (server && e == MBEDTLS_ERR_SSL_NO_CLIENT_CERTIFICATE) return "peer did not return a certificate";
+    if (server && e == MBEDTLS_ERR_SSL_INVALID_RECORD && c->first.n >= 5) { if (!memcmp(f, "GET ", 4) || !memcmp(f, "POST ", 5) || !memcmp(f, "HEAD ", 5) || !memcmp(f, "PUT ", 4)) return "http request"; if (!memcmp(f, "CONNE", 5)) return "https proxy request"; }
+    return err_text(e, b, n);
+}
 static int fail(lua_State *L, const char *what, int e) {
     char b[160]; lua_pushboolean(L, 0); if (e) lua_pushfstring(L, "%s (%s)", what, err_text(e, b, sizeof b)); else lua_pushstring(L, what); return 2;
 }
@@ -379,7 +400,7 @@ static const char *io_text(void *p, int e) {
     if (c->err == MBEDTLS_ERR_SSL_WANT_READ) return "wantread";
     if (c->err == MBEDTLS_ERR_SSL_WANT_WRITE) return "wantwrite";
     if (c->err == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || c->err == -0x0050) return "closed";
-    return c->err == OLD_FAIL ? c->why : err_text(c->err, b, sizeof b);
+    return c->err == OLD_FAIL ? c->why : conn_text(c, b, sizeof b);
 }
 /* 0 = try again, otherwise the I/O result to return */
 static int settle(Conn *c, int e, p_timeout tm) {
@@ -523,6 +544,7 @@ static int conn_handshake(lua_State *L) {
         lua_pop(L, 2);
     }
     for (;;) { int e = shake(L, c); if (!e) { c->state = CONNECTED; c->err = 0; return ok(L); } if ((r = settle(c, e, tm))) break; }
+    if (!c->old && c->err == MBEDTLS_ERR_SSL_NO_CLIENT_CERTIFICATE && mbedtls_ssl_get_version_number(&c->ssl) == MBEDTLS_SSL_VERSION_TLS1_2) mbedtls_ssl_send_alert_message(&c->ssl, MBEDTLS_SSL_ALERT_LEVEL_FATAL, MBEDTLS_SSL_ALERT_MSG_HANDSHAKE_FAILURE);      /* mbedTLS says nothing here and the client would wait */
     if (c->err == MBEDTLS_ERR_SSL_CONN_EOF) { lua_pushboolean(L, 0); lua_pushliteral(L, "System error"); return waited(L, 2); }      /* LuaSec with OpenSSL 1.1.1, the original: the peer hung up in the handshake */
 out: lua_pushboolean(L, 0); lua_pushstring(L, io_text(c, r)); return waited(L, 2);
 }

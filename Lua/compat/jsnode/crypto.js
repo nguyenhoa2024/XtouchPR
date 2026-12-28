@@ -317,6 +317,7 @@ Decipheriv.prototype.setAuthTag = function setAuthTag(buffer, encoding) {
   s.tag = buffer;
   return this;
 };
+Cipheriv.prototype.setAuthTag = function setAuthTag() { throw new Error('setAuthTag is only valid for decryption'); };        // there too in the original
 crypto.createCipheriv = function createCipheriv(cipher, key, iv, options) { return new Cipheriv(cipher, key, iv, options); };
 crypto.createDecipheriv = function createDecipheriv(cipher, key, iv, options) { return new Decipheriv(cipher, key, iv, options); };
 crypto.Cipheriv = Cipheriv; crypto.Decipheriv = Decipheriv; crypto.Cipher = Cipheriv; crypto.Decipher = Decipheriv;          // the original lists Cipher and Decipher
@@ -806,5 +807,9 @@ function webcrypto() { return web || (web = internal.require('internal/webcrypto
 Object.defineProperty(crypto, 'webcrypto', { get: function () { return webcrypto().crypto; }, enumerable: true, configurable: true });
 Object.defineProperty(crypto, 'subtle', { get: function () { return webcrypto().crypto.subtle; }, enumerable: true, configurable: true });
 Object.defineProperty(crypto, 'CryptoKey', { get: function () { return webcrypto().CryptoKey; }, enumerable: false, configurable: true });
+// What Object.prototype.toString says of the objects; both directions of a cipher are a 'Cipher' in the original (asked 2026-12-28).
+[[Hash, 'Hash'], [Hmac, 'Hmac'], [Cipheriv, 'Cipher'], [Decipheriv, 'Cipher'], [Sign, 'Sign'], [Verify, 'Verify'], [ECDH, 'ECDH'], [crypto.DiffieHellman, 'DiffieHellman']].forEach(function (p) {
+  Object.defineProperty(p[0].prototype, Symbol.toStringTag, { value: p[1], configurable: true });
+});
 // `length` of each function as the original listed it (2026-12-26)
 'createHash/1 createHmac/2 randomBytes/2 randomUUID/1 getHashes/0 getRandomValues/1 timingSafeEqual/2 hash/3 randomFillSync/3 randomFill/4 randomInt/3 pbkdf2Sync/5 pbkdf2/6 scryptSync/4 scrypt/5 createCipheriv/4 createDecipheriv/4 getCiphers/0 createSign/1 createVerify/1 sign/4 verify/5 generateKeyPairSync/2 generateKeyPair/3 hkdfSync/5 hkdf/6 publicEncrypt/2 privateDecrypt/2 createECDH/1 getCurves/0 diffieHellman/1 privateEncrypt/2 publicDecrypt/2 createDiffieHellman/4 getDiffieHellman/1 generateKeySync/2 generateKey/3 createSecretKey/2 createPublicKey/1 createPrivateKey/1 checkPrimeSync/2 checkPrime/3 generatePrimeSync/2 generatePrime/3 getFips/0 setFips/1 X509Certificate/1 Hash/2 Hmac/3 Cipher/5 Decipher/4 Sign/2 Verify/2 ECDH/1 DiffieHellman/1 KeyObject/3'.split(' ').forEach(function (item) { var p = item.split('/'), f = crypto[p[0]]; if (typeof f === 'function' && f.length !== Number(p[1])) Object.defineProperty(f, 'length', { value: Number(p[1]), configurable: true }); });

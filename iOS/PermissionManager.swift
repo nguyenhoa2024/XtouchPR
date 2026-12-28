@@ -92,11 +92,19 @@ private func mapContacts(_ s: CNAuthorizationStatus) -> Int32 {
 }
 
 /// The display is read without a recording (iOS/ScreenGrab.c), as every `screen` command does it. Asked until it worked once: it is refused while the display sleeps.
-@MainActor private var screenIsRead = false
-@MainActor private func readsScreen() -> Bool {
-    var w = 0.0, h = 0.0, picture: UnsafeMutablePointer<UInt8>?
-    if !screenIsRead, moc_host_screen_size(&w, &h) == 0, moc_sys_screen_rows(Int32(w), Int32(h), 0, 0, &picture) == 0 { screenIsRead = true; free(picture) }
-    return screenIsRead
+private enum ScreenProbe {
+    private static let lock = NSLock()
+    private static var worked = false                              // under lock
+    /// Reads the display: not on the main thread.
+    static func reads() -> Bool {
+        lock.lock(); let known = worked; lock.unlock()
+        if known { return true }
+        var w = 0.0, h = 0.0, picture: UnsafeMutablePointer<UInt8>?
+        guard moc_host_screen_size(&w, &h) == 0, moc_sys_screen_rows(Int32(w), Int32(h), 0, 0, &picture) == 0 else { return false }
+        free(picture)
+        lock.lock(); worked = true; lock.unlock()
+        return true
+    }
 }
 
 private func statusFor(_ cap: PermCap) -> Int32 {
@@ -121,10 +129,7 @@ private func statusFor(_ cap: PermCap) -> Int32 {
         // iOS KHÔNG có API đọc trạng thái Local Network (chỉ nhắc khi dùng lần đầu).
         return PERM_NOT_DETERMINED
     case .hid:
-        // HID private entitlement (nếu Apple cấp + ký vào binary).
-        return (signedEntitlementPresent("com.apple.private.hid.client.event-dispatch")
-             || signedEntitlementPresent("com.apple.private.hid.client.service-protected"))
-            ? PERM_GRANTED : PERM_UNAVAILABLE
+        return moc_hid_available() != 0 ? PERM_GRANTED : PERM_UNAVAILABLE       // what touch.* and key.* ask themselves
     case .app_group:
         // Có khoá trong chữ ký chưa đủ: phải là đúng nhóm mà widget và phần mở rộng ghi màn hình dùng.
         return MocShared.appGroupAvailable ? PERM_GRANTED : PERM_UNAVAILABLE
@@ -132,15 +137,34 @@ private func statusFor(_ cap: PermCap) -> Int32 {
         // Nhận/gửi UDP broadcast + multicast (Apple duyệt theo đơn). Thiếu: chỉ quét từng địa chỉ.
         return signedEntitlementPresent("com.apple.developer.networking.multicast") ? PERM_GRANTED : PERM_UNAVAILABLE
     case .screen_capture:
+        return ScreenLook.now().status
+    case .accelerometer:
+        // Không có cơ chế công khai -> UNAVAILABLE.
+        return PERM_UNAVAILABLE
+    }
+}
+
+/// One look at both ways to the picture of the display: what is said about it comes from the same moment. Not on the main thread.
+private struct ScreenLook {
+    let direct: Bool, state: ScreenBroadcast.State
+    static func now() -> ScreenLook { .init(direct: ScreenProbe.reads(), state: ScreenBroadcast.state) }
+    var recordable: Bool { state == .idle || state == .live }
+    var status: Int32 {
+        if direct { return PERM_GRANTED }                              // what `screen` commands do; permission.status said "unavailable" while they worked
         // Đường chính thức: ReplayKit Broadcast (người dùng tự bấm bắt đầu). Cần phần mở rộng trong gói + App Group.
-        switch ScreenBroadcast.state {
+        switch state {
         case .live: return PERM_GRANTED
         case .idle: return PERM_NOT_DETERMINED
         case .notBuilt, .noAppGroup: return PERM_UNAVAILABLE
         }
-    case .accelerometer:
-        // Không có cơ chế công khai -> UNAVAILABLE.
-        return PERM_UNAVAILABLE
+    }
+    var title: String {
+        if direct { return tr("Đọc thẳng màn hình, không cần bấm ghi") }
+        switch state {
+        case .live, .idle: return tr("Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi")
+        case .noAppGroup: return tr("Cần App Group cho ứng dụng và phần mở rộng ghi")
+        case .notBuilt: return tr("Bản build này không có phần mở rộng ghi màn hình")
+        }
     }
 }
 
@@ -206,12 +230,7 @@ private func permKindTitle(_ c: PermCap) -> String {
     case .camera, .photos, .photos_add, .contacts: return tr("Quyền người dùng")
     case .local_network: return tr("Quyền mạng — iOS hỏi khi kết nối lần đầu")
     case .background_refresh: return tr("Cài đặt hệ thống")
-    case .screen_capture:
-        switch ScreenBroadcast.state {
-        case .live, .idle: return tr("Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi")
-        case .noAppGroup: return tr("Cần App Group cho ứng dụng và phần mở rộng ghi")
-        case .notBuilt: return tr("Bản build này không có phần mở rộng ghi màn hình")
-        }
+    case .screen_capture: return ""                                    // ScreenLook.title
     case .hid, .accelerometer, .app_group, .multicast: return tr("Entitlement — Apple cấp khi ký")
     }
 }
@@ -241,22 +260,25 @@ struct PermissionsView: View {
     private struct Row: Identifiable {
         let cap: PermCap
         let status: Int32
+        var screen: ScreenLook?                                    // of the row of the display
         var id: String { cap.rawValue }
     }
     @State private var rows: [Row] = []
     @State private var requesting: String?
+    @State private var round = 0
 
     var body: some View {
         List {
             Section(footer: Text(tr("Quyền người dùng xin trực tiếp tại đây. Entitlement do Apple cấp và ký vào ứng dụng — không xin được lúc chạy; XtouchPR không tự nâng quyền."))) {
+                if rows.isEmpty { ProgressView() }
                 ForEach(rows) { r in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(permTitle(r.cap))
-                            Text(r.cap == .screen_capture && screenIsRead ? tr("Đọc thẳng màn hình, không cần bấm ghi") : permKindTitle(r.cap)).font(.caption).foregroundColor(.secondary)
+                            Text(r.screen?.title ?? permKindTitle(r.cap)).font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
-                        if r.cap == .screen_capture, ScreenBroadcast.state == .idle || ScreenBroadcast.state == .live { BroadcastButton().frame(width: 44, height: 44) }
+                        if r.screen?.recordable == true { BroadcastButton().frame(width: 44, height: 44) }
                         if requesting == r.id {
                             ProgressView()
                         } else if r.status == PERM_NOT_DETERMINED && ([.camera, .photos, .photos_add, .contacts] as [PermCap]).contains(r.cap) {
@@ -272,19 +294,27 @@ struct PermissionsView: View {
             }
             Section {
                 Button(tr("Mở Cài đặt iOS")) {
-                    if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                    if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) { ok in if !ok { AppNotices.shared.fail(String(format: tr("Không mở được %@."), tr("Cài đặt iOS"))) } } }
                 }
-                Button(tr("Làm mới")) { reload() }
+                Button(tr("Làm mới")) { round += 1 }
             }
         }
         .navigationTitle(tr("Quyền truy cập"))
-        .onAppear { reload() }
-        .onScenePhase { p in if p == .active { reload() } }   // quay lại từ Cài đặt iOS
+        .task(id: round) { await reload() }
+        .onScenePhase { p in if p == .active { round += 1 } }   // quay lại từ Cài đặt iOS
     }
 
-    @MainActor private func reload() {
-        // iOS lets no program feed the sensors: nothing to grant there.
-        rows = PermCap.allCases.filter { $0 != .accelerometer }.map { Row(cap: $0, status: $0 == .screen_capture && readsScreen() ? PERM_GRANTED : statusFor($0)) }
+    /// Beside the screen: the first picture of the display and the file shared with the recording take their time.
+    private func reload() async {
+        let got = await Task.detached(priority: .userInitiated) { () -> [Row] in
+            // iOS lets no program feed the sensors: nothing to grant there.
+            PermCap.allCases.filter { $0 != .accelerometer }.map { cap in
+                guard cap == .screen_capture else { return Row(cap: cap, status: statusFor(cap)) }
+                let look = ScreenLook.now()
+                return Row(cap: cap, status: look.status, screen: look)
+            }
+        }.value
+        if !Task.isCancelled { rows = got }
     }
 
     // requestFor chặn bằng semaphore tới khi người dùng trả lời → chạy luồng nền, main vẫn rảnh để hiện hộp thoại.
@@ -292,7 +322,7 @@ struct PermissionsView: View {
         requesting = cap.rawValue
         DispatchQueue.global(qos: .userInitiated).async {
             _ = requestFor(cap, stopped: { false })
-            DispatchQueue.main.async { requesting = nil; reload() }
+            DispatchQueue.main.async { requesting = nil; round += 1 }
         }
     }
 }

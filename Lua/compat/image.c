@@ -189,7 +189,7 @@ int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst
             }
             if(whole){                                                       /* plain mean of kx x ky pixels; 2x2 rounds half up */
                 float k=1.f/(float)(kx*ky);
-                for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ int t=0; for(int v=0;v<ky;v++){ const unsigned char *p=src+((size_t)(y*ky+v)*(size_t)sw+(size_t)(x*kx))*(size_t)ch+c; for(int u=0;u<kx;u++) t+=p[u*ch]; }
+                for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ int64_t t=0; for(int v=0;v<ky;v++){ const unsigned char *p=src+((size_t)(y*ky+v)*(size_t)sw+(size_t)(x*kx))*(size_t)ch+c; for(int u=0;u<kx;u++) t+=p[u*ch]; }
                     *o++=kx==2 && ky==2?(unsigned char)((t+2)>>2):even_round((double)((float)t*k)); }
                 continue;
             }
@@ -250,7 +250,13 @@ static int l_vision(lua_State *L){                                          /* (
 /* ---------- Tesseract (iOS/TessBridge.h) ---------- */
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
-static const char *own_folder(char *p, const char *name){ uint32_t n=1024; if(!p[0]){ if(_NSGetExecutablePath(p,&n)){ p[0]=0; return NULL; } char *e=strrchr(p,'/'); strcpy(e?e+1:p,name); } return p; }      /* in the application's own folder; p: 1100 bytes */
+#include <pthread.h>
+/* A folder in the application's own one. p: 1100 bytes, kept; filled by whoever comes first, two threads of a script may ask at the same time. */
+static const char *own_folder(char *p, const char *name){
+  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; uint32_t n = 1024; pthread_mutex_lock(&lock);
+  if(!p[0]){ if(_NSGetExecutablePath(p, &n)) p[0] = 0; else { char *e = strrchr(p, '/'); strcpy(e ? e + 1 : p, name); } }
+  pthread_mutex_unlock(&lock); return p[0] ? p : NULL;
+}
 static const char *tess_spare(void){ static char p[1100]; return own_folder(p,"tessdata"); }
 static const char *paddle_spare(void){ static char p[1100]; return own_folder(p,"models"); }
 #else

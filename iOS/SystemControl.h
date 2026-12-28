@@ -9,6 +9,8 @@ void *moc_symbol(const char *library, const char *name);
 /* One line per application: identifier, name, version, type ("User", "System"…), bundle path, data path, groups as "id=path;", separated by tabs. NULL: the system does not answer. Caller frees. */
 char *moc_sys_apps(void);
 int moc_sys_has_app(const char *bundle);            /* 1 = installed: known to the system and its folder is there */
+/* 1 = this program is signed with this entitlement, as boolean true; 0 = it is not; -1 = nobody can tell. iOS/LocationSim.c. */
+int moc_signed_with(const char *entitlement);
 /* 0 = asked, 1 = not available on this iOS, 2 = refused. */
 int moc_sys_open_app(const char *bundle);
 int moc_sys_wake_app(const char *bundle);           /* started, or woken, behind the application in front */
@@ -67,6 +69,7 @@ int moc_sys_host_layer(void *layer, double level);
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
 /* iOS/HID.c: touches in pixels (phase 0 down, 1 move, 2 up), named keys. */
 int moc_hid_available(void);
+int moc_hid_may_listen(void);                       /* 0 = signed without the rights to hear touches and keys: iOS would never call */
 /* Returns when everything sent so far has left. For a process that ends right after its script: the release of a finger would end with it. */
 void moc_hid_drain(void);
 void moc_hid_touch(int phase, int finger, double x, double y);

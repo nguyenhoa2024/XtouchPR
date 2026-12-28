@@ -98,6 +98,9 @@ echo "PASS: CvBridge.mm không có OpenCV biên dịch bằng C++"
 # Chữ ký @_cdecl phía Swift so với extern phía C: trình liên kết không kiểm, lệch là đọc sai thanh ghi khi chạy trên máy.
 python3 -I tests/abi_check.py . || { echo "FAIL: chữ ký hàm host lệch giữa Swift và C"; exit 1; }
 echo "PASS: chữ ký hàm host Swift <-> C"
+python3 -I tests/permissions_doc.py
+python3 -I tests/bundle_test.py; echo "PASS: check of the finished package (a missing file, key, library or right fails)"      # MOC_TIPA=<file>: also a real one
+[ -z "${MOC_TIPA:-}" ] || bash tests/check-app-bundle.sh "$MOC_TIPA" --allow-other-version | grep -v "^OK"
 # Optional: C files against real Darwin headers (MOC_DARWIN_INCLUDE); prints SKIPPED when the headers are not available.
 bash tests/darwin-headers.sh
 python3 -I tests/darwin_link.py                            # MOC_DARWIN_TBD: libSystem.tbd from the same package
@@ -108,6 +111,23 @@ bash tests/tess/darwin.sh | tail -1
 bash tests/ort-real.sh | tail -1
 # Paddle Lite with the models of the application (MOC_PADDLE_PREFIX, MOC_ARM_ROOT, MOC_QEMU_ARM); SKIP without them.
 bash tests/paddle/run.sh | tail -1
+
+# 3d-cv3a) image.cv against the real OpenCV 3.4.20, the version inside the original, number for number: lines, grabCut, aruco, cascades, hog. tests/cvoracle/build.sh makes the libraries (MOC_OPENCV3_PREFIX and
+#          MOC_OPENCV3_SRC); every part that lacks something says SKIP.
+bash tests/cvobj/run.sh "$dir/cvobj"
+
+# 3d-cv3b) The same for optical flow, find_transform_ecc and the background subtractors, with the library and the engine for arm64 under qemu (MOC_OPENCV3_ARM_PREFIX, MOC_ARM_ROOT, MOC_QEMU_ARM), else MOC_OPENCV3_VIDEO_PREFIX.
+bash tests/cvvideo/run.sh "$dir/cvvideo"
+
+# 3d-cv3c) The same for features2d, xfeatures2d, calib3d, morphology, resize and warps (MOC_OPENCV3_ARM_PREFIX).
+bash tests/cvfeat/run.sh "$dir/cvfeat" orb brisk blob match calib rho img
+
+# 3d-cv3d) The slow ones of them.
+bash tests/cvfeat/run.sh "$dir/cvfeat" akaze sift surf
+
+# 3d-cv3e) The interpolation tables of image.cv are made once, whatever threads ask first. Needs no library.
+cc -std=c11 -O0 -w -ffunction-sections -fdata-sections -I Lua -I iOS tests/cvfeat/weights_once.c -Wl,--gc-sections -lm -lpthread -o "$dir/weights_once"
+"$dir/weights_once" || { echo "WEIGHTS FAIL"; exit 1; }
 
 # 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
 cc -std=c11 -O1 -I Lua -I iOS -DMOC_TEST_ZIP_LIMITS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
@@ -248,6 +268,7 @@ echo "PASS: screen/touch/key ngữ nghĩa gốc (keep/init/rotate_xy/find_color 
 #     dạng số, send_text ASCII+Shift, chuẩn hoá chạm. KHÔNG chứng minh hành vi trên iPhone.
 cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tests/fakeios -I iOS tests/hidlogic.c iOS/HID.c -ldl -lpthread -o "$dir/hidlogic"
 "$dir/hidlogic" | tail -1 | grep -q "HIDLOGIC OK"
+"$dir/hidlogic" refused | tail -1 | grep -q "HIDLOGIC OK"
 # Process that draws the windows of scripts: the line to it, its life (no orphan, crash, Stop, full line), and which report of a finger counts.
 cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
 "$dir/scriptui" | tail -1 | grep -q "SCRIPT UI OK"
@@ -514,11 +535,17 @@ if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/
   mkdir -p "$dir/fz"; box=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$dir/fz" "$dir/fz" --unshare-all --die-with-parent --new-session --setenv HOME "$dir/fz" --setenv TMPDIR "$dir/fz" --chdir "$dir/fz")
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz.lua" 1 8 1500 | tail -1 | grep -q "FUZZ OK"
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
+  "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_cv.lua" 1 6 1500 | tail -1 | grep -q "FUZZ OK"
+  "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_cv_warp.lua" 1 6 1500 | tail -1 | grep -q "FUZZ OK"
+  "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_pics.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
+  cc -std=c11 -O1 -w -I Lua -I iOS -I Lua/compat -I tests tests/waitany.c iOS/AutoBridge.c tests/hoststub.c $(printf '%s\n' "${LUA[@]}" | grep -vx 'Lua/compat/ffi.c') -lm -lpthread -o "$dir/waitany" 2>/dev/null
+  "${box[@]}" "$dir/waitany" | tail -1 | grep -q "WAITANY OK"
   "${box[@]}" env ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1 "$dir/fuzz" "$PWD/tests/fuzz_unix.lua" 1 6 4000 | tail -1 | grep -q "FUZZ OK"
   "${box[@]}" env ASAN_OPTIONS=detect_leaks=0 "$dir/fuzz" "$PWD/tests/fuzz_modules.lua" 1 6 2500 | tail -1 | grep -q "FUZZ OK"      # a Lua function given to JavaScript stays allocated: 8 bytes, by design
 else echo "SKIP: random calls need bwrap"; fi
-echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 24 000 lời gọi unix + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
-# Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
+echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 24 000 lời gọi unix + 6 000 dữ liệu hỏng cho các bộ đọc + 24 000 lời gọi image.cv và tệp ảnh hỏng (ASan/UBSan), waitpid for any child"
+
+# 3y1c2) Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
 if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null; then
   bash tests/luac53.sh "$dir/luac53" 10 200 | tail -1 | grep "LUAC53 OK"
 else echo "SKIP: chunks of Lua 5.3 need bwrap"; fi
@@ -559,7 +586,7 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/TempSweep.swift tests/fileops/main.swift -o "$dir/fileops"
   "$dir/fileops" "$dir" | tail -1 | grep -q "FILEOPS OK"
   echo "PASS: FileOps (liên kết trong thư mục app, chuyển/chép không ghi đè, không thoát gốc, dữ liệu kéo thả)"
-  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift tests/appscope/main.swift -o "$dir/appscope"
+  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift iOS/WebConsolePage.swift tests/appscope/main.swift -o "$dir/appscope"
   mkdir -p "$dir/scratch-home"                              # this test deletes <Documents>/XtouchPR: never run it with the real home
   env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DOCUMENTS_DIR HOME="$dir/scratch-home" CFFIXED_USER_HOME="$dir/scratch-home" "$dir/appscope" | tail -1 | grep -q "APPSCOPE OK"
   echo "PASS: AppScope (không container: chỉ đụng thư mục/nhóm keychain của chính ứng dụng)"
@@ -572,6 +599,9 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift iOS/Localization.swift iOS/DraftStore.swift tests/drafts/main.swift -o "$dir/drafts"
   "$dir/drafts" | tail -1 | grep -q "DRAFTS OK"
   echo "PASS: DraftStore (bản nháp sống qua lần chạy sau, trần bộ nhớ/đĩa, không bỏ âm thầm)"
+  swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/ExplorerListing.swift iOS/AppScope.swift iOS/ScriptLog.swift iOS/RootEntry.swift tests/rootentry/main.swift -o "$dir/rootentry"
+  "$dir/rootentry" | tail -1 | grep -q "ROOTENTRY OK"
+  echo "PASS: RootEntry (records, names of owners, target of a link, search, a folder of 50,000 entries), FilePlace (what the viewers may open)"
   swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/ExplorerListing.swift tests/explorerlisting/main.swift -o "$dir/explorerlisting"
   "$dir/explorerlisting" | tail -1 | grep -q "EXPLORERLISTING OK"
   echo "PASS: ExplorerListing (đọc/sắp xếp/lọc thư mục 10 000 mục, huỷ giữa chừng, đếm mục không đọc được)"
@@ -583,7 +613,7 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/Localization.swift iOS/LabImage.swift tests/labimage/main.swift -o "$dir/labimage"
   "$dir/labimage" | tail -1 | grep -q "LABIMAGE OK"
   echo "PASS: nhận tệp từ ứng dụng khác (không ghi đè, không để tệp dở) + trần ảnh, phép xoay, bản tệp tạm"
-  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift iOS/SourceOutline.swift iOS/DocumentTools.swift iOS/PathBytes.swift iOS/Localization.swift iOS/TextDocument.swift tests/editorcore/main.swift -o "$dir/editorcore"
+  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift iOS/EditorFind.swift iOS/PortEntry.swift iOS/SourceOutline.swift iOS/DocumentTools.swift iOS/PathBytes.swift iOS/Localization.swift iOS/TextDocument.swift tests/editorcore/main.swift -o "$dir/editorcore"
   "$dir/editorcore" | tail -1 | grep -q "EDITORCORE OK"
   echo "PASS: EditorCore (tách từ UTF-16 đối chiếu LuaSyntax, thụt/lùi/chú thích/chuyển dòng/ngoặc, thuộc tính ngẫu nhiên)"
   # Real editor view (cut from iOS/CodeEditor.swift) on a behavioural UIKit mock: UITextView callback order, bracket highlight, hanging indent.
@@ -673,9 +703,10 @@ if command -v swiftc >/dev/null 2>&1; then
     MOC_CONSOLE_PART=languages python3 -I tests/webpage/console.py iOS/WebConsolePage.swift > "$dir/languages" 2>/dev/null & languages=$!
     MOC_CONSOLE_PART=pages python3 -I tests/webpage/console.py iOS/WebConsolePage.swift 2>/dev/null | tail -1 | grep -q "CONSOLE OK"
     wait $languages; tail -1 "$dir/languages" | grep -q "CONSOLE OK"
+    python3 -I tests/webpage/console_faults.py iOS/WebConsolePage.swift "$dir/pages" > "$dir/faults" 2>/dev/null || true; tail -1 "$dir/faults" | grep -q "CONSOLE FAULTS OK" || { tail -20 "$dir/faults"; exit 1; }
     echo "PASS: trang web trong WebKitGTK (console 12 pages x 3 sizes; control/matrix_dict/cc/upgrade × 5 cỡ: không tràn, menu, kéo thả, tương tác)"
   else
-    echo "SKIP: trang web trong WebKitGTK (không có DISPLAY hoặc WebKit2 4.0)"
+    echo "SKIP: web pages in WebKitGTK (no DISPLAY or no WebKit2 4.0 here); parreg.sh runs them beside this and prints their lines WEBKIT and CONSOLE at the end"
   fi
 else
   echo "SKIP: FileOps/SplitLayout/EditorCore/WebDAV/mạng/UpdatePackage/XUI/kiểm kiểu (không có swiftc)"
@@ -702,21 +733,22 @@ fi
 python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
 python3 -I tests/l10n_check.py . | tail -1 | grep -q "L10N CHECK OK"   # every .lproj: keys and format specifiers of the English table, registered in project.yml and AppLanguage
 python3 -I tests/web_l10n_check.py . | tail -1 | grep -q "WEB L10N OK"   # web pages: every language of the app, every text of the pages (iOS/WebLang.swift)
+python3 -I tests/ui_matrix.py . | tail -1 | grep -q "UIMATRIX OK"     # every control of the app: a real action, a translated label, a setting that is read somewhere
 python3 -I tests/bar_items.py . | tail -1 | grep -q "BARITEMS OK"      # buttons of the coloured navigation bars can be seen
 echo "PASS: localization tables complete ($(ls -d iOS/*.lproj | wc -l) languages)"
 
 # 3w1) Ghi công mã nguồn mở: SBOM = màn "Giấy phép thư viện" = mục Giới thiệu của trang Web Control (tên, phiên bản, giấy phép).
 # Network part of Lua/compat with real servers on the loopback address (needs swiftc, openssl).
-bash tests/compat-net.sh "$dir/compat-net" | tail -1 | grep -qE "COMPAT-NET OK|^SKIP"
-echo "PASS: Lua/compat net (http, streams, SSE, FTP, TLS, websocket, copas, ev, zip, archive, yaml, zlib)"
+bash tests/compat-net.sh "$dir/compat-net" | tail -1 | tee "$dir/net.log" | grep -E "COMPAT-NET OK|^SKIP"; net=$(cut -c1-4 "$dir/net.log")
+[ "$net" = SKIP ] || echo "PASS: Lua/compat net (http, streams, SSE, FTP, TLS, websocket, copas, ev, zip, archive, yaml, zlib)"
 python3 -I tests/credits_sync.py . | tail -1 | grep -q "CREDITS OK"
 #     Fixture âm (R24-02/03): mục lạ/sai khuôn/trùng tên ở bất kỳ nguồn nào phải làm credits_sync FAIL.
 python3 -I tests/credits_neg.py . | tail -1 | grep -q "CREDITS-NEG OK"
 echo "PASS: danh sách thư viện mã nguồn mở khớp SBOM / app / trang web (+24 fixture âm)"
 
 # 3w2) Text elements of applications: iOS/CompatElements.c against an imitation of AXRuntime (threads, stop, references, the accessibility switch and its file).
-bash tests/elements.sh "$dir/elements" > "$dir/elements.log" 2>&1 || true; tail -1 "$dir/elements.log" | grep -qE "ELEMENTS OK|SKIPPED" || { grep -v "^ *$" "$dir/elements.log" | tail -12 | cut -c1-400; exit 1; }
-echo "PASS: ui_element native part (imitated AXRuntime, sanitizers)"
+bash tests/elements.sh "$dir/elements" > "$dir/elements.log" 2>&1 || true; tail -1 "$dir/elements.log" | grep -E "ELEMENTS OK|SKIPPED" || { grep -v "^ *$" "$dir/elements.log" | tail -12 | cut -c1-400; exit 1; }
+grep -q "SKIPPED" "$dir/elements.log" || echo "PASS: ui_element native part (imitated AXRuntime, sanitizers)"
 
 # 3o) Benchmark GC Lua 5.4 (Incremental vs Generational) — chọn cấu hình bằng SỐ ĐO (§6).
 #     Informational: xác nhận chạy được + in bảng so sánh; engine dùng LUA_GCGEN theo kết quả này.

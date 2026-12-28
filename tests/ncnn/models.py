@@ -46,6 +46,8 @@ def fixed(name, values, w, h, c=0):
         'Reshape          shape    1 1 a out0 ' + shape], [(True, [0.0] * (3 * n)), (False, values)])
 yrows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .8, .05], [44, 40, 10, 20, .1, .7], [5, 5, 2, 2, .01, .01]] + [[9, 9, 2, 2, .01, .01]] * 4
 fixed('det', [r[k] for k in range(6) for r in yrows], 8, 6)
+crows = [[20, 20, 16, 16, .9, .05], [21, 21, 16, 16, .05, .8], [44, 40, 10, 20, .1, .7], [5, 5, 2, 2, .01, .01]] + [[9, 9, 2, 2, .01, .01]] * 4      # two boxes of different classes at one place
+fixed('clash', [r[k] for k in range(6) for r in crows], 8, 6)
 fixed('rec', [6.0 if k == i else 0.0 for i in [1, 1, 2, 0, 3, 0] for k in range(5)], 5, 6)
 fixed('ocrdet', [0.9 if (16 <= y < 32 and 8 <= xx < 40) else 0.0 for y in range(64) for xx in range(64)], 64, 64, 1)
 # keypoints and masks: the numbers of tests/ort/models.py `pose`, `seg`; the original was asked with them on 26 Dec 2026
@@ -61,4 +63,12 @@ srows = [h + [0.0] * 79 + [1.0 if k == a else 0.0 for k in range(32)] for a, h i
 turned = lambda rows: [r[k] for k in range(len(rows[0])) for r in rows]
 fixed2('pose', [(turned(prows), '0=4 1=56')])
 fixed2('seg', [(turned(srows), '0=4 1=116'), ([(5.0 if xx < 5 else -5.0) if c == 0 else (3.0 if y < 10 else -3.0) if c == 2 else 0.0 for c in range(32) for y in range(16) for xx in range(16)], '0=16 1=16 2=32')])
+# models that give their input back, so that the prepared picture can be read from the answer; the original was asked with them on 28 Dec 2026 (observed_prep.lua)
+N = 768                                                                      # echo: 768 tiny boxes at places of their own, the score of each is one number of the input {3,16,16}
+save('echo', ['7767517', '4 4', 'Input in0 0 1 in0', 'MemoryData b 0 1 b 0=768 1=4', 'Reshape r 1 1 in0 p 0=768 1=1', 'Concat c 2 1 b p out0 0=0'],
+     [(False, [1 + 0.29 * (k % 48) for k in range(N)] + [5 + 0.4 * (k // 48) for k in range(N)] + [0.05] * (2 * N))])
+save('echo_cls', ['7767517', '2 2', 'Input in0 0 1 in0', 'Reshape r 1 1 in0 out0 0=192'], [])
+# echo_rec: every step of the line is one number of row 24, its class the nearest of 1001 levels
+save('echo_rec', ['7767517', '7 7', 'Input in0 0 1 in0', 'MemoryData lev 0 1 lev 0=1002 1=1', 'Crop cr 1 1 in0 g 0=0 1=24 2=0 3=-233 4=1 5=-233', 'Reshape r 1 1 g p 0=1 1=-1', 'BinaryOp s 2 1 p lev d 0=1', 'UnaryOp a 1 1 d a 0=0', 'UnaryOp n 1 1 a out0 0=1'],
+     [(False, [1e9] + [-3 + 0.006 * k for k in range(1001)])])
 open(os.path.join(out, 'broken.param'), 'w').write('7767517\n1 1\nNoSuchLayer x 0 1 in0\n')

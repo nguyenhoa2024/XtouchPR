@@ -462,7 +462,7 @@ final class WebControlServer: ObservableObject {
                                                     : HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(req.path, req.method)))
         // Any method, as the original: 200 and a page that goes on to the scripts. Programs look here whether the phone answers and do not follow a redirection.
         case (_, "/"), (_, "/index.html"): respond(conn, HTTPResponse.html(WebApiCompat.frontPage))
-        case (_, let p) where WebConsolePage.names.contains(p): still(conn, req, "console") { WebConsolePage.html }
+        case (_, let p) where WebConsolePage.names.contains(p): still(conn, req, "console") { WebConsolePage.html(home: Explorer.home.path) }
         case ("GET", let p) where p.hasPrefix("/moc_lang/"):                        // the texts of one language, for the pages above; nothing of the device in them
             if let t = WebLang.file(p) { still(conn, req, p, type: "application/javascript; charset=utf-8") { t } } else { respond(conn, HTTPResponse.status(404, tr("Không tìm thấy"))) }
         case ("GET", let p) where WebScripts.files[p] != nil: respond(conn, HTTPResponse.data(Data(WebScripts.files[p]!.utf8), type: "application/javascript"))      // pages of webview.show ask for them
@@ -2195,7 +2195,10 @@ extension WebControlServer {
             }
         case "/get_selected_script_file":
             DispatchQueue.main.async {
-                self.compatReply(conn, 0, done, data: ["filename": AutomationHost.shared.selectedScriptURL.map(WebControlServer.selectedName) ?? ""])
+                // "path": true (own pages) also asks for the whole path: a name alone may be that of a file in lua/scripts or of one outside of it.
+                let chosen = AutomationHost.shared.selectedScriptURL; var data = ["filename": chosen.map(WebControlServer.selectedName) ?? ""]
+                if body["path"] as? Bool == true { data["path"] = chosen?.path ?? "" }
+                self.compatReply(conn, 0, done, data: data)
             }
         case "/check_syntax":
             // The same bytes that /spawn would run, of any length and in any encoding.
@@ -2205,11 +2208,14 @@ extension WebControlServer {
             // Chỉ báo code 0 khi host đã TIẾP NHẬN chạy (không báo thành công khi bị từ chối).
             let ticket = AutomationHost.shared.stopTicket, named: URL?
             guard !AutomationHost.shared.occupied else { compatReply(conn, Code.running, Say.running); return }
-            if body["filename"] != nil {                                        // documented: this file, the selection stays
+            if body["reported"] as? Bool == true {                              // own pages: "filename" is the path that /get_selected_script_file gave; only the script that is still chosen runs
+                named = AutomationHost.shared.selectedScriptURL
+                guard body["filename"] as? String == named?.path ?? "" else { compatReply(conn, Code.failed, Say.failed, detail: "selection changed"); return }
+            } else if body["filename"] != nil {                                 // documented: this file, the selection stays
                 guard let name = body["filename"] as? String, !name.isEmpty else { refuse(); return }
                 named = WebControlServer.scriptFile(name)
             } else { named = AutomationHost.shared.selectedScriptURL }
-            guard let url = named else { compatReply(conn, Code.missing, body["filename"] == nil ? tr("Chưa chọn script") : Say.unreadable); return }
+            guard let url = named else { compatReply(conn, Code.missing, body["filename"] == nil || body["reported"] as? Bool == true ? tr("Chưa chọn script") : Say.unreadable); return }
             let p: AutomationHost.Program
             switch AutomationHost.shared.program(url) {
             case .failure(let error): compatReply(conn, Code.failed, error.message); return

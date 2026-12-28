@@ -23,4 +23,6 @@ check(ScreenMath.drawn(points: CGSize(width: 320, height: 568), scale: 2) == CGS
 check(ScreenMath.perPoint(pixels: CGSize(width: 640, height: 1136), points: CGSize(width: 320, height: 568), other: 9) == 2, "Display Zoom: pixels for a point")
 check(ScreenMath.drawn(panel: .zero, scale: 0) == .zero && ScreenMath.drawn(panel: CGSize(width: 1080, height: 1920), scale: 2) == CGSize(width: 1080, height: 1920), "nothing known, another scale")
 check(ScreenMath.perPoint(pixels: .zero, points: CGSize(width: 375, height: 667), other: 2) == 2 && ScreenMath.perPoint(pixels: .zero, points: .zero, other: 0) == 1, "sizes not known")
+check(Int32(cut: 1e12) == .max && Int32(cut: -1e12) == .min && Int32(cut: .infinity) == .max && Int32(cut: .nan, or: 7) == 7 && Int32(cut: nil, or: 5) == 5 && Int32(cut: -3.9) == -3, "a script's number as Int32")
+check(Int(cut: 1e300) == .max && Int(cut: 9.3e18) == .max && Int(cut: 41.99) == 41 && Int(cut: nil) == 0, "a script's number as Int")
 print(fails == 0 ? "SCREENMATH OK" : "SCREENMATH: \(fails) failed"); exit(fails == 0 ? 0 : 1)

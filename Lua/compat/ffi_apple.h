@@ -22,7 +22,7 @@ Ref moc_string_ref(lua_State *L, int i);                                 /* new 
 Ref moc_to_object(lua_State *L, int i);                                  /* new object or NULL (nil); raises for values without an equivalent */
 void moc_push_object(lua_State *L, Ref object);                          /* unknown classes: light userdata */
 
-/* A Lua function kept for callbacks. Never freed before the script ends, checked against the script's generation. */
+/* A Lua function kept for callbacks. Never freed before the script ends, checked against the script's generation. LUA_NOREF: taken away, a late call does nothing. */
 typedef struct MocKept { unsigned script; int ref; } MocKept;
 MocKept *moc_keep(lua_State *L, int i);
 /* Call it with pointers (light userdata). On the main thread the call is put off when the script is busy. */
@@ -33,7 +33,7 @@ int moc_kept_run(MocKeptCall *c, int wait_ms);
 
 void moc_run_waiting(lua_State *L, void (*fn)(void *), void *arg);       /* foreign code that can block in this thread's run loop; ends at Stop */
 void moc_push_registration(lua_State *L, void (*cancel)(void *), void *arg);      /* cancel(arg) runs when the script ends */
-void moc_cancel_registration(void *arg);
+int moc_cancel_registration(void *arg);                                  /* whether it was there */
 extern const luaL_Reg MOC_OBJECT_FNS[], MOC_SYSTEM_FNS[];                                  /* ffi_system.c */
 void moc_system_leave(void);
 #endif

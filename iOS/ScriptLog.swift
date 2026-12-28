@@ -60,8 +60,18 @@ final class ScriptLog {
     private func add(_ name: String, _ lines: [String], _ date: Date) {
         let head = stamp.string(from: date) + "  "
         let text = lines.map { head + $0.replacingOccurrences(of: "\n", with: "\n    ") + "\n" }.joined()
-        try? write(name, text)
+        do { try write(name, text); problem = nil } catch { problem = Self.reason(error) }
     }
+    /// Why the last write failed (no room, no right…); nil: it is on the disk. The process that shows the log is told by the one that writes it.
+    var problem: String? {
+        get { lock.lock(); defer { lock.unlock() }; return trouble }
+        set {
+            lock.lock(); let new = trouble != newValue; trouble = newValue; lock.unlock()
+            if new { Self.announce() }
+        }
+    }
+    private var trouble: String?                                   // under lock
+    private static func reason(_ e: Error) -> String { (e as? AnchoredFS.Failure)?.description ?? e.localizedDescription }
     /// Chờ mọi lần ghi đã xếp hàng (test, trước khi mở trình xem).
     func flush() { queue.sync { settle() } }
     func flushed() async { await withCheckedContinuation { c in queue.async { [self] in settle(); c.resume() } } }
@@ -80,25 +90,30 @@ final class ScriptLog {
     func clear(_ names: [String] = [ScriptLog.main, ScriptLog.errors]) async -> Cleared { await withCheckedContinuation { c in queue.async { [self] in settle(); let r = wipe(names); Self.announce(); c.resume(returning: r) } } }
     private func wipe(_ names: [String]) -> Cleared {
         var out = Cleared()
-        func reason(_ e: Error) -> String { (e as? AnchoredFS.Failure)?.description ?? e.localizedDescription }
         let d: AnchoredFS.Dir
         do { d = try AnchoredFS.walk(try AnchoredFS.openRoot(root), [Self.folder][...], create: false) }
         catch let e as AnchoredFS.Failure where e.errno == ENOENT { return out }                 // chưa từng ghi nhật ký
-        catch { out.failed.append(.init(name: Self.folder, reason: reason(error))); return out }
+        catch { out.failed.append(.init(name: Self.folder, reason: Self.reason(error))); return out }
         for n in names {
             do {
                 guard let st = try AnchoredFS.statAt(d, n), AnchoredFS.isReg(st) else { continue }
                 if unlinkat(d.fd, n, 0) == 0 { out.removed += 1; continue }
                 let e = errno
                 if e != ENOENT { out.failed.append(.init(name: n, reason: String(cString: strerror(e)))) }
-            } catch { out.failed.append(.init(name: n, reason: reason(error))) }
+            } catch { out.failed.append(.init(name: n, reason: Self.reason(error))) }
         }
         return out
     }
     /// Tệp nhật ký đang có (tệp thường, không phải liên kết).
-    static func existing(root: URL) -> [String] {
-        guard let r = try? AnchoredFS.openRoot(root) else { return [] }
-        return [main, errors].filter { n in ((try? AnchoredFS.lstat(r, [folder, n])) ?? nil).map(AnchoredFS.isReg) == true }
+    static func existing(root: URL) -> [String] { look(root: root).names }
+    /// The same, and why it is not known (a folder that cannot be read is not the same as no log).
+    static func look(root: URL) -> (names: [String], problem: String?) {
+        var names: [String] = [], problem: String?
+        do {
+            let r = try AnchoredFS.openRoot(root)
+            for n in [main, errors] { do { if let st = try AnchoredFS.lstat(r, [folder, n]), AnchoredFS.isReg(st) { names.append(n) } } catch { problem = reason(error) } }
+        } catch { problem = reason(error) }
+        return (names, problem)
     }
 
     private func write(_ name: String, _ text: String) throws {
@@ -116,7 +131,7 @@ final class ScriptLog {
         let fd = openat(d.fd, name, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0o644)
         guard fd >= 0 else { throw AnchoredFS.Failure(errno: errno, what: "mở nhật ký") }
         defer { close(fd); if known == nil { Self.announce() } }
-        guard Self.put(fd, data) else { return }
+        guard Self.put(fd, data) else { let e = errno; seen[name] = nil; throw AnchoredFS.Failure(errno: e, what: "ghi nhật ký") }
         let old = Int(known?.st_size ?? 0), size = old + data.count
         let before = old == 0 ? 0 : seen[name].flatMap { $0.size == old ? $0.lines : nil }
         let lines = try before.map { $0 + Self.count(data) } ?? Self.count(content(d, name, limit: size))

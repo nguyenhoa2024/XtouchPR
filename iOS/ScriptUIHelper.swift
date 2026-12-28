@@ -72,7 +72,7 @@ enum ScriptUIHelper {
         case "toast": toast(m["text"] as? String ?? "", m["orien"] as? Int ?? 0, reply)
         case "mark":
             func n(_ k: String) -> Double { (m[k] as? NSNumber)?.doubleValue ?? 0 }
-            if n("phase") > 2 { MocPose.shared.clear() } else { MocPose.shared.draw(Int(n("phase")), Int(n("finger")), n("x"), n("y")) }
+            if n("phase") > 2 { MocPose.shared.clear() } else { MocPose.shared.draw(Int(cut: n("phase")), Int(cut: n("finger")), n("x"), n("y")) }
             reply.done()
         case "alert_text": boxes.values.filter { $0.fill != nil }.max { $0.number < $1.number }?.fill?(m["texts"] as? [String] ?? []); reply.done()
         default: page(op, m, reply)
@@ -84,7 +84,7 @@ enum ScriptUIHelper {
         func number(_ k: String) -> Double? { (q[k] as? NSNumber)?.doubleValue }
         func on(_ k: String) -> Bool { (q[k] as? NSNumber)?.boolValue == true }
         let x = number("x") ?? -1, y = number("y") ?? -1, point = x >= 0 ? CGPoint(x: x / scale, y: y / scale) : nil
-        let limit = Int(number("max") ?? 1000), hits = on("hits"), visible = !on("no_visible"), map = !on("no_map")
+        let limit = max(0, Int(cut: number("max"), or: 1000)), hits = on("hits"), visible = !on("no_visible"), map = !on("no_map")
         DispatchQueue.main.async { reply.done(["list": OwnElements(scale: scale, limit: limit, hits: hits, visible: visible, map: map).read(point, anywhere: false) ?? []]) }
     }
     private static func page(_ op: String, _ m: [String: Any], _ reply: Reply) {

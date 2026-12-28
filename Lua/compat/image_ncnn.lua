@@ -18,6 +18,7 @@ local TYPES = { float32 = 'float32', float = 'float32', double = 'double', float
 local function is_mat(v) return inner[v] ~= nil end
 local function is_tensor(v) return type(v) == 'userdata' and got(v) == 'onnxruntime.tensor' end
 local function wrap(t) local m = E.object(MAT) inner[m] = t return m end
+MAT.__gc = function(m) inner[m] = false end                   -- only this handle: other mats may share the tensor
 MAT.__tostring = function(m) local t = inner[m] if not t then return 'ncnn.mat{destroyed}' end return ('ncnn.mat{%s,%dD}'):format(t:type(), #t:shape()) end
 -- What a call gave: tensors become matrices, also inside one table (topk, sort, lists of results).
 local function out(v) if is_tensor(v) then return wrap(v) end if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do o[k] = is_tensor(x) and wrap(x) or x end return o end return v end
@@ -108,6 +109,7 @@ M.tensor, M.tensor_from_bytes, M.tensor_from_image, M.tensor_from_images, M.tens
 local Decoder, DECODER, decoders = {}, { __name = 'ncnn.decoder' }, setmetatable({}, { __mode = 'k' }) DECODER.__index = Decoder
 DECODER.__tostring = function(d) local r = decoders[d] return r and ('ncnn.decoder{%s}'):format(r:task()) or 'ncnn.decoder{released}' end
 local function decoder_of(d) local r = decoders[d] if r == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true)) end if not r then bad(1, '?', 'ncnn.decoder has been released') end return r end
+DECODER.__gc = function(d) if decoders[d] then decoders[d] = false end end
 function Decoder.task(d) return decoder_of(d):task() end
 function Decoder.schema(d) return decoder_of(d):schema() end
 function Decoder.decode(d, m, o) local r = decoder_of(d) if not is_mat(m) then bad(2, '?', 'ncnn.mat expected, got ' .. got(m, true)) end local list, e = answer(pcall(r.decode, r, inner[m] or bad(2, '?', 'ncnn.mat has been destroyed'), o)) return only(sides(list), e) end
@@ -150,8 +152,12 @@ end
 function Net.is_closed(n) if nets[n] == nil then bad(1, '?', 'ncnn.net expected, got ' .. got(n, true)) end return not nets[n] end
 function Net.close(n) local h = nets[n] if h == nil then bad(1, '?', 'ncnn.net expected, got ' .. got(n, true)) end if h then if not N.close(h) then return nil, 'ncnn.net has active extractors' end nets[n] = false end return true end
 Net.release, Net.is_released = Net.close, Net.is_closed
+NET.__gc, PASS.__gc = function(n) if nets[n] then Net.close(n) end end, function(x) if passes[x] then Pass.release(x) end end
 function M.net(o)
   if type(o) ~= 'table' then bad(1, 'ncnn.net', 'table expected, got ' .. got(o, true)) end local param, model = o.param_path, o.model_path if param == nil or model == nil then return nil, 'param_path and model_path are required' end
+  -- threads, light_mode, use_vulkan_compute, fallback_to_cpu: the names the original reads (28 Dec 2026); num_threads and the switches of ncnn are ours
+  if o.threads ~= nil and not tonumber(o.threads) then bad(-1, 'ncnn.net', 'number expected, got ' .. type(o.threads)) end if o.use_vulkan_compute and o.fallback_to_cpu == false then return nil, 'ncnn was built without vulkan support' end
+ 
   if not exists(param) then return nil, 'failed to load ncnn param' end if not exists(model) then return nil, 'failed to load ncnn model' end
   local h, why = N.open(param, model, o) if not h then return nil, why == 'param' and 'failed to load ncnn param' or why == 'model' and 'failed to load ncnn model' or why == 'none' and NO_RUNTIME or 'not enough memory for the ncnn model' end
   local n = E.object(NET) nets[n] = h return n

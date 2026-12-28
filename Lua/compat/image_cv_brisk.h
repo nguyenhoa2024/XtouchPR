@@ -62,7 +62,7 @@ static void resize_area(Pool *P, const uchar *src, int sw, int sh, uchar *dst, i
     }
     AreaTab *xt=(AreaTab*)pool_get(P,sizeof(AreaTab)*2*((size_t)sw+(size_t)sh)), *yt=xt+2*(size_t)sw; int nx=area_tab(sw,dw,scale_x,xt), ny=area_tab(sh,dh,scale_y,yt);
     float *buf=(float*)pool_get(P,sizeof(float)*2*(size_t)dw), *sum=buf+dw; int prev=ny>0?yt[0].di:0;
-    V4 *eight=(V4*)pool_get(P,sizeof(V4)*2*(size_t)dw+16); eight=(V4*)(((uintptr_t)eight+15)&~(uintptr_t)15); void *own=P->p[P->n-1];
+    V4 *eight=(V4*)pool_get(P,sizeof(V4)*2*(size_t)dw+16); eight=(V4*)(((uintptr_t)eight+15)&~(uintptr_t)15); void *own=P->p[P->n-1].p;
     for(int j=0;j<ny;j++){
         float beta=yt[j].alpha; int dy=yt[j].di; const uchar *s=src+(size_t)yt[j].si*(size_t)sw;
         if((j&~7)+8<=ny){                                                     /* eight rows side by side, each summed as the scalar line below does */
@@ -446,11 +446,11 @@ static int f_brisk(lua_State *L){
     BriskOptions o; o.thresh=(int)luaL_checkinteger(L,5); o.octaves=(int)luaL_checkinteger(L,6); o.pattern_scale=(float)luaL_checknumber(L,7);
     if(mask && (mw!=w || mh!=h)) return luaL_argerror(L,2,"mask of another size");
     if(given) luaL_checktype(L,3,LUA_TTABLE);
-    Pool P; memset(&P,0,sizeof P); KPV k={0}; uchar *desc=NULL; int code=setjmp(P.out); if(code) return ended(L,&P,code);
-    if(given) kp_read(L,3,&P,&k);
-    if(w>0 && h>0) brisk_run(&P,img,w,h,mask,&k,given,want?&desc:NULL,&width,&o); else k.n=0;
+    Pool *P=pool_new(L); KPV k={0}; uchar *desc=NULL; int code=setjmp(P->out); if(code) return ended(L,P,code);
+    if(given) kp_read(L,3,P,&k);
+    if(w>0 && h>0) brisk_run(P,img,w,h,mask,&k,given,want?&desc:NULL,&width,&o); else k.n=0;
     kp_write(L,&k); if(desc && k.n>0 && width>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*(size_t)width); else lua_pushnil(L);
-    lua_pushinteger(L,width); pool_free(&P); return 3;
+    lua_pushinteger(L,width); pool_free(P); return 3;
 }
 /* (pattern_scale) -> bytes of one descriptor */
 static int f_brisk_width(lua_State *L){

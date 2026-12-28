@@ -43,6 +43,7 @@ enum WebUpgradePage {
   <div id="drop" class="drop"><p>Kéo thả gói .tipa / .ipa vào đây</p><button id="choose">Chọn gói…</button><input type="file" id="file" class="hidden" accept=".tipa,.ipa" aria-label="Gói cập nhật"></div>
   <div class="row hidden" id="progBox"><progress id="prog" max="100" value="0" aria-label="Tiến độ tải lên"></progress><button class="secondary" id="cancel">Huỷ</button></div>
   <p id="msg" class="muted" role="status"></p>
+  <p id="busyMsg" class="err" role="status"></p>
   <p id="guide" class="muted">Trên thiết bị: mở Tệp → updates → giữ vào gói → Chia sẻ → TrollStore (hoặc cài lại bằng công cụ ký đã dùng). iOS không cho XtouchPR tự cài.</p>
 </section>
 
@@ -53,12 +54,21 @@ enum WebUpgradePage {
 </section>
 
 <script>
-(function () {
+(window.MocStart || function (f) { f(); })(function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   function ss(k) { try { return window.sessionStorage.getItem(k) || ""; } catch (e) { return ""; } }
-  var token = ss("moc_token"), admin = ss("moc_role") === "admin" && !!token, xhr = null, current = "", seq = 0;
-  function msg(id, t, c) { $(id).textContent = t; $(id).className = c || "muted"; }
+  var token = ss("moc_token"), admin = ss("moc_role") === "admin" && !!token, xhr = null, current = "", seq = 0, packages = [], deleting = false;
+  // One thing at a time with the packages: while one is sent none is deleted, and the other way round.
+  function lock() { if (!xhr && !deleting) { msg("busyMsg", "", "err"); } $("choose").disabled = !admin || !!xhr || deleting; Array.prototype.forEach.call($("list").querySelectorAll("button"), function (b) { b.disabled = !!xhr || deleting; }); }
+  // The button that tries again, behind the message of what failed; the next message takes it away.
+  function again(id, f) {
+    var b = $(id).nextElementSibling;
+    if (b && b.classList.contains("again")) { b.remove(); }
+    if (!f) { return; }
+    b = document.createElement("button"); b.type = "button"; b.className = "secondary again"; b.textContent = "Thử lại"; b.addEventListener("click", function () { again(id); f(); }); $(id).insertAdjacentElement("afterend", b);
+  }
+  function msg(id, t, c) { again(id); $(id).textContent = t; $(id).className = c || "muted"; }
   function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MiB" : Math.ceil(n / 1024) + " KiB"; }
   function verdict(p) {
     if (p.problem) { return { t: p.problem, c: "err" }; }
@@ -72,7 +82,7 @@ enum WebUpgradePage {
   }
   function denied() { admin = false; seq++; render([]); $("needLogin").classList.remove("hidden"); $("choose").disabled = true; }
   function render(list) {
-    var ul = $("list");
+    var ul = $("list"); packages = list;
     while (ul.firstChild) { ul.removeChild(ul.firstChild); }
     list.forEach(function (p) {
       var li = document.createElement("li"), a = document.createElement("div"), b = document.createElement("div"), v = verdict(p), del = document.createElement("button");
@@ -80,13 +90,19 @@ enum WebUpgradePage {
       b.textContent = v.t; b.className = v.c;
       del.className = "secondary"; del.textContent = "Xoá gói";
       del.addEventListener("click", function () {
-        if (!window.confirm("Xoá " + p.file + " khỏi máy?")) { return; }
-        fetch("/api/update/package?name=" + encodeURIComponent(p.file), { method: "DELETE", headers: { "Authorization": "Bearer " + token } })
-          .then(function (r) { if (r.status === 204) { load(); } else if (r.status === 401 || r.status === 403) { denied(); msg("listMsg", "Phiên hết hạn — đăng nhập lại", "err"); } else { msg("listMsg", "Không xoá được (HTTP " + r.status + ")", "err"); } }, function () { msg("listMsg", "Lỗi mạng", "err"); });
+        if (!xhr && !deleting && window.confirm("Xoá " + p.file + " khỏi máy?")) { remove(p.file); }
       });
       li.appendChild(a); li.appendChild(b); li.appendChild(del); ul.appendChild(li);
     });
-    msg("listMsg", list.length ? "" : "Chưa có gói nào.");
+    msg("listMsg", list.length ? "" : "Chưa có gói nào."); lock();
+  }
+  function remove(name) {
+    if (xhr || deleting || !admin) { return; }
+    deleting = true; lock();
+    fetch("/api/update/package?name=" + encodeURIComponent(name), { method: "DELETE", headers: { "Authorization": "Bearer " + token } }).then(function (r) {
+      deleting = false; lock();
+      if (r.status === 204) { load(); } else if (r.status === 401 || r.status === 403) { denied(); msg("listMsg", "Phiên hết hạn — đăng nhập lại", "err"); } else { msg("listMsg", "Không xoá được (HTTP " + r.status + ")", "err"); again("listMsg", function () { remove(name); }); }
+    }, function () { deleting = false; lock(); msg("listMsg", "Lỗi mạng", "err"); again("listMsg", load); });      // it may be gone: the list says
   }
   function load() {
     var me = ++seq;                                       // chỉ lần tải danh sách MỚI NHẤT được ghi lên trang
@@ -103,12 +119,14 @@ enum WebUpgradePage {
       $("appName").textContent = d.name + " (" + d.identifier + ")"; $("appVer").textContent = d.version + " (" + d.build + ")";
       render(d.packages);
       if (d.more > 0) { msg("listMsg", "Còn " + d.more + " gói cũ hơn không hiện — xoá bớt để thấy.", "muted"); }
-    }).catch(function (e) { if (me === seq || !admin) { msg("listMsg", e.message || "Lỗi mạng", "err"); } });
+    }).catch(function (e) { if (me === seq || !admin) { msg("listMsg", e.message || "Lỗi mạng", "err"); if (admin) { again("listMsg", load); } } });
   }
-  function upload(f) {
-    if (!f || xhr || !admin) { return; }
+  function upload(f, sure) {
+    if (!f || !admin) { return; }
+    if (xhr || deleting) { msg("busyMsg", "Đang xử lý một gói khác. Chờ xong rồi thử lại.", "err"); return; }
     if (/\.deb$/i.test(f.name)) { msg("msg", "Gói .deb chỉ cài được trên máy jailbreak; cần gói .tipa hoặc .ipa.", "err"); return; }
     if (!/\.(tipa|ipa)$/i.test(f.name)) { msg("msg", "Cần gói .tipa hoặc .ipa.", "err"); return; }
+    if (!sure && packages.some(function (p) { return p.file.normalize().toLowerCase() === f.name.normalize().toLowerCase(); }) && !window.confirm(f.name + " đã có trên máy. Ghi đè?")) { return; }
     var x = xhr = new XMLHttpRequest();
     x.open("PUT", "/api/update/package?name=" + encodeURIComponent(f.name));
     x.setRequestHeader("Authorization", "Bearer " + token);
@@ -119,18 +137,18 @@ enum WebUpgradePage {
       try { j = JSON.parse(x.responseText); } catch (e) { /* không phải JSON */ }
       if (x.status === 401 || x.status === 403) { denied(); msg("msg", "Phiên hết hạn — đăng nhập lại", "err"); return; }
       var p = j && j.data && j.data["package"];
-      if (x.status !== 200 || !j || j.code || !valid(p)) { msg("msg", (j && j.message && j.code) ? j.message : "Gửi thất bại (HTTP " + x.status + ")", "err"); load(); return; }
+      if (x.status !== 200 || !j || j.code || !valid(p)) { msg("msg", (j && j.message && j.code) ? j.message : "Gửi thất bại (HTTP " + x.status + ")", "err"); again("msg", function () { upload(f, true); }); load(); return; }
       var v = verdict(p);
       msg("msg", "Đã nhận " + f.name + ". " + v.t + ". Trang này không tự cài.", v.c);
       load();
     };
     // Máy có thể đã nhận đủ ngay trước khi mất kết nối: không khẳng định gói cũ còn hay mất — đọc lại danh sách thật.
-    x.onerror = function () { done(); msg("msg", "Mất kết nối khi gửi. Xem danh sách bên dưới để biết gói trên máy.", "err"); load(); };
+    x.onerror = function () { done(); msg("msg", "Mất kết nối khi gửi. Xem danh sách bên dưới để biết gói trên máy.", "err"); again("msg", function () { upload(f, true); }); load(); };
     x.onabort = function () { done(); msg("msg", "Đã huỷ. Xem danh sách bên dưới để biết gói trên máy."); load(); };
-    $("progBox").classList.remove("hidden"); $("prog").value = 0; $("choose").disabled = true;
+    $("progBox").classList.remove("hidden"); $("prog").value = 0; msg("msg", ""); lock();
     x.send(f);
   }
-  function done() { xhr = null; $("progBox").classList.add("hidden"); $("choose").disabled = !admin; }
+  function done() { xhr = null; $("progBox").classList.add("hidden"); lock(); }
 
   $("choose").addEventListener("click", function () { $("file").click(); });
   $("file").addEventListener("change", function () { upload($("file").files && $("file").files[0]); $("file").value = ""; });
@@ -140,7 +158,7 @@ enum WebUpgradePage {
   $("drop").addEventListener("drop", function (e) { upload(e.dataTransfer && e.dataTransfer.files[0]); });
   if (admin) { load(); } else { denied(); }
   window.MocUp = { verdict: verdict, current: function () { return current; } };
-})();
+});
 </script>
 </body>
 </html>

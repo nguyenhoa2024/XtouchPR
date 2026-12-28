@@ -117,5 +117,15 @@ let alone = CodeEditorView(frame: .zero); _ = alone.textView.becomeFirstResponde
 check(EditorCore.rise(box: 500 ... 1400, caret: 520, page: 64, keyboard: 367) == 436, "a tall box: its top")
 check(EditorCore.rise(box: 500 ... 1400, caret: 1100, page: 64, keyboard: 367) == 741, "a tall box: the caret")
 check(EditorCore.rise(box: 100 ... 300, caret: 200, page: 64, keyboard: 367) == 0 && EditorCore.rise(box: 20 ... 300, caret: 200, page: 64, keyboard: 367) == 0, "nothing covered")
+// A place found by the search: selected, scrolled to and marked, without taking the keyboard; the mark goes with the first change.
+let seek = editor("local a = 1\nprint(a)"); settle(seek); let sees = NSRange(location: 12, length: 5)
+_ = seek.textView.resignFirstResponder(); seek.perform(.show(sees))
+check(seek.textView.selectedRange == sees && seek.textView.scrolledTo == sees && !seek.textView.isFirstResponder, "shown, the keyboard stays with the search")
+check(!seek.spot.isHidden && seek.spot.frame.width == 50 && seek.spot.frame.minX >= 120, "marked: \(seek.spot.frame)")
+seek.perform(.show(NSRange(location: 18, length: 9))); check(seek.textView.selectedRange == sees, "a place behind the end is refused")
+seek.textView.insertText("x"); check(seek.spot.isHidden && seek.storage.string == "local a = 1\nx(a)", "typing replaces the place and takes the mark away")
+var shut = CodeEditorConfig(); shut.readOnly = true; let reads = editor("print(1)", shut); reads.perform(.show(NSRange(location: 0, length: 5)))
+check(!reads.spot.isHidden && reads.textView.selectedRange.length == 5, "also while reading only"); reads.clearSpot(); check(reads.spot.isHidden, "closed")
+var asked = 0; seek.textView.find = { asked += 1 }; check(seek.textView.keyCommands?.count == 9 && reads.textView.keyCommands?.count == 1, "Cmd-F also while reading only")
 check(rangeExceptions == 0, "outside of the text")
 if fails == 0 { print("CODEEDITOR OK") } else { print("CODEEDITOR: \(fails) lỗi"); exit(1) }

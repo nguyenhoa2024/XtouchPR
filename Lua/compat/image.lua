@@ -95,7 +95,7 @@ end
 P.ocr_read = read                                                                      -- for screen.ocr_text
 -- `async`: the original works on while the script goes on and gives an object that answers is_done() and results(). Here the work is done when the object is made, so is_done() is true from the start.
 local function request(name, global)
-  local held, M = setmetatable({}, { __mode = 'k' }), {} local mt = { __index = M } _G['___f___' .. global .. '___index'] = M      -- the original names the method table in a global (observed 1.3.8-20261225; "ocrm" is its spelling)
+  local held, M = setmetatable({}, { __mode = 'k' }), {} local mt = { __index = M, __name = name, __gc = function(o) if held[o] then held[o] = false end end } _G['___f___' .. global .. '___index'] = M      -- the original names the method table in a global (observed 1.3.8-20261225; "ocrm" is its spelling)
   local function live(self, fn) local r = held[self] if r then return r end error(("calling '%s' on bad self (%s)"):format(fn, r == false and 'the ' .. name .. ' has been destroyed' or name .. ' expected, got ' .. (self == nil and 'no value' or type(self))), 3) end
   function M.is_done(self) live(self, 'is_done') return true end
   function M.results(self) local r = live(self, 'results') return table.unpack(r, 1, r.n) end
@@ -281,7 +281,7 @@ do
         local pairs_ = matcher:match(own_words, words) local lo, hi = math.huge, 0 for _, m in ipairs(pairs_) do if m.distance < lo then lo = m.distance end if m.distance > hi then hi = m.distance end end
         for _, m in ipairs(pairs_) do if (hi > lo and 100 * (1 - (m.distance - lo) / (hi - lo)) or 100) >= need then a[#a + 1], b[#b + 1] = here[m.query_idx], there[m.train_idx] end end
       end
-      local h = #a > 5 and module.calib3d.find_homography(a, b)
+      local h = #a > 5 and module.calib3d.find_homography(a, b, { confidence = 0.995 })                 -- as cv::findHomography has it; the command of its own has 0.99
       if h then
         local w, t = small:size() local one, c = { index = index, confidence = #a / #here * 100 }, {}
         for i, p in ipairs { { 0, 0 }, { w, 0 }, { w, t }, { 0, t } } do

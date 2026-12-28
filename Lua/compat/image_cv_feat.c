@@ -10,36 +10,50 @@
 #include <string.h>
 #include "image_cv_v4.h"
 
+extern int moc_img_stop(void);                                               /* the script was asked to stop */
+/* The same after so many steps of work, for loops whose single turn can take long. */
+static int toil(double *done, double steps){ if((*done+=steps)<1e7) return 0; *done=0; return moc_img_stop(); }
+
 /* ---------- random numbers of cv::RNG, state (uint64)-1 ---------- */
 typedef struct { uint64_t s; } Rng;
 static unsigned rng_next(Rng *r){ r->s=(uint64_t)(uint32_t)r->s*4164903690u+(uint32_t)(r->s>>32); return (uint32_t)r->s; }
 static int rng_uniform(Rng *r, int a, int b){ return a==b?a:(int)(rng_next(r)%(unsigned)(b-a))+a; }
 
 /* ---------- small symmetric matrices ---------- */
-/* a: n x n symmetric, destroyed; w: eigenvalues, largest first; v: one eigenvector in each row */
+/* Eigenvalues (largest first) and eigenvectors (rows of v) of a symmetric matrix; `a` is overwritten. Jacobi rotations about the largest element outside the diagonal, step for step as cv::eigen of 3.4.20
+   takes them (core/src/lapack.cpp), because another order of the same rotations gives other last digits. */
+static double hyp(double a, double b){ a=fabs(a); b=fabs(b); if(a>b){ b/=a; return a*sqrt(1+b*b); } if(b>0){ a/=b; return b*sqrt(1+a*a); } return 0; }
+static int far_right(const double *a, int n, int k){ int m=k+1; double top=fabs(a[k*n+m]); for(int i=k+2;i<n;i++){ double z=fabs(a[k*n+i]); if(top<z){ top=z; m=i; } } return m; }
+static int far_up(const double *a, int n, int k){ int m=0; double top=fabs(a[k]); for(int i=1;i<k;i++){ double z=fabs(a[i*n+k]); if(top<z){ top=z; m=i; } } return m; }
 static void sym_eigen(double *a, int n, double *w, double *v){
+    int right[9], up[9];
     for(int i=0;i<n;i++) for(int j=0;j<n;j++) v[i*n+j]=i==j;
-    for(int sweep=0;sweep<100;sweep++){
-        double off=0, all=0; for(int p=0;p<n;p++) for(int q=0;q<n;q++){ double z=a[p*n+q]*a[p*n+q]; all+=z; if(p!=q) off+=z; }
-        if(!(off>all*1e-32)) break;
-        for(int p=0;p<n-1;p++) for(int q=p+1;q<n;q++){
-            double apq=a[p*n+q]; if(apq==0) continue;
-            double theta=(a[q*n+q]-a[p*n+p])/(2*apq), t=(theta>=0?1:-1)/(fabs(theta)+sqrt(theta*theta+1)), c=1/sqrt(t*t+1), s=t*c;
-            for(int k=0;k<n;k++){ double x=a[k*n+p], y=a[k*n+q]; a[k*n+p]=c*x-s*y; a[k*n+q]=s*x+c*y; }
-            for(int k=0;k<n;k++){ double x=a[p*n+k], y=a[q*n+k]; a[p*n+k]=c*x-s*y; a[q*n+k]=s*x+c*y; }
-            for(int k=0;k<n;k++){ double x=v[p*n+k], y=v[q*n+k]; v[p*n+k]=c*x-s*y; v[q*n+k]=s*x+c*y; }
-        }
+    for(int k=0;k<n;k++){ w[k]=a[k*n+k]; if(k<n-1) right[k]=far_right(a,n,k); if(k>0) up[k]=far_up(a,n,k); }
+    for(int turn=0;turn<n*n*30;turn++){
+        int k=0; double top=fabs(a[right[0]]);
+        for(int i=1;i<n-1;i++){ double z=fabs(a[i*n+right[i]]); if(top<z){ top=z; k=i; } }
+        int l=right[k]; for(int i=1;i<n;i++){ double z=fabs(a[up[i]*n+i]); if(top<z){ top=z; k=up[i]; l=i; } }
+        double p=a[k*n+l]; if(fabs(p)<=DBL_EPSILON) break;
+        double y=(w[l]-w[k])*0.5, t=fabs(y)+hyp(p,y), s=hyp(p,t), c=t/s; s=p/s; t=(p/t)*p; if(y<0){ s=-s; t=-t; }
+        a[k*n+l]=0; w[k]-=t; w[l]+=t;
+#define TURN(P,Q) do { double a0=(P), b0=(Q); (P)=a0*c-b0*s; (Q)=a0*s+b0*c; } while(0)
+        for(int i=0;i<k;i++) TURN(a[i*n+k],a[i*n+l]);
+        for(int i=k+1;i<l;i++) TURN(a[k*n+i],a[i*n+l]);
+        for(int i=l+1;i<n;i++) TURN(a[k*n+i],a[l*n+i]);
+        for(int i=0;i<n;i++) TURN(v[k*n+i],v[l*n+i]);
+#undef TURN
+        if(k<n-1) right[k]=far_right(a,n,k); if(k>0) up[k]=far_up(a,n,k);
+        if(l<n-1) right[l]=far_right(a,n,l); if(l>0) up[l]=far_up(a,n,l);
     }
-    for(int i=0;i<n;i++) w[i]=a[i*n+i];
-    for(int i=0;i<n-1;i++){ int m=i; for(int j=i+1;j<n;j++) if(w[j]>w[m]) m=j; if(m!=i){ double t=w[i]; w[i]=w[m]; w[m]=t; for(int k=0;k<n;k++){ t=v[i*n+k]; v[i*n+k]=v[m*n+k]; v[m*n+k]=t; } } }
+    for(int i=0;i<n-1;i++){ int m=i; for(int j=i+1;j<n;j++) if(w[m]<w[j]) m=j; if(m!=i){ double t=w[i]; w[i]=w[m]; w[m]=t; for(int k=0;k<n;k++){ t=v[i*n+k]; v[i*n+k]=v[m*n+k]; v[m*n+k]=t; } } }
 }
 /* x = pinv(a) * b for symmetric a (cv::solve with DECOMP_EIG): eigenvalues not above 2 * DBL_EPSILON * their sum count as zero. With b = NULL: x = pinv(a), n x n. */
 static void sym_solve(const double *a, const double *b, double *x, int n){
     double t[64], w[8], v[64], limit=0; memcpy(t,a,sizeof(double)*(size_t)(n*n)); sym_eigen(t,n,w,v);
     for(int i=0;i<n;i++) limit+=w[i]; limit*=DBL_EPSILON*2; memset(x,0,sizeof(double)*(size_t)(b?n:n*n));
-    for(int i=0;i<n;i++){ if(fabs(w[i])<=limit) continue; const double *e=v+i*n;
-        if(b){ double s=0; for(int k=0;k<n;k++) s+=e[k]*b[k]; s/=w[i]; for(int k=0;k<n;k++) x[k]+=s*e[k]; }
-        else for(int p=0;p<n;p++) for(int q=0;q<n;q++) x[p*n+q]+=e[p]*e[q]/w[i]; }
+    for(int i=0;i<n;i++){ if(fabs(w[i])<=limit) continue; const double *e=v+i*n, wi=1/w[i];
+        if(b){ double s=0; for(int k=0;k<n;k++) s+=e[k]*b[k]; s*=wi; for(int k=0;k<n;k++) x[k]=x[k]+s*e[k]; }
+        else for(int p=0;p<n;p++) for(int q=0;q<n;q++){ double z=e[q]*wi; x[p*n+q]=x[p*n+q]+e[p]*z; } }
 }
 
 /* ---------- models through pairs of points ---------- */
@@ -77,8 +91,8 @@ static int kernel(int kind, const float *f, const float *t, int count, double *M
     for(int j=0;j<9;j++) for(int k=0;k<j;k++) L[j*9+k]=L[k*9+j];
     sym_eigen(L,9,W,V);
     const double *h=V+72, inv[9]={1./smx,0,cmx,0,1./smy,cmy,0,0,1}, norm2[9]={sMx,0,-cMx*sMx,0,sMy,-cMy*sMy,0,0,1}; double a[9], b[9];
-    for(int i=0;i<3;i++) for(int j=0;j<3;j++){ double s=0; for(int k=0;k<3;k++) s+=inv[i*3+k]*h[k*3+j]; a[i*3+j]=s; }
-    for(int i=0;i<3;i++) for(int j=0;j<3;j++){ double s=0; for(int k=0;k<3;k++) s+=a[i*3+k]*norm2[k*3+j]; b[i*3+j]=s; }
+    for(int i=0;i<3;i++) for(int j=0;j<3;j++){ a[i*3+j]=inv[i*3]*h[j]+inv[i*3+1]*h[3+j]+inv[i*3+2]*h[6+j]; }
+    for(int i=0;i<3;i++) for(int j=0;j<3;j++){ b[i*3+j]=a[i*3]*norm2[j]+a[i*3+1]*norm2[3+j]+a[i*3+2]*norm2[6+j]; }
     double scale=1./b[8]; for(int i=0;i<9;i++) M[i]=b[i]*scale;
     return 1;
 }
@@ -139,7 +153,8 @@ static int consensus(int kind, int lmeds, const float *m1, const float *m2, int 
     if(count==n){ if(kernel(kind,m1,m2,count,best)<=0) return 0; memset(mask,1,(size_t)count); return 1; }
     int niters=max_iters>1?max_iters:1;
     if(lmeds){ niters=update_iters(confidence,0.45,n,max_iters); if(niters<3) niters=3; }
-    for(int iter=0;iter<niters;iter++){
+    double done=0; for(int iter=0;iter<niters;iter++){
+        if(toil(&done,(lmeds?40.0:4.0)*count+100)) return 0;                  /* f_robust looks again and raises the error */
         if(!sample(kind,m1,m2,count,s1,s2,&rng,lmeds?1000:10000)){ if(iter==0) return 0; break; }
         if(kernel(kind,s1,s2,n,model)<=0) continue;
         if(lmeds){
@@ -177,48 +192,71 @@ static void residuals(int kind, const float *src, const float *dst, int count, c
         }
     }
 }
+/* The sums below keep the order and the rounding of the library's loops (the last digits of a refined model depend on them): */
+static double dot4(const double *a, size_t step, const double *b, int n){       /* one product of cv::gemm: four sums, joined at the end */
+    double s0=0, s1=0, s2=0, s3=0; int k=0;
+    for(;k<=n-4;k+=4){ const double *p=a+(size_t)k*step; s0+=p[0]*b[k]; s1+=p[step]*b[k+1]; s2+=p[2*step]*b[k+2]; s3+=p[3*step]*b[k+3]; }
+    for(;k<n;k++) s0+=a[(size_t)k*step]*b[k];
+    return s0+s1+s2+s3;
+}
+static double dot1(const double *a, const double *b, int n){                    /* cv::Mat::dot; with b = a the norm L2SQR */
+    double s=0; int i=0; for(;i<=n-4;i+=4) s+=a[i]*b[i]+a[i+1]*b[i+1]+a[i+2]*b[i+2]+a[i+3]*b[i+3];
+    for(;i<n;i++) s+=a[i]*b[i]; return s;
+}
+/* A = Jt * J as cv::mulTransposed forms it (four columns at a time with product and sum rounded apart, the last ones of a row in one step), v = Jt * r */
 static void normal(const double *J, const double *r, int rows, int lx, double *A, double *v){
-    for(int p=0;p<lx;p++){ for(int q=p;q<lx;q++){ double s=0; for(int i=0;i<rows;i++) s+=J[i*lx+p]*J[i*lx+q]; A[p*lx+q]=A[q*lx+p]=s; } double s=0; for(int i=0;i<rows;i++) s+=J[i*lx+p]*r[i]; v[p]=s; }
+    for(int p=0;p<lx;p++){ int q=p;
+        for(;q<=lx-4;q+=4) for(int c=q;c<q+4;c++){ double s=0; for(int i=0;i<rows;i++){ double z=J[i*lx+p]*J[i*lx+c]; s+=z; } A[p*lx+c]=A[c*lx+p]=s; }
+        for(;q<lx;q++){ double s=0; for(int i=0;i<rows;i++) s+=J[i*lx+p]*J[i*lx+q]; A[p*lx+q]=A[q*lx+p]=s; }
+        v[p]=dot4(J+p,(size_t)lx,r,rows); }
 }
 /* -> 0, or -1 without memory */
 static int refine(int kind, const float *src, const float *dst, int count, double *x, int max_iters){
     int lx=kind==HOMOGRAPHY?8:kind==AFFINE?6:4, rows=2*count; double *r=(double*)malloc(sizeof(double)*(size_t)rows*(size_t)(lx+2)); if(!r) return -1;
-    double *rd=r+rows, *J=rd+rows, A[64], Ap[64], v[8], d[8], xd[8], D[8], S=0, lambda=1, lc=0.75; const double Rlo=0.25, Rhi=0.75; int iter=0;
-    residuals(kind,src,dst,count,x,r,J); for(int i=0;i<rows;i++) S+=r[i]*r[i];
+    double *rd=r+rows, *J=rd+rows, A[64], Ap[64], v[8], d[8], xd[8], D[8], S, lambda=1, lc=0.75, done=0; const double Rlo=0.25, Rhi=0.75; int iter=0;
+    residuals(kind,src,dst,count,x,r,J); S=dot1(r,r,rows);
     normal(J,r,rows,lx,A,v); for(int i=0;i<lx;i++) D[i]=A[i*lx+i];
     for(;;){
         memcpy(Ap,A,sizeof(double)*(size_t)(lx*lx)); for(int i=0;i<lx;i++) Ap[i*lx+i]+=lambda*D[i];
         sym_solve(Ap,v,d,lx); for(int i=0;i<lx;i++) xd[i]=x[i]-d[i];
-        residuals(kind,src,dst,count,xd,rd,NULL); double Sd=0, dS=0; for(int i=0;i<rows;i++) Sd+=rd[i]*rd[i];
-        for(int p=0;p<lx;p++){ double s=2*v[p]; for(int q=0;q<lx;q++) s-=A[p*lx+q]*d[q]; dS+=d[p]*s; }
+        residuals(kind,src,dst,count,xd,rd,NULL); double Sd=dot1(rd,rd,rows), td[8], dS;
+        for(int p=0;p<lx;p++){ const double *e=A+p*lx; double s=lx==4 ? e[0]*d[0]+e[1]*d[1]+e[2]*d[2]+e[3]*d[3] : dot4(e,1,d,lx); td[p]=v[p]*2-s; }
+        dS=dot1(d,td,lx);
         double R=(S-Sd)/(fabs(dS)>DBL_EPSILON?dS:1);
         if(R>Rhi){ lambda*=0.5; if(lambda<lc) lambda=0; }
         else if(R<Rlo){
-            double t=0; for(int i=0;i<lx;i++) t+=d[i]*v[i]; double nu=(Sd-S)/(fabs(t)>DBL_EPSILON?t:1)+2; nu=nu>2.?nu:2.; nu=nu<10.?nu:10.;
+            double t=dot1(d,v,lx), nu=(Sd-S)/(fabs(t)>DBL_EPSILON?t:1)+2; nu=nu>2.?nu:2.; nu=nu<10.?nu:10.;
             if(lambda==0){ sym_solve(A,NULL,Ap,lx); double top=DBL_EPSILON; for(int i=0;i<lx;i++) if(fabs(Ap[i*lx+i])>top) top=fabs(Ap[i*lx+i]); lambda=lc=1./top; nu*=0.5; }
             lambda*=nu;
         }
         if(Sd<S){ S=Sd; memcpy(x,xd,sizeof(double)*(size_t)lx); residuals(kind,src,dst,count,x,r,J); normal(J,r,rows,lx,A,v); }
         iter++; double nd=0, nr=0; for(int i=0;i<lx;i++) if(fabs(d[i])>nd) nd=fabs(d[i]); for(int i=0;i<rows;i++) if(fabs(r[i])>nr) nr=fabs(r[i]);
-        if(!(iter<max_iters && nd>=FLT_EPSILON && nr>=FLT_EPSILON)) break;
+        if(!(iter<max_iters && nd>=FLT_EPSILON && nr>=FLT_EPSILON) || toil(&done,100.0*rows+1000)) break;
     }
     free(r); return 0;
 }
 static int keep(float *p, const unsigned char *mask, int count){ int j=0; for(int i=0;i<count;i++) if(mask[i]){ if(i>j){ p[2*j]=p[2*i]; p[2*j+1]=p[2*i+1]; } j++; } return j; }
 
-/* (kind, source { x1, y1, … }, target, lmeds, threshold, max_iters, confidence, refine_iters) -> { 9 or 6 numbers }, { 0 or 1 for each pair } | nothing: no model */
+#include "image_cv_rho.h"
+extern int moc_img_stop(void);                                               /* the script was asked to stop */
+/* (kind, source { x1, y1, … }, target, lmeds, threshold, max_iters, confidence, refine_iters, rho) -> { 9 or 6 numbers }, { 0 or 1 for each pair } | nothing: no model */
 static int f_robust(lua_State *L){
     static const char *const KIND[]={"homography","affine","partial",NULL}; int kind=luaL_checkoption(L,1,NULL,KIND); luaL_checktype(L,2,LUA_TTABLE); luaL_checktype(L,3,LUA_TTABLE);
     int lmeds=lua_toboolean(L,4), max_iters=(int)luaL_checkinteger(L,6), refine_iters=(int)luaL_checkinteger(L,8); double threshold=luaL_checknumber(L,5), confidence=luaL_checknumber(L,7);
     lua_Integer len=(lua_Integer)lua_rawlen(L,2)/2; if(len>(1<<24)) return luaL_error(L,"image.cv: too many points"); int count=(int)len, size=kind==HOMOGRAPHY?9:6, ok=0; double M[9]={0};
     if(count==0) return 0;
-    float *src=(float*)lua_newuserdatauv(L,sizeof(float)*4*(size_t)count+sizeof(float)*(size_t)count+2*(size_t)count,0), *dst=src+2*(size_t)count, *err=dst+2*(size_t)count; unsigned char *mask=(unsigned char*)(err+count), *mask2=mask+count;
+    float *src=(float*)lua_newuserdatauv(L,sizeof(float)*9*(size_t)count+2*(size_t)count,0), *dst=src+2*(size_t)count, *all=dst+2*(size_t)count, *err=all+4*(size_t)count; unsigned char *mask=(unsigned char*)(err+count), *mask2=mask+count;
     for(int i=0;i<2*count;i++){ lua_rawgeti(L,2,i+1); lua_rawgeti(L,3,i+1); src[i]=(float)lua_tonumber(L,-2); dst[i]=(float)lua_tonumber(L,-1); lua_pop(L,2); }
-    memset(mask,0,(size_t)count);
+    memset(mask,0,(size_t)count); memcpy(all,src,sizeof(float)*4*(size_t)count);    /* `all`: the pairs again, for the marks at the end */
     if(kind==HOMOGRAPHY && count==4){ memset(mask,1,4); ok=kernel(kind,src,dst,count,M)>0; }
+    else if(lua_toboolean(L,9)){                                             /* a random generator and a refinement of its own */
+        void *room=lua_newuserdatauv(L,MOC_CV_RHO_ROOM(count),0); int n=moc_cv_rho(src,dst,count,threshold,max_iters,confidence,room,M,mask,moc_img_stop); if(n<0) return luaL_error(L,"stopped"); if(!n) return 0;
+        if(count>NEEDS[kind]) inliers(kind,all,all+2*(size_t)count,count,M,err,mask,threshold);
+        lua_createtable(L,9,0); for(int i=0;i<9;i++){ lua_pushnumber(L,M[i]); lua_rawseti(L,-2,i+1); } lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); } return 2;
+    }
     else ok=consensus(kind,lmeds,src,dst,count,threshold,confidence,max_iters,M,mask,err,mask2);
+    if(moc_img_stop()) return luaL_error(L,"stopped");
     if(!ok) return 0;
-    lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); }         /* before the points are moved together */
     if(count>NEEDS[kind] && (kind==HOMOGRAPHY || refine_iters>0)){
         keep(src,mask,count); int n=keep(dst,mask,count);
         if(n>0){
@@ -227,13 +265,16 @@ static int f_robust(lua_State *L){
             else { double h[4]={M[0],M[3],M[2],M[5]}; if(refine(kind,src,dst,n,h,refine_iters)) return luaL_error(L,"image.cv: out of memory"); M[0]=M[4]=h[0]; M[1]=-h[1]; M[2]=h[2]; M[3]=h[1]; M[5]=h[3]; }
         }
     }
+    if(moc_img_stop()) return luaL_error(L,"stopped");
+    /* The marks of the original belong to the refined model, for ransac and rho; those of lmeds stay the ones that were refined with (observed 28 Dec 2026). */
+    if(!lmeds && count>NEEDS[kind]) inliers(kind,all,all+2*(size_t)count,count,M,err,mask,threshold);
     lua_createtable(L,size,0); for(int i=0;i<size;i++){ lua_pushnumber(L,M[i]); lua_rawseti(L,-2,i+1); }
-    lua_insert(L,-2); return 2;
+    lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); } return 2;
 }
 
 /* ---------- descriptors: every row of one matrix against every row of another (cv::BFMatcher) ---------- */
 /* The matrix of image_cv.c, as it lays it out. */
-typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;
+#include "image_cv_view.h"
 enum { U8, S8, U16, S16, S32, F32, F64 };
 static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
 enum { L1, L2, HAMMING, HAMMING2 };
@@ -263,9 +304,9 @@ static float dist_u8(const unsigned char *a, const unsigned char *b, int n, int 
     return sqrtf(s);
 }
 static float dist(const Mat *q, int i, const Mat *t, int j, int norm){ size_t w=(size_t)q->cols; return q->type==U8 ? dist_u8(q->data+w*(size_t)i,t->data+w*(size_t)j,q->cols,norm) : dist_f32((const float*)(const void*)q->data+w*(size_t)i,(const float*)(const void*)t->data+w*(size_t)j,q->cols,norm); }
-extern int moc_img_stop(void);                                               /* the script was asked to stop */
 /* (query, train, norm, k, cross) -> for each row of the query a list of { row of train from 1, distance }, nearest first, of equal ones the earlier row; the library's sentence when the matrices do not fit.
-   cross: only the pair of which each is the nearest of the other (k must be 1). */
+   cross: only the pair of which each is the nearest of the other (k must be 1). A row of the query whose own nearest prefers another row gets nothing, also when some farther row of train has it as its
+   nearest: OpenCV 3.4.20 asks both directions, and the original drops such a pair too (asked 2026-12-28). */
 static int f_match(lua_State *L){
     static const char *const NORM[]={"l1","l2","hamming","hamming2",NULL}; Mat *q=mat(L,1), *t=mat(L,2); int norm=luaL_checkoption(L,3,NULL,NORM), K=(int)luaL_checkinteger(L,4), cross=lua_toboolean(L,5);
 #define SAYS(file, line, what, fn) do { lua_pushliteral(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"); return lua_error(L); } while(0)
@@ -278,16 +319,16 @@ static int f_match(lua_State *L){
     if(K>t->rows) K=t->rows;
     lua_createtable(L,q->rows,0);
     if(cross){
-        float *best=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)q->rows,0); int *at=(int*)(void*)(best+q->rows); for(int i=0;i<q->rows;i++){ best[i]=FLT_MAX; at[i]=-1; }
-        for(int j=0;j<t->rows;j++){ if(!(j&15) && moc_img_stop()) return luaL_error(L,"stopped"); int idx=-1; float d0=FLT_MAX; for(int i=0;i<q->rows;i++){ float d=dist(q,i,t,j,norm); if(d<d0){ d0=d; idx=i; } } if(idx>=0 && d0<best[idx]){ best[idx]=d0; at[idx]=j; } }
+        float *best=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)q->rows+sizeof(int)*(size_t)t->rows,0); int *at=(int*)(void*)(best+q->rows), *of=at+q->rows; for(int i=0;i<q->rows;i++){ best[i]=FLT_MAX; at[i]=-1; }
+        for(int j=0;j<t->rows;j++){ if(!(j&15) && moc_img_stop()) return luaL_error(L,"stopped"); int idx=-1; float d0=FLT_MAX; for(int i=0;i<q->rows;i++){ float d=dist(q,i,t,j,norm); if(d<d0){ d0=d; idx=i; } } of[j]=idx; if(idx>=0 && d0<best[idx]){ best[idx]=d0; at[idx]=j; } }
+        for(int i=0;i<q->rows;i++){ if(!(i&15) && moc_img_stop()) return luaL_error(L,"stopped"); int first=-1; float d0=FLT_MAX; for(int j=0;j<t->rows;j++){ float d=dist(q,i,t,j,norm); if(d<d0){ d0=d; first=j; } } if(first<0 || of[first]!=i) at[i]=-1; }
         for(int i=0;i<q->rows;i++){ lua_createtable(L,1,0); if(at[i]>=0){ lua_createtable(L,2,0); lua_pushinteger(L,at[i]+1); lua_rawseti(L,-2,1); lua_pushnumber(L,best[i]); lua_rawseti(L,-2,2); lua_rawseti(L,-2,1); } lua_rawseti(L,-3,i+1); }
         lua_pop(L,1); return 1;
     }
     float *near=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)K,0); int *at=(int*)(void*)(near+K);
     for(int i=0;i<q->rows;i++){
-        if(!(i&15) && moc_img_stop()) return luaL_error(L,"stopped");
         int have=0;
-        for(int j=0;j<t->rows;j++){ float d=dist(q,i,t,j,norm); if(have==K && !(d<near[K-1])) continue; int k=have<K?have++:K-1; while(k>0 && near[k-1]>d){ near[k]=near[k-1]; at[k]=at[k-1]; k--; } near[k]=d; at[k]=j; }
+        for(int j=0;j<t->rows;j++){ if(!(j&4095) && moc_img_stop()) return luaL_error(L,"stopped"); float d=dist(q,i,t,j,norm); if(have==K && !(d<near[K-1])) continue; int k=have<K?have++:K-1; while(k>0 && near[k-1]>d){ near[k]=near[k-1]; at[k]=at[k-1]; k--; } near[k]=d; at[k]=j; }
         lua_createtable(L,have,0); for(int k=0;k<have;k++){ lua_createtable(L,2,0); lua_pushinteger(L,at[k]+1); lua_rawseti(L,-2,1); lua_pushnumber(L,near[k]); lua_rawseti(L,-2,2); lua_rawseti(L,-2,k+1); } lua_rawseti(L,-3,i+1);
     }
     lua_pop(L,1); return 1;

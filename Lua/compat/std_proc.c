@@ -58,7 +58,7 @@ void moc_std_untrack(pid_t pid) { for (int i = 0; i < nkids; i++) if (kids[i].pi
 static void reap(void) { for (int i = nkids - 1; i >= 0; i--) { int s; pid_t r = waitpid(kids[i].pid, &s, WNOHANG); if (r == kids[i].pid || (r < 0 && errno == ECHILD)) kids[i] = kids[--nkids]; } }
 /* "Any child" means the script's: the app has others (the root helper, the windows of scripts), which are never collected here. */
 static pid_t wait_some(pid_t pid, int *status, int options) {
-    if (pid != -1 || moc_std_forked) return waitpid(pid, status, options);
+    if ((pid != -1 && pid != 0) || moc_std_forked) return waitpid(pid, status, options);
     pid_t got = 0; int known = 0;
     for (int i = 0; i < nkids && !got; i++) { pid_t r = waitpid(kids[i].pid, status, options); if (r > 0) got = r; else if (r == 0) known = 1; }
     if (!got && !known) { errno = ECHILD; return -1; }
@@ -108,6 +108,13 @@ const char *moc_find_shell(void) {
 }
 static int l_find_shell(lua_State *L) { const char *s = moc_find_shell(); if (!s) return 0; lua_pushstring(L, s); return 1; }
 static int opt_fd(lua_State *L, int t, const char *k) { lua_getfield(L, t, k); int fd = lua_isnil(L, -1) ? -1 : (int)luaL_checkinteger(L, -1); lua_pop(L, 1); return fd; }
+/* args(argv): raises what spawn would raise about them, before the caller has opened pipes for the program */
+static lua_Integer check_args(lua_State *L, int t) {
+    lua_Integer n = luaL_len(L, t); if (n < 1 || n > 4096) return luaL_error(L, "spawn: 1..4096 arguments");
+    for (lua_Integer i = 0; i < n; i++) { lua_rawgeti(L, t, i + 1); size_t len; const char *a = lua_tolstring(L, -1, &len); if (!a || strlen(a) != len) return luaL_error(L, "spawn: argument %d must be a string without \\0", (int)i); lua_pop(L, 1); }
+    return n;
+}
+static int l_args(lua_State *L) { luaL_checktype(L, 1, LUA_TTABLE); check_args(L, 1); return 0; }
 /* spawn(program, {argv0, arg1, …}, {stdin=, stdout=, stderr=, env={k=v}, cwd=, daemon=true, root=true, mobile=true}) -> pid | nil, message, errno. The child leads a process group of its own.
    Programs run as root, as in the original, and as the app when the system refuses that. root: root or not at all. mobile: as the app. */
 static int l_spawn(lua_State *L) {
@@ -159,17 +166,20 @@ static int l_spawn(lua_State *L) {
     lua_pushinteger(L, pid); return 1;
 }
 static int push_status(lua_State *L, int s) { if (WIFSIGNALED(s)) { lua_pushliteral(L, "signal"); lua_pushinteger(L, WTERMSIG(s)); } else { lua_pushliteral(L, "exit"); lua_pushinteger(L, WEXITSTATUS(s)); } return 2; }
+/* A number that is no process: cut to 32 bits it could become -1, which is every process there is. */
+static pid_t check_pid(lua_State *L, int i) { lua_Integer n = luaL_checkinteger(L, i); luaL_argcheck(L, n >= -INT_MAX && n <= INT_MAX, i, "not a process id"); return (pid_t)n; }
 static int l_wait(lua_State *L) {                             /* wait(pid [, nohang]) -> "exit"|"signal", code | nil (still running) | nil, message, errno */
-    int s = 0; pid_t p = (pid_t)luaL_checkinteger(L, 1); pid_t r = moc_std_waitpid(L, p, &s, lua_toboolean(L, 2) ? WNOHANG : 0);
+    int s = 0; pid_t p = check_pid(L, 1); pid_t r = moc_std_waitpid(L, p, &s, lua_toboolean(L, 2) ? WNOHANG : 0);
     if (r < 0) return fail(L, errno);
     if (r == 0) { lua_pushnil(L); return 1; }
     return push_status(L, s);
 }
-static int l_kill_group(lua_State *L) { pid_t p = (pid_t)luaL_checkinteger(L, 1); int s = (int)luaL_checkinteger(L, 2); if (p < 2) return fail(L, EINVAL); return result(L, moc_root_kill(lua_toboolean(L, 3) ? -p : p, s)); }
+static int l_kill_group(lua_State *L) { pid_t p = check_pid(L, 1); int s = (int)luaL_checkinteger(L, 2); if (p < 2) return fail(L, EINVAL); return result(L, moc_root_kill(lua_toboolean(L, 3) ? -p : p, s)); }
 static int l_kill_children(lua_State *L) { int s = (int)luaL_optinteger(L, 1, SIGKILL), n = 0; reap(); for (int i = 0; i < nkids; i++) if (moc_root_kill(kids[i].group ? -kids[i].pid : kids[i].pid, s) == 0) n++; lua_pushinteger(L, n); return 1; }
-static int l_pipe(lua_State *L) { int p[2]; if (pipe(p)) return fail(L, errno); fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC); lua_pushinteger(L, p[0]); lua_pushinteger(L, p[1]); return 2; }
-static int l_open(lua_State *L) { const char *p = luaL_checkstring(L, 1), *m = luaL_checkstring(L, 2); int f = *m == 'r' ? O_RDONLY : O_WRONLY | O_CREAT | (*m == 'a' ? O_APPEND : O_TRUNC); int fd = open(p, f | O_CLOEXEC | O_NOCTTY, 0644); if (fd < 0) return fail(L, errno); lua_pushinteger(L, fd); return 1; }
-static int l_close(lua_State *L) { return result(L, close((int)luaL_checkinteger(L, 1))); }
+/* Descriptors of pipe, open and socketpair are the script's until a file handle or capture() takes them: what an error or Stop leaves open is closed after the script. */
+static int l_pipe(lua_State *L) { int p[2]; if (pipe(p)) return fail(L, errno); fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC); lua_pushinteger(L, moc_std_fd_mine(p[0])); lua_pushinteger(L, moc_std_fd_mine(p[1])); return 2; }
+static int l_open(lua_State *L) { const char *p = luaL_checkstring(L, 1), *m = luaL_checkstring(L, 2); int f = *m == 'r' ? O_RDONLY : O_WRONLY | O_CREAT | (*m == 'a' ? O_APPEND : O_TRUNC); int fd = open(p, f | O_CLOEXEC | O_NOCTTY, 0644); if (fd < 0) return fail(L, errno); lua_pushinteger(L, moc_std_fd_mine(fd)); return 1; }
+static int l_close(lua_State *L) { int fd = (int)luaL_checkinteger(L, 1); moc_std_fd_lose(fd); return result(L, close(fd)); }
 static int l_nonblock(lua_State *L) { int fd = (int)luaL_checkinteger(L, 1), f = fcntl(fd, F_GETFL); if (f < 0) return fail(L, errno); return result(L, fcntl(fd, F_SETFL, lua_toboolean(L, 2) ? f | O_NONBLOCK : f & ~O_NONBLOCK)); }
 /* Bytes that are ready; "" at the end of the data; nil = nothing yet. wait: seconds, <0 = until something comes. */
 static int l_read(lua_State *L) {
@@ -206,7 +216,7 @@ static int l_capture(lua_State *L) {
     int in = (int)luaL_optinteger(L, 4, -1); size_t n = 0, at = 0; const char *data = luaL_optlstring(L, 5, "", &n);
     Caps *c = lua_newuserdatauv(L, sizeof *c, 0); memset(c, 0, sizeof *c); c->c[0].fd = a; c->c[1].fd = b; c->in = in;
     if (luaL_newmetatable(L, "moc.std.capture")) { lua_pushcfunction(L, caps_gc); lua_setfield(L, -2, "__gc"); }
-    lua_setmetatable(L, -2);
+    lua_setmetatable(L, -2); moc_std_fd_lose(a); moc_std_fd_lose(b); moc_std_fd_lose(in);
     if (in >= 0) fcntl(in, F_SETFL, fcntl(in, F_GETFL) | O_NONBLOCK);
     if (in >= 0 && !n) { close(in); c->in = -1; }
     while (c->c[0].fd >= 0 || c->c[1].fd >= 0) {
@@ -261,42 +271,54 @@ static int l_popen_file(lua_State *L) {                       /* popen_file(fd, 
     cookie_io_functions_t io = {*m != 'w' ? pp_read : NULL, *m != 'r' ? pp_write : NULL, NULL, pp_close};
     p->f = fopencookie((void *)(intptr_t)fd, *m == 'r' ? "r" : *m == 'w' ? "w" : "r+", io);
 #endif
-    if (!p->f) { int e = errno; close(fd); return fail(L, e); }
+    moc_std_fd_lose(fd); if (!p->f) { int e = errno; close(fd); return fail(L, e); }
     p->closef = popen_close; return 1;
 }
 /* popen_temp(on_close): a temporary file whose close calls on_close(contents) and returns its results: io.popen of the built-in shell. */
+static int temp_drop(lua_State *L) { fclose(((luaL_Stream *)lua_touserdata(L, 1))->f); return 0; }      /* the contents did not fit into memory: the collector closes the file */
 static int temp_close(lua_State *L) {
     luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); FILE *f = p->f; int top = lua_gettop(L); lua_getiuservalue(L, 1, 1);
     if (leaving) { fclose(f); return 0; }
-    luaL_Buffer b; luaL_buffinit(L, &b); fflush(f); rewind(f); size_t n; do { char *s = luaL_prepbuffer(&b); n = fread(s, 1, LUAL_BUFFERSIZE, f); luaL_addsize(&b, n); } while (n); luaL_pushresult(&b); fclose(f);
+    p->closef = temp_drop; luaL_Buffer b; luaL_buffinit(L, &b); fflush(f); rewind(f); size_t n; do { char *s = luaL_prepbuffer(&b); n = fread(s, 1, LUAL_BUFFERSIZE, f); luaL_addsize(&b, n); } while (n); luaL_pushresult(&b); p->closef = NULL; fclose(f);
     lua_call(L, 1, LUA_MULTRET); return lua_gettop(L) - top;
 }
 static int l_popen_temp(lua_State *L) {
     luaL_checktype(L, 1, LUA_TFUNCTION); size_t n; const char *s = luaL_optlstring(L, 2, "", &n);
     luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 1); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE); lua_pushvalue(L, 1); lua_setiuservalue(L, -2, 1);
     p->f = tmpfile(); if (!p->f) return fail(L, errno);
-    p->closef = temp_close; if (n) { fwrite(s, 1, n, p->f); rewind(p->f); } return 1;
+    if (n) {
+        if (fwrite(s, 1, n, p->f) != n || fflush(p->f)) { int e = errno; fclose(p->f); return fail(L, e ? e : ENOSPC); }        /* no room: never a shortened output that looks whole; closef is still NULL, the handle counts as closed */
+        rewind(p->f);
+    }
+    p->closef = temp_close; return 1;
 }
 
-/* duo(fn): dpopen for the built-in shell, a file the script writes to and reads from. The command runs with the first read, wclose or close: fn(what was written) -> output, exit code. */
+/* duo(fn): dpopen for the built-in shell, a file the script writes to and reads from. The command runs with the first read, wclose or close: fn(what was written) -> output, exit code.
+   User values: the function until it was taken, the exit code, the error that ended it: every later read, wclose and close gives that error again, and the command never runs a second time. */
 static int duo_close(lua_State *L);
+static int duo_work(lua_State *L) {                                      /* (handle, function) */
+    int i = 1; FILE *f = ((luaL_Stream *)lua_touserdata(L, 1))->f; if (fflush(f) || ferror(f)) luaL_error(L, "input of the command: %s", strerror(errno ? errno : ENOSPC));
+    luaL_Buffer b; luaL_buffinit(L, &b); rewind(f); size_t n; do { char *s = luaL_prepbuffer(&b); n = fread(s, 1, LUAL_BUFFERSIZE, f); luaL_addsize(&b, n); } while (n); luaL_pushresult(&b);
+    lua_call(L, 1, 2); lua_setiuservalue(L, i, 2);
+    const char *s = lua_tolstring(L, -1, &n); rewind(f); if (ftruncate(fileno(f), 0) || (s && (fwrite(s, 1, n, f) != n || fflush(f)))) luaL_error(L, "output of the command: %s", strerror(errno ? errno : ENOSPC));
+    rewind(f); return 0;
+}
 static void duo_run(lua_State *L, int i) {
     luaL_Stream *p = lua_touserdata(L, i); if (!p || p->closef != duo_close) return;
-    i = lua_absindex(L, i); if (lua_getiuservalue(L, i, 1) != LUA_TFUNCTION) { lua_pop(L, 1); return; }
+    i = lua_absindex(L, i); lua_pushcfunction(L, duo_work); lua_pushvalue(L, i);
+    if (lua_getiuservalue(L, i, 1) != LUA_TFUNCTION) { lua_pop(L, 3); if (lua_getiuservalue(L, i, 3) != LUA_TNIL) lua_error(L); lua_pop(L, 1); return; }
     lua_pushnil(L); lua_setiuservalue(L, i, 1);
-    FILE *f = p->f; luaL_Buffer b; luaL_buffinit(L, &b); fflush(f); rewind(f); size_t n; do { char *s = luaL_prepbuffer(&b); n = fread(s, 1, LUAL_BUFFERSIZE, f); luaL_addsize(&b, n); } while (n); luaL_pushresult(&b);
-    lua_call(L, 1, 2); lua_setiuservalue(L, i, 2);
-    const char *s = lua_tolstring(L, -1, &n); rewind(f); if (ftruncate(fileno(f), 0) == 0 && s) fwrite(s, 1, n, f);
-    rewind(f); lua_pop(L, 1);
+    if (lua_pcall(L, 2, 0, 0)) { lua_pushvalue(L, -1); lua_setiuservalue(L, i, 3); lua_error(L); }
 }
+static int duo_go(lua_State *L) { duo_run(L, 1); return 0; }
 static int duo_close(lua_State *L) {
     luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); FILE *f = p->f; if (leaving) { fclose(f); return 0; }
-    p->closef = duo_close; duo_run(L, 1); p->closef = NULL; fclose(f);
+    p->closef = duo_close; lua_pushcfunction(L, duo_go); lua_pushvalue(L, 1); int bad = lua_pcall(L, 1, 0, 0); p->closef = NULL; fclose(f); if (bad) return lua_error(L);
     lua_getiuservalue(L, 1, 2); int code = (int)lua_tointeger(L, -1); if (code) lua_pushnil(L); else lua_pushboolean(L, 1);
     lua_pushliteral(L, "exit"); lua_pushinteger(L, code); return 3;
 }
 static int l_duo(lua_State *L) {
-    luaL_checktype(L, 1, LUA_TFUNCTION); luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 2); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE); lua_pushvalue(L, 1); lua_setiuservalue(L, -2, 1);
+    luaL_checktype(L, 1, LUA_TFUNCTION); luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 3); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE); lua_pushvalue(L, 1); lua_setiuservalue(L, -2, 1);
     p->f = tmpfile(); if (!p->f) return fail(L, errno); p->closef = duo_close; return 1;
 }
 /* What the original's file handles have besides Lua's own methods: getfd (-1: closed), getpid (0: no program), setnonblock(boolean), wclose = no more input for the program (dpopen). */
@@ -420,7 +442,7 @@ static int l_raise(lua_State *L) {
     lua_pushinteger(L, 0); return 1;
 }
 static int l_kill(lua_State *L) {                             /* kill(pid, signal): the script's own process is the app, so its own pid, 0 and its group mean the script; -1 is every process, as anywhere */
-    pid_t p = (pid_t)luaL_checkinteger(L, 1); int s = (int)luaL_optinteger(L, 2, SIGTERM);
+    pid_t p = check_pid(L, 1); int s = (int)luaL_optinteger(L, 2, SIGTERM);
     if (moc_std_forked) return result(L, kill(p, s));
     if (p == 0 || p == getpid() || p == -getpgrp()) { lua_settop(L, 0); lua_pushinteger(L, s); return l_raise(L); }
     return result(L, moc_root_kill(p, s));
@@ -580,7 +602,7 @@ void moc_std_leave(lua_State *L) {
     if (mask_saved >= 0) { umask((mode_t)mask_saved); mask_saved = -1; }
 }
 void moc_std_proc(lua_State *L) {
-    static const luaL_Reg fns[] = {{"which", l_which}, {"find_shell", l_find_shell}, {"spawn", l_spawn}, {"wait", l_wait}, {"kill_group", l_kill_group}, {"kill_children", l_kill_children}, {"pipe", l_pipe}, {"open", l_open}, {"close", l_close},
+    static const luaL_Reg fns[] = {{"which", l_which}, {"find_shell", l_find_shell}, {"spawn", l_spawn}, {"args", l_args}, {"wait", l_wait}, {"kill_group", l_kill_group}, {"kill_children", l_kill_children}, {"pipe", l_pipe}, {"open", l_open}, {"close", l_close},
         {"nonblock", l_nonblock}, {"read", l_read}, {"write", l_write}, {"capture", l_capture}, {"popen_file", l_popen_file}, {"popen_temp", l_popen_temp}, {"duo", l_duo}, {"socketpair", l_socketpair}, {"userdata", l_userdata}, {"isdpopen", f_isdpopen}, {"dclose", f_dclose}, {"file_wclose", f_wclose}, {"file_getpid", f_getpid}, {"file_getfd", f_getfd}, {"file_setnonblock", f_setnonblock}, {"set_exit", l_set_exit}, {"signal", l_signal}, {"raise", l_raise}, {"kill", l_kill}, {"alarm", l_alarm},
         {"fork", l_fork}, {"forked", l_forked}, {"leave_child", l_leave_child}, {"getuid", l_getuid}, {"geteuid", l_geteuid}, {"shell_uid", l_shell_uid}, {"shell_ruid", l_shell_ruid}, {"getgid", l_getgid}, {"getegid", l_getegid}, {"getpgid", l_getpgid}, {"setuid", l_setuid}, {"seteuid", l_seteuid}, {"setgid", l_setgid},
         {"setegid", l_setegid}, {"setpgid", l_setpgid}, {"setenv", l_setenv}, {"environ", l_environ}, {"setlocale", l_setlocale}, {"keep_limit", l_keep_limit}, {"keep_umask", l_keep_umask}, {"access", l_access}, {"deletable", l_deletable}, {"mtime_ns", l_mtime_ns}, {"del_xattrs", l_del_xattrs},

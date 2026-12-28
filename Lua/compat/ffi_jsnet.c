@@ -339,7 +339,9 @@ NATIVE(n_error) { STATE; FD; int e = 0; socklen_t len = sizeof e; if (getsockopt
 NATIVE(n_shutdown) { STATE; FD; return done(ctx, shutdown(fd, (int)num(ctx, count, args, 1, 1) == 0 ? SHUT_RD : (int)num(ctx, count, args, 1, 1) == 2 ? SHUT_RDWR : SHUT_WR)); }
 NATIVE(n_adopt) {                                                         /* (fd) a pipe of child_process.js joins the watched descriptors; closed like a socket from now on */
   STATE;
-  return done(ctx, own(st, (int)num(ctx, count, args, 0, -1)));
+  int fd = (int)num(ctx, count, args, 0, -1);
+  moc_js_fd(ctx, fd, 0);
+  return done(ctx, own(st, fd));
 }
 NATIVE(n_close) {
   STATE; FD; disown(st, fd);

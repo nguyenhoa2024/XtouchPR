@@ -112,6 +112,7 @@ typedef int (*PassFn)(char *, int, int, void *);
   X(int, EVP_DigestSignInit, EVP_DigestSignInit, (void *, void **, const void *, void *, void *)) X(int, EVP_DigestSign, EVP_DigestSign, (void *, unsigned char *, size_t *, const unsigned char *, size_t)) \
   X(int, EVP_DigestVerifyInit, EVP_DigestVerifyInit, (void *, void **, const void *, void *, void *)) X(int, EVP_DigestVerify, EVP_DigestVerify, (void *, const unsigned char *, size_t, const unsigned char *, size_t)) \
   X(int, EVP_PKEY_CTX_ctrl_str, EVP_PKEY_CTX_ctrl_str, (void *, const char *, const char *)) X(void *, EVP_PKEY_CTX_new, EVP_PKEY_CTX_new, (void *, void *)) X(void *, EVP_PKEY_CTX_new_id, EVP_PKEY_CTX_new_id, (int, void *)) \
+  X(void, EVP_PKEY_CTX_set_cb, EVP_PKEY_CTX_set_cb, (void *, int (*)(void *))) \
   X(void, EVP_PKEY_CTX_free, EVP_PKEY_CTX_free, (void *)) X(int, EVP_PKEY_keygen_init, EVP_PKEY_keygen_init, (void *)) X(int, EVP_PKEY_keygen, EVP_PKEY_keygen, (void *, void **)) \
   X(int, EVP_PKEY_encrypt_init, EVP_PKEY_encrypt_init, (void *)) X(int, EVP_PKEY_encrypt, EVP_PKEY_encrypt, (void *, unsigned char *, size_t *, const unsigned char *, size_t)) \
   X(int, EVP_PKEY_decrypt_init, EVP_PKEY_decrypt_init, (void *)) X(int, EVP_PKEY_decrypt, EVP_PKEY_decrypt, (void *, unsigned char *, size_t *, const unsigned char *, size_t)) \
@@ -258,6 +259,27 @@ NATIVE(c_hmac_final) {
   o_HMAC_CTX_free(h->p); h->p = NULL;
   return ok == 1 ? number(ctx, n) : oerr(ctx, "hmac failed");
 }
+/* PBKDF2 with many rounds, a look at Stop between them: the same bytes as PKCS5_PBKDF2_HMAC. */
+static int pbkdf2_long(const void *pass, int pn, const unsigned char *salt, int sn, int rounds, const void *md, size_t len, unsigned char *out) {
+  int hl = o_EVP_MD_size(md), ok = hl > 0 && hl <= 64;
+  void *h = ok ? o_HMAC_CTX_new() : NULL;
+  ok = h && o_HMAC_Init_ex(h, pass, pn, md, NULL) == 1;
+  for (uint32_t block = 1; ok && len; block++) {
+    unsigned char u[64], t[64], no[4] = {(unsigned char)(block >> 24), (unsigned char)(block >> 16), (unsigned char)(block >> 8), (unsigned char)block};
+    size_t k = len < (size_t)hl ? len : (size_t)hl;
+    ok = o_HMAC_Init_ex(h, NULL, 0, NULL, NULL) == 1 && o_HMAC_Update(h, salt, (size_t)sn) == 1 && o_HMAC_Update(h, no, 4) == 1 && o_HMAC_Final(h, u, NULL) == 1;
+    memcpy(t, u, sizeof t);
+    for (int i = 1; ok && i < rounds; i++) {
+      if (!(i & 4095) && moc_host_should_stop()) { ok = -1; break; }
+      ok = o_HMAC_Init_ex(h, NULL, 0, NULL, NULL) == 1 && o_HMAC_Update(h, u, (size_t)hl) == 1 && o_HMAC_Final(h, u, NULL) == 1;
+      for (int j = 0; j < hl; j++) t[j] ^= u[j];
+    }
+    if (ok < 0) break;
+    memcpy(out, t, k); out += k; len -= k;
+  }
+  if (h) o_HMAC_CTX_free(h);
+  return ok;
+}
 NATIVE(c_pbkdf2) {                                                       /* (password, salt, iterations, length, digest) */
   UNUSED;
   size_t pn = 0, sn = 0;
@@ -268,7 +290,9 @@ NATIVE(c_pbkdf2) {                                                       /* (pas
   free(name);
   if (!md) return string(ctx, "Invalid digest");
   if (!room(len)) return string(ctx, "not enough memory");
-  if (len && o_PKCS5_PBKDF2_HMAC(p ? (const char *)p : "", (int)pn, s ? s : (const unsigned char *)"", (int)sn, (int)num(ctx, count, args, 2, 1), md, (int)len, res) != 1) return oerr(ctx, "PBKDF2 failed");
+  int rounds = (int)num(ctx, count, args, 2, 1), size = o_EVP_MD_size(md);
+  if (len && size > 0 && size <= 64 && (double)rounds * (double)(len / (size_t)size + 1) > 200000) { int ok = pbkdf2_long(p ? p : (const unsigned char *)"", (int)pn, s ? s : (const unsigned char *)"", (int)sn, rounds, md, len, res); if (ok != 1) return ok < 0 ? string(ctx, "stopped") : oerr(ctx, "PBKDF2 failed"); }
+  else if (len && o_PKCS5_PBKDF2_HMAC(p ? (const char *)p : "", (int)pn, s ? s : (const unsigned char *)"", (int)sn, rounds, md, (int)len, res) != 1) return oerr(ctx, "PBKDF2 failed");
   return number(ctx, (double)len);
 }
 NATIVE(c_scrypt) {                                                       /* (password, salt, N, r, p, maxmem, length) */
@@ -541,6 +565,7 @@ NATIVE(c_pk_crypt) {                                                     /* (0 p
   return v;
 }
 static int key_id(const char *t) { return !t ? 0 : !strcmp(t, "rsa") ? 6 : !strcmp(t, "rsa-pss") ? 912 : !strcmp(t, "ec") ? 408 : !strcmp(t, "ed25519") ? 1087 : !strcmp(t, "ed448") ? 1088 : !strcmp(t, "x25519") ? 1034 : !strcmp(t, "x448") ? 1035 : 0; }
+static int key_goes_on(void *pctx) { (void)pctx; return !moc_host_should_stop(); }
 NATIVE(c_pk_generate) {                                                  /* (type, bits, public exponent, curve) -> private key */
   UNUSED;
   char *type = str(ctx, count, args, 0), *curve = str(ctx, count, args, 3), text[32];
@@ -553,7 +578,7 @@ NATIVE(c_pk_generate) {                                                  /* (typ
     snprintf(text, sizeof text, "%.0f", num(ctx, count, args, 2, 65537)); if (ok) ok = o_EVP_PKEY_CTX_ctrl_str(pctx, "rsa_keygen_pubexp", text) > 0;
   }
   if (ok && id == 408) ok = curve && o_EVP_PKEY_CTX_ctrl_str(pctx, "ec_paramgen_curve", curve) > 0 && o_EVP_PKEY_CTX_ctrl_str(pctx, "ec_param_enc", "named_curve") > 0;
-  if (ok) ok = o_EVP_PKEY_keygen(pctx, &key) == 1 && key;
+  if (ok) { o_EVP_PKEY_CTX_set_cb(pctx, key_goes_on); ok = o_EVP_PKEY_keygen(pctx, &key) == 1 && key; }
   Val v = ok ? key_give(ctx, key, 1) : pctx ? oerr(ctx, id == 408 ? "Invalid EC curve name" : "key generation failed") : string(ctx, "unsupported");
   if (pctx) o_EVP_PKEY_CTX_free(pctx);
   free(type); free(curve);
@@ -630,6 +655,8 @@ static int z_there(void) { return 1; }
 static Val z_error(Ctx ctx, int code, const char *text) { Val v[2] = {number(ctx, code), string(ctx, text)}; return JSObjectMakeArray(ctx, 2, v, NULL); }
 /* (mode: 1 deflate, 2 inflate, 3 gzip, 4 gunzip, 5 deflateRaw, 6 inflateRaw, 7 unzip; bytes, level, windowBits, memLevel, strategy, dictionary, most output, finish flush) -> length | [code, text]
    Node's texts for the codes are made in zlib.js; text here is zlib's own message when it gave one. */
+#define Z_PART 0x400000u                                                    /* most bytes in one call of zlib, so that Stop is seen between them */
+#define Z_MOST 0x20000000u                                                  /* the room for a result grows no further: the system ends an app that takes gigabytes */
 NATIVE(z_run) {
   UNUSED;
   int mode = (int)num(ctx, count, args, 0, 0), level = (int)num(ctx, count, args, 2, -1), bits = (int)num(ctx, count, args, 3, 15), mem = (int)num(ctx, count, args, 4, 8), strategy = (int)num(ctx, count, args, 5, 0);
@@ -650,20 +677,24 @@ NATIVE(z_run) {
   cap = pack ? n + n / 1000 + 128 : n * 4 + 256;
   unsigned char *out = malloc(cap);
   const char *why = NULL;
-  s.next_in = (Bytef *)(uintptr_t)p; s.avail_in = (uInt)n;
+  s.next_in = (Bytef *)(uintptr_t)p;
+  int stored = pack && !level; size_t most_out = stored ? 0x40000000 : Z_PART;                       /* level 0 cuts its blocks where a call ends */
   while (out) {
-    if (len == cap) { if ((double)cap > most) { r = Z_BUF_ERROR; why = "TOOBIG"; break; } unsigned char *more = realloc(out, cap * 2); if (!more) { free(out); out = NULL; break; } out = more; cap *= 2; }
-    s.next_out = out + len; s.avail_out = (uInt)(cap - len > 0x40000000 ? 0x40000000 : cap - len);
+    if (moc_host_should_stop()) { r = Z_BUF_ERROR; why = "stopped"; break; }
+    if (len == cap) { if ((double)cap > most) { r = Z_BUF_ERROR; why = "TOOBIG"; break; } unsigned char *more = cap >= Z_MOST ? NULL : realloc(out, cap * 2); if (!more) { free(out); out = NULL; break; } out = more; cap *= 2; }
+    s.next_out = out + len; s.avail_out = (uInt)(cap - len > most_out ? most_out : cap - len);
+    size_t left = n - (size_t)(s.next_in - p); int part = !stored && left > Z_PART; s.avail_in = part ? Z_PART : (uInt)left;
     uInt before = s.avail_out;
-    r = pack ? zm_deflate(&s, finish) : zm_inflate(&s, finish == Z_FINISH ? Z_SYNC_FLUSH : finish);
+    r = pack ? zm_deflate(&s, part ? Z_NO_FLUSH : finish) : zm_inflate(&s, finish == Z_FINISH ? Z_SYNC_FLUSH : finish);
     len += before - s.avail_out;
     if (r == Z_NEED_DICT && dict && dn) { r = zm_inflateSetDictionary(&s, dict, (uInt)dn); if (r == Z_OK) continue; r = Z_NEED_DICT; why = "Bad dictionary"; break; }
     if (r == Z_NEED_DICT) { why = "Missing dictionary"; break; }
     if (r == Z_STREAM_END) {
-      if (!pack && (mode == 4 || mode == 7) && s.avail_in > 0 && s.next_in[0] == 0x1f) { zm_inflateReset(&s); continue; }      /* another gzip member follows, as Node reads them */
+      if (!pack && (mode == 4 || mode == 7) && s.next_in < p + n && s.next_in[0] == 0x1f) { zm_inflateReset(&s); continue; }      /* another gzip member follows, as Node reads them */
       break;
     }
     if (r == Z_BUF_ERROR && s.avail_out == 0) continue;
+    if (part && r == Z_OK) continue;
     if (r == Z_OK && pack && finish != Z_FINISH && s.avail_in == 0 && s.avail_out > 0) break;
     if (r == Z_OK && (s.avail_in > 0 || s.avail_out == 0 || pack)) continue;
     if (r == Z_OK || r == Z_BUF_ERROR) { if (finish == Z_FINISH) { r = Z_BUF_ERROR; why = "unexpected end of file"; } else r = Z_OK; break; }
@@ -715,23 +746,25 @@ NATIVE(z_step) {
   if (n) z->fed = 1;
   cap = z->pack ? n + n / 1000 + 128 : n * 4 + 256;
   unsigned char *out = malloc(cap);
-  s->next_in = (Bytef *)(uintptr_t)p; s->avail_in = p ? (uInt)n : 0;
+  s->next_in = (Bytef *)(uintptr_t)p;
   while (out) {
+    if (moc_host_should_stop()) { r = Z_BUF_ERROR; why = "stopped"; break; }
+    size_t left = p ? n - (size_t)(s->next_in - p) : 0; int part = left > Z_PART; s->avail_in = part ? Z_PART : (uInt)left;
     if (z->ended) {                                                        /* after its end: another gzip member, or bytes that do not belong to it */
       if (z->pack || !(z->mode == 4 || z->mode == 7) || !s->avail_in || s->next_in[0] != 0x1f) break;
       zm_inflateReset(s); z->ended = 0;
     }
-    if (len == cap) { unsigned char *more = cap < 0x40000000 ? realloc(out, cap * 2) : NULL; if (!more) { free(out); out = NULL; break; } out = more; cap *= 2; }
-    uInt before = s->avail_out = (uInt)(cap - len);
+    if (len == cap) { unsigned char *more = cap < Z_MOST ? realloc(out, cap * 2) : NULL; if (!more) { free(out); out = NULL; break; } out = more; cap *= 2; }
+    uInt before = s->avail_out = (uInt)(cap - len > Z_PART ? Z_PART : cap - len);
     s->next_out = out + len;
-    r = z->pack ? zm_deflate(s, flush) : zm_inflate(s, Z_SYNC_FLUSH);
+    r = z->pack ? zm_deflate(s, part ? Z_NO_FLUSH : flush) : zm_inflate(s, Z_SYNC_FLUSH);
     len += before - s->avail_out;
     if (r == Z_NEED_DICT && z->dn) { r = zm_inflateSetDictionary(s, z->dict, (uInt)z->dn); if (r == Z_OK) continue; r = Z_NEED_DICT; why = "Bad dictionary"; break; }
     if (r == Z_NEED_DICT) { why = "Missing dictionary"; break; }
     if (r == Z_STREAM_END) { z->ended = 1; r = Z_OK; if (z->pack) break; continue; }
     if (r != Z_OK && r != Z_BUF_ERROR) break;
     r = Z_OK;                                                              /* Z_BUF_ERROR: nothing left to do, or no room */
-    if (s->avail_out == 0) continue;
+    if (s->avail_out == 0 || part) continue;
     if (!s->avail_in) break;
   }
   if (out && r == Z_OK && flush == Z_FINISH && !z->pack && !z->ended && z->fed) { r = Z_BUF_ERROR; why = "unexpected end of file"; }
@@ -830,6 +863,7 @@ NATIVE(cp_spawn) {
   for (int i = 0; i < 3; i++) if (pipes[i][0] >= 0) { int child = i ? 1 : 0; close(pipes[i][child]); if (e) close(pipes[i][!child]); else fcntl(pipes[i][!child], F_SETFL, fcntl(pipes[i][!child], F_GETFL) | O_NONBLOCK); }
   if (e) return number(ctx, -(double)e);
   moc_std_track(pid);
+  for (int i = 0; i < 3; i++) if (pipes[i][0] >= 0 && !moc_js_fd(ctx, pipes[i][!(i ? 1 : 0)], 1)) pipes[i][!(i ? 1 : 0)] = -1;
   Val v[4] = {number(ctx, pid), number(ctx, pipes[0][1]), number(ctx, pipes[1][0]), number(ctx, pipes[2][0])};
   return JSObjectMakeArray(ctx, 4, v, NULL);
 }
@@ -860,7 +894,7 @@ NATIVE(cp_write) {                                                       /* (fd,
   signal(SIGPIPE, old);
   return number(ctx, w >= 0 ? (double)w : e == EAGAIN || e == EWOULDBLOCK ? 0 : -(double)e);
 }
-NATIVE(cp_close) { UNUSED; int fd = (int)num(ctx, count, args, 0, -1); return number(ctx, fd > 2 ? close(fd) : -1); }
+NATIVE(cp_close) { UNUSED; int fd = (int)num(ctx, count, args, 0, -1); moc_js_fd(ctx, fd, 0); return number(ctx, fd > 2 ? close(fd) : -1); }
 NATIVE(cp_wait) {                                                        /* (pid) -> [exit status or -1, signal or 0] | undefined: still running */
   UNUSED;
   int status = 0;

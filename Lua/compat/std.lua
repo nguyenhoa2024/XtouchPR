@@ -82,7 +82,7 @@ do
   end
   local function pad(fn, left)
     return guard(fn, { { 'src', 'string' }, { 'length', 'integer' }, { 'chars', 'opt.string' } }, function(s, n, ch)
-      ch = ch or ' ' local need = n - #s if need <= 0 or ch == '' then return s end
+      ch = ch or ' ' if n <= #s or ch == '' then return s end local need = n - #s
       if n > 64 * 1024 * 1024 then error('resulting string too large', 0) end
       local fill = ch:rep(need // #ch + 1):sub(1, need) return left and fill .. s or s .. fill
     end)
@@ -261,9 +261,9 @@ local function run(cmd, input, limit)                                    -- a co
     local t0 = N.mach_ms() local code, out, err = own_shell().run(('timeout %.3f sh -c %s'):format(limit, quoted(cmd)), input or '')
     if code == 124 and N.mach_ms() - t0 >= limit * 1000 then return false, 'killed', 9, out, err end return code == 0, 'exit', code, out, err
   end
-  local ir, iw = N.pipe() local r, w = N.pipe() local er, ew = N.pipe()
-  if not (ir and r and er) then return false, 'exit', 127, '', 'cannot create pipes' end
-  local pid, e = N.spawn(argv and argv[1] or shell, argv or { shell, '-c', cmd }, { stdin = ir, stdout = w, stderr = ew }) N.close(ir) N.close(w) N.close(ew)
+  local list = argv or { shell, '-c', cmd } N.args(list) local ir, iw = N.pipe() local r, w = N.pipe() local er, ew = N.pipe()
+  if not (ir and r and er) then for _, fd in pairs { ir or nil, r or nil, er or nil } do N.close(fd) end if ir then N.close(iw) end if r then N.close(w) end if er then N.close(ew) end return false, 'exit', 127, '', 'cannot create pipes' end
+  local pid, e = N.spawn(list[1], list, { stdin = ir, stdout = w, stderr = ew }) N.close(ir) N.close(w) N.close(ew)
   if not pid then N.close(iw) N.close(r) N.close(er) return false, 'exit', 127, '', e end
   local out, err, late = N.capture(r, er, limit, iw, input or '')
   if late then N.kill_group(pid, 9, true) end
@@ -284,9 +284,9 @@ function io.popen(...)
     if mode == 'w' then return N.popen_temp(function(text) local code, _, _, sig = own_shell().run(cmd, text) if code == 0 then return true, 'exit', 0 end return nil, sig and 'signal' or 'exit', sig or code end) end
     local code, out, _, sig = own_shell().run(cmd, '') return N.popen_temp(function() if code == 0 then return true, 'exit', 0 end return nil, sig and 'signal' or 'exit', sig or code end, out)
   end
-  local r, w = N.pipe() if not r then return nil, w end
+  local list = { shell, '-c', cmd } N.args(list) local r, w = N.pipe() if not r then return nil, w end
   local mine, its = mode == 'r' and r or w, mode == 'r' and w or r
-  local pid, e, c = N.spawn(shell, { shell, '-c', cmd }, mode == 'r' and { stdin = 0, stdout = its, stderr = 2 } or { stdin = its, stdout = 1, stderr = 2 }) N.close(its)
+  local pid, e, c = N.spawn(shell, list, mode == 'r' and { stdin = 0, stdout = its, stderr = 2 } or { stdin = its, stdout = 1, stderr = 2 }) N.close(its)
   if not pid then N.close(mine) return nil, cmd .. ': ' .. e, c end
   return N.popen_file(mine, mode, pid)
 end
@@ -311,7 +311,9 @@ do
     if cmd == nil then return N.signal(1, 'SIG_IGN') ~= nil end return start_daemon(cmd)
   end
   function sys.rm_rf(...)                                                -- a missing item is an error, in the short words (observed 24 Dec 2026)
-    local p = ... if type(p) ~= 'string' and type(p) ~= 'number' then cbad(1, 'sys.rm_rf', 'string', select('#', ...), p) end local ok, e = file.remove(p) if ok then return true end return false, tostring(e):match('^Error Domain=%S+ Code=%-?%d+ "(.-)" UserInfo') or e
+    local path = check(1, 'path', 'sys.rm_rf', 'string', ...)
+    if path == "" then return false, "No such file or directory" end
+    local ok, e = file.remove(path) if ok then return true end return false, tostring(e):match('^Error Domain=%S+ Code=%-?%d+ "(.-)" UserInfo') or e
   end
   local kill = sys.kill                                                  -- 0 and the own number mean the script, not the app; also written as text ("123"), which went to the real kill and ended the whole service
   function sys.kill(...) local pid, signal = ... if select('#', ...) == 0 then error("bad argument #1 to 'sys.kill' (number expected, got no value)", 2) end local own = tointeger(tonumber(pid)) if own == 0 or own == sys.getpid() then local ok, e = N.kill(own, signal) if ok then return true end return false, e end return kill(pid, signal) end

@@ -19,13 +19,13 @@ enum InputHost {
             func flag(_ key: String) -> Int32 { (spec[key] as? NSNumber)?.boolValue == true ? 1 : 0 }
             var scale = 0.0
             guard moc_host_device_num("screen_scale", &scale) == 0, scale > 0 else { throw NetFailure("ui_element: không rõ màn hình") }
-            var pid = Int32(number("pid") ?? 0)
+            var pid = Int32(cut: number("pid"))
             if ServiceProcess.on, pid == getpid(), ServiceProcess.appPid > 0 { pid = ServiceProcess.appPid }             // sys.getpid(): what can be seen of us is the application
             let x = number("x") ?? -1, y = number("y") ?? -1
             let helper = moc_ui_pid(), windows = !EngineProcess.alone                                                 // draws the windows of scripts: they are ours too
             if windows, pid == getpid() || pid == 0 && x >= 0 || helper != 0 && pid == helper { // ours, or a point where something of ours may be on top
                 let point = x >= 0 ? CGPoint(x: x / scale, y: y / scale) : nil, anywhere = pid == 0
-                let limit = Int(number("max") ?? 1000), hits = flag("hits") != 0, visible = flag("no_visible") == 0, map = flag("no_map") == 0
+                let limit = max(0, Int(cut: number("max"), or: 1000)), hits = flag("hits") != 0, visible = flag("no_visible") == 0, map = flag("no_map") == 0
                 let above = helper == 0 ? [] : (try? ScriptUI.ask("elements", ["at": spec, "scale": scale], seconds: 5, how: MOC_UI_IF_UP, stop: stop))?["list"] as? [[String: Any]] ?? []
                 func text(_ list: [[String: Any]]) throws -> [String: Any] {
                     guard !list.isEmpty, let data = try? JSONSerialization.data(withJSONObject: list) else { throw NetFailure("ui_element: không có phần tử nào") }
@@ -47,8 +47,8 @@ enum InputHost {
             let box = Unmanaged.passRetained(Box(stop)); defer { box.release() }
             var query = MocElementQuery()
             query.pid = pid; query.x = x; query.y = y; query.scale = scale
-            query.depth = Int32(number("depth") ?? 0); query.max = Int32(number("max") ?? 1000); query.children = flag("children"); query.merge = flag("merge")
-            query.sample = Int32(number("sample") ?? 0); query.spacing = number("spacing") ?? 40
+            query.depth = Int32(cut: number("depth")); query.max = Int32(cut: number("max"), or: 1000); query.children = flag("children"); query.merge = flag("merge")
+            query.sample = Int32(cut: number("sample")); query.spacing = number("spacing") ?? 40
             query.hits = flag("hits"); query.no_visible = flag("no_visible"); query.no_map = flag("no_map")
             query.stop = { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }; query.ctx = box.toOpaque()
             var why = [CChar](repeating: 0, count: 200)
@@ -532,7 +532,7 @@ final class ScriptForm: UIViewController, UIGestureRecognizerDelegate {
     }
     override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); clock?.invalidate(); clock = nil }
     private func tick() {
-        let left = max(0, limit - (ProcessInfo.processInfo.systemUptime - began)), words = String(Int(left.rounded(.up)))
+        let left = max(0, limit - (ProcessInfo.processInfo.systemUptime - began)), words = String(Int(cut: left.rounded(.up)))
         if badge.text != words { badge.text = words }
     }
     /// Comes up from below, as a sheet does. It can be operated from the first moment.

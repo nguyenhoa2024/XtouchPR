@@ -2,14 +2,30 @@ import SwiftUI
 
 /// A text file of the application that is too long for `Text`.
 private struct LongText: UIViewRepresentable {
-    let resource: String
+    let text: String
     func makeUIView(context: Context) -> UITextView {
         let v = UITextView(frame: .zero, textContainer: nil)
         v.isEditable = false; v.font = UIFont.systemFont(ofSize: 12)
-        v.text = Bundle.main.url(forResource: resource, withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        v.text = text
         return v
     }
-    func updateUIView(_ v: UITextView, context: Context) {}
+    func updateUIView(_ v: UITextView, context: Context) { if v.text != text { v.text = text } }
+}
+/// Read beside the screen; a build without the file says so.
+private struct NoticeText: View {
+    let resource: String
+    @State private var text: String?
+    @State private var failure: String?
+    var body: some View {
+        ZStack { if let text { LongText(text: text) } else if let failure { Text(failure).foregroundColor(.red).multilineTextAlignment(.center).padding() } else { ProgressView() } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                guard text == nil else { return }
+                let name = resource
+                let got = await Task.detached(priority: .userInitiated) { Bundle.main.url(forResource: name, withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } }.value
+                text = got; failure = got == nil ? String(format: tr("Không đọc được %@."), name + ".txt") : nil
+            }
+    }
 }
 
 struct LibraryCredits: View {
@@ -37,6 +53,7 @@ struct LibraryCredits: View {
             }
             Group {
             Section("PaddleOCR PP-OCRv5") { Text(verbatim: Self.paddleocr).textSelection(.enabled) }
+            Section("libwebp 1.3.2") { Text(verbatim: Self.libwebp).textSelection(.enabled) }
             Section("Brotli 1.2.0") { Text(verbatim: Self.brotli).textSelection(.enabled) }
             Section("opencv-video 3.4.20") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
             Section("opencv-xfeatures2d 3.4.20") { Text(verbatim: Self.opencvSurf).textSelection(.enabled) }
@@ -44,7 +61,7 @@ struct LibraryCredits: View {
             if let v = moc_ort_version() {
                 Section("onnxruntime \(String(cString: v))") {
                     Text(verbatim: Self.onnxruntime).textSelection(.enabled)
-                    NavigationLink("Third-party notices") { LongText(resource: "onnxruntime-notices").navigationTitle("onnxruntime") }
+                    NavigationLink("Third-party notices") { NoticeText(resource: "onnxruntime-notices").navigationTitle("onnxruntime") }
                 }
             }
             if let v = moc_paddle_version() {
@@ -304,6 +321,40 @@ Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
 
 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+"""
+
+    private static let libwebp = """
+libwebp — https://github.com/webmproject/libwebp
+
+Copyright (c) 2010, Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
 
     private static let brotli = """

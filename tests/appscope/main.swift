@@ -6,6 +6,9 @@ let box = "/var/mobile/Containers/Data/Application/6E1F0E1C-0000-0000-0000-00000
 check(AppScope.contained(home: box) && AppScope.contained(home: "/private" + box) && AppScope.contained(home: box + "/"), "container thật")
 check(AppScope.contained(home: "/Users/a/Library/Developer/CoreSimulator/Devices/X/data/Containers/Data/Application/U"), "máy mô phỏng")
 for h in ["/var/mobile", "/", "", "/var/mobile/Containers/Data/Application", "/var/mobile/Containers/Shared/AppGroup/X", "/Containers/Data", "/var/mobile/XContainers/Data/Application/U"] { check(!AppScope.contained(home: h), h) }
+// the console page: "Copy path" gives the folder the scripts are really in
+check(WebConsolePage.html(home: AppScope.original).contains("var home=[\"/var/mobile/Media/1ferver\"][0];"), "console, folder of the original")
+check(WebConsolePage.html(home: "/a \"b\"/</script>é").contains("var home=[\"/a \\\"b\\\"/\\u003c/script>é\"][0];"), "console, another folder")
 let docs = URL(fileURLWithPath: "/var/mobile/Documents", isDirectory: true)
 check(AppScope.own(docs, home: box, folder: "XtouchPR") == docs, "có container: giữ nguyên")
 check(AppScope.own(docs, home: "/var/mobile", folder: "XtouchPR").path == "/var/mobile/Documents/XtouchPR", "không container: thư mục con riêng")

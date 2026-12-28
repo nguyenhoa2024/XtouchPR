@@ -500,17 +500,17 @@ static int f_akaze(lua_State *L){
     AkOptions o; o.thr=(float)luaL_checknumber(L,5); o.omax=(int)luaL_checkinteger(L,6); o.nsub=(int)luaL_checkinteger(L,7); o.dsize=(int)luaL_checkinteger(L,8); o.dchan=(int)luaL_checkinteger(L,9); o.dtype=(int)luaL_checkinteger(L,10); o.diff=(int)luaL_checkinteger(L,11);
     if(mask && (mw!=w || mh!=h)) return luaL_argerror(L,2,"mask of another size");
     if(given) luaL_checktype(L,3,LUA_TTABLE);
-    Pool P; memset(&P,0,sizeof P); KPV k={0}; void *desc=NULL; int width=0, real=0, code=setjmp(P.out);
-    if(code==AK_BAD_DIFFUSIVITY){ pool_free(&P); return ak_bad_diffusivity(L,o.diff); }
-    if(code) return ended(L,&P,code);
-    if(given) kp_read(L,3,&P,&k);
-    if(!(given && !want)) akaze_run(&P,img,w,h,mask,&k,given,want?&desc:NULL,&width,&real,&o);
+    Pool *P=pool_new(L); KPV k={0}; void *desc=NULL; int width=0, real=0, code=setjmp(P->out);
+    if(code==AK_BAD_DIFFUSIVITY){ pool_free(P); return ak_bad_diffusivity(L,o.diff); }
+    if(code) return ended(L,P,code);
+    if(given) kp_read(L,3,P,&k);
+    if(!(given && !want)) akaze_run(P,img,w,h,mask,&k,given,want?&desc:NULL,&width,&real,&o);
     kp_write(L,&k);
     if(desc && k.n>0 && width>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*(size_t)width*(real?sizeof(float):1));
     else if(want && k.n==0 && width>0){                                                /* no keypoints: the library's matrix of no rows keeps its columns, "cv.mat(61x0x1 uint8)" on the original */
-        Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); m->rows=0; m->cols=width; m->ch=1; m->type=real?F32:U8; m->data=NULL; luaL_setmetatable(L,"cv.mat");
-        if(!(m->data=(unsigned char*)calloc(1,64))){ pool_free(&P); return luaL_error(L,"image.cv: out of memory"); } }
+        Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); memset(m,0,sizeof *m); m->cols=width; m->ch=1; m->type=real?F32:U8; m->data=NULL; luaL_setmetatable(L,"cv.mat");
+        if(!(m->data=(unsigned char*)calloc(1,64))){ pool_free(P); return luaL_error(L,"image.cv: out of memory"); } }
     else lua_pushnil(L);
     lua_pushinteger(L,width); lua_pushboolean(L,real);
-    pool_free(&P); return 4;
+    pool_free(P); return 4;
 }

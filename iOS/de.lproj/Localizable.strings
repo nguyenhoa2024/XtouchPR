@@ -626,7 +626,6 @@
 "Xem nội dung gói" = "Paketinhalt anzeigen";
 "Xoá dòng" = "Zeile löschen";
 "chỉ dùng được trong gói XPP" = "nur innerhalb eines XPP-Pakets verfügbar";
-"iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand)." = "iOS erlaubt Apps nicht, Systembefehle auszuführen (RunCommand).";
 "iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới." = "iOS erlaubt Apps nicht, installierte Apps aufzulisten — eine Bundle-ID eingeben oder unten eine wählen.";
 "Ô “%@” không có trong tài liệu XUI — không hiển thị được." = "Die Zelle „%@“ steht nicht in der XUI-Dokumentation — sie kann nicht angezeigt werden.";
 "Đây là gói script XPA, không phải bản cập nhật ứng dụng." = "Dies ist ein XPA-Skriptpaket, kein App-Update.";
@@ -1026,3 +1025,14 @@
 "Đã ghi xong, lưu vào “%@”." = "Aufzeichnung beendet, als „%@“ gesichert.";
 "Không đổi được khi script đang chạy." = "Nicht möglich, während ein Skript läuft.";
 "Cài đặt gói" = "Paket installieren";
+"Kết quả trước" = "Vorheriger Treffer";
+"Kết quả sau" = "Nächster Treffer";
+"Thư mục có hơn %ld mục nên không hiện được." = "Der Ordner hat mehr als %ld Objekte und kann nicht angezeigt werden.";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "Die Datei liegt außerhalb des App-Ordners: Sie wird in einen neuen Ordner in „Meine Skripte“ entpackt.";
+"Không đọc được quyền của mục này." = "Die Rechte dieses Objekts können nicht gelesen werden.";
+"Mở dạng văn bản" = "Als Text öffnen";
+"Gợi ý" = "Vorschläge";
+"Cài đặt iOS" = "iOS-Einstellungen";
+"Chưa chạy được mọi script nền:" = "Nicht alle Hintergrundskripte konnten gestartet werden:";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "Die Hintergrundskripte konnten nicht beendet werden und laufen möglicherweise noch:";
+"Không đọc được liên kết này." = "Dieser Link kann nicht gelesen werden.";

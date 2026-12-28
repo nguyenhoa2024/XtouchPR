@@ -198,7 +198,7 @@ function X.start_daemon(...) return program(given(...), { daemon = true }) end
 function X.start_cmd_daemon(command) return program(command, { daemon = true }) end
 function X.start_daemon_write(...)                                       -- (command, text for its standard input)
   local c, data = ... if type(c) ~= 'string' and type(c) ~= 'table' or type(data) ~= 'string' then return -1, 'start_daemon_write: a command and a text expected' end      -- no error in the original
-  local r, w = N.pipe() if not r then return nil, w end local pid, e, n = program(c, { daemon = true, stdin = r }) N.close(r)
+  local r, w = N.pipe() if not r then return nil, w end local ok, pid, e, n = pcall(program, c, { daemon = true, stdin = r }) N.close(r) if not ok then N.close(w) error(pid, 0) end
   if not pid then N.close(w) return nil, e, n end N.write(w, data) N.close(w) return pid
 end
 X.root_state = N.root_state                                              -- () -> { pid, uid, who, errno, step, reason, starts, calls }: the process that does what the app is refused
@@ -288,7 +288,7 @@ do
   -- The usual methods of a file, and wclose() = no more input. dpopen.x(file) and file:x() are the same function.
   local M = { isdpopen = N.isdpopen, close = N.dclose, wclose = N.file_wclose, getpid = N.file_getpid, getfd = N.file_getfd, setnonblock = N.file_setnonblock }
   local function two_way(path, argv, daemon)
-    local mine, its = N.socketpair() if not mine then return nil, its end
+    N.args(argv) local mine, its = N.socketpair() if not mine then return nil, its end
     local pid, e, c = N.spawn(path, argv, { stdin = its, stdout = its, stderr = 2, daemon = daemon }) N.close(its)
     if not pid then N.close(mine) return nil, path .. ': ' .. e, c end return N.popen_file(mine, 'd', pid)
   end

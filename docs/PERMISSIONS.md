@@ -1,5 +1,7 @@
 # Quyền hệ thống / Apple cần cho Native Automation Engine (Moc)
 
+> Bảng hiện hành, đã đối chiếu với tệp quyền và gói đã đóng: `docs/PERMISSIONS-0.50.md`. Tệp này giữ lại làm lịch sử, nhiều dòng không còn đúng.
+
 > Dành cho chủ dự án liên hệ Apple / cấu hình TrollStore. Đây là **khai báo quyền**, KHÔNG vô hiệu hóa
 > cơ chế bảo mật hệ thống. Mỗi dòng: chức năng → API dùng → quyền/entitlement → điều kiện hoạt động.
 > File entitlements: `Moc/Entitlements.plist` (nhúng bằng `ldid -SEntitlements.plist` khi đóng gói TIPA).

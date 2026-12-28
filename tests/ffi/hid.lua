@@ -43,7 +43,7 @@ do
   send(1) eq(n, 1, 'the function was called') eq(got, k)
   eq(select('#', h:release()), 0) eq(select('#', h:release()), 0, 'twice') send() eq(n, 1, 'nothing after release')
   fails('_LuaHIDEventCallbackHandle expected, got number', h.release, 5) fails('_LuaHIDEventCallbackHandle expected, got no value', h.release)
-  hid_event_register_callback(nil, function() n = n + 10 end) collectgarbage() collectgarbage() send(11) eq(n, 11, 'a handle that was not kept')
+  hid_event_register_callback(nil, function() n = n + 10 end) collectgarbage() collectgarbage() send() eq(n, 1, 'a handle that was not kept lets its function go')
   fails('bad argument #2', hid_event_register_callback, nil) fails('bad argument #2', hid_event_register_callback, nil, 5) fails('bad argument #2', hid_event_register_callback)
 end
 

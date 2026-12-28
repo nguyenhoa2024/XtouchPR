@@ -1,50 +1,44 @@
 #!/bin/bash
-# tests/cvobj/run.sh <work folder>: image.cv's line_segment_detector, grab_cut, aruco.detect_markers, cascade_classifier and hog_descriptor against the real OpenCV 3.4.20, number for number.
-#   MOC_OPENCV3_PREFIX  install prefix of OpenCV 3.4.20 built static with the modules core, imgproc, objdetect, calib3d, features2d, flann and (opencv_contrib) aruco, without IPP:
-#                       cmake -DBUILD_LIST=core,imgproc,objdetect,calib3d,features2d,flann,aruco -DOPENCV_EXTRA_MODULES_PATH=<contrib>/modules -DBUILD_SHARED_LIBS=OFF -DWITH_IPP=OFF
-#                       -DWITH_OPENCL=OFF -DWITH_TBB=OFF -DWITH_OPENMP=OFF -DWITH_PTHREADS_PF=OFF -DWITH_ITT=OFF -DWITH_LAPACK=OFF -DWITH_EIGEN=OFF  (one thread: the order of the cascade's finds)
-#   MOC_OPENCV3_SRC     (optional) the source tree of OpenCV 3.4.20: its data/*cascades/*.xml and samples/data pictures (needs python3 with PIL) are used for the cascades
-#   MOC_OPENCV3_FMA=1   the library was built as arm64 computes: clang, fused multiply-add, vectors of four values:
-#                       -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_FLAGS="-ffp-contract=on -DCV__SIMD_FORCE_WIDTH=128" -DCPU_BASELINE=AVX2 -DCPU_DISPATCH=
-#                       Only then hog_descriptor is compared (needs MOC_OPENCV3_SRC): its float32 results are equal bit for bit to that build, not to one without FMA.
-#                       line_segment_detector and grab_cut leave the fusing to the compiler: against such a library build the engine as the phone's is built,
-#                       MOC_OPENCV3_ENGINE_CC="clang -mfma -ffp-contract=on" (hog_descriptor and the cascades give the same with any compiler).
-#   MOC_OPENCV3_CXX     the compiler of the oracle program (default g++)
-# Without MOC_OPENCV3_PREFIX: SKIP. Everything is written to the work folder; the engine runs in tests/box.sh.
+# tests/cvobj/run.sh <work folder> [group ...]: image.cv's line_segment_detector (lsd), grab_cut (gc), aruco.detect_markers (ar), cascade_classifier (cc) and hog_descriptor (hog) against the real OpenCV
+# 3.4.20, number for number. All groups run at the same time, hog in PARTS parts (default 4), cc in half as many.
+#   MOC_OPENCV3_PREFIX  a library built by tests/cvoracle/build.sh; the engine is built to round as it does. arm64: as on the phone, needs MOC_ARM_ROOT and MOC_QEMU_ARM. obj-fma: nearly so, without qemu.
+#                       obj: no fused operations; its float32 results of hog_descriptor differ from the phone's in the last bits, so hog is left out.
+#   MOC_OPENCV3_SRC     the source tree of OpenCV 3.4.20: its data/*cascades/*.xml and the pictures of samples/data (python3 with PIL) are needed for cc and hog
+# What is not set is listed as SKIP. Everything is written to the work folder; the engine runs in tests/box.sh. MOC_KEEP_ENGINE=1: a program left there by an earlier run is used again.
 cd "$(dirname "$0")/../.." || exit 1
-[ -n "$MOC_OPENCV3_PREFIX" ] && [ -d "$MOC_OPENCV3_PREFIX/include/opencv2" ] || { echo "CVOBJ SKIP (MOC_OPENCV3_PREFIX is not set)"; exit 0; }
-[ -n "$1" ] || { echo "usage: run.sh <work folder>"; exit 2; }
-mkdir -p "$1" && W=$(cd "$1" && pwd) || exit 2; I=$MOC_OPENCV3_PREFIX; T=tests/cvobj; mkdir -p $W/img $W/home $W/o
-nice -n 15 ${MOC_OPENCV3_CXX:-g++} -O1 -std=c++11 -I$I/include $T/oracle.cpp -o $W/oracle -L$I/lib -lopencv_aruco -lopencv_calib3d -lopencv_features2d -lopencv_flann -lopencv_objdetect -lopencv_imgproc -lopencv_core \
-  -L$I/share/OpenCV/3rdparty/lib $(ls $I/share/OpenCV/3rdparty/lib 2>/dev/null | sed 's/^lib/-l/;s/\.a$//') -lz -lpthread -ldl || { echo "CVOBJ FAIL: the oracle does not build"; exit 1; }
-LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c)
-nice -n 15 ${MOC_OPENCV3_ENGINE_CC:-cc} -std=c11 -O1 -w -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o $W/handbook || { echo "CVOBJ FAIL: the engine does not build"; exit 1; }
-python3 -I $T/genlsd.py $W/img && python3 -I $T/gengc.py $W/img && $W/oracle argen $W/img || exit 1
-: > $W/img/cc.txt
-if [ -n "$MOC_OPENCV3_SRC" ] && [ -d "$MOC_OPENCV3_SRC/data/haarcascades" ]; then
-  python3 -I - "$MOC_OPENCV3_SRC/samples/data" $W/img <<'PY' || exit 1
-import sys
-from PIL import Image
-jobs = [('lena.jpg', 'ph0', None), ('messi5.jpg', 'ph1', None), ('basketball1.png', 'ph2', None), ('fruits.jpg', 'ph3', (256, 240)), ('lena.jpg', 'ph4', (301, 277)), ('baboon.jpg', 'ph5', (200, 200)), ('basketball2.png', 'ph6', (400, 300)), ('lena.jpg', 'ph7', (64, 128)), ('messi5.jpg', 'ph8', (137, 90))]
-for src, name, size in jobs:
-    im = Image.open(sys.argv[1] + '/' + src).convert('L')
-    if size: im = im.resize(size, Image.BILINEAR)
-    open(sys.argv[2] + '/' + name + '.pgm', 'wb').write(b'P5\n%d %d\n255\n' % im.size + im.tobytes())
-PY
-  for c in "$MOC_OPENCV3_SRC"/data/haarcascades/*.xml "$MOC_OPENCV3_SRC"/data/lbpcascades/*.xml "$MOC_OPENCV3_SRC"/data/haarcascades_cuda/*.xml; do for i in 0 1 2 3 4 5 6 7 8; do echo "$c $W/img/ph$i.pgm"; done; done > $W/img/cc.txt
-fi
-PARTS="lsd gc ar cc"; : > $W/img/hog.txt
-if [ "$MOC_OPENCV3_FMA" = 1 ] && [ -d "$MOC_OPENCV3_SRC/samples/data" ]; then
-  $W/oracle hoggen $W/img && python3 -I $T/genhog_img.py "$MOC_OPENCV3_SRC/samples/data" $W/img && python3 -I $T/genhog_img.py - $W/img errors || exit 1
-  { $W/oracle hog $W/img/hog.txt; $W/oracle hogerr $(cat $W/img/hogerr.txt) | sed 's/ ok .*/ ok/'; $W/oracle hogo $W/img/hogo.txt; } > $W/hog.want; PARTS="$PARTS hog"
-fi
-( cd $W/img && ../oracle lsd lsd*.pgm ) > $W/lsd.want; $W/oracle gc $W/img > $W/gc.want; $W/oracle ar $W/img > $W/ar.want; $W/oracle cc $W/img/cc.txt > $W/cc.want
-part() {   # one group of functions in a home folder of its own, so that all groups run at the same time
-  local n=$1 h=$W/home.$1; rm -rf $h; mkdir -p $h; sed "s#@DIR@#$W/img#" $T/pre.lua | cat - $T/$n.lua > $W/o/$n.lua
-  nice -n 15 bash tests/box.sh $h $W/handbook $h $W/o/$n.lua > $W/$n.log 2>&1; cp $h/out.txt $W/$n.have 2>/dev/null || : > $W/$n.have
-  if cmp -s $W/$n.want $W/$n.have && [ -s $W/$n.want -o $n = cc ]; then echo "cvobj $n: $(wc -l < $W/$n.want) lines agree"; [ $n != cc ] || [ -s $W/$n.want ] || echo "CVOBJ SKIP cascades (MOC_OPENCV3_SRC is not set)"
-  else echo "FAIL cvobj $n: $(diff $W/$n.want $W/$n.have | head -3)"; return 1; fi
+I=$MOC_OPENCV3_PREFIX O=$MOC_OPENCV3_SRC N=${PARTS:-4} T=tests/cvobj; [ -n "$I" ] && [ -f "$I/lib/libopencv_aruco.a" ] || { echo "CVOBJ SKIP (MOC_OPENCV3_PREFIX is not set)"; exit 0; }
+W=${1:?work folder}; shift; mkdir -p "$W" && W=$(cd "$W" && pwd) || exit 2; [ $# -gt 0 ] || set -- lsd gc ar cc hog
+rm -rf "$W/img" "$W/p"; mkdir -p "$W/img" "$W/p"
+bash tests/cvoracle/oracle.sh "$W/oracle" $T/oracle.cpp "$I" || { echo "CVOBJ FAIL: the oracle does not build"; exit 1; }
+[ -x "$W/handbook" ] && [ -n "$MOC_KEEP_ENGINE" ] || bash tests/cvoracle/engine.sh "$W/handbook" "for:$I" || { echo "CVOBJ FAIL: the engine does not build"; exit 1; }
+photos=; [ -d "$O/data/haarcascades" ] && [ -d "$O/samples/data" ] && python3 -c 'import PIL' 2> /dev/null && photos=1
+split() { awk -v n="$N" -v k="$2" -v b="$3" 'int((NR-1)/b)%n==k' "$W/img/$1.txt" > "$W/p/$4/$1.txt"; }      # every n-th block of b lines
+JOB=()
+for g in "$@"; do
+  case $g in
+    lsd) python3 -I $T/genlsd.py "$W/img" || exit 1; JOB+=(lsd);;
+    gc) python3 -I $T/gengc.py "$W/img" || exit 1; JOB+=(gc);;
+    ar) "$W/oracle" argen "$W/img" || exit 1; JOB+=(ar);;
+    cc) [ -n "$photos" ] || { echo "CVOBJ SKIP cascade_classifier (needs MOC_OPENCV3_SRC and PIL)"; continue; }
+      python3 -I $T/photos.py "$O/samples/data" "$W/img" || exit 1
+      for c in "$O"/data/haarcascades/*.xml "$O"/data/lbpcascades/*.xml "$O"/data/haarcascades_cuda/*.xml; do for i in 0 1 2 3 4 5 6 7 8; do echo "$c $W/img/ph$i.pgm"; done; done > "$W/img/cc.txt"
+      N=$(((N+1)/2)); for ((k = 0; k < N; k++)); do mkdir "$W/p/cc.$k"; split cc $k 9 cc.$k; JOB+=(cc.$k); done; N=${PARTS:-4};;
+    hog) { [ -f "$I/AARCH64" ] || [ -f "$I/FMA" ]; } && [ -n "$photos" ] || { echo "CVOBJ SKIP hog_descriptor (needs a library with fused operations as MOC_OPENCV3_PREFIX, MOC_OPENCV3_SRC and PIL)"; continue; }
+      "$W/oracle" hoggen "$W/img" && python3 -I $T/genhog_img.py "$O/samples/data" "$W/img" && python3 -I $T/genhog_img.py - "$W/img" errors || exit 1
+      for ((k = 0; k < N; k++)); do mkdir "$W/p/hog.$k"; for l in hog hogerr hogo; do split $l $k 1 hog.$k; done; JOB+=(hog.$k); done;;
+    *) echo "no group $g"; exit 2;;
+  esac
+done
+want() { case $1 in
+  lsd) cd "$W/img" && ../oracle lsd lsd*.pgm;; gc | ar) "$W/oracle" $1 "$W/img";; cc.*) "$W/oracle" cc "$W/p/$1/cc.txt";;
+  hog.*) "$W/oracle" hog "$W/p/$1/hog.txt" && { [ ! -s "$W/p/$1/hogerr.txt" ] || "$W/oracle" hogerr $(cat "$W/p/$1/hogerr.txt") | sed 's/ ok .*/ ok/'; } && "$W/oracle" hogo "$W/p/$1/hogo.txt";; esac; }
+part() {   # one part in a home folder of its own
+  local n=$1 g=${1%.*} h=$W/home.$1 o t=$SECONDS; rm -rf "$h"; mkdir -p "$h"; sed "s#@DIR@#$W/img#;s#@LIST@#$W/p/$n#" $T/pre.lua | cat - $T/$g.lua > "$W/$n.lua"
+  want $n > "$W/$n.want" 2> "$W/$n.err" & o=$!
+  nice -n 15 bash tests/box.sh "$h" "$W/handbook" "$h" "$W/$n.lua" > "$W/$n.log" 2>&1; cp "$h/out.txt" "$W/$n.have" 2> /dev/null || : > "$W/$n.have"; [ -z "$TIMES" ] || echo "$n: engine $((SECONDS-t)) s"
+  wait $o || { echo "FAIL cvobj $n: the oracle ended with $?: $(tail -2 "$W/$n.err")"; return 1; }; [ -z "$TIMES" ] || echo "$n: with the library $((SECONDS-t)) s"
+  if [ -s "$W/$n.want" ] && cmp -s "$W/$n.want" "$W/$n.have"; then echo "cvobj $n: $(wc -l < "$W/$n.want") lines agree"
+  else echo "FAIL cvobj $n: $(diff "$W/$n.want" "$W/$n.have" | head -3 | cut -c1-400)"; return 1; fi
 }
-bad=0; ids=; for n in $PARTS; do part $n & ids="$ids $!"; done; for i in $ids; do wait $i || bad=1; done
-[ "$MOC_OPENCV3_FMA" = 1 ] && [ -d "$MOC_OPENCV3_SRC/samples/data" ] || echo "CVOBJ SKIP hog_descriptor (needs MOC_OPENCV3_FMA=1 and MOC_OPENCV3_SRC)"
-[ $bad = 0 ] && echo "CVOBJ OK" || { echo "CVOBJ FAIL"; exit 1; }
+bad=0; ids=; for n in "${JOB[@]}"; do part $n & ids="$ids $!"; done; for i in $ids; do wait $i || bad=1; done
+[ $bad = 0 ] && [ ${#JOB[@]} -gt 0 ] && echo "CVOBJ OK ($*)" || { echo "CVOBJ FAIL"; exit 1; }

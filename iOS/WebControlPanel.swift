@@ -103,7 +103,7 @@ struct WebControlPanel: View {
                 SecureField(tr("Mật khẩu webcontrol.p12"), text: $tlsPassword)
                     .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
             }
-            PortField(title: tr("Cổng"), value: $webPort).disabled(server.running || server.starting || server.reopening)
+            PortEntry(title: tr("Cổng"), value: $webPort, live: true).disabled(server.running || server.starting || server.reopening)
             // allow_cors của bản gốc: cho trang web ở nguồn khác gọi API (vẫn cần token đăng nhập). Mặc định TẮT.
             Toggle(tr("Cho phép CORS (trang web khác gọi API)"), isOn: $allowCORS)
             if allowCORS {
@@ -206,30 +206,4 @@ struct WebControlPanel: View {
         return address
     }
     #endif
-}
-
-/// Port field: type the number or use −/+. Values outside 1024…65535 are rejected, the old one stays.
-struct PortField: View {
-    let title: String
-    @Binding var value: Int
-    @State private var text = ""
-    @FocusState private var focused: Bool
-    private static let range = 1024 ... 65535
-    private var typed: Int? { Int(text).flatMap { Self.range.contains($0) ? $0 : nil } }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
-                TextField("1024–65535", text: $text).keyboardType(.numberPad).multilineTextAlignment(.trailing).focused($focused).accessibilityLabel(title)
-                    .toolbar { ToolbarItemGroup(placement: .keyboard) { if focused { Spacer(); Button(tr("Xong")) { focused = false } } } }       // the number pad has no Return key
-                Stepper(title, value: $value, in: Self.range).labelsHidden()
-            }
-            if focused, typed == nil { Text(tr("Cổng phải là số từ 1024 đến 65535.")).font(.footnote).foregroundColor(.red) }
-        }
-        .onAppear { text = String(value) }
-        .onChange(of: text) { _ in if focused, let n = typed, n != value { value = n } }
-        .onChange(of: value) { n in if !focused || typed != n { text = String(n) } }
-        .onChange(of: focused) { on in if !on { text = String(value) } }
-    }
 }

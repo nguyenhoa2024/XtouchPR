@@ -19,7 +19,8 @@ struct PackageInstaller: View {
                 valueRow(tr("Tên tệp"), value: url.lastPathComponent)
                 if application {
                     if let f = facts {
-                        fact(tr("Ứng dụng"), f["name"]); fact("ID", f["identifier"]); fact(tr("Phiên bản"), f["version"]); fact(tr("Cần iOS"), f["minimum_os"])
+                        fact(tr("Ứng dụng"), f["name"]); fact("ID", f["identifier"]); fact(tr("Phiên bản"), f["version"]); fact(tr("Cần iOS"), f["minimumOS"])
+                        if (f["identifier"] as? String ?? "").isEmpty, let why = f["problem"] as? String, !why.isEmpty { Text(why).foregroundColor(.red) }       // not an application, or a damaged file
                     } else { ProgressView() }
                 }
             }

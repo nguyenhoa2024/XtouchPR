@@ -67,7 +67,7 @@ static void orb_describe(const OrbLevel *lv, KP *pts, int n, uchar *desc){ OrbWo
 static void orb_run(Pool *P, const uchar *img, int w, int h, const uchar *mask, KPV *k, int given, uchar **desc, const OrbOptions *o){
     if(given && !desc) return;
     int nlevels=o->levels, sorted=1; const int border=ORB_BORDER;
-    if(given){ nlevels=0; for(int i=0;i<k->n;i++){ int l=k->v[i].octave; if(l<0) OPENCV_SAYS(P,"features2d/src/orb.cpp",1019,"level >= 0","detectAndCompute"); if(i>0 && l<k->v[i-1].octave) sorted=0; if(l>nlevels) nlevels=l; } nlevels++; }
+    if(given){ nlevels=0; for(int i=0;i<k->n;i++){ int l=k->v[i].octave; if(l<0) OPENCV_SAYS(P,"features2d/src/orb.cpp",1019,"level >= 0","detectAndCompute"); if(i>0 && l<k->v[i-1].octave) sorted=0; if(l>nlevels) nlevels=l; } if(nlevels<INT_MAX) nlevels++; }
     if(nlevels<1){ k->n=0; return; }
     OrbLevel *lv=(OrbLevel*)pool_get(P,sizeof(OrbLevel)*(size_t)nlevels); const uchar *prev=img, *prev_mask=mask; int pw=w, ph=h, pstep=w;
     for(int l=0;l<nlevels;l++){
