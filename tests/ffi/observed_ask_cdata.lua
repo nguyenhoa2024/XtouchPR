@@ -29,6 +29,8 @@ p == p, p == p + 1, p <= p + 1, tostring((p + 3) - p), (p + 1)[0] => true , fals
 p == ffi.nullptr, p == nil, ffi.new('void *') == ffi.nullptr => false , false , true
 a & 'x' => ERR "[string \"return a & 'x'\"]:1: bad argument #2 to '__band' (number expected, got string)"
 a / 'x' => ERR "[string \"return a / 'x'\"]:1: bad argument #2 to '__div' (number expected, got string)"
+a // 0 => 0LL
+a % 0 => 12LL
 a - {} => ERR "[string \"return a - {}\"]:1: bad argument #2 to '__sub' (number expected, got table)"
 d & 1 => 0LL
 arr & 1 => ERR "[string \"return arr & 1\"]:1: bad argument #1 to '__band' (number expected, got cffi_cdata_handle)"

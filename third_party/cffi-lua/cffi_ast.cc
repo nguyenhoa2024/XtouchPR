@@ -307,6 +307,23 @@ static bool eval_unary(
     return false;
 }
 
+/* XtouchPR: x / 0 = 0, x % 0 = x, smallest / -1 = smallest for whole numbers, as arm64 divides (and the original answers); undefined in C, x86 ends the process */
+template<typename T>
+static inline bool odd_div(c_expr_binop op, T a, T b, T &r) {
+    if ((op != c_expr_binop::DIV) && (op != c_expr_binop::MOD)) {
+        return false;
+    }
+    if (!b) {
+        r = (op == c_expr_binop::DIV) ? T(0) : a;
+        return true;
+    }
+    if ((T(-1) < T(0)) && (b == T(-1))) {
+        r = (op == c_expr_binop::DIV) ? T(0ULL - (unsigned long long)(a)) : T(0);
+        return true;
+    }
+    return false;
+}
+
 static bool eval_binary(
     lua_State *L, c_value &retv, c_expr const &e, c_expr_type &et
 ) WARN_UNUSED_RET;
@@ -332,12 +349,12 @@ static bool eval_binary(
         } \
         et = let; \
         switch (let) { \
-            case c_expr_type::INT: retv.i = lval.i op rval.i; break; \
-            case c_expr_type::UINT: retv.u = lval.u op rval.u; break; \
-            case c_expr_type::LONG: retv.l = lval.l op rval.l; break; \
-            case c_expr_type::ULONG: retv.ul = lval.ul op rval.ul; break; \
-            case c_expr_type::LLONG: retv.ll = lval.ll op rval.ll; break; \
-            case c_expr_type::ULLONG: retv.ull = lval.ull op rval.ull; break; \
+            case c_expr_type::INT: if (!odd_div(c_expr_binop::opn, lval.i, rval.i, retv.i)) { retv.i = lval.i op rval.i; } break; \
+            case c_expr_type::UINT: if (!odd_div(c_expr_binop::opn, lval.u, rval.u, retv.u)) { retv.u = lval.u op rval.u; } break; \
+            case c_expr_type::LONG: if (!odd_div(c_expr_binop::opn, lval.l, rval.l, retv.l)) { retv.l = lval.l op rval.l; } break; \
+            case c_expr_type::ULONG: if (!odd_div(c_expr_binop::opn, lval.ul, rval.ul, retv.ul)) { retv.ul = lval.ul op rval.ul; } break; \
+            case c_expr_type::LLONG: if (!odd_div(c_expr_binop::opn, lval.ll, rval.ll, retv.ll)) { retv.ll = lval.ll op rval.ll; } break; \
+            case c_expr_type::ULLONG: if (!odd_div(c_expr_binop::opn, lval.ull, rval.ull, retv.ull)) { retv.ull = lval.ull op rval.ull; } break; \
             case c_expr_type::FLOAT: retv.f = lval.f op rval.f; break; \
             case c_expr_type::DOUBLE: retv.d = lval.d op rval.d; break; \
             case c_expr_type::LDOUBLE: retv.ld = lval.ld op rval.ld; break; \
@@ -380,12 +397,12 @@ static bool eval_binary(
         } \
         et = let; \
         switch (let) { \
-            case c_expr_type::INT: retv.i = lval.i op rval.i; break; \
-            case c_expr_type::UINT: retv.u = lval.u op rval.u; break; \
-            case c_expr_type::LONG: retv.l = lval.l op rval.l; break; \
-            case c_expr_type::ULONG: retv.ul = lval.ul op rval.ul; break; \
-            case c_expr_type::LLONG: retv.ll = lval.ll op rval.ll; break; \
-            case c_expr_type::ULLONG: retv.ull = lval.ull op rval.ull; break; \
+            case c_expr_type::INT: if (!odd_div(c_expr_binop::opn, lval.i, rval.i, retv.i)) { retv.i = lval.i op rval.i; } break; \
+            case c_expr_type::UINT: if (!odd_div(c_expr_binop::opn, lval.u, rval.u, retv.u)) { retv.u = lval.u op rval.u; } break; \
+            case c_expr_type::LONG: if (!odd_div(c_expr_binop::opn, lval.l, rval.l, retv.l)) { retv.l = lval.l op rval.l; } break; \
+            case c_expr_type::ULONG: if (!odd_div(c_expr_binop::opn, lval.ul, rval.ul, retv.ul)) { retv.ul = lval.ul op rval.ul; } break; \
+            case c_expr_type::LLONG: if (!odd_div(c_expr_binop::opn, lval.ll, rval.ll, retv.ll)) { retv.ll = lval.ll op rval.ll; } break; \
+            case c_expr_type::ULLONG: if (!odd_div(c_expr_binop::opn, lval.ull, rval.ull, retv.ull)) { retv.ull = lval.ull op rval.ull; } break; \
             case c_expr_type::FLOAT: \
             case c_expr_type::DOUBLE: \
             case c_expr_type::LDOUBLE: \
