@@ -281,7 +281,7 @@ do
         local pairs_ = matcher:match(own_words, words) local lo, hi = math.huge, 0 for _, m in ipairs(pairs_) do if m.distance < lo then lo = m.distance end if m.distance > hi then hi = m.distance end end
         for _, m in ipairs(pairs_) do if (hi > lo and 100 * (1 - (m.distance - lo) / (hi - lo)) or 100) >= need then a[#a + 1], b[#b + 1] = here[m.query_idx], there[m.train_idx] end end
       end
-      local h = #a > 5 and module.calib3d.find_homography(a, b)
+      local h = #a > 5 and module.calib3d.find_homography(a, b, { confidence = 0.995 })                 -- as cv::findHomography has it; the command of its own has 0.99
       if h then
         local w, t = small:size() local one, c = { index = index, confidence = #a / #here * 100 }, {}
         for i, p in ipairs { { 0, 0 }, { w, 0 }, { w, t }, { 0, t } } do

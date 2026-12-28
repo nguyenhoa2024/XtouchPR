@@ -232,19 +232,25 @@ static int refine(int kind, const float *src, const float *dst, int count, doubl
 }
 static int keep(float *p, const unsigned char *mask, int count){ int j=0; for(int i=0;i<count;i++) if(mask[i]){ if(i>j){ p[2*j]=p[2*i]; p[2*j+1]=p[2*i+1]; } j++; } return j; }
 
-/* (kind, source { x1, y1, … }, target, lmeds, threshold, max_iters, confidence, refine_iters) -> { 9 or 6 numbers }, { 0 or 1 for each pair } | nothing: no model */
+#include "image_cv_rho.h"
+extern int moc_img_stop(void);                                               /* the script was asked to stop */
+/* (kind, source { x1, y1, … }, target, lmeds, threshold, max_iters, confidence, refine_iters, rho) -> { 9 or 6 numbers }, { 0 or 1 for each pair } | nothing: no model */
 static int f_robust(lua_State *L){
     static const char *const KIND[]={"homography","affine","partial",NULL}; int kind=luaL_checkoption(L,1,NULL,KIND); luaL_checktype(L,2,LUA_TTABLE); luaL_checktype(L,3,LUA_TTABLE);
     int lmeds=lua_toboolean(L,4), max_iters=(int)luaL_checkinteger(L,6), refine_iters=(int)luaL_checkinteger(L,8); double threshold=luaL_checknumber(L,5), confidence=luaL_checknumber(L,7);
     lua_Integer len=(lua_Integer)lua_rawlen(L,2)/2; if(len>(1<<24)) return luaL_error(L,"image.cv: too many points"); int count=(int)len, size=kind==HOMOGRAPHY?9:6, ok=0; double M[9]={0};
     if(count==0) return 0;
-    float *src=(float*)lua_newuserdatauv(L,sizeof(float)*4*(size_t)count+sizeof(float)*(size_t)count+2*(size_t)count,0), *dst=src+2*(size_t)count, *err=dst+2*(size_t)count; unsigned char *mask=(unsigned char*)(err+count), *mask2=mask+count;
+    float *src=(float*)lua_newuserdatauv(L,sizeof(float)*9*(size_t)count+2*(size_t)count,0), *dst=src+2*(size_t)count, *all=dst+2*(size_t)count, *err=all+4*(size_t)count; unsigned char *mask=(unsigned char*)(err+count), *mask2=mask+count;
     for(int i=0;i<2*count;i++){ lua_rawgeti(L,2,i+1); lua_rawgeti(L,3,i+1); src[i]=(float)lua_tonumber(L,-2); dst[i]=(float)lua_tonumber(L,-1); lua_pop(L,2); }
-    memset(mask,0,(size_t)count);
+    memset(mask,0,(size_t)count); memcpy(all,src,sizeof(float)*4*(size_t)count);    /* `all`: the pairs again, for the marks at the end */
     if(kind==HOMOGRAPHY && count==4){ memset(mask,1,4); ok=kernel(kind,src,dst,count,M)>0; }
+    else if(lua_toboolean(L,9)){                                             /* a random generator and a refinement of its own */
+        void *room=lua_newuserdatauv(L,MOC_CV_RHO_ROOM(count),0); int n=moc_cv_rho(src,dst,count,threshold,max_iters,confidence,room,M,mask,moc_img_stop); if(n<0) return luaL_error(L,"stopped"); if(!n) return 0;
+        if(count>NEEDS[kind]) inliers(kind,all,all+2*(size_t)count,count,M,err,mask,threshold);
+        lua_createtable(L,9,0); for(int i=0;i<9;i++){ lua_pushnumber(L,M[i]); lua_rawseti(L,-2,i+1); } lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); } return 2;
+    }
     else ok=consensus(kind,lmeds,src,dst,count,threshold,confidence,max_iters,M,mask,err,mask2);
     if(!ok) return 0;
-    lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); }         /* before the points are moved together */
     if(count>NEEDS[kind] && (kind==HOMOGRAPHY || refine_iters>0)){
         keep(src,mask,count); int n=keep(dst,mask,count);
         if(n>0){
@@ -253,13 +259,15 @@ static int f_robust(lua_State *L){
             else { double h[4]={M[0],M[3],M[2],M[5]}; if(refine(kind,src,dst,n,h,refine_iters)) return luaL_error(L,"image.cv: out of memory"); M[0]=M[4]=h[0]; M[1]=-h[1]; M[2]=h[2]; M[3]=h[1]; M[5]=h[3]; }
         }
     }
+    /* The marks of the original belong to the refined model, for ransac and rho; those of lmeds stay the ones that were refined with (observed 28 Dec 2026). */
+    if(!lmeds && count>NEEDS[kind]) inliers(kind,all,all+2*(size_t)count,count,M,err,mask,threshold);
     lua_createtable(L,size,0); for(int i=0;i<size;i++){ lua_pushnumber(L,M[i]); lua_rawseti(L,-2,i+1); }
-    lua_insert(L,-2); return 2;
+    lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); } return 2;
 }
 
 /* ---------- descriptors: every row of one matrix against every row of another (cv::BFMatcher) ---------- */
 /* The matrix of image_cv.c, as it lays it out. */
-typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;
+#include "image_cv_view.h"
 enum { U8, S8, U16, S16, S32, F32, F64 };
 static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
 enum { L1, L2, HAMMING, HAMMING2 };
@@ -289,7 +297,6 @@ static float dist_u8(const unsigned char *a, const unsigned char *b, int n, int 
     return sqrtf(s);
 }
 static float dist(const Mat *q, int i, const Mat *t, int j, int norm){ size_t w=(size_t)q->cols; return q->type==U8 ? dist_u8(q->data+w*(size_t)i,t->data+w*(size_t)j,q->cols,norm) : dist_f32((const float*)(const void*)q->data+w*(size_t)i,(const float*)(const void*)t->data+w*(size_t)j,q->cols,norm); }
-extern int moc_img_stop(void);                                               /* the script was asked to stop */
 /* (query, train, norm, k, cross) -> for each row of the query a list of { row of train from 1, distance }, nearest first, of equal ones the earlier row; the library's sentence when the matrices do not fit.
    cross: only the pair of which each is the nearest of the other (k must be 1). A row of the query whose own nearest prefers another row gets nothing, also when some farther row of train has it as its
    nearest: OpenCV 3.4.20 asks both directions, and the original drops such a pair too (asked 2026-12-28). */

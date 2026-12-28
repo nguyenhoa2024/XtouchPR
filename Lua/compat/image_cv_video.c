@@ -11,7 +11,7 @@
 #include <string.h>
 
 /* The matrix of image_cv.c, as it lays it out. */
-typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;
+#include "image_cv_view.h"
 enum { U8, S8, U16, S16, S32, F32, F64 };
 static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
 extern int moc_img_stop(void);                                               /* the script was asked to stop */

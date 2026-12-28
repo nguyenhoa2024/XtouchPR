@@ -1,0 +1,52 @@
+-- How yolo_onnx and paddleocr_onnx prepare the picture and where they put the answer: models that give their own input back (echo, echo_cls, echo_rec, rec_w, det_h ... of models.py), asked of the original
+-- (1.3.8-20261225) on 28 Dec 2026. Each line that a question printed there is made again here; the number is the sum of all its lines.
+local Y, P, D, T = require('yolo_onnx'), require('paddleocr_onnx'), file.currentdir() .. '/onnx/', file.currentdir() .. '/onnx/prep_dict.txt'
+local out = {} local function print(...) local t = table.pack(...) for i = 1, t.n do t[i] = tostring(t[i]) end out[#out + 1] = table.concat(t, ' ') end
+local function is(name, want) local s, a = table.concat(out, '\n'), 5381 for i = 1, #s do a = (a * 33 + s:byte(i)) & 0xffffffff end if a ~= want then error(name .. ' differs:\n' .. s, 2) end out = {} end
+local function picture(w, h) local m = image.new(w, h) for y = 0, h - 1 do for x = 0, w - 1 do m:set_color(x, y, ((x * 7 + y * 3) % 256) << 16 | ((y * 9 + x * 2 + 40) % 256) << 8 | (255 - x * 5 - y) % 256) end end return m end
+local function dictionary(n) local d = {} for i = 1, n do d[i] = 'c' .. i end file.writes(T, table.concat(d, '\n') .. '\n') end
+local function reader(rec, det) return P.new { rec_model_path = D .. rec .. '.onnx', dict_path = T, det_model_path = det and D .. det .. '.onnx' } end
+-- yolo: letterbox for detectors, stretched for `classify`
+local function detect(w, h) local y = require('yolo_onnx').new({ model_path = D .. 'echo.onnx' }) local r = y:detect(picture(w, h), { confidence = 0.0001, iou = 0.99, max_det = 3000 }) print(#r, r[1] and table.concat(r[1].box, ','))
+local v = {} for _, d in ipairs(r) do local x, z = d.cx * 16 / w, d.cy * 16 / w if h > w then x, z = d.cx * 16 / h, d.cy * 16 / h end v[#v + 1] = { x, z, d.score } end
+local ox, oy = math.max(0, (16 - 16 * w / math.max(w, h)) / 2), math.max(0, (16 - 16 * h / math.max(w, h)) / 2) local t = {} for _, d in ipairs(v) do local k = math.floor((d[1] + ox - 1) / 0.29 + 0.5) + 48 * math.floor((d[2] + oy - 5) / 0.4 + 0.5) t[k] = d[3] end
+for c = 0, 2 do for q = 0, 15 do local o = {} for x = 0, 15 do local s = t[c * 256 + q * 16 + x] o[#o + 1] = s and ('%.1f'):format(s * 255) or '-' end print(table.concat(o, ' ')) end end y:close() end
+detect(16, 16) is('yo_same', 2127771760)
+detect(32, 16) is('yo_wide', 2095388021)
+detect(16, 31) is('yo_tall', 1927184679)
+detect(100, 60) is('yo_big', 3493441039)
+local function classify(w, h) local y = require('yolo_onnx').new({ model_path = D .. 'echo_cls.onnx', task = 'classify' }) local r = y:classify(picture(w, h), { topk = 192 }) print(#r.classes) local t = {} for _, d in ipairs(r.classes) do t[d.class_id] = d.value end
+for c = 0, 2 do for q = 0, 7 do local o = {} for x = 0, 7 do local s = t[c * 64 + q * 8 + x] o[#o + 1] = s and ('%.2f'):format(s * 255) or '-' end print(table.concat(o, ' ')) end end y:close() end
+classify(8, 8) is('yc_same', 2204075387)
+classify(32, 16) is('yc_wide', 1563566764)
+classify(37, 61) is('yc_big', 217658414)
+do local y = require('yolo_onnx').new({ model_path = D .. 'echo.onnx' }) local r = y:classify(picture(32, 16)) print(r.class_id, r.score, #r.classes, r.classes[1].box and table.concat(r.classes[1].box, ',')) y:close() is('yc_det', 3459285767) end
+do local y = require('yolo_onnx').new({ model_path = D .. 'det.onnx', task = 'obb' }) for _, s in ipairs { { 128, 64 }, { 64, 200 }, { 30, 40 } } do for _, d in ipairs(y:predict(image.new(s[1], s[2]))) do local p = {} for i, q in ipairs(d.points) do p[i] = ('%.3f,%.3f'):format(q.x, q.y) end print(s[1], ('%.3f %.3f %.3f %.3f %.4f'):format(d.cx, d.cy, d.w, d.h, d.theta), table.concat(p, ' '), ('%.3f %.3f %.3f %.3f %.3f %.3f'):format(d.x1, d.y1, d.x2, d.y2, d.width, d.height), table.concat(d.box, ',')) end end y:close() is('yc_obb', 1386290872) end
+do local y = require('yolo_onnx').new({ model_path = D .. 'pose.onnx', profile = { task = 'pose', decode = { class_start = 4, class_end = 5 }, pose = { keypoint_start = 5, keypoint_count = 17, keypoint_dim = 3 } } }) for _, s in ipairs { { 128, 64 }, { 50, 90 } } do for _, d in ipairs(y:pose(image.new(s[1], s[2]))) do local p = {} for i, q in ipairs(d.keypoints) do p[i] = ('%.2f,%.2f,%.2f'):format(q.x, q.y, q.score) end print(s[1], d.row_index, table.concat(d.box, ','), table.concat(p, ' ')) end end y:close() is('yp_wide', 1471563914) end
+do local y = require('yolo_onnx').new({ model_path = D .. 'seg.onnx', profile = { task = 'seg', decode = { class_start = 4, class_end = 84 }, outputs = { det = 1, proto = 2 }, seg = { coeff_start = 84, coeff_dim = 32, threshold = 0.0 } } }) for _, s in ipairs { { 128, 64 }, { 50, 90 } } do for _, d in ipairs(y:segment(image.new(s[1], s[2]))) do local m, n = d.mask, 0 for k in pairs(m.bits) do n = n + k end print(s[1], d.row_index, table.concat(d.box, ','), m.width, m.height, m.pixel_count, m.bounds and table.concat(m.bounds, ','), n) end end y:close() is('ys_wide', 3768114751) end
+do local y = require('yolo_onnx').new({ model_path = D .. 'pose.onnx', profile = { task = 'pose', decode = { class_start = 4, class_end = 5 }, pose = { keypoint_start = 5, keypoint_count = 17, keypoint_dim = 3 } } }) local ok, r = pcall(y.obb, y, picture(32, 16)) print(ok, type(r) == 'table' and #r or r) if ok then for i = 1, math.min(3, #r) do local d = r[i] print(('%.3f %.3f %.3f %.3f %.3f %.2f %d'):format(d.cx, d.cy, d.w, d.h, d.theta, d.score, d.class_id)) end end y:close() is('y_obbp', 3757599635) end
+do local y = require('yolo_onnx').new({ model_path = D .. 'seg.onnx', profile = { task = 'seg', decode = { class_start = 4, class_end = 84 }, outputs = { det = 1, proto = 2 }, seg = { coeff_start = 84, coeff_dim = 32, threshold = 0.0 } } }) local ok, r = pcall(y.obb, y, picture(32, 16)) print(ok, type(r) == 'table' and #r or r) if ok then for i = 1, math.min(3, #r) do local d = r[i] print(('%.3f %.3f %.3f %.3f %.3f %.2f %d'):format(d.cx, d.cy, d.w, d.h, d.theta, d.score, d.class_id)) end end y:close() is('y_obbs', 2368778627) end
+do local y, i = Y.new { model_path = D .. 'det.onnx' }, image.new(50, 90) local r = y:track(i) assert(('%.12f %.12f %.12f'):format(r[1].x2, r[1].y2, r[1].cx) == '19.444444656372 39.375000000000 9.722222328186', 'track: 32 bits') r = y:detect(i) assert(('%.12f'):format(r[1].x2) == '19.444444444444', 'detect: 64 bits') y:close() end
+-- reading one line: 48 rows, or as many as the model names, 32 when it names none; as wide as the line, rounded up; red first
+dictionary(1000)
+local function line(w, h) local o = reader('echo_rec') local r = o:recognize_line(picture(w, h)) local n = #r.indices local W = n // 6 print(n, W * 4)
+for k = 0, 5 do local q = {} for x = 1, W do q[x] = ('%.0f'):format((-3 + 0.006 * (r.indices[k * W + x] - 1)) * 127.5 + 127.5) end print(table.concat(q, ' ')) end o:close() end
+line(40, 48) is('pr_48', 3653545159)
+line(200, 30) is('pr_wide', 3764706277)
+line(10, 48) is('pr_nar', 1724897758)
+line(400, 40) is('pr_long', 186849495)
+-- a place found by the detector is cut out with whole sides; one that is 1.5 times as tall as wide is turned
+local function place(det) local o = reader('echo_rec', det) local r = o:ocr(picture(64, 64)) local l = r.lines[1] local v = {} for n in l.text:gmatch('c(%d+)') do v[#v + 1] = n end local W = #v // 6 print(#v, l.x, l.y, l.w, l.h, ('%.3f,%.3f %.3f,%.3f %.3f,%.3f'):format(l.box[1].x, l.box[1].y, l.box[2].x, l.box[2].y, l.box[3].x, l.box[3].y)) for k = 0, 5 do local q = {} for x = 1, W do q[x] = ('%.0f'):format((-3 + 0.006 * (v[k * W + x] - 1)) * 127.5 + 127.5) end print(table.concat(q, ' ')) end o:close() end
+place('det_ra') is('oca', 1397747418)
+place('det_rb') is('ocb', 2347539955)
+do local o = reader('echo_rec', 'det_h') local r = o:ocr(picture(64, 64)) local l = r.lines[1] local v = {} for n in l.text:gmatch('c(%d+)') do v[#v + 1] = n end local W = #v // 6 print(#v) for k = 0, 5 do local q = {} for x = 1, W do q[x] = ('%.0f'):format((-3 + 0.006 * (v[k * W + x] - 1)) * 127.5 + 127.5) end print(table.concat(q, ' ')) end o:close() is('po_c', 3229356566) end
+dictionary(1498)
+do local o = reader 'rec_w' for _, s in ipairs({ { 40, 48 }, { 37, 50 }, { 31, 17 }, { 33, 47 }, { 10, 48 }, { 3, 48 }, { 1, 60 }, { 100, 3 }, { 101, 7 }, { 200, 30 }, { 65, 32 }, { 47, 46 } }) do local ok, r = pcall(o.recognize_line, o, image.new(s[1], s[2])) print(s[1], s[2], ok and r.indices[1] or r) end o:close() is('pw', 1714825254) end
+do local o = reader 'rec_h' for _, s in ipairs { { 40, 48 }, { 30, 33 } } do print(s[1], s[2], o:recognize_line(image.new(s[1], s[2])).indices[1]) end o:close() is('ph', 963491506) end
+-- the detector: sides rounded down to a multiple of 32, red first
+do local o = reader('rec_w', 'det_h') for _, s in ipairs({ { 64, 64 }, { 100, 70 }, { 37, 50 }, { 47, 48 }, { 49, 80 }, { 79, 81 }, { 20, 90 }, { 1000, 500 }, { 960, 330 } }) do local r = o:detect(image.new(s[1], s[2])) print(s[1], s[2], #r, ('%.1f %d %d %d %d'):format((r[1].confidence - 0.5) * 4000, r[1].x, r[1].y, r[1].w, r[1].h)) end o:close() is('pd_h', 1440608133) end
+do local o = reader('rec_w', 'det_w') for _, s in ipairs({ { 64, 64 }, { 100, 70 }, { 37, 50 }, { 47, 48 }, { 49, 80 }, { 79, 81 }, { 20, 90 }, { 1000, 500 }, { 960, 330 } }) do local r = o:detect(image.new(s[1], s[2])) print(s[1], s[2], #r, ('%.1f %d %d %d %d'):format((r[1].confidence - 0.5) * 4000, r[1].x, r[1].y, r[1].w, r[1].h)) end o:close() is('pd_w', 3323827693) end
+for name, want in pairs { ['0a'] = 23630632, ['0b'] = 2145232339, ['1a'] = 4279532065, ['1b'] = 2106022858, ['2a'] = 2145304181, ['2b'] = 2106135022 } do local o = reader('rec_w', 'det_' .. name) print(('%.4f'):format((o:detect(picture(64, 64))[1].confidence - 0.7) * 20)) o:close() is(name, want) end
+for name, want in pairs { rc = 3702100519, rd = 26435459, re = 4192286784, rf = 98583389 } do local o = reader('rec_w', 'det_' .. name) local l = o:ocr(image.new(64, 64)).lines[1] print(l.text, ('%.3f,%.3f %.3f,%.3f %.3f,%.3f'):format(l.box[1].x, l.box[1].y, l.box[2].x, l.box[2].y, l.box[3].x, l.box[3].y)) o:close() is(name, want) end
+for name, want in pairs { r1 = 3371823178, r2 = 2721140733, r3 = 4236081148 } do local o = reader('rec_w', 'det_' .. name) for _, s in ipairs { { 64, 64 }, { 100, 71 } } do local l = o:ocr(image.new(s[1], s[2])).lines[1] print(l.text, l.x, l.y, l.w, l.h, ('%.3f,%.3f %.3f,%.3f %.3f,%.3f'):format(l.box[1].x, l.box[1].y, l.box[2].x, l.box[2].y, l.box[3].x, l.box[3].y)) end o:close() is(name, want) end
+os.remove(T) sys.log('PREP OK')

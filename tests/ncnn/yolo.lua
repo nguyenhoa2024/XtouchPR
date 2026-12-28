@@ -13,7 +13,7 @@ eq(keys(y), 'class_agnostic,closed,confidence,decoder,input_height,input_name,in
 eq(y.model_info.input_name, 'in0') eq(y.model_info.outputs[1].name, 'out0') eq(y.model_info.param_path, P) eq(y.model_info.model_path, B) eq(y:get_model_info().task, 'detect')
 local r = y:detect(img) eq(brief(r), '0:0.9[12.0,12.0,28.0,28.0] 1:0.7[39.0,30.0,49.0,50.0]') eq(keys(r[1]), 'box,class_id,cx,cy,height,score,width,x1,x2,y1,y2') eq(brief(y:predict(img)), brief(r)) eq(brief(y:run(img)), brief(r))
 eq(#y:detect(img, { conf = 0.85 }), 1) eq(brief(y:detect(img, { class_ids = { 1 } })), '1:0.7[39.0,30.0,49.0,50.0]') eq(brief(y:detect(img, { iou = 0.99 })), '0:0.9[12.0,12.0,28.0,28.0] 0:0.8[13.0,13.0,29.0,29.0] 1:0.7[39.0,30.0,49.0,50.0]')
-eq(brief(y:detect(wide)), '0:0.9[24.0,0,56.0,24.0] 1:0.7[78.0,28.0,98.0,64]')
+eq(brief(y:detect(wide)), '0:0.9[24.0,0.0,56.0,24.0] 1:0.7[78.0,28.0,98.0,64.0]')
 r = y:track(img) eq(r[1].row_index, 1) eq(r[2].row_index, 3) eq(r[1].track_id, 1) eq(r[2].track_id, 2)
 r = y:classify(img) eq(r.class_id, 0) near(r.score, 0.9) eq(#r.classes, 2)
 eq(raised(y.detect, y, 5), 'image load failed: expected path, bytes, base64 or image object')
@@ -27,7 +27,7 @@ do local k = Y.new({ param_path = P, model_path = B, task = 'obb' }) local q = k
 local big = image.new(640, 640) local function sorted(t) local o = {} for k in pairs(t) do o[#o + 1] = k end table.sort(o) return table.concat(o, ' ') end
 do local k = Y.new({ param_path = D .. 'pose.param', model_path = D .. 'pose.bin', task = 'pose', input_width = 64, input_height = 64 }) local i = k:get_model_info() eq(i.profile.pose.keypoint_start, 5) eq(i.profile.decode.class_end, 5) eq(i.task, 'pose')
   local q = k:predict(big) eq(brief(q), '0:0.9[120.0,120.0,280.0,280.0] 0:0.7[390.0,300.0,490.0,500.0]') eq(q[1].row_index, 1) eq(q[2].row_index, 3) eq(#q[1].keypoints, 17) local a, b = q[1].keypoints[2], q[2].keypoints[17] eq(a.x, 110.0) eq(a.y, 70.0) near(a.score, 0.05) eq(b.x, 460.0) eq(b.y, 470.0) near(b.score, 0.8)
-  q = k:pose(wide) eq(brief(q), '0:0.9[24.0,0,56.0,24.0] 0:0.7[78.0,28.0,98.0,64]') eq(q[1].keypoints[1].x, 20.0) eq(q[1].keypoints[1].y, 0) eq(q[1].keypoints[8].y, 6.0) q = k:detect(big, 0.85) eq(#q, 1) eq(q[1].keypoints, nil) eq(q[1].row_index, 1) eq(#k:track(big)[1].keypoints, 17) k:close()
+  q = k:pose(wide) eq(brief(q), '0:0.9[24.0,0.0,56.0,24.0] 0:0.7[78.0,28.0,98.0,64.0]') eq(q[1].keypoints[1].x, 20.0) eq(q[1].keypoints[1].y, 0) eq(q[1].keypoints[8].y, 6.0) q = k:detect(big, 0.85) eq(#q, 1) eq(q[1].keypoints, nil) eq(q[1].row_index, 1) eq(#k:track(big)[1].keypoints, 17) k:close()
   k = Y.new({ param_path = D .. 'pose.param', model_path = D .. 'pose.bin', input_width = 64, input_height = 64, profile = { task = 'pose' } }) eq(k.task, 'pose') eq(#k:predict(big)[1].keypoints, 17) k:close() end
 do local k = Y.new({ param_path = D .. 'seg.param', model_path = D .. 'seg.bin', task = 'seg', input_width = 64, input_height = 64 }) eq(table.concat(k.output_names, ','), 'out0,out1')
   for _, q in ipairs { k:predict(big), k:segment(wide) } do eq(#q, 2) local a, b = q[1].mask, q[2].mask eq(keys(a), 'bits,bounds,height,pixel_count,width') eq(a.width, 16) eq(a.height, 16) eq(sorted(a.bits), '52 53 68 69 84 85 100 101') eq(table.concat(a.bounds, ','), '3,3,5,7') eq(a.pixel_count, 8)

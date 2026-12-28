@@ -151,6 +151,9 @@ Net.release, Net.is_released = Net.close, Net.is_closed
 NET.__gc, PASS.__gc = function(n) if nets[n] then Net.close(n) end end, function(x) if passes[x] then Pass.release(x) end end
 function M.net(o)
   if type(o) ~= 'table' then bad(1, 'ncnn.net', 'table expected, got ' .. got(o, true)) end local param, model = o.param_path, o.model_path if param == nil or model == nil then return nil, 'param_path and model_path are required' end
+  -- threads, light_mode, use_vulkan_compute, fallback_to_cpu: the names the original reads (28 Dec 2026); num_threads and the switches of ncnn are ours
+  if o.threads ~= nil and not tonumber(o.threads) then bad(-1, 'ncnn.net', 'number expected, got ' .. type(o.threads)) end if o.use_vulkan_compute and o.fallback_to_cpu == false then return nil, 'ncnn was built without vulkan support' end
+ 
   if not exists(param) then return nil, 'failed to load ncnn param' end if not exists(model) then return nil, 'failed to load ncnn model' end
   local h, why = N.open(param, model, o) if not h then return nil, why == 'param' and 'failed to load ncnn param' or why == 'model' and 'failed to load ncnn model' or why == 'none' and NO_RUNTIME or 'not enough memory for the ncnn model' end
   local n = E.object(NET) nets[n] = h return n
