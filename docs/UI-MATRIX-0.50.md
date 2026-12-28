@@ -34,12 +34,12 @@ Cột “Trạng thái hiện” ghi màn có gì khi đang tải / trống / l�
 | Cài gói .ipa/.deb/.mobileconfig | `iOS/PackageInstaller.swift` | có / — / có | chưa có bài cho màn | TEST-SKIP |
 | Trình soạn Lua | `iOS/CodeEditor.swift`, `EditorPanel.swift`, `EditorFind.swift` | có / có / có | `editorcore`, `codeeditor`, `codetheme` | TEST-PASS |
 | Trình xem văn bản, JSON, plist | `iOS/DocumentView.swift`, `ObjectViewer.swift` | có / có / có | `textdocument`, `doctools`, `objecttree` | TEST-PASS |
-| Trình xem SQLite | `iOS/SQLiteViewer.swift` | có / có / có | `sqlitebrowser` | TEST-SKIP |
+| Trình xem SQLite | `iOS/SQLiteViewer.swift` | có / có / có | `sqlitebrowser` | TEST-PASS |
 | Trình xem HTML | `iOS/HtmlViewer.swift` | có / — / có | chưa có bài cho màn | TEST-SKIP |
 | Lua Studio | `iOS/Studio.swift` | có / có / có | chưa có bài cho màn | TEST-SKIP |
 | Studio ảnh / OCR | `iOS/ImageLab.swift` | có / có / có | `labimage`, `canvaszoom`, `pickercode` | TEST-PASS |
 | Nhật ký script | `iOS/LogViewer.swift` | có / có / có | `scriptlog`, `logbuffer` | TEST-PASS |
-| Bảng tự động hoá | `iOS/AutomationPanel.swift` | có / có / có | `autosample` | TEST-SKIP |
+| Bảng tự động hoá | `iOS/AutomationPanel.swift` | có / có / có | `autosample` | TEST-PASS |
 | Lịch chạy | `iOS/SchedulerPanel.swift` | có / có / có | `logbuffer` (tính giờ, chạy bù, đồng hồ bị vặn lùi, máy bận) | TEST-PASS |
 | Ghi thao tác | `iOS/RecorderScreen.swift` | — / — / có | `recording` | TEST-PASS |
 | Điều khiển máy khác | `iOS/RemoteControl.swift` | có / có / có | `xxtclient` | TEST-PASS |
@@ -50,14 +50,14 @@ Cột “Trạng thái hiện” ghi màn có gì khi đang tải / trống / l�
 | Biểu mẫu XUI, gói XPP | `iOS/XuiForm.swift`, `XuiModel.swift` | có / có / có | `xui` (engine thật) | TEST-PASS |
 | Đoạn mã .snippet | `iOS/SnippetView.swift` | có / có / có | `xui` | TEST-PASS |
 | Hộp thoại của script | `iOS/ScriptAlert.swift`, `Dialog.swift`, `CompatInput.swift` | — | `scriptui`, `dialogwait` | TEST-PASS một phần |
-| Widget | `MocWidget/` | — / có / — | `widget` | TEST-SKIP |
-| Trang web `/panel.html`, `/cc`, `/upgrade`, `/matrix_dict` | `iOS/Web*Page.swift` | theo từng trang | `webpage/webkit.py`, `webpage/console.py`, `web_l10n_check.py` | do nhánh `task/50-webfix` kết luận |
+| Widget | `MocWidget/` | — / có / — | `widget` | TEST-PASS |
+| Trang web `/panel.html`, `/cc`, `/upgrade`, `/matrix_dict` | `iOS/Web*Page.swift` | theo từng trang | `webpage/webkit.py`, `webpage/console.py`, `web_l10n_check.py` | TEST-PASS trên WebKitGTK; Safari thật: DEVICE-TEST-PENDING |
 
 “TEST-PASS” ở bảng này là phần logic của bài kiểm nêu tên, không phải cả màn.
 
 Bài đã chạy đạt trên mã cuối của nhánh này (2026-12-28): `licensepolicy`, `splitlayout`, `rootentry`, `explorerlisting`, `explorermodel`, `fileops`, `labimage`, `canvaszoom`, `pickercode`, `logbuffer`, `scriptlog`, `editorcore`, `codeeditor`, `codetheme`, `doctools`, `textdocument`, `objecttree`, `recording`, `xxtclient`, `volumegesture`, `dialogwait`, `xui`, `webserver`, `webpage` (WEBKIT, CONSOLE), kiểm kiểu hai chế độ, các bài dịch.
 
-Bài **chưa chạy lại** trong đợt này nên hiện là TEST-SKIP cho tới lượt chạy toàn bộ: `journal`, `autosample`, `widget`, `zipfiles`, `sqlitebrowser`, `scriptui`, `netcore`.
+Lượt kiểm đầy đủ ngày 28/12/2026 trên commit `5b80ab37` đã chạy cả `journal`, `autosample`, `widget`, `zipfiles`, `sqlitebrowser`, `scriptui`, `netcore`: đạt (96/96 phần, trang web WEBKIT, CONSOLE, CONSOLE FAULTS đạt). Năm màn không có bài kiểm riêng cho phần vẽ (cài gói, trình xem HTML, Lua Studio, Khác, Quyền) vẫn là TEST-SKIP: chỉ mới kiểm kiểu bằng SDK giả.
 
 ## 3. Đã sửa trong đợt này
 

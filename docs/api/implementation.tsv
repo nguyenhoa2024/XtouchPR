@@ -56,7 +56,7 @@ global		DISPATCH_SOURCE_TYPE_SIGNAL	userdata
 global		DISPATCH_SOURCE_TYPE_TIMER	userdata			
 global		DISPATCH_SOURCE_TYPE_WRITE	userdata			
 global		DISPATCH_TARGET_QUEUE_DEFAULT	userdata			
-global		DelAllPhoto	function	Lua/compat/system.lua:443	iOS/AutoBridge.c:3240	
+global		DelAllPhoto	function	Lua/compat/system.lua:452	iOS/AutoBridge.c:3240	
 global		IOHIDEventAppendEvent	function	Lua/compat/ffi_system.c:390		
 global		IOHIDEventCreateDigitizerEvent	function	Lua/compat/ffi_system.c:362		
 global		IOHIDEventCreateDigitizerFingerEventWithQuality	function	Lua/compat/ffi_system.c:372		
@@ -97,7 +97,7 @@ global		QOS_CLASS_UTILITY	number
 global		ROOT_USR_BIN_PATH	string			
 global		SHELL_EXE_PATH	string			
 global		XTOUCHPR_VERSION	string			
-global		XXTHomeDirectory	function	Lua/compat/std.lua:459		userPath
+global		XXTHomeDirectory	function	Lua/compat/std.lua:460		userPath
 global		XXT_ADD1S_PATH	string			
 global		XXT_BIN_PATH	string			
 global		XXT_CACHES_PATH	string			
@@ -152,23 +152,23 @@ global		___f___coreml_multi_array___index	table
 global		___f___coreml_vision_request___index	table			
 global		___f___detect_rectangles_request___index	table			
 global		accelerometer	table			
-global		accelerometer.rotate_home_on_bottom	function	Lua/compat/system.lua:435	Lua/compat/system.lua:426	
-global		accelerometer.rotate_home_on_left	function	Lua/compat/system.lua:435	Lua/compat/system.lua:426	
-global		accelerometer.rotate_home_on_right	function	Lua/compat/system.lua:435	Lua/compat/system.lua:426	
-global		accelerometer.rotate_home_on_top	function	Lua/compat/system.lua:435	Lua/compat/system.lua:426	
-global		accelerometer.shake	function	Lua/compat/system.lua:168	Lua/compat/system.lua:426	
-global		accelerometer.simulate	function	Lua/compat/system.lua:425	Lua/compat/system.lua:22	
-global		addContactToAB	function	Lua/compat/system.lua:444	Lua/compat/system.lua:14	
+global		accelerometer.rotate_home_on_bottom	function	Lua/compat/system.lua:435		
+global		accelerometer.rotate_home_on_left	function	Lua/compat/system.lua:435		
+global		accelerometer.rotate_home_on_right	function	Lua/compat/system.lua:435		
+global		accelerometer.rotate_home_on_top	function	Lua/compat/system.lua:435		
+global		accelerometer.shake	function	Lua/compat/system.lua:168	Lua/compat/system.lua:435	
+global		accelerometer.simulate	function	Lua/compat/system.lua:434	Lua/compat/system.lua:22	
+global		addContactToAB	function	Lua/compat/system.lua:453	Lua/compat/system.lua:14	
 global		addDmOcrDict	function	Lua/compat/ts.lua:18	Lua/compat/ts.lua:10	
 global		addDmOcrDictEx	function	Lua/compat/ts.lua:18	Lua/compat/ts.lua:10	
 global		addTSOcrDict	function	Lua/compat/ts.lua:18	Lua/compat/ts.lua:10	
 global		addTSOcrDictEx	function	Lua/compat/ts.lua:18	Lua/compat/ts.lua:10	
-global		answer_call	function	Lua/compat/system.lua:434	Lua/compat/system.lua:432	
+global		answer_call	function	Lua/compat/system.lua:443	Lua/compat/system.lua:441	
 global		app	table			
 global		app.all_procs	function	Lua/handbook/handbook.lua:1705	Lua/handbook/handbook.lua:1675	
 global		app.bid	function	iOS/AutoBridge.c:3807		
 global		app.bid_for_pid	function	Lua/compat/net_appobj.lua:21	Lua/compat/net_appobj.lua:7	
-global		app.bids_for_pid	function	Lua/compat/system.lua:132	Lua/compat/system.lua:26	
+global		app.bids_for_pid	function	Lua/compat/system.lua:141	Lua/compat/system.lua:26	
 global		app.build	function	iOS/AutoBridge.c:3803		
 global		app.bundle_id	function	iOS/AutoBridge.c:3801		
 global		app.bundle_path	function	Lua/compat/net_appobj.lua:16	Lua/compat/net_appobj.lua:14	
@@ -176,46 +176,46 @@ global		app.bundles	function	Lua/compat/system.lua:70	Lua/compat/system.lua:9
 global		app.can_open	function	iOS/AutoBridge.c:3835		
 global		app.close	function	Lua/compat/net_appobj.lua:27	Lua/compat/net_appobj.lua:14	app.kill
 global		app.data_path	function	Lua/compat/net_appobj.lua:16	Lua/compat/net_appobj.lua:14	
-global		app.entitlements	function	Lua/compat/system.lua:144	Lua/compat/system.lua:137	
-global		app.eval	function	Lua/compat/system.lua:160	Lua/handbook/handbook.lua:12	
+global		app.entitlements	function	Lua/compat/system.lua:144	Lua/compat/system.lua:146	
+global		app.eval	function	Lua/compat/system.lua:169	Lua/handbook/handbook.lua:12	
 global		app.front_bid	function	Lua/handbook/handbook.lua:1680	Lua/handbook/handbook.lua:1675	
 global		app.front_pid	function	Lua/handbook/handbook.lua:1686		
 global		app.group_info	function	Lua/compat/system.lua:80	Lua/compat/system.lua:18	
-global		app.idfv	function	Lua/compat/system.lua:144	Lua/compat/system.lua:137	
-global		app.info_for_pid	function	Lua/compat/system.lua:133	Lua/compat/system.lua:26	
+global		app.idfv	function	Lua/compat/system.lua:144	Lua/compat/system.lua:146	
+global		app.info_for_pid	function	Lua/compat/system.lua:142	Lua/compat/system.lua:26	
 global		app.inject	function	Lua/compat/system.lua:168	Lua/compat/std.c:105	
 global		app.input_text	function	Lua/compat/input.lua:273	iOS/AutoBridge.c:770	key.send_text
-global		app.install	function	Lua/compat/system.lua:120	Lua/compat/system.lua:18	
+global		app.install	function	Lua/compat/system.lua:129	Lua/compat/system.lua:18	
 global		app.is_front	function	iOS/AutoBridge.c:3819		
 global		app.is_running	function	Lua/compat/net_appobj.lua:16	Lua/compat/net_appobj.lua:14	
 global		app.kill	function	Lua/compat/net_appobj.lua:27	Lua/compat/net_appobj.lua:14	
 global		app.launch	function	Lua/compat/system.lua:98	Lua/compat/system.lua:93	
 global		app.local_network_permissions	function	Lua/compat/system_net.lua:197	Lua/compat/system.lua:18	
 global		app.localized_name	function	Lua/compat/system.lua:76	Lua/compat/system.lua:18	
-global		app.lsof	function	Lua/compat/system.lua:146	Lua/compat/system.lua:26	
+global		app.lsof	function	Lua/compat/system.lua:155	Lua/compat/system.lua:26	
 global		app.mem_base_address	function	Lua/compat/system.lua:168	Lua/compat/std.c:105	
 global		app.mem_find	function	Lua/compat/system.lua:168	Lua/compat/std.c:105	
 global		app.mem_read	function	Lua/compat/system.lua:168	Lua/compat/std.c:105	
 global		app.mem_write	function	Lua/compat/system.lua:168	Lua/compat/std.c:105	
 global		app.name	function	iOS/AutoBridge.c:3804		
-global		app.notification_permissions	function	Lua/compat/system.lua:140	Lua/compat/system.lua:18	
-global		app.now_playing_bid	function	Lua/compat/system.lua:141		
+global		app.notification_permissions	function	Lua/compat/system.lua:149	Lua/compat/system.lua:18	
+global		app.now_playing_bid	function	Lua/compat/system.lua:150		
 global		app.open_url	function	Lua/compat/system.lua:92	Lua/compat/system.lua:18	
 global		app.pid_for_bid	function	Lua/compat/net_appobj.lua:20	Lua/compat/net_appobj.lua:7	
-global		app.plugin_info	function	Lua/compat/system.lua:139	Lua/compat/system.lua:9	
+global		app.plugin_info	function	Lua/compat/system.lua:148	Lua/compat/system.lua:9	
 global		app.png_data_for_bid	function	Lua/compat/system.lua:84	Lua/compat/system.lua:18	
-global		app.pop_banner	function	Lua/compat/system.lua:153	Lua/compat/system.lua:18	
+global		app.pop_banner	function	Lua/compat/system.lua:162	Lua/compat/system.lua:18	
 global		app.quit	function	Lua/compat/system.lua:90	Lua/compat/system.lua:18	
 global		app.reinstall	function	Lua/compat/system.lua:105	Lua/compat/system.lua:99	
 global		app.run	function	Lua/compat/net_appobj.lua:16	Lua/compat/net_appobj.lua:14	
-global		app.set_badge	function	Lua/compat/system.lua:142	Lua/compat/system.lua:18	
+global		app.set_badge	function	Lua/compat/system.lua:151	Lua/compat/system.lua:18	
 global		app.set_orien	function	Lua/compat/system.lua:168	Lua/compat/std.c:105	
 global		app.set_speed_add	function	Lua/compat/system.lua:168	Lua/compat/std.c:105	
-global		app.set_tcc	function	Lua/compat/system.lua:161	Lua/compat/system.lua:18	
+global		app.set_tcc	function	Lua/compat/system.lua:170	Lua/compat/system.lua:18	
 global		app.shake	function	Lua/compat/system.lua:168	Lua/compat/std.c:105	
-global		app.state_for_pid	function	Lua/compat/system.lua:134	Lua/compat/system.lua:26	
-global		app.team_id	function	Lua/compat/system.lua:144	Lua/compat/system.lua:137	
-global		app.type	function	Lua/compat/system.lua:144	Lua/compat/system.lua:137	
+global		app.state_for_pid	function	Lua/compat/system.lua:143	Lua/compat/system.lua:26	
+global		app.team_id	function	Lua/compat/system.lua:144	Lua/compat/system.lua:146	
+global		app.type	function	Lua/compat/system.lua:144	Lua/compat/system.lua:146	
 global		app.uninstall	function	Lua/compat/net_appobj.lua:27	Lua/compat/net_appobj.lua:14	
 global		app.used_memory	function	Lua/compat/net_appobj.lua:23	Lua/compat/net_appobj.lua:7	
 global		app.version	function	iOS/AutoBridge.c:3802		
@@ -244,12 +244,12 @@ global		bit32.bor	function	Lua/compat/std_libs.c
 global		bit32.btest	function	Lua/compat/std_libs.c:35		
 global		bit32.bxor	function	Lua/compat/std_libs.c		
 global		bit32.extract	function	Lua/compat/std_libs.c		
-global		bit32.lrotate	function	Lua/compat/std.lua:240	Lua/compat/std_libs.c	bit32.rol
+global		bit32.lrotate	function	Lua/compat/std.lua:241	Lua/compat/std_libs.c	bit32.rol
 global		bit32.lshift	function	Lua/compat/std_libs.c		
 global		bit32.replace	function	Lua/compat/std_libs.c		
-global		bit32.rol	function	Lua/compat/std.lua:240	Lua/compat/std_libs.c	
-global		bit32.ror	function	Lua/compat/std.lua:240	Lua/compat/std_libs.c	
-global		bit32.rrotate	function	Lua/compat/std.lua:240	Lua/compat/std_libs.c	bit32.ror
+global		bit32.rol	function	Lua/compat/std.lua:241	Lua/compat/std_libs.c	
+global		bit32.ror	function	Lua/compat/std.lua:241	Lua/compat/std_libs.c	
+global		bit32.rrotate	function	Lua/compat/std.lua:241	Lua/compat/std_libs.c	bit32.ror
 global		bit32.rshift	function	Lua/compat/std_libs.c		
 global		bypass_jetsam	function	Lua/compat/ts.lua:18	Lua/compat/ts.lua:10	
 global		catchTouchPoint	function	Lua/compat/ts.lua:18	Lua/compat/ts.lua:10	
@@ -257,16 +257,16 @@ global		changeSpeed	function	Lua/compat/ts.lua:18	Lua/compat/ts.lua:10
 global		checkScriptAuth	function	Lua/compat/ts.lua:19	Lua/compat/ts.lua:10	
 global		checkTable	function	Lua/compat/ts.lua:19	Lua/compat/ts.lua:10	
 global		clear	table			
-global		clear.all_keychain	function	Lua/compat/system.lua:325	Lua/compat/system.lua:324	
+global		clear.all_keychain	function	Lua/compat/system.lua:334	Lua/compat/system.lua:333	
 global		clear.all_photos	function	iOS/AutoBridge.c:3240		
-global		clear.app_data	function	Lua/compat/system.lua:334	Lua/compat/system.lua:18	
-global		clear.caches	function	Lua/compat/system.lua:330	iOS/AutoBridge.c:3234	
-global		clear.cookies	function	Lua/compat/system.lua:331	iOS/AutoBridge.c:3233	
-global		clear.idfav	function	Lua/compat/system.lua:340	Lua/compat/system.lua:14	
-global		clear.keychain	function	Lua/compat/system.lua:326	iOS/AutoBridge.c:3235	
-global		clear.memory	function	Lua/compat/system.lua:321	iOS/AutoBridge.c:1426	
-global		clear.pasteboard	function	Lua/compat/system.lua:485	iOS/AutoBridge.c:3117	
-global		clearAllPhotos	function	Lua/compat/system.lua:443	iOS/AutoBridge.c:3240	DelAllPhoto
+global		clear.app_data	function	Lua/compat/system.lua:343	Lua/compat/system.lua:18	
+global		clear.caches	function	Lua/compat/system.lua:339	iOS/AutoBridge.c:3234	
+global		clear.cookies	function	Lua/compat/system.lua:340	iOS/AutoBridge.c:3233	
+global		clear.idfav	function	Lua/compat/system.lua:349	Lua/compat/system.lua:14	
+global		clear.keychain	function	Lua/compat/system.lua:335	iOS/AutoBridge.c:3235	
+global		clear.memory	function	Lua/compat/system.lua:330	iOS/AutoBridge.c:3337	
+global		clear.pasteboard	function	Lua/compat/system.lua:494	iOS/AutoBridge.c:3117	
+global		clearAllPhotos	function	Lua/compat/system.lua:452	iOS/AutoBridge.c:3240	DelAllPhoto
 global		clearCookies	function	Lua/compat/ts.lua:19	Lua/compat/ts.lua:10	
 global		clearIDFAV	function	Lua/compat/ts.lua:19	Lua/compat/ts.lua:10	
 global		clearKeyChain	function	Lua/compat/ts.lua:19	Lua/compat/ts.lua:10	
@@ -450,12 +450,12 @@ global		cv.version	function	iOS/AutoBridge.c:4805
 global		cv.warp_affine	function	iOS/AutoBridge.c:5047		
 global		cv.warp_perspective	function	iOS/AutoBridge.c:5115		
 global		debug	table			
-global		debug.debug	function	Lua/compat/std.lua:335		
+global		debug.debug	function	Lua/compat/std.lua:336		
 global		debug.gethook	function	iOS/AutoBridge.c:7122		
 global		debug.getinfo	function	Lua/ldblib.c:149		
 global		debug.getlocal	function	iOS/AutoBridge.c:6922		
-global		debug.getmetatable	function	Lua/compat/std.lua:329		
-global		debug.getregistry	function	Lua/compat/std.lua:334		
+global		debug.getmetatable	function	Lua/compat/std.lua:330		
+global		debug.getregistry	function	Lua/compat/std.lua:335		
 global		debug.getupvalue	function	iOS/AutoBridge.c:6960		
 global		debug.getuservalue	function	Lua/ldblib.c:65		
 global		debug.sethook	function	iOS/AutoBridge.c:7035		
@@ -469,99 +469,99 @@ global		debug.upvaluejoin	function	Lua/ldblib.c:305
 global		deepCopyTable	function	Lua/compat/ts.lua:20	Lua/compat/ts.lua:10	
 global		delFile	function	Lua/compat/ts.lua:20	Lua/compat/ts.lua:10	
 global		device	table			
-global		device.airplane_mode_off	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	
-global		device.airplane_mode_on	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	
-global		device.assistive_touch_off	function	Lua/compat/system.lua:234	Lua/compat/system.lua:226	
-global		device.assistive_touch_on	function	Lua/compat/system.lua:234	Lua/compat/system.lua:226	
-global		device.auto_brightness_off	function	Lua/compat/system.lua:176	Lua/compat/system.lua:45	
-global		device.auto_brightness_on	function	Lua/compat/system.lua:176	Lua/compat/system.lua:45	
+global		device.airplane_mode_off	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	
+global		device.airplane_mode_on	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	
+global		device.assistive_touch_off	function	Lua/compat/system.lua:234	Lua/compat/system.lua:235	
+global		device.assistive_touch_on	function	Lua/compat/system.lua:234	Lua/compat/system.lua:235	
+global		device.auto_brightness_off	function	Lua/compat/system.lua:185	Lua/compat/system.lua:45	
+global		device.auto_brightness_on	function	Lua/compat/system.lua:185	Lua/compat/system.lua:45	
 global		device.battery_level	function	Lua/handbook/handbook.lua:736	iOS/AutoBridge.c:3166	
 global		device.battery_state	function	Lua/handbook/handbook.lua:735	iOS/AutoBridge.c:3164	
-global		device.bluetooth_off	function	Lua/compat/system.lua:234	Lua/compat/system.lua:226	
-global		device.bluetooth_on	function	Lua/compat/system.lua:234	Lua/compat/system.lua:226	
+global		device.bluetooth_off	function	Lua/compat/system.lua:234	Lua/compat/system.lua:235	
+global		device.bluetooth_on	function	Lua/compat/system.lua:234	Lua/compat/system.lua:235	
 global		device.brightness	function	iOS/AutoBridge.c:3169		
-global		device.change_resolution	function	Lua/compat/system.lua:238	Lua/compat/system.lua:14	
-global		device.data_off	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	
-global		device.data_on	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	
-global		device.disconnect_wifi	function	Lua/compat/system.lua:271	Lua/compat/system.lua:45	
+global		device.change_resolution	function	Lua/compat/system.lua:247	Lua/compat/system.lua:14	
+global		device.data_off	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	
+global		device.data_on	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	
+global		device.disconnect_wifi	function	Lua/compat/system.lua:280	Lua/compat/system.lua:45	
 global		device.flash	function	iOS/AutoBridge.c:3259		
 global		device.flash_off	function	Lua/handbook/handbook.lua:740	iOS/AutoBridge.c:3259	
 global		device.flash_on	function	Lua/handbook/handbook.lua:739	iOS/AutoBridge.c:3259	
-global		device.forget_wifi	function	Lua/compat/system.lua:232	Lua/compat/system.lua:18	
-global		device.front_orien	function	Lua/compat/system.lua:182		
-global		device.home_double_tap	function	Lua/compat/system.lua:190	iOS/AutoBridge.c:1259	
-global		device.home_tap	function	Lua/compat/system.lua:189		
+global		device.forget_wifi	function	Lua/compat/system.lua:241	Lua/compat/system.lua:18	
+global		device.front_orien	function	Lua/compat/system.lua:191		
+global		device.home_double_tap	function	Lua/compat/system.lua:199	iOS/AutoBridge.c:1259	
+global		device.home_tap	function	Lua/compat/system.lua:198		
 global		device.idiom	function	iOS/AutoBridge.c:3165		
-global		device.ifaddrs	function	Lua/compat/system.lua:183	Lua/compat/system.lua:14	
-global		device.is_airplane_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
-global		device.is_assistive_touch_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
-global		device.is_auto_brightness_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
-global		device.is_bluetooth_on	function	Lua/compat/system.lua:175	Lua/compat/system.lua:37	
-global		device.is_data_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
-global		device.is_mute_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
-global		device.is_orien_locked	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
-global		device.is_reduce_motion_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
-global		device.is_reduce_motion_slide_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
+global		device.ifaddrs	function	Lua/compat/system.lua:192	Lua/compat/system.lua:14	
+global		device.is_airplane_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
+global		device.is_assistive_touch_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
+global		device.is_auto_brightness_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
+global		device.is_bluetooth_on	function	Lua/compat/system.lua:184	Lua/compat/system.lua:37	
+global		device.is_data_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
+global		device.is_mute_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
+global		device.is_orien_locked	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
+global		device.is_reduce_motion_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
+global		device.is_reduce_motion_slide_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
 global		device.is_screen_locked	function	Lua/handbook/handbook.lua:1735	Lua/handbook/handbook.lua:1675	
 global		device.is_vpn_on	function	Lua/handbook/handbook.lua:1652	iOS/AutoBridge.c:3192	
-global		device.is_wifi_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:170	
-global		device.join_wifi	function	Lua/compat/system.lua:265	Lua/compat/system.lua:248	
-global		device.join_wifi_safe	function	Lua/compat/system.lua:265	Lua/compat/system.lua:248	device.join_wifi
-global		device.join_wifi_unsafe	function	Lua/compat/system.lua:265	Lua/compat/system.lua:248	
-global		device.list_scanned_wifi	function	Lua/compat/system.lua:254	Lua/compat/system.lua:9	
-global		device.lock_orien	function	Lua/compat/system.lua:190	Lua/compat/system.lua:176	
+global		device.is_wifi_on	function	Lua/compat/system.lua:183	Lua/compat/system.lua:179	
+global		device.join_wifi	function	Lua/compat/system.lua:274	Lua/compat/system.lua:257	
+global		device.join_wifi_safe	function	Lua/compat/system.lua:274	Lua/compat/system.lua:257	device.join_wifi
+global		device.join_wifi_unsafe	function	Lua/compat/system.lua:274	Lua/compat/system.lua:257	
+global		device.list_scanned_wifi	function	Lua/compat/system.lua:263	Lua/compat/system.lua:9	
+global		device.lock_orien	function	Lua/compat/system.lua:190	Lua/compat/system.lua:185	
 global		device.lock_screen	function	Lua/compat/system.lua:234	iOS/AutoBridge.c:6117	
 global		device.model	function	iOS/AutoBridge.c:3162		
-global		device.mute_off	function	Lua/compat/system.lua:176	Lua/compat/system.lua:45	
-global		device.mute_on	function	Lua/compat/system.lua:176	Lua/compat/system.lua:45	
+global		device.mute_off	function	Lua/compat/system.lua:185	Lua/compat/system.lua:45	
+global		device.mute_on	function	Lua/compat/system.lua:185	Lua/compat/system.lua:45	
 global		device.name	function	iOS/AutoBridge.c:3161		
 global		device.orientation	function	iOS/AutoBridge.c:3170		
-global		device.play_sound	function	Lua/compat/system.lua:223	Lua/compat/system.lua:18	
-global		device.reduce_motion_off	function	Lua/compat/system.lua:234	Lua/compat/system.lua:226	
-global		device.reduce_motion_on	function	Lua/compat/system.lua:234	Lua/compat/system.lua:226	
-global		device.reduce_motion_slide_off	function	Lua/compat/system.lua:176	Lua/compat/system.lua:45	
-global		device.reduce_motion_slide_on	function	Lua/compat/system.lua:176	Lua/compat/system.lua:45	
+global		device.play_sound	function	Lua/compat/system.lua:232	Lua/compat/system.lua:18	
+global		device.reduce_motion_off	function	Lua/compat/system.lua:234	Lua/compat/system.lua:235	
+global		device.reduce_motion_on	function	Lua/compat/system.lua:234	Lua/compat/system.lua:235	
+global		device.reduce_motion_slide_off	function	Lua/compat/system.lua:185	Lua/compat/system.lua:45	
+global		device.reduce_motion_slide_on	function	Lua/compat/system.lua:185	Lua/compat/system.lua:45	
 global		device.reset_idle	function	Lua/compat/system.lua:234	iOS/AutoBridge.c:3266	
-global		device.reset_resolution	function	Lua/compat/system.lua:242	Lua/compat/system.lua:234	
-global		device.scan_wifi	function	Lua/compat/system.lua:262	Lua/compat/system.lua:255	
-global		device.scan_wifi_safe	function	Lua/compat/system.lua:262	Lua/compat/system.lua:255	device.scan_wifi
-global		device.scan_wifi_unsafe	function	Lua/compat/system.lua:262	Lua/compat/system.lua:255	device.scan_wifi
+global		device.reset_resolution	function	Lua/compat/system.lua:251	Lua/compat/system.lua:243	
+global		device.scan_wifi	function	Lua/compat/system.lua:271	Lua/compat/system.lua:264	
+global		device.scan_wifi_safe	function	Lua/compat/system.lua:271	Lua/compat/system.lua:264	device.scan_wifi
+global		device.scan_wifi_unsafe	function	Lua/compat/system.lua:271	Lua/compat/system.lua:264	device.scan_wifi
 global		device.screen_scale	function	iOS/AutoBridge.c:3167		
 global		device.screen_size	function	iOS/AutoBridge.c:3297		
 global		device.serial_number	function	Lua/handbook/handbook.lua:1731		
-global		device.set_autolock_time	function	Lua/compat/system.lua:204	Lua/compat/system.lua:22	
-global		device.set_brightness	function	Lua/compat/system.lua:200	Lua/compat/system.lua:22	
-global		device.set_name	function	Lua/compat/system.lua:203	Lua/compat/system.lua:18	
-global		device.set_volume	function	Lua/compat/system.lua:201	Lua/compat/system.lua:195	
-global		device.start_join_wifi	function	Lua/compat/system.lua:261	Lua/compat/system.lua:248	
-global		device.start_scan_wifi	function	Lua/compat/system.lua:260	Lua/compat/system.lua:255	
+global		device.set_autolock_time	function	Lua/compat/system.lua:213	Lua/compat/system.lua:22	
+global		device.set_brightness	function	Lua/compat/system.lua:209	Lua/compat/system.lua:22	
+global		device.set_name	function	Lua/compat/system.lua:212	Lua/compat/system.lua:18	
+global		device.set_volume	function	Lua/compat/system.lua:210	Lua/compat/system.lua:204	
+global		device.start_join_wifi	function	Lua/compat/system.lua:270	Lua/compat/system.lua:257	
+global		device.start_scan_wifi	function	Lua/compat/system.lua:269	Lua/compat/system.lua:264	
 global		device.stop_sound	function	Lua/compat/system.lua:234	iOS/AutoBridge.c:3293	
 global		device.system_version	function	iOS/AutoBridge.c:3163		
-global		device.turn_off_airplane	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	device.airplane_mode_off
-global		device.turn_off_bluetooth	function	Lua/compat/system.lua:234	Lua/compat/system.lua:226	device.bluetooth_off
-global		device.turn_off_data	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	device.data_off
+global		device.turn_off_airplane	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	device.airplane_mode_off
+global		device.turn_off_bluetooth	function	Lua/compat/system.lua:234	Lua/compat/system.lua:235	device.bluetooth_off
+global		device.turn_off_data	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	device.data_off
 global		device.turn_off_vpn	function	Lua/handbook/handbook.lua:1767	Lua/handbook/handbook.lua:1675	device.vpn_off
-global		device.turn_off_wifi	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	device.wifi_off
-global		device.turn_on_airplane	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	device.airplane_mode_on
-global		device.turn_on_bluetooth	function	Lua/compat/system.lua:234	Lua/compat/system.lua:226	device.bluetooth_on
-global		device.turn_on_data	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	device.data_on
+global		device.turn_off_wifi	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	device.wifi_off
+global		device.turn_on_airplane	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	device.airplane_mode_on
+global		device.turn_on_bluetooth	function	Lua/compat/system.lua:234	Lua/compat/system.lua:235	device.bluetooth_on
+global		device.turn_on_data	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	device.data_on
 global		device.turn_on_vpn	function	Lua/handbook/handbook.lua:1766		device.vpn_on
-global		device.turn_on_wifi	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	device.wifi_on
+global		device.turn_on_wifi	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	device.wifi_on
 global		device.type	function	Lua/compat/std.lua:3	iOS/AutoBridge.c:3270	
 global		device.udid	function	Lua/handbook/handbook.lua:1731		
-global		device.unlock_orien	function	Lua/compat/system.lua:190	Lua/compat/system.lua:176	
-global		device.unlock_screen	function	Lua/compat/system.lua:230	Lua/handbook/handbook.lua:1747	
+global		device.unlock_orien	function	Lua/compat/system.lua:190	Lua/compat/system.lua:185	
+global		device.unlock_screen	function	Lua/compat/system.lua:239	Lua/handbook/handbook.lua:1747	
 global		device.vendor_id	function	iOS/AutoBridge.c:3171		
 global		device.vibrate	function	Lua/compat/system.lua:234	iOS/AutoBridge.c:3263	
 global		device.vibrator	function	Lua/compat/system.lua:234	iOS/AutoBridge.c:3263	device.vibrate
-global		device.volume	function	Lua/compat/system.lua:202	Lua/compat/system.lua:18	
+global		device.volume	function	Lua/compat/system.lua:211	Lua/compat/system.lua:18	
 global		device.vpn_off	function	Lua/handbook/handbook.lua:1767	Lua/handbook/handbook.lua:1675	
 global		device.vpn_on	function	Lua/handbook/handbook.lua:1766		
 global		device.wifi_info	function	Lua/handbook/handbook.lua:1746	Lua/handbook/handbook.lua:1675	
 global		device.wifi_mac	function	Lua/handbook/handbook.lua:1731		
-global		device.wifi_off	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	
-global		device.wifi_on	function	Lua/compat/system.lua:198	Lua/handbook/handbook.lua:1739	
-global		device.wifi_operation_info	function	Lua/compat/system.lua:253		
+global		device.wifi_off	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	
+global		device.wifi_on	function	Lua/compat/system.lua:207	Lua/handbook/handbook.lua:1739	
+global		device.wifi_operation_info	function	Lua/compat/system.lua:262		
 global		deviceIsAuth	function	Lua/compat/ts.lua:20	Lua/compat/ts.lua:10	
 global		deviceIsLock	function	Lua/compat/ts.lua:20	Lua/compat/ts.lua:10	
 global		dialog	table			
@@ -644,9 +644,9 @@ global		ethconf._VERSION	string
 global		ethconf.get_config	function	Lua/compat/system_net.lua:167	Lua/compat/system_net.lua:13	
 global		ethconf.interfaces	function	Lua/compat/system_net.lua:160	Lua/compat/system_net.lua:13	
 global		ethconf.set_config	function	Lua/compat/system_net.lua:179	Lua/compat/system_net.lua:20	
-global		f___check_script_bundle	function	Lua/compat/std.lua:445	Lua/compat/std.lua:444	
-global		f___get_script_bundle_info	function	Lua/compat/std.lua:449	Lua/compat/std.lua:444	
-global		f___is_can_run	function	Lua/compat/std.lua:455		
+global		f___check_script_bundle	function	Lua/compat/std.lua:446	Lua/compat/std.lua:445	
+global		f___get_script_bundle_info	function	Lua/compat/std.lua:450	Lua/compat/std.lua:445	
+global		f___is_can_run	function	Lua/compat/std.lua:456		
 global		fakeGPS	function	Lua/compat/ts.lua:20	Lua/compat/ts.lua:10	
 global		ffi	table			
 global		ffi.C	userdata			
@@ -796,15 +796,15 @@ global		file_manager.unzip	function	Lua/compat/std.lua:191	Lua/compat/std.lua:43
 global		file_manager.write	function	iOS/AutoBridge.c:2906		
 global		file_manager.writes	function	Lua/compat/std.lua:158	iOS/AutoBridge.c:2906	file.writes
 global		file_manager.zip	function	Lua/compat/std.lua:191	Lua/compat/std.lua:43	file.zip
-global		file_manager_copy	function	Lua/compat/std.lua:234	Lua/compat/std.c:105	
+global		file_manager_copy	function	Lua/compat/std.lua:235	Lua/compat/std.c:105	
 global		file_manager_is_deletable	function	Lua/compat/std.c:105	Lua/compat/std_proc.c:512	
 global		file_manager_is_executable	function	Lua/compat/std.lua:43	Lua/compat/std.c:105	
 global		file_manager_is_readable	function	Lua/compat/std.lua:43	Lua/compat/std.c:105	
 global		file_manager_is_writable	function	Lua/compat/std.lua:43	Lua/compat/std.c:105	
 global		file_manager_mkdir_p	function	Lua/compat/std.lua:43	Lua/compat/std.c:105	
-global		file_manager_move	function	Lua/compat/std.lua:234	Lua/compat/std.c:105	
+global		file_manager_move	function	Lua/compat/std.lua:235	Lua/compat/std.c:105	
 global		file_manager_remove	function	Lua/compat/std.lua:43	Lua/compat/std.c:105	
-global		file_manager_unzip	function	Lua/compat/std.lua:235	Lua/compat/std.c:105	
+global		file_manager_unzip	function	Lua/compat/std.lua:236	Lua/compat/std.c:105	
 global		file_manager_zip	function	Lua/compat/std.lua:230	Lua/compat/std.lua:51	
 global		findColor	function	Lua/compat/ts.lua:20	Lua/compat/ts.lua:10	
 global		findColorFuzzy	function	Lua/compat/ts.lua:20	Lua/compat/ts.lua:10	
@@ -817,8 +817,8 @@ global		findImageInRegionFuzzy	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:1
 global		findMultiColorInRegionFuzzy	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:10	
 global		findMultiColorInRegionFuzzyByTable	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:10	
 global		findMultiColorInRegionFuzzyExt	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:10	
-global		fix_xxt_dirs_permissions	function	Lua/compat/std.lua:374	Lua/compat/std.lua:380	
-global		fork_dostring	function	Lua/compat/std.lua:383	Lua/compat/std.lua:380	
+global		fix_xxt_dirs_permissions	function	Lua/compat/std.lua:375	Lua/compat/std.lua:381	
+global		fork_dostring	function	Lua/compat/std.lua:384	Lua/compat/std.lua:381	
 global		frontAppBid	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:10	
 global		ftp	table			
 global		ftp.cmd	function	Lua/compat/net.lua:74	Lua/compat/net.lua:67	
@@ -857,10 +857,10 @@ global		getTSVer	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10
 global		getUserApp	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
 global		getVPNStatus	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
 global		getVersion	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
-global		get_call_address	function	Lua/compat/system.lua:435	Lua/compat/system.lua:432	
+global		get_call_address	function	Lua/compat/system.lua:444	Lua/compat/system.lua:441	
 global		get_elapsed_ms	function	iOS/AutoBridge.c:7468		
 global		get_environ	function	Lua/compat/std_proc.c:486		
-global		get_exe_dir	function	Lua/compat/std.lua:435	Lua/compat/std_proc.c:568	
+global		get_exe_dir	function	Lua/compat/std.lua:436	Lua/compat/std_proc.c:568	
 global		get_exe_environ	function	Lua/compat/std_proc.c:486		get_environ
 global		get_exe_path	function	Lua/compat/std_proc.c:568		
 global		getmetatable	function	Lua/lbaselib.c:126		
@@ -932,7 +932,7 @@ global		image.release_cgimage	function	Lua/compat/image.c:322
 global		image.release_uiimage	function	Lua/compat/image.c:322		image.release_cgimage
 global		image.type	function	Lua/compat/image.lua:12	iOS/AutoBridge.c:4078	
 global		image.vision_supported_recognition_languages	function	Lua/handbook/handbook.lua:1405	iOS/AutoBridge.c:7489	
-global		imageOperMerge	function	Lua/compat/system.lua:436	Lua/compat/system.lua:14	
+global		imageOperMerge	function	Lua/compat/system.lua:445	Lua/compat/system.lua:14	
 global		init	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
 global		initLog	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
 global		inputStr	function	Lua/compat/ts.lua:23	Lua/compat/ts.lua:10	
@@ -946,7 +946,7 @@ global		io.input	function	Lua/liolib.c:349
 global		io.lines	function	Lua/liolib.c:400		
 global		io.open	function	Lua/liolib.c:280		
 global		io.output	function	Lua/liolib.c:354		
-global		io.popen	function	Lua/compat/std.lua:280	Lua/compat/std.lua:30	
+global		io.popen	function	Lua/compat/std.lua:281	Lua/compat/std.lua:30	
 global		io.read	function	Lua/liolib.c:638		
 global		io.stderr	userdata			
 global		io.stdin	userdata			
@@ -1015,12 +1015,12 @@ global		key.input_text	function	Lua/compat/input.lua:281	iOS/AutoBridge.c:1259
 global		key.press	function	Lua/compat/input.lua:240	iOS/AutoBridge.c:5948	
 global		key.send_text	function	Lua/compat/input.lua:273	iOS/AutoBridge.c:770	
 global		key.up	function	Lua/compat/input.lua:239	iOS/AutoBridge.c:633	
-global		kill_all_children	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
-global		launch_list	function	Lua/compat/std.lua:393	Lua/compat/std.lua:358	
-global		launch_remove	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
-global		launch_start_lua_daemon	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
-global		launch_stop_lua_daemon	function	Lua/compat/std.lua:374	Lua/compat/std.lua:380	
-global		launch_submit	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
+global		kill_all_children	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
+global		launch_list	function	Lua/compat/std.lua:394	Lua/compat/std.lua:359	
+global		launch_remove	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
+global		launch_start_lua_daemon	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
+global		launch_stop_lua_daemon	function	Lua/compat/std.lua:375	Lua/compat/std.lua:381	
+global		launch_submit	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
 global		lfs	table			
 global		lfs._COPYRIGHT	string			
 global		lfs._DESCRIPTION	string			
@@ -1028,11 +1028,11 @@ global		lfs._VERSION	string
 global		lfs.attributes	function	Lua/compat/std.lua:140	Lua/compat/std_libs.c	
 global		lfs.chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7415	
 global		lfs.currentdir	function	Lua/compat/std.lua:224	Lua/compat/std_libs.c	
-global		lfs.dir	function	Lua/compat/std.lua:235	Lua/compat/std_libs.c	
+global		lfs.dir	function	Lua/compat/std.lua:236	Lua/compat/std_libs.c	
 global		lfs.link	function	Lua/compat/std.lua:161	Lua/compat/std_libs.c:35	
 global		lfs.lock	function	Lua/compat/std_libs.c		
 global		lfs.lock_dir	function	Lua/compat/std_libs.c		
-global		lfs.mkdir	function	Lua/compat/std_extra.lua:528	Lua/compat/std_libs.c	
+global		lfs.mkdir	function	Lua/compat/std_extra.lua:559	Lua/compat/std_libs.c	
 global		lfs.rmdir	function	Lua/compat/std_lang.lua:1842	Lua/compat/std_libs.c	
 global		lfs.setmode	function	Lua/compat/std_shell.lua:17	Lua/compat/std_libs.c	
 global		lfs.symlinkattributes	function	Lua/compat/std.lua:140	Lua/compat/std_libs.c	
@@ -1048,8 +1048,8 @@ global		log	function	Lua/compat/ts.lua:24	Lua/compat/ts.lua:10
 global		logDebug	function	Lua/compat/ts.lua:24	Lua/compat/ts.lua:10	
 global		luaExit	function	Lua/compat/ts.lua:24	Lua/compat/ts.lua:10	
 global		luaExitIfCall	function	Lua/compat/ts.lua:24	Lua/compat/ts.lua:10	
-global		lua_closure_dump	function	Lua/compat/std.lua:339	Lua/compat/std.lua:30	
-global		lua_exit	function	Lua/compat/std.lua:298	iOS/AutoBridge.c:1917	
+global		lua_closure_dump	function	Lua/compat/std.lua:340	Lua/compat/std.lua:30	
+global		lua_exit	function	Lua/compat/std.lua:299	iOS/AutoBridge.c:1917	
 global		lua_restart	function	iOS/AutoBridge.c:1895		os.restart
 global		mSleep	function	Lua/compat/ts.lua:25	Lua/compat/ts.lua:10	
 global		mTime	function	Lua/compat/ts.lua:25	Lua/compat/ts.lua:10	
@@ -1098,7 +1098,7 @@ global		matrix_dict	table
 global		matrix_dict.load_file	function	Lua/compat/image.lua:182	iOS/AutoBridge.c:2878	
 global		matrix_dict.load_string	function	iOS/AutoBridge.c:4407		
 global		matrix_dict.new	function	iOS/AutoBridge.c:4395		
-global		maxline_pcall	function	Lua/compat/std.lua:384	Lua/compat/std.lua:380	
+global		maxline_pcall	function	Lua/compat/std.lua:385	Lua/compat/std.lua:381	
 global		md5File	function	Lua/compat/ts.lua:24	Lua/compat/ts.lua:10	
 global		md5String	function	Lua/compat/std.lua:77	iOS/AutoBridge.c:2667	
 global		memoryRead	function	Lua/compat/ts.lua:24	Lua/compat/ts.lua:10	
@@ -1121,23 +1121,23 @@ global		new_fixed_block_8	function	Lua/compat/ffi_system.c:162
 global		new_fixed_block_x	function	Lua/compat/ffi_system.c:163		
 global		new_fixed_block_x_stret	function	Lua/compat/ffi_system.c:171		
 global		next	function	Lua/lbaselib.c:275		
-global		notifyMessage	function	Lua/compat/system.lua:447	Lua/compat/system.lua:18	
-global		notifyVibrate	function	Lua/compat/system.lua:448	Lua/compat/system.lua:18	
-global		notifyVoice	function	Lua/compat/system.lua:449	Lua/compat/system.lua:18	
+global		notifyMessage	function	Lua/compat/system.lua:456	Lua/compat/system.lua:18	
+global		notifyVibrate	function	Lua/compat/system.lua:457	Lua/compat/system.lua:18	
+global		notifyVoice	function	Lua/compat/system.lua:458	Lua/compat/system.lua:18	
 global		ocrText	function	Lua/compat/ts.lua:25	Lua/compat/ts.lua:10	
 global		openURL	function	Lua/compat/ts.lua:25	Lua/compat/ts.lua:10	
 global		os	table			
 global		os.clock	function	Lua/loslib.c:189		
 global		os.date	function	Lua/loslib.c:298		
 global		os.difftime	function	Lua/loslib.c:364		
-global		os.execute	function	Lua/compat/std.lua:272	Lua/compat/std.lua:30	
+global		os.execute	function	Lua/compat/std.lua:273	Lua/compat/std.lua:30	
 global		os.exit	function	iOS/AutoBridge.c:1917		
 global		os.getenv	function	Lua/loslib.c:183		
 global		os.remove	function	Lua/loslib.c:157		
 global		os.rename	function	Lua/loslib.c:164		
 global		os.restart	function	iOS/AutoBridge.c:1895		
-global		os.run	function	Lua/compat/std.lua:279	Lua/compat/std.lua:30	
-global		os.setenv	function	Lua/compat/std.lua:297	Lua/compat/std.lua:51	
+global		os.run	function	Lua/compat/std.lua:280	Lua/compat/std.lua:30	
+global		os.setenv	function	Lua/compat/std.lua:298	Lua/compat/std.lua:51	
 global		os.setlocale	function	Lua/compat/std_proc.c:489		
 global		os.time	function	Lua/loslib.c:340		
 global		os.tmpname	function	Lua/compat/std_proc.c:541		
@@ -1145,7 +1145,7 @@ global		package	table
 global		package.config	string			
 global		package.cpath	string			
 global		package.loaded	table			
-global		package.loadlib	function	Lua/compat/std.lua:343	Lua/compat/std_proc.c:502	
+global		package.loadlib	function	Lua/compat/std.lua:344	Lua/compat/std_proc.c:502	
 global		package.path	string			
 global		package.preload	table			
 global		package.searchers	table			
@@ -1153,9 +1153,9 @@ global		package.searchpath	function	iOS/AutoBridge.c:6264	Lua/lpeglabel/lpltree.
 global		pairs	function	Lua/lbaselib.c:292		
 global		pasteboard	table			
 global		pasteboard.clear	function	Lua/handbook/handbook.lua:1329	iOS/AutoBridge.c:2124	
-global		pasteboard.dump	function	Lua/compat/system.lua:355	Lua/compat/system.lua:353	
+global		pasteboard.dump	function	Lua/compat/system.lua:364	Lua/compat/system.lua:362	
 global		pasteboard.read	function	Lua/handbook/handbook.lua:1594	iOS/AutoBridge.c:3133	
-global		pasteboard.types	function	Lua/compat/system.lua:354	Lua/compat/system.lua:353	
+global		pasteboard.types	function	Lua/compat/system.lua:363	Lua/compat/system.lua:362	
 global		pasteboard.write	function	Lua/handbook/handbook.lua:1593	iOS/AutoBridge.c:3144	
 global		pasteboard.write_items	function	Lua/handbook/handbook.lua:1333	Lua/handbook/handbook.lua:12	
 global		path	table			
@@ -1163,10 +1163,10 @@ global		path.bundle	function	iOS/AutoBridge.c:6469
 global		path.config	function	iOS/AutoBridge.c:6477		
 global		path.data	function	iOS/AutoBridge.c:6468		
 global		path.images	function	iOS/AutoBridge.c:6475		
-global		path.join	function	iOS/AutoBridge.c:6450	iOS/AutoBridge.c:4361	
+global		path.join	function	iOS/AutoBridge.c:6450	iOS/TensorCore.h:737	
 global		path.logs	function	iOS/AutoBridge.c:6476		
 global		path.lua	function	iOS/AutoBridge.c:6474		
-global		path.remap_legacy	function	iOS/AutoBridge.c:6478	iOS/TensorCore.h:737	
+global		path.remap_legacy	function	iOS/AutoBridge.c:6478	iOS/AutoBridge.c:4361	
 global		path.scripts	function	iOS/AutoBridge.c:6473		
 global		path.sub	function	iOS/AutoBridge.c:6470		
 global		path_add_component	function	Lua/compat/std.lua:207	Lua/compat/std.lua:194	
@@ -1187,22 +1187,22 @@ global		permission.kind	function	iOS/AutoBridge.c:706
 global		permission.list	function	iOS/AutoBridge.c:727		
 global		permission.request	function	iOS/AutoBridge.c:712		
 global		permission.status	function	iOS/AutoBridge.c:700		
-global		playAudio	function	Lua/compat/system.lua:450		
+global		playAudio	function	Lua/compat/system.lua:459		
 global		plist	table			
 global		plist._PLMT	table			
 global		plist._VERSION	string			
 global		plist.array_mt	table			
 global		plist.data	function	iOS/AutoBridge.c:5515	iOS/AutoBridge.c:5514	
-global		plist.data_convert	function	Lua/compat/std.lua:430	Lua/compat/std.lua:420	
+global		plist.data_convert	function	Lua/compat/std.lua:431	Lua/compat/std.lua:421	
 global		plist.date	function	iOS/AutoBridge.c:5516	iOS/AutoBridge.c:5514	
 global		plist.decode	function	iOS/AutoBridge.c:5760	iOS/AutoBridge.c:5549	
 global		plist.decode_binary	function	iOS/AutoBridge.c:5703		
-global		plist.dump	function	Lua/compat/std.lua:430	Lua/compat/std.lua:420	
+global		plist.dump	function	Lua/compat/std.lua:431	Lua/compat/std.lua:421	
 global		plist.encode	function	iOS/AutoBridge.c:5599	iOS/AutoBridge.c:5558	
 global		plist.encode_binary	function	iOS/AutoBridge.c:5611	iOS/AutoBridge.c:5543	
 global		plist.is_wrapped	function	iOS/AutoBridge.c:5521		
-global		plist.load	function	Lua/compat/std.lua:430	Lua/compat/std.lua:420	
-global		plist.read	function	Lua/compat/std.lua:430	Lua/compat/std.lua:420	
+global		plist.load	function	Lua/compat/std.lua:431	Lua/compat/std.lua:421	
+global		plist.read	function	Lua/compat/std.lua:431	Lua/compat/std.lua:421	
 global		plist.uid	function	iOS/AutoBridge.c:5520	iOS/AutoBridge.c:5514	
 global		plist.wrap_tag	function	iOS/AutoBridge.c:5522		
 global		plist.write	function	Lua/compat/std.lua:23	iOS/AutoBridge.c:5873	
@@ -1250,13 +1250,13 @@ global		proc_queue_read	function	iOS/AutoBridge.c:1684
 global		proc_queue_size	function	iOS/AutoBridge.c:1686		
 global		proc_take	function	iOS/AutoBridge.c:1712		
 global		profile	table			
-global		profile.clear	function	Lua/compat/system.lua:413		
-global		profile.fetch	function	Lua/compat/system.lua:405	Lua/compat/system.lua:385	
-global		profile.filter	function	Lua/compat/system.lua:400	Lua/compat/system.lua:22	profile.list
-global		profile.import	function	Lua/compat/system.lua:406	Lua/compat/system.lua:18	
-global		profile.install	function	Lua/compat/system.lua:406	Lua/compat/system.lua:18	
-global		profile.list	function	Lua/compat/system.lua:400	Lua/compat/system.lua:22	
-global		profile.remove	function	Lua/compat/system.lua:412	Lua/compat/system.lua:18	
+global		profile.clear	function	Lua/compat/system.lua:422		
+global		profile.fetch	function	Lua/compat/system.lua:414	Lua/compat/system.lua:394	
+global		profile.filter	function	Lua/compat/system.lua:409	Lua/compat/system.lua:22	profile.list
+global		profile.import	function	Lua/compat/system.lua:415	Lua/compat/system.lua:18	
+global		profile.install	function	Lua/compat/system.lua:415	Lua/compat/system.lua:18	
+global		profile.list	function	Lua/compat/system.lua:409	Lua/compat/system.lua:22	
+global		profile.remove	function	Lua/compat/system.lua:421	Lua/compat/system.lua:18	
 global		randomTap	function	Lua/compat/ts.lua:25	Lua/compat/ts.lua:10	
 global		rawequal	function	Lua/lbaselib.c:149		
 global		rawget	function	Lua/lbaselib.c:166		
@@ -1267,22 +1267,22 @@ global		readFileString	function	Lua/compat/ts.lua:26	Lua/compat/ts.lua:10
 global		readPasteboard	function	Lua/compat/ts.lua:26	Lua/compat/ts.lua:10	
 global		register_atexit	function	Lua/handbook/handbook.lua:756	Lua/handbook/handbook.lua:755	
 global		register_record_notification	function	Lua/compat/input.lua:395		
-global		reject_call	function	Lua/compat/system.lua:434	Lua/compat/system.lua:432	
+global		reject_call	function	Lua/compat/system.lua:443	Lua/compat/system.lua:441	
 global		release_fixed_block	function	Lua/compat/ffi_system.c:185		Block_release
-global		removeAllContactsFromAB	function	Lua/compat/system.lua:445		
+global		removeAllContactsFromAB	function	Lua/compat/system.lua:454		
 global		require	function	iOS/AutoBridge.c:6284	iOS/AutoBridge.c:6272	
-global		resetIDLETimer	function	Lua/compat/std.lua:439		
+global		resetIDLETimer	function	Lua/compat/std.lua:440		
 global		rgbToInt	function	Lua/compat/ts.lua:26	Lua/compat/ts.lua:10	
-global		root_start	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
-global		root_state	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
-global		root_system	function	Lua/compat/std.lua:393	Lua/compat/std.lua:358	
+global		root_start	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
+global		root_state	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
+global		root_system	function	Lua/compat/std.lua:394	Lua/compat/std.lua:359	
 global		rootfs	function	Lua/handbook/handbook.lua:747	Lua/handbook/handbook.lua:12	
 global		rotateScreen	function	Lua/compat/ts.lua:26	Lua/compat/ts.lua:10	
 global		runApp	function	Lua/compat/ts.lua:26	Lua/compat/ts.lua:10	
-global		run_with_mobile_sync	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
-global		saveImageToAlbum	function	Lua/compat/system.lua:438	Lua/compat/system.lua:18	
-global		saveVideoToAlbum	function	Lua/compat/system.lua:442	Lua/compat/system.lua:18	
-global		sb_ping_json	function	Lua/compat/std.lua:457		
+global		run_with_mobile_sync	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
+global		saveImageToAlbum	function	Lua/compat/system.lua:447	Lua/compat/system.lua:18	
+global		saveVideoToAlbum	function	Lua/compat/system.lua:451	Lua/compat/system.lua:18	
+global		sb_ping_json	function	Lua/compat/std.lua:458		
 global		screen	table			
 global		screen.ORIENTATION_HOME_ON_BOTTOM	number			
 global		screen.ORIENTATION_HOME_ON_LEFT	number			
@@ -1317,7 +1317,7 @@ global		screen.ocr_text	function	Lua/handbook/handbook.lua:1441	Lua/handbook/han
 global		screen.orientation	function	iOS/AutoBridge.c:879		
 global		screen.rotate	function	iOS/AutoBridge.c:880		
 global		screen.rotate_xy	function	iOS/AutoBridge.c:897		
-global		screen.scale_factor	function	Lua/compat/std.lua:411	iOS/AutoBridge.c:922	
+global		screen.scale_factor	function	Lua/compat/std.lua:412	iOS/AutoBridge.c:922	
 global		screen.set_dev_size	function	iOS/AutoBridge.c:887		
 global		screen.set_scale	function	iOS/AutoBridge.c:881		
 global		screen.size	function	iOS/AutoBridge.c:916		
@@ -1360,9 +1360,9 @@ global		snapshotScreen	function	Lua/compat/ts.lua:28	Lua/compat/ts.lua:10
 global		spin_lock	function	Lua/compat/std_proc.c:585		
 global		spin_trylock	function	Lua/compat/std_proc.c:586		
 global		spin_unlock	function	Lua/compat/std_proc.c:587		
-global		start_cmd_daemon	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
-global		start_daemon	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
-global		start_daemon_write	function	Lua/compat/std.lua:373	Lua/compat/std.lua:380	
+global		start_cmd_daemon	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
+global		start_daemon	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
+global		start_daemon_write	function	Lua/compat/std.lua:374	Lua/compat/std.lua:381	
 global		strSplit	function	Lua/compat/ts.lua:28	Lua/compat/ts.lua:10	
 global		string	table			
 global		string.aes128	function	Lua/compat/std.lua:67	Lua/compat/std.c:105	
@@ -1401,7 +1401,7 @@ global		string.hmac_sha1b	function	Lua/compat/std.c:105	iOS/AutoBridge.c:2569
 global		string.hmac_sha256	function	Lua/compat/std.c:105	iOS/AutoBridge.c:6135	
 global		string.hmac_sha256b	function	Lua/compat/std.c:105	iOS/AutoBridge.c:2569	
 global		string.inflate	function	Lua/compat/std_libs.c:104		
-global		string.join	function	iOS/AutoBridge.c:6027	Lua/compat/image_cv.c:684	
+global		string.join	function	iOS/AutoBridge.c:6027	Lua/compat/image_cv.c:678	
 global		string.len	function	Lua/lstrlib.c:55		
 global		string.lines	function	Lua/compat/AutoBridge.c:6054	iOS/AutoBridge.c:6045	
 global		string.lower	function	Lua/lstrlib.c:124		
@@ -1441,10 +1441,10 @@ global		string.unlzma	function	Lua/compat/std_libs.c:185
 global		string.unpack	function	Lua/lstrlib.c:1600		
 global		string.upper	function	Lua/lstrlib.c:137		
 global		sys	table			
-global		sys.MGCopyAnswer	function	Lua/compat/system.lua:293	Lua/compat/system.lua:284	
-global		sys.alert	function	Lua/compat/system.lua:482	Lua/handbook/handbook.lua:12	
-global		sys.assistive_touch	function	Lua/compat/system.lua:216	Lua/compat/system.lua:209	
-global		sys.autolock_time	function	Lua/compat/system.lua:217	Lua/compat/system.lua:37	
+global		sys.MGCopyAnswer	function	Lua/compat/system.lua:293	Lua/compat/system.lua:18	
+global		sys.alert	function	Lua/compat/system.lua:491	Lua/handbook/handbook.lua:12	
+global		sys.assistive_touch	function	Lua/compat/system.lua:216	Lua/compat/system.lua:218	
+global		sys.autolock_time	function	Lua/compat/system.lua:226	Lua/compat/system.lua:37	
 global		sys.available_memory	function	Lua/handbook/handbook.lua:677	iOS/AutoBridge.c:1950	
 global		sys.cfversion	function	iOS/AutoBridge.c:1299		
 global		sys.chmod	function	Lua/compat/system.lua:506	iOS/AutoBridge.c:2035	
@@ -1452,87 +1452,87 @@ global		sys.chown	function	Lua/compat/system.lua:506	iOS/AutoBridge.c:2030
 global		sys.clear_dir	function	Lua/handbook/handbook.lua:341	iOS/AutoBridge.c:6234	
 global		sys.clock	function	iOS/AutoBridge.c:1315		
 global		sys.ctlbyname	function	iOS/AutoBridge.c:7500		
-global		sys.dismiss_alerts	function	Lua/compat/system.lua:309	iOS/AutoBridge.c:1259	
+global		sys.dismiss_alerts	function	Lua/compat/system.lua:318	iOS/AutoBridge.c:1259	
 global		sys.dlopen	function	Lua/compat/system.lua:509	Lua/compat/std_proc.c:577	
-global		sys.free_disk_space	function	Lua/compat/system.lua:289	Lua/compat/system.lua:14	
-global		sys.getegid	function	Lua/compat/std.lua:305	Lua/compat/std_proc.c:471	
+global		sys.free_disk_space	function	Lua/compat/system.lua:298	Lua/compat/system.lua:14	
+global		sys.getegid	function	Lua/compat/std.lua:306	Lua/compat/std_proc.c:471	
 global		sys.geteuid	function	Lua/compat/std_proc.c:468		
-global		sys.getgid	function	Lua/compat/std.lua:305	Lua/compat/std_proc.c:470	
+global		sys.getgid	function	Lua/compat/std.lua:306	Lua/compat/std_proc.c:470	
 global		sys.getpgid	function	Lua/compat/std_proc.c:472		
 global		sys.getpid	function	iOS/AutoBridge.c:1969		
 global		sys.getppid	function	iOS/AutoBridge.c:1970		
 global		sys.getuid	function	Lua/compat/std_proc.c:469		
-global		sys.halt	function	Lua/compat/system.lua:295	Lua/compat/system.lua:294	
-global		sys.hide_keyboard	function	Lua/compat/system.lua:316		
+global		sys.halt	function	Lua/compat/system.lua:304	Lua/compat/system.lua:303	
+global		sys.hide_keyboard	function	Lua/compat/system.lua:325		
 global		sys.input_box	function	Lua/handbook/handbook.lua:1576	Lua/handbook/handbook.lua:1536	
-global		sys.input_text	function	Lua/compat/system.lua:480	Lua/handbook/handbook.lua:12	
+global		sys.input_text	function	Lua/compat/system.lua:489	Lua/handbook/handbook.lua:12	
 global		sys.interface_language	function	Lua/compat/system_net.lua:350		
-global		sys.kill	function	Lua/compat/system.lua:506	Lua/compat/system.lua:494	
-global		sys.killall	function	Lua/compat/system.lua:509	Lua/compat/system.lua:494	
-global		sys.killall_except_self	function	Lua/compat/std.lua:397	Lua/compat/std.lua:358	
+global		sys.kill	function	Lua/compat/system.lua:506	Lua/compat/system.lua:503	
+global		sys.killall	function	Lua/compat/system.lua:509	Lua/compat/system.lua:503	
+global		sys.killall_except_self	function	Lua/compat/std.lua:398	Lua/compat/std.lua:359	
 global		sys.language	function	iOS/AutoBridge.c:3810		
 global		sys.lchmod	function	Lua/compat/system.lua:506	iOS/AutoBridge.c:2051	
-global		sys.lchmod_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:494	
+global		sys.lchmod_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:503	
 global		sys.lchown	function	Lua/compat/system.lua:506	iOS/AutoBridge.c:2039	
-global		sys.lchown_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:494	
-global		sys.lchownmod_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:494	
+global		sys.lchown_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:503	
+global		sys.lchownmod_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:503	
 global		sys.local_ip	function	iOS/AutoBridge.c:2087		
 global		sys.location_services	function	Lua/handbook/handbook.lua:733	iOS/AutoBridge.c:7479	
 global		sys.log	function	Lua/handbook/handbook.lua:134	iOS/AutoBridge.c:1281	
 global		sys.lstat	function	iOS/AutoBridge.c:2010		
-global		sys.memory_info	function	Lua/compat/system.lua:288		
-global		sys.mgcopyanswer	function	Lua/compat/system.lua:294	Lua/compat/system.lua:284	sys.MGCopyAnswer
+global		sys.memory_info	function	Lua/compat/system.lua:297		
+global		sys.mgcopyanswer	function	Lua/compat/system.lua:294	Lua/compat/system.lua:293	sys.MGCopyAnswer
 global		sys.mkdir_p	function	Lua/handbook/handbook.lua:244	Lua/handbook/handbook.lua:12	
 global		sys.mode_to_permstr	function	Lua/compat/std.c:55		
 global		sys.msleep	function	Lua/handbook/handbook.lua:516	iOS/AutoBridge.c:1259	
 global		sys.mtime	function	iOS/AutoBridge.c:1936		
 global		sys.net_time	function	Lua/handbook/handbook.lua:684	Lua/handbook/handbook.lua:12	
-global		sys.nohup	function	Lua/compat/std.lua:310	Lua/compat/std_proc.c:371	
+global		sys.nohup	function	Lua/compat/std.lua:311	Lua/compat/std_proc.c:371	
 global		sys.osversion	function	iOS/AutoBridge.c:3812		
 global		sys.parse_http_date	function	iOS/AutoBridge.c:6190	iOS/AutoBridge.c:6187	
 global		sys.permstr_to_mode	function	Lua/compat/std.c:63		
-global		sys.personalized_advertising	function	Lua/compat/system.lua:309	Lua/compat/system.lua:302	
-global		sys.port	function	Lua/compat/std.lua:320		
+global		sys.personalized_advertising	function	Lua/compat/system.lua:309	Lua/compat/system.lua:311	
+global		sys.port	function	Lua/compat/std.lua:321		
 global		sys.realpath	function	iOS/AutoBridge.c:1971		
-global		sys.reboot	function	Lua/compat/system.lua:296	Lua/compat/system.lua:14	
-global		sys.reduce_motion	function	Lua/compat/system.lua:216	Lua/compat/system.lua:209	
-global		sys.reduce_motion_slide	function	Lua/compat/system.lua:189	Lua/compat/system.lua:209	
+global		sys.reboot	function	Lua/compat/system.lua:305	Lua/compat/system.lua:14	
+global		sys.reduce_motion	function	Lua/compat/system.lua:216	Lua/compat/system.lua:218	
+global		sys.reduce_motion_slide	function	Lua/compat/system.lua:189	Lua/compat/system.lua:218	
 global		sys.remove_all_xattrs	function	Lua/compat/system.lua:508	Lua/compat/std_proc.c:520	
 global		sys.respring	function	Lua/compat/system_net.lua:209		
-global		sys.rm_rf	function	Lua/compat/std.lua:313	Lua/compat/std.lua:30	
+global		sys.rm_rf	function	Lua/compat/std.lua:314	Lua/compat/std.lua:30	
 global		sys.rnd	function	Lua/handbook/handbook.lua:683	iOS/AutoBridge.c:7469	
-global		sys.runtime_ports	function	Lua/compat/system.lua:456	Lua/compat/system.lua:455	
-global		sys.set_assistive_touch	function	Lua/compat/system.lua:210	Lua/compat/system.lua:14	
-global		sys.set_autolock_time	function	Lua/compat/system.lua:218	Lua/compat/system.lua:14	
-global		sys.set_language	function	Lua/compat/system.lua:316	Lua/compat/system.lua:306	
-global		sys.set_locale	function	Lua/compat/system.lua:316	Lua/compat/system.lua:306	
-global		sys.set_location_services	function	Lua/compat/system.lua:297	Lua/compat/system.lua:14	
-global		sys.set_personalized_advertising	function	Lua/compat/system.lua:303	Lua/compat/system.lua:14	
-global		sys.set_reduce_motion	function	Lua/compat/system.lua:210	Lua/compat/system.lua:14	
-global		sys.set_reduce_motion_slide	function	Lua/compat/system.lua:210	Lua/compat/system.lua:14	
-global		sys.set_user_tracking	function	Lua/compat/system.lua:303	Lua/compat/system.lua:14	
+global		sys.runtime_ports	function	Lua/compat/system.lua:465	Lua/compat/system.lua:464	
+global		sys.set_assistive_touch	function	Lua/compat/system.lua:219	Lua/compat/system.lua:14	
+global		sys.set_autolock_time	function	Lua/compat/system.lua:227	Lua/compat/system.lua:14	
+global		sys.set_language	function	Lua/compat/system.lua:316	Lua/compat/system.lua:315	
+global		sys.set_locale	function	Lua/compat/system.lua:316	Lua/compat/system.lua:315	
+global		sys.set_location_services	function	Lua/compat/system.lua:306	Lua/compat/system.lua:14	
+global		sys.set_personalized_advertising	function	Lua/compat/system.lua:312	Lua/compat/system.lua:14	
+global		sys.set_reduce_motion	function	Lua/compat/system.lua:219	Lua/compat/system.lua:14	
+global		sys.set_reduce_motion_slide	function	Lua/compat/system.lua:219	Lua/compat/system.lua:14	
+global		sys.set_user_tracking	function	Lua/compat/system.lua:312	Lua/compat/system.lua:14	
 global		sys.setegid	function	Lua/compat/std_proc.c:476		
 global		sys.seteuid	function	Lua/compat/std_proc.c:474		
 global		sys.setgid	function	Lua/compat/std_proc.c:475		
 global		sys.setpgid	function	Lua/compat/std_proc.c:477		
 global		sys.setuid	function	Lua/compat/std_proc.c:473		
-global		sys.signal	function	Lua/compat/std.lua:309	Lua/compat/std.lua:51	
+global		sys.signal	function	Lua/compat/std.lua:310	Lua/compat/std.lua:51	
 global		sys.sleep	function	Lua/handbook/handbook.lua:643	Lua/handbook/handbook.lua:468	
 global		sys.stat	function	iOS/AutoBridge.c:2009		
 global		sys.statvfs	function	iOS/AutoBridge.c:2012		
-global		sys.task	function	Lua/compat/std.lua:394	Lua/compat/std.lua:51	
-global		sys.task0	function	Lua/compat/std.lua:394	Lua/compat/std.lua:51	
+global		sys.task	function	Lua/compat/std.lua:395	Lua/compat/std.lua:51	
+global		sys.task0	function	Lua/compat/std.lua:395	Lua/compat/std.lua:51	
 global		sys.tick	function	iOS/AutoBridge.c:1303		
-global		sys.time	function	Lua/compat/std.lua:308	Lua/compat/std_proc.c:566	
+global		sys.time	function	Lua/compat/std.lua:309	Lua/compat/std_proc.c:566	
 global		sys.time_of_day	function	Lua/compat/std_proc.c:566		
 global		sys.times	function	iOS/AutoBridge.c:2069		
-global		sys.toast	function	Lua/compat/system.lua:481	iOS/AutoBridge.c:1288	
+global		sys.toast	function	Lua/compat/system.lua:490	iOS/AutoBridge.c:1288	
 global		sys.total_memory	function	Lua/handbook/handbook.lua:678	iOS/AutoBridge.c:1955	
-global		sys.user_tracking	function	Lua/compat/system.lua:309	Lua/compat/system.lua:302	
+global		sys.user_tracking	function	Lua/compat/system.lua:309	Lua/compat/system.lua:311	
 global		sys.utsname	function	iOS/AutoBridge.c:1977		
-global		sys.version	function	Lua/compat/std.lua:368	iOS/AutoBridge.c:3812	
-global		sys.xtversion	function	Lua/compat/system.lua:493	Lua/compat/system.lua:484	
-global		sys.zeversion	function	Lua/compat/system.lua:493	Lua/compat/system.lua:484	sys.xtversion
+global		sys.version	function	Lua/compat/std.lua:369	iOS/AutoBridge.c:3812	
+global		sys.xtversion	function	Lua/compat/system.lua:493		
+global		sys.zeversion	function	Lua/compat/system.lua:493		sys.xtversion
 global		sysLog	function	Lua/compat/ts.lua:28	Lua/compat/ts.lua:10	
 global		table	table			
 global		table.clone	function	iOS/AutoBridge.c:5992		
@@ -1567,7 +1567,7 @@ global		thread.emit	function	Lua/handbook/handbook.lua:585	Lua/handbook/handbook
 global		thread.exit	function	Lua/handbook/handbook.lua:554	Lua/handbook/handbook.lua:541	
 global		thread.isyieldable	function	Lua/compat/AutoBridge.c:6095	iOS/AutoBridge.c:6095	
 global		thread.kill	function	Lua/handbook/handbook.lua:548	Lua/handbook/handbook.lua:541	
-global		thread.msleep	function	Lua/compat/std.lua:405	iOS/AutoBridge.c:1259	
+global		thread.msleep	function	Lua/compat/std.lua:406	iOS/AutoBridge.c:1259	
 global		thread.notify	function	Lua/handbook/handbook.lua:629		
 global		thread.pump	function	Lua/handbook/handbook.lua:613	Lua/handbook/handbook.lua:505	
 global		thread.register_event	function	Lua/handbook/handbook.lua:569	Lua/handbook/handbook.lua:541	
@@ -1579,7 +1579,7 @@ global		thread.set_block	function	Lua/handbook/handbook.lua:621	Lua/handbook/han
 global		thread.set_daemon	function	Lua/handbook/handbook.lua:624	Lua/handbook/handbook.lua:541	
 global		thread.set_no_block	function	Lua/handbook/handbook.lua:622	Lua/handbook/handbook.lua:541	
 global		thread.set_strict_sleep	function	Lua/handbook/handbook.lua:623	Lua/handbook/handbook.lua:541	
-global		thread.sleep	function	Lua/compat/std.lua:405	Lua/compat/std.lua:403	
+global		thread.sleep	function	Lua/compat/std.lua:406	Lua/compat/std.lua:404	
 global		thread.start	function	iOS/AutoBridge.c:6097		
 global		thread.status	function	Lua/compat/AutoBridge.c:6095	iOS/AutoBridge.c:6095	
 global		thread.timer_start	function	Lua/handbook/handbook.lua:595	iOS/AutoBridge.c:7468	
@@ -1687,7 +1687,7 @@ global		ui_element_builtin.toggle	function	Lua/compat/input.lua:443	Lua/compat/i
 global		unlockDevice	function	Lua/compat/ts.lua:28	Lua/compat/ts.lua:10	
 global		unpack	function	Lua/ltablib.c:194		
 global		unregister_record_notification	function	Lua/compat/input.lua:396		
-global		userPath	function	Lua/compat/std.lua:459		
+global		userPath	function	Lua/compat/std.lua:460		
 global		utf8	table			
 global		utf8.char	function	Lua/lutf8lib.c:165		
 global		utf8.charpattern	string			
@@ -1696,40 +1696,40 @@ global		utf8.codes	function	Lua/lutf8lib.c:258
 global		utf8.len	function	Lua/lutf8lib.c:96		
 global		utf8.offset	function	Lua/lutf8lib.c:187		
 global		utils	table			
-global		utils.add_contacts	function	Lua/compat/system.lua:358	Lua/handbook/handbook.lua:12	
-global		utils.add_contacts_start	function	Lua/compat/system.lua:360	Lua/compat/system.lua:18	
+global		utils.add_contacts	function	Lua/compat/system.lua:367	Lua/handbook/handbook.lua:12	
+global		utils.add_contacts_start	function	Lua/compat/system.lua:369	Lua/compat/system.lua:18	
 global		utils.base64_decode	function	iOS/AutoBridge.c:2151		base64.decode
 global		utils.base64_encode	function	iOS/AutoBridge.c:2143		base64.encode
 global		utils.clear_contacts	function	Lua/handbook/handbook.lua:1634	iOS/AutoBridge.c:5366	
-global		utils.clear_contacts_start	function	Lua/compat/system.lua:366		
+global		utils.clear_contacts_start	function	Lua/compat/system.lua:375		
 global		utils.close_code_scanner	function	iOS/AutoBridge.c:5381		
 global		utils.crc32	function	iOS/AutoBridge.c:2822		
-global		utils.date_from_format	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
-global		utils.date_from_rfc1123	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
-global		utils.date_from_rfc3339	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
-global		utils.date_to_format	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
-global		utils.date_to_rfc1123	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
-global		utils.date_to_rfc3339	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
+global		utils.date_from_format	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
+global		utils.date_from_rfc1123	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
+global		utils.date_from_rfc3339	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
+global		utils.date_to_format	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
+global		utils.date_to_rfc1123	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
+global		utils.date_to_rfc3339	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
 global		utils.gen_uuid	function	iOS/AutoBridge.c:5271		
 global		utils.hex_decode	function	iOS/AutoBridge.c:2569		
 global		utils.hex_encode	function	iOS/AutoBridge.c:2561		
-global		utils.hotp_counter	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
-global		utils.hotp_next	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
+global		utils.hotp_counter	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
+global		utils.hotp_next	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
 global		utils.is_launch_via_app	function	iOS/AutoBridge.c:6216		
-global		utils.launch_args	function	Lua/compat/system.lua:368	iOS/AutoBridge.c:6213	
+global		utils.launch_args	function	Lua/compat/system.lua:377	iOS/AutoBridge.c:6213	
 global		utils.md5	function	iOS/AutoBridge.c:2667		
-global		utils.net_ip	function	Lua/compat/system.lua:370		
-global		utils.open_code_scanner	function	Lua/compat/system.lua:365	iOS/AutoBridge.c:5373	
+global		utils.net_ip	function	Lua/compat/system.lua:379		
+global		utils.open_code_scanner	function	Lua/compat/system.lua:374	iOS/AutoBridge.c:5373	
 global		utils.qr_encode	function	Lua/compat/std.lua:69	iOS/AutoBridge.c:5316	
 global		utils.random_bytes	function	iOS/AutoBridge.c:5261		
 global		utils.remove_all_contacts	function	Lua/handbook/handbook.lua:1634	iOS/AutoBridge.c:5366	utils.clear_contacts
 global		utils.sha1	function	iOS/AutoBridge.c:2722		
 global		utils.sha256	function	iOS/AutoBridge.c:2763		
 global		utils.sha512	function	iOS/AutoBridge.c:2808		
-global		utils.totp_next	function	Lua/compat/std.lua:429	Lua/compat/std.lua:420	
+global		utils.totp_next	function	Lua/compat/std.lua:430	Lua/compat/std.lua:421	
 global		utils.url_decode	function	iOS/AutoBridge.c:2593		
 global		utils.url_encode	function	iOS/AutoBridge.c:2583		
-global		utils.video_to_album	function	Lua/compat/system.lua:367	iOS/AutoBridge.c:5387	
+global		utils.video_to_album	function	Lua/compat/system.lua:376	iOS/AutoBridge.c:5387	
 global		vibrator	function	Lua/compat/ts.lua:28	Lua/compat/ts.lua:10	
 global		vocr	table			
 global		vocr.ocr_image	function	iOS/HostExtras.h:123		
@@ -1739,11 +1739,11 @@ global		vocr.report_error	function	iOS/AutoBridge.c:6208	iOS/AutoBridge.c:4361
 global		vpnconf	table			
 global		vpnconf._VERSION	string			
 global		vpnconf.connect	function	Lua/handbook/handbook.lua:1666	Lua/handbook/handbook.lua:1641	
-global		vpnconf.create	function	Lua/compat/system.lua:417	Lua/handbook/handbook.lua:1657	
-global		vpnconf.delete	function	Lua/compat/system.lua:419	Lua/handbook/handbook.lua:1665	
+global		vpnconf.create	function	Lua/compat/system.lua:426	Lua/handbook/handbook.lua:1657	
+global		vpnconf.delete	function	Lua/compat/system.lua:428	Lua/handbook/handbook.lua:1665	
 global		vpnconf.disconnect	function	Lua/handbook/handbook.lua:1666	Lua/handbook/handbook.lua:1641	
-global		vpnconf.list	function	Lua/compat/system.lua:416	Lua/compat/system.lua:9	
-global		vpnconf.select	function	Lua/compat/system.lua:418	Lua/handbook/handbook.lua:1663	
+global		vpnconf.list	function	Lua/compat/system.lua:425	Lua/compat/system.lua:9	
+global		vpnconf.select	function	Lua/compat/system.lua:427	Lua/handbook/handbook.lua:1663	
 global		vpnconf.selected	function	Lua/handbook/handbook.lua:1664	Lua/handbook/handbook.lua:1640	
 global		vpnconf.status	function	Lua/handbook/handbook.lua:1667	Lua/handbook/handbook.lua:1640	
 global		wLog	function	Lua/compat/ts.lua:28	Lua/compat/ts.lua:10	
@@ -1801,9 +1801,9 @@ global		xui.show	function	Lua/compat/input.lua:340	Lua/compat/input.lua:417
 global		xui.write	function	Lua/compat/input.lua:414	Lua/compat/input.lua:24	
 global		xui_dialog_dismiss	function	Lua/compat/input.lua:400	Lua/compat/input.lua:27	
 global		xui_dialog_show	function	Lua/compat/input.lua:399	Lua/compat/input.lua:17	
-global		xxtouch_ping	function	Lua/compat/std.lua:374	Lua/compat/std.lua:380	
-global		xxtouch_restart	function	Lua/compat/std.lua:374	Lua/compat/std.lua:380	
-global		xxtouch_start_watcher	function	Lua/compat/std.lua:374	Lua/compat/std.lua:380	
+global		xxtouch_ping	function	Lua/compat/std.lua:375	Lua/compat/std.lua:381	
+global		xxtouch_restart	function	Lua/compat/std.lua:375	Lua/compat/std.lua:381	
+global		xxtouch_start_watcher	function	Lua/compat/std.lua:375	Lua/compat/std.lua:381	
 global		zip	table			
 global		zip.CREATE	number			
 global		zip.EXCL	number			
@@ -2027,11 +2027,11 @@ module	cURL.safe	multi_init	function	third_party/lua-curl/lua/cURL/impl/cURL.lua
 module	cURL.safe	share_init	function	third_party/lua-curl/lua/cURL/impl/cURL.lua:481		
 module	cURL.utils	find_ca_bundle	function	third_party/lua-curl/lua/cURL/utils.lua:22		
 module	captcha_recognizer	AUTHOR	string			
-module	captcha_recognizer	Slider	function	Lua/compat/image_models.lua:200		
+module	captcha_recognizer	Slider	function	Lua/compat/image_models.lua:203		
 module	captcha_recognizer	VERSION	string			
-module	captcha_recognizer	new	function	Lua/compat/image_models.lua:195	Lua/compat/image_models.lua:111	
-module	captcha_recognizer	providers	function	Lua/compat/image_models.lua:193	Lua/compat/image_models.lua:108	
-module	captcha_recognizer	version	function	Lua/compat/image_models.lua:192		
+module	captcha_recognizer	new	function	Lua/compat/image_models.lua:198	Lua/compat/image_models.lua:114	
+module	captcha_recognizer	providers	function	Lua/compat/image_models.lua:196	Lua/compat/image_models.lua:111	
+module	captcha_recognizer	version	function	Lua/compat/image_models.lua:195		
 module	cjson	_NAME	string			
 module	cjson	_VERSION	string			
 module	cjson	array_mt	table			
@@ -2199,11 +2199,11 @@ module	date	time	function	third_party/date/date.lua:685	third_party/date/date.lu
 module	date	version	number			
 module	ddddocr	AUTHOR	string			
 module	ddddocr	VERSION	string			
-module	ddddocr	available_colors	function	Lua/compat/image_models.lua:103		
-module	ddddocr	new	function	Lua/compat/image_models.lua:122	Lua/compat/image_models.lua:111	
-module	ddddocr	slide_comparison	function	Lua/compat/image_models.lua:180	Lua/compat/image_models.lua:171	
-module	ddddocr	slide_match	function	Lua/compat/image_models.lua:172	Lua/compat/image_models.lua:171	
-module	ddddocr	version	function	Lua/compat/image_models.lua:98		
+module	ddddocr	available_colors	function	Lua/compat/image_models.lua:106		
+module	ddddocr	new	function	Lua/compat/image_models.lua:125	Lua/compat/image_models.lua:114	
+module	ddddocr	slide_comparison	function	Lua/compat/image_models.lua:183	Lua/compat/image_models.lua:174	
+module	ddddocr	slide_match	function	Lua/compat/image_models.lua:175	Lua/compat/image_models.lua:174	
+module	ddddocr	version	function	Lua/compat/image_models.lua:101		
 module	dm	FindMatrix	function	iOS/AutoBridge.c:6378	iOS/AutoBridge.c:6305	
 module	dm	FindStr	function	iOS/AutoBridge.c:6356	iOS/AutoBridge.c:6305	
 module	dm	LoadDict	function	iOS/AutoBridge.c:6349	iOS/AutoBridge.c:6303	
@@ -2389,7 +2389,7 @@ module	iconv	open	function	third_party/lua-iconv/luaiconv.c:96		require('iconv')
 module	image.cv	_AUTHOR	string			
 module	image.cv	_CV_VERSION	string			
 module	image.cv	_VERSION	string			
-module	image.cv	_of	function	Lua/compat/image_cv.lua:365	Lua/compat/image_cv.c:98	
+module	image.cv	_of	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:98	
 module	image.cv	absdiff	function	Lua/compat/image_cv.lua:89	Lua/compat/image_cv.c:106	cv.mat:absdiff
 module	image.cv	adaptive_threshold	function	Lua/compat/image_cv.lua:141	Lua/compat/image_cv.c:106	cv.mat:adaptive_threshold
 module	image.cv	add	function	Lua/compat/image_cv.lua:89	Lua/compat/image_cv.c:106	cv.mat:add
@@ -2399,16 +2399,16 @@ module	image.cv	arc_length	function	Lua/compat/image_cv.lua:267	Lua/compat/image
 module	image.cv	aruco	table			
 module	image.cv	aruco.detect_markers	function	Lua/compat/image_cv_obj.lua:130	Lua/compat/image_cv.c:106	
 module	image.cv	bilateral_filter	function	Lua/compat/image_cv.lua:139	Lua/compat/image_cv.c:106	cv.mat:bilateral_filter
-module	image.cv	binarization	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
-module	image.cv	binarization_copy	function	Lua/compat/image_cv.lua:355	Lua/compat/image_cv.c:106	
-module	image.cv	binarize	function	Lua/compat/image_cv.lua:355	Lua/compat/image_cv.c:106	
-module	image.cv	binarize_copy	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
-module	image.cv	binaryzation	function	Lua/compat/image_cv.lua:355	Lua/compat/image_cv.c:106	
-module	image.cv	binaryzation_copy	function	Lua/compat/image_cv.lua:355	Lua/compat/image_cv.c:106	
-module	image.cv	bitwise_and	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	cv.mat:bitwise_and
+module	image.cv	binarization	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
+module	image.cv	binarization_copy	function	Lua/compat/image_cv.lua:342	Lua/compat/image_cv.c:106	
+module	image.cv	binarize	function	Lua/compat/image_cv.lua:342	Lua/compat/image_cv.c:106	
+module	image.cv	binarize_copy	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
+module	image.cv	binaryzation	function	Lua/compat/image_cv.lua:342	Lua/compat/image_cv.c:106	
+module	image.cv	binaryzation_copy	function	Lua/compat/image_cv.lua:342	Lua/compat/image_cv.c:106	
+module	image.cv	bitwise_and	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	cv.mat:bitwise_and
 module	image.cv	bitwise_not	function	Lua/compat/image_cv.lua:92	Lua/compat/image_cv.c:106	cv.mat:bitwise_not
-module	image.cv	bitwise_or	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	cv.mat:bitwise_or
-module	image.cv	bitwise_xor	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	cv.mat:bitwise_xor
+module	image.cv	bitwise_or	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	cv.mat:bitwise_or
+module	image.cv	bitwise_xor	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	cv.mat:bitwise_xor
 module	image.cv	blur	function	Lua/compat/image_cv.lua:131	Lua/compat/image_cv.c:106	cv.mat:blur
 module	image.cv	bounding_rect	function	Lua/compat/image_cv.lua:268	Lua/compat/image_cv.c:106	
 module	image.cv	box_points	function	Lua/compat/image_cv.lua:61	Lua/compat/image_cv.c:106	
@@ -2419,11 +2419,11 @@ module	image.cv	calib3d.estimate_affine_partial_2d	function	Lua/compat/image_cv_
 module	image.cv	calib3d.find_homography	function	Lua/compat/image_cv_feat.lua:67	Lua/compat/image_cv.c:106	
 module	image.cv	canny	function	Lua/compat/image_cv.lua:175	Lua/compat/image_cv.c:106	cv.mat:canny
 module	image.cv	cart_to_polar	function	Lua/compat/image_cv.lua:101	Lua/compat/image_cv.c:106	cv.mat:cart_to_polar
-module	image.cv	circle	function	Lua/compat/image_cv.lua:324	Lua/compat/image_cv.c:106	cv.mat:circle
+module	image.cv	circle	function	Lua/compat/image_cv.lua:308	Lua/compat/image_cv.c:106	cv.mat:circle
 module	image.cv	clahe	function	Lua/compat/image_cv.lua:177	Lua/compat/image_cv.c:106	cv.mat:clahe
 module	image.cv	compare	function	Lua/compat/image_cv.lua:96	Lua/compat/image_cv.c:106	cv.mat:compare
 module	image.cv	compare_hist	function	Lua/compat/image_cv.lua:235	Lua/compat/image_cv.c:106	cv.mat:compare_hist
-module	image.cv	compare_image	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
+module	image.cv	compare_image	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
 module	image.cv	connected_components_with_stats	function	Lua/compat/image_cv.lua:239	Lua/compat/image_cv.c:106	cv.mat:connected_components_with_stats
 module	image.cv	contour_area	function	Lua/compat/image_cv.lua:266	Lua/compat/image_cv.c:106	
 module	image.cv	convert_scale_abs	function	Lua/compat/image_cv.lua:97	Lua/compat/image_cv.c:106	cv.mat:convert_scale_abs
@@ -2434,10 +2434,10 @@ module	image.cv	core	table
 module	image.cv	core.absdiff	function	Lua/compat/image_cv.lua:89	Lua/compat/image_cv.c:106	
 module	image.cv	core.add	function	Lua/compat/image_cv.lua:89	Lua/compat/image_cv.c:106	
 module	image.cv	core.add_weighted	function	Lua/compat/image_cv.lua:94	Lua/compat/image_cv.c:106	
-module	image.cv	core.bitwise_and	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	
+module	image.cv	core.bitwise_and	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	
 module	image.cv	core.bitwise_not	function	Lua/compat/image_cv.lua:92	Lua/compat/image_cv.c:106	
-module	image.cv	core.bitwise_or	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	
-module	image.cv	core.bitwise_xor	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	
+module	image.cv	core.bitwise_or	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	
+module	image.cv	core.bitwise_xor	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	
 module	image.cv	core.cart_to_polar	function	Lua/compat/image_cv.lua:101	Lua/compat/image_cv.c:106	
 module	image.cv	core.compare	function	Lua/compat/image_cv.lua:96	Lua/compat/image_cv.c:106	
 module	image.cv	core.convert_scale_abs	function	Lua/compat/image_cv.lua:97	Lua/compat/image_cv.c:106	
@@ -2467,7 +2467,7 @@ module	image.cv	core.repeat	function	Lua/compat/image_cv.lua:198	Lua/compat/imag
 module	image.cv	core.rotate	function	Lua/compat/image_cv.lua:195	Lua/compat/image_cv.c:106	
 module	image.cv	core.set_to	function	Lua/compat/image_cv.lua:103	Lua/compat/image_cv.c:106	
 module	image.cv	core.split	function	Lua/compat/image_cv.lua:208	Lua/compat/image_cv.c:106	
-module	image.cv	core.subtract	function	Lua/compat/image_cv.lua:431	Lua/compat/image_cv.c:106	
+module	image.cv	core.subtract	function	Lua/compat/image_cv.lua:418	Lua/compat/image_cv.c:106	
 module	image.cv	core.sum	function	Lua/compat/image_cv.lua:228	Lua/compat/image_cv.c:106	
 module	image.cv	core.transform	function	Lua/compat/image_cv.lua:256	Lua/compat/image_cv.c:106	
 module	image.cv	core.transpose	function	Lua/compat/image_cv.lua:193	Lua/compat/image_cv.c:106	
@@ -2475,11 +2475,11 @@ module	image.cv	core.vconcat	function	Lua/compat/image_cv.lua:197	Lua/compat/ima
 module	image.cv	count_non_zero	function	Lua/compat/image_cv.lua:229	Lua/compat/image_cv.c:106	cv.mat:count_non_zero
 module	image.cv	create_hanning_window	function	Lua/compat/image_cv.lua:221	Lua/compat/image_cv.c:106	
 module	image.cv	cvt_color	function	Lua/compat/image_cv.lua:214	Lua/compat/image_cv.c:106	cv.mat:cvt_color
-module	image.cv	detect_templates	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
+module	image.cv	detect_templates	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
 module	image.cv	dilate	function	Lua/compat/image_cv.lua:163	Lua/compat/image_cv.c:106	cv.mat:dilate
 module	image.cv	distance_transform	function	Lua/compat/image_cv.lua:178	Lua/compat/image_cv.c:106	cv.mat:distance_transform
 module	image.cv	divide	function	Lua/compat/image_cv.lua:93	Lua/compat/image_cv.c:106	cv.mat:divide
-module	image.cv	draw_contours	function	Lua/compat/image_cv.lua:330	Lua/compat/image_cv.c:106	cv.mat:draw_contours
+module	image.cv	draw_contours	function	Lua/compat/image_cv.lua:314	Lua/compat/image_cv.c:106	cv.mat:draw_contours
 module	image.cv	equalize_hist	function	Lua/compat/image_cv.lua:176	Lua/compat/image_cv.c:106	cv.mat:equalize_hist
 module	image.cv	erode	function	Lua/compat/image_cv.lua:162	Lua/compat/image_cv.c:106	cv.mat:erode
 module	image.cv	extract_channel	function	Lua/compat/image_cv.lua:210	Lua/compat/image_cv.c:106	cv.mat:extract_channel
@@ -2491,19 +2491,19 @@ module	image.cv	features2d.flann_matcher	function	Lua/compat/image_cv_feat2.lua:
 module	image.cv	features2d.orb	function	Lua/compat/image_cv_feat2.lua:78	Lua/compat/image_cv.c:106	
 module	image.cv	features2d.sift	function	Lua/compat/image_cv_feat2.lua:71	Lua/compat/image_cv.c:106	
 module	image.cv	features2d.simple_blob_detector	function	Lua/compat/image_cv_feat.lua:144	Lua/compat/image_cv.c:106	
-module	image.cv	fill_poly	function	Lua/compat/image_cv.lua:327	Lua/compat/image_cv.c:106	cv.mat:fill_poly
+module	image.cv	fill_poly	function	Lua/compat/image_cv.lua:311	Lua/compat/image_cv.c:106	cv.mat:fill_poly
 module	image.cv	find_contours	function	Lua/compat/image_cv.lua:262	Lua/compat/image_cv.c:106	cv.mat:find_contours
-module	image.cv	find_image	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
-module	image.cv	find_image_old	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
+module	image.cv	find_image	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
+module	image.cv	find_image_old	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
 module	image.cv	find_non_zero	function	Lua/compat/image_cv.lua:230	Lua/compat/image_cv.c:106	cv.mat:find_non_zero
-module	image.cv	find_polygon	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
-module	image.cv	find_shapes	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
-module	image.cv	fit_ellipse	function	Lua/compat/image_cv.lua:307	Lua/compat/image_cv.c:106	
-module	image.cv	fit_ellipse_ams	function	Lua/compat/image_cv.lua:307	Lua/compat/image_cv.c:106	
-module	image.cv	fit_ellipse_direct	function	Lua/compat/image_cv.lua:307	Lua/compat/image_cv.c:106	
-module	image.cv	fit_line	function	Lua/compat/image_cv.lua:309	Lua/compat/image_cv.c:106	
+module	image.cv	find_polygon	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
+module	image.cv	find_shapes	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
+module	image.cv	fit_ellipse	function	Lua/compat/image_cv.lua:493	Lua/compat/image_cv.c:106	
+module	image.cv	fit_ellipse_ams	function	Lua/compat/image_cv.lua:493	Lua/compat/image_cv.c:106	
+module	image.cv	fit_ellipse_direct	function	Lua/compat/image_cv.lua:493	Lua/compat/image_cv.c:106	
+module	image.cv	fit_line	function	Lua/compat/image_cv.lua:293	Lua/compat/image_cv.c:106	
 module	image.cv	flip	function	Lua/compat/image_cv.lua:194	Lua/compat/image_cv.c:106	cv.mat:flip
-module	image.cv	flood_fill	function	Lua/compat/image_cv.lua:338	Lua/compat/image_cv.c:106	cv.mat:flood_fill
+module	image.cv	flood_fill	function	Lua/compat/image_cv.lua:322	Lua/compat/image_cv.c:106	cv.mat:flood_fill
 module	image.cv	from_image	function	Lua/compat/image_cv.lua:73	Lua/compat/image_cv.c:106	
 module	image.cv	gaussian_blur	function	Lua/compat/image_cv.lua:133	Lua/compat/image_cv.c:106	cv.mat:gaussian_blur
 module	image.cv	get_affine_transform	function	Lua/compat/image_cv.lua:254	Lua/compat/image_cv.c:106	
@@ -2511,11 +2511,11 @@ module	image.cv	get_perspective_transform	function	Lua/compat/image_cv.lua:254	L
 module	image.cv	get_rect_sub_pix	function	Lua/compat/image_cv.lua:200	Lua/compat/image_cv.c:106	cv.mat:get_rect_sub_pix
 module	image.cv	get_rotation_matrix_2d	function	Lua/compat/image_cv.lua:255	Lua/compat/image_cv.c:106	
 module	image.cv	get_structuring_element	function	Lua/compat/image_cv.lua:160	Lua/compat/image_cv.c:106	
-module	image.cv	get_text_size	function	Lua/compat/image_cv.lua:333	Lua/compat/image_cv.c:106	
-module	image.cv	good_features_to_track	function	Lua/compat/image_cv.lua:348	Lua/compat/image_cv.c:106	cv.mat:good_features_to_track
+module	image.cv	get_text_size	function	Lua/compat/image_cv.lua:317	Lua/compat/image_cv.c:106	
+module	image.cv	good_features_to_track	function	Lua/compat/image_cv.lua:333	Lua/compat/image_cv.c:106	cv.mat:good_features_to_track
 module	image.cv	hconcat	function	Lua/compat/image_cv.lua:197	Lua/compat/image_cv.c:106	
-module	image.cv	hough_circles	function	Lua/compat/image_cv.lua:345	Lua/compat/image_cv.c:106	cv.mat:hough_circles
-module	image.cv	hough_lines_p	function	Lua/compat/image_cv.lua:343	Lua/compat/image_cv.c:106	cv.mat:hough_lines_p
+module	image.cv	hough_circles	function	Lua/compat/image_cv.lua:329	Lua/compat/image_cv.c:106	cv.mat:hough_circles
+module	image.cv	hough_lines_p	function	Lua/compat/image_cv.lua:327	Lua/compat/image_cv.c:106	cv.mat:hough_lines_p
 module	image.cv	hu_moments	function	Lua/compat/image_cv.lua:284	iOS/AutoBridge.c:4078	cv.mat:hu_moments
 module	image.cv	img_hash	table			
 module	image.cv	img_hash.average_hash	function	Lua/compat/image_cv_more.lua:166	Lua/compat/image_cv.c:106	
@@ -2538,7 +2538,7 @@ module	image.cv	imgproc.box_points	function	Lua/compat/image_cv.lua:61	Lua/compa
 module	image.cv	imgproc.calc_back_project	function	Lua/compat/image_cv_more.lua:136	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.calc_hist	function	Lua/compat/image_cv.lua:233	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.canny	function	Lua/compat/image_cv.lua:175	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.circle	function	Lua/compat/image_cv.lua:324	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.circle	function	Lua/compat/image_cv.lua:308	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.clahe	function	Lua/compat/image_cv.lua:177	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.compare_hist	function	Lua/compat/image_cv.lua:235	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.connected_components_with_stats	function	Lua/compat/image_cv.lua:239	Lua/compat/image_cv.c:106	
@@ -2549,52 +2549,52 @@ module	image.cv	imgproc.create_hanning_window	function	Lua/compat/image_cv.lua:2
 module	image.cv	imgproc.cvt_color	function	Lua/compat/image_cv.lua:214	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.dilate	function	Lua/compat/image_cv.lua:163	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.distance_transform	function	Lua/compat/image_cv.lua:178	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.draw_contours	function	Lua/compat/image_cv.lua:330	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.draw_contours	function	Lua/compat/image_cv.lua:314	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.equalize_hist	function	Lua/compat/image_cv.lua:176	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.erode	function	Lua/compat/image_cv.lua:162	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.fill_poly	function	Lua/compat/image_cv.lua:327	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.fill_poly	function	Lua/compat/image_cv.lua:311	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.filter_2d	function	Lua/compat/image_cv_more.lua:113	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.find_contours	function	Lua/compat/image_cv.lua:262	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.fit_ellipse	function	Lua/compat/image_cv.lua:307	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.fit_ellipse_ams	function	Lua/compat/image_cv.lua:307	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.fit_ellipse_direct	function	Lua/compat/image_cv.lua:307	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.fit_line	function	Lua/compat/image_cv.lua:309	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.flood_fill	function	Lua/compat/image_cv.lua:338	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.fit_ellipse	function	Lua/compat/image_cv.lua:493	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.fit_ellipse_ams	function	Lua/compat/image_cv.lua:493	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.fit_ellipse_direct	function	Lua/compat/image_cv.lua:493	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.fit_line	function	Lua/compat/image_cv.lua:293	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.flood_fill	function	Lua/compat/image_cv.lua:322	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.gaussian_blur	function	Lua/compat/image_cv.lua:133	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.get_affine_transform	function	Lua/compat/image_cv.lua:254	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.get_perspective_transform	function	Lua/compat/image_cv.lua:254	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.get_rect_sub_pix	function	Lua/compat/image_cv.lua:200	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.get_rotation_matrix_2d	function	Lua/compat/image_cv.lua:255	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.get_structuring_element	function	Lua/compat/image_cv.lua:160	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.get_text_size	function	Lua/compat/image_cv.lua:333	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.good_features_to_track	function	Lua/compat/image_cv.lua:348	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.get_text_size	function	Lua/compat/image_cv.lua:317	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.good_features_to_track	function	Lua/compat/image_cv.lua:333	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.grab_cut	function	Lua/compat/image_cv_obj.lua:58	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.hough_circles	function	Lua/compat/image_cv.lua:345	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.hough_circles	function	Lua/compat/image_cv.lua:329	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.hough_lines	function	Lua/compat/image_cv_more.lua:130	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.hough_lines_p	function	Lua/compat/image_cv.lua:343	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.hough_lines_p	function	Lua/compat/image_cv.lua:327	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.hu_moments	function	Lua/compat/image_cv.lua:284	iOS/AutoBridge.c:4078	
-module	image.cv	imgproc.intersect_convex_convex	function	Lua/compat/image_cv.lua:316	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.intersect_convex_convex	function	Lua/compat/image_cv.lua:300	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.laplacian	function	Lua/compat/image_cv.lua:155	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.line	function	Lua/compat/image_cv.lua:321	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.line	function	Lua/compat/image_cv.lua:305	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.line_segment_detector	function	Lua/compat/image_cv_obj.lua:44	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.match_shapes	function	Lua/compat/image_cv.lua:285	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.match_template	function	Lua/compat/image_cv.lua:342	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.match_template	function	Lua/compat/image_cv.lua:326	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.median_blur	function	Lua/compat/image_cv.lua:138	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.min_area_rect	function	Lua/compat/image_cv.lua:287	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.min_enclosing_circle	function	Lua/compat/image_cv.lua:289	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.min_enclosing_triangle	function	Lua/compat/image_cv.lua:290	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.moments	function	Lua/compat/image_cv.lua:283	iOS/AutoBridge.c:4078	
 module	image.cv	imgproc.morphology_ex	function	Lua/compat/image_cv.lua:166	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.phase_correlate	function	Lua/compat/image_cv.lua:349	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.point_polygon_test	function	Lua/compat/image_cv.lua:313	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.polylines	function	Lua/compat/image_cv.lua:326	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.put_text	function	Lua/compat/image_cv.lua:335	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.phase_correlate	function	Lua/compat/image_cv.lua:336	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.point_polygon_test	function	Lua/compat/image_cv.lua:297	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.polylines	function	Lua/compat/image_cv.lua:310	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.put_text	function	Lua/compat/image_cv.lua:319	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.pyr_down	function	Lua/compat/image_cv.lua:203	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.pyr_up	function	Lua/compat/image_cv.lua:204	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.rectangle	function	Lua/compat/image_cv.lua:322	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.rectangle	function	Lua/compat/image_cv.lua:306	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.remap	function	Lua/compat/image_cv.lua:192	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.resize	function	Lua/compat/image_cv.lua:181	Lua/compat/image_cv.c:106	
-module	image.cv	imgproc.rotated_rectangle_intersection	function	Lua/compat/image_cv.lua:317	Lua/compat/image_cv.c:106	
+module	image.cv	imgproc.rotated_rectangle_intersection	function	Lua/compat/image_cv.lua:301	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.scharr	function	Lua/compat/image_cv.lua:152	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.sep_filter_2d	function	Lua/compat/image_cv_more.lua:120	Lua/compat/image_cv.c:106	
 module	image.cv	imgproc.sobel	function	Lua/compat/image_cv.lua:147	Lua/compat/image_cv.c:106	
@@ -2604,20 +2604,20 @@ module	image.cv	imgproc.warp_perspective	function	Lua/compat/image_cv.lua:58	Lua
 module	image.cv	imgproc.watershed	function	Lua/compat/image_cv_more.lua:156	Lua/compat/image_cv.c:106	
 module	image.cv	in_range	function	Lua/compat/image_cv.lua:98	Lua/compat/image_cv.c:106	cv.mat:in_range
 module	image.cv	insert_channel	function	Lua/compat/image_cv.lua:211	Lua/compat/image_cv.c:106	cv.mat:insert_channel
-module	image.cv	intersect_convex_convex	function	Lua/compat/image_cv.lua:316	Lua/compat/image_cv.c:106	
-module	image.cv	is	function	Lua/compat/image_cv.lua:561	iOS/AutoBridge.c:4078	
+module	image.cv	intersect_convex_convex	function	Lua/compat/image_cv.lua:300	Lua/compat/image_cv.c:106	
+module	image.cv	is	function	Lua/compat/image_cv.lua:548	iOS/AutoBridge.c:4078	
 module	image.cv	laplacian	function	Lua/compat/image_cv.lua:155	Lua/compat/image_cv.c:106	cv.mat:laplacian
-module	image.cv	line	function	Lua/compat/image_cv.lua:321	Lua/compat/image_cv.c:106	cv.mat:line
+module	image.cv	line	function	Lua/compat/image_cv.lua:305	Lua/compat/image_cv.c:106	cv.mat:line
 module	image.cv	magnitude	function	Lua/compat/image_cv.lua:99	Lua/compat/image_cv.c:106	cv.mat:magnitude
 module	image.cv	mat	table			
 module	image.cv	mat.eye	function	Lua/compat/image_cv_more.lua:56	Lua/compat/image_cv.c:106	
 module	image.cv	mat.from_bytes	function	Lua/compat/image_cv_more.lua:62	Lua/compat/image_cv.c:106	
 module	image.cv	mat.from_table	function	Lua/compat/image_cv_more.lua:57	Lua/compat/image_cv.c:106	
-module	image.cv	mat.is	function	Lua/compat/image_cv.lua:12		
+module	image.cv	mat.is	function	Lua/compat/image_cv.lua:12	Lua/compat/image_cv.c:29	
 module	image.cv	mat.ones	function	Lua/compat/image_cv_more.lua:55	Lua/compat/image_cv.c:106	
 module	image.cv	mat.zeros	function	Lua/compat/image_cv_more.lua:54	Lua/compat/image_cv.c:106	
 module	image.cv	match_shapes	function	Lua/compat/image_cv.lua:285	Lua/compat/image_cv.c:106	
-module	image.cv	match_template	function	Lua/compat/image_cv.lua:342	Lua/compat/image_cv.c:106	cv.mat:match_template
+module	image.cv	match_template	function	Lua/compat/image_cv.lua:326	Lua/compat/image_cv.c:106	cv.mat:match_template
 module	image.cv	mean	function	Lua/compat/image_cv.lua:141	Lua/compat/image_cv.c:106	cv.mat:mean
 module	image.cv	mean_std_dev	function	Lua/compat/image_cv.lua:227	Lua/compat/image_cv.c:106	cv.mat:mean_std_dev
 module	image.cv	median_blur	function	Lua/compat/image_cv.lua:138	Lua/compat/image_cv.c:106	cv.mat:median_blur
@@ -2642,34 +2642,34 @@ module	image.cv	paddle_ocr	function	Lua/compat/image_paddle.lua:124	Lua/compat/i
 module	image.cv	paddle_ocr_init	function	Lua/compat/image_paddle.lua:118	Lua/compat/image_cv.c:106	
 module	image.cv	perspective_transform	function	Lua/compat/image_cv.lua:257	Lua/compat/image_cv.c:106	
 module	image.cv	phase	function	Lua/compat/image_cv.lua:100	Lua/compat/image_cv.c:106	cv.mat:phase
-module	image.cv	phase_correlate	function	Lua/compat/image_cv.lua:349	Lua/compat/image_cv.c:106	cv.mat:phase_correlate
-module	image.cv	point_polygon_test	function	Lua/compat/image_cv.lua:313	Lua/compat/image_cv.c:106	
+module	image.cv	phase_correlate	function	Lua/compat/image_cv.lua:336	Lua/compat/image_cv.c:106	cv.mat:phase_correlate
+module	image.cv	point_polygon_test	function	Lua/compat/image_cv.lua:297	Lua/compat/image_cv.c:106	
 module	image.cv	polar_to_cart	function	Lua/compat/image_cv.lua:102	Lua/compat/image_cv.c:106	cv.mat:polar_to_cart
-module	image.cv	polylines	function	Lua/compat/image_cv.lua:326	Lua/compat/image_cv.c:106	cv.mat:polylines
-module	image.cv	put_text	function	Lua/compat/image_cv.lua:335	Lua/compat/image_cv.c:106	cv.mat:put_text
+module	image.cv	polylines	function	Lua/compat/image_cv.lua:310	Lua/compat/image_cv.c:106	cv.mat:polylines
+module	image.cv	put_text	function	Lua/compat/image_cv.lua:319	Lua/compat/image_cv.c:106	cv.mat:put_text
 module	image.cv	pyr_down	function	Lua/compat/image_cv.lua:203	Lua/compat/image_cv.c:106	cv.mat:pyr_down
 module	image.cv	pyr_up	function	Lua/compat/image_cv.lua:204	Lua/compat/image_cv.c:106	cv.mat:pyr_up
-module	image.cv	rectangle	function	Lua/compat/image_cv.lua:322	Lua/compat/image_cv.c:106	cv.mat:rectangle
+module	image.cv	rectangle	function	Lua/compat/image_cv.lua:306	Lua/compat/image_cv.c:106	cv.mat:rectangle
 module	image.cv	reduce	function	Lua/compat/image_cv.lua:232	Lua/compat/image_cv.c:106	cv.mat:reduce
 module	image.cv	remap	function	Lua/compat/image_cv.lua:192	Lua/compat/image_cv.c:106	cv.mat:remap
 module	image.cv	repeat	function	Lua/compat/image_cv.lua:198	Lua/compat/image_cv.c:106	cv.mat:repeat
 module	image.cv	resize	function	Lua/compat/image_cv.lua:181	Lua/compat/image_cv.c:106	cv.mat:resize
-module	image.cv	resize_copy	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
+module	image.cv	resize_copy	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
 module	image.cv	rotate	function	Lua/compat/image_cv.lua:195	Lua/compat/image_cv.c:106	cv.mat:rotate
-module	image.cv	rotated_rectangle_intersection	function	Lua/compat/image_cv.lua:317	Lua/compat/image_cv.c:106	
+module	image.cv	rotated_rectangle_intersection	function	Lua/compat/image_cv.lua:301	Lua/compat/image_cv.c:106	
 module	image.cv	scharr	function	Lua/compat/image_cv.lua:152	Lua/compat/image_cv.c:106	cv.mat:scharr
 module	image.cv	set_to	function	Lua/compat/image_cv.lua:103	Lua/compat/image_cv.c:106	cv.mat:set_to
 module	image.cv	sobel	function	Lua/compat/image_cv.lua:147	Lua/compat/image_cv.c:106	cv.mat:sobel
 module	image.cv	split	function	Lua/compat/image_cv.lua:208	Lua/compat/image_cv.c:106	cv.mat:split
-module	image.cv	stitch_long	function	Lua/compat/image_cv.lua:358	Lua/compat/image_cv.c:106	
-module	image.cv	subtract	function	Lua/compat/image_cv.lua:431	Lua/compat/image_cv.c:106	cv.mat:subtract
+module	image.cv	stitch_long	function	Lua/compat/image_cv.lua:345	Lua/compat/image_cv.c:106	
+module	image.cv	subtract	function	Lua/compat/image_cv.lua:418	Lua/compat/image_cv.c:106	cv.mat:subtract
 module	image.cv	sum	function	Lua/compat/image_cv.lua:228	Lua/compat/image_cv.c:106	cv.mat:sum
 module	image.cv	threshold	function	Lua/compat/image_cv.lua:123	Lua/compat/image_cv.c:106	cv.mat:threshold
 module	image.cv	to_image	function	Lua/compat/image_cv.lua:74	Lua/compat/image_cv.c:106	cv.mat:to_image
-module	image.cv	to_shapes	function	Lua/compat/image_cv.lua:352	Lua/compat/image_cv.c:106	
+module	image.cv	to_shapes	function	Lua/compat/image_cv.lua:339	Lua/compat/image_cv.c:106	
 module	image.cv	transform	function	Lua/compat/image_cv.lua:256	Lua/compat/image_cv.c:106	
 module	image.cv	transpose	function	Lua/compat/image_cv.lua:193	Lua/compat/image_cv.c:106	cv.mat:transpose
-module	image.cv	type	function	Lua/compat/image_cv.lua:561	iOS/AutoBridge.c:4078	
+module	image.cv	type	function	Lua/compat/image_cv.lua:548	iOS/AutoBridge.c:4078	
 module	image.cv	vconcat	function	Lua/compat/image_cv.lua:197	Lua/compat/image_cv.c:106	
 module	image.cv	version	function	Lua/compat/image_cv.lua:72	Lua/compat/image_cv.c:106	
 module	image.cv	video	table			
@@ -2688,7 +2688,7 @@ module	image.cv	xfeatures2d.surf	function	Lua/compat/image_cv_feat2.lua:101	Lua/
 module	image.tess_ocr	_AUTHOR	string			
 module	image.tess_ocr	_TESSERACT_VERSION	string			
 module	image.tess_ocr	_VERSION	string			
-module	image.tess_ocr	tess_ocr	function	Lua/compat/image_models.lua:92	iOS/AutoBridge.c:4078	
+module	image.tess_ocr	tess_ocr	function	Lua/compat/image_models.lua:95	iOS/AutoBridge.c:4078	
 module	inspect	KEY	table			
 module	inspect	METATABLE	table			
 module	inspect	Options	table			
@@ -2704,7 +2704,7 @@ module	jscore	null	userdata
 module	jscore	preload	function	Lua/compat/ffi_jscore.c:775		
 module	jscore	shared_context	function	Lua/compat/ffi_jscore.c:760		
 module	json2	_VERSION	string			
-module	json2	decode	function	Lua/compat/std_extra.lua:147	Lua/compat/std.lua:35	
+module	json2	decode	function	Lua/compat/std_extra.lua:147	Lua/compat/std.lua:51	
 module	json2	encode	function	Lua/compat/std_extra.lua:148	Lua/compat/std_extra.lua:57	
 module	json2	null	userdata			
 module	lcurl	ALTSVC_H1	number			
@@ -4159,11 +4159,11 @@ module	lfs	_VERSION	string
 module	lfs	attributes	function	Lua/compat/std.lua:140	Lua/compat/std_libs.c	lfs.attributes
 module	lfs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7415	lfs.chdir
 module	lfs	currentdir	function	Lua/compat/std.lua:224	Lua/compat/std_libs.c	lfs.currentdir
-module	lfs	dir	function	Lua/compat/std.lua:235	Lua/compat/std_libs.c	lfs.dir
+module	lfs	dir	function	Lua/compat/std.lua:236	Lua/compat/std_libs.c	lfs.dir
 module	lfs	link	function	Lua/compat/std.lua:161	Lua/compat/std_libs.c:35	lfs.link
 module	lfs	lock	function	Lua/compat/std_libs.c		lfs.lock
 module	lfs	lock_dir	function	Lua/compat/std_libs.c		lfs.lock_dir
-module	lfs	mkdir	function	Lua/compat/std_extra.lua:528	Lua/compat/std_libs.c	lfs.mkdir
+module	lfs	mkdir	function	Lua/compat/std_extra.lua:559	Lua/compat/std_libs.c	lfs.mkdir
 module	lfs	rmdir	function	Lua/compat/std_lang.lua:1842	Lua/compat/std_libs.c	lfs.rmdir
 module	lfs	setmode	function	Lua/compat/std_shell.lua:17	Lua/compat/std_libs.c	lfs.setmode
 module	lfs	symlinkattributes	function	Lua/compat/std.lua:140	Lua/compat/std_libs.c	lfs.symlinkattributes
@@ -4370,7 +4370,7 @@ module	lyaml.implicit	null	function	third_party/lyaml/lyaml/implicit.lua:73
 module	lyaml.implicit	octal	function	third_party/lyaml/lyaml/implicit.lua:127	third_party/lyaml/lyaml/implicit.lua:57	
 module	lyaml.implicit	sexagesimal	function	third_party/lyaml/lyaml/implicit.lua:186	third_party/lyaml/lyaml/implicit.lua:57	
 module	lyaml.implicit	sexfloat	function	third_party/lyaml/lyaml/implicit.lua:252	third_party/lyaml/lyaml/implicit.lua:57	
-module	make_print	(call)	function	Lua/compat/std.lua:360	iOS/AutoBridge.c:5967	
+module	make_print	(call)	function	Lua/compat/std.lua:361	iOS/AutoBridge.c:5967	
 module	mbox	parse	function	third_party/luasocket/lua/mbox.lua:78		
 module	mbox	parse_from	function	third_party/luasocket/lua/mbox.lua:51		
 module	mbox	parse_header	function	third_party/luasocket/lua/mbox.lua:29		
@@ -4413,12 +4413,12 @@ module	mime.core	qpwrp	function	third_party/luasocket/src/mime.c:700		require('m
 module	mime.core	unb64	function	third_party/luasocket/src/mime.c:396		require('mime').unb64
 module	mime.core	unqp	function	third_party/luasocket/src/mime.c:655		require('mime').unqp
 module	mime.core	wrp	function	third_party/luasocket/src/mime.c:194		require('mime').wrp
-module	minirsa	private_decrypt	function	Lua/compat/std_extra.lua:444	Lua/compat/std_extra.lua:446	
-module	minirsa	private_encrypt	function	Lua/compat/std_extra.lua:444	Lua/compat/std_extra.lua:446	
-module	minirsa	private_sign	function	Lua/compat/std_extra.lua:455	Lua/compat/std.lua:51	
-module	minirsa	public_decrypt	function	Lua/compat/std_extra.lua:444	Lua/compat/std_extra.lua:446	
-module	minirsa	public_encrypt	function	Lua/compat/std_extra.lua:444	Lua/compat/std_extra.lua:446	
-module	minirsa	public_verify	function	Lua/compat/std_extra.lua:460	Lua/compat/std.lua:51	
+module	minirsa	private_decrypt	function	Lua/compat/std_extra.lua:469	Lua/compat/std_extra.lua:471	
+module	minirsa	private_encrypt	function	Lua/compat/std_extra.lua:469	Lua/compat/std_extra.lua:471	
+module	minirsa	private_sign	function	Lua/compat/std_extra.lua:480	Lua/compat/std.lua:51	
+module	minirsa	public_decrypt	function	Lua/compat/std_extra.lua:469	Lua/compat/std_extra.lua:471	
+module	minirsa	public_encrypt	function	Lua/compat/std_extra.lua:469	Lua/compat/std_extra.lua:471	
+module	minirsa	public_verify	function	Lua/compat/std_extra.lua:485	Lua/compat/std.lua:51	
 module	mobdebug	_COPYRIGHT	string			
 module	mobdebug	_DESCRIPTION	string			
 module	mobdebug	_NAME	string			
@@ -4616,17 +4616,17 @@ module	ncnn	where	function	Lua/compat/image_ncnn.lua:101	iOS/TensorCore.h:781
 module	ncnn	xywh_to_xyxy	function	Lua/compat/image_ncnn.lua:83	iOS/TensorCore.h:781	
 module	ncnn	xyxy_to_xywh	function	Lua/compat/image_ncnn.lua:83	iOS/TensorCore.h:781	
 module	no_os_execute	_VERSION	string			
-module	no_os_execute	clear_dirs	function	Lua/compat/std_extra.lua:493	Lua/compat/std_extra.lua:474	
-module	no_os_execute	cp_r	function	Lua/compat/std_extra.lua:532	Lua/compat/std_extra.lua:474	
-module	no_os_execute	killall	function	Lua/compat/std_extra.lua:562	Lua/compat/std_extra.lua:549	
-module	no_os_execute	lchmod_r	function	Lua/compat/std_extra.lua:559	Lua/compat/std_extra.lua:474	
-module	no_os_execute	lchown_r	function	Lua/compat/std_extra.lua:560	Lua/compat/std_extra.lua:474	
-module	no_os_execute	lchownmod_r	function	Lua/compat/std_extra.lua:561	Lua/compat/std_extra.lua:474	
-module	no_os_execute	mkdir_p	function	Lua/compat/std_extra.lua:487	Lua/compat/std_extra.lua:474	
-module	no_os_execute	respring	function	Lua/compat/std_extra.lua:565		
-module	no_os_execute	rm_rf	function	Lua/compat/std_extra.lua:488	Lua/compat/std_extra.lua:474	
-module	no_os_execute	run_cmd	function	Lua/compat/std_extra.lua:563		
-module	no_os_execute	system	function	Lua/compat/std_extra.lua:564		
+module	no_os_execute	clear_dirs	function	Lua/compat/std_extra.lua:524	Lua/compat/std_extra.lua:505	
+module	no_os_execute	cp_r	function	Lua/compat/std_extra.lua:563	Lua/compat/std_extra.lua:505	
+module	no_os_execute	killall	function	Lua/compat/std_extra.lua:593	Lua/compat/std_extra.lua:580	
+module	no_os_execute	lchmod_r	function	Lua/compat/std_extra.lua:590	Lua/compat/std_extra.lua:505	
+module	no_os_execute	lchown_r	function	Lua/compat/std_extra.lua:591	Lua/compat/std_extra.lua:505	
+module	no_os_execute	lchownmod_r	function	Lua/compat/std_extra.lua:592	Lua/compat/std_extra.lua:505	
+module	no_os_execute	mkdir_p	function	Lua/compat/std_extra.lua:518	Lua/compat/std_extra.lua:505	
+module	no_os_execute	respring	function	Lua/compat/std_extra.lua:596		
+module	no_os_execute	rm_rf	function	Lua/compat/std_extra.lua:519	Lua/compat/std_extra.lua:505	
+module	no_os_execute	run_cmd	function	Lua/compat/std_extra.lua:594		
+module	no_os_execute	system	function	Lua/compat/std_extra.lua:595		
 module	objc	DISPATCH_QUEUE_PRIORITY_BACKGROUND	userdata			
 module	objc	DISPATCH_QUEUE_PRIORITY_DEFAULT	userdata			
 module	objc	DISPATCH_QUEUE_PRIORITY_HIGH	userdata			
@@ -4825,7 +4825,7 @@ module	onnxruntime	xyxy_to_xywh	function	Lua/handbook/coreml.lua:164	iOS/TensorC
 module	openssl	FIPS_mode	function	Lua/extlibs/openssl.lua:287	Lua/extlibs/openssl.lua:20	
 module	openssl	asn1	table			
 module	openssl	asn1.ANY	number			
-module	openssl	asn1.APPLICATION	number			
+module	openssl	asn1.APPLICATION	number			require('openssl').cms.verify
 module	openssl	asn1.APP_CHOOSE	number			
 module	openssl	asn1.BIT_STRING	number			
 module	openssl	asn1.BMPSTRING	number			
@@ -4834,53 +4834,53 @@ module	openssl	asn1.CONSTRUCTED	number
 module	openssl	asn1.CONTEXT_SPECIFIC	number			
 module	openssl	asn1.ENUMERATED	number			
 module	openssl	asn1.EOC	number			
-module	openssl	asn1.EXTERNAL	number			
+module	openssl	asn1.EXTERNAL	number			require('openssl').pkcs7.NOATTR
 module	openssl	asn1.GENERALIZEDTIME	number			
 module	openssl	asn1.GENERALSTRING	number			
 module	openssl	asn1.GRAPHICSTRING	number			
-module	openssl	asn1.IA5STRING	number			require('openssl').pkey.X448
+module	openssl	asn1.IA5STRING	number			
 module	openssl	asn1.INTEGER	number			
-module	openssl	asn1.ISO64STRING	number			
+module	openssl	asn1.ISO64STRING	number			require('openssl').pkcs7.NOSIGS
 module	openssl	asn1.NEG	number			
-module	openssl	asn1.NEG_ENUMERATED	number			
+module	openssl	asn1.NEG_ENUMERATED	number			require('openssl').pkcs7.NOSMIMECAP
 module	openssl	asn1.NEG_INTEGER	number			
 module	openssl	asn1.NULL	number			
 module	openssl	asn1.NUMERICSTRING	number			
 module	openssl	asn1.OBJECT	number			
-module	openssl	asn1.OBJECT_DESCRIPTOR	number			require('openssl').cms.export
-module	openssl	asn1.OCTET_STRING	number			require('openssl').cms.flags
+module	openssl	asn1.OBJECT_DESCRIPTOR	number			
+module	openssl	asn1.OCTET_STRING	number			
 module	openssl	asn1.OTHER	number			
-module	openssl	asn1.PRIMATIVE_TAG	number			require('posix').mkfifo
+module	openssl	asn1.PRIMATIVE_TAG	number			
 module	openssl	asn1.PRIMITIVE_TAG	number			
 module	openssl	asn1.PRINTABLESTRING	number			
-module	openssl	asn1.PRIVATE	number			
-module	openssl	asn1.REAL	number			
+module	openssl	asn1.PRIVATE	number			require('openssl').pkey.DH
+module	openssl	asn1.REAL	number			require('openssl').pkey.DSA
 module	openssl	asn1.SEQUENCE	number			
 module	openssl	asn1.SET	number			
-module	openssl	asn1.T61STRING	number			require('openssl').ssl.all
+module	openssl	asn1.T61STRING	number			
 module	openssl	asn1.TELETEXSTRING	number			
 module	openssl	asn1.UNDEF	number			
 module	openssl	asn1.UNIVERSAL	number			
 module	openssl	asn1.UNIVERSALSTRING	number			
 module	openssl	asn1.UTCTIME	number			
 module	openssl	asn1.UTF8STRING	number			
-module	openssl	asn1.VIDEOTEXSTRING	number			
-module	openssl	asn1.VISIBLESTRING	number			
+module	openssl	asn1.VIDEOTEXSTRING	number			require('openssl').pkey.open
+module	openssl	asn1.VISIBLESTRING	number			require('openssl').pkey.open_final
 module	openssl	asn1.d2i_asn1type	function	Lua/extlibs/openssl.lua:11		
 module	openssl	asn1.get_object	function	Lua/extlibs/openssl.lua:11		
-module	openssl	asn1.new_generalizedtime	function	Lua/extlibs/openssl.lua:11		
+module	openssl	asn1.new_generalizedtime	function	Lua/extlibs/openssl.lua:11		require('openssl').pkcs7.NOVERIFY
 module	openssl	asn1.new_integer	function	Lua/extlibs/openssl.lua:11		
-module	openssl	asn1.new_object	function	Lua/extlibs/openssl.lua:11		
+module	openssl	asn1.new_object	function	Lua/extlibs/openssl.lua:11		require('openssl').pkcs7.read
 module	openssl	asn1.new_string	function	Lua/extlibs/openssl.lua:11		
 module	openssl	asn1.new_type	function	Lua/extlibs/openssl.lua:11		
-module	openssl	asn1.new_utctime	function	Lua/extlibs/openssl.lua:11		require('openssl').cms.encrypt
-module	openssl	asn1.put_object	function	Lua/extlibs/openssl.lua:11		
+module	openssl	asn1.new_utctime	function	Lua/extlibs/openssl.lua:11		require('openssl').pkcs7.STREAM
+module	openssl	asn1.put_object	function	Lua/extlibs/openssl.lua:11		require('openssl').pkey.DHX
 module	openssl	asn1.tostring	function	Lua/extlibs/openssl.lua:326	Lua/extlibs/openssl.lua:11	
 module	openssl	asn1.txt2nid	function	Lua/extlibs/openssl.lua:11		
 module	openssl	base64	function	Lua/extlibs/openssl.lua:255	Lua/extlibs/openssl.lua:13	
 module	openssl	bio	table			
 module	openssl	bio.CLOSE	number			
-module	openssl	bio.NCLOSE	number			
+module	openssl	bio.NCLOSE	number			require('openssl').pkey.seal
 module	openssl	bio.accept	function	Lua/extlibs/openssl.lua:367	Lua/extlibs/openssl.lua:11	
 module	openssl	bio.connect	function	Lua/extlibs/openssl.lua:11		
 module	openssl	bio.dgram	function	Lua/extlibs/openssl.lua:11		
@@ -4931,13 +4931,13 @@ module	openssl	bn.random	function	Lua/extlibs/openssl.lua:244	Lua/extlibs/openss
 module	openssl	bn.rmod	function	Lua/extlibs/openssl.lua:316	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.sqr	function	Lua/extlibs/openssl.lua:317	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.sqrmod	function	Lua/extlibs/openssl.lua:318	Lua/extlibs/openssl.lua:11	
-module	openssl	bn.sqrtmod	function	Lua/extlibs/openssl.lua:11		require('posix').sysconf
+module	openssl	bn.sqrtmod	function	Lua/extlibs/openssl.lua:11		
 module	openssl	bn.sub	function	Lua/extlibs/openssl.lua:313	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.submod	function	Lua/extlibs/openssl.lua:318	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.text	function	Lua/extlibs/openssl.lua:312	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.tohex	function	Lua/extlibs/openssl.lua:326	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.tonumber	function	Lua/extlibs/openssl.lua:275	Lua/extlibs/openssl.lua:11	
-module	openssl	bn.tostring	function	Lua/extlibs/openssl.lua:326	Lua/extlibs/openssl.lua:11	
+module	openssl	bn.tostring	function	Lua/extlibs/openssl.lua:326	Lua/extlibs/openssl.lua:11	require('openssl').pkey.parse
 module	openssl	bn.totext	function	Lua/extlibs/openssl.lua:326	Lua/extlibs/openssl.lua:11	
 module	openssl	bn.version	string			
 module	openssl	cipher	table			
@@ -4984,7 +4984,7 @@ module	openssl	cms.compression	table
 module	openssl	cms.data	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	
 module	openssl	cms.decrypt	function	Lua/extlibs/openssl.lua:105	Lua/extlibs/openssl.lua:11	
 module	openssl	cms.digest_create	function	Lua/extlibs/openssl.lua:11		
-module	openssl	cms.digest_verify	function	Lua/extlibs/openssl.lua:11		require('openssl').asn1.new_type
+module	openssl	cms.digest_verify	function	Lua/extlibs/openssl.lua:11		
 module	openssl	cms.encrypt	function	Lua/extlibs/openssl.lua:101	Lua/extlibs/openssl.lua:11	
 module	openssl	cms.export	function	Lua/extlibs/openssl.lua:367	Lua/extlibs/openssl.lua:11	
 module	openssl	cms.flags	table			
@@ -4996,14 +4996,14 @@ module	openssl	cms.verify	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/opens
 module	openssl	dh	table			
 module	openssl	dh.DH_CHECK_INVALID_J_VALUE	number			
 module	openssl	dh.DH_CHECK_INVALID_Q_VALUE	number			
-module	openssl	dh.DH_CHECK_PUBKEY_INVALID	number			require('openssl').asn1.UNDEF
-module	openssl	dh.DH_CHECK_PUBKEY_TOO_LARGE	number			require('openssl').asn1.UNIVERSAL
-module	openssl	dh.DH_CHECK_PUBKEY_TOO_SMALL	number			require('openssl').asn1.UNIVERSALSTRING
+module	openssl	dh.DH_CHECK_PUBKEY_INVALID	number			
+module	openssl	dh.DH_CHECK_PUBKEY_TOO_LARGE	number			
+module	openssl	dh.DH_CHECK_PUBKEY_TOO_SMALL	number			
 module	openssl	dh.DH_CHECK_P_NOT_PRIME	number			
-module	openssl	dh.DH_CHECK_P_NOT_SAFE_PRIME	number			require('openssl').asn1.txt2nid
+module	openssl	dh.DH_CHECK_P_NOT_SAFE_PRIME	number			
 module	openssl	dh.DH_CHECK_Q_NOT_PRIME	number			
 module	openssl	dh.DH_NOT_SUITABLE_GENERATOR	number			
-module	openssl	dh.DH_UNABLE_TO_CHECK_GENERATOR	number			require('openssl').asn1.VISIBLESTRING
+module	openssl	dh.DH_UNABLE_TO_CHECK_GENERATOR	number			
 module	openssl	dh.generate_parameters	function	Lua/extlibs/openssl.lua:11		
 module	openssl	dh.problems	function	Lua/extlibs/openssl.lua:11		
 module	openssl	digest	table			
@@ -5039,16 +5039,16 @@ module	openssl	ocsp	table
 module	openssl	ocsp.AFFILIATIONCHANGED	number			
 module	openssl	ocsp.CACOMPROMISE	number			
 module	openssl	ocsp.CERTIFICATEHOLD	number			
-module	openssl	ocsp.CESSATIONOFOPERATION	number			
-module	openssl	ocsp.GOOD	number			
+module	openssl	ocsp.CESSATIONOFOPERATION	number			require('openssl').bio.accept
+module	openssl	ocsp.GOOD	number			require('openssl').bio.CLOSE
 module	openssl	ocsp.KEYCOMPROMISE	number			
 module	openssl	ocsp.NOSTATUS	number			
 module	openssl	ocsp.REMOVEFROMCRL	number			
 module	openssl	ocsp.RESPONSE_STATUS_INTERNALERROR	number			
 module	openssl	ocsp.RESPONSE_STATUS_MALFORMEDREQUEST	number			
 module	openssl	ocsp.RESPONSE_STATUS_SIGREQUIRED	number			
-module	openssl	ocsp.RESPONSE_STATUS_SUCCESSFUL	number			
-module	openssl	ocsp.RESPONSE_STATUS_TRYLATER	number			
+module	openssl	ocsp.RESPONSE_STATUS_SUCCESSFUL	number			require('openssl').asn1.SET
+module	openssl	ocsp.RESPONSE_STATUS_TRYLATER	number			require('openssl').bn.compare
 module	openssl	ocsp.RESPONSE_STATUS_UNAUTHORIZED	number			
 module	openssl	ocsp.REVOKED	number			
 module	openssl	ocsp.SUPERSEDED	number			
@@ -5056,8 +5056,8 @@ module	openssl	ocsp.UNKNOWN	number
 module	openssl	ocsp.UNSPECIFIED	number			
 module	openssl	ocsp.basicresp_new	function	Lua/extlibs/openssl.lua:11		
 module	openssl	ocsp.certid_new	function	Lua/extlibs/openssl.lua:11		
-module	openssl	ocsp.hold_instruction_code	number			
-module	openssl	ocsp.invalidity_date	number			
+module	openssl	ocsp.hold_instruction_code	number			require('openssl').bio.connect
+module	openssl	ocsp.invalidity_date	number			require('openssl').bio.dgram
 module	openssl	ocsp.request_new	function	Lua/extlibs/openssl.lua:11		
 module	openssl	ocsp.request_read	function	Lua/extlibs/openssl.lua:11		
 module	openssl	ocsp.response_read	function	Lua/extlibs/openssl.lua:11		
@@ -5078,14 +5078,14 @@ module	openssl	pkcs7.NOSIGS	number
 module	openssl	pkcs7.NOSMIMECAP	number			
 module	openssl	pkcs7.NOVERIFY	number			
 module	openssl	pkcs7.PARTIAL	number			
-module	openssl	pkcs7.REUSE_DIGEST	number			
+module	openssl	pkcs7.REUSE_DIGEST	number			require('openssl').asn1.new_string
 module	openssl	pkcs7.STREAM	number			
-module	openssl	pkcs7.TEXT	number			
+module	openssl	pkcs7.TEXT	number			require('openssl').asn1.NULL
 module	openssl	pkcs7.create	function	Lua/extlibs/openssl.lua:11		
 module	openssl	pkcs7.decrypt	function	Lua/extlibs/openssl.lua:105	Lua/extlibs/openssl.lua:11	
-module	openssl	pkcs7.encrypt	function	Lua/extlibs/openssl.lua:101	Lua/extlibs/openssl.lua:11	
+module	openssl	pkcs7.encrypt	function	Lua/extlibs/openssl.lua:101	Lua/extlibs/openssl.lua:11	require('openssl').bio.filter
 module	openssl	pkcs7.new	function	Lua/extlibs/openssl.lua:113	Lua/extlibs/openssl.lua:11	
-module	openssl	pkcs7.read	function	Lua/extlibs/openssl.lua:348	Lua/extlibs/openssl.lua:11	
+module	openssl	pkcs7.read	function	Lua/extlibs/openssl.lua:348	Lua/extlibs/openssl.lua:11	require('openssl').bn.__eq
 module	openssl	pkcs7.sign	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	
 module	openssl	pkcs7.verify	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	
 module	openssl	pkey	table			
@@ -5098,31 +5098,31 @@ module	openssl	pkey.ED448	number
 module	openssl	pkey.RSA	number			
 module	openssl	pkey.RSA-PSS	number			
 module	openssl	pkey.SM2	number			
-module	openssl	pkey.X25519	number			
+module	openssl	pkey.X25519	number			require('openssl').bn.addmod
 module	openssl	pkey.X448	number			
 module	openssl	pkey.X9.42 DH	number			
 module	openssl	pkey.as_sm2	function	Lua/extlibs/openssl.lua:11		
 module	openssl	pkey.bits	function	Lua/extlibs/openssl.lua:322	Lua/extlibs/openssl.lua:11	
 module	openssl	pkey.ctx_new	function	Lua/extlibs/openssl.lua:11		
 module	openssl	pkey.decrypt	function	Lua/extlibs/openssl.lua:105	Lua/extlibs/openssl.lua:11	
-module	openssl	pkey.derive	function	Lua/extlibs/openssl.lua:11		
+module	openssl	pkey.derive	function	Lua/extlibs/openssl.lua:11		require('openssl').bn.mul
 module	openssl	pkey.encrypt	function	Lua/extlibs/openssl.lua:101	Lua/extlibs/openssl.lua:11	
-module	openssl	pkey.export	function	Lua/extlibs/openssl.lua:367	Lua/extlibs/openssl.lua:11	
+module	openssl	pkey.export	function	Lua/extlibs/openssl.lua:367	Lua/extlibs/openssl.lua:11	require('openssl').bn.rmod
 module	openssl	pkey.get_public	function	Lua/extlibs/openssl.lua:365	Lua/extlibs/openssl.lua:11	
 module	openssl	pkey.is_private	function	Lua/extlibs/openssl.lua:363	Lua/extlibs/openssl.lua:11	
 module	openssl	pkey.new	function	Lua/extlibs/openssl.lua:113	Lua/extlibs/openssl.lua:11	
-module	openssl	pkey.open	function	Lua/extlibs/openssl.lua:11		
-module	openssl	pkey.open_final	function	Lua/extlibs/openssl.lua:11		
-module	openssl	pkey.open_init	function	Lua/extlibs/openssl.lua:11		
-module	openssl	pkey.open_update	function	Lua/extlibs/openssl.lua:11		
+module	openssl	pkey.open	function	Lua/extlibs/openssl.lua:11		require('openssl').bn.text
+module	openssl	pkey.open_final	function	Lua/extlibs/openssl.lua:11		require('openssl').bn.tohex
+module	openssl	pkey.open_init	function	Lua/extlibs/openssl.lua:11		require('openssl').bn.tonumber
+module	openssl	pkey.open_update	function	Lua/extlibs/openssl.lua:11		require('openssl').bio.accept
 module	openssl	pkey.parse	function	Lua/extlibs/openssl.lua:381	Lua/extlibs/openssl.lua:11	
 module	openssl	pkey.read	function	Lua/extlibs/openssl.lua:348	Lua/extlibs/openssl.lua:11	
 module	openssl	pkey.seal	function	Lua/extlibs/openssl.lua:11		
-module	openssl	pkey.seal_final	function	Lua/extlibs/openssl.lua:11		
-module	openssl	pkey.seal_init	function	Lua/extlibs/openssl.lua:11		
+module	openssl	pkey.seal_final	function	Lua/extlibs/openssl.lua:11		require('openssl').bio.null
+module	openssl	pkey.seal_init	function	Lua/extlibs/openssl.lua:11		require('openssl').bio.pair
 module	openssl	pkey.seal_update	function	Lua/extlibs/openssl.lua:11		
 module	openssl	pkey.sign	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	
-module	openssl	pkey.verify	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	
+module	openssl	pkey.verify	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	require('openssl').bn.add
 module	openssl	rand_add	function	Lua/extlibs/openssl.lua:286	Lua/extlibs/openssl.lua:13	
 module	openssl	rand_load	function	Lua/extlibs/openssl.lua:288	Lua/extlibs/openssl.lua:11	
 module	openssl	rand_status	function	Lua/extlibs/openssl.lua:285		
@@ -5141,7 +5141,7 @@ module	openssl	rsa.read	function	Lua/extlibs/openssl.lua:348	Lua/extlibs/openssl
 module	openssl	rsa.set_engine	function	Lua/extlibs/openssl.lua:11		
 module	openssl	rsa.sign	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	
 module	openssl	rsa.size	function	Lua/extlibs/openssl.lua:395	Lua/extlibs/openssl.lua:11	
-module	openssl	rsa.verify	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	
+module	openssl	rsa.verify	function	Lua/extlibs/openssl.lua:199	Lua/extlibs/openssl.lua:11	require('openssl').bn.__name
 module	openssl	srp	table			
 module	openssl	srp.calc_x	function	Lua/extlibs/openssl.lua:11		
 module	openssl	srp.get_default_gN	function	Lua/extlibs/openssl.lua:11		
@@ -5160,14 +5160,14 @@ module	openssl	ssl.default	string
 module	openssl	ssl.dont_insert_empty_fragments	number			
 module	openssl	ssl.ephemeral_rsa	number			
 module	openssl	ssl.fail	number			
-module	openssl	ssl.legacy_server_connect	number			require('openssl').bio.file
-module	openssl	ssl.microsoft_big_sslv3_buffer	number			require('openssl').bio.filter
+module	openssl	ssl.legacy_server_connect	number			
+module	openssl	ssl.microsoft_big_sslv3_buffer	number			
 module	openssl	ssl.microsoft_sess_id_bug	number			
 module	openssl	ssl.msie_sslv2_rsa_padding	number			
-module	openssl	ssl.netscape_ca_dn_bug	number			require('openssl').bio.null
-module	openssl	ssl.netscape_challenge_bug	number			require('openssl').bio.pair
+module	openssl	ssl.netscape_ca_dn_bug	number			
+module	openssl	ssl.netscape_challenge_bug	number			
 module	openssl	ssl.netscape_demo_cipher_change_bug	number			
-module	openssl	ssl.netscape_reuse_cipher_change_bug	number			require('openssl').bn.__add
+module	openssl	ssl.netscape_reuse_cipher_change_bug	number			
 module	openssl	ssl.no_compression	number			
 module	openssl	ssl.no_query_mtu	number			
 module	openssl	ssl.no_session_resumption_on_renegotiation	number			
@@ -5197,9 +5197,9 @@ module	openssl	ts.INFO_BAD_ALG	number
 module	openssl	ts.INFO_BAD_DATA_FORMA	number			
 module	openssl	ts.INFO_BAD_REQUEST	number			
 module	openssl	ts.INFO_SYSTEM_FAILUR	number			
-module	openssl	ts.INFO_TIME_NOT_AVAILABL	number			require('openssl').bn.__tostring
-module	openssl	ts.INFO_UNACCEPTED_EXTENSION	number			require('openssl').bn.tostring
-module	openssl	ts.INFO_UNACCEPTED_POLICY	number			require('openssl').bn.totext
+module	openssl	ts.INFO_TIME_NOT_AVAILABL	number			
+module	openssl	ts.INFO_UNACCEPTED_EXTENSION	number			
+module	openssl	ts.INFO_UNACCEPTED_POLICY	number			
 module	openssl	ts.STATUS_GRANTED	number			
 module	openssl	ts.STATUS_GRANTED_WITH_MODS	number			
 module	openssl	ts.STATUS_REJECTION	number			
@@ -5216,8 +5216,8 @@ module	openssl	ts.VFY_SIGNATURE	number
 module	openssl	ts.VFY_SIGNER	number			
 module	openssl	ts.VFY_TSA_NAME	number			
 module	openssl	ts.VFY_VERSION	number			
-module	openssl	ts.req_new	function	Lua/extlibs/openssl.lua:11		require('openssl').bn.__unm
-module	openssl	ts.req_read	function	Lua/extlibs/openssl.lua:11		require('openssl').bn.version
+module	openssl	ts.req_new	function	Lua/extlibs/openssl.lua:11		
+module	openssl	ts.req_read	function	Lua/extlibs/openssl.lua:11		
 module	openssl	ts.resp_ctx_new	function	Lua/extlibs/openssl.lua:11		
 module	openssl	ts.resp_read	function	Lua/extlibs/openssl.lua:11		
 module	openssl	ts.ts_accuracy_new	function	Lua/extlibs/openssl.lua:11		
@@ -5327,7 +5327,7 @@ module	path.fs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7415	lfs.c
 module	path.fs	copy	function	third_party/lua-path/path/lfs/impl/fs.lua:57		
 module	path.fs	ctime	function	third_party/lua-path/path/lfs/impl/fs.lua:31	Lua/compat/std_libs.c	
 module	path.fs	currentdir	function	Lua/compat/std.lua:224	Lua/compat/std_libs.c	lfs.currentdir
-module	path.fs	dir	function	Lua/compat/std.lua:235	Lua/compat/std_libs.c	lfs.dir
+module	path.fs	dir	function	Lua/compat/std.lua:236	Lua/compat/std_libs.c	lfs.dir
 module	path.fs	each	function	third_party/lua-path/path/findfile.lua:59	third_party/lua-path/path/findfile.lua:25	
 module	path.fs	each_impl	function	third_party/lua-path/path/lfs/impl/fs.lua:277	third_party/lua-path/path/lfs/impl/fs.lua:121	
 module	path.fs	exists	function	third_party/lua-path/path/lfs/impl/fs.lua:39	Lua/compat/std_libs.c	
@@ -5336,7 +5336,7 @@ module	path.fs	isdir	function	third_party/lua-path/path/lfs/impl/fs.lua:41	Lua/c
 module	path.fs	isfile	function	third_party/lua-path/path/lfs/impl/fs.lua:43	Lua/compat/std_libs.c	
 module	path.fs	islink	function	third_party/lua-path/path/lfs/impl/fs.lua:45	Lua/compat/std_libs.c	
 module	path.fs	link	function	Lua/compat/std.lua:161	Lua/compat/std_libs.c:35	lfs.link
-module	path.fs	mkdir	function	Lua/compat/std_extra.lua:528	Lua/compat/std_libs.c	lfs.mkdir
+module	path.fs	mkdir	function	Lua/compat/std_extra.lua:559	Lua/compat/std_libs.c	lfs.mkdir
 module	path.fs	move	function	third_party/lua-path/path/lfs/impl/fs.lua:98		
 module	path.fs	mtime	function	third_party/lua-path/path/lfs/impl/fs.lua:35	Lua/compat/std_libs.c	
 module	path.fs	remove	function	third_party/lua-path/path/lfs/impl/fs.lua:113		
@@ -5353,7 +5353,7 @@ module	path.lfs.fs	chdir	function	Lua/compat/std.lua:138	iOS/AutoBridge.c:7415	l
 module	path.lfs.fs	copy	function	third_party/lua-path/path/lfs/impl/fs.lua:57		require('path.fs').copy
 module	path.lfs.fs	ctime	function	third_party/lua-path/path/lfs/impl/fs.lua:31	Lua/compat/std_libs.c	require('path.fs').ctime
 module	path.lfs.fs	currentdir	function	Lua/compat/std.lua:224	Lua/compat/std_libs.c	lfs.currentdir
-module	path.lfs.fs	dir	function	Lua/compat/std.lua:235	Lua/compat/std_libs.c	lfs.dir
+module	path.lfs.fs	dir	function	Lua/compat/std.lua:236	Lua/compat/std_libs.c	lfs.dir
 module	path.lfs.fs	each	function	third_party/lua-path/path/findfile.lua:59	third_party/lua-path/path/findfile.lua:25	require('path.fs').each
 module	path.lfs.fs	each_impl	function	third_party/lua-path/path/lfs/impl/fs.lua:277	third_party/lua-path/path/lfs/impl/fs.lua:121	require('path.fs').each_impl
 module	path.lfs.fs	exists	function	third_party/lua-path/path/lfs/impl/fs.lua:39	Lua/compat/std_libs.c	require('path.fs').exists
@@ -5362,7 +5362,7 @@ module	path.lfs.fs	isdir	function	third_party/lua-path/path/lfs/impl/fs.lua:41	L
 module	path.lfs.fs	isfile	function	third_party/lua-path/path/lfs/impl/fs.lua:43	Lua/compat/std_libs.c	require('path.fs').isfile
 module	path.lfs.fs	islink	function	third_party/lua-path/path/lfs/impl/fs.lua:45	Lua/compat/std_libs.c	require('path.fs').islink
 module	path.lfs.fs	link	function	Lua/compat/std.lua:161	Lua/compat/std_libs.c:35	lfs.link
-module	path.lfs.fs	mkdir	function	Lua/compat/std_extra.lua:528	Lua/compat/std_libs.c	lfs.mkdir
+module	path.lfs.fs	mkdir	function	Lua/compat/std_extra.lua:559	Lua/compat/std_libs.c	lfs.mkdir
 module	path.lfs.fs	move	function	third_party/lua-path/path/lfs/impl/fs.lua:98		require('path.fs').move
 module	path.lfs.fs	mtime	function	third_party/lua-path/path/lfs/impl/fs.lua:35	Lua/compat/std_libs.c	require('path.fs').mtime
 module	path.lfs.fs	remove	function	third_party/lua-path/path/lfs/impl/fs.lua:113		require('path.fs').remove
@@ -5949,7 +5949,7 @@ module	posix	libgen	table
 module	posix	link	function	third_party/luaposix/ext/posix/unistd.c:791		
 module	posix	linkat	function	third_party/luaposix/ext/posix/unistd.c:816		
 module	posix	listen	function	third_party/luaposix/ext/posix/sys/socket.c:482		
-module	posix	localtime	function	third_party/luaposix/lib/posix/deprecated.lua:807	third_party/luaposix/ext/posix/time.c:215	require('openssl').bn.sub
+module	posix	localtime	function	third_party/luaposix/lib/posix/deprecated.lua:807	third_party/luaposix/ext/posix/time.c:215	
 module	posix	lseek	function	third_party/luaposix/ext/posix/unistd.c:841		
 module	posix	lstat	function	third_party/luaposix/ext/posix/sys/stat.c:207		
 module	posix	mkdir	function	third_party/luaposix/lib/posix/compat.lua:189	third_party/luaposix/ext/posix/sys/stat.c:258	
@@ -6083,7 +6083,7 @@ module	posix.deprecated	gmtime	function	third_party/luaposix/lib/posix/deprecate
 module	posix.deprecated	hostid	function	Lua/compat/unistd.c:714	third_party/luaposix/ext/posix/unistd.c:714	require('posix').hostid
 module	posix.deprecated	isgraph	function	third_party/luaposix/lib/posix/deprecated.lua:787	third_party/luaposix/ext/posix/ctype.c:42	require('posix').isgraph
 module	posix.deprecated	isprint	function	third_party/luaposix/lib/posix/deprecated.lua:796	third_party/luaposix/ext/posix/ctype.c:56	require('posix').isprint
-module	posix.deprecated	localtime	function	third_party/luaposix/lib/posix/deprecated.lua:807	third_party/luaposix/ext/posix/time.c:215	require('openssl').bn.sub
+module	posix.deprecated	localtime	function	third_party/luaposix/lib/posix/deprecated.lua:807	third_party/luaposix/ext/posix/time.c:215	require('posix').localtime
 module	posix.deprecated	mktime	function	third_party/luaposix/lib/posix/deprecated.lua:817	third_party/luaposix/ext/posix/time.c:215	require('posix').mktime
 module	posix.deprecated	nanosleep	function	third_party/luaposix/lib/posix/deprecated.lua:834	third_party/luaposix/ext/posix/time.c:260	require('posix').nanosleep
 module	posix.deprecated	openlog	function	third_party/luaposix/lib/posix/deprecated.lua:853	third_party/luaposix/lib/posix/deprecated.lua:191	require('posix').openlog
@@ -6281,7 +6281,7 @@ module	posix.signal	SIG_IGN	string
 module	posix.signal	kill	function	Lua/compat/std_posix.lua:32	Lua/compat/std_posix.c:164	require('posix').kill
 module	posix.signal	killpg	function	Lua/compat/std_posix.lua:33	Lua/compat/std_posix.c:164	require('posix').killpg
 module	posix.signal	raise	function	Lua/compat/std_posix.lua:34	Lua/compat/std_posix.c:164	require('posix').raise
-module	posix.signal	signal	function	Lua/compat/std.lua:260	Lua/compat/std_proc.c:371	
+module	posix.signal	signal	function	Lua/compat/std.lua:261	Lua/compat/std_proc.c:371	
 module	posix.signal	version	string			
 module	posix.stdio	BUFSIZ	number			
 module	posix.stdio	EOF	number			
@@ -6721,7 +6721,7 @@ module	serpent	block	function	third_party/serpent/serpent.lua:152	third_party/se
 module	serpent	dump	function	third_party/serpent/serpent.lua:150	third_party/serpent/serpent.lua:15	
 module	serpent	line	function	third_party/serpent/serpent.lua:151	third_party/serpent/serpent.lua:15	
 module	serpent	load	function	third_party/serpent/serpent.lua:134		
-module	serpent	serialize	function	third_party/serpent/serpent.lua:15	Lua/compat/std.lua:329	
+module	serpent	serialize	function	third_party/serpent/serpent.lua:15	Lua/compat/std.lua:330	
 module	simulated_location	append	function	Lua/compat/system_sim.c:203		
 module	simulated_location	new	function	Lua/compat/system_sim.c:201		
 module	simulated_location	reset	function	Lua/compat/system_sim.c:204		
@@ -6731,7 +6731,7 @@ module	slaxdom	_call	table
 module	slaxdom	_call.attribute	function	third_party/slaxml/slaxml.lua:21		require('slaxml')._call.attribute
 module	slaxdom	_call.closeElement	function	third_party/slaxml/slaxml.lua:31		require('slaxml')._call.closeElement
 module	slaxdom	_call.comment	function	third_party/slaxml/slaxml.lua:11		require('slaxml')._call.comment
-module	slaxdom	_call.pi	function	third_party/slaxml/slaxml.lua:8	Lua/compat/image_cv.c:684	require('slaxml')._call.pi
+module	slaxdom	_call.pi	function	third_party/slaxml/slaxml.lua:8	Lua/compat/image_cv.c:678	require('slaxml')._call.pi
 module	slaxdom	_call.startElement	function	third_party/slaxml/slaxml.lua:14		require('slaxml')._call.startElement
 module	slaxdom	_call.text	function	third_party/slaxml/slaxml.lua:28		require('slaxml')._call.text
 module	slaxdom	dom	function	third_party/slaxml/slaxdom.lua:3		require('slaxml').dom
@@ -6743,7 +6743,7 @@ module	slaxml	_call	table
 module	slaxml	_call.attribute	function	third_party/slaxml/slaxml.lua:21		
 module	slaxml	_call.closeElement	function	third_party/slaxml/slaxml.lua:31		
 module	slaxml	_call.comment	function	third_party/slaxml/slaxml.lua:11		
-module	slaxml	_call.pi	function	third_party/slaxml/slaxml.lua:8	Lua/compat/image_cv.c:684	
+module	slaxml	_call.pi	function	third_party/slaxml/slaxml.lua:8	Lua/compat/image_cv.c:678	
 module	slaxml	_call.startElement	function	third_party/slaxml/slaxml.lua:14		
 module	slaxml	_call.text	function	third_party/slaxml/slaxml.lua:28		
 module	slaxml	dom	function	third_party/slaxml/slaxdom.lua:3		
@@ -7224,13 +7224,13 @@ module	sz	color.similar	function	iOS/AutoBridge.c:5219		color.similar
 module	sz	ftp	table			
 module	sz	ftp._AUTHOR	string			
 module	sz	ftp._VERSION	string			
-module	sz	ftp.cmd	function	Lua/compat/net.lua:74	Lua/compat/net.lua:67	ftp.cmd
-module	sz	ftp.download	function	Lua/compat/net.lua:74	Lua/compat/net.lua:67	ftp.download
-module	sz	ftp.try_connect	function	Lua/compat/net_sz.lua:20		
-module	sz	ftp.upload	function	Lua/compat/net.lua:74	Lua/compat/net.lua:67	ftp.upload
+module	sz	ftp.cmd	function	Lua/compat/net_sz.lua:68		
+module	sz	ftp.download	function	Lua/compat/net_sz.lua:33	Lua/compat/net_sz.lua:25	
+module	sz	ftp.try_connect	function	Lua/compat/net_sz.lua:68		
+module	sz	ftp.upload	function	Lua/compat/net_sz.lua:45	Lua/compat/net_sz.lua:25	
 module	sz	http	table			
-module	sz	http.get	function	Lua/handbook/handbook.lua:939	Lua/handbook/handbook.lua:911	http.get
-module	sz	http.post	function	Lua/handbook/handbook.lua:942	Lua/handbook/handbook.lua:911	http.post
+module	sz	http.get	function	Lua/compat/net_sz.lua:22	Lua/compat/net_sz.lua:21	
+module	sz	http.post	function	Lua/compat/net_sz.lua:22	Lua/compat/net_sz.lua:21	
 module	sz	i82	table			
 module	sz	i82.http	table			
 module	sz	json	table			
@@ -7267,16 +7267,16 @@ module	sz	plist._PLMT	table
 module	sz	plist._VERSION	string			
 module	sz	plist.array_mt	table			
 module	sz	plist.data	function	iOS/AutoBridge.c:5515	iOS/AutoBridge.c:5514	plist.data
-module	sz	plist.data_convert	function	Lua/compat/std.lua:430	Lua/compat/std.lua:420	plist.data_convert
+module	sz	plist.data_convert	function	Lua/compat/std.lua:431	Lua/compat/std.lua:421	plist.data_convert
 module	sz	plist.date	function	iOS/AutoBridge.c:5516	iOS/AutoBridge.c:5514	plist.date
 module	sz	plist.decode	function	iOS/AutoBridge.c:5760	iOS/AutoBridge.c:5549	plist.decode
 module	sz	plist.decode_binary	function	iOS/AutoBridge.c:5703		plist.decode_binary
-module	sz	plist.dump	function	Lua/compat/std.lua:430	Lua/compat/std.lua:420	plist.dump
+module	sz	plist.dump	function	Lua/compat/std.lua:431	Lua/compat/std.lua:421	plist.dump
 module	sz	plist.encode	function	iOS/AutoBridge.c:5599	iOS/AutoBridge.c:5558	plist.encode
 module	sz	plist.encode_binary	function	iOS/AutoBridge.c:5611	iOS/AutoBridge.c:5543	plist.encode_binary
 module	sz	plist.is_wrapped	function	iOS/AutoBridge.c:5521		plist.is_wrapped
-module	sz	plist.load	function	Lua/compat/std.lua:430	Lua/compat/std.lua:420	plist.load
-module	sz	plist.read	function	Lua/compat/std.lua:430	Lua/compat/std.lua:420	plist.read
+module	sz	plist.load	function	Lua/compat/std.lua:431	Lua/compat/std.lua:421	plist.load
+module	sz	plist.read	function	Lua/compat/std.lua:431	Lua/compat/std.lua:421	plist.read
 module	sz	plist.uid	function	iOS/AutoBridge.c:5520	iOS/AutoBridge.c:5514	plist.uid
 module	sz	plist.wrap_tag	function	iOS/AutoBridge.c:5522		plist.wrap_tag
 module	sz	plist.write	function	Lua/compat/std.lua:23	iOS/AutoBridge.c:5873	plist.write
@@ -7389,100 +7389,100 @@ module	sz	sqlite3.open_ptr	function	third_party/lsqlite3/lsqlite3.c:2376		requir
 module	sz	sqlite3.temp_directory	function	third_party/lsqlite3/lsqlite3.c:2309		require('lsqlite3').temp_directory
 module	sz	sqlite3.version	function	third_party/lsqlite3/lsqlite3.c:2297		require('lsqlite3').version
 module	sz	system	table			
-module	sz	system.MGCopyAnswer	function	Lua/compat/system.lua:293	Lua/compat/system.lua:284	sys.MGCopyAnswer
-module	sz	system.alert	function	Lua/compat/system.lua:482	Lua/handbook/handbook.lua:12	sys.alert
-module	sz	system.assistive_touch	function	Lua/compat/system.lua:216	Lua/compat/system.lua:209	sys.assistive_touch
-module	sz	system.autolock_time	function	Lua/compat/system.lua:217	Lua/compat/system.lua:37	sys.autolock_time
+module	sz	system.MGCopyAnswer	function	Lua/compat/system.lua:293	Lua/compat/system.lua:18	sys.MGCopyAnswer
+module	sz	system.alert	function	Lua/compat/system.lua:491	Lua/handbook/handbook.lua:12	sys.alert
+module	sz	system.assistive_touch	function	Lua/compat/system.lua:216	Lua/compat/system.lua:218	sys.assistive_touch
+module	sz	system.autolock_time	function	Lua/compat/system.lua:226	Lua/compat/system.lua:37	sys.autolock_time
 module	sz	system.available_memory	function	Lua/handbook/handbook.lua:677	iOS/AutoBridge.c:1950	sys.available_memory
-module	sz	system.btmac	function	Lua/compat/net_sz.lua:16		
+module	sz	system.btmac	function	Lua/compat/net_sz.lua:64		
 module	sz	system.cfversion	function	iOS/AutoBridge.c:1299		sys.cfversion
 module	sz	system.chmod	function	Lua/compat/system.lua:506	iOS/AutoBridge.c:2035	sys.chmod
 module	sz	system.chown	function	Lua/compat/system.lua:506	iOS/AutoBridge.c:2030	sys.chown
 module	sz	system.clear_dir	function	Lua/handbook/handbook.lua:341	iOS/AutoBridge.c:6234	sys.clear_dir
 module	sz	system.clock	function	iOS/AutoBridge.c:1315		sys.clock
 module	sz	system.ctlbyname	function	iOS/AutoBridge.c:7500		sys.ctlbyname
-module	sz	system.dismiss_alerts	function	Lua/compat/system.lua:309	iOS/AutoBridge.c:1259	sys.dismiss_alerts
+module	sz	system.dismiss_alerts	function	Lua/compat/system.lua:318	iOS/AutoBridge.c:1259	sys.dismiss_alerts
 module	sz	system.dlopen	function	Lua/compat/system.lua:509	Lua/compat/std_proc.c:577	sys.dlopen
-module	sz	system.free_disk_space	function	Lua/compat/system.lua:289	Lua/compat/system.lua:14	sys.free_disk_space
-module	sz	system.getegid	function	Lua/compat/std.lua:305	Lua/compat/std_proc.c:471	sys.getegid
+module	sz	system.free_disk_space	function	Lua/compat/system.lua:298	Lua/compat/system.lua:14	sys.free_disk_space
+module	sz	system.getegid	function	Lua/compat/std.lua:306	Lua/compat/std_proc.c:471	sys.getegid
 module	sz	system.geteuid	function	Lua/compat/std_proc.c:468		sys.geteuid
-module	sz	system.getgid	function	Lua/compat/std.lua:305	Lua/compat/std_proc.c:470	sys.getgid
+module	sz	system.getgid	function	Lua/compat/std.lua:306	Lua/compat/std_proc.c:470	sys.getgid
 module	sz	system.getpgid	function	Lua/compat/std_proc.c:472		sys.getpgid
 module	sz	system.getpid	function	iOS/AutoBridge.c:1969		sys.getpid
 module	sz	system.getppid	function	iOS/AutoBridge.c:1970		sys.getppid
 module	sz	system.getuid	function	Lua/compat/std_proc.c:469		sys.getuid
-module	sz	system.halt	function	Lua/compat/system.lua:295	Lua/compat/system.lua:294	sys.halt
-module	sz	system.hide_keyboard	function	Lua/compat/system.lua:316		sys.hide_keyboard
+module	sz	system.halt	function	Lua/compat/system.lua:304	Lua/compat/system.lua:303	sys.halt
+module	sz	system.hide_keyboard	function	Lua/compat/system.lua:325		sys.hide_keyboard
 module	sz	system.input_box	function	Lua/handbook/handbook.lua:1576	Lua/handbook/handbook.lua:1536	sys.input_box
-module	sz	system.input_text	function	Lua/compat/system.lua:480	Lua/handbook/handbook.lua:12	sys.input_text
+module	sz	system.input_text	function	Lua/compat/system.lua:489	Lua/handbook/handbook.lua:12	sys.input_text
 module	sz	system.interface_language	function	Lua/compat/system_net.lua:350		sys.interface_language
-module	sz	system.kill	function	Lua/compat/system.lua:506	Lua/compat/system.lua:494	sys.kill
-module	sz	system.killall	function	Lua/compat/system.lua:509	Lua/compat/system.lua:494	sys.killall
-module	sz	system.killall_except_self	function	Lua/compat/std.lua:397	Lua/compat/std.lua:358	sys.killall_except_self
+module	sz	system.kill	function	Lua/compat/system.lua:506	Lua/compat/system.lua:503	sys.kill
+module	sz	system.killall	function	Lua/compat/system.lua:509	Lua/compat/system.lua:503	sys.killall
+module	sz	system.killall_except_self	function	Lua/compat/std.lua:398	Lua/compat/std.lua:359	sys.killall_except_self
 module	sz	system.language	function	iOS/AutoBridge.c:3810		sys.language
 module	sz	system.lchmod	function	Lua/compat/system.lua:506	iOS/AutoBridge.c:2051	sys.lchmod
-module	sz	system.lchmod_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:494	sys.lchmod_r
+module	sz	system.lchmod_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:503	sys.lchmod_r
 module	sz	system.lchown	function	Lua/compat/system.lua:506	iOS/AutoBridge.c:2039	sys.lchown
-module	sz	system.lchown_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:494	sys.lchown_r
-module	sz	system.lchownmod_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:494	sys.lchownmod_r
+module	sz	system.lchown_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:503	sys.lchown_r
+module	sz	system.lchownmod_r	function	Lua/compat/system.lua:507	Lua/compat/system.lua:503	sys.lchownmod_r
 module	sz	system.local_ip	function	iOS/AutoBridge.c:2087		sys.local_ip
-module	sz	system.localwifiaddr	function	Lua/compat/system.lua:183	Lua/compat/system.lua:14	device.ifaddrs
+module	sz	system.localwifiaddr	function	Lua/compat/system.lua:192	Lua/compat/system.lua:14	device.ifaddrs
 module	sz	system.location_services	function	Lua/handbook/handbook.lua:733	iOS/AutoBridge.c:7479	sys.location_services
 module	sz	system.log	function	Lua/handbook/handbook.lua:134	iOS/AutoBridge.c:1281	sys.log
 module	sz	system.lstat	function	iOS/AutoBridge.c:2010		sys.lstat
-module	sz	system.memory_info	function	Lua/compat/system.lua:288		sys.memory_info
-module	sz	system.mgcopyanswer	function	Lua/compat/system.lua:294	Lua/compat/system.lua:284	sys.MGCopyAnswer
+module	sz	system.memory_info	function	Lua/compat/system.lua:297		sys.memory_info
+module	sz	system.mgcopyanswer	function	Lua/compat/system.lua:294	Lua/compat/system.lua:293	sys.MGCopyAnswer
 module	sz	system.mkdir_p	function	Lua/handbook/handbook.lua:244	Lua/handbook/handbook.lua:12	sys.mkdir_p
 module	sz	system.mode_to_permstr	function	Lua/compat/std.c:55		sys.mode_to_permstr
 module	sz	system.msleep	function	Lua/handbook/handbook.lua:516	iOS/AutoBridge.c:1259	sys.msleep
 module	sz	system.mtime	function	iOS/AutoBridge.c:1936		sys.mtime
 module	sz	system.net_time	function	Lua/handbook/handbook.lua:684	Lua/handbook/handbook.lua:12	sys.net_time
-module	sz	system.nohup	function	Lua/compat/std.lua:310	Lua/compat/std_proc.c:371	sys.nohup
-module	sz	system.osversion	function	Lua/compat/std.lua:412	iOS/AutoBridge.c:3812	sys.version
+module	sz	system.nohup	function	Lua/compat/std.lua:311	Lua/compat/std_proc.c:371	sys.nohup
+module	sz	system.osversion	function	Lua/compat/std.lua:413	iOS/AutoBridge.c:3812	sys.version
 module	sz	system.parse_http_date	function	iOS/AutoBridge.c:6190	iOS/AutoBridge.c:6187	sys.parse_http_date
 module	sz	system.permstr_to_mode	function	Lua/compat/std.c:63		sys.permstr_to_mode
-module	sz	system.personalized_advertising	function	Lua/compat/system.lua:309	Lua/compat/system.lua:302	sys.personalized_advertising
-module	sz	system.port	function	Lua/compat/std.lua:320		sys.port
+module	sz	system.personalized_advertising	function	Lua/compat/system.lua:309	Lua/compat/system.lua:311	sys.personalized_advertising
+module	sz	system.port	function	Lua/compat/std.lua:321		sys.port
 module	sz	system.realpath	function	iOS/AutoBridge.c:1971		sys.realpath
-module	sz	system.reboot	function	Lua/compat/system.lua:296	Lua/compat/system.lua:14	sys.reboot
-module	sz	system.reduce_motion	function	Lua/compat/system.lua:216	Lua/compat/system.lua:209	sys.reduce_motion
-module	sz	system.reduce_motion_slide	function	Lua/compat/system.lua:189	Lua/compat/system.lua:209	sys.reduce_motion_slide
+module	sz	system.reboot	function	Lua/compat/system.lua:305	Lua/compat/system.lua:14	sys.reboot
+module	sz	system.reduce_motion	function	Lua/compat/system.lua:216	Lua/compat/system.lua:218	sys.reduce_motion
+module	sz	system.reduce_motion_slide	function	Lua/compat/system.lua:189	Lua/compat/system.lua:218	sys.reduce_motion_slide
 module	sz	system.remove_all_xattrs	function	Lua/compat/system.lua:508	Lua/compat/std_proc.c:520	sys.remove_all_xattrs
 module	sz	system.respring	function	Lua/compat/system_net.lua:209		sys.respring
-module	sz	system.rm_rf	function	Lua/compat/std.lua:313	Lua/compat/std.lua:30	sys.rm_rf
+module	sz	system.rm_rf	function	Lua/compat/std.lua:314	Lua/compat/std.lua:30	sys.rm_rf
 module	sz	system.rnd	function	Lua/handbook/handbook.lua:683	iOS/AutoBridge.c:7469	sys.rnd
-module	sz	system.runtime_ports	function	Lua/compat/system.lua:456	Lua/compat/system.lua:455	sys.runtime_ports
-module	sz	system.set_assistive_touch	function	Lua/compat/system.lua:210	Lua/compat/system.lua:14	sys.set_assistive_touch
-module	sz	system.set_autolock_time	function	Lua/compat/system.lua:218	Lua/compat/system.lua:14	sys.set_autolock_time
-module	sz	system.set_language	function	Lua/compat/system.lua:316	Lua/compat/system.lua:306	sys.set_language
-module	sz	system.set_locale	function	Lua/compat/system.lua:316	Lua/compat/system.lua:306	sys.set_locale
-module	sz	system.set_location_services	function	Lua/compat/system.lua:297	Lua/compat/system.lua:14	sys.set_location_services
-module	sz	system.set_personalized_advertising	function	Lua/compat/system.lua:303	Lua/compat/system.lua:14	sys.set_personalized_advertising
-module	sz	system.set_reduce_motion	function	Lua/compat/system.lua:210	Lua/compat/system.lua:14	sys.set_reduce_motion
-module	sz	system.set_reduce_motion_slide	function	Lua/compat/system.lua:210	Lua/compat/system.lua:14	sys.set_reduce_motion_slide
-module	sz	system.set_user_tracking	function	Lua/compat/system.lua:303	Lua/compat/system.lua:14	sys.set_user_tracking
+module	sz	system.runtime_ports	function	Lua/compat/system.lua:465	Lua/compat/system.lua:464	sys.runtime_ports
+module	sz	system.set_assistive_touch	function	Lua/compat/system.lua:219	Lua/compat/system.lua:14	sys.set_assistive_touch
+module	sz	system.set_autolock_time	function	Lua/compat/system.lua:227	Lua/compat/system.lua:14	sys.set_autolock_time
+module	sz	system.set_language	function	Lua/compat/system.lua:316	Lua/compat/system.lua:315	sys.set_language
+module	sz	system.set_locale	function	Lua/compat/system.lua:316	Lua/compat/system.lua:315	sys.set_locale
+module	sz	system.set_location_services	function	Lua/compat/system.lua:306	Lua/compat/system.lua:14	sys.set_location_services
+module	sz	system.set_personalized_advertising	function	Lua/compat/system.lua:312	Lua/compat/system.lua:14	sys.set_personalized_advertising
+module	sz	system.set_reduce_motion	function	Lua/compat/system.lua:219	Lua/compat/system.lua:14	sys.set_reduce_motion
+module	sz	system.set_reduce_motion_slide	function	Lua/compat/system.lua:219	Lua/compat/system.lua:14	sys.set_reduce_motion_slide
+module	sz	system.set_user_tracking	function	Lua/compat/system.lua:312	Lua/compat/system.lua:14	sys.set_user_tracking
 module	sz	system.setegid	function	Lua/compat/std_proc.c:476		sys.setegid
 module	sz	system.seteuid	function	Lua/compat/std_proc.c:474		sys.seteuid
 module	sz	system.setgid	function	Lua/compat/std_proc.c:475		sys.setgid
 module	sz	system.setpgid	function	Lua/compat/std_proc.c:477		sys.setpgid
 module	sz	system.setuid	function	Lua/compat/std_proc.c:473		sys.setuid
-module	sz	system.signal	function	Lua/compat/std.lua:309	Lua/compat/std.lua:51	sys.signal
+module	sz	system.signal	function	Lua/compat/std.lua:310	Lua/compat/std.lua:51	sys.signal
 module	sz	system.sleep	function	Lua/handbook/handbook.lua:643	Lua/handbook/handbook.lua:468	sys.sleep
 module	sz	system.stat	function	iOS/AutoBridge.c:2009		sys.stat
 module	sz	system.statvfs	function	iOS/AutoBridge.c:2012		sys.statvfs
-module	sz	system.task	function	Lua/compat/std.lua:394	Lua/compat/std.lua:51	sys.task
-module	sz	system.task0	function	Lua/compat/std.lua:394	Lua/compat/std.lua:51	sys.task0
+module	sz	system.task	function	Lua/compat/std.lua:395	Lua/compat/std.lua:51	sys.task
+module	sz	system.task0	function	Lua/compat/std.lua:395	Lua/compat/std.lua:51	sys.task0
 module	sz	system.tick	function	iOS/AutoBridge.c:1303		sys.tick
-module	sz	system.time	function	Lua/compat/std.lua:308	Lua/compat/std_proc.c:566	sys.time
+module	sz	system.time	function	Lua/compat/std.lua:309	Lua/compat/std_proc.c:566	sys.time
 module	sz	system.time_of_day	function	Lua/compat/std_proc.c:566		sys.time_of_day
 module	sz	system.times	function	iOS/AutoBridge.c:2069		sys.times
-module	sz	system.toast	function	Lua/compat/system.lua:481	iOS/AutoBridge.c:1288	sys.toast
+module	sz	system.toast	function	Lua/compat/system.lua:490	iOS/AutoBridge.c:1288	sys.toast
 module	sz	system.total_memory	function	Lua/handbook/handbook.lua:678	iOS/AutoBridge.c:1955	sys.total_memory
-module	sz	system.user_tracking	function	Lua/compat/system.lua:309	Lua/compat/system.lua:302	sys.user_tracking
+module	sz	system.user_tracking	function	Lua/compat/system.lua:309	Lua/compat/system.lua:311	sys.user_tracking
 module	sz	system.utsname	function	iOS/AutoBridge.c:1977		sys.utsname
-module	sz	system.version	function	Lua/compat/std.lua:368	iOS/AutoBridge.c:3812	sys.version
-module	sz	system.xtversion	function	Lua/compat/system.lua:493	Lua/compat/system.lua:484	sys.xtversion
-module	sz	system.zeversion	function	Lua/compat/system.lua:493	Lua/compat/system.lua:484	sys.xtversion
+module	sz	system.version	function	Lua/compat/std.lua:369	iOS/AutoBridge.c:3812	sys.version
+module	sz	system.xtversion	function	Lua/compat/system.lua:493		sys.xtversion
+module	sz	system.zeversion	function	Lua/compat/system.lua:493		sys.xtversion
 module	table_deep	deep_copy	function	Lua/handbook/handbook.lua:47	Lua/handbook/handbook.lua:12	table.deep_copy
 module	table_deep	deep_dump	function	Lua/handbook/handbook.lua:113	Lua/handbook/handbook.lua:109	table.deep_dump
 module	table_deep	deep_print	function	Lua/handbook/handbook.lua:132	Lua/handbook/handbook.lua:109	table.deep_print
@@ -8136,12 +8136,12 @@ module	websocket.bit	bor	function	Lua/compat/std_libs.c		bit32.bor
 module	websocket.bit	btest	function	Lua/compat/std_libs.c:35		bit32.btest
 module	websocket.bit	bxor	function	Lua/compat/std_libs.c		bit32.bxor
 module	websocket.bit	extract	function	Lua/compat/std_libs.c		bit32.extract
-module	websocket.bit	lrotate	function	Lua/compat/std.lua:240	Lua/compat/std_libs.c	bit32.rol
+module	websocket.bit	lrotate	function	Lua/compat/std.lua:241	Lua/compat/std_libs.c	bit32.rol
 module	websocket.bit	lshift	function	Lua/compat/std_libs.c		bit32.lshift
 module	websocket.bit	replace	function	Lua/compat/std_libs.c		bit32.replace
-module	websocket.bit	rol	function	Lua/compat/std.lua:240	Lua/compat/std_libs.c	bit32.rol
-module	websocket.bit	ror	function	Lua/compat/std.lua:240	Lua/compat/std_libs.c	bit32.ror
-module	websocket.bit	rrotate	function	Lua/compat/std.lua:240	Lua/compat/std_libs.c	bit32.ror
+module	websocket.bit	rol	function	Lua/compat/std.lua:241	Lua/compat/std_libs.c	bit32.rol
+module	websocket.bit	ror	function	Lua/compat/std.lua:241	Lua/compat/std_libs.c	bit32.ror
+module	websocket.bit	rrotate	function	Lua/compat/std.lua:241	Lua/compat/std_libs.c	bit32.ror
 module	websocket.bit	rshift	function	Lua/compat/std_libs.c		bit32.rshift
 module	websocket.client_copas	(call)	function	third_party/lua-websockets/websocket/client_copas.lua:5		
 module	websocket.client_ev	(call)	function	third_party/lua-websockets/websocket/client_ev.lua:10		
@@ -8231,39 +8231,39 @@ module	yaml	parser	function	third_party/lyaml/lyaml_parser.c:383
 module	yaml	scanner	function	third_party/lyaml/lyaml_scanner.c:313		
 module	yaml	version	string			
 module	yolo_backend_common	available_provider_names_contains	function	Lua/compat/image_models.lua:43		
-module	yolo_backend_common	bounds_from_points	function	Lua/compat/image_models.lua:73		
-module	yolo_backend_common	build_decoder_schema	function	Lua/compat/image_models.lua:66		
+module	yolo_backend_common	bounds_from_points	function	Lua/compat/image_models.lua:76		
+module	yolo_backend_common	build_decoder_schema	function	Lua/compat/image_models.lua:69		
 module	yolo_backend_common	build_label_search_roots	function	Lua/compat/image_models.lua:54	Lua/compat/image_models.lua:52	
 module	yolo_backend_common	build_ort_model_info	function	Lua/compat/image_models.lua:48		
 module	yolo_backend_common	build_ort_session_options	function	Lua/compat/image_models.lua:44		
 module	yolo_backend_common	build_search_roots	function	Lua/compat/image_models.lua:53	Lua/compat/image_models.lua:52	
 module	yolo_backend_common	clamp	function	Lua/compat/image_models.lua:11		
-module	yolo_backend_common	clip_box	function	Lua/compat/image_models.lua:69		
+module	yolo_backend_common	clip_box	function	Lua/compat/image_models.lua:72		
 module	yolo_backend_common	clone_array	function	Lua/compat/image_models.lua:12		
 module	yolo_backend_common	contains_null_byte	function	Lua/compat/image_models.lua:14		
-module	yolo_backend_common	copy_decoder_schema_overrides	function	Lua/compat/image_models.lua:65		
+module	yolo_backend_common	copy_decoder_schema_overrides	function	Lua/compat/image_models.lua:68		
 module	yolo_backend_common	ends_with	function	Lua/compat/image_models.lua:15		
-module	yolo_backend_common	enrich_detection	function	Lua/compat/image_models.lua:75	Lua/compat/image_models.lua:74	
-module	yolo_backend_common	enrich_obb_detection	function	Lua/compat/image_models.lua:76	Lua/compat/image_models.lua:74	
+module	yolo_backend_common	enrich_detection	function	Lua/compat/image_models.lua:78	Lua/compat/image_models.lua:77	
+module	yolo_backend_common	enrich_obb_detection	function	Lua/compat/image_models.lua:79	Lua/compat/image_models.lua:77	
 module	yolo_backend_common	file_exists	function	Lua/compat/image_models.lua:16		
-module	yolo_backend_common	flatten_tensor_to_vector	function	Lua/compat/image_models.lua:71		
+module	yolo_backend_common	flatten_tensor_to_vector	function	Lua/compat/image_models.lua:74		
 module	yolo_backend_common	load_class_names_from_file	function	Lua/compat/image_models.lua:24		
 module	yolo_backend_common	load_nonempty_lines_from_file	function	Lua/compat/image_models.lua:20		
 module	yolo_backend_common	normalize_class_names	function	Lua/compat/image_models.lua:29		
 module	yolo_backend_common	normalize_provider_list	function	Lua/compat/image_models.lua:38		
 module	yolo_backend_common	normalize_task	function	Lua/compat/image_models.lua:37		
-module	yolo_backend_common	obb_points_from_xywhr	function	Lua/compat/image_models.lua:72		
+module	yolo_backend_common	obb_points_from_xywhr	function	Lua/compat/image_models.lua:75		
 module	yolo_backend_common	parent_dir	function	Lua/compat/image_models.lua:17		
-module	yolo_backend_common	parse_classify_options	function	Lua/compat/image_models.lua:60		
-module	yolo_backend_common	parse_detect_options	function	Lua/compat/image_models.lua:61		
+module	yolo_backend_common	parse_classify_options	function	Lua/compat/image_models.lua:63		
+module	yolo_backend_common	parse_detect_options	function	Lua/compat/image_models.lua:64		
 module	yolo_backend_common	provider_list_contains	function	Lua/compat/image_models.lua:42		
 module	yolo_backend_common	push_unique	function	Lua/compat/image_models.lua:19		
 module	yolo_backend_common	resolve_class_names	function	Lua/compat/image_models.lua:35		
-module	yolo_backend_common	resolve_image_input	function	Lua/compat/image_models.lua:88		
-module	yolo_backend_common	resolve_image_object	function	Lua/compat/image_models.lua:80	iOS/AutoBridge.c:4078	
-module	yolo_backend_common	resolve_label_path	function	Lua/compat/image_models.lua:59		
-module	yolo_backend_common	resolve_named_resource	function	Lua/compat/image_models.lua:55		
-module	yolo_backend_common	scale_box_to_original	function	Lua/compat/image_models.lua:70		
+module	yolo_backend_common	resolve_image_input	function	Lua/compat/image_models.lua:91		
+module	yolo_backend_common	resolve_image_object	function	Lua/compat/image_models.lua:83	iOS/AutoBridge.c:4078	
+module	yolo_backend_common	resolve_label_path	function	Lua/compat/image_models.lua:62		
+module	yolo_backend_common	resolve_named_resource	function	Lua/compat/image_models.lua:56		
+module	yolo_backend_common	scale_box_to_original	function	Lua/compat/image_models.lua:73		
 module	yolo_backend_common	shallow_copy_table	function	Lua/compat/image_models.lua:13		
 module	yolo_backend_common	split_lines	function	Lua/compat/image_models.lua:18		
 module	yolo_coreml	AUTHOR	string			
@@ -8289,15 +8289,15 @@ module	yolo_onnx	open	function	Lua/compat/image_yolo.lua:60	Lua/compat/image_yol
 module	yolo_onnx	supported_tasks	function	Lua/compat/image_yolo.lua:17		
 module	yolo_onnx	tracker	function	Lua/compat/image_yolo.lua:11	Lua/compat/image_yolo.lua:7	
 module	yolo_profile_runtime	attach_pose_keypoints	function	Lua/compat/image_yolo_profile.lua:126		
-module	yolo_profile_runtime	attach_segmentation_masks	function	Lua/compat/image_yolo_profile.lua:133		
+module	yolo_profile_runtime	attach_segmentation_masks	function	Lua/compat/image_yolo_profile.lua:134		
 module	yolo_profile_runtime	base_task_for_profile_task	function	Lua/compat/image_yolo_profile.lua:22	Lua/compat/image_yolo_profile.lua:19	
-module	yolo_profile_runtime	build_public_model_info	function	Lua/compat/image_yolo_profile.lua:166		
+module	yolo_profile_runtime	build_public_model_info	function	Lua/compat/image_yolo_profile.lua:167		
 module	yolo_profile_runtime	build_runtime_decoder_schema	function	Lua/compat/image_yolo_profile.lua:97	Lua/compat/image_yolo_profile.lua:19	
 module	yolo_profile_runtime	build_transform_options	function	Lua/compat/image_yolo_profile.lua:49		
-module	yolo_profile_runtime	close_instance	function	Lua/compat/image_yolo_profile.lua:172		
-module	yolo_profile_runtime	decode_anchor_grid_profile	function	Lua/compat/image_yolo_profile.lua:150	Lua/compat/image_yolo_profile.lua:65	
-module	yolo_profile_runtime	decode_classify_tensor	function	Lua/compat/image_yolo_profile.lua:145	Lua/compat/image_yolo_profile.lua:113	
-module	yolo_profile_runtime	decode_with_decoder	function	Lua/compat/image_yolo_profile.lua:141		
+module	yolo_profile_runtime	close_instance	function	Lua/compat/image_yolo_profile.lua:173		
+module	yolo_profile_runtime	decode_anchor_grid_profile	function	Lua/compat/image_yolo_profile.lua:151	Lua/compat/image_yolo_profile.lua:65	
+module	yolo_profile_runtime	decode_classify_tensor	function	Lua/compat/image_yolo_profile.lua:146	Lua/compat/image_yolo_profile.lua:113	
+module	yolo_profile_runtime	decode_with_decoder	function	Lua/compat/image_yolo_profile.lua:142		
 module	yolo_profile_runtime	deep_copy	function	Lua/compat/image_yolo_profile.lua:10	Lua/compat/image_yolo_profile.lua:9	
 module	yolo_profile_runtime	deep_merge	function	Lua/compat/image_yolo_profile.lua:13	Lua/compat/image_yolo_profile.lua:9	
 module	yolo_profile_runtime	enrich_detections	function	Lua/compat/image_yolo_profile.lua:106		
@@ -8310,12 +8310,12 @@ module	yolo_profile_runtime	pick_first_output	function	Lua/compat/image_yolo_pro
 module	yolo_profile_runtime	resolve_output_spec	function	Lua/compat/image_yolo_profile.lua:37	Lua/compat/image_yolo_profile.lua:36	
 module	yolo_profile_runtime	resolve_profile	function	Lua/compat/image_yolo_profile.lua:68	Lua/compat/image_yolo_profile.lua:19	
 module	yolo_profile_runtime	resolve_runtime_task	function	Lua/compat/image_yolo_profile.lua:29	Lua/compat/image_yolo_profile.lua:19	
-module	yolo_profile_runtime	run_backend_profile_task	function	Lua/compat/image_yolo_profile.lua:182		
-module	yolo_profile_runtime	run_classify_entry	function	Lua/compat/image_yolo_profile.lua:200		
-module	yolo_profile_runtime	run_detect_entry	function	Lua/compat/image_yolo_profile.lua:194		
-module	yolo_profile_runtime	run_obb_entry	function	Lua/compat/image_yolo_profile.lua:197		
-module	yolo_profile_runtime	run_profiled_entry	function	Lua/compat/image_yolo_profile.lua:203		
-module	yolo_profile_runtime	run_unprofiled_entry	function	Lua/compat/image_yolo_profile.lua:204		
+module	yolo_profile_runtime	run_backend_profile_task	function	Lua/compat/image_yolo_profile.lua:183		
+module	yolo_profile_runtime	run_classify_entry	function	Lua/compat/image_yolo_profile.lua:201		
+module	yolo_profile_runtime	run_detect_entry	function	Lua/compat/image_yolo_profile.lua:195		
+module	yolo_profile_runtime	run_obb_entry	function	Lua/compat/image_yolo_profile.lua:198		
+module	yolo_profile_runtime	run_profiled_entry	function	Lua/compat/image_yolo_profile.lua:204		
+module	yolo_profile_runtime	run_unprofiled_entry	function	Lua/compat/image_yolo_profile.lua:205		
 module	yolo_profile_runtime	select_feature_columns	function	Lua/compat/image_yolo_profile.lua:47		
 module	yolo_profile_runtime	supported_tasks	function	Lua/compat/image_yolo_profile.lua:17		
 module	yolo_tracker	tracker	function	Lua/compat/image_yolo.lua:11	Lua/compat/image_yolo.lua:7	require('yolo_onnx').tracker
@@ -8465,7 +8465,7 @@ object	SSL:Connection	getpeerfinished	function	third_party/luasec/luasec_mbedtls
 object	SSL:Connection	getpeerverification	function	third_party/luasec/luasec_mbedtls.c:629		
 object	SSL:Connection	getsniname	function	third_party/luasec/luasec_mbedtls.c:604		
 object	SSL:Connection	info	function	third_party/luasec/ssl.lua:266	third_party/luasec/luasec_mbedtls.c:562	
-object	SSL:Connection	own_word	function	iOS/AutoBridge.c:5558		
+object	SSL:Connection	own_word	function	iOS/AutoBridge.c:5578		
 object	SSL:Connection	receive	function	third_party/luasec/luasec_mbedtls.c:553		
 object	SSL:Connection	send	function	third_party/luasec/luasec_mbedtls.c:552		
 object	SSL:Connection	sethost	function	third_party/luasec/luasec_mbedtls.c:582		
@@ -8511,71 +8511,71 @@ object	XXTNSPipePtrMeta	get_wfd	function	Lua/compat/std_extra.lua:324	Lua/compat
 object	XXTNSPipePtrMeta	rclose	function	Lua/compat/std_extra.lua:323	Lua/compat/std_extra.lua:322	
 object	XXTNSPipePtrMeta	read	function	Lua/compat/std_extra.lua:326	Lua/compat/std_extra.lua:318	
 object	XXTNSPipePtrMeta	wclose	function	Lua/compat/std_extra.lua:323	Lua/compat/std_extra.lua:322	
-object	XXTNSPipePtrMeta	write	function	Lua/compat/std_extra.lua:332	Lua/compat/std_extra.lua:318	
-object	XXTNSTaskPtrMeta	args	function	Lua/compat/std_extra.lua:357	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:args
-object	XXTNSTaskPtrMeta	env	function	Lua/compat/std_extra.lua:352	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:env
-object	XXTNSTaskPtrMeta	exe_path	function	Lua/compat/std_extra.lua:358	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:exe_path
-object	XXTNSTaskPtrMeta	getpid	function	Lua/compat/std_extra.lua:291	Lua/compat/std_extra.lua:394	XXTTask2PtrMeta:pid
-object	XXTNSTaskPtrMeta	interrupt	function	Lua/compat/std_extra.lua:399	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:interrupt
-object	XXTNSTaskPtrMeta	is_running	function	Lua/compat/std_extra.lua:396	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:is_running
-object	XXTNSTaskPtrMeta	kill	function	Lua/compat/std_extra.lua:400	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:kill
-object	XXTNSTaskPtrMeta	launch	function	Lua/compat/std_extra.lua:368	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:launch
-object	XXTNSTaskPtrMeta	pid	function	Lua/compat/std_extra.lua:203	Lua/compat/std_extra.lua:394	XXTTask2PtrMeta:pid
-object	XXTNSTaskPtrMeta	qos	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:354	XXTTask2PtrMeta:qos
-object	XXTNSTaskPtrMeta	release	function	Lua/compat/std_extra.lua:401	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:release
-object	XXTNSTaskPtrMeta	resume	function	Lua/compat/std_extra.lua:400	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:resume
-object	XXTNSTaskPtrMeta	set_args	function	Lua/compat/std_extra.lua:363	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:set_args
-object	XXTNSTaskPtrMeta	set_env	function	Lua/compat/std_extra.lua:351	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:set_env
-object	XXTNSTaskPtrMeta	set_exe_path	function	Lua/compat/std_extra.lua:359	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:set_exe_path
-object	XXTNSTaskPtrMeta	set_qos	function	Lua/compat/std_extra.lua:355	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:set_qos
-object	XXTNSTaskPtrMeta	set_stderr	function	Lua/compat/std_extra.lua:344	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:set_stderr
-object	XXTNSTaskPtrMeta	set_stdin	function	Lua/compat/std_extra.lua:344	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:set_stdin
-object	XXTNSTaskPtrMeta	set_stdout	function	Lua/compat/std_extra.lua:344	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:set_stdout
-object	XXTNSTaskPtrMeta	set_work_dir	function	Lua/compat/std_extra.lua:349	Lua/compat/std_extra.lua:341	XXTTask2PtrMeta:set_work_dir
-object	XXTNSTaskPtrMeta	stderr	function	Lua/compat/std_extra.lua:343	Lua/compat/std_extra.lua:347	XXTTask2PtrMeta:stderr
-object	XXTNSTaskPtrMeta	stdin	function	Lua/compat/std_extra.lua:343	Lua/compat/std_extra.lua:347	XXTTask2PtrMeta:stdin
-object	XXTNSTaskPtrMeta	stdout	function	Lua/compat/std_extra.lua:343	Lua/compat/std_extra.lua:347	XXTTask2PtrMeta:stdout
-object	XXTNSTaskPtrMeta	suspend	function	Lua/compat/std_extra.lua:400	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:suspend
-object	XXTNSTaskPtrMeta	terminate	function	Lua/compat/std_extra.lua:399	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:terminate
-object	XXTNSTaskPtrMeta	termination_reason	function	Lua/compat/std_extra.lua:403	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:termination_reason
-object	XXTNSTaskPtrMeta	termination_status	function	Lua/compat/std_extra.lua:402	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:termination_status
-object	XXTNSTaskPtrMeta	wait_until_exit	function	Lua/compat/std_extra.lua:384	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:wait_until_exit
-object	XXTNSTaskPtrMeta	work_dir	function	Lua/compat/std_extra.lua:350	Lua/compat/std_extra.lua:318	XXTTask2PtrMeta:work_dir
-object	XXTTask2PtrMeta	args	function	Lua/compat/std_extra.lua:357	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	env	function	Lua/compat/std_extra.lua:352	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	exe_path	function	Lua/compat/std_extra.lua:358	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	getpid	function	Lua/compat/std_extra.lua:291	Lua/compat/std_extra.lua:394	XXTTask2PtrMeta:pid
-object	XXTTask2PtrMeta	gid	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:354	
-object	XXTTask2PtrMeta	interrupt	function	Lua/compat/std_extra.lua:399	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	is_running	function	Lua/compat/std_extra.lua:396	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	kill	function	Lua/compat/std_extra.lua:400	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	launch	function	Lua/compat/std_extra.lua:368	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	pgid	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:354	
-object	XXTTask2PtrMeta	pid	function	Lua/compat/std_extra.lua:203	Lua/compat/std_extra.lua:394	
-object	XXTTask2PtrMeta	qos	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:354	
-object	XXTTask2PtrMeta	release	function	Lua/compat/std_extra.lua:401	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	resume	function	Lua/compat/std_extra.lua:400	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	set_args	function	Lua/compat/std_extra.lua:363	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_env	function	Lua/compat/std_extra.lua:351	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_exe_path	function	Lua/compat/std_extra.lua:359	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_gid	function	Lua/compat/std_extra.lua:355	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_pgid	function	Lua/compat/std_extra.lua:355	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_qos	function	Lua/compat/std_extra.lua:355	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_stderr	function	Lua/compat/std_extra.lua:344	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_stdin	function	Lua/compat/std_extra.lua:344	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_stdout	function	Lua/compat/std_extra.lua:344	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_uid	function	Lua/compat/std_extra.lua:355	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	set_work_dir	function	Lua/compat/std_extra.lua:349	Lua/compat/std_extra.lua:341	
-object	XXTTask2PtrMeta	stderr	function	Lua/compat/std_extra.lua:343	Lua/compat/std_extra.lua:347	
-object	XXTTask2PtrMeta	stdin	function	Lua/compat/std_extra.lua:343	Lua/compat/std_extra.lua:347	
-object	XXTTask2PtrMeta	stdout	function	Lua/compat/std_extra.lua:343	Lua/compat/std_extra.lua:347	
-object	XXTTask2PtrMeta	suspend	function	Lua/compat/std_extra.lua:400	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	terminate	function	Lua/compat/std_extra.lua:399	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	termination_reason	function	Lua/compat/std_extra.lua:403	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	termination_status	function	Lua/compat/std_extra.lua:402	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	uid	function	Lua/compat/std_extra.lua:284	Lua/compat/std_extra.lua:354	
-object	XXTTask2PtrMeta	wait_until_exit	function	Lua/compat/std_extra.lua:384	Lua/compat/std_extra.lua:318	
-object	XXTTask2PtrMeta	work_dir	function	Lua/compat/std_extra.lua:350	Lua/compat/std_extra.lua:318	
+object	XXTNSPipePtrMeta	write	function	Lua/compat/std_extra.lua:340	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	args	function	Lua/compat/std_extra.lua:366	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	env	function	Lua/compat/std_extra.lua:361	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	exe_path	function	Lua/compat/std_extra.lua:367	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	getpid	function	Lua/compat/std_extra.lua:291	Lua/compat/std_extra.lua:408	XXTNSTaskPtrMeta:pid
+object	XXTNSTaskPtrMeta	interrupt	function	Lua/compat/std_extra.lua:413	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	is_running	function	Lua/compat/std_extra.lua:410	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	kill	function	Lua/compat/std_extra.lua:414	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	launch	function	Lua/compat/std_extra.lua:379	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	pid	function	Lua/compat/std_extra.lua:203	Lua/compat/std_extra.lua:408	
+object	XXTNSTaskPtrMeta	qos	function	Lua/compat/std_extra.lua:362	Lua/compat/std_extra.lua:363	
+object	XXTNSTaskPtrMeta	release	function	Lua/compat/std_extra.lua:415	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	resume	function	Lua/compat/std_extra.lua:414	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	set_args	function	Lua/compat/std_extra.lua:372	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	set_env	function	Lua/compat/std_extra.lua:360	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	set_exe_path	function	Lua/compat/std_extra.lua:368	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	set_qos	function	Lua/compat/std_extra.lua:364	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	set_stderr	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	set_stdin	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	set_stdout	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	set_work_dir	function	Lua/compat/std_extra.lua:358	Lua/compat/std_extra.lua:350	
+object	XXTNSTaskPtrMeta	stderr	function	Lua/compat/std_extra.lua:352	Lua/compat/std_extra.lua:356	
+object	XXTNSTaskPtrMeta	stdin	function	Lua/compat/std_extra.lua:352	Lua/compat/std_extra.lua:356	
+object	XXTNSTaskPtrMeta	stdout	function	Lua/compat/std_extra.lua:352	Lua/compat/std_extra.lua:356	
+object	XXTNSTaskPtrMeta	suspend	function	Lua/compat/std_extra.lua:414	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	terminate	function	Lua/compat/std_extra.lua:413	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	termination_reason	function	Lua/compat/std_extra.lua:425	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	termination_status	function	Lua/compat/std_extra.lua:424	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	wait_until_exit	function	Lua/compat/std_extra.lua:398	Lua/compat/std_extra.lua:318	
+object	XXTNSTaskPtrMeta	work_dir	function	Lua/compat/std_extra.lua:359	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	args	function	Lua/compat/std_extra.lua:366	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	env	function	Lua/compat/std_extra.lua:361	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	exe_path	function	Lua/compat/std_extra.lua:367	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	getpid	function	Lua/compat/std_extra.lua:291	Lua/compat/std_extra.lua:408	XXTTask2PtrMeta:pid
+object	XXTTask2PtrMeta	gid	function	Lua/compat/std_extra.lua:362	Lua/compat/std_extra.lua:363	
+object	XXTTask2PtrMeta	interrupt	function	Lua/compat/std_extra.lua:413	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	is_running	function	Lua/compat/std_extra.lua:410	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	kill	function	Lua/compat/std_extra.lua:414	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	launch	function	Lua/compat/std_extra.lua:379	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	pgid	function	Lua/compat/std_extra.lua:362	Lua/compat/std_extra.lua:363	
+object	XXTTask2PtrMeta	pid	function	Lua/compat/std_extra.lua:203	Lua/compat/std_extra.lua:408	
+object	XXTTask2PtrMeta	qos	function	Lua/compat/std_extra.lua:362	Lua/compat/std_extra.lua:363	
+object	XXTTask2PtrMeta	release	function	Lua/compat/std_extra.lua:415	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	resume	function	Lua/compat/std_extra.lua:414	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	set_args	function	Lua/compat/std_extra.lua:372	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_env	function	Lua/compat/std_extra.lua:360	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_exe_path	function	Lua/compat/std_extra.lua:368	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_gid	function	Lua/compat/std_extra.lua:364	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_pgid	function	Lua/compat/std_extra.lua:364	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_qos	function	Lua/compat/std_extra.lua:364	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_stderr	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_stdin	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_stdout	function	Lua/compat/std_extra.lua:353	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_uid	function	Lua/compat/std_extra.lua:364	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	set_work_dir	function	Lua/compat/std_extra.lua:358	Lua/compat/std_extra.lua:350	
+object	XXTTask2PtrMeta	stderr	function	Lua/compat/std_extra.lua:352	Lua/compat/std_extra.lua:356	
+object	XXTTask2PtrMeta	stdin	function	Lua/compat/std_extra.lua:352	Lua/compat/std_extra.lua:356	
+object	XXTTask2PtrMeta	stdout	function	Lua/compat/std_extra.lua:352	Lua/compat/std_extra.lua:356	
+object	XXTTask2PtrMeta	suspend	function	Lua/compat/std_extra.lua:414	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	terminate	function	Lua/compat/std_extra.lua:413	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	termination_reason	function	Lua/compat/std_extra.lua:425	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	termination_status	function	Lua/compat/std_extra.lua:424	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	uid	function	Lua/compat/std_extra.lua:284	Lua/compat/std_extra.lua:363	
+object	XXTTask2PtrMeta	wait_until_exit	function	Lua/compat/std_extra.lua:398	Lua/compat/std_extra.lua:318	
+object	XXTTask2PtrMeta	work_dir	function	Lua/compat/std_extra.lua:359	Lua/compat/std_extra.lua:318	
 object	_LuaCPDistributedMessagingCenterCallback	release	function	tests/ffi/messages.c		
 object	_LuaDispatchSourceCallback	get_data	function	Lua/compat/ffi_apple.c:427		
 object	_LuaDispatchSourceCallback	get_handle	function	Lua/compat/ffi_apple.c:428		
@@ -8778,25 +8778,25 @@ object	coreml_vision_request_object	predict	function	Lua/handbook/coreml.lua:824
 object	coreml_vision_request_object	results	function	Lua/handbook/coreml.lua:828	iOS/TensorCore.h:781	coreml_model_request_object:results
 object	coreml_vision_request_object	run	function	Lua/handbook/coreml.lua:824	iOS/TensorCore.h:781	
 object	coreml_vision_request_object	uses_cpu_only	function	Lua/handbook/coreml.lua:834	iOS/TensorCore.h:781	coreml_model_request_object:uses_cpu_only
-object	cv.mat	__tostring	function	Lua/compat/image_cv.c:684		
+object	cv.mat	__tostring	function	Lua/compat/image_cv.c:678		
 object	cv.mat	absdiff	function	Lua/compat/image_cv.lua:89	Lua/compat/image_cv.c:106	
 object	cv.mat	adaptive_threshold	function	Lua/compat/image_cv.lua:141	Lua/compat/image_cv.c:106	
 object	cv.mat	add	function	Lua/compat/image_cv.lua:89	Lua/compat/image_cv.c:106	
 object	cv.mat	add_weighted	function	Lua/compat/image_cv.lua:94	Lua/compat/image_cv.c:106	
-object	cv.mat	astype	function	Lua/compat/image_cv.lua:543	Lua/compat/image_cv.c:106	
+object	cv.mat	astype	function	Lua/compat/image_cv.lua:530	Lua/compat/image_cv.c:106	
 object	cv.mat	at	function	Lua/compat/image_cv.lua:82	Lua/compat/image_cv.c:97	
 object	cv.mat	bilateral_filter	function	Lua/compat/image_cv.lua:139	Lua/compat/image_cv.c:106	
-object	cv.mat	bitwise_and	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	
+object	cv.mat	bitwise_and	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	
 object	cv.mat	bitwise_not	function	Lua/compat/image_cv.lua:92	Lua/compat/image_cv.c:106	
-object	cv.mat	bitwise_or	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	
-object	cv.mat	bitwise_xor	function	Lua/compat/image_cv.lua:434	Lua/compat/image_cv.c:106	
+object	cv.mat	bitwise_or	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	
+object	cv.mat	bitwise_xor	function	Lua/compat/image_cv.lua:421	Lua/compat/image_cv.c:106	
 object	cv.mat	blur	function	Lua/compat/image_cv.lua:131	Lua/compat/image_cv.c:106	
 object	cv.mat	bytes	function	Lua/compat/image_cv_more.lua:79	Lua/compat/image_cv.c:106	
 object	cv.mat	calc_hist	function	Lua/compat/image_cv.lua:233	Lua/compat/image_cv.c:106	
 object	cv.mat	canny	function	Lua/compat/image_cv.lua:175	Lua/compat/image_cv.c:106	
 object	cv.mat	cart_to_polar	function	Lua/compat/image_cv.lua:101	Lua/compat/image_cv.c:106	
-object	cv.mat	channels	function	Lua/compat/image_cv.lua:426	Lua/compat/image_cv.c:106	
-object	cv.mat	circle	function	Lua/compat/image_cv.lua:324	Lua/compat/image_cv.c:106	
+object	cv.mat	channels	function	Lua/compat/image_cv.lua:413	Lua/compat/image_cv.c:106	
+object	cv.mat	circle	function	Lua/compat/image_cv.lua:308	Lua/compat/image_cv.c:106	
 object	cv.mat	clahe	function	Lua/compat/image_cv.lua:177	Lua/compat/image_cv.c:106	
 object	cv.mat	clone	function	Lua/compat/image_cv.lua:81	Lua/compat/image_cv.c:106	
 object	cv.mat	cols	function	Lua/compat/image_cv.lua:78	Lua/compat/image_cv.c:96	
@@ -8811,33 +8811,33 @@ object	cv.mat	count_non_zero	function	Lua/compat/image_cv.lua:229	Lua/compat/ima
 object	cv.mat	crop	function	Lua/compat/image_cv.lua:83	Lua/compat/image_cv.c:396	
 object	cv.mat	cvn_x	function	iOS/AutoBridge.c:5536		
 object	cv.mat	cvt_color	function	Lua/compat/image_cv.lua:214	Lua/compat/image_cv.c:106	
-object	cv.mat	depth	function	Lua/compat/image_cv.lua:542	Lua/compat/image_cv.c:106	
+object	cv.mat	depth	function	Lua/compat/image_cv.lua:529	Lua/compat/image_cv.c:106	
 object	cv.mat	destroy	function	Lua/compat/image_cv.lua:84	Lua/compat/image_cv.c:29	
 object	cv.mat	dilate	function	Lua/compat/image_cv.lua:163	Lua/compat/image_cv.c:106	
 object	cv.mat	distance_transform	function	Lua/compat/image_cv.lua:178	Lua/compat/image_cv.c:106	
 object	cv.mat	divide	function	Lua/compat/image_cv.lua:93	Lua/compat/image_cv.c:106	
-object	cv.mat	draw_contours	function	Lua/compat/image_cv.lua:330	Lua/compat/image_cv.c:106	
+object	cv.mat	draw_contours	function	Lua/compat/image_cv.lua:314	Lua/compat/image_cv.c:106	
 object	cv.mat	equalize_hist	function	Lua/compat/image_cv.lua:176	Lua/compat/image_cv.c:106	
 object	cv.mat	erode	function	Lua/compat/image_cv.lua:162	Lua/compat/image_cv.c:106	
 object	cv.mat	extract_channel	function	Lua/compat/image_cv.lua:210	Lua/compat/image_cv.c:106	
-object	cv.mat	fill_poly	function	Lua/compat/image_cv.lua:327	Lua/compat/image_cv.c:106	
+object	cv.mat	fill_poly	function	Lua/compat/image_cv.lua:311	Lua/compat/image_cv.c:106	
 object	cv.mat	find_contours	function	Lua/compat/image_cv.lua:262	Lua/compat/image_cv.c:106	
 object	cv.mat	find_non_zero	function	Lua/compat/image_cv.lua:230	Lua/compat/image_cv.c:106	
 object	cv.mat	flip	function	Lua/compat/image_cv.lua:194	Lua/compat/image_cv.c:106	
-object	cv.mat	flood_fill	function	Lua/compat/image_cv.lua:338	Lua/compat/image_cv.c:106	
+object	cv.mat	flood_fill	function	Lua/compat/image_cv.lua:322	Lua/compat/image_cv.c:106	
 object	cv.mat	gaussian_blur	function	Lua/compat/image_cv.lua:133	Lua/compat/image_cv.c:106	
 object	cv.mat	get	function	Lua/compat/image_cv_more.lua:69	Lua/compat/image_cv.c:106	
 object	cv.mat	get_rect_sub_pix	function	Lua/compat/image_cv.lua:200	Lua/compat/image_cv.c:106	
-object	cv.mat	good_features_to_track	function	Lua/compat/image_cv.lua:348	Lua/compat/image_cv.c:106	
-object	cv.mat	hough_circles	function	Lua/compat/image_cv.lua:345	Lua/compat/image_cv.c:106	
-object	cv.mat	hough_lines_p	function	Lua/compat/image_cv.lua:343	Lua/compat/image_cv.c:106	
+object	cv.mat	good_features_to_track	function	Lua/compat/image_cv.lua:333	Lua/compat/image_cv.c:106	
+object	cv.mat	hough_circles	function	Lua/compat/image_cv.lua:329	Lua/compat/image_cv.c:106	
+object	cv.mat	hough_lines_p	function	Lua/compat/image_cv.lua:327	Lua/compat/image_cv.c:106	
 object	cv.mat	hu_moments	function	Lua/compat/image_cv.lua:284	iOS/AutoBridge.c:4078	
 object	cv.mat	in_range	function	Lua/compat/image_cv.lua:98	Lua/compat/image_cv.c:106	
 object	cv.mat	insert_channel	function	Lua/compat/image_cv.lua:211	Lua/compat/image_cv.c:106	
 object	cv.mat	laplacian	function	Lua/compat/image_cv.lua:155	Lua/compat/image_cv.c:106	
-object	cv.mat	line	function	Lua/compat/image_cv.lua:321	Lua/compat/image_cv.c:106	
+object	cv.mat	line	function	Lua/compat/image_cv.lua:305	Lua/compat/image_cv.c:106	
 object	cv.mat	magnitude	function	Lua/compat/image_cv.lua:99	Lua/compat/image_cv.c:106	
-object	cv.mat	match_template	function	Lua/compat/image_cv.lua:342	Lua/compat/image_cv.c:106	
+object	cv.mat	match_template	function	Lua/compat/image_cv.lua:326	Lua/compat/image_cv.c:106	
 object	cv.mat	mean	function	Lua/compat/image_cv.lua:141	Lua/compat/image_cv.c:106	
 object	cv.mat	mean_std_dev	function	Lua/compat/image_cv.lua:227	Lua/compat/image_cv.c:106	
 object	cv.mat	median_blur	function	Lua/compat/image_cv.lua:138	Lua/compat/image_cv.c:106	
@@ -8848,13 +8848,13 @@ object	cv.mat	multiply	function	Lua/compat/image_cv.lua:93	Lua/compat/image_cv.c
 object	cv.mat	norm	function	Lua/compat/image_cv.lua:112	iOS/AutoBridge.c:4078	
 object	cv.mat	normalize	function	Lua/compat/image_cv.lua:115	Lua/compat/image_cv.c:106	
 object	cv.mat	phase	function	Lua/compat/image_cv.lua:100	Lua/compat/image_cv.c:106	
-object	cv.mat	phase_correlate	function	Lua/compat/image_cv.lua:349	Lua/compat/image_cv.c:106	
+object	cv.mat	phase_correlate	function	Lua/compat/image_cv.lua:336	Lua/compat/image_cv.c:106	
 object	cv.mat	polar_to_cart	function	Lua/compat/image_cv.lua:102	Lua/compat/image_cv.c:106	
-object	cv.mat	polylines	function	Lua/compat/image_cv.lua:326	Lua/compat/image_cv.c:106	
-object	cv.mat	put_text	function	Lua/compat/image_cv.lua:335	Lua/compat/image_cv.c:106	
+object	cv.mat	polylines	function	Lua/compat/image_cv.lua:310	Lua/compat/image_cv.c:106	
+object	cv.mat	put_text	function	Lua/compat/image_cv.lua:319	Lua/compat/image_cv.c:106	
 object	cv.mat	pyr_down	function	Lua/compat/image_cv.lua:203	Lua/compat/image_cv.c:106	
 object	cv.mat	pyr_up	function	Lua/compat/image_cv.lua:204	Lua/compat/image_cv.c:106	
-object	cv.mat	rectangle	function	Lua/compat/image_cv.lua:322	Lua/compat/image_cv.c:106	
+object	cv.mat	rectangle	function	Lua/compat/image_cv.lua:306	Lua/compat/image_cv.c:106	
 object	cv.mat	reduce	function	Lua/compat/image_cv.lua:232	Lua/compat/image_cv.c:106	
 object	cv.mat	remap	function	Lua/compat/image_cv.lua:192	Lua/compat/image_cv.c:106	
 object	cv.mat	repeat	function	Lua/compat/image_cv.lua:198	Lua/compat/image_cv.c:106	
@@ -8866,11 +8866,11 @@ object	cv.mat	rows	function	Lua/compat/image_cv.lua:78	Lua/compat/image_cv.c:96
 object	cv.mat	scharr	function	Lua/compat/image_cv.lua:152	Lua/compat/image_cv.c:106	
 object	cv.mat	set	function	Lua/compat/image_cv_more.lua:74	Lua/compat/image_cv.c:106	
 object	cv.mat	set_to	function	Lua/compat/image_cv.lua:103	Lua/compat/image_cv.c:106	
-object	cv.mat	shape	function	Lua/compat/image_cv.lua:542	Lua/compat/image_cv.c:106	
+object	cv.mat	shape	function	Lua/compat/image_cv.lua:529	Lua/compat/image_cv.c:106	
 object	cv.mat	size	function	Lua/compat/image_cv.lua:160	Lua/compat/image_cv.c:106	
 object	cv.mat	sobel	function	Lua/compat/image_cv.lua:147	Lua/compat/image_cv.c:106	
 object	cv.mat	split	function	Lua/compat/image_cv.lua:208	Lua/compat/image_cv.c:106	
-object	cv.mat	subtract	function	Lua/compat/image_cv.lua:431	Lua/compat/image_cv.c:106	
+object	cv.mat	subtract	function	Lua/compat/image_cv.lua:418	Lua/compat/image_cv.c:106	
 object	cv.mat	sum	function	Lua/compat/image_cv.lua:228	Lua/compat/image_cv.c:106	
 object	cv.mat	threshold	function	Lua/compat/image_cv.lua:123	Lua/compat/image_cv.c:106	
 object	cv.mat	to_image	function	Lua/compat/image_cv.lua:74	Lua/compat/image_cv.c:106	
@@ -9034,7 +9034,7 @@ object	moc.zip	close	function	iOS/AutoBridge.c:6854
 object	moc.zip	count	function	iOS/AutoBridge.c:6585		
 object	moc.zip	extract	function	iOS/AutoBridge.c:6814		
 object	moc.zip	name	function	iOS/AutoBridge.c:6596		
-object	moc.zip	num_entries	function	iOS/AutoBridge.c:6585		
+object	moc.zip	num_entries	function	iOS/AutoBridge.c:6585		moc.zip:count
 object	moc.zip	read	function	iOS/AutoBridge.c:6607		
 object	moc.zip	size	function	iOS/AutoBridge.c:6602		
 object	ncnn.decoder	decode	function	Lua/compat/image_ncnn.lua:115	iOS/TensorCore.h:781	

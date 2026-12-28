@@ -28,7 +28,7 @@ x.e('x.f()') => true
             if k[0] in ("web", "js") and row[7] == "TEST-PASS":      # only a recorded call that answered; for JavaScript in a test that holds answers of the original
                 self.assertGreater(int(calls[k][0]), 0, k)
                 if k[0] == "js":
-                    self.assertIn("observed", calls[k][4], k)
+                    self.assertTrue(any("observed" in x and x[0] != "~" for x in calls[k][4].split("; ")), k)
 
     def test_recorded_javascript(self):
         want, calls = {("js", "", "a.b"): "function"}, matrix["collections"].defaultdict(lambda: [0, 0, 0, matrix["collections"].Counter(), matrix["collections"].Counter()])
@@ -38,6 +38,14 @@ x.e('x.f()') => true
         self.assertEqual(list(calls), [("js", "", "a.b")])
         self.assertEqual(calls["js", "", "a.b"][:3], [1, 0, 1])
         self.assertEqual(dict(calls["js", "", "a.b"][3]), {"tests/compat/observed_x.lua:2": 1})
+
+
+    def test_deliberate_difference_is_no_proof(self):
+        want, calls = {("js", "", n): "function" for n in ("a.same", "a.other", "a.around")}, matrix["collections"].defaultdict(lambda: [0, 0, 0, matrix["collections"].Counter(), matrix["collections"].Counter()])
+        lines = ["h1\ta.same\treturned\trefjs-equal-url-3.js:1:2\t", "h1\ta.other\treturned\trefjs-differs-url-4.js:1:2\t", "h1\ta.around\treturned\tlua-traceback:///x:1:2\t"]
+        with patch("glob.glob", return_value=["js-1.txt"]), patch.dict(matrix["collect_js"].__globals__, text=lambda p: "\n".join(lines) if p == "js-1.txt" else ""):
+            matrix["collect_js"]("", {"h1": "tests/compat/observed_refjs.lua"}, want, calls)
+        self.assertEqual({k[2]: list(c[3]) for k, c in calls.items()}, {"a.same": ["tests/compat/observed_refjs.lua"], "a.other": ["~tests/compat/observed_refjs.lua"]})
 
 
 if __name__ == "__main__":

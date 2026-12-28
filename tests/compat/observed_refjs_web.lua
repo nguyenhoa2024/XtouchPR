@@ -35,13 +35,14 @@ local function same(c, got, want, over)
 end
 local quote = function(s) return '"' .. s:gsub('[%c"\\]', function(ch) return ('\\u%04x'):format(ch:byte()) end) .. '"' end
 local function section(name, setup, lines)
-  local c, asked, want, over = js.context(), nil, nil, {}
-  local function ev(s) local v, e = c:eval(s) if not v then bad[#bad + 1] = name .. ': ' .. tostring(e) .. '\n   ' .. s:sub(1, 200) end return v end
+  local c, asked, want, over, at = js.context(), nil, nil, {}, 0
+  local function ev(s, from) local v, e = c:eval(s, from) if not v then bad[#bad + 1] = name .. ': ' .. tostring(e) .. '\n   ' .. s:sub(1, 200) end return v end
   ev((PRE:gsub('__DIR__', function() return quote(DIR) end)) .. '\n;D=require("path").resolve(D);require("fs").rmSync(D,{recursive:true,force:true});require("fs").mkdirSync(D,{recursive:true});0')
   ev(setup .. '\n0')
   local function finish()
     if not asked then return end
-    ev('Q(function(){return (' .. asked .. '\n)});0')
+    at = at + 1      -- the name tells tests/apitrace whether the calls in this line are answered as the original answers
+    ev('Q(function(){return (' .. asked .. '\n)});0', 'refjs-' .. (next(over) and 'differs' or 'equal') .. '-' .. name:gsub('[^%w]+', '_') .. '-' .. at .. '.js')
     local got for _ = 1, 4000 do local v = c:eval('__r') if v and not v:is_undefined() then got = v:to_string() break end sys.msleep(5) end
     local o, n = {}, 0 for i, t in pairs(over) do n = n + 1 o[n] = quote(i) .. ':' .. quote(t) end
     local r = same(c, got or 'TIMEOUT', want, '{' .. table.concat(o, ',') .. '}')
