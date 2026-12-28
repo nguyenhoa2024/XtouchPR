@@ -131,7 +131,7 @@ plist = { readSync: plist.readSync, writeSync: plist.writeSync, loadSync: plist.
 exports.plist = plist;
 
 var sys = make('sys', 'log version xtversion cfversion mtime ctlbyname MGCopyAnswer=MGCopyAnswer mgcopyanswer toast msleep/1 port', {}), ctlbyname = sys.ctlbyname;
-sys.ctlbyname = fn('ctlbyname', 0, function (name) { if (typeof name !== 'string') throw new Error('name must be a string'); var v = ctlbyname.apply(null, arguments); return typeof v === 'string' ? Buffer.from(v, 'utf8') : v; });
+sys.ctlbyname = fn('ctlbyname', 0, function (name) { if (typeof name !== 'string') throw new Error('name must be a string'); var v = ctlbyname.apply(null, arguments); if (v === undefined || Array.isArray(v) && (v[0] === null || v[0] === undefined)) throw new Error('sysctlbyname failed'); return typeof v === 'string' ? Buffer.from(v, 'utf8') : v; });
 sys.msleep = fn('msleep', 1, function (ms) { return new Promise(function (resolve) { internal.timers.setTimeout(function () { resolve(); }, Number(ms) || 0); }); });
 ['MGCopyAnswer', 'mgcopyanswer'].forEach(function (n) { var run = sys[n]; sys[n] = fn(n, run.length, function () { var v = run.apply(null, arguments); return v === undefined ? null : v; }); });
 exports.sys = sys;

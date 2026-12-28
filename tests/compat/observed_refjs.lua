@@ -479,6 +479,10 @@ X(function(){return timers.promises.setTimeout('a')})
 => ["THROW SyntaxError: Unexpected token ';'","THROW TypeError: q"]
 [__jsc_eval_with_source('2+3','a.js'),X(function(){return __jsc_eval_with_source('throw new Error("z")','a.js')}),X(function(){return __jsc_eval_with_source()}),X(function(){return __jsc_eval_with_source('var q1=5;q1','b.js')}),X(function(){return __jsc_eval_with_source('(','c.js')})]
 => [5,"THROW Error: z","undef",5,"THROW SyntaxError: Unexpected end of script"]
+[process.uptime()>0,typeof process.uptime(),process.hrtime().length,process.hrtime([0,0])[0]>=0,(function(){var d=process.cwd(),r=process.chdir(d);return [r,process.cwd()===d]})()]
+=> [true,"number",2,true,["undef",true]]
+X(function(){return _readOnlyError('x')})
+=> "THROW TypeError: \"x\" is read-only"
 ]=====])
 section("assert", [=====[]=====], [=====[
 [assert(true),assert(1,'m'),assert.ok('a'),assert.strict.ok(1),assert.equal(1,'1'),assert.strict.equal(1,1),assert.notEqual(1,2),assert.strict.notEqual(1,'1'),assert.strictEqual(NaN,NaN),assert.strict.strictEqual('a','a'),assert.notStrictEqual(1,'1'),assert.strict.notStrictEqual(0,-0)]
@@ -628,6 +632,8 @@ X(function(){return assert.AssertionError({message:'m'})})
 [assert.strict===require('assert/strict'),assert.strict.deepEqual===assert.deepStrictEqual,assert.strict.equal===assert.strictEqual,assert===require('assert'),assert.strict===assert.strict.strict]
 => THROW Error: Cannot find module 'assert/strict'
 ~ * [true,true,true,true,true] | node:assert and assert/strict exist here as in Node.js; the original has neither
+[require('assert')(5),assert.strict(1),assert.ifError(undefined),X(function(){return require('assert')(0,'m')})]
+=> ["undef","undef","undef","THROW AssertionError: m [ERR_ASSERTION]"]
 ]=====])
 section("events", [=====[]=====], [=====[
 (function(){var e=new EventEmitter(),l=[];e.on('a',function(x){l.push('1'+x)});e.once('a',function(x){l.push('2'+x)});e.prependListener('a',function(){l.push('0')});return [e.emit('a','p'),e.emit('a','q'),e.emit('z'),l,e.listenerCount('a'),e.eventNames(),e.getMaxListeners(),e.setMaxListeners(3)===e,e.getMaxListeners()]})()
@@ -697,6 +703,10 @@ X(function(){var o={};EventEmitter.call(o);return Object.keys(o).sort()})
 ~ 0 "THROW AbortError: a [ABORT_ERR]" | the original stops at a member it lacks; ours answers as Node.js or the web standard does
 ~ 2 "5" | the message given is kept
 ~ 3 3 | the original has no such property; ours has the one of Node.js or the web standard
+(function(){var Q=require('stream').Stream,e=new EventEmitter();e.on('a',function(){});return [Q.listenerCount(e,'a'),Q.getEventListeners(e,'a').length,Q.setMaxListeners(3,e),e.getMaxListeners()]})()
+=> [1,1,"undef",3]
+(async function(){var Q=require('stream').Stream,e=new EventEmitter();setTimeout(function(){e.emit('a',7)},2);return Q.once(e,'a')})()
+=> [7]
 ]=====])
 section("url", [=====[]=====], [=====[
 (function(){var u=new URL('http://us:pw@ho.st:81/p/a?q=1&r=2#h');return [u.href,u.origin,u.protocol,u.username,u.password,u.host,u.hostname,u.port,u.pathname,u.search,u.hash,u.toString(),u.toJSON(),u.searchParams.get('r')]})()

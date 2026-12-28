@@ -165,6 +165,10 @@ procDict.queueClear(M)
 => ["q"]
 procDict.queueRead(M) /* 2 */
 => []
+proc_dict_run('return 1+1')
+=> "2"
+procDict.run("return 'a'")
+=> "a"
 ]=====])
 section("console", [=====[]=====], [=====[
 [console.log('cb %s','a'),console.info('b'),console.debug('c'),console.warn('d'),console.error('e'),console.trace('f'),console.dir({a:1}),console.dirxml({a:1})]
@@ -220,6 +224,14 @@ loadImage(D+'/none.png')
 => REJECT THROW Error: Failed to load image: <D>/none.png
 [deregisterAllFonts(),CV.deregisterAllFonts()]
 => ["undef","undef"]
+registerFont(D+'/none.ttf',{family:'cbrefjs'})
+=> THROW TypeError: Invalid font path
+CV.registerFont(D+'/none.ttf',{family:'cbrefjs'})
+=> THROW TypeError: Invalid font path
+typeof loadCanvas
+=> "function"
+loadCanvas(D+'/none.png')
+=> REJECT THROW Error: Failed to load image
 ]=====])
 section("scr", [=====[var PNG=function(){var c=require('canvas').createCanvas(6,4),x=c.getContext('2d');x.fillStyle='#ff0000';x.fillRect(0,0,6,4);return c.toBuffer('image/png')};function T(v){return v===null?'null':Array.isArray(v)?'array':typeof v==='object'?Object.prototype.toString.call(v):typeof v}]=====], [=====[
 [screen.size().map(function(v){return typeof v}),T(screen.orientation()),__jsc_native_screen.size().length]
@@ -281,6 +293,17 @@ A(app,['bundles','all_procs','allProcs'])
 => [["connected boolean","status string"],["connected boolean","status string"],true]
 (async function(){var a=await app.info_for_pid(999999);return [T(a),a&&Object.keys(a),T(await app.state_for_pid(999999)),T(await app.used_memory(999999)),T(await app.bid_for_pid(999999))]})()
 => ["null",null,"number","number","string"]
+(async function(){var S='cb.refjs.none',o=[],l=['localizedName','bundlePath','dataPath','teamId','groupInfo','pluginInfo','pidForBid','isRunning'];for(var i=0;i<l.length;i++){var v;try{v=await app[l[i]](S)}catch(e){v='THROW '+e.message}o.push([l[i],v===undefined?'undefined':v])}return o})()
+=> [["localizedName",null],["bundlePath",null],["dataPath",null],["teamId",null],["groupInfo",{}],["pluginInfo",[]],["pidForBid",0],["isRunning",false]]
+(async function(){return [T(await app.infoForPid(999999)),T(await app.stateForPid(999999)),T(await app.usedMemory(999999)),T(await app.bidForPid(999999))]})()
+=> ["null","number","number","string"]
+(async function(){var s=__jsc_native_sys;return [T(await s.version()),T(await s.cfversion()),T(await s.xtversion()),T(await s.port()),T(await s.mtime()),T(await s.log('cb refjs')),T(await s.msleep(1)),await s.mgcopyanswer('cb_none'),await s.MGCopyAnswer('cb_none')]})()
+=> ["string","number","string","number","number","undefined","undefined",null,null]
+[T(__jsc_native_sys.ctlbyname('hw.ncpu')),T(sys.ctlbyname('kern.ostype')),X(function(){return T(sys.ctlbyname('cb.none'))})]
+=> ["object","object","THROW Error: sysctlbyname failed"]
+~ ? names of Darwin, not answered by the PC
+[T(bun_ffi.errno()),T(__jsc_native_bun_ffi.errno())]
+=> ["number","number"]
 ]=====])
 section("crypto", [=====[var C=crypto;var K16=Buffer.alloc(16,7),IV=Buffer.alloc(16,9),K32=Buffer.alloc(32,5);var RP=C.generateKeyPairSync("rsa",{modulusLength:1024});]=====], [=====[
 [C.createHash('sha256').update('abc').digest('hex'),C.createHash('md5').update('a').update(Buffer.from('bc')).digest('base64'),C.createHash('sha1').update('616263','hex').digest('hex'),C.createHash('SHA512').update('').digest('hex'),C.createHash('sha384').digest('latin1').length,Buffer.isBuffer(C.createHash('md5').digest()),C.createHash('ripemd160').update('a').digest('hex')]
@@ -443,6 +466,8 @@ CB(function(cb){C.generatePrime(24,function(e,p){cb(e,p&&p.byteLength)})})
 => [null,3]
 C.subtle.digest('SHA-256',Buffer.from('abc'))
 => "ArrayBuffer(32):ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+(function(){var x=new C.X509Certificate("-----BEGIN CERTIFICATE-----\nMIIB2DCCAX6gAwIBAgIUZI3zbB6awyDUvF8S1XD5UpNBdDowCgYIKoZIzj0EAwIw\nMjELMAkGA1UEBhMCWFgxDjAMBgNVBAoMBXJlZmpzMRMwEQYDVQQDDApyZWZqcy50\nZXN0MCAXDTI2MTIyODExNTgzOVoYDzIxMjYxMjA0MTE1ODM5WjAyMQswCQYDVQQG\nEwJYWDEOMAwGA1UECgwFcmVmanMxEzARBgNVBAMMCnJlZmpzLnRlc3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAT5y2xXXa+LgulW7HtQZ60RIFcgmSufdlMVvrfO\nlVZMXxmCpPm1qeCF6I9jpu1oQpACiIWh6DA1ZhuFM0fLCv9qo3AwbjAdBgNVHQ4E\nFgQU6aZNJOwQ/coTrH5La9y/CJP588wwHwYDVR0jBBgwFoAU6aZNJOwQ/coTrH5L\na9y/CJP588wwDwYDVR0TAQH/BAUwAwEB/zAbBgNVHREEFDASggpyZWZqcy50ZXN0\nhwR/AAABMAoGCCqGSM49BAMCA0gAMEUCIQDrkZoQuxfXIO+6YkyLI6JJTLdXbeDj\nxNbtCOl6zMShXAIgGBuk685v+qAZr7VIYT4QKulAVwRnF7VgkH1mMJk25M8=\n-----END CERTIFICATE-----\n");return [x.subject,x.issuer,x.subjectAltName,typeof x.serialNumber,x.fingerprint&&x.fingerprint.length,x.fingerprint256&&x.fingerprint256.length,typeof x.validFrom,typeof x.validTo,x.ca,x.publicKey&&x.publicKey.type,x.toString().slice(0,27),x.raw&&x.raw.length]})()
+=> ["CN=refjs.test,O=refjs,C=XX","CN=refjs.test,O=refjs,C=XX","DNS:refjs.test, IP Address:127.0.0.1","string",59,95,"string","string",true,"public","-----BEGIN CERTIFICATE-----",476]
 ]=====])
 section("dns", [=====[var srv=require('dgram').createSocket('udp4');function name(n){return Buffer.concat(n.split('.').map(function(l){return Buffer.concat([Buffer.from([l.length]),Buffer.from(l)])}).concat([Buffer.from([0])]))}function rr(type,ttl,data){var h=Buffer.alloc(12);h.writeUInt16BE(0xc00c,0);h.writeUInt16BE(type,2);h.writeUInt16BE(1,4);h.writeUInt32BE(ttl,6);h.writeUInt16BE(data.length,10);return Buffer.concat([h,data])}srv.on('error',function(e){globalThis.SE=String(e)});srv.on('message',function(m,r){var qend=12;while(m[qend])qend+=m[qend]+1;qend+=5;var type=m.readUInt16BE(qend-4),q=m.subarray(12,qend),ans=[],rcode=0,qn='';for(var i=12;m[i];i+=m[i]+1)qn+=(qn?'.':'')+m.toString('latin1',i+1,i+1+m[i]);if(qn==='nx.test')rcode=3;else if(type===1)ans=[rr(1,60,Buffer.from([10,0,0,1])),rr(1,61,Buffer.from([10,0,0,2]))];else if(type===28)ans=[rr(28,5,Buffer.from('20010db8000000000000000000000001','hex'))];else if(type===15)ans=[rr(15,5,Buffer.concat([Buffer.from([0,10]),name('mail.a.test')]))];else if(type===16)ans=[rr(16,5,Buffer.concat([Buffer.from([2]),Buffer.from('hi'),Buffer.from([3]),Buffer.from('you')]))];else if(type===33)ans=[rr(33,5,Buffer.concat([Buffer.from([0,1,0,2,0x1f,0x90]),name('srv.a.test')]))];else if(type===2)ans=[rr(2,5,name('ns1.a.test'))];else if(type===5)ans=[rr(5,5,name('c.a.test'))];else if(type===12)ans=[rr(12,5,name('ptr.a.test'))];else if(type===6)ans=[rr(6,5,Buffer.concat([name('ns.a.test'),name('admin.a.test'),Buffer.from([0,0,0,1,0,0,0,2,0,0,0,3,0,0,0,4,0,0,0,5])]))];else if(type===257)ans=[rr(257,5,Buffer.concat([Buffer.from([0,5]),Buffer.from('issue'),Buffer.from('ca.test')]))];else if(type===35)ans=[rr(35,5,Buffer.concat([Buffer.from([0,1,0,2,1,83,3]),Buffer.from('SIP'),Buffer.from([0]),name('n.a.test')]))];var h=Buffer.alloc(12);m.copy(h,0,0,2);h.writeUInt16BE(0x8180|rcode,2);h.writeUInt16BE(1,4);h.writeUInt16BE(ans.length,6);srv.send(Buffer.concat([h,q].concat(ans)),r.port,r.address)});var up=new Promise(function(ok){srv.bind(0,'127.0.0.1',function(){ok('127.0.0.1:'+srv.address().port)})}),N=__jsc_native_dns,NP=N.promises;]=====], [=====[
 [N===dns,NP===require('dns/promises'),N===require('dns'),N.isIP('1.2.3.4'),N.isIP('::1'),N.isIP('x'),N.isIPv4('1.2.3.4'),N.isIPv4('::1'),N.isIPv6('::1'),N.isIPv6('1.1.1.1'),N.isIP(),N.isIPv4(5),N.isIP('fe80::1%lo0'),N.isIP('01.2.3.4')]
@@ -615,6 +640,14 @@ fetch('zz')
 [X(function(){return new WebSocket()}),X(function(){return new WebSocketServer()}),X(function(){return typeof new WebSocket.Server({noServer:true})})]
 => ["THROW Error: WebSocket: url required","[emitter]","object"]
 ~ 1 "THROW TypeError: One and only one of the \"port\", \"server\", or \"noServer\" options must be specified" | checked as the ws package does
+(async function(){var W=new WebSocketServer({port:0,host:'127.0.0.1'});await on(W,'listening');var p=W.address().port;W.on('connection',function(s,q){s.on('message',function(m){s.send('re:'+m)})});var c=new WebSocket('ws://127.0.0.1:'+p+'/w');var g=await new Promise(function(ok){c.onmessage=function(e){ok(String(e.data))};c.onopen=function(){c.send('x')};setTimeout(function(){ok('none')},3000)});c.close();W.close();return [g,c.url.replace(/\d{4,}/,'P'),c instanceof WebSocket]})()
+=> ["undefined","ws://127.0.0.1:P/w",true]
+~ ? the port in the address is random
+(function(){var u=require('internal/net_utils');return [u.typeName([]),u.typeName(null),u.typeName('a'),X(function(){return u.validateFunction(function(){},'cb')}),X(function(){return u.validateFunction('a','cb')})]})()
+=> ["array","null","string","undef","THROW TypeError: The \"cb\" argument must be of type function. Received type string [ERR_INVALID_ARG_TYPE]"]
+(async function(){var W=new WebSocketServer({port:0,host:'127.0.0.1'});await on(W,'listening');var p=W.address().port;W.on('connection',function(s,q){s.on('message',function(m,b){s.send('re:'+m);s.send(Buffer.from([1,2]))})});var c=new WebSocket('ws://127.0.0.1:'+p+'/w'),l=[],d=function(n){return function(){l.push([n].concat(Array.prototype.slice.call(arguments).map(function(e){return e&&typeof e==='object'&&!Buffer.isBuffer(e)?Object.keys(e).filter(function(k){return k[0]!=='_'&&typeof e[k]!=='object'&&typeof e[k]!=='function'}).sort().map(function(k){return k+' '+e[k]}):Buffer.isBuffer(e)||typeof e==='string'?e:typeof e})))}};c.onmessage=d('onmessage');c.on('message',d('on message'));c.addEventListener&&c.addEventListener('message',d('listener'));c.onclose=d('onclose');c.on('close',d('on close'));c.onopen=function(){d('onopen').apply(null,arguments);c.send('x')};setTimeout(function(){c.close(1000,'bye')},300);await new Promise(function(ok){setTimeout(ok,700)});W.close();return l})()
+=> [["onopen"],["on message","re:x","boolean"],["listener","re:x","boolean"],["onmessage","re:x","boolean"],["on message","Buffer(2):0102","boolean"],["listener","Buffer(2):0102","boolean"],["onmessage","Buffer(2):0102","boolean"],["on close","number","Buffer(3):627965"],["onclose","number","Buffer(3):627965"]]
+~ ? the port in the address is random
 ]=====])
 section("cp", [=====[var C=require('child_process'),DF='/bin/df',IOS=process.platform==='darwin',LONG=IOS?['/usr/bin/vm_stat',['5']]:['/bin/sleep',['5']];function col(s){var t='';s.on('data',function(c){t+=c});return function(){return t}}]=====], [=====[
 [C.execFileSync(DF,['/']).length>20,typeof C.execFileSync(DF,['/']),Buffer.isBuffer(C.execFileSync(DF,['/'],{encoding:'buffer'}))]

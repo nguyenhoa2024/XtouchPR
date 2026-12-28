@@ -218,6 +218,12 @@ new Response('a').bytes()
 ~ * ["function","function","function"] | byte streams are implemented here
 (function(){var w=require('stream/web'),R=new w.ReadableStreamDefaultReader(new w.ReadableStream()),W=new w.WritableStreamDefaultWriter(new w.WritableStream());return [typeof R.read,typeof W.write,w.ReadableStream===ReadableStream]})()
 => ["function","function",true]
+(function(){var f=new FormData();f.append('a','1');f.append('b',new File(['q'],'z.txt',{type:'text/x'}));var n=function(s){return String(s).replace(/\d{6,}/g,'N')};return [n(f._contentType()),f._getContentType('BB'),f._toMultipartBody('BB').boundary,n(new TextDecoder().decode(f._encode()))]})()
+=> ["multipart/form-data; boundary=----formdata-undici-N","multipart/form-data; boundary=BB","BB","------formdata-undici-N\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n------formdata-undici-N\r\nContent-Disposition: form-data; name=\"b\"; filename=\"z.txt\"\r\nContent-Type: text/x\r\n\r\nq\r\n------formdata-undici-N--\r\n"]
+(function(){var u=URL.createObjectURL(new Blob(['a'],{type:'x/y'}));return [typeof u,String(u).slice(0,5),URL.revokeObjectURL(u)]})()
+=> THROW Error: URL.createObjectURL is not supported
+[String(new AbortController().signal),new AbortController().signal instanceof AbortSignal,X(function(){return new AbortSignal()})]
+=> ["[object AbortSignal]",true,"THROW TypeError: Illegal constructor [ERR_ILLEGAL_CONSTRUCTOR]"]
 ]=====])
 section("help", [=====[]=====], [=====[
 [_arrayLikeToArray([1,2,3],2),_arrayLikeToArray('abc'),_arrayLikeToArray([1],5),_unsupportedIterableToArray('ab'),_unsupportedIterableToArray(new Set([1,2])),_unsupportedIterableToArray(new Map([[1,2]])),_unsupportedIterableToArray({}),_unsupportedIterableToArray(),_unsupportedIterableToArray(new Uint8Array([4,5])),_unsupportedIterableToArray([1,2,3],2)]
@@ -335,6 +341,8 @@ CB(function(cb){NF()._lengthRetriever(Buffer.from('ab'),cb)})
 (async function(){var h=http.createServer(function(q,s){var b='';q.on('data',function(c){b+=c});q.on('end',function(){s.end(q.method+' '+q.url+' '+q.headers['content-type']+' '+b.length+' '+q.headers['content-length'])})});await new Promise(function(ok){h.listen(0,'127.0.0.1',ok)});var f=NF();f.append('a','b');var r=await CB(function(cb){f.submit({host:'127.0.0.1',port:h.address().port,path:'/up'},cb)}),t='';r[1].on('data',function(c){t+=c});await on(r[1],'end');h.close();return [r[0],r[1].statusCode,t]})()
 => [null,200,"POST /up multipart/form-data; boundary=BB 61 undefined"]
 ~ 2 "POST /up multipart/form-data; boundary=BB 61 61" | the content length is sent as the npm package does; the original leaves it out
+(function(){var f=require('form-data')();return [f instanceof require('form-data'),typeof f.append]})()
+=> [true,"function"]
 ]=====])
 section("stream", [=====[var S=require('stream');function wait(n){return new Promise(function(ok){setTimeout(ok,n)})}]=====], [=====[
 (async function(){var l=[],r=new S.Readable({read:function(){}});r.push('a');r.push('b');r.push(null);r.on('data',function(c){l.push(c)});r.on('end',function(){l.push('end')});r.on('close',function(){l.push('close')});await wait(20);return [l,r.readableEnded,r.destroyed,r.readable]})()
