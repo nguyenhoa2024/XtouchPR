@@ -65,6 +65,7 @@ E.DD = D:gsub('/$', '') E.NAME = E.DD:match('[^/]+$') E.short = function(p) retu
 function LAZY.BOX(t) t.BOX = image.new(80, 60) for y = 15, 44 do for x = 20, 59 do t.BOX:set_color(x, y, 0xffffff) end end end
 function LAZY.BOX2(t) t.BOX2 = E.BOX:copy() for y = 5, 34 do for x = 5, 34 do t.BOX2:set_color(x, y, 0x808080) end end end
 function LAZY.WP(t) t.WP = cv.to_image(E.noise(200, 160, 3, 5, 0, 0)) end
+E.tiny = function(n) local a, b = cv.mat.zeros(n, n), cv.mat.zeros(n, n) for y = 0, n - 1 do for x = 0, n - 1 do local v = (x * 37 + y * 91 + x * x * y * 13) % 200 a:set(y, x, v) b:set((y + (n > 2 and 1 or 0)) % n, x, v) end end return cv.imgproc.phase_correlate(a, b) end
 -- where a module of the original lies is not compared
 local function plain(s) return (s:gsub('/var/mobile/Media/1ferver/lua/[%w_]+%.lua:%d+: ', ''):gsub('"[%w_]+%.lua:%d+: ', '"'):gsub('/var/mobile/Media/1ferver/log/', '<D>'):gsub(D:gsub('%p', '%%%0'), '<D>')) end
 local wrong, n = {}, 0
@@ -618,6 +619,9 @@ image.cv.hough_circles(DISC, 'gradient', 1, 30, 100, 10, 5, 30) => {{f:110.5, f:
 image.cv.imgproc.hough_circles(DISC, 'gradient', 1, 30, 100, 10, 5, 30) => {{f:110.5, f:80.5, f:15.9, radius=f:15.9, x=f:110.5, y=f:80.5}, {f:39.5, f:34.5, f:11.8, radius=f:11.8, x=f:39.5, y=f:34.5}}
 image.cv.find_polygon(BOX, { min_side_length = 10, max_side_length = 100, min_area = 100, max_area = 4000 }) => {{{x=20, y=15}, {x=20, y=44}, {x=59, y=44}, {x=59, y=15}}}
 image.cv.detect_templates(WP, { WP:crop(40, 30, 139, 119) }) => {{{x=40, y=30}, {x=140, y=30}, {x=140, y=120}, {x=40, y=120}, angle=f:0, confidence=f:70.588, index=1}}
+tiny(3) => {response=f:1, x=f:0.5, y=f:1.5}
+tiny(5) => {response=f:1, x=f:0.5, y=f:1.5}
+tiny(7) => {response=f:1.018, x=f:0.27398, y=f:0.42736}
 ]=]
 for _, f in ipairs { 'cb_refcv_a.png', 'cb_refcv_v.avi', 'cb_refcv_e.txt' } do os.remove(D .. f) end
 if #wrong > 0 then error(#wrong .. ' of ' .. n .. ' answers differ from the original:\n' .. table.concat(wrong, '\n'), 0) end

@@ -64,6 +64,7 @@ E.DD = D:gsub('/$', '') E.NAME = E.DD:match('[^/]+$') E.short = function(p) retu
 function LAZY.BOX(t) t.BOX = image.new(80, 60) for y = 15, 44 do for x = 20, 59 do t.BOX:set_color(x, y, 0xffffff) end end end
 function LAZY.BOX2(t) t.BOX2 = E.BOX:copy() for y = 5, 34 do for x = 5, 34 do t.BOX2:set_color(x, y, 0x808080) end end end
 function LAZY.WP(t) t.WP = cv.to_image(E.noise(200, 160, 3, 5, 0, 0)) end
+E.tiny = function(n) local a, b = cv.mat.zeros(n, n), cv.mat.zeros(n, n) for y = 0, n - 1 do for x = 0, n - 1 do local v = (x * 37 + y * 91 + x * x * y * 13) % 200 a:set(y, x, v) b:set((y + (n > 2 and 1 or 0)) % n, x, v) end end return cv.imgproc.phase_correlate(a, b) end
 -- where a module of the original lies is not compared
 local function plain(s) return (s:gsub('/var/mobile/Media/1ferver/lua/[%w_]+%.lua:%d+: ', ''):gsub('"[%w_]+%.lua:%d+: ', '"'):gsub('/var/mobile/Media/1ferver/log/', '<D>'):gsub(D:gsub('%p', '%%%0'), '<D>')) end
 local wrong, n = {}, 0
