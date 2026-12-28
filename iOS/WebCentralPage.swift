@@ -89,16 +89,24 @@ enum WebCentralPage {
   <div class="row"><label class="grow">Thư mục đích <input type="text" id="to" value="lua/scripts" class="grow" spellcheck="false" autocapitalize="off"></label>
     <button id="send" disabled>Gửi tới máy đã chọn</button></div>
   <p id="fileMsg" class="muted" role="status">Chưa chọn tệp.</p>
+  <p id="tmpMsg" class="muted" role="status"></p>
 </section>
 
 <script>
-(function () {
+(window.MocStart || function (f) { f(); })(function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   function ss(k) { try { return window.sessionStorage.getItem(k) || ""; } catch (e) { return ""; } }
   var token = ss("moc_token"), admin = ss("moc_role") === "admin" && !!token;
   var devices = [], chosen = {}, file = null, busy = false, seq = 0, UI = window.MocUI || null;
-  function msg(id, t, c) { $(id).textContent = t; $(id).className = c || "muted"; }
+  // The button that tries again, behind the message of what failed; the next message takes it away.
+  function again(id, f) {
+    var b = $(id).nextElementSibling;
+    if (b && b.classList.contains("again")) { b.remove(); }
+    if (!f) { return; }
+    b = document.createElement("button"); b.type = "button"; b.className = "secondary again"; b.textContent = "Thử lại"; b.addEventListener("click", function () { again(id); f(); }); $(id).insertAdjacentElement("afterend", b);
+  }
+  function msg(id, t, c) { again(id); $(id).textContent = t; $(id).className = c || "muted"; }
   function lock(on) { busy = on; ["scan", "stateBtn", "udids", "serials", "run", "stop", "pause", "resume", "log", "add"].forEach(function (i) { $(i).disabled = on || !admin; }); $("send").disabled = on || !admin || !file; ["all", "choose"].forEach(function (i) { $(i).disabled = !admin; }); }
   // Kiểm ĐỦ khuôn của từng máy trước khi thay danh sách.
   function valid(list) {
@@ -109,6 +117,7 @@ enum WebCentralPage {
   }
 
   // Phản hồi {code, message, data}; HTTP 401 -> yêu cầu đăng nhập lại. Ném Error có nội dung hiển thị được.
+  function failed(r, text) { var e = new Error(text); e.status = r.status; return e; }
   function api(method, path, body, raw) {
     var h = { "Authorization": "Bearer " + token };
     if (body !== undefined && !raw) { h["Content-Type"] = "application/json"; }
@@ -116,9 +125,9 @@ enum WebCentralPage {
       if (r.status === 401) { expire(); throw new Error("Phiên hết hạn — đăng nhập lại"); }
       if (r.status === 204) { return null; }
       return r.json().then(function (j) {
-        if (!r.ok || !j || typeof j !== "object" || j.code) { throw new Error((j && (j.message || j.error)) || "HTTP " + r.status); }
+        if (!r.ok || !j || typeof j !== "object" || j.code) { throw failed(r, (j && (j.message || j.error)) || "HTTP " + r.status); }
         return j.data;
-      }, function () { throw new Error("HTTP " + r.status); });
+      }, function () { throw failed(r, "HTTP " + r.status); });
     }, function () { throw new Error("Lỗi mạng"); });
   }
   // Phiên hết hạn: khoá mọi nút, đóng menu, bỏ danh sách máy — không thao tác nào còn gọi được cho tới khi đăng nhập lại.
@@ -217,10 +226,17 @@ enum WebCentralPage {
     if (!f || busy) { return; }
     if (!t.length) { msg("fileMsg", "Chưa chọn máy nào", "err"); return; }
     lock(true); msg("fileMsg", "Đang tải lên máy này…");
-    api("PUT", "/api/file?directory&path=" + encodeURIComponent(dir)).then(function () { made = true; return api("PUT", "/write_file?filename=" + encodeURIComponent(path), f, true); }).then(function () {
+    api("PUT", "/api/file?directory&path=" + encodeURIComponent(dir)).then(function () { made = true; return api("PUT", "/write_file?filename=" + encodeURIComponent(path), f, true); }, function (e) { made = !e.status; throw e; }).then(function () {      // no answer at all: the folder may be there
       lock(false);
       return act("file", t, { source: path, to: to }, "fileMsg", pw);
-    }).catch(function (e) { lock(false); msg("fileMsg", e.message, "err"); }).then(function () { return made ? api("DELETE", "/api/file?path=" + encodeURIComponent(dir)) : null; }).catch(function () { /* bản tạm: dọn không được thì thôi */ });
+    }).catch(function (e) { lock(false); msg("fileMsg", e.message, "err"); }).then(function () { if (made) { junk.push(dir); return tidy(); } });
+  }
+  // The copies on this device that have done their work. One that cannot be deleted is said apart from the result of the sending, and can be tried again; one that is gone already is no failure.
+  var junk = [];
+  function tidy() {
+    var l = junk.splice(0), why = "";
+    return l.reduce(function (p, d) { return p.then(function () { return api("DELETE", "/api/file?path=" + encodeURIComponent(d)); }).catch(function (e) { if (e.status !== 404) { junk.push(d); why = e.message; } }); }, Promise.resolve())
+      .then(function () { msg("tmpMsg", junk.length ? "Chưa xoá được bản tạm trên máy này. " + why : "", junk.length ? "err" : "muted"); if (junk.length) { again("tmpMsg", tidy); } });
   }
 
   $("scan").addEventListener("click", function () {
@@ -253,10 +269,11 @@ enum WebCentralPage {
       return i < 0 ? null : { items: menu(devices[i]), from: n.querySelector("button") };
     });
   }
+  function first() { msg("scanMsg", ""); var ok = false; list(api("GET", "/api/cc/devices").then(function (d) { ok = valid(d); return d; }), "scanMsg", null, true).then(function () { if (!ok && admin && $("scanMsg").className === "err") { again("scanMsg", first); } }); }
   lock(false);
-  if (!admin) { $("needLogin").classList.remove("hidden"); } else { list(api("GET", "/api/cc/devices"), "scanMsg", null, true); }
+  if (!admin) { $("needLogin").classList.remove("hidden"); } else { first(); }
   window.MocCC = { state: function () { return { devices: devices, chosen: chosen, file: file, busy: busy }; } };
-})();
+});
 </script>
 </body>
 </html>

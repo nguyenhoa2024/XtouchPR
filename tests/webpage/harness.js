@@ -32,7 +32,7 @@ function el(id) {
   return els[id];
 }
 globalThis.document = {
-  hidden: false,
+  hidden: false, addEventListener() {},
   getElementById: el,
   createElement: () => ({ value: "", textContent: "", selected: false }),
 };
@@ -47,7 +47,7 @@ globalThis.prompt = () => (promptAnswers.length ? promptAnswers.shift() : null);
 const timeouts = [];
 globalThis.setTimeout = (f, ms) => { timeouts.push({ f, ms, live: true }); return timeouts.length; };
 globalThis.clearTimeout = id => { if (timeouts[id - 1]) timeouts[id - 1].live = false; };
-const liveTimeouts = () => timeouts.filter(t => t.live);
+const liveTimeouts = () => timeouts.filter(t => t.live && t.ms !== 8000);   // 8000: how long the page waits for the answer to a sign-out
 let intervals = 0;
 globalThis.setInterval = () => ++intervals;
 globalThis.clearInterval = () => { intervals = Math.max(0, intervals - 1); };

@@ -183,7 +183,7 @@ enum WebMatrixDictPage {
 </section>
 
 <script>
-(function () {
+(window.MocStart || function (f) { f(); })(function () {
   "use strict";
   // Trần khớp iOS/MatrixDict.h: cạnh mẫu 512, chữ 1024 byte, dòng 64 KiB + 2048 (đủ cho dòng chuẩn hoá lớn nhất:
   // 65536 hex + chữ 1024 byte + số), 65536 mẫu, 64 Mi điểm giải mã (tổng rộng×cao) mỗi từ điển (R26-02: danh sách
@@ -1445,7 +1445,7 @@ enum WebMatrixDictPage {
                    putToDevice: putToDevice, moveInList: moveInList, moveRange: moveRange, rangeMenu: rangeMenu, listMenu: listMenu, selItems: selItems, metaItems: metaItems, applyTpl: applyTpl, expandTpl: expandTpl, luaQ: luaQ, luaLong: luaLong, lazy: lazy, rectVars: rectVars, loadTpls: loadTpls, tplStore: tplStore,
                    tplVars: function () { return tplVars(); },
                    state: function () { return { img: img, sel: sel, grid: grid, list: list, cur: cur, msk: msk, meta: meta, tplCur: tplCur, tpls: tpls, scale: scale, pinch: pinch, drag: drag, touches: touches }; } };
-})();
+});
 </script>
 </body>
 </html>
