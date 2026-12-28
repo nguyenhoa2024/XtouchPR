@@ -1,4 +1,4 @@
-# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT ERROR-ONLY APPLE-SOURCE MODEL-SOURCE), text, place
+# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT ERROR-ONLY REFERENCE APPLE-SOURCE MODEL-SOURCE), text, place
 global		xxt_encript4|xxt_inspect4	MISSING	phần bảo vệ script của bản gốc: để yên, không tìm hiểu, không làm lại	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
 global		XXT_RUNTIME_.*	MISSING	hàm C nội bộ của bản gốc, không có tài liệu, lời gọi nào cũng là lời gọi thật nên không hỏi được	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
 global		ts_refresh_if_needed|new_owned_block|release_owned_block	MISSING	hàm nội bộ, không biết nghĩa đối số bằng quan sát an toàn	docs/ORIGINAL-20261225.md “Không làm và lý do”

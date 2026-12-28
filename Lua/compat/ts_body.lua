@@ -307,13 +307,14 @@ function I.getProcess()
   for i, p in ipairs(all) do local t = {} for k, v in pairs(p) do t[k] = v end t.id, t.pid = p.pid, nil o[i] = t end return o
 end
 I.getProccess = I.getProcess
-function I.changeSpeed(...) return use('changeSpeed', app, 'set_speed_add')(...) end
-function I.fakeGPS(...) return use('fakeGPS', M.gps, 'fake')(...) end
+-- The original itself no longer has these. fakeGPS looks at its arguments first, the others do not (asked 28 Dec 2026); the calling line is in front.
+local function gone(name) error(P.gone(name), 3) end
+function I.changeSpeed() gone('app.set_speed_add') end
+function I.fakeGPS(...) local lat, lon = ... local n = select('#', ...) lat = num(1, lat, n) lon = num(2, lon, n) gone('gps.fake') end
 function I.bypass_jetsam(...) local pid = ... pid = cnum('bypass_jetsam', pid, select('#', ...)) if P.no_limit and P.no_limit(math.tointeger(pid) or 0) then return true end return false, 'bypass_jetsam: the system keeps the limit of this process' end      -- (process): iOS ends it no more for the memory it uses
--- The original itself no longer has these.
-function I.memoryRead() error('app.mem_read has been removed for policy reasons', 0) end
-function I.memorySearch() error('app.mem_find has been removed for policy reasons', 0) end
-function I.memoryWrite() error('app.mem_write has been removed for policy reasons', 0) end
+function I.memoryRead() gone('app.mem_read') end
+function I.memorySearch() gone('app.mem_find') end
+function I.memoryWrite() gone('app.mem_write') end
 
 -- ---------- device ----------
 local function switch(name, what) return function(...)
@@ -322,7 +323,7 @@ end end
 I.setWifiEnable, I.setBTEnable, I.setCellularDataEnable, I.setVPNEnable = switch('setWifiEnable', 'wifi'), switch('setBTEnable', 'bluetooth'), switch('setCellularDataEnable', 'data'), switch('setVPNEnable', 'vpn')
 function I.setAirplaneMode(...) local on = ... on = flag(1, on, select('#', ...)) return quiet(use('setAirplaneMode', device, on and 'airplane_mode_on' or 'airplane_mode_off', on and 'turn_on_airplane' or 'turn_off_airplane')()) end
 function I.setRotationLockEnable(...) local on = ... on = flag(1, on, select('#', ...)) return quiet(use('setRotationLockEnable', device, on and 'lock_orien' or 'unlock_orien')()) end
-function I.setDeviceOrient(...) local o = ... return quiet(use('setDeviceOrient', app, 'set_orien')(floor(num(1, o, select('#', ...))))) end
+function I.setDeviceOrient() gone('app.set_orien') end
 function I.connectToWifi(...) local s, p = ... local n = select('#', ...) if type(s) ~= 'string' then named(1, 'SSID non-empty', 'device.join_wifi_safe', 'string', s, n) end return device.join_wifi(s, optstr(2, p, n)) end
 function I.getBacklightLevel() return device.brightness() end
 function I.setBacklightLevel(...) return quiet(device.set_brightness(math.max(0, math.min(1, cnum('setBacklightLevel', ..., select('#', ...)))))) end

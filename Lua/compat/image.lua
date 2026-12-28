@@ -108,7 +108,8 @@ local function waits(o) return type(o) == 'table' and (o.async == true or type(o
 local function by_vision(self, o, bin) if waits(o) then return ocr_request(ocr(self, o, bin)) end return ocr(self, o, bin) end P.ocr_request, P.ocr_waits = ocr_request, waits      -- screen.ocr_text
 function IM.ocr_text(...) local self, o, bin = ... if not is(self) then error(("bad self to ':ocr_text' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end local v, rows = read(self, o, bin, ':ocr_text', 1) if v == nil then error(rows, 2) end if v then return v, rows end return by_vision(self, rows, bin) end
 local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return by_vision(self, t, name ~= 'apple' and bin or nil) end end
-IM.apple_ocr, IM.tess_ocr = engine('apple'), engine('tesseract')
+local by_tess = engine('tesseract') IM.apple_ocr = engine('apple')
+IM.tess_ocr = function(...) if not is((...)) then error(("bad argument #1 to 'tess_ocr' (image_object expected, got %s)"):format(select('#', ...) < 1 and 'no value' or type((...))), 2) end return by_tess(...) end
 if tess then
   local whom = "'image.tess_ocr.tess_ocr' (string expected, got %s)"
   IM.tess_ocr = method(function(...)                                                             -- only (image, language or options): a third argument had no effect
@@ -233,8 +234,8 @@ function paddle()
   if pad then return pad end mats() if pad then return pad end pad = N.load_paddle { K = tools.K, cv = tools.raw, is = is, image = image, home = function() return tostring(XXT_HOME_PATH) end }
   for _, k in ipairs { 'new_paddle_ocr', 'paddle_ocr_init', 'new_paddle_yolov3', 'paddle_ocr' } do module[k], tools.raw[k] = pad[k], pad[k] end module.new_paddle_yolov3_object_detector = pad.new_paddle_yolov3 return pad
 end
-IM.paddle_ocr = N.entry(function(self)                                                           -- options count for nothing, as in the original
-  if not is(self) then bad(1, nil, 'paddle_ocr', 'image_object', type(self)) end if N.is_destroyed(self) then error("calling 'paddle_ocr' on bad self (the image has been destroyed)", 3) end
+IM.paddle_ocr = N.entry(function(...) local self = ...                                                           -- options count for nothing, as in the original
+  if not is(self) then error(("bad argument #1 to 'paddle_ocr' (image_object expected, got %s)"):format(select('#', ...) < 1 and 'no value' or type(self)), 3) end if N.is_destroyed(self) then error("calling 'paddle_ocr' on bad self (the image has been destroyed)", 3) end
   local text, rows = paddle().read(self) if not text then error(rows, 3) end return text, rows
 end)
 local models

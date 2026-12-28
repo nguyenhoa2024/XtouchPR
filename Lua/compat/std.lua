@@ -135,7 +135,7 @@ local lfs = require 'lfs'
 do
   local new = N.lfs()
   local chdir = P.chdir                                                  -- remembers the folder and goes back when the script ends
-  new.chdir = function(...) local p = ... if type(p) ~= 'string' and type(p) ~= 'number' then cbad(1, 'chdir', 'string', select('#', ...), p) end local ok, e = chdir(tostring(p)) if ok then return true end return nil, ("Unable to change working directory to '%s'\n%s\n"):format(p, tostring(e)) end
+  new.chdir = N.textfn(function(p) local ok, e = chdir(tostring(p)) if ok then return true end return nil, ("Unable to change working directory to '%s'\n%s\n"):format(p, tostring(e)) end, 1, 'chdir')
   for k in next, lfs do lfs[k] = nil end for k, v in next, new do lfs[k] = v end
   local attributes, links, link, touch = new.attributes, new.symlinkattributes, new.link, new.touch
   local function missing(p) return "cannot obtain information from file '" .. p .. "': No such file or directory" end
