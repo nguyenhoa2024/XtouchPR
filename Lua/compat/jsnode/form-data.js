@@ -1,5 +1,5 @@
 // require('form-data'): a multipart/form-data body built in memory, with the member names the original listed on 2026-12-26 (the npm package "form-data"). XtouchPR's own code, written from
-// the package's public documentation; not compared with the package and not verified against the original. Values: strings, numbers, Buffers, typed arrays and readable streams.
+// the package's public documentation; names of parts, types and errors as the original answered on 2026-12-28. Values: Buffers, typed arrays, readable streams; anything else goes out as its text.
 // The form is itself a Readable (pipe, on('data')): its parts come out in order, a stream part is read when its turn comes. submit() sends it with http/https.
 var Buffer = internal.require('buffer').Buffer, coded = internal.coded, more = internal.host.more, Readable = internal.require('stream').Readable;
 function FormData(options) {
@@ -34,12 +34,21 @@ P._generateBoundary = function () { var b = Buffer.alloc(12); more.random(b); th
 P.getBoundary = function () { if (!this._boundary) this._generateBoundary(); return this._boundary; };
 P._lastBoundary = function () { return '--' + this.getBoundary() + '--' + FormData.LINE_BREAK; };
 P._getContentDisposition = function (value, options) {
-  var name = typeof options.filepath === 'string' ? options.filepath.replace(/\\/g, '/') : options.filename;
-  return name ? 'filename="' + name + '"' : undefined;
+  var own = value && typeof value === 'object' ? value : {}, name;
+  if (typeof options.filepath === 'string') name = options.filepath.replace(/\\/g, '/');
+  else name = [options.filename, own.name, own.path].filter(function (n) { return typeof n === 'string' && n; }).slice(0, 1).map(function (n) { return n.replace(/[\\/]+$/, '').replace(/^.*[\\/]/, ''); })[0];
+  return name ? 'filename="' + name + '"' : null;
 };
+// The kinds of file the original knows by their ending; every other one has none.
+var TYPES = { txt: 'text/plain', htm: 'text/html', html: 'text/html', csv: 'text/csv', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', json: 'application/json',
+  pdf: 'application/pdf', zip: 'application/zip', gz: 'application/gzip', xml: 'application/xml', mp4: 'video/mp4', mov: 'video/quicktime', m4a: 'audio/mp4' };
 P._getContentType = function (value, options) {
   if (options.contentType) return options.contentType;
-  if (value && typeof value === 'object') return FormData.DEFAULT_CONTENT_TYPE;
+  var own = value && typeof value === 'object' ? value : {};
+  var name = [own.name, own.path, options.filepath, options.filename].filter(function (n) { return typeof n === 'string' && n; })[0], end = name && /\.([^.\\/]+)$/.exec(name);
+  end = end && end[1].toLowerCase();
+  if (end && Object.prototype.hasOwnProperty.call(TYPES, end)) return TYPES[end];
+  return value && typeof value === 'object' ? FormData.DEFAULT_CONTENT_TYPE : null;
 };
 P._multiPartHeader = function (field, value, options) {
   if (typeof options.header === 'string') return options.header;
@@ -60,14 +69,13 @@ P._trackLength = function (header, value, options) {
 };
 P.append = function (field, value, options) {
   options = typeof options === 'string' ? { filename: options } : options || {};
-  var plain = typeof value === 'string' || typeof value === 'number' || value == null;
-  if (typeof value === 'number' || value == null) value = String(value);
-  if (Array.isArray(value)) { this._error(new Error('Arrays are not supported.')); return; }
+  if (Array.isArray(value)) { var refused = new Error('Arrays are not supported.'); this._error(refused); this.emit('error', refused); return; }      // without a listener this throws
+  var plain = !(ArrayBuffer.isView(value) || value instanceof ArrayBuffer || isStream(value));
+  if (plain) value = String(value);
   if (typeof value === 'string') value = Buffer.from(value, 'utf8');
   else if (ArrayBuffer.isView(value)) value = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
   else if (value instanceof ArrayBuffer) value = Buffer.from(value);
-  else if (isStream(value)) { value.pause(); if (options.filename === undefined && options.filepath === undefined && typeof value.path === 'string') options = Object.assign({ filename: value.path.replace(/^.*[\\/]/, '') }, options); }
-  else throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'form-data: a value must be a string, a number, a Buffer, a typed array or a readable stream');
+  else value.pause();
   var header = this._multiPartHeader(field, plain ? value.toString('utf8') : value, options);
   this._parts.push(Buffer.from(header, 'utf8'), value, Buffer.from(FormData.LINE_BREAK, 'utf8'));
   if (isStream(value) && options.knownLength == null) { this._overheadLength += Buffer.byteLength(header) + FormData.LINE_BREAK.length; this._valuesToMeasure.push(value); }

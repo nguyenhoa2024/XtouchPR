@@ -212,7 +212,10 @@
     if (!file) throw missing(name);
     return file;
   };
-  require.resolve.paths = function paths(name) { return builtinName(String(name)) ? null : [require.getBaseDir()]; };      // one folder, no node_modules
+  require.resolve.paths = function (name) {                               // where a file would be looked for: the base folder; nothing for a module that is built in
+    if (typeof name !== 'string') throw new TypeError('require.resolve.paths: module ID must be a string');
+    return builtinName(name) ? null : [require.getBaseDir()];
+  };
   require.cache = fileCache;
   require.builtinModules = builtinNames.slice();
   // Modules a script gives itself: register(name, module) makes require(name) answer that value, preload(name, source) runs the source as a module now.

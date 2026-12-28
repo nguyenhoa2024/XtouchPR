@@ -112,7 +112,7 @@ function wrapRequest(setup) {
 exports.httpLookup = { getHostname: getHostname, replaceHostInUrl: replaceHostInUrl, replaceHostInOptions: replaceHostInOptions, wrapRequest: wrapRequest };
 
 // ---- require('module'), require('abort-controller')
-var wrapper = ['(function (exports, require, module, __filename, __dirname) { ', '\n});'];
+var wrapper = ['(function(exports, require, module, __filename, __dirname) { ', '\n});'];
 exports.module = { builtinModules: internal.modules.require.builtinModules.slice(),
   createRequire: function createRequire(file) {
     if (file instanceof global.URL || (typeof file === 'string' && file.slice(0, 5) === 'file:')) file = internal.require('url').fileURLToPath(file);

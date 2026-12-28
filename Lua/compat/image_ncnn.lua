@@ -22,7 +22,10 @@ MAT.__gc = function(m) inner[m] = false end                   -- only this handl
 MAT.__tostring = function(m) local t = inner[m] if not t then return 'ncnn.mat{destroyed}' end return ('ncnn.mat{%s,%dD}'):format(t:type(), #t:shape()) end
 -- What a call gave: tensors become matrices, also inside one table (topk, sort, lists of results).
 local function out(v) if is_tensor(v) then return wrap(v) end if type(v) == 'table' and getmetatable(v) == nil then local o = {} for k, x in pairs(v) do o[k] = is_tensor(x) and wrap(x) or x end return o end return v end
-local function words(e) local keep = tostring(e):match('^(.* expects tensor shape %[N, K%*D%])$') or tostring(e):match('^keypoint_count is required when tensor width .*$') if keep then return keep end return (tostring(e):gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
+-- What the original says about shapes keeps the word tensor; boxes of clip_boxes and scale_boxes are "boxes" (asked 28 Dec 2026).
+local function words(e) e = tostring(e) local box = e:match('^(%l+_boxes) expects tensor shape %[N, 4%]$') if box == 'clip_boxes' or box == 'scale_boxes' then return box .. ' expects boxes shape [N, 4]' end
+  if e:find(' expects tensor shape [', 1, true) or e:find('^%l+_count is required when tensor width ') then return e end if e == 'rotated boxes tensor must have shape [5] or [N, 5]' then return 'rotated boxes must have shape [5] or [N, 5]' end if e == 'boxes must have shape [N, 4]' then return 'nms expects boxes shape [N, 4]' elseif e == 'boxes must have shape [N, 5]' then return 'rotated boxes must have shape [5] or [N, 5]' end
+  return (e:gsub('onnxruntime%.tensor', 'ncnn.mat'):gsub('onnxruntime_tensor', 'ncnn.mat'):gsub('onnxruntime%.', 'ncnn.'):gsub('tensor', 'mat')) end
 local function self_of(m) local t = inner[m] if t == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end if not t then bad(1, '?', 'ncnn.mat has been destroyed') end return t end
 -- (results of a pcall) -> the same for the script; an error keeps its words with the names of this module
 local function again(e) e = tostring(e) local i, w = e:match("^bad argument #(%-?%d+) to '[^']*' %((.*)%)$") error('\1' .. (i or 0) .. ':' .. words(w or e), 0) end
@@ -40,7 +43,8 @@ function Mat.set(m, ...) local n = #self_of(m):shape() local v = select(n + 1, .
 function Mat.dims(m) return #self_of(m):shape() end
 function Mat.is_released(m) if inner[m] == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end return not inner[m] end
 function Mat.release(m) if inner[m] == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end inner[m] = false return true end
-function Mat.get(m, ...) local t = self_of(m) local n = select('#', ...) for i = 1, n do if math.type((select(i, ...))) ~= 'integer' then return nil, 'indices must be integers' end end if n ~= #t:shape() then return nil, 'indices must be integers' end return answer(pcall(t.get, t, ...)) end
+function Mat.get(m, ...) local t = self_of(m) local n = select('#', ...) for i = 1, n do if math.type((select(i, ...))) ~= 'integer' then return nil, 'indices must be integers' end end if n ~= #t:shape() then return nil, 'indices must be integers' end local v, e = answer(pcall(t.get, t, ...)) if v == nil then return nil, e end return v + 0.0 end      -- numbers come out as floats, whatever the type of the matrix
+function Mat.to_table(m) local t, e = answer(pcall(self_of(m).to_table, self_of(m))) if type(t) == 'table' then for i, v in ipairs(t) do t[i] = v + 0.0 end return t end return t, e end
 function Mat.to(m, ty) local t = self_of(m) if type(ty) ~= 'string' then bad(2, '?', 'string expected, got ' .. got(ty, true)) end if not TYPES[ty] then return nil, 'unsupported mat type' end return answer(pcall(t.to, t, TYPES[ty])) end
 -- The whole matrix: one value in a matrix of its own. Along an axis: as the tensors do.
 for _, name in ipairs { 'sum', 'mean', 'max', 'min' } do Mat[name] = function(m, axis) local t = self_of(m) local ok, v, e = pcall(t[name], t, axis) if not ok then again(v) end if type(v) == 'number' then return wrap(ort().tensor('float32', { 1 }, { v })) end if v == nil then return nil, words(e) end return wrap(v) end end

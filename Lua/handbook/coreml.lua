@@ -157,7 +157,7 @@ end
 -- ---------- boxes, points ----------
 -- Rules, words and defaults of this part were measured on the original (class numbers of a decoder count from 0, places of a list from 1).
 -- expect(name, t, w): [N, w] or the original's words; coreml raises, onnxruntime returns them.
-local function expect(name, t, w, i) local s = shape_of(t) if #s ~= 2 or s[2] ~= w then local text = ('%s expects tensor shape [N, %d]'):format(name, w) if N.kind(t) == 1 then fail(text) end arg(i or 1, text) end return s end
+local function expect(name, t, w, i, what) local s = shape_of(t) if #s ~= 2 or s[2] ~= w then local text = ('%s expects %s shape [N, %d]'):format(name, what or 'tensor', w) if N.kind(t) == 1 then fail(text) end arg(i or 1, text) end return s end
 local function real(t) local ty = N.info(t) return ty == 'float32' and t or N.cast(t, 'float32') end
 local function edges(b) return map_rows(b, function(v, i) local x, y, w, h = v[i + 1], v[i + 2], v[i + 3], v[i + 4] v[i + 1], v[i + 2], v[i + 3], v[i + 4] = x - w / 2, y - h / 2, x + w / 2, y + h / 2 end) end
 local function xywh_to_xyxy(b) b = as_tensor(b) expect('xywh_to_xyxy', b, 4) return edges(real(b)) end
@@ -172,8 +172,8 @@ local function nms(boxes, scores, o, rotated)
   return N.nms(b, sc, class, number(o, 'iou_threshold', rotated and 0.45 or 0.5), o.score_threshold and number(o, 'score_threshold'), o.top_k and integer(o.top_k))
 end
 local function box_points(b)
-  local v = numbers(b) if type(v[1]) == 'table' then local f = {} for _, r in ipairs(v) do for i = 1, 5 do f[#f + 1] = r[i] end end v = f end
-  if #v == 0 or #v % 5 ~= 0 then fail('rotated_boxes must have shape [5] or [N, 5]') end
+  local ort = N.kind(b) == 1 local v = numbers(b) if type(v[1]) == 'table' then local f = {} for _, r in ipairs(v) do for i = 1, 5 do f[#f + 1] = r[i] end end v = f end
+  if #v == 0 or #v % 5 ~= 0 then fail(('rotated boxes %s must have shape [5] or [N, 5]'):format(ort and 'tensor' or 'multi array')) end
   local out = {} for i = 0, #v - 5, 5 do local p, r = { N.corners(v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]) }, {} for k, at in ipairs { 5, 3, 1, 7 } do r[k] = { x = p[at], y = p[at + 1] } end out[#out + 1] = r end           -- from the corner at (+w/2, +h/2)
   return #out == 1 and out[1] or out
 end
@@ -218,7 +218,7 @@ local function whole(v) return math.tointeger(v) or v end
 local function must(v, i, ort) if not is_tensor(v) then arg(i, ort and 'onnxruntime.tensor expected, got ' .. got(v) or 'expected MLMultiArray') end return N.table(v) end
 local function kept(v, n, i, ort) if v == nil then return end v = must(v, i, ort) if #v ~= n then if ort then fail('keep_indices length mismatch') end arg(i, 'keep_indices length mismatch') end return v end
 local function records_from_boxes(boxes, scores, classes, keep)                                -- keep: numbers of the rows that the boxes came from
-  local ort = N.kind(boxes) == 1 local b = as_tensor(boxes) local n = expect('records_from_boxes', b, 4)[1] local v, sc, cl, out = N.table(b), must(scores, 2, ort), must(classes, 3, ort), {}
+  local ort = N.kind(boxes) == 1 local b = as_tensor(boxes) local n = expect('records_from_boxes', b, 4, 1, 'boxes')[1] local v, sc, cl, out = N.table(b), must(scores, 2, ort), must(classes, 3, ort), {}
   if #sc ~= n or #cl ~= n then arg(2, 'scores/class_ids length mismatch') end keep = kept(keep, n, 4, ort)
   for r = 1, n do local x1, y1, x2, y2 = table.unpack(v, 4 * r - 3, 4 * r)
     out[r] = { box = { x1, y1, x2, y2 }, score = sc[r], class_id = whole(cl[r]), row_index = keep and whole(keep[r]) or r, x1 = x1, y1 = y1, x2 = x2, y2 = y2, width = x2 - x1, height = y2 - y1, cx = (x1 + x2) / 2, cy = (y1 + y2) / 2 } end
@@ -228,7 +228,7 @@ local function obb_records(rows, scores, classes, angles, keep, o)              
   local ort = N.kind(rows) == 1 o = options(o, 6) local t = as_tensor(rows) local s = shape_of(t) if #s ~= 2 then fail('obb_records_from_rows expects tensor shape [N, K]') end
   local n, w, v, sc, cl, out = s[1], s[2], N.table(t), must(scores, 2, ort), must(classes, 3, ort), {} if #sc ~= n or #cl ~= n then arg(2, 'scores/class_ids length mismatch') end
   local an = angles ~= nil and must(angles, 4, ort) or nil if an and #an ~= n then arg(4, 'angles length mismatch') end keep = kept(keep, n, 5, ort)
-  local at = {} for i, k in ipairs { 'x_index', 'y_index', 'width_index', 'height_index' } do at[i] = o[k] ~= nil and integer(o[k]) or i - 1 if at[i] < 0 or at[i] >= w then arg(6, 'obb_records_from_rows column index out of range') end at[i] = at[i] + 1 end
+  local at = {} for i, k in ipairs { 'x_index', 'y_index', 'width_index', 'height_index' } do at[i] = o[k] ~= nil and integer(o[k]) or i - 1 if at[i] < 0 or at[i] >= w then local why = 'obb_records_from_rows column index out of range' if ort then fail(why) end arg(6, why) end at[i] = at[i] + 1 end
   for r = 1, n do local p = (r - 1) * w out[r] = { cx = v[p + at[1]], cy = v[p + at[2]], w = v[p + at[3]], h = v[p + at[4]], theta = an and an[r] or 0.0, score = sc[r], class_id = whole(cl[r]), row_index = keep and whole(keep[r]) or r } end
   return out
 end
@@ -328,8 +328,8 @@ local function create_decoder(schema, ort) local r = schema_of(schema) local d =
 -- ---------- masks ----------
 -- A mask is a table: see tsr_mask in TensorCore.h.
 local function mask_of(m, i) if is_tensor(m) and N.kind(m) ~= 1 then return N.masks(m, 0.5)[1] end return table_arg(m, i) end
-local function mask_list(m) if is_tensor(m) and N.kind(m) ~= 1 then return N.masks(m, 0.5) end table_arg(m, 1) return m.bits and { m } or m end
-local function crop_masks(m, boxes) m = mask_list(m) boxes = as_tensor(boxes, 2) local s = expect('crop_masks_by_boxes', boxes, 4, 2) if s[1] ~= #m then arg(2, 'masks and boxes count must match') end local v, out = N.table(boxes), {} for i, one in ipairs(m) do out[i] = N.mask_crop(one, table.unpack(v, 4 * i - 3, 4 * i)) end return out end
+local function mask_list(m) if is_tensor(m) and N.kind(m) ~= 1 then return N.masks(m, 0.5) end return table_arg(m, 1) end      -- one mask alone counts as an empty list, as in the original
+local function crop_masks(m, boxes) m = mask_list(m) local ort = N.kind(boxes) == 1 boxes = as_tensor(boxes, 2) local s = expect('crop_masks_by_boxes', boxes, 4, 2) if s[1] ~= #m then if ort then fail('masks and boxes count must match') end arg(2, 'masks and boxes count must match') end local v, out = N.table(boxes), {} for i, one in ipairs(m) do out[i] = N.mask_crop(one, table.unpack(v, 4 * i - 3, 4 * i)) end return out end
 local function resize_masks(m, w, h, o)
   m = mask_list(m) w, h = number_arg(w, 2), number_arg(h, 3) o = options(o, 4) if o.interpolation ~= nil and o.interpolation ~= 'nearest' then arg(4, 'only nearest interpolation is supported') end if w < 1 or h < 1 then arg(2, 'resize target size must be positive') end
   local out = {} for i, one in ipairs(m) do out[i] = N.mask_resize(one, integer(w, 2), integer(h, 3)) end return out
@@ -344,16 +344,17 @@ local function shape_iou(a, b, W, H)
   local f, g = reader(a), reader(b) if not f or not g then return 0.0 end local both, any = 0, 0
   for y = 0, H - 1 do for x = 0, W - 1 do local p, q = f(x, y), g(x, y) if p or q then any = any + 1 if p and q then both = both + 1 end end end end return any > 0 and both / any or 0.0
 end
-local function mask_iou(a, b, o)
+local function mask_iou(a, b, o, ort)
   a, b = mask_of(a, 1), mask_of(b, 2) o = options(o, 3) local w, h = o.width, o.height if o.compare_size ~= nil then w = integer(o.compare_size) h = w end if w ~= nil then w = integer(w) end if h ~= nil then h = integer(h) end
-  if w and h then if w > 0 and h > 0 then return shape_iou(a, b, w, h) end end return N.mask_iou(a, b)
+  if w and h then if w > 0 and h > 0 then return shape_iou(a, b, w, h) end end if not ort then return N.mask_iou(a, b) end
+  local ok, v = pcall(N.mask_iou, a, b) if ok then return v end if type(v) == 'string' and v:find('mask sizes', 1, true) then fail((v:gsub('^\1%d+:', ''))) end error(v, 0)
 end
 local function proto_masks(proto, coeffs, boxes, W, H, o)
   local s = shape_of(proto) if #s == 4 and s[1] == 1 then proto = N.select(proto, 1, 1) end coeffs, boxes = as_tensor(coeffs, 2), as_tensor(boxes, 3) W, H = number_arg(W, 4), number_arg(H, 5) o = options(o, 6)
   return N.proto(proto, coeffs, boxes, W, H, number(o, 'threshold', 0))                                       -- the sum itself against it
 end
 local function db_postprocess(map, o)
-  o = options(o) map = as_tensor(map) local s = shape_of(map) while #s > 2 and #s < 5 do map = N.select(map, 1, 1) s = shape_of(map) end if #s ~= 2 then fail('score_map must have shape [H, W], [C, H, W] or [N, C, H, W]') end
+  local ort = N.kind(map) == 1 o = options(o) map = as_tensor(map) local s = shape_of(map) while #s > 2 and #s < 5 do map = N.select(map, 1, 1) s = shape_of(map) end if #s ~= 2 then fail(('db_postprocess expects %s shape [H, W], [C, H, W] or [N, C, H, W]'):format(ort and 'tensor' or 'MLMultiArray')) end
   local mode = o.score_mode if mode ~= nil then string_arg(mode, -1) end for _, k in ipairs { 'meta', 'image_meta' } do if o[k] ~= nil and type(o[k]) ~= 'table' then fail('db meta must be a table') end end if mode ~= nil and mode ~= 'polygon' and mode ~= 'box' then fail('db_postprocess score_mode must be polygon or box') end local outline = o.use_polygon_score if mode then outline = mode == 'polygon' elseif outline == nil then outline = true end
   local m, x, y = o.meta or o.image_meta, nil, nil if type(m) == 'table' then x, y = transform(m, false, true) end local out = {}
   local function low(k, d) return number(o, k, d) end
@@ -495,7 +496,7 @@ local function build(ort)
   M.decode_matrix_candidates = of('decode_matrix_candidates', function(out, schema, o) local r = schema_of(schema) if r.task == 'classify' then fail('decode_matrix_candidates requires detect or obb schema') end local c, _, t = candidates(out, options(o, 3), r) c.boxes, c.scores, c.angles = N.cast(c.boxes, 'float32'), N.cast(c.scores, 'float32'), c.angles and N.cast(c.angles, 'float32') c.selected_rows = N.cast(N.index(t, 1, c.keep_indices, true), 'float32') return c end)
   M.records_from_boxes, M.obb_records_from_rows, M.points_to_records = of('records_from_boxes', records_from_boxes), of('obb_records_from_rows', obb_records), of('points_to_records', points_to_records)
   M.threshold_masks = of('threshold_masks', function(m, th) return N.masks(as_tensor(m), number_arg(th, 2)) end)
-  M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(mask_iou), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = of('project_masks', proto_masks)
+  M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(function(a, b, o) return mask_iou(a, b, o, ort) end), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = of('project_masks', proto_masks)
   M.mask_to_polygon = safe(function(m, o) m = mask_of(m, 1) o = options(o) local e = number(o, 'epsilon', number(o, 'approx_epsilon', 0)) if not (e >= 0 and e < INF) then fail('epsilon must be finite and >= 0') end return N.mask_polygon(m, e) end)
   M.tracker, M.reshape_keypoints, M.scale_boxes, M.clip_boxes, M.clip_keypoints = safe(function(o) return tracker(o, ort) end), of('reshape_keypoints', reshape_keypoints), of('scale_boxes', scale_boxes), of('clip_boxes', clip_boxes), of('clip_keypoints', clip_keypoints)
   M.scale_points, M.scale_keypoints = of('scale_points', function(p, m, o) return scale_points('scale_points', p, m, o, 2) end), of('scale_keypoints', function(p, m, o) return scale_points('scale_keypoints', p, m, o, 3) end)

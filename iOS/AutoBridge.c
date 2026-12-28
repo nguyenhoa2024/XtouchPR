@@ -1102,8 +1102,8 @@ static void screen_opt(lua_State *L,int i,const char *name,const char *fn,const 
 }
 static int color_is(lua_State *L,int a){                                    /* screen.is_colors(points[, degree]), img:is_colors */
     if(!lua_istable(L,a)) return a==1?arg_fail(L,a,"colors","screen.is_colors","table"):luaL_argerror(L,a,IS_USAGE);
-    if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     if(a==1) screen_opt(L,2,"color_sim","screen.is_colors","opt.number");
+    if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     int miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), rad=a==1?color_whole(L,a,"xy_tolerance",100000):color_num(L,a,"xy_tolerance",0,0,100000);
     lua_Integer d=a==1 && lua_type(L,2)==LUA_TNUMBER && lua_tonumber(L,2)<0?1:luaL_optinteger(L,a+1,a==1?100:90); size_t n;      /* below 0 is 1 on the screen: black passes for grey 199, not for 200, whatever the number (observed 27 Dec 2026) */
     const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
@@ -6989,8 +6989,10 @@ static int dbg_busy(lua_State *L){
 }
 static void dbg_hook(lua_State *L, lua_Debug *ar){
     static const char *const names[] = {"call", "return", "line", "count", "tail call"};
-    int ev = ar->event;
-    if(ev == LUA_HOOKCOUNT || ((ev == LUA_HOOKCALL || ev == LUA_HOOKTAILCALL) && dbg_stopping())){
+    static int since = 0;                          /* instructions since the engine last looked: a script may count in smaller steps */
+    int ev = ar->event, step = ev == LUA_HOOKCOUNT ? lua_gethookcount(L) : 0;
+    if((ev == LUA_HOOKCOUNT && ((since += step) >= MOC_HOOK_COUNT || dbg_stopping())) || ((ev == LUA_HOOKCALL || ev == LUA_HOOKTAILCALL) && dbg_stopping())){
+        if(ev == LUA_HOOKCOUNT) since = 0;
         hook(L, ar);                               /* engine trước: Dừng/exit/restart ném lỗi tại đây, Tạm dừng chờ tại đây */
         if(dbg_stopping()) return;                 /* (handler xpcall được bỏ qua) — không gọi hook người dùng khi đang dừng */
     }
@@ -7005,7 +7007,7 @@ static void dbg_hook(lua_State *L, lua_Debug *ar){
             : ev == LUA_HOOKLINE ? LUA_MASKLINE : LUA_MASKCOUNT;
     if(!(h->mask & bit)){ lua_pop(L, 2); return; }
     if(bit == LUA_MASKCOUNT){
-        h->left -= MOC_HOOK_COUNT;
+        h->left -= step;
         if(h->left > 0){ lua_pop(L, 2); return; }
         h->left = h->count;
     }
@@ -7056,7 +7058,8 @@ static int dbg_sethook(lua_State *L){
         h->mask = mask; h->count = count; h->left = count;
         lua_pushvalue(L, arg + 1); lua_setiuservalue(L, -2, 1);
         lua_rawset(L, -3); lua_pop(L, 1);
-        lua_sethook(L1, dbg_hook, mask | dbg_engine_mask(), MOC_HOOK_COUNT);
+        int parts = count > 0 ? (count - 1) / MOC_HOOK_COUNT + 1 : 0;      /* the asked number itself when it is small, else equal parts of it */
+        lua_sethook(L1, dbg_hook, mask | dbg_engine_mask(), parts ? (count - 1) / parts + 1 : MOC_HOOK_COUNT);
     }
     /* lua_sethook đặt lại bộ đếm lệnh của L1: gọi sethook liên tục có thể không bao giờ tới mốc đếm của engine — kiểm
        Dừng/Tạm dừng tại chỗ (R33-02). */
@@ -7067,6 +7070,7 @@ static int dbg_sethook(lua_State *L){
 /* The error on top of the stack, thrown again. LuaSocket was called from C, so its argument errors know neither the name nor the line of the call: they are given here, as luaL_argerror would. */
 static int dbg_sock_error(lua_State *L){
     const char *m = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : NULL; char *end;
+    if(m && !strcmp(m, "host and serv cannot be both nil")) return luaL_error(L, "%s", m);
     if(!m || strncmp(m, "bad argument #", 14)) return lua_error(L);
     long n = strtol(m + 14, &end, 10);
     size_t k = strlen(end); if(strncmp(end, " to '?' (", 9) || end[k-1] != ')') return lua_error(L);

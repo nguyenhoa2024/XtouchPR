@@ -59,15 +59,8 @@ do
   string.from_hex, string.fromhex, string.to_hex, string.tohex = N.from_hex, N.from_hex, N.to_hex, N.to_hex
   string.deflate, string.inflate, string.lzma, string.unlzma, string.crc32 = N.deflate, N.inflate, N.lzma, N.unlzma, N.crc32
   -- (text[, …]) with the C wording: "bad argument #1 to 'string.md5' (string expected, got no value)"; numbers count as text
-  local function cfn(name, k, f, as)
-    name = as or 'string.' .. name
-    return function(...)
-      local a, b, c = ... local n = as == '?' and k or select('#', ...)
-      if type(a) ~= 'string' then if type(a) ~= 'number' then cbad(1, name, 'string', n, a) end a = tostring(a) end
-      if k > 1 and type(b) ~= 'string' then if type(b) ~= 'number' then cbad(2, name, 'string', n, b) end b = tostring(b) end
-      return f(a, b, c)
-    end
-  end
+  P.textfn = N.textfn                                                      -- for system.lua
+  local function cfn(name, k, f, as) return N.textfn(f, k, as or 'string.' .. name) end
   local b64, unb64, unhex = string.base64_encode, string.base64_decode, utils.hex_decode
   string.base64_encode, string.base64_decode = cfn('base64_encode', 1, function(s) return b64(s) end), cfn('base64_decode', 1, function(s) return unb64(s) end)
   string.base64 = cfn('base64', 1, function(s, decode) if decode then return unb64(s) end return b64(s) end)                 -- second argument: decode
@@ -235,10 +228,11 @@ do
   end })
   file_manager, package.preload.file_manager, package.preload.file = file, function() return file end, function() return file end
   local function cfile(name, k, f) return function(...) local a, n = { ... }, select('#', ...) for i = 1, k do if type(a[i]) == 'number' then a[i] = tostring(a[i]) elseif type(a[i]) ~= 'string' then cbad(i, name, 'string', n, a[i]) end end return f(unpack(a, 1, n)) end end
-  for name, k in next, { remove = 1, is_readable = 1, is_writable = 1, is_executable = 1, is_deletable = 1, mkdir_p = 1 } do local cname, f = 'file_manager_' .. name, file[name] _G[cname] = cfile(cname, k, f) end
+  local function cpath(name, k, f) return N.textfn(f, k, name) end                                          -- C functions there: the calling line stays in front of the error
+  for name, k in next, { remove = 1, is_readable = 1, is_writable = 1, is_executable = 1, is_deletable = 1, mkdir_p = 1 } do local cname, f = 'file_manager_' .. name, file[name] _G[cname] = cpath(cname, k, f) end
   for name, f in next, { copy = copy, move = move } do local cname = 'file_manager_' .. name
-    _G[cname] = cfile(cname, 2, function(a, b, how) if type(how) == 'number' then how = tostring(how) elseif how ~= nil and type(how) ~= 'string' then cbad(3, cname, 'string', 3, how) end return f(a, b, how) end) end
-  file_manager_unzip = cfile('file_manager_unzip', 2, function(from, dir, password) return file.unzip(from, dir, password) end)
+    _G[cname] = cpath(cname, 2, function(a, b, how) if type(how) == 'number' then how = tostring(how) elseif how ~= nil and type(how) ~= 'string' then cbad(3, cname, 'string', 3, how) end return f(a, b, how) end) end
+  file_manager_unzip = cpath('file_manager_unzip', 2, function(from, dir, password) return file.unzip(from, dir, password) end)
   file_manager_zip = cfile('file_manager_zip', 1, function(...) local archive, list, password = ... if type(list) ~= 'string' and type(list) ~= 'table' then cbad(2, 'file_manager_zip', 'table', select('#', ...), list) end return file.zip(archive, list, password) end)
 end
 
@@ -346,7 +340,8 @@ function lua_closure_dump(...) local f = check(1, nil, 'lua_closure_dump', 'func
 
 -- ---------- package ----------
 package.cpath = '/usr/local/lib/lua/5.3/?.so;/usr/local/lib/lua/5.3/loadall.so;./?.so;' .. (XXT_LIB_PATH or '') .. '/?.so'
-function package.loadlib(path, fn) if type(path) ~= 'string' then error("bad argument #1 to 'loadlib' (string expected)", 2) end if type(fn) ~= 'string' then error("bad argument #2 to 'loadlib' (string expected)", 2) end      -- C modules are built for Lua 5.3 and another program: loading one here would crash
+function package.loadlib(...)
+  local path, fn = ... for i = 1, 2 do local t = type((select(i, ...))) if select('#', ...) < i then t = 'no value' end if t ~= 'string' and t ~= 'number' then error(("bad argument #%d to 'loadlib' (string expected, got %s)"):format(i, t), 2) end end path = tostring(path)     -- C modules are built for Lua 5.3 and another program: loading one here would crash
   if not N.access(path, 0) then return nil, path .. ': no such file', 'open' end return nil, 'C libraries cannot be loaded into XtouchPR', 'absent' end
 
 -- System functions that need root, for all parts (docs/ROOT-SYSTEM.md): the answer as a table | nil, reason, code (an errno value; -1 = no root process).

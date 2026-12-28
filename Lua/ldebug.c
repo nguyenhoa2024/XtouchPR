@@ -654,7 +654,7 @@ static const char *funcnamefromcode (lua_State *L, const Proto *p,
     default:
       return NULL;  /* cannot find a reasonable name */
   }
-  *name = getshrstr(G(L)->tmname[tm]) + 2;
+  *name = getshrstr(G(L)->tmname[tm]);      /* "__add" as Lua 5.3 and the original, not "add" */
   return "metamethod";
 }
 

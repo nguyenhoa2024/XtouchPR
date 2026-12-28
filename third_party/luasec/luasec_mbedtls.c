@@ -210,7 +210,9 @@ static int ctx_loadcert(lua_State *L) {
     Pair *p = pair_for(c, 0); int e = p ? parse_certs(&p->crt, d, n) : MBEDTLS_ERR_X509_ALLOC_FAILED; free(d); if (e) return fail(L, "error loading certificate", e < 0 ? e : MBEDTLS_ERR_X509_INVALID_FORMAT); p->has_crt = 1; return ok(L);
 }
 static int ctx_loadkey(lua_State *L) {
-    Ctx *c = CTX_CHECK(L); size_t n, pn = 0; const char *path = luaL_checkstring(L, 2), *pw = NULL; lua_settop(L, 3);
+    Ctx *c = CTX_CHECK(L); size_t n, pn = 0; const char *path = luaL_checkstring(L, 2), *pw = NULL; int kind = lua_type(L, 3);
+    if (kind != LUA_TNIL && kind != LUA_TSTRING && kind != LUA_TFUNCTION) { lua_pushliteral(L, "invalid callback value"); return lua_error(L); }      /* as LuaSec: nil has to be written, a missing third argument is refused too */
+    lua_settop(L, 3);
     if (lua_isfunction(L, 3)) { lua_pushvalue(L, 3); lua_call(L, 0, 1); if (lua_type(L, -1) == LUA_TSTRING) pw = lua_tolstring(L, -1, &pn); } else if (lua_type(L, 3) == LUA_TSTRING) pw = lua_tolstring(L, 3, &pn);
     unsigned char *d = slurp(path, &n); if (!d) return fail(L, lua_pushfstring(L, "error loading private key (%s)", strerror(errno)), 0);
     Pair *p = pair_for(c, 1); int e = p ? mbedtls_pk_parse_key(&p->key, d, strstr((char *)d, "-----BEGIN") ? n : n - 1, (const unsigned char *)pw, pn, mbedtls_ctr_drbg_random, &c->rng) : MBEDTLS_ERR_PK_ALLOC_FAILED;
@@ -222,6 +224,7 @@ static int ctx_checkkey(lua_State *L) {
 }
 static int ctx_locations(lua_State *L) {
     Ctx *c = CTX_CHECK(L); const char *file = luaL_optstring(L, 2, NULL), *dir = luaL_optstring(L, 3, NULL); int got = 0;
+    if (!file && !dir) return fail(L, "error loading CA locations (no such file)", 0);
     if (file) { size_t n; unsigned char *d = slurp(file, &n); if (!d) return fail(L, lua_pushfstring(L, "error loading CA locations (%s)", strerror(errno)), 0); int e = parse_certs(&c->ca, d, n); free(d); if (e < 0) return fail(L, "error loading CA locations", e); got = 1; }
     if (dir) { char b[MOC_PATH_MAX]; int e = mbedtls_x509_crt_parse_path(&c->ca, moc_path_map(dir, b)); if (e < 0) return fail(L, "error loading CA locations", e); got = 1; }
     if (got && c->ca.version) c->has_ca = 1; return ok(L);
@@ -275,7 +278,7 @@ static int alpn_wire(lua_State *L, Ctx *c, const char *w, size_t n) {
     while (i < n && k < 16) { size_t len = (unsigned char)w[i++]; if (!len || len > n - i) break; c->alpn[k++] = t + o; memcpy(t + o, w + i, len); o += len; t[o++] = 0; i += len; }
     c->alpn[k] = NULL; free(c->alpn_text); c->alpn_text = t; return k > 0;
 }
-static int ctx_setalpn(lua_State *L) { size_t n; const char *w = luaL_checklstring(L, 2, &n); return alpn_wire(L, CTX_CHECK(L), w, n) ? ok(L) : fail(L, "error setting ALPN", 0); }
+static int ctx_setalpn(lua_State *L) { size_t n; const char *w = luaL_checklstring(L, 2, &n); return alpn_wire(L, CTX_CHECK(L), w, n) ? ok(L) : fail(L, "error setting ALPN ((null))", 0); }
 static int ctx_setalpncb(lua_State *L) {
     Ctx *c = CTX_CHECK(L); luaL_checktype(L, 2, LUA_TFUNCTION); lua_pushvalue(L, 2); lua_pushliteral(L, ""); lua_call(L, 1, 1);
     size_t n; const char *w = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &n) : NULL; if (w) alpn_wire(L, c, w, n); return ok(L);

@@ -232,7 +232,7 @@ static int b_pack (lua_State *L) {
 }
 
 
-static lua_Number getinteger (const char *buff, int endian,
+static lua_Integer getinteger (const char *buff, int endian,
                         int issigned, int size) {
   unsigned long l = 0;
   if (endian == BIG) {
@@ -246,12 +246,12 @@ static lua_Number getinteger (const char *buff, int endian,
       l |= (unsigned long)(unsigned char)buff[i] << (i*8);
   }
   if (!issigned)
-    return (lua_Number)l;
+    return (lua_Integer)l;
   else {  /* signed format */
     unsigned long mask = ~(0UL) << (size*8 - 1);
     if (l & mask)  /* negative value? */
       l |= mask;  /* signal extension */
-    return (lua_Number)(long)l;
+    return (lua_Integer)(long)l;
   }
 }
 
@@ -345,8 +345,8 @@ static int b_unpack (lua_State *L) {
       case 'b': case 'B': case 'h': case 'H':
       case 'l': case 'L': case 'i':  case 'I': {  /* integer types */
         int issigned = islower(opt);
-        lua_Number res = getinteger(data+pos, h.endian, issigned, size);
-        lua_pushnumber(L, res);
+        lua_Integer res = getinteger(data+pos, h.endian, issigned, size);
+        lua_pushinteger(L, res);
         break;
       }
       case 'x': {

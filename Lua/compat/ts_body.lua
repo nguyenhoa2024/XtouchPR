@@ -363,7 +363,7 @@ function I.getNetIP()                                                        -- 
 end
 function I.ftpGet(...) local u, p = ... local n = select('#', ...) str(1, u, n) str(2, p, n) return ftp.download(...) end      -- (address, local file, …), the arguments of ftp.download
 function I.ftpPut(...) local u, p = ... local n = select('#', ...) str(1, u, n) str(2, p, n) return ftp.upload(...) end
-function I.ftpFileSize(...) local u = ... str(1, u, select('#', ...)) return use('ftpFileSize', ftp, 'size')(...) end
+function I.ftpFileSize(...) local u = ... str(1, u, select('#', ...)) local size, why = use('ftpFileSize', ftp, 'size')(...) if not size then return -2, why end return size end
 
 -- ---------- time, messages ----------
 function I.mSleep(...) local ms = ... ms = namednum(1, 'millisecond', 'sys.msleep', ms, select('#', ...)) if ms > 0 then sys.msleep(ms) end end

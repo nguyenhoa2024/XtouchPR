@@ -110,7 +110,7 @@ function callbackify(original) {
 }
 var warned = Object.create(null);
 function deprecate(fn, msg, code) {
-  if (typeof fn !== 'function') throw internal.invalidType('fn', 'of type function', fn);
+  if (typeof fn !== 'function') throw new TypeError('The "fn" argument must be of type function');
   var done = false;
   function deprecated() {
     if (!done) { done = true; if (code === undefined || !warned[code]) { if (code !== undefined) warned[code] = true; internal.host.log('(node) ' + (code ? '[' + code + '] ' : '') + 'DeprecationWarning: ' + msg); } }
@@ -296,7 +296,7 @@ TextDecoder.prototype.decode = function decode(input, options) {
 };
 
 module.exports = {
-  promisify: promisify, callbackify: callbackify, format: format, formatWithOptions: function formatWithOptions(options) { return format.apply(null, Array.prototype.slice.call(arguments, 1)); }, inspect: inspect,
+  promisify: promisify, callbackify: callbackify, format: format, formatWithOptions: function formatWithOptions(options) { if (options === null || typeof options !== 'object') throw internal.invalidType('inspectOptions', 'of type object', options); return format.apply(null, Array.prototype.slice.call(arguments, 1)); }, inspect: inspect,
   deprecate: deprecate, inherits: inherits, types: types, isDeepStrictEqual: function isDeepStrictEqual(a, b) { return deepEqual(a, b, true); }, debuglog: debuglog,
   isArray: Array.isArray, isBoolean: function (v) { return typeof v === 'boolean'; }, isNull: function (v) { return v === null; }, isNullOrUndefined: function (v) { return v == null; },
   isNumber: function (v) { return typeof v === 'number'; }, isString: function (v) { return typeof v === 'string'; }, isSymbol: function (v) { return typeof v === 'symbol'; }, isUndefined: function (v) { return v === undefined; },

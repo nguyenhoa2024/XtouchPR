@@ -44,7 +44,7 @@ local function ask(kind, spec)
 end
 local function missing(fn) return fn .. ': chỉ có trên iOS, hoặc hệ thống từ chối' end
 local function gone(fn) return fn .. (sys.interface_language():sub(1, 2) == 'vi' and ' đã bị xóa vì lý do chính sách' or ' has been removed for policy reasons') end      -- in the language of the interface, as in the original
-local function removed(fn) return function() error(gone(fn), 2) end end
+local function removed(fn) return P.textfn(function() error(gone(fn), 3) end, 0, fn) end                -- a C function there: the calling line is in front, also in `return app.inject()`
 
 -- ---------- app ----------
 do
@@ -492,7 +492,7 @@ do
   for n in ('chmod lchmod chown lchown lchmod_r lchown_r lchownmod_r kill killall dlopen'):gmatch('%S+') do raw[n] = sys[n] end
   local function as(t, n, turn)
     local f = t[n] if not f then return end
-    t[n] = function(...) local r = table.pack(pcall(f, ...)) if not r[1] then if P.is_ctl(r[2]) then error(r[2], 0) end error(r[2], 2) end return turn(r[2], r[3], ...) end
+    t[n] = function(...) local r = table.pack(pcall(f, ...)) if not r[1] then if P.is_ctl(r[2]) then error(r[2], 0) end error(type(r[2]) == 'string' and r[2]:gsub("to '%?'", "to '" .. called('?') .. "'", 1) or r[2], 2) end return turn(r[2], r[3], ...) end
   end
   local function number_(v) return v and 0 or -1 end
   for _, n in ipairs { 'chmod', 'lchmod', 'chown', 'lchown', 'kill' } do as(sys, n, number_) end

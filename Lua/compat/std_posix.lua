@@ -4,8 +4,11 @@ local real = {}                                                          -- upst
 local function ok0(a, e, c) if a then return 0 end return nil, e, c end
 local function arg(i, v, t, fn) if type(v) ~= t then error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, fn, t, v == nil and 'no value' or type(v)), 3) end return v end
 local function int(i, v, fn) local n = math.tointeger(v) if not n then error(("bad argument #%d to '%s' (integer expected, got %s)"):format(i, fn, v == nil and 'no value' or type(v)), 3) end return n end
+-- Arguments the C function refuses: its own words, with the name and the line of the script's call instead of the ones of the function around it.
+local function refuse(raw, fn, ...) local _, e = pcall(raw, ...) error((tostring(e):gsub("to '[^']*'", "to '" .. fn .. "'", 1)), 3) end
 -- Runs a program in place of the script: its input and output are the app's, and the script ends with it. env ({ name = value }): for execve of unix.lua, not in luaposix.
-local function replace(fn, raw) return function(path, argt, env)
+local function replace(fn, raw) return function(...)
+  local path, argt, env = ... if path == nil and select('#', ...) > 0 then error(("bad argument #1 to '%s' (string expected, got nil)"):format(fn), 2) end
   arg(1, path, 'string', fn) arg(2, argt, 'table', fn)
   if N.forked() then return raw(path, argt) end
   local a = { argt[0] or path } for i = 1, #argt do a[i + 1] = tostring(argt[i]) end
@@ -33,10 +36,10 @@ local PATCH = {
   end,
   ['posix.fcntl'] = function(m)
     local raw = m.fcntl
-    m.fcntl = function(fd, cmd, a) if cmd == m.F_SETLKW and type(a) == 'table' then return N.posix_lock(fd, cmd, a) end if a == nil then return raw(fd, cmd) end return raw(fd, cmd, a) end
+    m.fcntl = function(...) local fd, cmd, a = ... if not math.tointeger(fd) or not math.tointeger(cmd) then refuse(raw, 'fcntl', ...) end if cmd == m.F_SETLKW and type(a) == 'table' then return N.posix_lock(fd, cmd, a) end if a == nil then return raw(fd, cmd) end return raw(fd, cmd, a) end
   end,
   ['posix.sys.stat'] = function(m) local raw = m.umask m.umask = function(...) N.keep_umask() return raw(...) end end,
-  ['posix.sys.resource'] = function(m) local raw = m.setrlimit m.setrlimit = function(r, t) if math.tointeger(r) then N.keep_limit(r) end return raw(r, t) end end,
+  ['posix.sys.resource'] = function(m) local raw = m.setrlimit m.setrlimit = function(...) local r, t = ... if not math.tointeger(r) or type(t) ~= 'table' or not math.tointeger(t.rlim_cur) or not math.tointeger(t.rlim_max) then refuse(raw, 'setrlimit', ...) end if math.tointeger(r) then N.keep_limit(r) end return raw(r, t) end end,
 }
 for _, n in ipairs { 'ctype', 'dirent', 'errno', 'fcntl', 'fnmatch', 'glob', 'grp', 'libgen', 'poll', 'pwd', 'sched', 'signal', 'stdio', 'stdlib', 'sys.msg', 'sys.resource', 'sys.socket', 'sys.stat', 'sys.statvfs', 'sys.time', 'sys.times', 'sys.utsname', 'sys.wait', 'syslog', 'termio', 'time', 'unistd', 'utime' } do
   local name = 'posix.' .. n package.preload[name] = function() local m = N[name]() if PATCH[name] then PATCH[name](m) end
