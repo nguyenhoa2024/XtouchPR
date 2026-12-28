@@ -125,6 +125,10 @@ bash tests/cvfeat/run.sh "$dir/cvfeat" orb brisk blob match calib rho img
 # 3d-cv3d) The slow ones of them.
 bash tests/cvfeat/run.sh "$dir/cvfeat" akaze sift surf
 
+# 3d-cv3e) The interpolation tables of image.cv are made once, whatever threads ask first. Needs no library.
+cc -std=c11 -O0 -w -ffunction-sections -fdata-sections -I Lua -I iOS tests/cvfeat/weights_once.c -Wl,--gc-sections -lm -lpthread -o "$dir/weights_once"
+"$dir/weights_once" || { echo "WEIGHTS FAIL"; exit 1; }
+
 # 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
 cc -std=c11 -O1 -I Lua -I iOS -DMOC_TEST_ZIP_LIMITS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
 "$dir/zipapi" | tail -1 | grep -q "ZIPAPI OK"
