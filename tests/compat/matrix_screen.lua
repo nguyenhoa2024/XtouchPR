@@ -1,4 +1,4 @@
--- What the functions of screen.* say to wrong arguments: answers of 1.3.8-20261225 of 28 Dec 2026.
+-- What the functions of screen.* say to wrong arguments: what 1.3.8-20261225 answered on 28 Dec 2026.
 -- "?" = executed but not compared (platform, version text or a message of our own).
 function S(v, d) d = d or 0 local t = type(v)
   if t == 'string' then if #v > 2000 then return ('str#%d:%q'):format(#v, v:sub(1, 80)) end return ('%q'):format(v):gsub('\\\n', '\\n') .. '' end

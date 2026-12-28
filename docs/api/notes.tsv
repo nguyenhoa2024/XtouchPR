@@ -1,4 +1,4 @@
-# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT), text, place
+# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT ERROR-ONLY APPLE-SOURCE), text, place
 global		xxt_encript4|xxt_inspect4	MISSING	phần bảo vệ script của bản gốc: để yên, không tìm hiểu, không làm lại	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
 global		XXT_RUNTIME_.*	MISSING	hàm C nội bộ của bản gốc, không có tài liệu, lời gọi nào cũng là lời gọi thật nên không hỏi được	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
 global		ts_refresh_if_needed|new_owned_block|release_owned_block	MISSING	hàm nội bộ, không biết nghĩa đối số bằng quan sát an toàn	docs/ORIGINAL-20261225.md “Không làm và lý do”
@@ -46,3 +46,9 @@ module	ssl.context	setdane	INCOMPLETE	báo “DANE is not supported”: mbedTLS 
 object	_LuaCFNotificationCenterCallbackHandle	release	APPLE-SOURCE	đối tượng chỉ iOS tạo được	Lua/compat/ffi_system.c: l_note_release
 object	_LuaCPDistributedMessagingCenterCallbackHandle	release	APPLE-SOURCE	đối tượng chỉ iOS tạo được	Lua/compat/ffi_system.c: l_msg_release
 global		msgtest	INCOMPLETE	lời gọi đúng trả nil và lý do; bản gốc trả true mà không có tài liệu nói nó làm gì	tests/compat/matrix_more.lua
+global		fakeGPS|gps\.(fake|clear)|app\.(inject|eval|mem_\w+|set_speed_add|set_orien|shake|views_info)|changeSpeed|setDeviceOrient|memory(Read|Search|Write)	ERROR-ONLY	luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách)	docs/ORIGINAL-20261225.md
+module	(lpeg|lpeglabel)	pcode|ptree	ERROR-ONLY	luôn báo lỗi, bản gốc cũng vậy (chỉ có ở bản dựng gỡ lỗi)	tests/compat/matrix_more.lua
+module	argchecker|posix\._base	bad_arg|argerror	ERROR-ONLY	việc của hàm là báo lỗi	tests/compat/matrix_modules.lua
+module	posix.*	hostid|gethostid	ERROR-ONLY	trả nil “unsupported by this host”, bản gốc cũng vậy	tests/compat/matrix_posix.lua
+global		os\.(exit|restart)|lua_restart|lua_exit|luaExit|thread\.exit	ERROR-ONLY	không quay về: bài kiểm xem điều xảy ra sau đó	tests/run-automation.sh
+module	unix	execl|execlp|execvp|execve|exit|_exit	ERROR-ONLY	không quay về: bài kiểm xem điều xảy ra sau đó	tests/extlibs/matrix_ready.lua

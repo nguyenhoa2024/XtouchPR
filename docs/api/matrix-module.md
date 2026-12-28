@@ -211,7 +211,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('argchecker').bad_arg` | có | có | có | Lua/compat/std_extra.lua:25 → Lua/compat/std_extra.lua:12 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('argchecker').bad_arg` | có | có | có | Lua/compat/std_extra.lua:25 → Lua/compat/std_extra.lua:12 | tests/compat/matrix_modules.lua | PC đạt: việc của hàm là báo lỗi | không | UNVERIFIED |  |
 | `require('argchecker').check_value` | có | có | có | Lua/compat/std_extra.lua:26 → Lua/compat/std_extra.lua:16 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('argchecker').check_value_ex` | có | có | có | Lua/compat/std_extra.lua:30 → Lua/compat/std_extra.lua:16 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('argchecker').opt_value` | có | có | có | Lua/compat/std_extra.lua:34 → Lua/compat/std_extra.lua:16 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
@@ -979,8 +979,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('lpeg').V` | có | có | có | Lua/lpeg/lptree.c:778 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lpeg').locale` | có | có | có | Lua/lpeg/lptree.c:1321 | tests/compat/matrix_modules.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('lpeg').match` | có | có | có | Lua/lpeg/lptree.c:1249 | tests/compat/matrix_modules.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('lpeg').pcode` | có | có | có | Lua/lpeg/lptree.c:1217 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('lpeg').ptree` | có | có | có | Lua/lpeg/lptree.c:1203 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('lpeg').pcode` | có | có | có | Lua/lpeg/lptree.c:1217 | tests/compat/matrix_more.lua | PC đạt: luôn báo lỗi, bản gốc cũng vậy (chỉ có ở bản dựng gỡ lỗi) | không | TEST-PASS |  |
+| `require('lpeg').ptree` | có | có | có | Lua/lpeg/lptree.c:1203 | tests/compat/matrix_more.lua | PC đạt: luôn báo lỗi, bản gốc cũng vậy (chỉ có ở bản dựng gỡ lỗi) | không | TEST-PASS |  |
 | `require('lpeg').setmaxstack` | có | có | có | Lua/lpeg/lptree.c:1281 | tests/compat/matrix_modules.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lpeg').type` | có | có | có | Lua/lpeg/lptree.c:1290 | tests/compat/matrix_modules.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('lpeg').utfR` | có | có | có | Lua/lpeg/lptree.c:736 | tests/compat/matrix_modules.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1007,8 +1007,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('lpeglabel').V` | có | có | có | Lua/lpeglabel/lpltree.c:782 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lpeglabel').locale` | có | có | có | Lua/lpeglabel/lpltree.c:1326 | tests/compat/matrix_modules.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('lpeglabel').match` | có | có | có | Lua/lpeglabel/lpltree.c:1247 | tests/compat/matrix_modules.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('lpeglabel').pcode` | có | có | có | Lua/lpeglabel/lpltree.c:1215 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('lpeglabel').ptree` | có | có | có | Lua/lpeglabel/lpltree.c:1201 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('lpeglabel').pcode` | có | có | có | Lua/lpeglabel/lpltree.c:1215 | tests/compat/matrix_more.lua | PC đạt: luôn báo lỗi, bản gốc cũng vậy (chỉ có ở bản dựng gỡ lỗi) | không | TEST-PASS |  |
+| `require('lpeglabel').ptree` | có | có | có | Lua/lpeglabel/lpltree.c:1201 | tests/compat/matrix_more.lua | PC đạt: luôn báo lỗi, bản gốc cũng vậy (chỉ có ở bản dựng gỡ lỗi) | không | TEST-PASS |  |
 | `require('lpeglabel').setmaxstack` | có | có | có | Lua/lpeglabel/lpltree.c:1292 | tests/compat/matrix_modules.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lpeglabel').type` | có | có | có | Lua/lpeglabel/lpltree.c:1301 | tests/compat/matrix_modules.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('lpeglabel').utfR` | có | có | có | Lua/lpeglabel/lpltree.c:728 | tests/compat/matrix_modules.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1868,7 +1868,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').getgrnam` | có | có | có | third_party/luaposix/ext/posix/grp.c:144 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getgroup` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:703 → third_party/luaposix/ext/posix/unistd.c:483 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getgroups` | có | có | có | third_party/luaposix/ext/posix/unistd.c:529 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').gethostid` = `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: unsupported by this host | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('posix').gethostid` = `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | tests/compat/matrix_posix.lua | PC đạt: trả nil “unsupported by this host”, bản gốc cũng vậy | không | TEST-PASS |  |
 | `require('posix').getlogin` | có | có | có | third_party/luaposix/ext/posix/unistd.c:570 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getopt` | có | có | có | third_party/luaposix/ext/posix/unistd.c:617 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getpasswd` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:364 → third_party/luaposix/lib/posix/deprecated.lua:242 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1886,7 +1886,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/compat/matrix_posix.lua; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('posix').gmtime` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:773 → third_party/luaposix/ext/posix/time.c:192 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:48 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').grantpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:94 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: unsupported by this host | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | tests/compat/matrix_posix.lua | PC đạt: trả nil “unsupported by this host”, bản gốc cũng vậy | không | TEST-PASS |  |
 | `require('posix').if_nametoindex` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:966 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: if_nametoindex: No such device | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('posix').isatty` | có | có | có | third_party/luaposix/ext/posix/unistd.c:738 | tests/compat/matrix_posixproc.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').isgraph` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:787 → third_party/luaposix/ext/posix/ctype.c:42 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:45 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1973,7 +1973,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').unlockpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:298 | tests/compat/matrix_posixproc.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').wait` | có | có | có | third_party/luaposix/ext/posix/sys/wait.c:40 | tests/compat/observed_speed2.lua:31; tests/compat/matrix_posixproc.lua:17; tests/compat/std_new.lua:51; tests/device/std_check.lua:39 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('posix').write` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1221 | tests/compat/matrix_posixproc.lua:27; tests/compat/std_new.lua:46; tests/compat_net/matrix_files.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('posix._base').argerror` | có | có | có | third_party/luaposix/lib/posix/_base.lua:56 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('posix._base').argerror` | có | có | có | third_party/luaposix/lib/posix/_base.lua:56 | tests/compat/matrix_modules.lua | PC đạt: việc của hàm là báo lỗi | không | TEST-PASS |  |
 | `require('posix._base').argscheck` | có | có | có | third_party/luaposix/lib/posix/_base.lua:65 | tests/compat/matrix_rest.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix._base').band` | có | có | có | third_party/luaposix/lib/posix/_bitwise.lua:15 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix._base').bnot` | có | có | có | third_party/luaposix/lib/posix/_bitwise.lua:29 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2004,7 +2004,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.deprecated').getrlimit` = `require('posix').getrlimit` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:748 → third_party/luaposix/ext/posix/sys/resource.c:67 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.deprecated').gettimeofday` = `require('posix').gettimeofday` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:761 → third_party/luaposix/ext/posix/sys/time.c:56 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.deprecated').gmtime` = `require('posix').gmtime` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:773 → third_party/luaposix/ext/posix/time.c:192 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:48 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('posix.deprecated').hostid` = `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: unsupported by this host | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('posix.deprecated').hostid` = `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | tests/compat/matrix_posix.lua | PC đạt: trả nil “unsupported by this host”, bản gốc cũng vậy | không | TEST-PASS |  |
 | `require('posix.deprecated').isgraph` = `require('posix').isgraph` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:787 → third_party/luaposix/ext/posix/ctype.c:42 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:45 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.deprecated').isprint` = `require('posix').isprint` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:796 → third_party/luaposix/ext/posix/ctype.c:56 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.deprecated').localtime` = `require('posix').localtime` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:807 → third_party/luaposix/ext/posix/time.c:215 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2145,7 +2145,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.unistd').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:497 | tests/compat/matrix_posix.lua; tests/extlibs/unix.lua:32 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:22 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getgroups` = `require('posix').getgroups` | có | có | có | third_party/luaposix/ext/posix/unistd.c:529 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').gethostid` = `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: unsupported by this host | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('posix.unistd').gethostid` = `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 | tests/compat/matrix_posix.lua | PC đạt: trả nil “unsupported by this host”, bản gốc cũng vậy | không | TEST-PASS |  |
 | `require('posix.unistd').getlogin` = `require('posix').getlogin` | có | có | có | third_party/luaposix/ext/posix/unistd.c:570 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getopt` = `require('posix').getopt` | có | có | có | third_party/luaposix/ext/posix/unistd.c:617 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getpgrp` = `require('posix').getpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:657 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2721,11 +2721,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix').connect` | có | có | có | third_party/lunix/src/unix.c:5692 | tests/extlibs/unix_lib.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').dup` | có | có | có | third_party/lunix/src/unix.c:5754 | tests/extlibs/unix_lib.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').dup2` | có | có | có | third_party/lunix/src/unix.c:5768 | tests/extlibs/unix_lib.lua:11 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').execl` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: No such file or directory | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').execl` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 | tests/extlibs/matrix_ready.lua | PC đạt: không quay về: bài kiểm xem điều xảy ra sau đó | không | UNVERIFIED |  |
 | `require('unix').execlp` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 | tests/compat/matrix_posixproc.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('unix').execve` | có | có | có | Lua/extlibs/unix.lua:42 → Lua/extlibs/lunix.c:294 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('unix').execvp` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: No such file or directory | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('unix').exit` | có | có | có | Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').execve` | có | có | có | Lua/extlibs/unix.lua:42 → Lua/extlibs/lunix.c:294 | tests/extlibs/matrix_ready.lua | PC đạt: không quay về: bài kiểm xem điều xảy ra sau đó | không | UNVERIFIED |  |
+| `require('unix').execvp` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 | tests/extlibs/matrix_ready.lua | PC đạt: không quay về: bài kiểm xem điều xảy ra sau đó | không | UNVERIFIED |  |
+| `require('unix').exit` | có | có | có | Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7 | tests/extlibs/matrix_ready.lua | PC đạt: không quay về: bài kiểm xem điều xảy ra sau đó | không | UNVERIFIED |  |
 | `require('unix').faccessat` | có | có | có | third_party/lunix/src/unix.c:5966 | tests/extlibs/unix_lib.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').fchmod` | có | có | có | third_party/lunix/src/unix.c:5503 | tests/extlibs/unix.lua:11; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').fchown` | có | có | có | third_party/lunix/src/unix.c:5548 | tests/extlibs/unix.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |

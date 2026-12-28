@@ -1,4 +1,4 @@
--- Points, strings, numbers, file tests and task objects against the original (recorded 2026-12-28).
+-- Points, strings, numbers, file tests and task objects: what 1.3.8-20261225 answered on 28 Dec 2026.
 -- "?" = executed but not compared (platform, version text or a message of our own).
 function S(v, d) d = d or 0 local t = type(v)
   if t == 'string' then if #v > 2000 then return ('str#%d:%q'):format(#v, v:sub(1, 80)) end return ('%q'):format(v):gsub('\\\n', '\\n') .. '' end

@@ -8,32 +8,14 @@ BunboxStructLite.ptrAny
 BunboxStructLite.setupStruct
 CDefParser.SyntaxError
 FILE*:__tostring
-GET /download_encript
 NSLog
-POST /clear_all
 POST /close_remote_access
-POST /encript_file
-POST /halt
-POST /reboot2
-POST /respring
 POST /restart
-POST /set_click_volume_down_action
-POST /set_hold_volume_down_action
-POST /set_no_low_power_alert_on
-POST /set_no_need_pushid_alert_off
-POST /set_no_need_pushid_alert_on
-POST /set_no_nosim_alert_off
-POST /set_record_volume_down_off
-POST /set_record_volume_down_on
-POST /uicache
-POST /update_deb
 ReadableByteStreamController
 ReadableStream.prototype._cancelSteps
 ReadableStream.prototype._close
-ReadableStream.prototype.cancel
 ReadableStreamBYOBRequest
 ReadableStreamDefaultController
-ReadableStreamDefaultReader.prototype.cancel
 SSL:Certificate:getsignaturename
 SSL:Certificate:serial
 SSL:Certificate:setencode
@@ -63,91 +45,32 @@ __jsc_native_bun_ffi.read.intptr
 __jsc_native_bun_ffi.read.uint64
 __jsc_native_bun_ffi.write.i64
 __jsc_native_bun_ffi.write.intptr
-__jsc_native_dns.Resolver.prototype.cancel
-__jsc_native_dns.Resolver.prototype.resolveAny
 __jsc_native_dns._resolve4WithServers
 __jsc_native_dns._resolve6WithServers
 __jsc_native_dns._resolveWithServers
 __jsc_native_dns._reverseWithServers
-__jsc_native_dns.promises.resolveAny
-__jsc_native_dns.resolveAny
 __jsc_native_fs.FSWatcher
 __jsc_native_fs.FileHandle
 __jsc_native_fs.ReadStream
 __jsc_native_fs.WriteStream
-__jsc_native_fs.access
-__jsc_native_fs.appendFile
-__jsc_native_fs.chmod
-__jsc_native_fs.chown
-__jsc_native_fs.chownSync
-__jsc_native_fs.copyFile
-__jsc_native_fs.cp
-__jsc_native_fs.fdatasync
-__jsc_native_fs.fstat
-__jsc_native_fs.fsync
-__jsc_native_fs.ftruncate
-__jsc_native_fs.lchmod
-__jsc_native_fs.lchmodSync
-__jsc_native_fs.lchown
-__jsc_native_fs.lchownSync
-__jsc_native_fs.link
-__jsc_native_fs.lstat
-__jsc_native_fs.lutimes
-__jsc_native_fs.lutimesSync
-__jsc_native_fs.mkdir
-__jsc_native_fs.mkdtemp
-__jsc_native_fs.opendir
-__jsc_native_fs.promises.access
-__jsc_native_fs.promises.appendFile
-__jsc_native_fs.promises.chmod
-__jsc_native_fs.promises.chown
-__jsc_native_fs.promises.copyFile
-__jsc_native_fs.promises.lchmod
-__jsc_native_fs.promises.lchown
-__jsc_native_fs.promises.link
-__jsc_native_fs.promises.lstat
-__jsc_native_fs.promises.lutimes
-__jsc_native_fs.promises.mkdir
-__jsc_native_fs.promises.mkdtemp
-__jsc_native_fs.promises.readdir
-__jsc_native_fs.promises.readlink
-__jsc_native_fs.promises.realpath
-__jsc_native_fs.promises.rename
-__jsc_native_fs.promises.rm
-__jsc_native_fs.promises.rmdir
-__jsc_native_fs.promises.symlink
-__jsc_native_fs.promises.truncate
-__jsc_native_fs.promises.unlink
-__jsc_native_fs.promises.utimes
-__jsc_native_fs.promises.writeFile
-__jsc_native_fs.readdir
-__jsc_native_fs.readlink
-__jsc_native_fs.realpath
-__jsc_native_fs.rename
-__jsc_native_fs.rm
-__jsc_native_fs.rmdir
-__jsc_native_fs.symlink
-__jsc_native_fs.truncate
-__jsc_native_fs.unlink
-__jsc_native_fs.utimes
-__jsc_native_fs.writeFile
 __jsc_native_http.ClientRequest
 __jsc_native_http.IncomingMessage
 __jsc_native_http.Server
 __jsc_native_http.ServerResponse
+__jsc_native_http_server.IncomingMessage
+__jsc_native_http_server.Server
+__jsc_native_http_server.ServerResponse
 __jsc_native_net.Server
+__jsc_native_os.availableParallelism
+__jsc_native_os.cpus
 __node_internal.defineErrorCode
 app.xxtouch.ui_element.snapshot:clear_text
 app.xxtouch.ui_element.snapshot:decrease
 app.xxtouch.ui_element.snapshot:set_checked
 appRun
 assert.AssertionError
-assert.doesNotReject
-assert.rejects
 assert.strict
 assert.strict.AssertionError
-assert.strict.doesNotReject
-assert.strict.rejects
 assert.strict.strict
 asyncGeneratorStep
 bun_ffi.FFI_Int64
@@ -178,7 +101,6 @@ luaExit
 lua_exit
 module form-data
 module node:form-data
-msgtest
 pos{method}:__tostring
 proc_dict_run
 proc_queue_count_value
@@ -376,7 +298,6 @@ require(os).arch
 require(os).availableParallelism
 require(os).cpus
 require(os).endianness
-require(os).machine
 require(os).platform
 require(stream).Stream
 require(stream/web).ReadableByteStreamController

@@ -328,7 +328,7 @@ local function create_decoder(schema, ort) local r = schema_of(schema) local d =
 -- ---------- masks ----------
 -- A mask is a table: see tsr_mask in TensorCore.h.
 local function mask_of(m, i) if is_tensor(m) and N.kind(m) ~= 1 then return N.masks(m, 0.5)[1] end return table_arg(m, i) end
-local function mask_list(m) if is_tensor(m) and N.kind(m) ~= 1 then return N.masks(m, 0.5) end table_arg(m, 1) return m.bits and { m } or m end
+local function mask_list(m) if is_tensor(m) and N.kind(m) ~= 1 then return N.masks(m, 0.5) end return table_arg(m, 1) end      -- one mask alone counts as an empty list, as in the original
 local function crop_masks(m, boxes) m = mask_list(m) local ort = N.kind(boxes) == 1 boxes = as_tensor(boxes, 2) local s = expect('crop_masks_by_boxes', boxes, 4, 2) if s[1] ~= #m then if ort then fail('masks and boxes count must match') end arg(2, 'masks and boxes count must match') end local v, out = N.table(boxes), {} for i, one in ipairs(m) do out[i] = N.mask_crop(one, table.unpack(v, 4 * i - 3, 4 * i)) end return out end
 local function resize_masks(m, w, h, o)
   m = mask_list(m) w, h = number_arg(w, 2), number_arg(h, 3) o = options(o, 4) if o.interpolation ~= nil and o.interpolation ~= 'nearest' then arg(4, 'only nearest interpolation is supported') end if w < 1 or h < 1 then arg(2, 'resize target size must be positive') end
@@ -344,9 +344,10 @@ local function shape_iou(a, b, W, H)
   local f, g = reader(a), reader(b) if not f or not g then return 0.0 end local both, any = 0, 0
   for y = 0, H - 1 do for x = 0, W - 1 do local p, q = f(x, y), g(x, y) if p or q then any = any + 1 if p and q then both = both + 1 end end end end return any > 0 and both / any or 0.0
 end
-local function mask_iou(a, b, o)
+local function mask_iou(a, b, o, ort)
   a, b = mask_of(a, 1), mask_of(b, 2) o = options(o, 3) local w, h = o.width, o.height if o.compare_size ~= nil then w = integer(o.compare_size) h = w end if w ~= nil then w = integer(w) end if h ~= nil then h = integer(h) end
-  if w and h then if w > 0 and h > 0 then return shape_iou(a, b, w, h) end end return N.mask_iou(a, b)
+  if w and h then if w > 0 and h > 0 then return shape_iou(a, b, w, h) end end if not ort then return N.mask_iou(a, b) end
+  local ok, v = pcall(N.mask_iou, a, b) if ok then return v end if type(v) == 'string' and v:find('mask sizes', 1, true) then fail((v:gsub('^\1%d+:', ''))) end error(v, 0)
 end
 local function proto_masks(proto, coeffs, boxes, W, H, o)
   local s = shape_of(proto) if #s == 4 and s[1] == 1 then proto = N.select(proto, 1, 1) end coeffs, boxes = as_tensor(coeffs, 2), as_tensor(boxes, 3) W, H = number_arg(W, 4), number_arg(H, 5) o = options(o, 6)
@@ -495,7 +496,7 @@ local function build(ort)
   M.decode_matrix_candidates = of('decode_matrix_candidates', function(out, schema, o) local r = schema_of(schema) if r.task == 'classify' then fail('decode_matrix_candidates requires detect or obb schema') end local c, _, t = candidates(out, options(o, 3), r) c.boxes, c.scores, c.angles = N.cast(c.boxes, 'float32'), N.cast(c.scores, 'float32'), c.angles and N.cast(c.angles, 'float32') c.selected_rows = N.cast(N.index(t, 1, c.keep_indices, true), 'float32') return c end)
   M.records_from_boxes, M.obb_records_from_rows, M.points_to_records = of('records_from_boxes', records_from_boxes), of('obb_records_from_rows', obb_records), of('points_to_records', points_to_records)
   M.threshold_masks = of('threshold_masks', function(m, th) return N.masks(as_tensor(m), number_arg(th, 2)) end)
-  M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(mask_iou), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = of('project_masks', proto_masks)
+  M.crop_masks_by_boxes, M.resize_masks, M.mask_iou, M.proto_masks, M.db_postprocess = safe(function(m, b) TENSOR = not ort and 'expected MLMultiArray' return crop_masks(m, b) end), safe(resize_masks), safe(function(a, b, o) return mask_iou(a, b, o, ort) end), of('proto_masks', proto_masks), of('db_postprocess', db_postprocess) M.project_masks = of('project_masks', proto_masks)
   M.mask_to_polygon = safe(function(m, o) m = mask_of(m, 1) o = options(o) local e = number(o, 'epsilon', number(o, 'approx_epsilon', 0)) if not (e >= 0 and e < INF) then fail('epsilon must be finite and >= 0') end return N.mask_polygon(m, e) end)
   M.tracker, M.reshape_keypoints, M.scale_boxes, M.clip_boxes, M.clip_keypoints = safe(function(o) return tracker(o, ort) end), of('reshape_keypoints', reshape_keypoints), of('scale_boxes', scale_boxes), of('clip_boxes', clip_boxes), of('clip_keypoints', clip_keypoints)
   M.scale_points, M.scale_keypoints = of('scale_points', function(p, m, o) return scale_points('scale_points', p, m, o, 2) end), of('scale_keypoints', function(p, m, o) return scale_points('scale_keypoints', p, m, o, 3) end)

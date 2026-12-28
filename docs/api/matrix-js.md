@@ -10,7 +10,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 |---|---|---|---|---|---|---|---|---|---|
 | `AbortController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:119 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `AbortController.prototype.abort` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:110 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `AbortError` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:165 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `AbortError` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:171 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `AbortSignal` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:113 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `AbortSignal.abort` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:110 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `AbortSignal.any` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:49 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -168,16 +168,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `ReadableStream.prototype._cancelSteps` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `ReadableStream.prototype._close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `ReadableStream.prototype._error` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:97 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `ReadableStream.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `ReadableStream.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:156 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `ReadableStream.prototype.getReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:22 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `ReadableStreamBYOBReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:156 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `ReadableStreamBYOBReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:162 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `ReadableStreamBYOBRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `ReadableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `ReadableStreamDefaultController.prototype.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `ReadableStreamDefaultController.prototype.enqueue` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:20 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `ReadableStreamDefaultController.prototype.error` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:3 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `ReadableStreamDefaultReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:155 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `ReadableStreamDefaultReader.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `ReadableStreamDefaultReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:161 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `ReadableStreamDefaultReader.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:156 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `ReadableStreamDefaultReader.prototype.read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `ReadableStreamDefaultReader.prototype.releaseLock` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:23 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `Request` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:57 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -231,7 +231,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `WritableStream.prototype._error` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:97 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `WritableStream.prototype.getWriter` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:32 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `WritableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `WritableStreamDefaultWriter` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:159 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `WritableStreamDefaultWriter` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:165 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `WritableStreamDefaultWriter.prototype.abort` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:110 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `WritableStreamDefaultWriter.prototype.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `WritableStreamDefaultWriter.prototype.releaseLock` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:23 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -271,13 +271,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_bun_ffi.FFI_Int64.prototype.xor` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `__jsc_native_bun_ffi.JSCallback` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:37 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_bun_ffi._gc` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_bun_ffi.allocArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:168 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_bun_ffi.allocArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:174 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_bun_ffi.dlopen` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:16 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_bun_ffi.dlopenEx` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_bun_ffi.dlsym` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:40 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_bun_ffi.errno` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:46 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_bun_ffi.free` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:51 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_bun_ffi.freeArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:168 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_bun_ffi.freeArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:174 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_bun_ffi.linkSymbols` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:40 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_bun_ffi.malloc` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:50 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_bun_ffi.memcpy` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:55 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -386,12 +386,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_crypto.x509Parse` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_crypto.x509Verify` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_dns.Resolver` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_dns.Resolver.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_dns.Resolver.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:156 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.Resolver.prototype.getServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:77 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.Resolver.prototype.resolve` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:7 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.Resolver.prototype.resolve4` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.Resolver.prototype.resolve6` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_dns.Resolver.prototype.resolveAny` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_dns.Resolver.prototype.resolveAny` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:188 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.Resolver.prototype.resolveCaa` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.Resolver.prototype.resolveCname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.Resolver.prototype.resolveMx` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -420,7 +420,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_dns.promises.resolve` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:7 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.promises.resolve4` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.promises.resolve6` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_dns.promises.resolveAny` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_dns.promises.resolveAny` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:188 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.promises.resolveCaa` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.promises.resolveCname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.promises.resolveMx` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -435,7 +435,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_dns.resolve` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:7 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.resolve4` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.resolve6` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_dns.resolveAny` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_dns.resolveAny` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:188 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.resolveCaa` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.resolveCname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_dns.resolveMx` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -451,105 +451,105 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_fs.FileHandle` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `__jsc_native_fs.ReadStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `__jsc_native_fs.WriteStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.access` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.access` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:21 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.accessSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:221 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.appendFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.appendFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:15 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.appendFileSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:219 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.chmod` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.chmod` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:27 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.chmodSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:229 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.chown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.chownSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.chown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:33 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.chownSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:35 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.closeSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:13 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.copyFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.copyFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:39 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.copyFileSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:229 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.cp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.cp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:114 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.cpSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:237 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.createReadStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:21 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.createWriteStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:141 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.exists` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/observed_jsnode.lua:192 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.exists` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:162 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.existsSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:37 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.fdatasync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.fdatasync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:109 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.fdatasyncSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:225 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.fstat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.fstat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:109 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.fstatSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:225 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.fsync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.fsync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:109 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.fsyncSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:225 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.ftruncate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.ftruncate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:109 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.ftruncateSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:225 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.lchmod` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.lchmodSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.lchown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.lchownSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.link` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.lchmod` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:94 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.lchmodSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:96 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.lchown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:97 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.lchownSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:99 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.link` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:62 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.linkSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:233 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.lstat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.lstat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:66 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.lstatSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:221 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.lutimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.lutimesSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.mkdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.lutimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:91 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.lutimesSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:93 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.mkdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:45 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.mkdirSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:217 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.mkdtemp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.mkdtemp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:51 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.mkdtempSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:236 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.open` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.openSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:225 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.opendir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.opendir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:107 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.opendirSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:240 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.promises.access` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.appendFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.chmod` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.chown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.copyFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.lchmod` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.lchown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.link` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.lstat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.lutimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.mkdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.mkdtemp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.promises.access` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:21 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.appendFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:15 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.chmod` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:27 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.chown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:33 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.copyFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:39 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.lchmod` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:94 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.lchown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:97 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.link` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:62 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.lstat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:66 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.lutimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:91 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.mkdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:45 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.mkdtemp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:51 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.promises.open` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.promises.readFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:241 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.promises.readdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.readlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.realpath` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.rename` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.rm` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.rmdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.stat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/observed_jsnode.lua:175 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.promises.symlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.truncate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.unlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.utimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.promises.writeFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.promises.readdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:100 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.readlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:56 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.realpath` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:70 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.rename` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:73 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.rm` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.rmdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:131 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.stat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:168 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.symlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:53 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.truncate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:77 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.unlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:117 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.utimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:85 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.promises.writeFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:13 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.readFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:241 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.readFileSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:147 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.readSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.readdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.readdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:100 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.readdirSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:223 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.readlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.readlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:56 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.readlinkSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:233 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.realpath` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.realpath` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:70 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.realpathSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:233 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.rename` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.rename` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:73 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.renameSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:229 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.rm` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.rm` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.rmSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.rmdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.rmdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:131 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.rmdirSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:236 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.stat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/observed_jsnode.lua:175 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_fs.stat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:168 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.statSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:217 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.symlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.symlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:53 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.symlinkSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:233 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.truncate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.truncate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:77 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.truncateSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:229 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.unlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.unlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:117 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.unlinkSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:35 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.utimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.utimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:85 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.utimesSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:229 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.watch` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:49 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:371 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_fs.writeFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.writeFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:13 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.writeFileSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:20 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_fs.writeSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_http.ClientRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -561,10 +561,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_http.request` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:36 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_http.validateHeaderName` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:93 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_http.validateHeaderValue` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:93 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_http_server.IncomingMessage` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_http_server.Server` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_http_server.ServerResponse` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_http_server.createServer` | chưa ghi | có | — |  | tests/compat/jsnet_formdata.lua:26 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
+| `__jsc_native_http_server.IncomingMessage` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_http_server.Server` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_http_server.ServerResponse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_http_server.createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:26 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_key.down` | chưa ghi | có | — |  | tests/compat/jsmore_node.lua:395 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_key.up` | chưa ghi | có | — |  | tests/compat/jsmore_node.lua:395 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_log` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
@@ -586,18 +586,18 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_net.isIP` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_net.isIPv4` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_net.isIPv6` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `__jsc_native_os.availableParallelism` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.cpus` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.freemem` | chưa ghi | có | — |  | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.hostname` | chưa ghi | có | — |  | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.loadavg` | chưa ghi | có | — |  | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.machine` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.networkInterfaces` | chưa ghi | có | — |  | tests/compat/matrix_js.lua:31 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.release` | chưa ghi | có | — |  | tests/compat/jscanvas.lua:1119 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.totalmem` | chưa ghi | có | — |  | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.uptime` | chưa ghi | có | — |  | tests/compat/jsnode_node.lua:90 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.userInfo` | chưa ghi | có | — |  | tests/compat/matrix_js.lua:30 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
-| `__jsc_native_os.version` | chưa ghi | có | — |  | tests/compat/jsmore_node.lua:398 | đọc mã bài kiểm: có gọi | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
+| `__jsc_native_os.availableParallelism` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_os.cpus` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_os.freemem` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.hostname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.loadavg` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.machine` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:185 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.networkInterfaces` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:31 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.release` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1119 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.totalmem` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.uptime` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:90 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.userInfo` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:30 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `__jsc_native_os.version` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:398 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_path.basename` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:22 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_path.dirname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:21 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `__jsc_native_path.extname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:23 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -712,7 +712,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `assert.deepEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.deepStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.doesNotMatch` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `assert.doesNotReject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `assert.doesNotReject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:153 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.doesNotThrow` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.equal` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.fail` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:123 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -723,13 +723,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `assert.notEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.notStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.ok` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `assert.rejects` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `assert.rejects` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:148 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `assert.strict.AssertionError` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `assert.strict.deepEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.deepStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.doesNotMatch` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `assert.strict.doesNotReject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `assert.strict.doesNotReject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:153 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.doesNotThrow` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.equal` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.fail` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:123 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -740,7 +740,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `assert.strict.notEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.notStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.ok` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `assert.strict.rejects` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `assert.strict.rejects` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:148 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.strict` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `assert.strict.strictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `assert.strict.throws` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -757,7 +757,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `bun_ffi.abi` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `bun_ffi.addressof` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:63 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `bun_ffi.alignof` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:63 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `bun_ffi.allocArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:168 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `bun_ffi.allocArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:174 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `bun_ffi.buffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `bun_ffi.cast` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:42 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `bun_ffi.cdef` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:42 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -767,8 +767,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `bun_ffi.errno` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:46 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `bun_ffi.fill` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:42 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `bun_ffi.free` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:51 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `bun_ffi.freeArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:168 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `bun_ffi.gc` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:168 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `bun_ffi.freeArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:174 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `bun_ffi.gc` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:174 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `bun_ffi.istype` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `bun_ffi.linkSymbols` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:40 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `bun_ffi.load` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -1216,7 +1216,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(os).homedir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(os).hostname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(os).loadavg` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:29 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `require(os).machine` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require(os).machine` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:185 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(os).networkInterfaces` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:31 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(os).platform` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require(os).release` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1119 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -1293,17 +1293,17 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(stream/web).DecompressionStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:26 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(stream/web).ReadableByteStreamController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require(stream/web).ReadableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:20 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `require(stream/web).ReadableStreamBYOBReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:156 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `require(stream/web).ReadableStreamBYOBReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:162 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(stream/web).ReadableStreamBYOBRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require(stream/web).ReadableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require(stream/web).ReadableStreamDefaultReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:155 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `require(stream/web).ReadableStreamDefaultReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:161 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(stream/web).TextDecoderStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:30 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(stream/web).TextEncoderStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:30 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(stream/web).TransformStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:24 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(stream/web).TransformStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require(stream/web).WritableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:24 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(stream/web).WritableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require(stream/web).WritableStreamDefaultWriter` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:159 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
+| `require(stream/web).WritableStreamDefaultWriter` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:165 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(string_decoder).StringDecoder` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:117 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(timers).clearImmediate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:88 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require(timers).clearInterval` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:44 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
@@ -1372,7 +1372,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require.preload` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:85 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require.register` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:55 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require.resolve` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:7 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
-| `require.resolve.paths` | chưa ghi | có | — |  |  |  | không | MISSING | chưa có tên này trong runtime của XtouchPR 0.49 |
+| `require.resolve.paths` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:151 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `require.setBaseDir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:80 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `setImmediate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:88 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |
 | `setInterval` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:44 | đọc mã bài kiểm: có gọi | không | TEST-PASS |  |

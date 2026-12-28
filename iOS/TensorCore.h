@@ -637,9 +637,9 @@ static int tsr_mask(lua_State *L, const unsigned char *m, int64_t w, int64_t h){
 }
 static unsigned char *tsr_bits(lua_State *L, int idx, int64_t *w, int64_t *h){                         /* one byte a pixel, kept on the stack */
     luaL_checktype(L,idx,LUA_TTABLE); lua_getfield(L,idx,"width"); lua_getfield(L,idx,"height"); int a,b; *w=lua_tointegerx(L,-2,&a); *h=lua_tointegerx(L,-1,&b); if(!a || !b) tsr_raise(L,-1,"number expected, got %s",luaL_typename(L,a?-1:-2));
-    lua_getfield(L,idx,"bits"); if(*w<1 || *h<1 || *w>32768 || *h>32768 || !lua_istable(L,-1)) tsr_say(L,"mask must have width, height and bits");
+    lua_getfield(L,idx,"bits"); if(!lua_istable(L,-1) && !lua_isnil(L,-1)) tsr_raise(L,-1,"table expected, got %s",luaL_typename(L,-1)); if(*w<1 || *h<1) tsr_say(L,"mask width and height must be positive"); if(*w>32768 || *h>32768) tsr_say(L,"mask is too large");      /* without bits: an empty mask */
     int64_t n=*w * *h; unsigned char *o=(unsigned char*)lua_newuserdatauv(L,(size_t)n,0); memset(o,0,(size_t)n);
-    for(lua_pushnil(L);lua_next(L,-3);lua_pop(L,1)) if(lua_isinteger(L,-2)){ lua_Integer k=lua_tointeger(L,-2); if(k>=1 && k<=n && lua_toboolean(L,-1)) o[k-1]=1; }
+    if(!lua_isnil(L,-2)) for(lua_pushnil(L);lua_next(L,-3);lua_pop(L,1)) if(lua_isinteger(L,-2)){ lua_Integer k=lua_tointeger(L,-2); if(k>=1 && k<=n && lua_toboolean(L,-1)) o[k-1]=1; }
     lua_remove(L,-2); lua_remove(L,-2); lua_remove(L,-2); return o;
 }
 static int tl_masks(lua_State *L){                                          /* (tensor [H,W] or [N,H,W], threshold) -> list of masks, set above the threshold */

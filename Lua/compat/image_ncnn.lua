@@ -42,7 +42,8 @@ function Mat.set(m, ...) local n = #self_of(m):shape() local v = select(n + 1, .
 function Mat.dims(m) return #self_of(m):shape() end
 function Mat.is_released(m) if inner[m] == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end return not inner[m] end
 function Mat.release(m) if inner[m] == nil then bad(1, '?', 'ncnn.mat expected, got ' .. got(m, true)) end inner[m] = false return true end
-function Mat.get(m, ...) local t = self_of(m) local n = select('#', ...) for i = 1, n do if math.type((select(i, ...))) ~= 'integer' then return nil, 'indices must be integers' end end if n ~= #t:shape() then return nil, 'indices must be integers' end return answer(pcall(t.get, t, ...)) end
+function Mat.get(m, ...) local t = self_of(m) local n = select('#', ...) for i = 1, n do if math.type((select(i, ...))) ~= 'integer' then return nil, 'indices must be integers' end end if n ~= #t:shape() then return nil, 'indices must be integers' end local v, e = answer(pcall(t.get, t, ...)) if v == nil then return nil, e end return v + 0.0 end      -- numbers come out as floats, whatever the type of the matrix
+function Mat.to_table(m) local t, e = answer(pcall(self_of(m).to_table, self_of(m))) if type(t) == 'table' then for i, v in ipairs(t) do t[i] = v + 0.0 end return t end return t, e end
 function Mat.to(m, ty) local t = self_of(m) if type(ty) ~= 'string' then bad(2, '?', 'string expected, got ' .. got(ty, true)) end if not TYPES[ty] then return nil, 'unsupported mat type' end return answer(pcall(t.to, t, TYPES[ty])) end
 -- The whole matrix: one value in a matrix of its own. Along an axis: as the tensors do.
 for _, name in ipairs { 'sum', 'mean', 'max', 'min' } do Mat[name] = function(m, axis) local t = self_of(m) local ok, v, e = pcall(t[name], t, axis) if not ok then again(v) end if type(v) == 'number' then return wrap(ort().tensor('float32', { 1 }, { v })) end if v == nil then return nil, words(e) end return wrap(v) end end

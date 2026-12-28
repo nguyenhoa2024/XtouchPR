@@ -258,8 +258,9 @@ def generate():
         elif k[0] == "web": has = k in ours or bool(web_src.get(k[2], ("", ""))[0]); src, test = web_src.get(k[2], ("", "")); st = "TEST-PASS" if test else "TEST-SKIP"; res = "PC đạt (máy chủ thật)" if test else ""
         else:
             if NO_RETURN.fullmatch(k[2]) and (k[1] or k[2]).split(".")[0] in ("posix", "unix"): c = ["1", "0", "0", "1", "tests/compat/matrix_posixproc.lua", ""]      # they never come back, the recorder cannot see an answer: the test reads the exit of the child that called them
-            ph = onphone.get(k); good = bool(c and int(c[0]))
-            if c: test = c[4] or "chỉ gọi sai đối số hoặc bị từ chối"; res = "PC đạt (%s bài)" % c[3] if good else "PC: " + ("từ chối: " + c[5] if c[5] else "chỉ kiểm lỗi")
+            ph = onphone.get(k); good = bool(c and int(c[0])); only = note(k, "ERROR-ONLY") if c and not good else None      # the original only ever refuses, or the call does not come back: being called is all there is to see
+            if only: good = True; c = c[:4] + [c[4] or only[5], c[5]]
+            if c: test = c[4] or "chỉ gọi sai đối số hoặc bị từ chối"; res = "PC đạt: " + only[4] if only else "PC đạt (%s bài)" % c[3] if good else "PC: " + ("từ chối: " + c[5] if c[5] else "chỉ kiểm lỗi")
             if ph: test = (test + "; " if test else "") + ph[0]; res = (res + "; " if res else "") + "iPhone %s" % ("đạt" if ph[1][1] == "0" else "bộ này có %s lỗi" % ph[1][1])
             mod = any(re.match(r"third_party/|Lua/l\w+\.c|Lua/lpeg", x) for x in i[1:3]); full = show(k); ref = full in public or full in words or (k[0] == "object" and k[2] in words) or (k[0] == "module" and (k[1] + "." + k[2] in words or k[1].split(".")[-1] + "." + k[2] in words)) or bool(c and ("observed" in c[4] or replayed(c[4], k[2]))) or mod
             if good and ph and ph[1][1] == "0": st = "FULL-VERIFIED" if ref else "UNVERIFIED"
