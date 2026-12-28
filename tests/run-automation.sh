@@ -486,7 +486,9 @@ else echo "SKIP: clang (engine built with the compiler of Apple systems)"; fi
 # The JavaScript modules once more on OpenSSL 1.1.1w, the version of the application (above: version 3 of the PC). It refuses what version 3 takes: EC keys without their public half, the key wrap ciphers.
 if [ -n "${MOC_OPENSSL_PREFIX:-}" ]; then
   cc -shared -o "$dir/libcrypto-111.so" -Wl,--whole-archive "$MOC_OPENSSL_PREFIX/lib/libcrypto.a" -Wl,--no-whole-archive -Wl,-Bsymbolic -Wl,-z,defs -lz -ldl -lpthread; mkdir -p "$dir/hb111"
-  MOC_LIBCRYPTO="$dir/libcrypto-111.so" "$dir/handbook" "$dir/hb111" tests/compat/jsmore_node.lua tests/compat/jsrest.lua tests/compat/jsnet_http.lua tests/compat/observed_refjs.lua tests/compat/observed_refjs_web.lua tests/compat/observed_refjs_sys.lua > "$dir/hb111.log" 2>&1 || true
+  js="$dir/handbook-clang"          # pieces run apart: only what this one built is there
+  [ -x "$js" ] || { js="$dir/handbook-111"; cc -std=c11 -O1 -w -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -ldl -o "$js"; }
+  MOC_LIBCRYPTO="$dir/libcrypto-111.so" "$js" "$dir/hb111" tests/compat/jsmore_node.lua tests/compat/jsrest.lua tests/compat/jsnet_http.lua tests/compat/observed_refjs.lua tests/compat/observed_refjs_web.lua tests/compat/observed_refjs_sys.lua > "$dir/hb111.log" 2>&1 || true
   tail -1 "$dir/hb111.log" | grep -q "HANDBOOK OK" || { grep -aE -A1 "^FAIL|HANDBOOK" "$dir/hb111.log" | cut -c1-500; exit 1; }; echo "PASS: JavaScript crypto on OpenSSL 1.1.1w"
 else echo "SKIP: JavaScript crypto on OpenSSL 1.1.1w (MOC_OPENSSL_PREFIX)"; fi
 python3 -I tests/gen_lua_embed.py Lua/handbook/handbook.lua MOC_HANDBOOK_LUA moc_load_handbook "tự viết theo handbook công khai, docs/HANDBOOK-PARITY.md" load | cmp -s - Lua/handbook/handbook_embed.c \
