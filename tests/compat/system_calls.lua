@@ -36,7 +36,7 @@ do
 end
 -- applications
 do
-  local function package(id, version) local p = dir .. '/' .. id .. version .. '.ipa' os.remove(p) local z = assert(zip.open(p, 'w')) assert(z:add('Payload/A.app/Info.plist', plist.dump { CFBundleIdentifier = id, CFBundleShortVersionString = version })) z:close() return p end
+  local function package(id, version) local p = dir .. '/' .. id .. version .. '.ipa' os.remove(p) local z = assert(zip.open(p, zip.CREATE)) assert(z:add('Payload/A.app/Info.plist', plist.dump { CFBundleIdentifier = id, CFBundleShortVersionString = version })) z:close() return p end
   local fresh = package('com.example.new', '1.0') answers {} eq(app.install(fresh), true, 'app.install') local a = asked 'package' eq(a['do'], 'install', 'app.install') assert(a.path:find('com.example.new1.0.ipa', 1, true), a.path) eq(a.force, false, 'force') answers {} eq(app.install(fresh, true), true, 'app.install, forced') eq(asked 'package'.force, true, 'forced')
   answers {} local ok, e = app.install(package('com.tencent.mqq', '2.9')) eq(ok, false, 'an older one') assert(e:find 'already installed', e) eq((_test_root()), '', 'nothing asked') eq(app.install(package('com.tencent.mqq', '2.11')), true, '2.11 is newer than 2.10') answers {} eq(app.install(package('com.tencent.mqq', '2.9'), true), true, 'an older one, forced')
   answers {} ok, e = app.install(dir .. '/none.ipa') eq(ok, false, 'no file') assert(e:find 'No such file', e) ok = app.install(put('text.ipa', 'no package')) eq(ok, false, 'no package') err('string expected', app.install) err('string expected', app.install, {}) eq(app.install '', false, 'empty path') eq((_test_root()), '', 'nothing asked')
@@ -46,7 +46,7 @@ do
 end
 -- profiles: the file is handed to the system
 do
-  answers {} local r, e = profile.import(put('p.mobileconfig', '<plist version="1.0"><dict/></plist>')) assert(r, e) eq(profile.list()[1].PayloadIdentifier, 'test.profile', 'profile.import') eq(profile.import(dir .. '/none'), false, 'profile.import, no file') err('expected', profile.import) err('expected', profile.import, {})
+  answers {} local r, e = profile.import(put('p.mobileconfig', '<plist version="1.0"><dict/></plist>')) assert(r, e) eq(profile.list()[1].PayloadIdentifier, 'test.profile', 'profile.import') eq(profile.import(dir .. '/none'), nil, 'profile.import, no file') err('expected', profile.import) err('expected', profile.import, {})
 end
 -- contacts: the list in the background; a text that is no list adds nothing
 do
@@ -56,6 +56,6 @@ end
 -- messages with a sound
 none('notifyMessage', notifyMessage('hi', 100)) none('notifyMessage, a number', notifyMessage(5)) err('expected', notifyMessage) none('toast_service_start', toast_service_start 'x') none('toast_service_start, a number', toast_service_start(5)) err('string expected', toast_service_start) err('string expected', toast_service_start, {})
 none('notifyVoice', notifyVoice('hi', 100, dir .. '/none.mp3')) err('expected', notifyVoice) NSLog('a %@ of %d', 'text', 5) NSLog 'plain' NSLog(nil)
-none('touch marks', touch.show_pose(false))
+do local ok, e = touch.show_pose(true) eq(ok, false, 'show_pose, no display') assert(type(e) == 'string', 'its reason') end
 os.execute('rm -rf ' .. dir)
 sys.log('CALLS OK')

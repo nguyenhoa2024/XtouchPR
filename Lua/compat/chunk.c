@@ -44,17 +44,19 @@ void moc_chunk_globals(lua_State *L, int ready) {
     while (lua_next(L, -2)) { const char *k = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : ""; if (!strncmp(k, "XXT_", 4) || !strncmp(k, "_MOC_", 5)) { lua_pop(L, 1); continue; } library(L); lua_pushvalue(L, -2); lua_insert(L, -2); lua_rawset(L, -5); }
     lua_createtable(L, 0, 1); lua_insert(L, -2); lua_setfield(L, -2, "__index"); lua_setmetatable(L, -2); lua_setfield(L, -2, "__index"); lua_settop(L, top);
 }
-static int own_globals(lua_State *L) { if (lua_getfield(L, LUA_REGISTRYINDEX, PARTS_ENV) != LUA_TTABLE || !lua_setupvalue(L, -2, 1)) lua_pop(L, 1); return 0; }
+static int own_globals(lua_State *L, const char *name) {
+    if (!strcmp(name, "@LuaPanda.lua")) return 0;                           /* a debugger works on the script's own names: coroutine.create becomes its own, so that break points in coroutines are hit */
+    if (lua_getfield(L, LUA_REGISTRYINDEX, PARTS_ENV) != LUA_TTABLE || !lua_setupvalue(L, -2, 1)) lua_pop(L, 1); return 0; }
 int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name) {
     const char *code = NULL; size_t length = 0;
     pthread_mutex_lock(&mu);
     for (int i = 0; i < count; i++) if (kept[i].source == source && kept[i].size == size) { code = kept[i].code; length = kept[i].length; break; }
     pthread_mutex_unlock(&mu);
-    if (code) { int rc = luaL_loadbufferx(L, code, length, name, "b!"); return rc ? rc : own_globals(L); }         /* never freed, so it can be read without the lock */
+    if (code) { int rc = luaL_loadbufferx(L, code, length, name, "b!"); return rc ? rc : own_globals(L, name); }         /* never freed, so it can be read without the lock */
     int rc = luaL_loadbufferx(L, source, size, name, "t");
     if (rc) return rc;
     Bytes b = {0, 0, 0};
-    if (lua_dump(L, add, &b, 0)) { free(b.p); return own_globals(L); }
+    if (lua_dump(L, add, &b, 0)) { free(b.p); return own_globals(L, name); }
     char *fit = realloc(b.p, b.n); if (fit) b.p = fit;
     pthread_mutex_lock(&mu);
     int known = count == CHUNKS;
@@ -62,7 +64,7 @@ int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *na
     if (!known) { kept[count].source = source; kept[count].size = size; kept[count].name = name; kept[count].code = b.p; kept[count++].length = b.n; }
     pthread_mutex_unlock(&mu);
     if (known) free(b.p);
-    return own_globals(L);
+    return own_globals(L, name);
 }
 /* 1: `source` (lua_Debug) is a chunk of the program itself, "=name". Debuggers must not look into it. */
 int moc_chunk_known(const char *source) {
