@@ -212,6 +212,17 @@ static void warp(lua_State *L, const float *fs, float *fd, const unsigned char *
 #define MULADD(a, b, c) fmaf(a,b,c)
 #define REDUCE(s) (((s)[0]+(s)[1])+((s)[2]+(s)[3]))
 #endif
+/* A sum a*al + b*be + g of matrices as the library's expressions compute it: cv::addWeighted works in double precision and rounds once, at the end; a factor of exactly 1 without g makes it cv::scaleAdd,
+   in single precision. */
+static float weighted(float a, double al, float b, double be, double g){
+    if(g==0){ if(al==1) return MULADD(b,(float)be,a); if(be==1) return MULADD(a,(float)al,b); }
+#ifdef MOC_CV_SSE_ORDER
+    return (float)(a*al+(b*be+g));
+#else
+    return (float)fma(a,al,fma(b,be,g));
+#endif
+}
+static float mul2(float a, float b, float c, float d){ float p=a*b, q=c*d; return p+q; }      /* two products made first, each rounded, then their sum */
 static double dot_f32(const float *a, const float *b, int len){
     double r=0; int i=0, len0=len&~3;
     while(i<len0){
@@ -300,8 +311,8 @@ static int v_ecc(lua_State *L){
             for(int x=0;x<ws;x++){ float X=(float)x;
                 if(motion==AFFINE){ j[x]=a[x]*X; j[ws+x]=b[x]*X; j[2*ws+x]=a[x]*Y; j[3*ws+x]=b[x]*Y; j[4*ws+x]=a[x]; j[5*ws+x]=b[x]; }
                 else if(motion==TRANSLATION){ j[x]=a[x]; j[ws+x]=b[x]; }
-                else if(motion==EUCLIDEAN){ float h0=map[0], h1=map[3], hx=X*-h1+Y*-h0, hy=X*h0+Y*-h1; j[x]=a[x]*hx+b[x]*hy; j[ws+x]=a[x]; j[2*ws+x]=b[x]; }
-                else { float den=X*map[6]+Y*map[7]+1.f, hx=(X*-map[0]+Y*-map[1]+-map[2])/den, hy=(X*-map[3]+Y*-map[4]+-map[5])/den, ad=a[x]/den, bd=b[x]/den, t=hx*ad+hy*bd;
+                else if(motion==EUCLIDEAN){ float h0=map[0], h1=map[3], hx=weighted(X,-h1,Y,-h0,0), hy=weighted(X,h0,Y,-h1,0); j[x]=mul2(a[x],hx,b[x],hy); j[ws+x]=a[x]; j[2*ws+x]=b[x]; }
+                else { float den=weighted(X,map[6],Y,map[7],1), hx=weighted(X,-map[0],Y,-map[1],-map[2])/den, hy=weighted(X,-map[3],Y,-map[4],-map[5])/den, ad=a[x]/den, bd=b[x]/den, t=mul2(hx,ad,hy,bd);
                     j[x]=ad*X; j[ws+x]=bd*X; j[2*ws+x]=t*X; j[3*ws+x]=ad*Y; j[4*ws+x]=bd*Y; j[5*ws+x]=t*Y; j[6*ws+x]=ad; j[7*ws+x]=bd; }
             } }
         project(jac,jac,ws,hs,np,hess,1); invert_f32(hess,hinv,np);
@@ -311,8 +322,8 @@ static int v_ecc(lua_State *L){
         for(int i=0;i<np;i++){ double s=0; for(int k=0;k<np;k++) s+=(double)hinv[i*np+k]*ip[k]; iph[i]=(float)s; }
         const double ln=inorm*inorm-dot_f32(ip,iph,np), ld=corr-dot_f32(tp,iph,np);
         if(ld<=0.0){ lua_pushnil(L); lua_pushliteral(L,"The algorithm stopped before its convergence. The correlation is going to be minimized. Images may be uncorrelated or non-overlapped"); return 2; }
-        const float lambda=(float)(ln/ld);
-        for(size_t i=0;i<ns;i++) tmp[i]=tzm[i]*lambda+iw[i]*-1.f;
+        const double lambda=ln/ld;
+        for(size_t i=0;i<ns;i++) tmp[i]=weighted(tzm[i],lambda,iw[i],-1,0);
         project(jac,tmp,ws,hs,np,ep,0);
         for(int i=0;i<np;i++){ double s=0; for(int k=0;k<np;k++) s+=(double)hinv[i*np+k]*ep[k]; dp[i]=(float)s; }
         if(motion==TRANSLATION){ map[2]+=dp[0]; map[5]+=dp[1]; }

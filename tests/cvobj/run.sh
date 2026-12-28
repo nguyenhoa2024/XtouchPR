@@ -17,8 +17,7 @@ cd "$(dirname "$0")/../.." || exit 1
 mkdir -p "$1" && W=$(cd "$1" && pwd) || exit 2; I=$MOC_OPENCV3_PREFIX; T=tests/cvobj; mkdir -p $W/img $W/home $W/o
 nice -n 15 ${MOC_OPENCV3_CXX:-g++} -O1 -std=c++11 -I$I/include $T/oracle.cpp -o $W/oracle -L$I/lib -lopencv_aruco -lopencv_calib3d -lopencv_features2d -lopencv_flann -lopencv_objdetect -lopencv_imgproc -lopencv_core \
   -L$I/share/OpenCV/3rdparty/lib $(ls $I/share/OpenCV/3rdparty/lib 2>/dev/null | sed 's/^lib/-l/;s/\.a$//') -lz -lpthread -ldl || { echo "CVOBJ FAIL: the oracle does not build"; exit 1; }
-LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c)
-nice -n 15 ${MOC_OPENCV3_ENGINE_CC:-cc} -std=c11 -O1 -w -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o $W/handbook || { echo "CVOBJ FAIL: the engine does not build"; exit 1; }
+bash tests/cvoracle/engine.sh $W/handbook ${MOC_OPENCV3_ENGINE_CC:-cc} || { echo "CVOBJ FAIL: the engine does not build"; exit 1; }
 python3 -I $T/genlsd.py $W/img && python3 -I $T/gengc.py $W/img && $W/oracle argen $W/img || exit 1
 : > $W/img/cc.txt
 if [ -n "$MOC_OPENCV3_SRC" ] && [ -d "$MOC_OPENCV3_SRC/data/haarcascades" ]; then

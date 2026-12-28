@@ -6,8 +6,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 [ -n "$MOC_OPENCV3_PREFIX" ] || { echo "SKIP: MOC_OPENCV3_PREFIX is not set"; exit 0; }
 D=${1:?work folder}; mkdir -p "$D/w" || exit 1; D=$(cd "$D" && pwd); rm -rf "$D/w"; mkdir -p "$D/w"
-LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c)
-nice -n 15 cc -std=c11 -O1 -w ${MOC_CV_SSE_ORDER:+-DMOC_CV_SSE_ORDER -ffp-contract=off} -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$D/handbook" 2>/dev/null || exit 1
+bash tests/cvoracle/engine.sh "$D/handbook" cc ${MOC_CV_SSE_ORDER:+-DMOC_CV_SSE_ORDER -ffp-contract=off} || exit 1
 P=$MOC_OPENCV3_PREFIX
 nice -n 15 g++ -O1 -std=c++11 tests/cvvideo/oracle.cpp -I"$P/include" -L"$P/lib" -L"$P/share/OpenCV/3rdparty/lib" -lopencv_video -lopencv_imgproc -lopencv_core -lzlib -lpthread -ldl -o "$D/oracle" || exit 1
 nice -n 15 bash tests/box.sh "$D/w" "$D/handbook" "$D/w" tests/cvvideo/gen.lua | tail -1
