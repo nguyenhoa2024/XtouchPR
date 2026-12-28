@@ -106,3 +106,30 @@ module	posix|posix\.unistd|unix	tcsetpgrp|setsid	ERROR-ONLY	lời gọi đúng c
 web		GET /download_encript|POST /encript|POST /encript_file|POST /api/check-xxt	MISMATCH	định dạng mã hoá riêng của bản gốc: ở đây từ chối và nói rõ (cố ý)	tests/webserver/client.py
 web		POST /set_no_(nosim|low_power|need_pushid)_alert_on	PLATFORM-UNSUPPORTED	tuỳ chọn chỉ có trên iOS 12 trở xuống đã jailbreak; tắt thì được	tests/webserver/client.py
 web		POST /update_deb	PLATFORM-UNSUPPORTED	gói .deb cần jailbreak; ở đây dùng trang /upgrade với gói .tipa	tests/webserver/client.py
+# refcv (28 Dec 2026): answers of 1.3.8-20261225111225 the scan of the tests does not see (metamethods, methods several objects share, modules under a short name, whole tests run on the original)
+module	image\.cv	(core\.)?repeat	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv.lua, tests/compat/observed_refcv_more.lua
+module	ncnn	box_points|clip_keypoints|crop_masks_by_boxes|ctc_greedy_decode|db_postprocess|decode_dense_detection|decode_matrix_candidates|decode_yolo_obb|mask_to_polygon|obb_records_from_rows|points_to_records|records_from_boxes|reshape_keypoints|resize_masks|rotated_nms|scale_keypoints|scale_points|threshold_masks	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026 (gọi qua m., nc.)	tests/compat/matrix_tensors.lua, tests/compat/matrix_masks.lua
+module	yolo_backend_common	available_provider_names_contains|bounds_from_points|build_decoder_schema|build_label_search_roots|build_ort_model_info|build_ort_session_options|build_search_roots|clamp|clip_box|clone_array|contains_null_byte|ends_with|enrich_detection|enrich_obb_detection|file_exists|flatten_tensor_to_vector|normalize_class_names|normalize_provider_list|normalize_task|obb_points_from_xywhr|parent_dir|parse_classify_options|parse_detect_options|provider_list_contains|push_unique|resolve_class_names|scale_box_to_original|split_lines	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026 (gọi qua Y.)	tests/compat/matrix_yolocommon.lua
+module	yolo_backend_common	copy_decoder_schema_overrides|resolve_image_object|resolve_label_path|resolve_named_resource|shallow_copy_table	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+module	yolo_profile_runtime	attach_.*|base_task_for_profile_task|build_.*|close_instance|decode_.*|deep_copy|deep_merge|enrich_detections|filter_detections|materialize_.*|normalize_profile_task|parse_task_call_options|pick_first_output|resolve_.*|run_.*|select_feature_columns	REFERENCE	bản gốc chạy nguyên bài kiểm này ngày 28/12/2026; hai dòng khác đã sửa	tests/compat/observed_yoloprof.lua
+module	yolo_coreml	new|create|open	UNVERIFIED	câu báo lỗi trùng bản gốc; mở thật cần mô hình CoreML đã biên dịch trên máy thử	tests/compat/observed_refcv_more.lua, tests/compat/observed_yoloprof.lua
+module	yolo_coreml	clear_compiled_model_cache	UNVERIFIED	xoá mô hình đã biên dịch của bản gốc trên máy của chủ dự án nên không gọi	tests/compat/observed_backends.lua
+module	ddddocr	new	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026 (gọi qua M.)	tests/compat/matrix_recognizers.lua
+module	captcha_recognizer	providers	REFERENCE	hai bản trả cùng danh sách trên cùng máy thử ngày 28/12/2026; PC không có onnxruntime nên bài kiểm chỉ chạy, không so	tests/compat/observed_refcv_more.lua
+global		image\.load_pixels_data	MISMATCH	bản gốc đọc 4 byte là điểm ảnh 10 bit mở rộng của màn hình (mỗi kênh (v - 384) / 2, kẹp 0..255); ở đây là B, G, R, A đúng như screen.surfbytes của ta trả (cố ý)	tests/compat/observed_refcv_more.lua, docs/ORIGINAL-20261225.md
+global		matrix_dict\.load_string	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	matrix_dict_object	add_with_dict|copy|dump|remove|size	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	color(\{method\})?|colorcall(\{class\})?|poscall(\{class\})?	__.*	REFERENCE	câu trả lời của bản gốc (dùng toán tử)	tests/compat/observed_refcv_more.lua
+object	pos(\{method\})?	__(lt|newindex|tostring)	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	uimatcher	destroy|is_destroyed|match	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	image_object	__tostring|is_destroyed	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	image_object	dm_find_str	MISMATCH	cùng chỗ, cùng chữ; mỗi mục ở đây có thêm line và sim (mở rộng)	tests/compat/observed_refcv_more.lua
+object	image_object	apple_ocr|detect_rectangles	UNVERIFIED	chỉ so được kiểu kết quả và đối tượng async; chữ và khung do Vision của máy đọc, PC không có Vision	tests/compat/observed_refcv_more.lua
+object	(apple_ocr|detect_rectangles)_request_object	destroy|is|is_done	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	coreml\.decoder	decode|schema|task	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	coreml\.tracker	close|reset|state|update	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv_more.lua
+object	coreml_vision_request_object	.*	UNVERIFIED	cần mô hình CoreML đã biên dịch trên máy thử; mới đối chiếu tên	tests/compat/observed_names1226.lua
+object	paddle_ocr_context	destroy|predict	UNVERIFIED	cần thư viện và mô hình Paddle; mới đối chiếu hàm tạo	tests/compat/observed_paddle.lua
+object	cv\.mat	add|astype|bytes|clone|compare|depth|get|line|mean|normalize|repeat|reshape|resize|set|shape|size|sum|transpose|type	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv.lua
+object	cv\.vision\.(background|capture|detector|feature|hog|matcher|qr|writer)	.*	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_refcv.lua
+object	cv\.vision\.cascade	detect_multi_scale|release	REFERENCE	câu trả lời của bản gốc ngày 26/12/2026 với hai tệp tự viết	tests/compat/observed_cv_hog.lua

@@ -327,7 +327,8 @@ function M.match_template(a, b, how) a, b = M_(a, 1, 'match_template'), M_(b, 2,
 function M.hough_lines_p(a, rho, theta, need, len, gap) local fn = 'hough_lines_p' local o = {} for i, l in ipairs(K.segments(gray(M_(a, 1, fn)), N_(rho, 2, fn, 1), N_(theta, 3, fn, pi / 180), I_(need, 4, fn), N_(len, 5, fn, 0), N_(gap, 6, fn, 0))) do o[i] = { x1 = l[1], y1 = l[2], x2 = l[3], y2 = l[4], l[1], l[2], l[3], l[4] } end return o end
 function M.hough_circles(a, method, dp, dist, p1, p2, r0, r1)
   local fn = 'hough_circles' a = gray(M_(a, 1, fn)) dp, dist, p1, p2 = N_(dp, 3, fn, 1), N_(dist, 4, fn), N_(p1, 5, fn, 100), N_(p2, 6, fn, 100) if dp <= 0 or dist <= 0 or p1 <= 0 or p2 <= 0 then error('image.cv.hough_circles: dp, min_dist and the thresholds must be positive', 3) end
-  local high = floor(p1 + 0.5) return K.circles(a, K.canny(a, max(1, high // 2), high, 3), dp, dist, p2, I_(r0, 7, fn, 0), I_(r1, 8, fn, 0))
+  local high = floor(p1 + 0.5) local o = K.circles(a, K.canny(a, max(1, high // 2), high, 3), dp, dist, p2, I_(r0, 7, fn, 0), I_(r1, 8, fn, 0))
+  for _, c in ipairs(o) do c[1], c[2], c[3] = c.x, c.y, c.radius end return o                  -- by number too (original, 28 Dec 2026)
 end
 function M.good_features_to_track(a, most, quality, dist, mask, block, harris, k) local fn = 'good_features_to_track' local o = K.corners(gray(M_(a, 1, fn)), I_(most, 2, fn, 0), N_(quality, 3, fn, 0.01), N_(dist, 4, fn, 1), I_(block, 6, fn, 3), mask and gray(M_(mask, 5, fn)), harris and true or false, k) for _, p in ipairs(o) do p.x, p.y = p.x + 0.0, p.y + 0.0 end return o end
 -- The original turns colour into grey here in float32 and rounds it back to uint8 (cvt_color of uint8 uses fixed point).

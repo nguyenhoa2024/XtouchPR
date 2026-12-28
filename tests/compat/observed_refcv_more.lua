@@ -59,9 +59,13 @@ E.after = function(o, m, ...) local r = R(true, o[m](o, ...)) return r, o end
 function LAZY.OC(t) t.OC = image.new(120, 90):apple_ocr({ async = true }) end function LAZY.RQ(t) t.RQ = image.new(120, 90):detect_rectangles({ async = true }) end
 E.wait = function(o) for i = 1, 60 do if o:is_done() then return true end sys.msleep(50) end return false end
 E.plain = function(ok, e) return ok, ok and e or tostring(e):gsub('^%[string.-%]:%d+: ', '') end
-for _, n in ipairs { 'ncnn', 'paddleocr_ncnn', 'yolo_ncnn', 'yolo_coreml', 'yolo_onnx', 'yolo_profile_runtime', 'ddddocr', 'captcha_recognizer', 'sz' } do LAZY[n] = function(t) rawset(t, n, require(n)) end end -- LAZY.ncnn
+for _, n in ipairs { 'yolo_backend_common', 'ncnn', 'paddleocr_ncnn', 'yolo_ncnn', 'yolo_coreml', 'yolo_onnx', 'yolo_profile_runtime', 'ddddocr', 'captcha_recognizer', 'sz' } do LAZY[n] = function(t) rawset(t, n, require(n)) end end -- LAZY.ncnn
+E.DD = D:gsub('/$', '') E.NAME = E.DD:match('[^/]+$') E.short = function(p) return type(p) == 'string' and p:sub(1, #D) == D and p:sub(#D + 1) or p end
+function LAZY.BOX(t) t.BOX = image.new(80, 60) for y = 15, 44 do for x = 20, 59 do t.BOX:set_color(x, y, 0xffffff) end end end
+function LAZY.BOX2(t) t.BOX2 = E.BOX:copy() for y = 5, 34 do for x = 5, 34 do t.BOX2:set_color(x, y, 0x808080) end end end
+function LAZY.WP(t) t.WP = cv.to_image(E.noise(200, 160, 3, 5, 0, 0)) end
 -- where a module of the original lies is not compared
-local function plain(s) return (s:gsub('/var/mobile/Media/1ferver/lua/[%w_]+%.lua:%d+: ', ''):gsub('/var/mobile/Media/1ferver/log/', '<D>'):gsub(D:gsub('%p', '%%%0'), '<D>')) end
+local function plain(s) return (s:gsub('/var/mobile/Media/1ferver/lua/[%w_]+%.lua:%d+: ', ''):gsub('"[%w_]+%.lua:%d+: ', '"'):gsub('/var/mobile/Media/1ferver/log/', '<D>'):gsub(D:gsub('%p', '%%%0'), '<D>')) end
 local wrong, n = {}, 0
 local function check(text) for line in text:gmatch('[^\n]+') do local e, want = line:match('^(.-) => (.*)$') local got = ask(e) n = n + 1 if want ~= '?' and plain(got) ~= plain(want) then wrong[#wrong + 1] = e .. '\n  original ' .. want .. '\n  ours     ' .. got end end end
 check [=[
@@ -229,6 +233,32 @@ RQ.is(5) => false
 RQ:destroy() => (none)
 plain(pcall(function() return RQ:is_done() end)) => false , "calling 'is_done' on bad self (the detect_rectangles_request_object has been destroyed)"
 type((image.new(120, 90):detect_rectangles())) => ?
+(function() local a = matrix_dict.load_string(GL:to_matrix('A')) a:add_with_dict(matrix_dict.load_string(GL:copy():turn_right():to_matrix('B'))) return a:size(), a:dump() end)() => 2 , "000044447C44443800$B$0.0.16$8.9\n001F12090481F00000$A$0.0.16$9.8"
+matrix_dict.load_string(GL:to_matrix('A')):add_with_dict(matrix_dict.load_string(GL:copy():turn_right():to_matrix('B'))) => 1
+matrix_dict.load_string(GL:to_matrix('A')):dump() => "001F12090481F00000$A$0.0.16$9.8"
+yolo_backend_common.resolve_image_object(P) => image 24x18 c053a080
+cv.core['repeat'](K, 2, 1) => (3x6x1 uint8) 6119f1b7 sum 10
+cv['repeat'](K, 1, 2) => (6x3x1 uint8) ffabab37 sum 10
+K['repeat'](K, 2, 2) => (6x6x1 uint8) 9160f779 sum 20
+yolo_backend_common.shallow_copy_table({ 1, a = 2 }) => {1, a=2}
+(function() local d = {} yolo_backend_common.copy_decoder_schema_overrides(d, { a = 1, b = 2 }, { 'a' }) return d end)() => {a=1}
+(function() local d = { a = 5 } yolo_backend_common.copy_decoder_schema_overrides({ a = 1, b = 2 }, d, { 'a', 'b' }) return d end)() => {a=5}
+(function() local d = {} yolo_backend_common.copy_decoder_schema_overrides(d, { decoder_schema = { a = 1, b = 2 } }, { 'a' }) return d end)() => {}
+io.open(D .. 'cb_refcv_e.txt', 'w'):close() => true
+short(yolo_backend_common.resolve_named_resource(D .. 'cb_refcv_e.txt')) => "cb_refcv_e.txt"
+short(yolo_backend_common.resolve_named_resource(nil, { '/none', DD }, { 'cb_refcv_zz', 'cb_refcv_e.txt' })) => "cb_refcv_e.txt"
+short(yolo_backend_common.resolve_named_resource('', { DD }, { 'cb_refcv_e.txt' }, true)) => "cb_refcv_e.txt"
+short(yolo_backend_common.resolve_named_resource(nil, { DD, DD .. '/..' }, { NAME .. '/cb_refcv_e.txt', 'cb_refcv_e.txt' })) => "cb_refcv_e.txt"
+yolo_backend_common.resolve_named_resource(nil, { DD }, { 'zz' }) => nil
+yolo_backend_common.resolve_named_resource(nil, { DD }, { 'zz' }, false) => nil
+yolo_backend_common.resolve_named_resource(nil, { DD }, { 'zz', 'yy' }, true) => ERR "/var/mobile/Media/1ferver/lua/yolo_backend_common.lua:332: resource not found: zz or yy"
+yolo_backend_common.resolve_named_resource('cb_refcv_e.txt', { DD }, { 'cb_refcv_e.txt' }) => ?
+short(yolo_backend_common.resolve_label_path('K', { '/none', DD }, { k = 'cb_refcv_e.txt' })) => "cb_refcv_e.txt"
+yolo_backend_common.resolve_label_path('k', { DD }, { k = 'none.txt' }) => nil
+yolo_backend_common.resolve_label_path('cb_refcv_e.txt', { DD }, {}) => nil
+yolo_backend_common.resolve_label_path('k', nil, { k = 'cb_refcv_e.txt' }) => nil
+yolo_backend_common.resolve_label_path('k', {}, { k = D .. 'cb_refcv_e.txt' }) => nil
+file.remove('/var/mobile/Media/1ferver/log/cb_refcv_e.txt') => ?
 ]=]
 for _, f in ipairs { 'cb_refcv_a.png', 'cb_refcv_v.avi', 'cb_refcv_e.txt' } do os.remove(D .. f) end
 if #wrong > 0 then error(#wrong .. ' of ' .. n .. ' answers differ from the original:\n' .. table.concat(wrong, '\n'), 0) end

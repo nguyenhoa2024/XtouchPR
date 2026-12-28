@@ -60,9 +60,13 @@ E.after = function(o, m, ...) local r = R(true, o[m](o, ...)) return r, o end
 function LAZY.OC(t) t.OC = image.new(120, 90):apple_ocr({ async = true }) end function LAZY.RQ(t) t.RQ = image.new(120, 90):detect_rectangles({ async = true }) end
 E.wait = function(o) for i = 1, 60 do if o:is_done() then return true end sys.msleep(50) end return false end
 E.plain = function(ok, e) return ok, ok and e or tostring(e):gsub('^%[string.-%]:%d+: ', '') end
-for _, n in ipairs { 'ncnn', 'paddleocr_ncnn', 'yolo_ncnn', 'yolo_coreml', 'yolo_onnx', 'yolo_profile_runtime', 'ddddocr', 'captcha_recognizer', 'sz' } do LAZY[n] = function(t) rawset(t, n, require(n)) end end -- LAZY.ncnn
+for _, n in ipairs { 'yolo_backend_common', 'ncnn', 'paddleocr_ncnn', 'yolo_ncnn', 'yolo_coreml', 'yolo_onnx', 'yolo_profile_runtime', 'ddddocr', 'captcha_recognizer', 'sz' } do LAZY[n] = function(t) rawset(t, n, require(n)) end end -- LAZY.ncnn
+E.DD = D:gsub('/$', '') E.NAME = E.DD:match('[^/]+$') E.short = function(p) return type(p) == 'string' and p:sub(1, #D) == D and p:sub(#D + 1) or p end
+function LAZY.BOX(t) t.BOX = image.new(80, 60) for y = 15, 44 do for x = 20, 59 do t.BOX:set_color(x, y, 0xffffff) end end end
+function LAZY.BOX2(t) t.BOX2 = E.BOX:copy() for y = 5, 34 do for x = 5, 34 do t.BOX2:set_color(x, y, 0x808080) end end end
+function LAZY.WP(t) t.WP = cv.to_image(E.noise(200, 160, 3, 5, 0, 0)) end
 -- where a module of the original lies is not compared
-local function plain(s) return (s:gsub('/var/mobile/Media/1ferver/lua/[%w_]+%.lua:%d+: ', ''):gsub('/var/mobile/Media/1ferver/log/', '<D>'):gsub(D:gsub('%p', '%%%0'), '<D>')) end
+local function plain(s) return (s:gsub('/var/mobile/Media/1ferver/lua/[%w_]+%.lua:%d+: ', ''):gsub('"[%w_]+%.lua:%d+: ', '"'):gsub('/var/mobile/Media/1ferver/log/', '<D>'):gsub(D:gsub('%p', '%%%0'), '<D>')) end
 local wrong, n = {}, 0
 local function check(text) for line in text:gmatch('[^\n]+') do local e, want = line:match('^(.-) => (.*)$') local got = ask(e) n = n + 1 if want ~= '?' and plain(got) ~= plain(want) then wrong[#wrong + 1] = e .. '\n  original ' .. want .. '\n  ours     ' .. got end end end
 check [=[
@@ -609,6 +613,11 @@ tostring(VC:read()) => ?
 VC:read() => nil
 VC:release() => (none)
 file.remove('/var/mobile/Media/1ferver/log/cb_refcv_v.avi') => ?
+image.cv.compare_image(BOX, BOX2) => {{{x=5, y=5}, {x=5, y=34}, {x=34, y=34}, {x=34, y=5}}}
+image.cv.hough_circles(DISC, 'gradient', 1, 30, 100, 10, 5, 30) => {{f:110.5, f:80.5, f:15.9, radius=f:15.9, x=f:110.5, y=f:80.5}, {f:39.5, f:34.5, f:11.8, radius=f:11.8, x=f:39.5, y=f:34.5}}
+image.cv.imgproc.hough_circles(DISC, 'gradient', 1, 30, 100, 10, 5, 30) => {{f:110.5, f:80.5, f:15.9, radius=f:15.9, x=f:110.5, y=f:80.5}, {f:39.5, f:34.5, f:11.8, radius=f:11.8, x=f:39.5, y=f:34.5}}
+image.cv.find_polygon(BOX, { min_side_length = 10, max_side_length = 100, min_area = 100, max_area = 4000 }) => {{{x=20, y=15}, {x=20, y=44}, {x=59, y=44}, {x=59, y=15}}}
+image.cv.detect_templates(WP, { WP:crop(40, 30, 139, 119) }) => {{{x=40, y=30}, {x=140, y=30}, {x=140, y=120}, {x=40, y=120}, angle=f:0, confidence=f:70.588, index=1}}
 ]=]
 for _, f in ipairs { 'cb_refcv_a.png', 'cb_refcv_v.avi', 'cb_refcv_e.txt' } do os.remove(D .. f) end
 if #wrong > 0 then error(#wrong .. ' of ' .. n .. ' answers differ from the original:\n' .. table.concat(wrong, '\n'), 0) end

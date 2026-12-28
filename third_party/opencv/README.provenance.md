@@ -16,6 +16,8 @@
   getPerspectiveTransform, nearest-neighbour warpPerspective).
   In `Lua/compat/image_cv_remap.h` (part of image_cv.c): `modules/imgproc/src/imgwarp.cpp` (warpAffine, warpPerspective, remap with their tables of weights),
   `resize.cpp` and `fixedpoint.inl.hpp` (linear, cubic, Lanczos, area and INTER_LINEAR_EXACT of every kind of number that the library takes, in the arithmetic order of the arm64 build).
+  In `Lua/compat/image_cv_fit.h` (part of image_cv.c): `modules/imgproc/src/shapedescr.cpp` (fitEllipse, fitEllipseAMS, fitEllipseDirect), `phasecorr.cpp` (phaseCorrelate) and
+  `modules/core/src/lda.cpp` (the eigenvalue solver of general matrices, itself after JAMA, public domain).
 - Checked with: `tests/cvobj/run.sh` (needs a build of OpenCV 3.4.20 with the aruco module, `MOC_OPENCV3_PREFIX`; hog_descriptor is compared with the arm64 build, `MOC_OPENCV3_ARM_PREFIX`),
   `tests/cvfeat/run.sh` (group img: morphology, resize, warps, remap; arm64 build).
 
