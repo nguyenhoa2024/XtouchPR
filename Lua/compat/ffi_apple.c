@@ -177,7 +177,7 @@ static void do_run_in_mode(void *p) { Run *r = p; r->result = CFRunLoopRunInMode
 static int l_rl_run(lua_State *L) { moc_run_waiting(L, do_run, NULL); return 0; }
 static int l_rl_run_in_mode(lua_State *L) {
   if (!lua_isnoneornil(L, 1)) luaL_checkstring(L, 1);
-  Time seconds = luaL_optnumber(L, 2, 0);
+  Time seconds = luaL_optnumber(L, 2, 1e10);                             /* left out: until the loop is stopped or has nothing left (asked 28 Dec 2026) */
   Run r = {mode_arg(L, 1), seconds, (Bool)lua_toboolean(L, 3), 0};
   moc_run_waiting(L, do_run_in_mode, &r);
   CFRelease(r.mode);
@@ -191,13 +191,23 @@ extern void objc_autoreleasePoolPop(void *pool);
 static void *objc_autoreleasePoolPush(void) { return NULL; }
 static void objc_autoreleasePoolPop(void *pool) { (void)pool; }
 #endif
-static int l_rl_run_pool(lua_State *L) {                                 /* one pool around the whole wait, drained also after an error */
-  int n = lua_gettop(L);
-  void *pool = objc_autoreleasePoolPush();
-  lua_pushcfunction(L, l_rl_run_in_mode); lua_insert(L, 1);
-  int rc = lua_pcall(L, n, 1, 0);
-  objc_autoreleasePoolPop(pool);
-  return rc ? lua_error(L) : 1;
+/* (mode, seconds): runs until the loop is stopped or has nothing left; `seconds` is not a limit (asked 28 Dec 2026: 0.2 ran on until the stop at 0.3), here it is how long one pool lives. */
+static void do_run_pool(void *p) {
+  Run *r = p;
+  do {
+    void *pool = objc_autoreleasePoolPush();
+    r->result = CFRunLoopRunInMode(r->mode, r->seconds, r->handled);
+    objc_autoreleasePoolPop(pool);
+  } while (r->result == 3 && !moc_host_should_stop() && !moc_lock_ending());      /* 3: the time is over */
+}
+static int l_rl_run_pool(lua_State *L) {
+  if (!lua_isnoneornil(L, 1)) luaL_checkstring(L, 1);
+  Time seconds = luaL_optnumber(L, 2, 1);
+  Run r = {mode_arg(L, 1), seconds >= 0.01 ? seconds : 0.01, 0, 0};
+  moc_run_waiting(L, do_run_pool, &r);
+  CFRelease(r.mode);
+  lua_pushinteger(L, r.result);
+  return 1;
 }
 static int l_rl_current(lua_State *L) { lua_pushlightuserdata(L, (void *)(uintptr_t)CFRunLoopGetCurrent()); return 1; }
 static int l_rl_main(lua_State *L) { lua_pushlightuserdata(L, (void *)(uintptr_t)CFRunLoopGetMain()); return 1; }
@@ -230,7 +240,7 @@ static int l_timer_create(lua_State *L) {
 static int l_observer_create(lua_State *L) {
   Ref allocator = moc_ptr_opt(L, 1);
   luaL_checktype(L, 5, LUA_TFUNCTION);
-  lua_Integer activities = luaL_optinteger(L, 2, 0x0FFFFFFF), order = luaL_optinteger(L, 4, 0);
+  lua_Integer activities = luaL_optinteger(L, 2, 0), order = luaL_optinteger(L, 4, 0);
   Bool repeats = (Bool)lua_toboolean(L, 3);
   prune();
   MocKept *k = moc_keep(L, 5);
@@ -330,7 +340,7 @@ static int l_queue_create_target(lua_State *L) {
 static int l_attr_inactive(lua_State *L) { lua_pushlightuserdata(L, (void *)dispatch_queue_attr_make_initially_inactive(attr_arg(L, 1, 0, ATTR_NUM))); return 1; }
 static int l_attr_autorelease(lua_State *L) {
   void *attr = attr_arg(L, 1, 0, ATTR_NUM);
-  lua_pushlightuserdata(L, (void *)dispatch_queue_attr_make_with_autorelease_frequency(attr, (dispatch_autorelease_frequency_t)luaL_optinteger(L, 2, 0)));
+  lua_pushlightuserdata(L, (void *)dispatch_queue_attr_make_with_autorelease_frequency(attr, (dispatch_autorelease_frequency_t)lua_tointeger(L, 2)));
   return 1;
 }
 static int l_attr_qos(lua_State *L) {

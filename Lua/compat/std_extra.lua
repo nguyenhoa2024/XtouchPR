@@ -339,10 +339,10 @@ do
   local function idle(t) if not t.started then return t end local at = getinfo(2, 'n') error((at and at.namewhat == 'method' and "calling '%s' on bad self (task is launched)" or "bad argument #1 to '%s' (task is launched)"):format(at and at.name or '?'), 3) end
   local function stream(t, s) local v = t.io[s] if v == nil then v = pipe() t.io[s] = v end return v end                    -- a stream nobody has set is a pipe
   for _, s in ipairs { 'stdin', 'stdout', 'stderr' } do
-    T['set_' .. s] = function(t, v)                                      -- a pipe, "std", "/dev/null" or a path
-      t = idle(own(t, TASK)) if data[v] and data[v].kind == PIPE then data[v].given = true elseif type(v) ~= 'string' then cbad(2, 'set_' .. s, PIPE, v == nil and 1 or 2, v) end t.io[s] = v
+    T['set_' .. s] = function(t, v)                                      -- a pipe, "std", "/dev/null", a path, or nil: none of its own (the program gets the script's), the getter answers nil
+      t = idle(own(t, TASK)) if data[v] and data[v].kind == PIPE then data[v].given = true elseif v == nil then v = false elseif type(v) ~= 'string' then cbad(2, 'set_' .. s, PIPE, 2, v) end t.io[s] = v
     end
-    T[s] = function(t) local v = stream(own(t, TASK), s) if data[v] then data[v].asked = true end return v end
+    T[s] = function(t) local v = stream(own(t, TASK), s) if data[v] then data[v].asked = true end return v or nil end
   end
   function T.set_work_dir(t, d) t = idle(own(t, TASK)) if type(d) ~= 'string' then cbad(2, 'set_work_dir', 'string', d == nil and 1 or 2, d) end t.cwd = d return true end
   function T.work_dir(t) return own(t, TASK).cwd or lfs.currentdir() end
@@ -368,7 +368,7 @@ do
     local function undo(...) for _, f in ipairs(tmp) do N.close(f) end return ... end
     for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do
       local v = stream(t, s) local p = data[v]
-      if v == 'std' then fds[s] = i - 1 elseif p then fds[s] = i == 1 and p.r or i > 1 and p.w or nil if not fds[s] then return undo(false, s .. ': the pipe is closed') end
+      if v == 'std' or v == false then fds[s] = i - 1 elseif p then fds[s] = i == 1 and p.r or i > 1 and p.w or nil if not fds[s] then return undo(false, s .. ': the pipe is closed') end
       elseif v ~= '/dev/null' then local fd, e = N.open(v, i == 1 and 'r' or 'w') if not fd then return undo(false, v .. ': ' .. e) end fds[s] = fd tmp[#tmp + 1] = fd end
     end
     local pid, e, c = N.spawn(t.path, t.argv, { stdin = fds.stdin, stdout = fds.stdout, stderr = fds.stderr, cwd = t.cwd, env = t.envs }) undo()

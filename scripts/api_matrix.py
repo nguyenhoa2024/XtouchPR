@@ -237,7 +237,7 @@ def generate():
         s = os.path.basename(p)[:-4].replace("_check", "")
         if s in results:
             for k, line in called_in(text(p), names, methods).items(): onphone.setdefault(k, ("tests/device/%s_check.lua:%d" % (s, line), results[s]))
-    observed = "".join(text(path("docs", d)) for d in ("ORIGINAL-20261225.md", "COMPAT-STD.md", "HANDBOOK-PARITY.md")); words = set(re.findall(r"[A-Za-z_][\w.:]*", observed))
+    asked = replays(); observed = "".join(text(path("docs", d)) for d in ("ORIGINAL-20261225.md", "COMPAT-STD.md", "HANDBOOK-PARITY.md")); words = set(re.findall(r"[A-Za-z_][\w.:]*", observed))
     def note(k, what):
         for a in notes:
             if a[0] == k[0] and re.fullmatch(a[1], k[1]) and re.fullmatch(a[2], k[2]) and a[3] == what: return a
@@ -264,7 +264,7 @@ def generate():
             if only: good = True; c = c[:4] + [c[4] or only[5], c[5]]
             if c: test = c[4] or "chỉ gọi sai đối số hoặc bị từ chối"; res = "PC đạt: " + only[4] if only else "PC đạt (%s bài)" % c[3] if good else "PC: " + ("từ chối: " + c[5] if c[5] else "chỉ kiểm lỗi")
             if ph: test = (test + "; " if test else "") + ph[0]; res = (res + "; " if res else "") + "iPhone %s" % ("đạt" if ph[1][1] == "0" else "bộ này có %s lỗi" % ph[1][1])
-            mod = any(re.match(r"third_party/|Lua/l\w+\.c|Lua/lpeg", x) for x in i[1:3]); full = show(k); ref = full in public or full in words or (k[0] == "object" and k[2] in words) or (k[0] == "module" and (k[1] + "." + k[2] in words or k[1].split(".")[-1] + "." + k[2] in words)) or bool(c and ("observed" in c[4] or replayed(c[4], k[2]))) or mod
+            mod = any(re.match(r"third_party/|Lua/l\w+\.c|Lua/lpeg", x) for x in i[1:3]); full = show(k); ref = full in public or full in words or (k[0] == "object" and k[2] in words) or (k[0] == "module" and (k[1] + "." + k[2] in words or k[1].split(".")[-1] + "." + k[2] in words)) or bool(c and ("observed" in c[4] or replayed(c[4], k[2]))) or mod or bool(note(k, "REFERENCE")) or (full in asked if k[0] != "object" else k in methods.get(k[2], ()) and ":" + k[2] in asked)
             if good and ph and ph[1][1] == "0": st = "FULL-VERIFIED" if ref else "UNVERIFIED"
             elif good or (ph and ph[1][1] == "0"): st = "TEST-PASS" if ref else "UNVERIFIED"
             elif ph: st = "TEST-FAIL"
@@ -282,6 +282,17 @@ def generate():
         elif st in ("DEVICE-TEST-PENDING", "SOURCE-READY"): lack = lack or ("cần bài kiểm trên máy" if st[0] == "D" else "cần bài kiểm gọi đúng")
         table[k] = [("có" if k in old else "chưa ghi" if k[0] in ("js", "web") else "—"), ("có" if k in new else "—") + (" " + tag if tag else ""), "có" if has else "—", src, test, res, right or "không", st, lack, i[3]]
     return table, names, old, new, impl, const, results, phone
+def replays():
+    """names whose answers a replay test compares: whole dotted names, and :methods, of the lines "expression => answer" of the files that name the build that answered. The recorder cannot tell which file such a line
+    is of, the lines are loaded from texts. "=> ?" is run but not compared"""
+    out = set()
+    for t in glob.glob(path("tests", "**", "*.lua"), recursive=True):
+        s = text(t)
+        if re.search(r"1\.3\.8-\d+ answered", s[:600]):
+            for l in s.split("\n"):
+                e, m, want = l.partition(" => ")
+                if m and want != "?": e = re.sub(r"'[^']*'|\"[^\"]*\"", "''", e); out |= set(re.findall(r"(?<![\w.:])[A-Za-z_][\w.]*", e)) | set(re.findall(r"(?<=[\w)\]]):[A-Za-z_]\w*(?=\()", e))
+    return out
 NO_RETURN = re.compile(r"(?:unistd\.|stdlib\.|deprecated\.)?(?:exec|execp|execx|execlp|_exit|abort)")
 _replay = {}
 def replayed(tests, name):

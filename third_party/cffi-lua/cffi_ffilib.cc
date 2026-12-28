@@ -81,7 +81,11 @@ struct cdata_meta {
     }
 
     static int metatype_getmt(lua_State *L, int idx, int &mflags) {
-        auto &cd = ffi::tocdata(L, idx);
+        auto *cdp = ffi::testcval(L, idx);
+        if (!cdp) { /* XtouchPR: the other operand of a pointer may be any value */
+            return LUA_REFNIL;
+        }
+        auto &cd = *cdp;
         auto *decl = &cd.decl;
         auto tp = decl->type();
         if (tp == ast::C_BUILTIN_RECORD) {
@@ -763,7 +767,7 @@ struct cdata_meta {
     ) {
         if (!cd1 || !cd2) {
             auto *ccd = (cd1 ? cd1 : cd2);
-            if (!ccd->decl.arith() || !lua_isnumber(L, 2 - !cd1)) {
+            if (!ccd || !ccd->decl.arith() || !lua_isnumber(L, 2 - !cd1)) {
                 if (op_try_mt<mf1>(L, cd1, cd2)) {
                     return true;
                 } else if ((mf2 != mf1) && op_try_mt<mf2>(L, cd2, cd1)) {

@@ -43,7 +43,7 @@ local function ask(kind, spec)
   if not t.ok then return nil, t.error or kind .. ': refused' end t.ok = nil return t
 end
 local function missing(fn) return fn .. ': chỉ có trên iOS, hoặc hệ thống từ chối' end
-local function gone(fn) return fn .. (sys.interface_language():sub(1, 2) == 'vi' and ' đã bị xóa vì lý do chính sách' or ' has been removed for policy reasons') end      -- in the language of the interface, as in the original
+local function gone(fn) return fn .. (sys.interface_language():sub(1, 2) == 'vi' and ' đã bị xóa vì lý do chính sách' or ' has been removed for policy reasons') end P.gone = gone      -- in the language of the interface, as in the original
 local function removed(fn) return P.textfn(function() error(gone(fn), 3) end, 0, fn) end                -- a C function there: the calling line is in front, also in `return app.inject()`
 
 -- ---------- app ----------
@@ -157,10 +157,9 @@ do
   end
   -- Commands the original itself no longer has.
   for _, n in ipairs { 'inject', 'mem_base_address', 'mem_find', 'mem_read', 'mem_write', 'set_speed_add', 'set_orien', 'shake', 'views_info' } do app[n] = removed('app.' .. n) end
-  function app.eval(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'function' then bad('app.eval', 1, 'callinfo', 'table.function', ...) end error(gone('app.eval'), 2) end
+  function app.eval(...) local v = ... if math.type(v) == 'integer' then error("bad argument #1(callinfo) to 'app.eval' (table.function expected, got integer)", 2) end if type(v) ~= 'table' and type(v) ~= 'function' then bad('app.eval', 1, 'callinfo', 'table.function', ...) end error(gone('app.eval'), 2) end
   function app.set_tcc(...) text('app.set_tcc', 1, nil, ...) return false, 'app.set_tcc: XtouchPR không đổi quyền riêng tư của ứng dụng; hãy đổi trong Cài đặt' end
   gps = gps or {} gps.fake, gps.clear = removed('gps.fake'), removed('gps.clear')
-  add(_G, 'fakeGPS', gps.fake)
 end
 
 -- ---------- device ----------
@@ -200,7 +199,7 @@ do
   end end
   function device.set_brightness(...) local v = number(called('setBacklightLevel'), 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return done(or_root(ok, e, 'brightness', math.max(0, math.min(1, v)))) end
   function device.set_volume(...) return done(old.set_volume(number(called('setVolumeLevel'), 1, nil, ...))) end
-  function device.volume(...) if (...) == nil then return old.volume() end return N.volume and N.volume(text('device.volume', 1, nil, ...)) or old.volume() end      -- ([category]): "Ringtone"
+  function device.volume(...) if (...) == nil then return old.volume() end local kind = text(called('device.volume'), 1, nil, ...) return N.volume and N.volume(kind) or old.volume() end      -- ([category]): "Ringtone"
   function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return done(or_root(ok, e, 'name', nil, s)) end
   function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return done(or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0)) end
   -- The names the original has since 1.3.8-20261225 for what device.* asks and sets (observed there on 2026-12-25, iPhone 6s, iOS 15.8.5): the setters take a boolean and answer true,

@@ -909,7 +909,7 @@ do
   function P.make_http(method)
     local has_body, name = method ~= 'GET' and method ~= 'HEAD', method:lower()
     return function(url, timeout, headers, data, raw)
-      if type(url) == 'userdata' and P.http_session then return P.http_session(method, url, timeout, headers, data, raw) end
+      if type(url) == 'userdata' and P.http_session then local r = table.pack(P.http_session(method, url, timeout, headers, data, raw)) return table.unpack(r, 1, r.n) end      -- no tail call: errors name the method as the calling line does
       if type(url) ~= 'string' and type(url) ~= 'table' then error(("bad argument #1(session) to 'http.%s' (http_session_object expected, got %s)"):format(name, type(url)), 2) end
       if type(url) == 'table' and type(url.url) ~= 'string' then error(("bad argument #1 to field '%s' (field `url` must be a string)"):format(name), 2) end
       local o = url

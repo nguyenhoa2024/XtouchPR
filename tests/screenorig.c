@@ -118,7 +118,7 @@ int main(void){
         "  assert(screen.get_color(6,0)==0 and screen.get_color(-1,2)==0 and screen.get_color('4',1.9)==0x112233 and select('#',screen.get_color_rgb(99,99))==3)\n"
         "  for o=0,3 do assert(screen.init(o)==(o==0 and 0 or o-1) and screen.orientation()==o and screen.current_init_orien()==o and screen.width()==6 and screen.image():width()==(o%3==0 and 6 or 4)) end\n"
         "  assert(screen.init(9)==3 and screen.init(-1)==3 and screen.init(0)==0 and not screen.is_kept() and screen.is_window_surface_fallback()==false)\n"
-        "  local s,w,h,row=screen.surfbytes() assert(#s==row*h and w==6 and h==4 and row==64 and s:byte(row+17)==0x33 and s:byte(row+19)==0x11) local p=image.load_pixels_data(s,w,h,row) assert(p:get_color(4,1)==0x112233)\n"
+        "  assert(select('#',screen.surfbytes())==1) local s,w,h=screen.surfbytes(),6,4 local row=#s//h assert(#s==row*h and w==6 and h==4 and row==64 and s:byte(row+17)==0x33 and s:byte(row+19)==0x11) local p=image.load_pixels_data(s,w,h,row) assert(p:get_color(4,1)==0x112233)\n"
         "  local c,at=screen.compile({{{4,1,0x112233},{5,1,0x445566,90}},{{1,2}}}) assert(#c==1 and at==2 and c:match()==1 and #screen.compile({})==0 and not pcall(screen.is_colors,c))\n"
         "  screen.set_dev_size(12,8) assert(screen.get_color(8,2)==0x112233 and screen.is_colors({{8,2,0x112233},{10,2,0x445566}})) local x,y=screen.find_color(0x778899) assert(x==4 and y==2) assert(screen.image(8,2,11,5):width()==2) screen.set_scale(1,1) assert(screen.get_color(4,1)==0x112233) end\n"
         "assert(screen.get_color(0,0)~=k1)\n"

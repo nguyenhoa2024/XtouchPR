@@ -108,7 +108,7 @@ static int textfn_call(lua_State *L) {
         int t = lua_type(L, i); if (t == LUA_TSTRING) continue;
         if (t == LUA_TNUMBER) { lua_tostring(L, i); continue; }
         if (*name == '?') { lua_pushfstring(L, "bad argument #%d to '?' (string expected, got %s)", i, t == LUA_TNONE ? "nil" : lua_typename(L, t)); return lua_error(L); }      /* a Lua function in the original: no name, no line */
-        const char *got = t == LUA_TNONE ? "no value" : lua_typename(L, t); lua_Debug a; int arg = i;
+        const char *got = t == LUA_TNONE ? "no value" : luaL_getmetafield(L, i, "__name") == LUA_TSTRING ? lua_tostring(L, -1) : lua_typename(L, t); lua_Debug a; int arg = i;
         if (lua_getstack(L, 0, &a) && lua_getinfo(L, "n", &a) && a.name) {
             if (!strcmp(a.namewhat, "method") && --arg == 0) return luaL_error(L, "calling '%s' on bad self (string expected, got %s)", a.name, got);
             name = a.name;

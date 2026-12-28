@@ -1,4 +1,4 @@
-# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT ERROR-ONLY APPLE-SOURCE MODEL-SOURCE), text, place
+# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT ERROR-ONLY REFERENCE APPLE-SOURCE MODEL-SOURCE), text, place
 global		xxt_encript4|xxt_inspect4	MISSING	phần bảo vệ script của bản gốc: để yên, không tìm hiểu, không làm lại	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
 global		XXT_RUNTIME_.*	MISSING	hàm C nội bộ của bản gốc, không có tài liệu, lời gọi nào cũng là lời gọi thật nên không hỏi được	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
 global		ts_refresh_if_needed|new_owned_block|release_owned_block	MISSING	hàm nội bộ, không biết nghĩa đối số bằng quan sát an toàn	docs/ORIGINAL-20261225.md “Không làm và lý do”
@@ -28,7 +28,7 @@ module	ui_elerthelper	enable|disable	UNVERIFIED	lượt bật thành công và c
 module	localization	set_configured_language|pin_current|pin_script_current	UNVERIFIED	chưa gọi trên bản gốc, hành vi là của XtouchPR	docs/ORIGINAL-20261225.md “Phần chưa làm của nhóm này”
 global		(wificonf|ethconf).set_config	UNVERIFIED	đường ghi mới chạy với bản giả trên PC	docs/ORIGINAL-20261225.md “set_config”
 global		sys.set_(location_services|user_tracking|personalized_advertising)	UNVERIFIED	câu lỗi đối số chưa hỏi	docs/ORIGINAL-20261225.md dòng 398
-global		accelerometer.(shake|rotate.*)	UNVERIFIED	chưa gọi trên bản gốc	docs/ORIGINAL-20261225.md dòng 398
+global		accelerometer.(shake|rotate.*)	UNVERIFIED	lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc	docs/ORIGINAL-20261225.md dòng 398
 global		touch.*|key.*|mouse.*|gamepad.*	RIGHT	com.apple.private.hid.client.event-dispatch, …service-protected	docs/APPLE-PERMISSION-MATRIX.md
 object	xxtouch.hardware_.*|pos.*	click|dbclick|double_click|down|up|move|scroll|set_dpad|set_stick	RIGHT	com.apple.private.hid.client.event-dispatch	docs/APPLE-PERMISSION-MATRIX.md
 global		device.(join_wifi|forget_wifi)	RIGHT	com.apple.developer.networking.HotspotConfiguration	docs/APPLE-PERMISSION-MATRIX.md
@@ -49,3 +49,26 @@ global		os\.(exit|restart)|lua_restart|lua_exit|luaExit|thread\.exit	ERROR-ONLY	
 module	unix	execl|execlp|execvp|execve|exit|_exit	ERROR-ONLY	không quay về: bài kiểm xem điều xảy ra sau đó	tests/extlibs/matrix_ready.lua
 js		.*form-data.*\._(ensureStarted|pumpQueue|pumpStream)	INCOMPLETE	nửa trong của luồng gửi: gọi thẳng thì báo lỗi rõ; append, pipe, submit, getBuffer không cần chúng	Lua/compat/jsnode/form-data.js
 object	paddle_yolov3_object_detector	destroy|predict	MODEL-SOURCE	cần tệp mô hình YOLOv3, ở đây không có	Lua/compat/image_paddle.lua:136
+global		device\.(airplane_mode|bluetooth|data|vpn|wifi|mute|reduce_motion_slide)_(on|off)|set(AirplaneMode|BTEnable|CellularDataEnable|VPNEnable|WifiEnable|RotationLockEnable|AutoLockTime|BacklightLevel|VolumeLevel)|device\.change_resolution|resetIDLETimer	UNVERIFIED	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc	docs/ORIGINAL-20261225.md “Lượt ask”
+global		accelerometer\.(shake|rotate_home_on_\w+)|shakeDevice|vibrator|notifyVibrate|device\.home_(double_)?tap|playAudio|device\.stop_sound|snapAndSave|(un)?lockDevice|answer_call|reject_call	UNVERIFIED	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc	docs/ORIGINAL-20261225.md “Lượt ask”
+global		async_alert\.new|dialog(Input|Ret)|showFloatButton|xpp\.xui\.(show|reload)|xui_dialog_show|xui_dialog_dismiss|utils\.close_code_scanner	UNVERIFIED	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi	docs/ORIGINAL-20261225.md “Lượt ask”
+global		app\.kill|appKill|closeApp|runApp|openURL|ipaInstall|profile\.(install|remove)	UNVERIFIED	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc	docs/ORIGINAL-20261225.md “Lượt ask”
+global		clear\.(memory|pasteboard)|clear(Cookies|Pasteboard)|copyText|(read|write)Pasteboard|pasteboard\.dump|utils\.clear_contacts_start|fix_xxt_dirs_permissions	UNVERIFIED	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc	docs/ORIGINAL-20261225.md “Lượt ask”
+global		device\.(join_wifi_safe|(start_)?scan_wifi(_safe|_unsafe)?)	UNVERIFIED	quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc	docs/ORIGINAL-20261225.md “Lượt ask”
+global		getNet(IP|Time)	UNVERIFIED	hỏi một máy chủ bên ngoài: không gọi trên bản gốc	docs/ORIGINAL-20261225.md “Lượt ask”
+global		profile\.filter|wLog	UNVERIFIED	chưa hỏi bản gốc: không rõ có ghi hồ sơ hay tệp nhật ký của nó không	docs/ORIGINAL-20261225.md “Lượt ask”
+global		lua_restart	UNVERIFIED	khởi động lại script: không ghi được câu trả lời trong một lượt hỏi	docs/ORIGINAL-20261225.md “Lượt ask”
+global		ui_element_builtin\.(click|expand|set_checked|set_auto_restart_call_count_threshold)	UNVERIFIED	lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc	docs/ORIGINAL-20261225.md “ui_element 0.6.6”
+object	async_alert\{object\}	dismiss	UNVERIFIED	cần một hộp thoại đang hiện: không gọi trên bản gốc	docs/ORIGINAL-20261225.md “Lượt ask”
+object	XXTNSTaskPtrMeta	interrupt|termination_(reason|status)	UNVERIFIED	cần một chương trình đang chạy hoặc đã chạy bằng sys.task0: lượt này chỉ hỏi đối tượng chưa chạy; sys.task đã đối chiếu	docs/ORIGINAL-20261225.md “Lượt ask”
+object	XXTNSTaskPtrMeta	set_(qos|std\w+)	REFERENCE	trả lời ngày 28/12/2026	tests/compat/matrix_pos.lua:35, tests/compat/observed_ask28.lua
+object	XXTTask2PtrMeta	interrupt|set_(gid|pgid|qos|std\w+)|termination_(reason|status)	REFERENCE	trả lời ngày 24/12 và 28/12/2026	tests/compat/observed_cx.lua:1200, 1313, 1316, 1318; tests/compat/observed_ask28.lua
+object	XXTNSPipePtrMeta	rclose	REFERENCE	trả lời ngày 24/12/2026	tests/compat/observed_cx.lua:1317
+object	cffi_cdata_handle	__(band|bnot|bor|bxor|div|eq|idiv|le|mod|mul|pow|shl|shr|sub|unm)	REFERENCE	trả lời ngày 28/12/2026, gọi bằng phép tính	tests/ffi/observed_ask_cdata.lua
+object	pos\{method\}	__(add|concat|len|mod|pow)	REFERENCE	trả lời ngày 28/12/2026, gọi bằng phép tính	tests/compat/observed_ask28.lua
+object	image_object	new_(cg|ui)image|(paddle|tess)_ocr	REFERENCE	trả lời ngày 28/12/2026	tests/compat/observed_ask28.lua
+global		pos\.(dbclick|double_click|touchMoveTo)|moveZoom(In|Out)	REFERENCE	ghi bằng hid_start_record ngày 24/12/2026	docs/ORIGINAL-COMPARISON.md:406
+global		luaExitIfCall	REFERENCE	trả lời ngày 23/12/2026	tests/compat/ts_values.lua
+global		screen\.capture3	REFERENCE	trả lời ngày 24/12 và 28/12/2026	docs/ORIGINAL-COMPARISON.md:412
+global		sys\.dismiss_alerts	REFERENCE	trả lời ngày 24/12/2026: đóng hộp thoại của chính script	docs/ORIGINAL-COMPARISON.md:49
+global		snapshotScreen	REFERENCE	bản gốc luôn báo hỏng, bản của ta ghi được ảnh (giữ, có chủ ý)	docs/ORIGINAL-COMPARISON.md:480
