@@ -1165,7 +1165,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('mobdebug').moai` | có | có | có | third_party/mobdebug/mobdebug.lua:1629 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').off` | có | có | có | third_party/mobdebug/mobdebug.lua:1189 → third_party/mobdebug/mobdebug.lua:747 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').on` | có | có | có | third_party/mobdebug/mobdebug.lua:1173 → third_party/mobdebug/mobdebug.lua:747 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mobdebug').onexit` = `os.exit` | có | có | có | iOS/AutoBridge.c:1917 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('mobdebug').onexit` = `os.exit` | có | có | có | iOS/AutoBridge.c:1917 | tests/compat_net/debug_exit.lua | PC đạt: không quay về: bài kiểm xem kịch bản dừng ngay sau đó | không | UNVERIFIED | cần mốc đối chiếu |
 | `require('mobdebug').output` | có | có | có | third_party/mobdebug/mobdebug.lua:1044 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').pause` | có | có | có | third_party/mobdebug/mobdebug.lua:1663 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').removebreakpoint` | có | có | có | third_party/mobdebug/mobdebug.lua:360 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1357,12 +1357,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('objc').responds` | có | có | có | Lua/compat/ffi_objc.lua:153 → Lua/compat/ffi_objc.lua:31 | tests/ffi/objc.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('objc').setmethodimp` | có | có | có | Lua/compat/ffi_objc.lua:175 → Lua/compat/ffi_objc.lua:34 | tests/ffi/objc.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('objc').superclass` | có | có | có | Lua/compat/ffi_objc.lua:150 → Lua/compat/ffi_objc.lua:29 | tests/ffi/objc.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('objc').throw` | có | có | có | Lua/compat/ffi_objc.lua:214 → Lua/compat/ffi.c:32 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('objc').throw` | có | có | có | Lua/compat/ffi_objc.lua:214 → Lua/compat/ffi.c:32 | tests/device/calls_check.lua:15 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('objc').tolua` | có | có | có | Lua/compat/ffi_objc.lua:184 → Lua/compat/ffi.c:32 | tests/ffi/objc.lua:13; tests/device/ffi_check.lua:33 | PC đạt (1 bài); bộ kiểm iPhone đạt | không | MISMATCH | đổi được cả NSDate, NSData và giữ chữ có byte 0; bản gốc từ chối NSDate, cắt chữ ở byte 0 (cố ý) (docs/ORIGINAL-20261225.md “objc”) |
 | `require('objc').toobj` | có | có | có | Lua/compat/ffi_objc.lua:183 → Lua/compat/ffi_objc.lua:99 | tests/ffi/objc.lua:14; tests/device/ffi_check.lua:34 | PC đạt (1 bài); bộ kiểm iPhone đạt | không | TEST-PASS |  |
-| `require('objc').try` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('objc').try` | có | có | có |  | tests/device/calls_check.lua:15 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('objc').try_catch` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').trycatch` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('objc').trycatch` | có | có | có |  | tests/device/calls_check.lua:15 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 
 ## onnxruntime
 
@@ -1959,7 +1959,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').tcgetwinsize` | có | có | có | third_party/luaposix/ext/posix/termio.c:315 | tests/compat/matrix_posixproc.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').tcsendbreak` | có | có | có | third_party/luaposix/ext/posix/termio.c:239 | tests/compat/matrix_posixproc.lua:24 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').tcsetattr` | có | có | có | third_party/luaposix/ext/posix/termio.c:266 | tests/compat/matrix_posixproc.lua:23 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').tcsetpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1173 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Bad file descriptor | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('posix').tcsetpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1173 | tests/compat/calls_misc.lua | PC đạt: lời gọi đúng chạy trong tiến trình con (đổi phiên và nhóm của chính nó), bộ ghi không thấy: bài kiểm đọc mã thoát của con | không | TEST-PASS |  |
 | `require('posix').tcsetwinsize` | có | có | có | third_party/luaposix/ext/posix/termio.c:349 | tests/compat/matrix_posixproc.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').timeradd` | có | có | có | third_party/luaposix/lib/posix/init.lua:249 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_net.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').timercmp` | có | có | có | third_party/luaposix/lib/posix/init.lua:274 | tests/compat/matrix_posix.lua; tests/compat/std_new.lua:50 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2168,7 +2168,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.unistd').sync` = `require('posix').sync` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1090 | tests/compat/matrix_posix.lua; tests/compat/matrix_posixproc.lua:35; tests/compat_net/matrix_files.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').sysconf` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1108 | tests/compat/matrix_posix.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').tcgetpgrp` = `require('posix').tcgetpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1154 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Bad file descriptor | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('posix.unistd').tcsetpgrp` = `require('posix').tcsetpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1173 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Bad file descriptor | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('posix.unistd').tcsetpgrp` = `require('posix').tcsetpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1173 | tests/compat/calls_misc.lua | PC đạt: lời gọi đúng chạy trong tiến trình con (đổi phiên và nhóm của chính nó), bộ ghi không thấy: bài kiểm đọc mã thoát của con | không | TEST-PASS |  |
 | `require('posix.unistd').truncate` = `require('posix').truncate` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1286 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').ttyname` = `require('posix').ttyname` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1126 | tests/compat/matrix_posixproc.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').unlink` = `require('posix').unlink` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1193 | tests/compat/matrix_posix.lua; tests/compat_net/matrix_files.lua | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -2201,10 +2201,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('secureview').add_subview` | — | có NEW | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('secureview').add_subview` | — | có NEW | có |  | tests/device/calls_check.lua:16 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('secureview').create` | — | có NEW | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('secureview').set_ignores_hit` | — | có NEW | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('secureview').set_secure` | — | có NEW | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('secureview').set_ignores_hit` | — | có NEW | có |  | tests/device/calls_check.lua:16 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
+| `require('secureview').set_secure` | — | có NEW | có |  | tests/device/calls_check.lua:16 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 
 ## serpent
 
@@ -2861,7 +2861,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('unix').syslog` | có | có | có | third_party/lunix/src/unix.c:10257 | tests/compat/matrix_posixproc.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').tcgetpgrp` | có | có | có | third_party/lunix/src/unix.c:10276 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Inappropriate ioctl for device | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('unix').tcgetsid` | có | có | có | third_party/lunix/src/unix.c:10289 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Inappropriate ioctl for device | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('unix').tcsetpgrp` | có | có | có | third_party/lunix/src/unix.c:10302 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Inappropriate ioctl for device | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').tcsetpgrp` | có | có | có | third_party/lunix/src/unix.c:10302 | tests/compat/calls_misc.lua | PC đạt: lời gọi đúng chạy trong tiến trình con (đổi phiên và nhóm của chính nó), bộ ghi không thấy: bài kiểm đọc mã thoát của con | không | TEST-PASS |  |
 | `require('unix').timegm` | có | có | có | third_party/lunix/src/unix.c:10359 | tests/extlibs/unix_lib.lua:73 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').truncate` | có | có | có | third_party/lunix/src/unix.c:10370 | tests/extlibs/unix.lua:8; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').tzset` | có | có | có | third_party/lunix/src/unix.c:10394 | tests/extlibs/unix_lib.lua:73 | PC đạt (1 bài) | không | TEST-PASS |  |

@@ -149,6 +149,9 @@ Cập nhật: 2026-12-28 13:00. Các dòng 50-xx mới qua bài kiểm trên PC;
 | 50-26 | So mô-đun với bản gốc và thư viện nguyên gốc: `objc` chưa hiểu cú pháp dấu chấm (`s.length()`), `objc.ipairs(5)` làm chết script; `unix.recvfromto` sai tham số thì treo; mã thoát và lỗi tham số của `unix`, `posix`, `spawn` | 0.50 | 🟡 | `tests/extlibs/upstream_*.lua`, `tests/ffi/observed_objc.lua`, `tests/ffi/upstream_spawn.lua`. Số lệnh có mốc đối chiếu: xem `docs/API-MATRIX-20261225.md` (đếm chặt từ 50-27) |
 | 50-27 | Codex soát chéo: `unix.arc4random_buf('3')` báo lỗi so sánh; bảng từng lệnh đếm quá dễ (tính cả lệnh chỉ thấy trong mã bài kiểm, và tên chỉ được nhắc trong tài liệu) | 0.50 | 🟡 | `tests/compat/unix_buffer.lua`, `tests/test_api_matrix.py`; “đạt và có mốc so” còn 2.794 trên 5.958 |
 | 50-28 | `objc.ipairs` với từ điển báo lỗi | 0.50 | 🟡 | Codex tìm ra; hỏi bản gốc 28/12/2026: trả khoá, đánh số từ 1; `tests/ffi/observed_objc.lua` |
+| 50-29 | `app.install` báo lỗi với mọi gói IPA hợp lệ | 0.50 | 🟡 | đọc nhầm số byte thay vì mục trong gói; `tests/compat/system_zcalls.lua`; cài thật chưa thử trên iPhone |
+| 50-30 | LuaPanda không dừng ở điểm dừng nằm trong coroutine | 0.50 | 🟡 | `Lua/compat/chunk.c`; `tests/compat_net/debug_panda.lua` |
+| 50-31 | `ftpPut(địa chỉ, tệp trong máy)` không nhận thứ tự này | 0.50 | 🟡 | nhận cả hai thứ tự; chưa so với bản gốc |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |

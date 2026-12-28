@@ -23,7 +23,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `Blob` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Blob.prototype.arrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:46 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Blob.prototype.bytes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:119 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Blob.prototype.slice` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1044 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Blob.prototype.slice` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Blob.prototype.stream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:47 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Blob.prototype.text` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_more_streams.lua:53 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:49 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -31,15 +31,15 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `Buffer.allocUnsafe` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:136 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.byteLength` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:140 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.compare` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:142 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Buffer.concat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1094 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Buffer.from` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:484 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Buffer.concat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Buffer.from` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:17 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.isBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:50 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.compare` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:142 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.copy` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:442 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.equals` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:159 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.fill` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:42 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.includes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:94 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Buffer.prototype.indexOf` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:998 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Buffer.prototype.indexOf` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.lastIndexOf` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:151 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readDoubleBE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readDoubleLE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -50,7 +50,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `Buffer.prototype.readInt32BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readInt32LE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readInt8` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Buffer.prototype.readUInt16BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:69 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Buffer.prototype.readUInt16BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readUInt16LE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readUInt32BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readUInt32LE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -60,14 +60,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `Buffer.prototype.readUint32BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:42 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readUint32LE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:42 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.readUint8` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:167 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Buffer.prototype.slice` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1044 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Buffer.prototype.slice` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.subarray` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:60 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.swap16` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:165 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.swap32` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:165 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.swap64` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:165 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.toJSON` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:127 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Buffer.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Buffer.prototype.write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:371 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Buffer.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Buffer.prototype.write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.writeDoubleBE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.writeDoubleLE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.writeFloatBE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -77,7 +77,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `Buffer.prototype.writeInt32BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.writeInt32LE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.writeInt8` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Buffer.prototype.writeUInt16BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:68 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Buffer.prototype.writeUInt16BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:24 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.writeUInt16LE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.writeUInt32BE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:68 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Buffer.prototype.writeUInt32LE` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -113,7 +113,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `ByteLengthQueuingStrategy.prototype.size` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:440 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `CDefParser.SyntaxError` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `CDefParser.SyntaxError.buildMessage` | chưa ghi | có | — |  |  |  | không | MISSING | chưa có tên này trong runtime của XtouchPR 0.49 |
-| `CDefParser.SyntaxError.prototype.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `CDefParser.SyntaxError.prototype.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `CDefParser.parse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Canvas` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:17 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `CanvasGradient` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:17 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -123,7 +123,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `CountQueuingStrategy` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:25 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `CountQueuingStrategy.prototype.size` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:440 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `CryptoKey` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:229 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `CryptoKey.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `CryptoKey.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `DOMException` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:115 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `DecompressionStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Duplex` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:83 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -134,7 +134,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `FormData.prototype._encode` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:95 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `FormData.prototype._getContentType` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:95 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `FormData.prototype._toMultipartBody` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:95 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `FormData.prototype.append` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:423 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `FormData.prototype.append` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `FormData.prototype.delete` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:53 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `FormData.prototype.entries` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:197 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `FormData.prototype.forEach` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:948 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -146,7 +146,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `FormData.prototype.values` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1089 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Headers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:51 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Headers.prototype._toObject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:95 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `Headers.prototype.append` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:423 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `Headers.prototype.append` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Headers.prototype.delete` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:53 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Headers.prototype.entries` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:197 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Headers.prototype.forEach` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:948 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -162,23 +162,23 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `PassThrough` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:93 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Path2D` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:17 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Readable` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `ReadableByteStreamController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `ReadableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableByteStreamController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `ReadableStream.prototype._callPullIfNeeded` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:97 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `ReadableStream.prototype._cancelSteps` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `ReadableStream.prototype._close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `ReadableStream.prototype._cancelSteps` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:40 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStream.prototype._close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:40 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `ReadableStream.prototype._error` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:97 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `ReadableStream.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:156 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `ReadableStream.prototype.getReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:22 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStream.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:40 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStream.prototype.getReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `ReadableStreamBYOBReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:162 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `ReadableStreamBYOBRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `ReadableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `ReadableStreamDefaultController.prototype.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `ReadableStreamDefaultController.prototype.enqueue` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStreamBYOBRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStreamDefaultController.prototype.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStreamDefaultController.prototype.enqueue` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `ReadableStreamDefaultController.prototype.error` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:4 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `ReadableStreamDefaultReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:161 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `ReadableStreamDefaultReader.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:156 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `ReadableStreamDefaultReader.prototype.read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStreamDefaultReader.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:40 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `ReadableStreamDefaultReader.prototype.read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `ReadableStreamDefaultReader.prototype.releaseLock` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Request` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:57 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Request.prototype.clone` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:59 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -195,21 +195,21 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `TextEncoder.prototype.encodeInto` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:76 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `TextEncoderStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Transform` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:88 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `TransformStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:24 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `TransformStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `TransformStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `TransformStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URL` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:161 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URL.canParse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:203 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URL.createObjectURL` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/observed_jsurl.lua:35 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URL.parse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URL.prototype._updateSearchFromParams` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:5 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URL.prototype.toJSON` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:127 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `URL.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `URL.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URL.revokeObjectURL` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/observed_jsurl.lua:35 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:67 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype._parseString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:7 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype._resetFromString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:8 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype._syncToURL` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:6 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `URLSearchParams.prototype.append` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:423 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `URLSearchParams.prototype.append` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype.delete` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:53 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype.entries` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:197 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype.forEach` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:948 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -219,23 +219,23 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `URLSearchParams.prototype.keys` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype.set` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:108 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype.sort` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:228 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `URLSearchParams.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `URLSearchParams.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `URLSearchParams.prototype.values` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1089 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WebSocket` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_names.lua:77 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WebSocket.Server` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WebSocketServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_names.lua:76 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `Writable` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_more_streams.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `WritableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:24 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `WritableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WritableStream.prototype._advanceQueue` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:97 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WritableStream.prototype._enqueue` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:97 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WritableStream.prototype._error` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:97 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WritableStream.prototype.getWriter` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `WritableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `WritableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WritableStreamDefaultWriter` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:165 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WritableStreamDefaultWriter.prototype.abort` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:110 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `WritableStreamDefaultWriter.prototype.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `WritableStreamDefaultWriter.prototype.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `WritableStreamDefaultWriter.prototype.releaseLock` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `WritableStreamDefaultWriter.prototype.write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:371 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `WritableStreamDefaultWriter.prototype.write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `XMLHttpRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_names.lua:75 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `XMLHttpRequest.getDefaultCookieJar` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:19 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `XMLHttpRequest.setDefaultCookieJar` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:62 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -249,26 +249,26 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_buffer_ctor` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_bun_ffi.CFunction` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_bun_ffi.CString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:55 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_bun_ffi.FFI_Int64` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_bun_ffi.FFI_Int64.fromHiLo` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:113 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.fromHiLo` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_bun_ffi.FFI_Int64.prototype.add` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/ffi/jscore.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.and` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.cmp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.and` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.cmp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_bun_ffi.FFI_Int64.prototype.eq` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:5 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.gt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.lt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.mul` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.neg` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.gt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.lt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.mul` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.neg` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_bun_ffi.FFI_Int64.prototype.not` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_names.lua:81 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_bun_ffi.FFI_Int64.prototype.or` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_names.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.shl` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.shr` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.sub` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1085 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.toBigInt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.toHex` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.shl` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.shr` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.sub` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:7 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.toBigInt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.toHex` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_bun_ffi.FFI_Int64.prototype.toNumber` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:51 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_bun_ffi.FFI_Int64.prototype.xor` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_bun_ffi.FFI_Int64.prototype.xor` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_bun_ffi.JSCallback` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:37 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_bun_ffi._gc` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_bun_ffi.allocArrayBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -386,7 +386,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_crypto.x509Parse` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_crypto.x509Verify` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_dns.Resolver` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_dns.Resolver.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:156 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_dns.Resolver.prototype.cancel` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:40 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.Resolver.prototype.getServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:77 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.Resolver.prototype.resolve` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:7 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.Resolver.prototype.resolve4` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -403,10 +403,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_dns.Resolver.prototype.resolveTxt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.Resolver.prototype.reverse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.Resolver.prototype.setServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_dns._resolve4WithServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_dns._resolve6WithServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_dns._resolveWithServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_dns._reverseWithServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_dns._resolve4WithServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:27 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_dns._resolve6WithServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:27 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_dns._resolveWithServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:27 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_dns._reverseWithServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:27 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.getServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:77 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.isIP` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.isIPv4` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -447,10 +447,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_dns.resolveTxt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:78 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.reverse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_dns.setServers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:65 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.FSWatcher` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.FileHandle` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.ReadStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_fs.WriteStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_fs.FSWatcher` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.FileHandle` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.ReadStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.WriteStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.access` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:21 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.accessSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:221 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.appendFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:15 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -459,7 +459,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_fs.chmodSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.chown` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:33 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.chownSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:35 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.closeSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:13 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.copyFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.copyFileSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -487,11 +487,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_fs.lstatSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:221 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.lutimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:91 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.lutimesSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:93 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.mkdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.mkdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.mkdirSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:7 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.mkdtemp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:51 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.mkdtempSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:236 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.open` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:29 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.open` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.openSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:225 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.opendir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:107 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.opendirSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:240 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -505,10 +505,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_fs.promises.link` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:62 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.promises.lstat` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:66 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.promises.lutimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:91 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.promises.mkdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.promises.mkdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.promises.mkdtemp` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:51 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.promises.open` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:29 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.promises.readFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:241 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.promises.open` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.promises.readFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.promises.readdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:100 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.promises.readlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:56 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.promises.realpath` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:70 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -521,8 +521,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_fs.promises.unlink` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:117 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.promises.utimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:85 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.promises.writeFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:13 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.readFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:241 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.readFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.readFileSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:8 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.readSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.readdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:100 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -548,23 +548,23 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_fs.utimes` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:85 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.utimesSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.watch` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:49 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_fs.write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:371 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_fs.write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.writeFile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:13 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.writeFileSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:7 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_fs.writeSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_http.ClientRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_http.IncomingMessage` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_http.ClientRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_http.IncomingMessage` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_http.Server` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_http.ServerResponse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_http.createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_http.ServerResponse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_http.createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:19 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_http.get` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:402 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_http.request` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:36 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_http.validateHeaderName` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:93 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_http.validateHeaderValue` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:93 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_http_server.IncomingMessage` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `__jsc_native_http_server.IncomingMessage` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_http_server.Server` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_http_server.ServerResponse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `__jsc_native_http_server.createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_http_server.ServerResponse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_http_server.createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:19 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_key.down` | chưa ghi | có | — |  | tests/compat/jsmore_node.lua:395 | đọc mã bài kiểm | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_key.up` | chưa ghi | có | — |  | tests/compat/jsmore_node.lua:395 | đọc mã bài kiểm | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
 | `__jsc_native_log` | chưa ghi | có | — |  |  |  | không | MISSING | nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có (docs/ORIGINAL-20261225.md “jscore: Chưa làm”) |
@@ -580,9 +580,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_net.Socket` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:44 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_net.SocketAddress` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:61 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_net.SocketAddress.parse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_net.connect` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:73 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_net.connect` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_net.createConnection` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:124 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_net.createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_net.createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:19 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_net.isIP` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_net.isIPv4` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_net.isIPv6` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -601,7 +601,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_path.basename` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:22 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_path.dirname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:21 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_path.extname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_path.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_path.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_path.isAbsolute` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_path.join` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_path.normalize` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -624,7 +624,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `__jsc_native_sys.ctlbyname` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:398 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_sys.log` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:2 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_sys.mgcopyanswer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:398 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `__jsc_native_sys.msleep` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1089 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `__jsc_native_sys.msleep` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:6 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_sys.mtime` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:398 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_sys.port` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:398 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `__jsc_native_sys.toast` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:398 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -708,13 +708,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `assert` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.AssertionError` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:21 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.AssertionError.prototype.toJSON` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:127 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.AssertionError.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.deepEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `assert.AssertionError.prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `assert.deepEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:34 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.deepStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.doesNotMatch` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.doesNotReject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:153 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.doesNotThrow` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.equal` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `assert.equal` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:34 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.fail` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:123 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.ifError` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.match` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1143 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -722,16 +722,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `assert.notDeepStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.notEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.notStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.ok` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `assert.ok` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.rejects` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:148 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.strict` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `assert.strict` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:34 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.AssertionError` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:21 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.strict.deepEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `assert.strict.deepEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:34 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.deepStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.doesNotMatch` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.doesNotReject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:153 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.doesNotThrow` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.strict.equal` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `assert.strict.equal` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:34 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.fail` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:123 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.ifError` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.match` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1143 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -739,9 +739,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `assert.strict.notDeepStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.notEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.notStrictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.strict.ok` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `assert.strict.ok` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.rejects` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsfs.lua:148 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `assert.strict.strict` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `assert.strict.strict` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:34 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.strictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strict.throws` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `assert.strictEqual` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:122 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -751,7 +751,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `btoa` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:82 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `bun_ffi.CFunction` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `bun_ffi.CString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:55 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `bun_ffi.FFI_Int64` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `bun_ffi.FFI_Int64` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:10 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `bun_ffi.JSCallback` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:37 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `bun_ffi._cleanup` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:17 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `bun_ffi.abi` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:13 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -790,7 +790,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `clearImmediate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:88 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `clearInterval` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:44 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `clearTimeout` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:87 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `confirm` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `confirm` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:38 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.assert` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.clear` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:401 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.count` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:22 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -806,11 +806,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `console.log` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:2 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.profile` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.profileEnd` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `console.record` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `console.recordEnd` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `console.screenshot` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `console.record` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:36 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `console.recordEnd` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:36 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `console.screenshot` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:36 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.table` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:25 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `console.takeHeapSnapshot` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `console.takeHeapSnapshot` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:36 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.time` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.timeEnd` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `console.timeLog` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -825,7 +825,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `events.getEventListeners` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:104 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `events.getMaxListeners` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:94 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `events.listenerCount` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:94 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `events.once` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:149 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `events.once` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `events.setMaxListeners` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:103 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `fetch` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_more_streams.lua:53 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `loadCanvas` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:896 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -835,7 +835,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `module assert` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/js_origpath.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `module form-data` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `module node:form-data` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `msleep` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:1089 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `msleep` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:6 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `nextTick` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:139 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `procDict.get` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:402 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `procDict.put` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:402 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -865,16 +865,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `proc_queue_read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:77 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `process.chdir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:7 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `process.cwd` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:35 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `process.exit` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `process.exit` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:38 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `process.hrtime` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:90 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `process.nextTick` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:139 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `process.uptime` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:90 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `prompt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `prompt` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:38 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `querystring.decode` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:76 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `querystring.encode` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:76 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `querystring.escape` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:116 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `querystring.parse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `querystring.stringify` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:6 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `querystring.stringify` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:5 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `querystring.unescape` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:116 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `queueMicrotask` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/observed_jsnode.lua:106 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `registerFont` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:17 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -886,7 +886,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(app).bundlePath` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(app).bundle_path` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(app).bundles` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(app).close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(app).close` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(app).dataPath` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(app).data_path` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(app).entitlements` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:399 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1150,7 +1150,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(device).wifi_on` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:400 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(device).wifi_operation_info` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:400 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(dgram).Socket` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:44 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(dgram).createSocket` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:67 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(dgram).createSocket` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype._ensureStarted` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | INCOMPLETE | nửa trong của luồng gửi: gọi thẳng thì báo lỗi rõ; append, pipe, submit, getBuffer không cần chúng (Lua/compat/jsnode/form-data.js) |
 | `require(form-data).prototype._error` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsproc.lua:97 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype._generateBoundary` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:24 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1162,21 +1162,21 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(form-data).prototype._pumpQueue` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | INCOMPLETE | nửa trong của luồng gửi: gọi thẳng thì báo lỗi rõ; append, pipe, submit, getBuffer không cần chúng (Lua/compat/jsnode/form-data.js) |
 | `require(form-data).prototype._pumpStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | INCOMPLETE | nửa trong của luồng gửi: gọi thẳng thì báo lỗi rõ; append, pipe, submit, getBuffer không cần chúng (Lua/compat/jsnode/form-data.js) |
 | `require(form-data).prototype._read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:37 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(form-data).prototype._trackLength` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require(form-data).prototype.append` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:423 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(form-data).prototype._trackLength` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(form-data).prototype.append` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.getBoundary` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:68 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(form-data).prototype.getBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:423 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(form-data).prototype.getBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.getHeaders` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:423 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.getLength` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:25 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(form-data).prototype.getLengthSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:423 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(form-data).prototype.getLengthSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.hasKnownLength` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:22 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.pause` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:27 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.pipe` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:174 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.resume` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:27 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.setBoundary` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:423 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(form-data).prototype.submit` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:27 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(form-data).prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:9 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(https).createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(form-data).prototype.toString` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(https).createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:19 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(https).get` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:402 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(https).request` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:36 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(image).load_data` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:486 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1185,11 +1185,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(internal/http_lookup).replaceHostInOptions` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:105 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(internal/http_lookup).replaceHostInUrl` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:104 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(internal/http_lookup).wrapRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:53 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(internal/lookup).defaultLookup` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require(internal/lookup).defaultLookup` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:28 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(internal/lookup).isIP` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_net.lua:45 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(internal/lookup).resolveHost` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:33 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(internal/lookup).wrapConnect` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:54 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(internal/lookup).wrapSend` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require(internal/lookup).wrapSend` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:28 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(internal/net_utils).badPort` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:99 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(internal/net_utils).copyOwn` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:100 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(internal/net_utils).invalidArgType` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:99 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1229,9 +1229,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(os).version` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:398 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(pasteboard).clear` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:401 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(pasteboard).dump` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(pasteboard).read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(pasteboard).read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(pasteboard).types` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:401 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(pasteboard).write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:371 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(pasteboard).write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(pasteboard).writeItems` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:401 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(pasteboard).write_items` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:401 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(plist).dataConvert` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1240,9 +1240,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(plist).dumpSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(plist).load` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(plist).loadSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(plist).read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(plist).read` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(plist).readSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(plist).write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:371 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(plist).write` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(plist).writeSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:397 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(screen).captureCanvas` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:394 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(screen).captureCanvasSync` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:394 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1266,16 +1266,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(stream).Readable` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).Readable.fromWeb` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:40 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).Readable.toWeb` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:38 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(stream).Stream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require(stream).Stream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).Stream.getEventListeners` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:104 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).Stream.listenerCount` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:94 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(stream).Stream.once` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:149 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(stream).Stream.once` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).Stream.setMaxListeners` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:103 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).Transform` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:88 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).Writable` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_more_streams.lua:23 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).Writable.toWeb` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:38 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).addAbortSignal` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:119 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(stream).destroy` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:82 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(stream).destroy` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).finished` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:113 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).getDefaultHighWaterMark` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:132 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream).isDestroyed` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:37 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1291,18 +1291,18 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(stream/web).CompressionStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream/web).CountQueuingStrategy` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:25 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream/web).DecompressionStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(stream/web).ReadableByteStreamController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require(stream/web).ReadableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:20 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(stream/web).ReadableByteStreamController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(stream/web).ReadableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:14 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream/web).ReadableStreamBYOBReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:162 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(stream/web).ReadableStreamBYOBRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require(stream/web).ReadableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require(stream/web).ReadableStreamBYOBRequest` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(stream/web).ReadableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream/web).ReadableStreamDefaultReader` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:161 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream/web).TextDecoderStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream/web).TextEncoderStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:30 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(stream/web).TransformStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:24 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(stream/web).TransformStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require(stream/web).WritableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:24 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(stream/web).WritableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require(stream/web).TransformStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(stream/web).TransformStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(stream/web).WritableStream` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(stream/web).WritableStreamDefaultController` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:12 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(stream/web).WritableStreamDefaultWriter` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:165 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(string_decoder).StringDecoder` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:117 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(timers).clearImmediate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:88 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1310,12 +1310,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require(timers).clearTimeout` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:87 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(timers).setImmediate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:88 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(timers).setInterval` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:44 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(timers).setTimeout` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:374 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(timers).setTimeout` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(tls).Server` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_jsown.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(tls).TLSSocket` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require(tls).connect` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:73 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(tls).TLSSocket` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:33 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(tls).connect` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:32 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(tls).createSecureContext` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:64 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `require(tls).createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_formdata.lua:26 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `require(tls).createServer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:19 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(tls).getCiphers` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:94 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(touch).down` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:395 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `require(touch).move` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:395 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1376,16 +1376,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require.setBaseDir` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:80 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `setImmediate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:88 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `setInterval` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:44 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `setTimeout` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:374 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `setTimeout` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `timers.promises.scheduler.wait` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:54 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `timers.promises.scheduler.yield` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:115 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `timers.promises.setImmediate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:88 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `timers.promises.setInterval` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsrest.lua:44 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `timers.promises.setTimeout` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:374 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `timers.promises.setTimeout` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:16 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.URL` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_http.lua:161 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.URLSearchParams` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_web.lua:67 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.Url` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/observed_jsurl.lua:35 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `url.Url.prototype.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `url.Url.prototype.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.Url.prototype.parse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.Url.prototype.resolve` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:7 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.Url.prototype.resolveObject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:212 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1393,7 +1393,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `url.domainToUnicode` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:204 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.fileURLToPath` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:204 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.fileURLToPathBuffer` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/observed_jsurl.lua:35 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `url.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `url.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.parse` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_xhr.lua:39 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.pathToFileURL` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:204 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `url.resolve` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsmore_node.lua:7 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
@@ -1405,7 +1405,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `util.createProxyObject` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:21 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `util.debuglog` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:73 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `util.deprecate` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:18 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
-| `util.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscanvas.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
+| `util.format` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jscalls.lua:3 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `util.formatWithOptions` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/matrix_js.lua:15 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `util.inherits` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnet_stream.lua:127 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |
 | `util.inspect` | chưa ghi | có | có | Lua/compat/jsnode, Lua/compat/ffi_js*.c | tests/compat/jsnode_node.lua:46 | đọc mã bài kiểm | không | SOURCE-ONLY | cần kết quả riêng cho lệnh |

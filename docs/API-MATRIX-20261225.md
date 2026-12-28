@@ -10,16 +10,16 @@ Mẫu số: **5958 lệnh gọi được của bản gốc mới** (hàm, phươ
 
 | Trạng thái | Biến toàn cục | Mô-đun qua require | Phương thức của đối tượng | Môi trường JavaScript (jscore) | Điểm gọi qua web | Tổng / 5958 | Nghĩa |
 |---|---:|---:|---:|---:|---:|---:|---|
-| SOURCE-ONLY | 61 | 7 | 5 | 1248 | 69 | 1390 | có trong mã kiểm thử, chưa có kết quả riêng cho lệnh |
+| SOURCE-ONLY | 58 | 7 | 5 | 1300 | 71 | 1441 | có trong mã kiểm thử, chưa có kết quả riêng cho lệnh |
 | FULL-VERIFIED | 0 | 0 | 0 | 0 | 0 | 0 | chạy đúng trên PC và trên iPhone (0.49), có mốc đối chiếu với bản gốc hoặc tài liệu |
-| TEST-PASS | 893 | 1635 | 266 | 0 | 0 | 2794 | đã được bài kiểm gọi và chạy đúng ở nơi ghi trong cột kết quả |
-| UNVERIFIED | 221 | 596 | 331 | 0 | 0 | 1148 | bài kiểm chạy đúng, nhưng chưa có mốc đối chiếu nào với bản gốc hay tài liệu công khai, hoặc tài liệu ghi rõ là chưa đối chiếu |
+| TEST-PASS | 893 | 1638 | 266 | 0 | 0 | 2797 | đã được bài kiểm gọi và chạy đúng ở nơi ghi trong cột kết quả |
+| UNVERIFIED | 221 | 597 | 331 | 0 | 0 | 1149 | bài kiểm chạy đúng, nhưng chưa có mốc đối chiếu nào với bản gốc hay tài liệu công khai, hoặc tài liệu ghi rõ là chưa đối chiếu |
 | MISMATCH | 3 | 13 | 7 | 0 | 0 | 23 | có và chạy, khác bản gốc ở chỗ đã ghi |
 | INCOMPLETE | 5 | 7 | 0 | 3 | 0 | 15 | có và chạy, còn một phần chưa làm |
-| SOURCE-READY | 63 | 72 | 5 | 0 | 0 | 140 | bài kiểm mới chỉ gọi với đối số sai (kiểm câu lỗi), chưa có lượt gọi đúng |
-| DEVICE-TEST-PENDING | 15 | 6 | 4 | 0 | 0 | 25 | trên PC chỉ trả lời “không có iOS”; cần chạy trên máy và chưa có bài kiểm trên máy |
+| SOURCE-READY | 60 | 68 | 5 | 0 | 0 | 133 | bài kiểm mới chỉ gọi với đối số sai (kiểm câu lỗi), chưa có lượt gọi đúng |
+| DEVICE-TEST-PENDING | 21 | 12 | 4 | 0 | 0 | 37 | trên PC chỉ trả lời “không có iOS”; cần chạy trên máy và chưa có bài kiểm trên máy |
 | ENTITLEMENT-PENDING | 0 | 0 | 0 | 0 | 0 | 0 | mã đã có, chờ quyền Apple |
-| TEST-SKIP | 15 | 178 | 17 | 56 | 3 | 269 | có mã, chưa bài kiểm nào gọi tới |
+| TEST-SKIP | 15 | 172 | 17 | 4 | 1 | 209 | có mã, chưa bài kiểm nào gọi tới |
 | PLATFORM-UNSUPPORTED | 0 | 0 | 0 | 0 | 0 | 0 | iOS không cho làm |
 | TEST-FAIL | 0 | 0 | 0 | 0 | 0 | 0 | bài kiểm thất bại |
 | MISSING | 10 | 1 | 0 | 143 | 0 | 154 | bản gốc mới có, XtouchPR không có |
@@ -30,9 +30,9 @@ Mẫu số: **5958 lệnh gọi được của bản gốc mới** (hàm, phươ
 | Tên gọi được trong script (toàn cục, mô-đun, đối tượng) | 4436 | 5958 |
 | — trong đó số hàm khác nhau (một hàm có thể mang nhiều tên) | 3561 | 4436 |
 | — có trong XtouchPR | 4425 | 4436 |
-| SOURCE-ONLY của nhóm JavaScript và web: đọc mã bài kiểm, không ghi lượt gọi | 1317 | 1390 |
-| — được bài kiểm trên PC gọi và trả kết quả | 3964 | 4436 |
-| — có trong mã bài kiểm iPhone | 431 | 4436 |
+| SOURCE-ONLY của nhóm JavaScript và web: đọc mã bài kiểm, không ghi lượt gọi | 1371 | 1441 |
+| — được bài kiểm trên PC gọi và trả kết quả | 3968 | 4436 |
+| — có trong mã bài kiểm iPhone | 446 | 4436 |
 | Mới so với bản gốc cũ (NEW) | 494 | 4436 |
 | Đổi hành vi so với bản gốc cũ, có ghi trong tài liệu (CHANGED) | 0 | 4436 |
 | Bản gốc mới đã bỏ (REMOVED) | 11 | 3953 |
@@ -48,6 +48,7 @@ Bộ kiểm trên iPhone:
 |---|---:|---:|---:|---|---|
 | api | 43 | 0 | 0 | 0.49 (53) | cả hai máy |
 | ax | 29 | 0 | 0 | 0.49 (53) | cả hai máy |
+| calls | chờ | 0 | 0 | — | chưa chạy |
 | ffi | 32 | 0 | 0 | 0.49 (53) | cả hai máy |
 | image | 26 | 0 | 0 | 0.49 (53) | cả hai máy |
 | input | 45 | 0 | 0 | 0.49 (53) | cả hai máy |
@@ -280,31 +281,34 @@ Không có.
 
 Không có.
 
-## DEVICE-TEST-PENDING: Chỉ thử được trên máy, chưa có bài kiểm trên máy (25 / 5958)
+## DEVICE-TEST-PENDING: Chỉ thử được trên máy, chưa có bài kiểm trên máy (37 / 5958)
 
-- **(hàm toàn cục)** (5): `DelAllPhoto`, `bypass_jetsam`, `clearAllPhotos`, `removeAllContactsFromAB`, `xxtouch_restart`
+- **(hàm toàn cục)** (7): `DelAllPhoto`, `bypass_jetsam`, `clearAllPhotos`, `error`, `imageOperMerge`, `removeAllContactsFromAB`, `xxtouch_restart`
 - **app** (1): `app.set_tcc`
 - **clear** (1): `clear.all_photos`
 - **device** (4): `device.auto_brightness_off`, `device.auto_brightness_on`, `device.disconnect_wifi`, `device.reset_resolution`
+- **image** (1): `image.load_file`
+- **screen** (3): `screen.get_color`, `screen.get_color_rgb`, `screen.is_color`
 - **sys** (1): `sys.set_locale`
 - **utils** (3): `utils.clear_contacts`, `utils.remove_all_contacts`, `utils.video_to_album`
 - **alerthelper** (1): `require('alerthelper').setRules`
+- **objc** (3): `require('objc').throw`, `require('objc').try`, `require('objc').trycatch`
+- **secureview** (3): `require('secureview').add_subview`, `require('secureview').set_ignores_hit`, `require('secureview').set_secure`
 - **sz** (5): `require('sz').system.autolock_time`, `require('sz').system.ctlbyname`, `require('sz').system.dismiss_alerts`, `require('sz').system.input_text`, `require('sz').system.set_locale`
 - **đối tượng _LuaCFNotificationCenterCallbackHandle** (1): `_LuaCFNotificationCenterCallbackHandle:release`
 - **đối tượng _LuaCPDistributedMessagingCenterCallbackHandle** (1): `_LuaCPDistributedMessagingCenterCallbackHandle:release`
 - **đối tượng image_object** (2): `image_object:save_to_album`, `image_object:save_to_album_safe`
 
-## SOURCE-READY: Mới kiểm câu lỗi (140 / 5958)
+## SOURCE-READY: Mới kiểm câu lỗi (133 / 5958)
 
 - **accelerometer** (1): `accelerometer.simulate`
-- **(hàm toàn cục)** (27): `addContactToAB`, `addDmOcrDict`, `addDmOcrDictEx`, `addTSOcrDict`, `clearIDFAV`, `clearKeyChain`, `cloudOcrInit`, `cloudOcrText`, `cloudOcrTextEx`, `connectToWifi`, `dmOcrText`, `ftpGet`, `ftpPut`, `imageOperMerge`, `kill_all_children`, `localOcrText`, `notifyMessage`, `notifyVoice`, `root_start`, `saveImageToAlbum`, `saveVideoToAlbum`, `setScreenResolution`, `spin_lock`, `spin_trylock`, `spin_unlock`, `start_cmd_daemon`, `toast_service_start`
+- **(hàm toàn cục)** (26): `addContactToAB`, `addDmOcrDict`, `addDmOcrDictEx`, `addTSOcrDict`, `clearIDFAV`, `clearKeyChain`, `cloudOcrInit`, `cloudOcrText`, `cloudOcrTextEx`, `connectToWifi`, `dmOcrText`, `ftpGet`, `ftpPut`, `kill_all_children`, `localOcrText`, `notifyMessage`, `notifyVoice`, `root_start`, `saveImageToAlbum`, `saveVideoToAlbum`, `setScreenResolution`, `spin_lock`, `spin_trylock`, `spin_unlock`, `start_cmd_daemon`, `toast_service_start`
 - **app** (2): `app.install`, `app.reinstall`
 - **device** (2): `device.join_wifi_unsafe`, `device.start_join_wifi`
 - **ftp** (1): `ftp.cmd`
 - **matrix_dict** (1): `matrix_dict.load_file`
 - **package** (1): `package.loadlib`
 - **profile** (1): `profile.import`
-- **screen** (2): `screen.get_color_rgb`, `screen.is_color`
 - **sys** (7): `sys.halt`, `sys.killall_except_self`, `sys.reboot`, `sys.set_assistive_touch`, `sys.set_reduce_motion`, `sys.set_reduce_motion_slide`, `sys.setpgid`
 - **touch** (2): `touch.set_show_pose`, `touch.show_pose`
 - **ui_element_builtin** (8): `ui_element_builtin.clear_text`, `ui_element_builtin.decrease`, `ui_element_builtin.increase`, `ui_element_builtin.input_text`, `ui_element_builtin.scroll`, `ui_element_builtin.set_text`, `ui_element_builtin.set_value`, `ui_element_builtin.toggle`
@@ -316,18 +320,17 @@ Không có.
 - **image.cv** (5): `require('image.cv').find_shapes`, `require('image.cv').new_paddle_yolov3`, `require('image.cv').new_paddle_yolov3_object_detector`, `require('image.cv').paddle_ocr`, `require('image.cv').paddle_ocr_init`
 - **image.tess_ocr** (1): `require('image.tess_ocr').tess_ocr`
 - **lsqlite3** (1): `require('lsqlite3').__newindex`
-- **mobdebug** (1): `require('mobdebug').onexit`
 - **mqtt** (3): `require('mqtt').run_sync`, `require('mqtt.luasocket_ssl').connect`, `require('mqtt.protocol').parse_packet_connect_input`
 - **ncnn** (3): `require('ncnn').net`, `require('ncnn').proto_masks`, `require('ncnn').session`
 - **openssl** (2): `require('openssl').bio.socket`, `require('openssl').ssl.session_read`
 - **paddleocr_ncnn** (3): `require('paddleocr_ncnn').create`, `require('paddleocr_ncnn').new`, `require('paddleocr_ncnn').open`
 - **paddleocr_onnx** (3): `require('paddleocr_onnx').create`, `require('paddleocr_onnx').new`, `require('paddleocr_onnx').open`
-- **posix** (11): `require('posix').exec`, `require('posix').execp`, `require('posix').execx`, `require('posix').tcgetpgrp`, `require('posix').tcsetpgrp`, `require('posix.deprecated').exec`, `require('posix.deprecated').execp`, `require('posix.unistd').exec`, `require('posix.unistd').execp`, `require('posix.unistd').tcgetpgrp`, `require('posix.unistd').tcsetpgrp`
+- **posix** (9): `require('posix').exec`, `require('posix').execp`, `require('posix').execx`, `require('posix').tcgetpgrp`, `require('posix.deprecated').exec`, `require('posix.deprecated').execp`, `require('posix.unistd').exec`, `require('posix.unistd').execp`, `require('posix.unistd').tcgetpgrp`
 - **socket** (3): `require('socket.ftp').command`, `require('socket.ftp').get`, `require('socket.ftp').put`
 - **ssl** (1): `require('ssl.core').compression`
 - **sz** (9): `require('sz').ftp.cmd`, `require('sz').sqlite3.__newindex`, `require('sz').system.halt`, `require('sz').system.killall_except_self`, `require('sz').system.reboot`, `require('sz').system.set_assistive_touch`, `require('sz').system.set_reduce_motion`, `require('sz').system.set_reduce_motion_slide`, `require('sz').system.setpgid`
 - **ui_element** (6): `require('ui_element').clear_text`, `require('ui_element').decrease`, `require('ui_element').increase`, `require('ui_element').input_text`, `require('ui_element').set_text`, `require('ui_element').toggle`
-- **unix** (7): `require('unix').chroot`, `require('unix').ioctl`, `require('unix').setgroups`, `require('unix').setpgid`, `require('unix').tcgetpgrp`, `require('unix').tcgetsid`, `require('unix').tcsetpgrp`
+- **unix** (6): `require('unix').chroot`, `require('unix').ioctl`, `require('unix').setgroups`, `require('unix').setpgid`, `require('unix').tcgetpgrp`, `require('unix').tcgetsid`
 - **websocket** (1): `require('websocket.server_ev').listen`
 - **yolo_backend_common** (2): `require('yolo_backend_common').resolve_image_input`, `require('yolo_backend_common').resolve_label_path`
 - **yolo_ncnn** (1): `require('yolo_ncnn').new`
@@ -338,7 +341,7 @@ Không có.
 - **đối tượng detect_rectangles_request_object** (1): `detect_rectangles_request_object:results`
 - **đối tượng struct sockaddr** (1): `struct sockaddr:__tostring`
 
-## UNVERIFIED: Chưa có mốc đối chiếu (1148 / 5958)
+## UNVERIFIED: Chưa có mốc đối chiếu (1149 / 5958)
 
 - **(hàm toàn cục)** (83): `CFRunLoopRun`, `addTSOcrDictEx`, `answer_call`, `appKill`, `checkScriptAuth`, `clearCookies`, `clearPasteboard`, `clipText`, `closeApp`, `closeLog`, `copyText`, `deviceIsAuth`, `dialogInput`, `dialogRet`, `doublePressHomeKey`, `file_manager_copy`, `file_manager_unzip`, `file_manager_zip`, `findImage`, `findImageFuzzy`, `findImageInRegion`, `findImageInRegionFuzzy`, `fix_xxt_dirs_permissions`, `getNetIP`, `getNetTime`, `getScreenResolution`, `getVPNStatus`, `hid_start_record`, `hid_stop_record`, `initLog`, `inputStr`, `inputText`, `ipaInstall`, `keepScreen`, `local_pose`, `local_toast`, `lockDevice`, `logDebug`, `lua_restart`, `md5String`, `moveTo`, `moveTowards`, `multiColTap`, `notifyVibrate`, `openURL`, `path_normalize`, `playAudio`, `pressHomeKey`, `randomTap`, `readPasteboard`, `register_record_notification`, `reject_call`, `resetIDLETimer`, `rotateScreen`, `runApp`, `setAirplaneMode`, `setAutoLockTime`, `setBTEnable`, `setBacklightLevel`, `setCellularDataEnable`, `setRotationLockEnable`, `setScreenScale`, `setVPNEnable`, `setVolumeLevel`, `setWifiEnable`, `shakeDevice`, `showFloatButton`, `snapAndSave`, `snapshotRegion`, `sysLog`, `tap`, `touchDown`, `touchMove`, `touchUp`, `unlockDevice`, `unregister_record_notification`, `vibrator`, `wLog`, `writePasteboard`, `x509_verify`, `xui_dialog_dismiss`, `xui_dialog_show`, `xxtouch_ping`
 - **accelerometer** (5): `accelerometer.rotate_home_on_bottom`, `accelerometer.rotate_home_on_left`, `accelerometer.rotate_home_on_right`, `accelerometer.rotate_home_on_top`, `accelerometer.shake`
@@ -385,6 +388,7 @@ Không có.
 - **json2** (2): `require('json2').decode`, `require('json2').encode`
 - **localization** (11): `require('localization').accept_language`, `require('localization').configured_language`, `require('localization').current`, `require('localization').from_accept_language`, `require('localization').localizer`, `require('localization').normalize`, `require('localization').pin_current`, `require('localization').pin_script_current`, `require('localization').request_scope`, `require('localization').set_configured_language`, `require('localization').text`
 - **lyaml** (1): `require('lyaml.functional').iscallable`
+- **mobdebug** (1): `require('mobdebug').onexit`
 - **ncnn** (34): `require('ncnn').box_points`, `require('ncnn').clamp`, `require('ncnn').clip_boxes`, `require('ncnn').clip_keypoints`, `require('ncnn').crop_masks_by_boxes`, `require('ncnn').ctc_greedy_decode`, `require('ncnn').db_postprocess`, `require('ncnn').decode_dense_detection`, `require('ncnn').decode_matrix_candidates`, `require('ncnn').decode_yolo`, `require('ncnn').decode_yolo_obb`, `require('ncnn').exp`, `require('ncnn').gpu_count`, `require('ncnn').has_vulkan`, `require('ncnn').mask_to_polygon`, `require('ncnn').mat_from_images`, `require('ncnn').mat_from_quad`, `require('ncnn').mat_from_quads`, `require('ncnn').matmul`, `require('ncnn').obb_records_from_rows`, `require('ncnn').points_to_records`, `require('ncnn').records_from_boxes`, `require('ncnn').reshape_keypoints`, `require('ncnn').resize_masks`, `require('ncnn').rotated_nms`, `require('ncnn').scale_keypoints`, `require('ncnn').scale_points`, `require('ncnn').tensor_from_bytes`, `require('ncnn').tensor_from_image`, `require('ncnn').tensor_from_quad`, `require('ncnn').tensor_from_quads`, `require('ncnn').threshold_masks`, `require('ncnn').xywh_to_xyxy`, `require('ncnn').xyxy_to_xywh`
 - **no_os_execute** (8): `require('no_os_execute').clear_dirs`, `require('no_os_execute').cp_r`, `require('no_os_execute').killall`, `require('no_os_execute').lchmod_r`, `require('no_os_execute').lchown_r`, `require('no_os_execute').lchownmod_r`, `require('no_os_execute').mkdir_p`, `require('no_os_execute').rm_rf`
 - **objc** (2): `require('objc').dispatch.async`, `require('objc').dispatch.sync`
@@ -449,13 +453,13 @@ Không có.
 - **đối tượng xxtouch.hardware_keyboard** (5): `xxtouch.hardware_keyboard:disconnect`, `xxtouch.hardware_keyboard:down`, `xxtouch.hardware_keyboard:get_properties`, `xxtouch.hardware_keyboard:is_connected`, `xxtouch.hardware_keyboard:up`
 - **đối tượng xxtouch.hardware_mouse** (7): `xxtouch.hardware_mouse:disconnect`, `xxtouch.hardware_mouse:down`, `xxtouch.hardware_mouse:get_properties`, `xxtouch.hardware_mouse:is_connected`, `xxtouch.hardware_mouse:move`, `xxtouch.hardware_mouse:scroll`, `xxtouch.hardware_mouse:up`
 
-## TEST-SKIP: Chưa có bài kiểm nào gọi (269 / 5958)
+## TEST-SKIP: Chưa có bài kiểm nào gọi (209 / 5958)
 
 - **(hàm toàn cục)** (10): `appRun`, `cpdistributed_messaging_center_run_server_on_current_thread`, `cpdistributed_messaging_center_send_message`, `ipaUninstall`, `luaExit`, `lua_exit`, `sign_block_copy_helper`, `sign_block_dispose_helper`, `sign_block_invoke`, `xxtouch_start_watcher`
 - **clear** (3): `clear.all_keychain`, `clear.caches`, `clear.cookies`
 - **debug** (1): `debug.debug`
 - **dpopen** (1): `dpopen.async_run_write`
-- **js** (56): `NSLog`, `ReadableByteStreamController`, `ReadableStream.prototype._cancelSteps`, `ReadableStream.prototype._close`, `ReadableStreamBYOBRequest`, `ReadableStreamDefaultController`, `TransformStreamDefaultController`, `WritableStreamDefaultController`, `__jsc_native_bun_ffi.FFI_Int64`, `__jsc_native_bun_ffi.FFI_Int64.prototype.and`, `__jsc_native_bun_ffi.FFI_Int64.prototype.cmp`, `__jsc_native_bun_ffi.FFI_Int64.prototype.gt`, `__jsc_native_bun_ffi.FFI_Int64.prototype.lt`, `__jsc_native_bun_ffi.FFI_Int64.prototype.mul`, `__jsc_native_bun_ffi.FFI_Int64.prototype.neg`, `__jsc_native_bun_ffi.FFI_Int64.prototype.shl`, `__jsc_native_bun_ffi.FFI_Int64.prototype.shr`, `__jsc_native_bun_ffi.FFI_Int64.prototype.toBigInt`, `__jsc_native_bun_ffi.FFI_Int64.prototype.toHex`, `__jsc_native_bun_ffi.FFI_Int64.prototype.xor`, `__jsc_native_dns._resolve4WithServers`, `__jsc_native_dns._resolve6WithServers`, `__jsc_native_dns._resolveWithServers`, `__jsc_native_dns._reverseWithServers`, `__jsc_native_fs.FSWatcher`, `__jsc_native_fs.FileHandle`, `__jsc_native_fs.ReadStream`, `__jsc_native_fs.WriteStream`, `__jsc_native_http.ClientRequest`, `__jsc_native_http.IncomingMessage`, `__jsc_native_http.ServerResponse`, `__jsc_native_http_server.IncomingMessage`, `__jsc_native_http_server.ServerResponse`, `assert.strict`, `assert.strict.strict`, `bun_ffi.FFI_Int64`, `confirm`, `console.record`, `console.recordEnd`, `console.screenshot`, `console.takeHeapSnapshot`, `module form-data`, `module node:form-data`, `proc_dict_run`, `process.exit`, `prompt`, `require(form-data).prototype._trackLength`, `require(internal/lookup).defaultLookup`, `require(internal/lookup).wrapSend`, `require(stream).Stream`, `require(stream/web).ReadableByteStreamController`, `require(stream/web).ReadableStreamBYOBRequest`, `require(stream/web).ReadableStreamDefaultController`, `require(stream/web).TransformStreamDefaultController`, `require(stream/web).WritableStreamDefaultController`, `require(tls).TLSSocket`
+- **js** (4): `NSLog`, `module form-data`, `module node:form-data`, `proc_dict_run`
 - **LuaPanda** (87): `require('LuaPanda').BP`, `require('LuaPanda').IsMeetCondition`, `require('LuaPanda').SendMsgWithStack`, `require('LuaPanda').bindServer`, `require('LuaPanda').breakpointTestInfo`, `require('LuaPanda').changeCoroutineHookState`, `require('LuaPanda').changeCoroutinesHookState`, `require('LuaPanda').changeHookState`, `require('LuaPanda').changePotToSep`, `require('LuaPanda').changeRunState`, `require('LuaPanda').checkCurrentLayerisLua`, `require('LuaPanda').checkHasBreakpoint`, `require('LuaPanda').checkRealHitBreakpoint`, `require('LuaPanda').checkSameNameVar`, `require('LuaPanda').checkfuncHasBreakpoint`, `require('LuaPanda').clearData`, `require('LuaPanda').clearEnv`, `require('LuaPanda').connectSuccess`, `require('LuaPanda').createSetValueRetTable`, `require('LuaPanda').createWatchedVariableInfo`, `require('LuaPanda').dataProcess`, `require('LuaPanda').debug_hook`, `require('LuaPanda').debugger_wait_msg`, `require('LuaPanda').disconnect`, `require('LuaPanda').doctor`, `require('LuaPanda').fakeBreakPointCache`, `require('LuaPanda').fileExists`, `require('LuaPanda').findTableVar`, `require('LuaPanda').formatOpath`, `require('LuaPanda').formatPathCache`, `require('LuaPanda').genUnifiedPath`, `require('LuaPanda').getBaseInfo`, `require('LuaPanda').getBreaks`, `require('LuaPanda').getCacheFormatPath`, `require('LuaPanda').getCallbackId`, `require('LuaPanda').getCurrentFunctionStackLevel`, `require('LuaPanda').getFilenameFromPath`, `require('LuaPanda').getGlobalVariable`, `require('LuaPanda').getInfo`, `require('LuaPanda').getMsgTable`, `require('LuaPanda').getPath`, `require('LuaPanda').getSpecificFunctionStackLevel`, `require('LuaPanda').getStackTable`, `require('LuaPanda').getTableMemberNum`, `require('LuaPanda').getUpValueVariable`, `require('LuaPanda').getVariable`, `require('LuaPanda').getVariableRef`, `require('LuaPanda').getWatchedVariable`, `require('LuaPanda').isHitBreakpoint`, `require('LuaPanda').isInMain`, `require('LuaPanda').printToConsole`, `require('LuaPanda').printToVSCode`, `require('LuaPanda').processExp`, `require('LuaPanda').processWatchedExp`, `require('LuaPanda').reConnect`, `require('LuaPanda').reGetSock`, `require('LuaPanda').real_hook_process`, `require('LuaPanda').receiveMessage`, `require('LuaPanda').replaceCoroutineFuncs`, `require('LuaPanda').revFindString`, `require('LuaPanda').revSubString`, `require('LuaPanda').sendLuaMemory`, `require('LuaPanda').sendMsg`, `require('LuaPanda').serializeTable`, `require('LuaPanda').setCacheFormatPath`, `require('LuaPanda').setCallbackId`, `require('LuaPanda').setGlobal`, `require('LuaPanda').setLocal`, `require('LuaPanda').setUpvalue`, `require('LuaPanda').setVariableValue`, `require('LuaPanda').showEnv`, `require('LuaPanda').sockConnect`, `require('LuaPanda').start`, `require('LuaPanda').startServer`, `require('LuaPanda').stopAttach`, `require('LuaPanda').stringSplit`, `require('LuaPanda').testBreakpoint`, `require('LuaPanda').tools.base64decode`, `require('LuaPanda').tools.base64encode`, `require('LuaPanda').tools.createJson`, `require('LuaPanda').tools.getFileSource`, `require('LuaPanda').tools.printTable`, `require('LuaPanda').tools.serializeTable`, `require('LuaPanda').tools.show`, `require('LuaPanda').trim`, `require('LuaPanda').truncatedPath`, `require('LuaPanda').tryRequireClib`
 - **alerthelper** (1): `require('alerthelper').clearRules`
 - **cURL** (1): `require('cURL.impl.cURL')`
@@ -465,11 +469,11 @@ Không có.
 - **mobdebug** (16): `require('mobdebug').basedir`, `require('mobdebug').connect`, `require('mobdebug').coro`, `require('mobdebug').done`, `require('mobdebug').handle`, `require('mobdebug').listen`, `require('mobdebug').loop`, `require('mobdebug').moai`, `require('mobdebug').off`, `require('mobdebug').on`, `require('mobdebug').output`, `require('mobdebug').pause`, `require('mobdebug').removebreakpoint`, `require('mobdebug').scratchpad`, `require('mobdebug').setbreakpoint`, `require('mobdebug').start`
 - **mqtt** (2): `require('mqtt.protocol4')._parse_packet_connect_continue`, `require('mqtt.protocol5')._parse_packet_connect_continue`
 - **no_os_execute** (1): `require('no_os_execute').respring`
-- **objc** (4): `require('objc').throw`, `require('objc').try`, `require('objc').try_catch`, `require('objc').trycatch`
+- **objc** (1): `require('objc').try_catch`
 - **openssl** (1): `require('openssl').bn.__gc`
 - **path** (1): `require('path.findfile').load`
 - **posix** (7): `require('posix').abort`, `require('posix').openpty`, `require('posix._strict')`, `require('posix.stdlib').abort`, `require('posix.sys.msg').msgget`, `require('posix.unistd')._exit`, `require('posix.util').openpty`
-- **secureview** (4): `require('secureview').add_subview`, `require('secureview').create`, `require('secureview').set_ignores_hit`, `require('secureview').set_secure`
+- **secureview** (1): `require('secureview').create`
 - **slaxdom** (6): `require('slaxdom')._call.attribute`, `require('slaxdom')._call.closeElement`, `require('slaxdom')._call.comment`, `require('slaxdom')._call.pi`, `require('slaxdom')._call.startElement`, `require('slaxdom')._call.text`
 - **slaxml** (6): `require('slaxml')._call.attribute`, `require('slaxml')._call.closeElement`, `require('slaxml')._call.comment`, `require('slaxml')._call.pi`, `require('slaxml')._call.startElement`, `require('slaxml')._call.text`
 - **socket** (11): `require('socket').__unload`, `require('socket').sinkt.close-when-done`, `require('socket').sinkt.default`, `require('socket').sinkt.http-chunked`, `require('socket').sinkt.keep-open`, `require('socket').sourcet.by-length`, `require('socket').sourcet.default`, `require('socket').sourcet.http-chunked`, `require('socket').sourcet.until-closed`, `require('socket.core').__unload`, `require('socket.serial')`
@@ -487,7 +491,7 @@ Không có.
 - **đối tượng paddle_yolov3_object_detector** (2): `paddle_yolov3_object_detector:destroy`, `paddle_yolov3_object_detector:predict`
 - **đối tượng regex_t** (1): `regex_t:__tostring`
 - **đối tượng uimatcher** (2): `uimatcher:__len`, `uimatcher:__tostring`
-- **web** (3): `POST /close_remote_access`, `POST /restart`, `UDP broadcast-to-port-46953`
+- **web** (1): `UDP broadcast-to-port-46953`
 
 ## Bảng đầy đủ
 

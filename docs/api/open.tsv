@@ -8,13 +8,25 @@ DEVICE-TEST-PENDING	device.auto_brightness_off	Lua/compat/system.lua:177 → Lua
 DEVICE-TEST-PENDING	device.auto_brightness_on	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	device.disconnect_wifi	Lua/compat/system.lua:272 → Lua/compat/system.lua:45	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	device.reset_resolution	Lua/compat/system.lua:243 → Lua/compat/system.lua:235	cần bài kiểm trên máy
+DEVICE-TEST-PENDING	error	Lua/lbaselib.c:114	cần bài kiểm trên máy
+DEVICE-TEST-PENDING	image.load_file	iOS/AutoBridge.c:3939	cần bài kiểm trên máy
+DEVICE-TEST-PENDING	imageOperMerge	Lua/compat/system.lua:437 → Lua/compat/system.lua:14	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	removeAllContactsFromAB	Lua/compat/system.lua:446	cần bài kiểm trên máy
+DEVICE-TEST-PENDING	screen.get_color	iOS/AutoBridge.c:952	cần bài kiểm trên máy
+DEVICE-TEST-PENDING	screen.get_color_rgb	iOS/AutoBridge.c:953	cần bài kiểm trên máy
+DEVICE-TEST-PENDING	screen.is_color	iOS/AutoBridge.c:1224	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	sys.set_locale	Lua/compat/system.lua:308 → Lua/compat/system.lua:307	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	utils.clear_contacts	Lua/handbook/handbook.lua:1634 → iOS/AutoBridge.c:5366	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	utils.remove_all_contacts	Lua/handbook/handbook.lua:1634 → iOS/AutoBridge.c:5366	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	utils.video_to_album	Lua/compat/system.lua:368 → iOS/AutoBridge.c:5387	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	xxtouch_restart	Lua/compat/std.lua:374 → Lua/compat/std.lua:380	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	require('alerthelper').setRules	Lua/compat/net_misc.lua:8	cần bài kiểm trên máy
+DEVICE-TEST-PENDING	require('objc').throw	Lua/compat/ffi_objc.lua:214 → Lua/compat/ffi.c:32	cần bài kiểm trên máy
+DEVICE-TEST-PENDING	require('objc').try		cần bài kiểm trên máy
+DEVICE-TEST-PENDING	require('objc').trycatch		cần bài kiểm trên máy
+DEVICE-TEST-PENDING	require('secureview').add_subview		cần bài kiểm trên máy
+DEVICE-TEST-PENDING	require('secureview').set_ignores_hit		cần bài kiểm trên máy
+DEVICE-TEST-PENDING	require('secureview').set_secure		cần bài kiểm trên máy
 DEVICE-TEST-PENDING	require('sz').system.autolock_time	Lua/compat/system.lua:218 → Lua/compat/system.lua:37	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	require('sz').system.ctlbyname	iOS/AutoBridge.c:7500	cần bài kiểm trên máy
 DEVICE-TEST-PENDING	require('sz').system.dismiss_alerts	Lua/compat/system.lua:310 → iOS/AutoBridge.c:1259	cần bài kiểm trên máy
@@ -230,11 +242,9 @@ SOURCE-ONLY	device.name	iOS/AutoBridge.c:3161	cần kết quả riêng cho lện
 SOURCE-ONLY	device.set_brightness	Lua/compat/system.lua:201 → Lua/compat/system.lua:22	cần kết quả riêng cho lệnh
 SOURCE-ONLY	device.udid	Lua/handbook/handbook.lua:1731	cần kết quả riêng cho lệnh
 SOURCE-ONLY	device.wifi_mac	Lua/handbook/handbook.lua:1731	cần kết quả riêng cho lệnh
-SOURCE-ONLY	error	Lua/lbaselib.c:114	cần kết quả riêng cho lệnh
 SOURCE-ONLY	getAppName	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	cần kết quả riêng cho lệnh
 SOURCE-ONLY	image.load_cgimage	Lua/compat/image.c:320	cần kết quả riêng cho lệnh
 SOURCE-ONLY	image.load_data	iOS/AutoBridge.c:3967	cần kết quả riêng cho lệnh
-SOURCE-ONLY	image.load_file	iOS/AutoBridge.c:3939	cần kết quả riêng cho lệnh
 SOURCE-ONLY	image.load_uiimage	Lua/compat/image.c:321	cần kết quả riêng cho lệnh
 SOURCE-ONLY	image.release_cgimage	Lua/compat/image.c:322	cần kết quả riêng cho lệnh
 SOURCE-ONLY	image.release_uiimage	Lua/compat/image.c:322	cần kết quả riêng cho lệnh
@@ -261,7 +271,6 @@ SOURCE-ONLY	screen.capture2	iOS/AutoBridge.c:3892	cần kết quả riêng cho l
 SOURCE-ONLY	screen.capture3	Lua/compat/image.lua:346 → Lua/compat/image.lua:345	cần kết quả riêng cho lệnh
 SOURCE-ONLY	screen.find_color	iOS/AutoBridge.c:1225	cần kết quả riêng cho lệnh
 SOURCE-ONLY	screen.find_image	Lua/compat/image.lua:351 → iOS/AutoBridge.c:4078	cần kết quả riêng cho lệnh
-SOURCE-ONLY	screen.get_color	iOS/AutoBridge.c:952	cần kết quả riêng cho lệnh
 SOURCE-ONLY	screen.image	iOS/AutoBridge.c:3892	cần kết quả riêng cho lệnh
 SOURCE-ONLY	screen.is_colors	iOS/AutoBridge.c:1224	cần kết quả riêng cho lệnh
 SOURCE-ONLY	screen.keep	iOS/AutoBridge.c:872	cần kết quả riêng cho lệnh
@@ -428,12 +437,17 @@ SOURCE-ONLY	ImageData	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả 
 SOURCE-ONLY	PassThrough	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	Path2D	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	Readable	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	ReadableByteStreamController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStream.prototype._callPullIfNeeded	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	ReadableStream.prototype._cancelSteps	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	ReadableStream.prototype._close	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStream.prototype._error	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStream.prototype.cancel	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStream.prototype.getReader	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStreamBYOBReader	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	ReadableStreamBYOBRequest	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	ReadableStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStreamDefaultController.prototype.close	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStreamDefaultController.prototype.enqueue	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	ReadableStreamDefaultController.prototype.error	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -457,6 +471,7 @@ SOURCE-ONLY	TextEncoder.prototype.encodeInto	Lua/compat/jsnode, Lua/compat/ffi_j
 SOURCE-ONLY	TextEncoderStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	Transform	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	TransformStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	TransformStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	URL	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	URL.canParse	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	URL.createObjectURL	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -490,6 +505,7 @@ SOURCE-ONLY	WritableStream.prototype._advanceQueue	Lua/compat/jsnode, Lua/compat
 SOURCE-ONLY	WritableStream.prototype._enqueue	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	WritableStream.prototype._error	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	WritableStream.prototype.getWriter	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	WritableStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	WritableStreamDefaultWriter	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	WritableStreamDefaultWriter.prototype.abort	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	WritableStreamDefaultWriter.prototype.close	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -503,14 +519,26 @@ SOURCE-ONLY	__jsc_create_proxy_object	Lua/compat/jsnode, Lua/compat/ffi_js*.c	c�
 SOURCE-ONLY	__jsc_eval_with_source	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.CFunction	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.CString	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.fromHiLo	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.add	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.and	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.cmp	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.eq	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.gt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.lt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.mul	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.neg	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.not	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.or	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.shl	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.shr	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.sub	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.toBigInt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.toHex	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.toNumber	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.toString	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_bun_ffi.FFI_Int64.prototype.xor	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.JSCallback	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.allocArrayBuffer	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_bun_ffi.dlopen	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -571,6 +599,10 @@ SOURCE-ONLY	__jsc_native_dns.Resolver.prototype.resolveSrv	Lua/compat/jsnode, Lu
 SOURCE-ONLY	__jsc_native_dns.Resolver.prototype.resolveTxt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_dns.Resolver.prototype.reverse	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_dns.Resolver.prototype.setServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_dns._resolve4WithServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_dns._resolve6WithServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_dns._resolveWithServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_dns._reverseWithServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_dns.getServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_dns.isIP	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_dns.isIPv4	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -611,6 +643,10 @@ SOURCE-ONLY	__jsc_native_dns.resolveSrv	Lua/compat/jsnode, Lua/compat/ffi_js*.c	
 SOURCE-ONLY	__jsc_native_dns.resolveTxt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_dns.reverse	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_dns.setServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_fs.FSWatcher	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_fs.FileHandle	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_fs.ReadStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_fs.WriteStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_fs.access	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_fs.accessSync	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_fs.appendFile	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -712,13 +748,18 @@ SOURCE-ONLY	__jsc_native_fs.write	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần 
 SOURCE-ONLY	__jsc_native_fs.writeFile	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_fs.writeFileSync	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_fs.writeSync	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_http.ClientRequest	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_http.IncomingMessage	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_http.Server	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_http.ServerResponse	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_http.createServer	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_http.get	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_http.request	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_http.validateHeaderName	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_http.validateHeaderValue	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_http_server.IncomingMessage	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_http_server.Server	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	__jsc_native_http_server.ServerResponse	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_http_server.createServer	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_net.BlockList	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	__jsc_native_net.BlockList.isBlockList	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -820,6 +861,7 @@ SOURCE-ONLY	assert.notEqual	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết 
 SOURCE-ONLY	assert.notStrictEqual	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.ok	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.rejects	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	assert.strict	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.strict.AssertionError	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.strict.deepEqual	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.strict.deepStrictEqual	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -836,6 +878,7 @@ SOURCE-ONLY	assert.strict.notEqual	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần
 SOURCE-ONLY	assert.strict.notStrictEqual	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.strict.ok	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.strict.rejects	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	assert.strict.strict	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.strict.strictEqual	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.strict.throws	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	assert.strictEqual	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -845,6 +888,7 @@ SOURCE-ONLY	atob	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riên
 SOURCE-ONLY	btoa	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	bun_ffi.CFunction	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	bun_ffi.CString	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	bun_ffi.FFI_Int64	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	bun_ffi.JSCallback	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	bun_ffi._cleanup	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	bun_ffi.abi	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -883,6 +927,7 @@ SOURCE-ONLY	bun_ffi.typeof	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết q
 SOURCE-ONLY	clearImmediate	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	clearInterval	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	clearTimeout	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	confirm	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.assert	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.clear	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.count	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -898,7 +943,11 @@ SOURCE-ONLY	console.info	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết qu�
 SOURCE-ONLY	console.log	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.profile	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.profileEnd	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	console.record	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	console.recordEnd	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	console.screenshot	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.table	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	console.takeHeapSnapshot	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.time	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.timeEnd	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	console.timeLog	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -950,9 +999,11 @@ SOURCE-ONLY	proc_queue_push_front	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần 
 SOURCE-ONLY	proc_queue_read	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	process.chdir	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	process.cwd	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	process.exit	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	process.hrtime	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	process.nextTick	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	process.uptime	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	prompt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	querystring.decode	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	querystring.encode	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	querystring.escape	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -1239,6 +1290,7 @@ SOURCE-ONLY	require(form-data).prototype._lastBoundary	Lua/compat/jsnode, Lua/co
 SOURCE-ONLY	require(form-data).prototype._lengthRetriever	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(form-data).prototype._multiPartHeader	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(form-data).prototype._read	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(form-data).prototype._trackLength	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(form-data).prototype.append	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(form-data).prototype.getBoundary	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(form-data).prototype.getBuffer	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -1261,9 +1313,11 @@ SOURCE-ONLY	require(internal/http_lookup).getHostname	Lua/compat/jsnode, Lua/com
 SOURCE-ONLY	require(internal/http_lookup).replaceHostInOptions	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(internal/http_lookup).replaceHostInUrl	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(internal/http_lookup).wrapRequest	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(internal/lookup).defaultLookup	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(internal/lookup).isIP	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(internal/lookup).resolveHost	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(internal/lookup).wrapConnect	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(internal/lookup).wrapSend	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(internal/net_utils).badPort	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(internal/net_utils).copyOwn	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(internal/net_utils).invalidArgType	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -1340,6 +1394,7 @@ SOURCE-ONLY	require(stream).PassThrough	Lua/compat/jsnode, Lua/compat/ffi_js*.c	
 SOURCE-ONLY	require(stream).Readable	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream).Readable.fromWeb	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream).Readable.toWeb	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(stream).Stream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream).Stream.getEventListeners	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream).Stream.listenerCount	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream).Stream.once	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -1364,13 +1419,18 @@ SOURCE-ONLY	require(stream/web).ByteLengthQueuingStrategy	Lua/compat/jsnode, Lua
 SOURCE-ONLY	require(stream/web).CompressionStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).CountQueuingStrategy	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).DecompressionStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(stream/web).ReadableByteStreamController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).ReadableStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).ReadableStreamBYOBReader	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(stream/web).ReadableStreamBYOBRequest	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(stream/web).ReadableStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).ReadableStreamDefaultReader	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).TextDecoderStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).TextEncoderStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).TransformStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(stream/web).TransformStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).WritableStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(stream/web).WritableStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(stream/web).WritableStreamDefaultWriter	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(string_decoder).StringDecoder	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(timers).clearImmediate	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -1380,6 +1440,7 @@ SOURCE-ONLY	require(timers).setImmediate	Lua/compat/jsnode, Lua/compat/ffi_js*.c
 SOURCE-ONLY	require(timers).setInterval	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(timers).setTimeout	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(tls).Server	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
+SOURCE-ONLY	require(tls).TLSSocket	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(tls).connect	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(tls).createSecureContext	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
 SOURCE-ONLY	require(tls).createServer	Lua/compat/jsnode, Lua/compat/ffi_js*.c	cần kết quả riêng cho lệnh
@@ -1546,6 +1607,7 @@ SOURCE-ONLY	POST /bind_code	iOS/WebConsoleApi.swift:20	cần kết quả riêng 
 SOURCE-ONLY	POST /check_syntax	iOS/HttpRequest.swift:29	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /clear_all	iOS/WebConsoleApi.swift:10	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /clear_app_data	iOS/WebConsoleApi.swift:9	cần kết quả riêng cho lệnh
+SOURCE-ONLY	POST /close_remote_access	iOS/WebConsoleApi.swift:11	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /device_auth_info	iOS/WebConsoleApi.swift:11	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /device_front_orien	iOS/WebApiCompat.swift:370	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /deviceinfo	iOS/NetCore.swift:362	cần kết quả riêng cho lệnh
@@ -1576,6 +1638,7 @@ SOURCE-ONLY	POST /reboot2	iOS/WebConsoleApi.swift:10	cần kết quả riêng ch
 SOURCE-ONLY	POST /remove_file	iOS/WebApiCompat.swift:366	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /rename_file	iOS/WebApiCompat.swift:366	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /respring	iOS/WebConsoleApi.swift:10	cần kết quả riêng cho lệnh
+SOURCE-ONLY	POST /restart	iOS/WebConsoleApi.swift:10	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /resume_script	iOS/NetCore.swift:359	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /rmdir	iOS/WebApiCompat.swift:366	cần kết quả riêng cho lệnh
 SOURCE-ONLY	POST /select_script_file	iOS/WebApiCompat.swift:367	cần kết quả riêng cho lệnh
@@ -1625,7 +1688,6 @@ SOURCE-READY	dmOcrText	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	cần bài 
 SOURCE-READY	ftp.cmd	Lua/compat/net.lua:74 → Lua/compat/net.lua:67	cần bài kiểm gọi đúng
 SOURCE-READY	ftpGet	Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10	cần bài kiểm gọi đúng
 SOURCE-READY	ftpPut	Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10	cần bài kiểm gọi đúng
-SOURCE-READY	imageOperMerge	Lua/compat/system.lua:437 → Lua/compat/system.lua:14	cần bài kiểm gọi đúng
 SOURCE-READY	kill_all_children	Lua/compat/std.lua:373 → Lua/compat/std.lua:380	cần bài kiểm gọi đúng
 SOURCE-READY	localOcrText	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	cần bài kiểm gọi đúng
 SOURCE-READY	matrix_dict.load_file	Lua/compat/image.lua:181 → iOS/AutoBridge.c:2878	cần bài kiểm gọi đúng
@@ -1636,8 +1698,6 @@ SOURCE-READY	profile.import	Lua/compat/system.lua:407 → Lua/compat/system.lua:
 SOURCE-READY	root_start	Lua/compat/std.lua:373 → Lua/compat/std.lua:380	cần bài kiểm gọi đúng
 SOURCE-READY	saveImageToAlbum	Lua/compat/system.lua:439 → Lua/compat/system.lua:18	cần bài kiểm gọi đúng
 SOURCE-READY	saveVideoToAlbum	Lua/compat/system.lua:443 → Lua/compat/system.lua:18	cần bài kiểm gọi đúng
-SOURCE-READY	screen.get_color_rgb	iOS/AutoBridge.c:953	cần bài kiểm gọi đúng
-SOURCE-READY	screen.is_color	iOS/AutoBridge.c:1224	cần bài kiểm gọi đúng
 SOURCE-READY	setScreenResolution	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	cần bài kiểm gọi đúng
 SOURCE-READY	spin_lock	Lua/compat/std_proc.c:584	cần bài kiểm gọi đúng
 SOURCE-READY	spin_trylock	Lua/compat/std_proc.c:585	cần bài kiểm gọi đúng
@@ -1682,7 +1742,6 @@ SOURCE-READY	require('image.cv').paddle_ocr	Lua/compat/image_paddle.lua:124 → 
 SOURCE-READY	require('image.cv').paddle_ocr_init	Lua/compat/image_paddle.lua:118 → Lua/compat/image_cv.c:106	cần bài kiểm gọi đúng
 SOURCE-READY	require('image.tess_ocr').tess_ocr	Lua/compat/image_models.lua:92 → iOS/AutoBridge.c:4078	cần bài kiểm gọi đúng
 SOURCE-READY	require('lsqlite3').__newindex	third_party/lsqlite3/lsqlite3.c:2384	cần bài kiểm gọi đúng
-SOURCE-READY	require('mobdebug').onexit	iOS/AutoBridge.c:1917	cần bài kiểm gọi đúng
 SOURCE-READY	require('mqtt').run_sync	third_party/luamqtt/mqtt/init.lua:71	cần bài kiểm gọi đúng
 SOURCE-READY	require('mqtt.luasocket_ssl').connect	third_party/luamqtt/mqtt/luasocket_ssl.lua:13	cần bài kiểm gọi đúng
 SOURCE-READY	require('mqtt.protocol').parse_packet_connect_input	third_party/luamqtt/mqtt/protocol.lua:617 → third_party/luamqtt/mqtt/protocol.lua:165	cần bài kiểm gọi đúng
@@ -1701,13 +1760,11 @@ SOURCE-READY	require('posix').exec	third_party/luaposix/lib/posix/deprecated.lua
 SOURCE-READY	require('posix').execp	third_party/luaposix/lib/posix/deprecated.lua:325	cần bài kiểm gọi đúng
 SOURCE-READY	require('posix').execx	third_party/luaposix/lib/posix/init.lua:117 → third_party/luaposix/ext/posix/unistd.c:354	cần bài kiểm gọi đúng
 SOURCE-READY	require('posix').tcgetpgrp	third_party/luaposix/ext/posix/unistd.c:1154	cần bài kiểm gọi đúng
-SOURCE-READY	require('posix').tcsetpgrp	third_party/luaposix/ext/posix/unistd.c:1173	cần bài kiểm gọi đúng
 SOURCE-READY	require('posix.deprecated').exec	third_party/luaposix/lib/posix/deprecated.lua:295 → third_party/luaposix/ext/posix/unistd.c:337	cần bài kiểm gọi đúng
 SOURCE-READY	require('posix.deprecated').execp	third_party/luaposix/lib/posix/deprecated.lua:325	cần bài kiểm gọi đúng
 SOURCE-READY	require('posix.unistd').exec	Lua/compat/std_posix.lua:10 → third_party/luaposix/ext/posix/unistd.c:337	cần bài kiểm gọi đúng
 SOURCE-READY	require('posix.unistd').execp	Lua/compat/std_posix.lua:10 → third_party/luaposix/ext/posix/unistd.c:354	cần bài kiểm gọi đúng
 SOURCE-READY	require('posix.unistd').tcgetpgrp	third_party/luaposix/ext/posix/unistd.c:1154	cần bài kiểm gọi đúng
-SOURCE-READY	require('posix.unistd').tcsetpgrp	third_party/luaposix/ext/posix/unistd.c:1173	cần bài kiểm gọi đúng
 SOURCE-READY	require('socket.ftp').command	third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82	cần bài kiểm gọi đúng
 SOURCE-READY	require('socket.ftp').get	third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82	cần bài kiểm gọi đúng
 SOURCE-READY	require('socket.ftp').put	third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82	cần bài kiểm gọi đúng
@@ -1733,7 +1790,6 @@ SOURCE-READY	require('unix').setgroups	third_party/lunix/src/unix.c:9596	cần b
 SOURCE-READY	require('unix').setpgid	third_party/lunix/src/unix.c:9644	cần bài kiểm gọi đúng
 SOURCE-READY	require('unix').tcgetpgrp	third_party/lunix/src/unix.c:10276	cần bài kiểm gọi đúng
 SOURCE-READY	require('unix').tcgetsid	third_party/lunix/src/unix.c:10289	cần bài kiểm gọi đúng
-SOURCE-READY	require('unix').tcsetpgrp	third_party/lunix/src/unix.c:10302	cần bài kiểm gọi đúng
 SOURCE-READY	require('websocket.server_ev').listen	third_party/lua-websockets/websocket/server_ev.lua:142 → third_party/lua-websockets/websocket/server_ev.lua:14	cần bài kiểm gọi đúng
 SOURCE-READY	require('yolo_backend_common').resolve_image_input	Lua/compat/image_models.lua:88	cần bài kiểm gọi đúng
 SOURCE-READY	require('yolo_backend_common').resolve_label_path	Lua/compat/image_models.lua:59	cần bài kiểm gọi đúng
@@ -1762,61 +1818,9 @@ TEST-SKIP	sign_block_dispose_helper	Lua/compat/ffi_system.c:184	chưa có bài k
 TEST-SKIP	sign_block_invoke	Lua/compat/ffi_system.c:184	chưa có bài kiểm gọi tới
 TEST-SKIP	xxtouch_start_watcher	Lua/compat/std.lua:374 → Lua/compat/std.lua:380	chưa có bài kiểm gọi tới
 TEST-SKIP	NSLog	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	ReadableByteStreamController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	ReadableStream.prototype._cancelSteps	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	ReadableStream.prototype._close	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	ReadableStreamBYOBRequest	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	ReadableStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	TransformStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	WritableStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.and	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.cmp	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.gt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.lt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.mul	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.neg	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.shl	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.shr	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.toBigInt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.toHex	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_bun_ffi.FFI_Int64.prototype.xor	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_dns._resolve4WithServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_dns._resolve6WithServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_dns._resolveWithServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_dns._reverseWithServers	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_fs.FSWatcher	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_fs.FileHandle	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_fs.ReadStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_fs.WriteStream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_http.ClientRequest	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_http.IncomingMessage	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_http.ServerResponse	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_http_server.IncomingMessage	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	__jsc_native_http_server.ServerResponse	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	assert.strict	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	assert.strict.strict	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	bun_ffi.FFI_Int64	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	confirm	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	console.record	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	console.recordEnd	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	console.screenshot	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	console.takeHeapSnapshot	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
 TEST-SKIP	module form-data	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
 TEST-SKIP	module node:form-data	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
 TEST-SKIP	proc_dict_run	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	process.exit	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	prompt	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(form-data).prototype._trackLength	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(internal/lookup).defaultLookup	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(internal/lookup).wrapSend	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(stream).Stream	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(stream/web).ReadableByteStreamController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(stream/web).ReadableStreamBYOBRequest	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(stream/web).ReadableStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(stream/web).TransformStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(stream/web).WritableStreamDefaultController	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
-TEST-SKIP	require(tls).TLSSocket	Lua/compat/jsnode, Lua/compat/ffi_js*.c	chưa có bài kiểm gọi tới
 TEST-SKIP	require('LuaPanda').BP		chưa có bài kiểm gọi tới
 TEST-SKIP	require('LuaPanda').IsMeetCondition		chưa có bài kiểm gọi tới
 TEST-SKIP	require('LuaPanda').SendMsgWithStack		chưa có bài kiểm gọi tới
@@ -1949,10 +1953,7 @@ TEST-SKIP	require('mobdebug').start	third_party/mobdebug/mobdebug.lua:1063 → t
 TEST-SKIP	require('mqtt.protocol4')._parse_packet_connect_continue	third_party/luamqtt/mqtt/protocol4.lua:692 → third_party/luamqtt/mqtt/protocol.lua:165	chưa có bài kiểm gọi tới
 TEST-SKIP	require('mqtt.protocol5')._parse_packet_connect_continue	third_party/luamqtt/mqtt/protocol5.lua:1516 → third_party/luamqtt/mqtt/protocol5.lua:826	chưa có bài kiểm gọi tới
 TEST-SKIP	require('no_os_execute').respring	Lua/compat/std_extra.lua:563	chưa có bài kiểm gọi tới
-TEST-SKIP	require('objc').throw	Lua/compat/ffi_objc.lua:214 → Lua/compat/ffi.c:32	chưa có bài kiểm gọi tới
-TEST-SKIP	require('objc').try		chưa có bài kiểm gọi tới
 TEST-SKIP	require('objc').try_catch		chưa có bài kiểm gọi tới
-TEST-SKIP	require('objc').trycatch		chưa có bài kiểm gọi tới
 TEST-SKIP	require('openssl').bn.__gc	Lua/extlibs/openssl.lua:11	chưa có bài kiểm gọi tới
 TEST-SKIP	require('path.findfile').load	third_party/lua-path/path/findfile.lua:21	chưa có bài kiểm gọi tới
 TEST-SKIP	require('posix').abort	Lua/compat/std_posix.lua:29 → iOS/AutoBridge.c:1917	kết thúc tiến trình của script nên không hỏi được bản gốc; ở đây chỉ kết thúc script, trong tiến trình con thì mã 134 (Lua/compat/std_posix.lua)
@@ -1962,10 +1963,7 @@ TEST-SKIP	require('posix.stdlib').abort	Lua/compat/std_posix.lua:29 → iOS/Auto
 TEST-SKIP	require('posix.sys.msg').msgget	third_party/luaposix/ext/posix/sys/msg.c:166	chưa có bài kiểm gọi tới
 TEST-SKIP	require('posix.unistd')._exit	Lua/compat/std_posix.lua:23 → iOS/AutoBridge.c:1917	chưa có bài kiểm gọi tới
 TEST-SKIP	require('posix.util').openpty	third_party/luaposix/lib/posix/init.lua:146 → third_party/luaposix/ext/posix/unistd.c:197	chưa có bài kiểm gọi tới
-TEST-SKIP	require('secureview').add_subview		chưa có bài kiểm gọi tới
 TEST-SKIP	require('secureview').create		chưa có bài kiểm gọi tới
-TEST-SKIP	require('secureview').set_ignores_hit		chưa có bài kiểm gọi tới
-TEST-SKIP	require('secureview').set_secure		chưa có bài kiểm gọi tới
 TEST-SKIP	require('slaxdom')._call.attribute	third_party/slaxml/slaxml.lua:21	chưa có bài kiểm gọi tới
 TEST-SKIP	require('slaxdom')._call.closeElement	third_party/slaxml/slaxml.lua:31	chưa có bài kiểm gọi tới
 TEST-SKIP	require('slaxdom')._call.comment	third_party/slaxml/slaxml.lua:11	chưa có bài kiểm gọi tới
@@ -2012,8 +2010,6 @@ TEST-SKIP	paddle_yolov3_object_detector:predict	Lua/compat/image_paddle.lua:136	
 TEST-SKIP	regex_t:__tostring	third_party/lunix/src/unix.c:9238	chưa có bài kiểm gọi tới
 TEST-SKIP	uimatcher:__len		chưa có bài kiểm gọi tới
 TEST-SKIP	uimatcher:__tostring		chưa có bài kiểm gọi tới
-TEST-SKIP	POST /close_remote_access	iOS/WebConsoleApi.swift:11	chưa có bài kiểm gọi tới
-TEST-SKIP	POST /restart	iOS/WebConsoleApi.swift:10	chưa có bài kiểm gọi tới
 TEST-SKIP	UDP broadcast-to-port-46953	iOS/NetCore.swift:131	chưa có bài kiểm gọi tới
 UNVERIFIED	CFRunLoopRun	Lua/compat/ffi_apple.c:177	cần mốc đối chiếu
 UNVERIFIED	accelerometer.rotate_home_on_bottom	Lua/compat/system.lua:427	lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
@@ -2570,6 +2566,7 @@ UNVERIFIED	require('localization').request_scope	Lua/compat/system_net.lua:334 �
 UNVERIFIED	require('localization').set_configured_language	Lua/compat/system_net.lua:304 → Lua/compat/system_net.lua:219	chưa gọi trên bản gốc, hành vi là của XtouchPR (docs/ORIGINAL-20261225.md “Phần chưa làm của nhóm này”)
 UNVERIFIED	require('localization').text	Lua/compat/system_net.lua:323 → Lua/compat/system_net.lua:321	cần mốc đối chiếu
 UNVERIFIED	require('lyaml.functional').iscallable	Lua/compat/net.lua:12 → Lua/compat/net.c:37	cần mốc đối chiếu
+UNVERIFIED	require('mobdebug').onexit	iOS/AutoBridge.c:1917	cần mốc đối chiếu
 UNVERIFIED	require('ncnn').box_points	Lua/compat/image_ncnn.lua:82 → iOS/TensorCore.h:781	cần mốc đối chiếu
 UNVERIFIED	require('ncnn').clamp	Lua/compat/image_ncnn.lua:36 → iOS/TensorCore.h:781	cần mốc đối chiếu
 UNVERIFIED	require('ncnn').clip_boxes	Lua/compat/image_ncnn.lua:26 → iOS/TensorCore.h:781	cần mốc đối chiếu

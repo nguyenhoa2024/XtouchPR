@@ -100,3 +100,6 @@ module	sz	pos\..*	REFERENCE	cùng một hàm với pos.* của bản gốc, đã
 module	sz	system\..*	REFERENCE	cùng một hàm với sys.* của bản gốc, đã đối chiếu ở đó	tests/compat/observed_szsame.lua
 module	objc	tolua	MISMATCH	đổi được cả NSDate, NSData và giữ chữ có byte 0; bản gốc từ chối NSDate, cắt chữ ở byte 0 (cố ý)	docs/ORIGINAL-20261225.md “objc”
 module	objc	ivars	MISMATCH	tên lớp dạng chữ: ở đây nhận, bản gốc từ chối (mở rộng)	docs/ORIGINAL-20261225.md “objc”
+# calls (28 Dec 2026): valid calls the recorder cannot see an answer of
+module	mobdebug	onexit	ERROR-ONLY	không quay về: bài kiểm xem kịch bản dừng ngay sau đó	tests/compat_net/debug_exit.lua
+module	posix|posix\.unistd|unix	tcsetpgrp|setsid	ERROR-ONLY	lời gọi đúng chạy trong tiến trình con (đổi phiên và nhóm của chính nó), bộ ghi không thấy: bài kiểm đọc mã thoát của con	tests/compat/calls_misc.lua

@@ -109,7 +109,7 @@ do
   local function package_info(path)
     local z, e = zip.open(path) if not z then return nil, tostring(e) end
     for i = 1, z:count() do local n = z:name(i) if n and n:match('^Payload/[^/]+%.app/Info%.plist$') then
-      local raw, why = z:read(n) z:close() local t = raw and plist.load(raw) if type(t) ~= 'table' then return nil, tostring(why or 'Info.plist') end return t
+      local raw, why = z:read(i) z:close() local t = raw and plist.load(raw) if type(t) ~= 'table' then return nil, tostring(why or 'Info.plist') end return t
     end end
     z:close() return nil, 'no Payload/*.app/Info.plist'
   end

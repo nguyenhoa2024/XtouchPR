@@ -14,6 +14,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Mã QR: góc đầu tiên là góc trên bên trái của mã. `yolo_*`, `paddleocr_*`: chuẩn bị ảnh, tuỳ chọn và thứ tự dòng chữ như bản gốc.
 - `jscore`, `ncnn`, Paddle nhận đường dẫn kiểu bản gốc.
 - Web Control: nút Chạy chỉ chạy đúng script đang hiện; mỗi lô tải lên có nút Thử lại riêng; thư mục hàng nghìn tệp mở nhanh.
+- `app.install` không còn báo lỗi với gói IPA hợp lệ. LuaPanda dừng được ở điểm dừng trong coroutine. `ftpPut` nhận cả địa chỉ trước, tệp sau.
 - App: nút RunCommand của giao diện XUI chạy được; lỗi nhật ký và dịch vụ nền được hiện ra.
 
 ### Thêm

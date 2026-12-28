@@ -7,6 +7,7 @@ local function s(v, d) d = d or 0 if type(v) == 'table' then local k = {} for a 
 local function out(name, ...) local r = table.pack(...) local o = {} for i = 1, r.n do o[i] = (s(r[i])) end LINES[#LINES + 1] = name .. '\t' .. table.concat(o, ' | ') if os.getenv 'LCURL_TRACE' then sys.log(LINES[#LINES]) end end
 local function t(name, f, ...) out(name, pcall(f, ...)) end
 local function log() local o = {} local e = curl.easy { url = A .. '/log', writefunction = function(x) o[#o + 1] = x end } e:perform() e:close() return table.concat(o) end
+log()      -- what an earlier file of this folder left in the server's log is not ours
 -- One transfer: ok or error, status, first header line, body, and what `more` returns.
 local function E(name, set, more) local o, h = {}, {} local e = curl.easy { url = A .. '/raw', timeout_ms = 3000, writefunction = function(x) o[#o + 1] = x return true end, headerfunction = function(x) h[#h + 1] = x return true end } local ok, err = pcall(function() if type(set) == 'table' then e:setopt(set) else set(e) end return e:perform() end)
   local x = more and table.pack(pcall(more, e, h)) or { n = 0 } out(name, ok or tostring(err), e:getinfo_response_code(), h[1], table.concat(o), table.unpack(x, 1, x.n)) e:close() end

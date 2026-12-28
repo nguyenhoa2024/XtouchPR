@@ -262,6 +262,8 @@ def generate():
             ph = onphone.get(k); good = bool(c and int(c[0])); only = note(k, "ERROR-ONLY") if c and not good else None      # the original only ever refuses, or the call does not come back: being called is all there is to see
             if only: good = True; c = c[:4] + [c[4] or only[5], c[5]]
             if c: test = c[4] or "chỉ gọi sai đối số hoặc bị từ chối"; res = "PC đạt: " + only[4] if only else "PC đạt (%s bài)" % c[3] if good else "PC: " + ("từ chối: " + c[5] if c[5] else "chỉ kiểm lỗi")
+            wait = bool(ph) and not ph[1][0].isdigit()      # a suite written but not run yet ("chờ"): shown, never counted as passed
+            if wait: test = (test + "; " if test else "") + ph[0]; res = (res + "; " if res else "") + "iPhone: chưa chạy"; ph = None
             if ph: test = (test + "; " if test else "") + ph[0]; res = (res + "; " if res else "") + "bộ kiểm iPhone %s" % ("đạt" if ph[1][1] == "0" else "bộ này có %s lỗi" % ph[1][1])
             mod = any(re.match(r"third_party/|Lua/l\w+\.c|Lua/lpeg", x) for x in i[1:3])
             full = show(k)
@@ -273,6 +275,7 @@ def generate():
             # Phone results cover a suite. Source matches cannot identify skipped calls.
             if good: st = "TEST-PASS" if ref else "UNVERIFIED"
             elif ph: st = "SOURCE-ONLY"
+            elif wait: st = "DEVICE-TEST-PENDING"
             elif c and re.search(r"trên iOS|hệ thống|reboot3|PhotoKit|ONNX Runtime|không tự nâng|từ chối$|entitlement|the system|XtouchPR (?:không|has)|Wi-Fi:", c[5]): st = "DEVICE-TEST-PENDING"
             elif c: st = "SOURCE-READY"
             else: st = "DEVICE-TEST-PENDING" if ap else "TEST-SKIP"

@@ -180,7 +180,7 @@ class Mqtt(C):
         t, d = self.packet(); LOG.append('connect %x %s' % (t, d[2:6].decode())); self.put(b'\x20\x02\0\0')
         t, d = self.packet()
         if t >> 4 == 8: n = struct.unpack('>H', d[2:4])[0]; topic = d[4:4 + n]; LOG.append('subscribe ' + topic.decode()); self.put(b'\x90\x03' + d[:2] + b'\0'); self.put(b'\x30' + bytes([2 + n + 5]) + struct.pack('>H', n) + topic + b'hello'); time.sleep(0.1)
-        else: n = struct.unpack('>H', d[:2])[0]; LOG.append('publish %s %s' % (d[2:2 + n].decode(), d[2 + n:].decode()))
+        elif t >> 4 == 3: n = struct.unpack('>H', d[:2])[0]; LOG.append('publish %s %s' % (d[2:2 + n].decode(), d[2 + n:].decode()))
 class Rtsp(C):
     def serve(self):
         while True:
