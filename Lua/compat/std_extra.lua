@@ -144,7 +144,7 @@ do
     local ok, v, i = pcall(value, s, 1, 0) if ok then i = s:find('[^ \t\r\n]', i) if not i then return v end v = { 'Garbage at end', i - 1 } elseif type(v) ~= 'table' or not v[2] then error(v, 0) end
     local head = s:sub(1, v[2]) local _, lines = head:gsub('\n', '') return no(('%s around line %d, column %d.'):format(v[1], lines + 1, #head:match('[^\n]*$')), v[2])
   end
-  X.json2 = { _VERSION = '0.4', null = null, decode = function(...) local s = check(1, nil, 'json2.decode', 'string', ...) return decode(s) end,
+  X.json2 = { _VERSION = '0.4', null = null, decode = function(...) local s = ... if type(s) == 'number' then s = tostring(s) elseif type(s) ~= 'string' then cbad(1, 'json2.decode', 'string', select('#', ...), s) end return decode(s) end,
     encode = function(v)
       local t = type(v) if v == nil or t == 'function' or t == 'thread' or t == 'userdata' and v ~= null then return nil, 'Error Domain=NSJSONSerializationErrorDomain Code=8 "unsupported lua types" UserInfo={NSLocalizedFailureReason=unsupported lua types}' end
       if t ~= 'table' then return nil, '*** +[NSJSONSerialization dataWithJSONObject:options:error:]: Invalid top-level type in JSON write' end
