@@ -28,4 +28,9 @@ local o = require 'openssl' if o.version() ~= 'XtouchPR-subset' then
   local rd, wr = assert(unix.pipe()) local w = o.bio.fd(wr, 0) assert(w:write 'qua ống') local got = o.bio.fd(rd, 0):read(64) eq(got, 'qua ống', 'bio.fd') unix.close(rd) unix.close(wr)
   file.writes(dir .. '.cnf', '[s]\nk = v\n') local ok, conf = pcall(o.lhash_read, file.reads(dir .. '.cnf')) assert(ok and conf, conf) eq(conf:get_string('s', 'k'), 'v', 'lhash_read') local rnd = o.rand_write(dir .. '.rnd') assert(rnd and file.size(dir .. '.rnd') > 0, 'rand_write') os.remove(dir .. '.rnd') os.remove(dir .. '.cnf')
 end
+-- sqlite objects as text
+do
+  local sqlite = require 'lsqlite3' local function text(v) return getmetatable(v).__tostring(v) end local db = sqlite.open_memory() assert(text(db):find('^sqlite database'), text(db)) local vm = db:prepare 'select 1' assert(text(vm):find('^sqlite virtual machine'), text(vm)) vm:finalize() local seen
+  db:create_function('f', 0, function(ctx) seen = text(ctx) ctx:result_int(1) end) db:exec 'select f()' assert(seen:find('^sqlite function context'), seen) db:close() assert(text(db):find 'closed', text(db))
+end
 sys.log('MATRIX OK')

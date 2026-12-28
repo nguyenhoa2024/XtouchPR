@@ -57,4 +57,9 @@ end
 do
   local common = require 'yolo_backend_common' file.writes(tmp .. '.txt', 'người\r\n\n  xe \nmèo') local t = common.load_nonempty_lines_from_file(tmp .. '.txt') eq(table.concat(t, '|'):gsub('%s', ''), 'người|xe|mèo', 'lines') os.remove(tmp .. '.txt')
 end
+-- texts of objects, asked of the metamethod itself
+do
+  local function text(v) return getmetatable(v).__tostring(v) end
+  eq(text(pos(1, 2, 255)), 'pos (1, 2, 0x0000ff)', 'pos') assert(text(color(255)):find('ff', 1, true), text(color(255))) assert(text(io.stdout):find('^file %(0x'), text(io.stdout)) local f = io.tmpfile() f:close() eq(text(f), 'file (closed)', 'closed file')
+end
 sys.log('MATRIX OK')
