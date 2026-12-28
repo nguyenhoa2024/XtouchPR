@@ -6,6 +6,7 @@ P=$MOC_OPENCV3_ARM_PREFIX; [ -n "$P" ] && [ -f "$P/lib/libopencv_xfeatures2d.a" 
 D=${1:?work folder}; shift; mkdir -p "$D" && D=$(cd "$D" && pwd) || exit 2; [ $# -gt 0 ] || set -- orb brisk akaze sift surf blob match calib rho img
 bash tests/cvoracle/oracle.sh "$D/oracle" tests/cvfeat/oracle.cpp "$P" || { echo "CVFEAT FAIL: the oracle does not build"; exit 1; }
 [ -x "$D/handbook" ] && [ -n "$MOC_KEEP_ENGINE" ] || bash tests/cvoracle/engine.sh "$D/handbook" ${MOC_OPENCV3_ENGINE_CC:-for:$P} || { echo "CVFEAT FAIL: the engine does not build"; exit 1; }
+[ ! -f Lua/compat/image_cv_rho.c ] || export MOC_CV_LATE_MARKS=1      # came to the engine together with the method rho
 mkdir -p "$D/data"; python3 -I tests/cvfeat/gen.py tests/cvfeat/cases.txt "$D/data" || exit 1
 group() {
   if [ "$1" = rho ] && [ ! -f Lua/compat/image_cv_rho.c ]; then echo "rho: SKIP (this engine has no method rho)"; return 0; fi

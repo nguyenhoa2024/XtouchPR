@@ -47,6 +47,12 @@ static void robust(std::istringstream &in){
   // the command gives nil for fewer pairs than the model needs; the library raises an error
   if((int)a.size()>=(kind=="homography"?4:kind=="affine"?3:2)) M=kind=="homography"?findHomography(a,b,how,thr,mask,iters,conf):kind=="affine"?estimateAffine2D(a,b,mask,how,thr,(size_t)iters,conf,(size_t)refine):estimateAffinePartial2D(a,b,mask,how,thr,(size_t)iters,conf,(size_t)refine);
   if(M.empty()){ printf("nil\n"); return; }
+  // The original gives the marks of the refined model for ransac and rho (asked 28 Dec 2026), the library those it had before the refinement; run.sh says whether the engine does so too.
+  if(getenv("MOC_CV_LATE_MARKS") && how!=LMEDS && (int)a.size()>(kind=="homography"?4:kind=="affine"?3:2)){ const double *F=M.ptr<double>(); float H[8]; for(int i=0;i<8;i++) H[i]=i<(int)M.total()?(float)F[i]:0;
+    for(size_t i=0;i<a.size();i++){ Point2f p=a[i], q=b[i]; float e;
+      if(kind=="homography"){ float w=1.f/(H[6]*p.x+H[7]*p.y+1.f), dx=(H[0]*p.x+H[1]*p.y+H[2])*w-q.x, dy=(H[3]*p.x+H[4]*p.y+H[5])*w-q.y; e=dx*dx+dy*dy; }
+      else { float dx=H[0]*p.x+H[1]*p.y+H[2]-q.x, dy=H[3]*p.x+H[4]*p.y+H[5]-q.y; e=dx*dx+dy*dy; }
+      mask.data[i]=e<=(float)(thr*thr); } }
   for(int i=0;i<(int)M.total();i++) printf("%.17g ",M.at<double>(i/3,i%3)); printf("|"); for(int i=0;i<(int)mask.total();i++) printf("%d",mask.data[i]?1:0); printf("\n");
 }
 static void match(std::istringstream &in){
