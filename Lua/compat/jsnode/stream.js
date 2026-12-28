@@ -12,6 +12,7 @@ function toBuffer(u) { return Buffer.from(u.buffer, u.byteOffset, u.byteLength);
 var defaultHwm = 16 * 1024, defaultObjectHwm = 16;
 function getDefaultHighWaterMark(objectMode) { return objectMode ? defaultObjectHwm : defaultHwm; }
 function setDefaultHighWaterMark(objectMode, value) {
+  if (typeof value !== 'number' || value !== value) throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "highWaterMark" argument must be of type number. Received ' + (value == null ? String(value) : 'type ' + typeof value));
   if (!Number.isInteger(value) || value < 0) throw coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "value" is out of range. It must be >= 0 && <= ' + Number.MAX_SAFE_INTEGER + '. Received ' + String(value));
   if (objectMode) defaultObjectHwm = value; else defaultHwm = value;
 }
@@ -1087,7 +1088,10 @@ function compose() {
 
 Stream.Stream = Stream; Stream.Readable = Readable; Stream.Writable = Writable; Stream.Duplex = Duplex; Stream.Transform = Transform; Stream.PassThrough = PassThrough;
 Stream.pipeline = pipeline; Stream.finished = eos; Stream.addAbortSignal = addAbortSignal; Stream.destroy = destroyer; Stream.compose = compose;
-Stream.isDisturbed = isDisturbed; Stream.isErrored = isErrored; Stream.isReadable = isReadable; Stream.isDestroyed = isDestroyed; Stream.isWritable = isWritable;
+Stream.isDisturbed = isDisturbed; Stream.isErrored = isErrored; Stream.isDestroyed = function (stream) { return isDestroyed(stream) === true; };
+// What is no stream, or has no such side, counts as usable: the answers of the original (2026-12-28), Node.js says null. A destroyed stream is not usable (the original says true).
+Stream.isReadable = function (stream) { var r = isReadable(stream); return r === null ? !!stream : r; };
+Stream.isWritable = function (stream) { var r = isWritable(stream); return r === null ? !!stream : r; };
 Stream.getDefaultHighWaterMark = getDefaultHighWaterMark; Stream.setDefaultHighWaterMark = setDefaultHighWaterMark;
 Stream.promises = { pipeline: pipelinePromise, finished: finishedPromise };
 Stream._isUint8Array = isUint8; Stream._uint8ArrayToBuffer = toBuffer;

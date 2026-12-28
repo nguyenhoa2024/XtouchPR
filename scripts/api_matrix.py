@@ -291,7 +291,7 @@ def replayed(tests, name):
     return False
 def js_index():
     out = {}
-    for p in sorted(glob.glob(path("tests", "compat", "js*.lua")) + glob.glob(path("tests", "compat", "observed_js*.lua")) + glob.glob(path("tests", "ffi", "*js*.lua"))):
+    for p in sorted(glob.glob(path("tests", "compat", "js*.lua")) + glob.glob(path("tests", "compat", "observed_js*.lua")) + glob.glob(path("tests", "compat", "matrix_js.lua")) + glob.glob(path("tests", "ffi", "*js*.lua"))):
         for n, l in enumerate(text(p).split("\n"), 1):
             for w in re.findall(r"(?:\.|\b)([A-Za-z_]\w*)\s*\(", l): out.setdefault(w, os.path.relpath(p, ROOT) + ":%d" % n)
     return out

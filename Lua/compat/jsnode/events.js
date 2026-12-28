@@ -173,9 +173,15 @@ function abort(signal, reason) {
   signal.dispatchEvent({ type: 'abort', target: signal, currentTarget: signal, defaultPrevented: false, timeStamp: internal.host.now(), preventDefault: function () {}, stopPropagation: function () {} });
 }
 AbortSignal.abort = function (reason) { var s = new AbortSignal(make); abort(s, reason); return s; };
-AbortSignal.timeout = function (ms) { var s = new AbortSignal(make); internal.timers.setTimeout(function () { abort(s, new DOMException('The operation was aborted due to timeout', 'TimeoutError')); }, ms); return s; };
+AbortSignal.timeout = function (ms) {
+  if (typeof ms !== 'number') throw internal.invalidType('delay', 'of type number', ms);
+  if (ms % 1 !== 0) throw internal.outOfRange('delay', 'an integer', ms);
+  if (ms < 0 || ms > 4294967295) throw internal.outOfRange('delay', '>= 0 && <= 4294967295', ms);
+  var s = new AbortSignal(make); internal.timers.setTimeout(function () { abort(s, new DOMException('The operation was aborted due to timeout', 'TimeoutError')); }, ms); return s; };
 AbortSignal.any = function (signals) {
+  if (!signals || typeof signals === 'string' || typeof signals[Symbol.iterator] !== 'function') throw internal.invalidType('signals', 'of type Array', signals);
   var s = new AbortSignal(make), list = Array.from(signals);
+  list.forEach(function (o, i) { if (!(o instanceof AbortSignal)) { var e = internal.invalidType('signals', 'of type AbortSignal', o); e.message = e.message.replace('"signals"', '"signals[' + i + ']"'); throw e; } });
   for (var i = 0; i < list.length; i++) { if (list[i].aborted) { abort(s, list[i].reason); return s; } }
   list.forEach(function (o) { o.addEventListener('abort', function () { abort(s, o.reason); }, { once: true }); });
   return s;

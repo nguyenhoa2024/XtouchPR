@@ -5,15 +5,19 @@
      stat(path, follow) / fstat(fd) -> [dev, mode, nlink, uid, gid, rdev, blksize, ino, size, blocks, atimeMs, mtimeMs, ctimeMs, birthtimeMs]
      open(path, flags, mode) -> fd  close  read(fd, bytes, offset, length, position) -> n  write(...)  fsync  fdatasync  ftruncate
      readdir(path) -> [name, type, ...]  mkdir  rmdir  unlink  rename  chmod  lchmod  chown  lchown  utimes  lutimes  truncate  symlink  readlink  realpath  link  access  mkdtemp  copyfile
-     uname() -> [sysname, nodename, release, version, machine]  hostname()  sysinfo() -> [cpus, totalmem, freemem, uptime, load1, load5, load15]  user() -> [uid, gid, name, home, shell]
+     interfaces() -> [[name, family, address, netmask, hardware address, loopback, scope]…]   uname() -> [sysname, nodename, release, version, machine]  hostname()  sysinfo() -> [cpus, totalmem, freemem, uptime, load1, load5, load15]  user() -> [uid, gid, name, home, shell]
      pid()  cwd()  chdir(path)  env() -> [name, value, ...]  constants -> {O_RDONLY, ...} */
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
 #include "ffi_jscore.h"
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,8 +28,11 @@
 #include <time.h>
 #include <unistd.h>
 #if defined(__APPLE__)
+#include <net/if_dl.h>
 #include <sys/sysctl.h>
 #include <TargetConditionals.h>
+#else
+#include <netpacket/packet.h>
 #endif
 
 extern void moc_host_log(const char *m);
@@ -282,6 +289,45 @@ NATIVE(n_sysinfo) {
   Val v[7] = {number(ctx, cpus > 0 ? (double)cpus : 1), number(ctx, total), number(ctx, avail), number(ctx, up), number(ctx, load[0]), number(ctx, load[1]), number(ctx, load[2])};
   return list(ctx, 7, v);
 }
+static void hardware_address(struct ifaddrs *all, const char *name, char out[18]) {
+  const unsigned char *b = NULL;
+  for (struct ifaddrs *i = all; i; i = i->ifa_next) {
+    if (!i->ifa_addr || strcmp(i->ifa_name, name)) continue;
+#if defined(__APPLE__)
+    const struct sockaddr_dl *l = (const void *)i->ifa_addr;
+    if (i->ifa_addr->sa_family == AF_LINK && l->sdl_alen == 6) b = (const unsigned char *)LLADDR(l);
+#else
+    if (i->ifa_addr->sa_family == AF_PACKET) b = ((const struct sockaddr_ll *)(const void *)i->ifa_addr)->sll_addr;
+#endif
+  }
+  if (b) snprintf(out, 18, "%02x:%02x:%02x:%02x:%02x:%02x", b[0], b[1], b[2], b[3], b[4], b[5]); else strcpy(out, "00:00:00:00:00:00");
+}
+NATIVE(n_interfaces) {                                                   /* the interfaces that are up, one entry for each address */
+  UNUSED;
+  struct ifaddrs *all = NULL;
+  if (getifaddrs(&all)) return failed(ctx);
+  Val out[256];
+  size_t n = 0;
+  for (struct ifaddrs *i = all; i && n < 256; i = i->ifa_next) {
+    int family = i->ifa_addr ? i->ifa_addr->sa_family : 0;
+    if ((family != AF_INET && family != AF_INET6) || !(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_RUNNING)) continue;
+    char address[64] = "", mask[64] = "", mac[18];
+    double scope = 0;
+    if (family == AF_INET) {
+      inet_ntop(AF_INET, &((struct sockaddr_in *)(void *)i->ifa_addr)->sin_addr, address, sizeof address);
+      if (i->ifa_netmask) inet_ntop(AF_INET, &((struct sockaddr_in *)(void *)i->ifa_netmask)->sin_addr, mask, sizeof mask);
+    } else {
+      struct sockaddr_in6 *a = (void *)i->ifa_addr;
+      inet_ntop(AF_INET6, &a->sin6_addr, address, sizeof address); scope = a->sin6_scope_id;
+      if (i->ifa_netmask) inet_ntop(AF_INET6, &((struct sockaddr_in6 *)(void *)i->ifa_netmask)->sin6_addr, mask, sizeof mask);
+    }
+    hardware_address(all, i->ifa_name, mac);
+    Val v[7] = {string(ctx, i->ifa_name), number(ctx, family == AF_INET ? 4 : 6), string(ctx, address), string(ctx, mask), string(ctx, mac), number(ctx, i->ifa_flags & IFF_LOOPBACK ? 1 : 0), number(ctx, scope)};
+    out[n++] = list(ctx, 7, v);
+  }
+  freeifaddrs(all);
+  return list(ctx, n, out);
+}
 NATIVE(n_user) {
   UNUSED;
   struct passwd *p = getpwuid(geteuid());
@@ -316,7 +362,7 @@ Obj moc_jsnode_host(Ctx ctx) {
     {"log", n_log}, {"now", n_now}, {"sleep", n_sleep}, {"source", n_source}, {"errname", n_errname}, {"stat", n_stat}, {"fstat", n_fstat}, {"open", n_open}, {"close", n_close}, {"read", n_read}, {"write", n_write},
     {"fsync", n_fsync}, {"ftruncate", n_ftruncate}, {"readdir", n_readdir}, {"mkdir", n_mkdir}, {"rmdir", n_rmdir}, {"unlink", n_unlink}, {"rename", n_rename}, {"chmod", n_chmod}, {"lchmod", n_lchmod}, {"chown", n_chown},
     {"lchown", n_lchown}, {"truncate", n_truncate}, {"symlink", n_symlink}, {"link", n_link}, {"access", n_access}, {"utimes", n_utimes}, {"lutimes", n_lutimes}, {"readlink", n_readlink}, {"realpath", n_realpath},
-    {"mkdtemp", n_mkdtemp}, {"copyfile", n_copyfile}, {"uname", n_uname}, {"hostname", n_hostname}, {"sysinfo", n_sysinfo}, {"user", n_user}, {"pid", n_pid}, {"cwd", n_cwd}, {"chdir", n_chdir}, {"env", n_env}};
+    {"mkdtemp", n_mkdtemp}, {"copyfile", n_copyfile}, {"uname", n_uname}, {"hostname", n_hostname}, {"sysinfo", n_sysinfo}, {"interfaces", n_interfaces}, {"user", n_user}, {"pid", n_pid}, {"cwd", n_cwd}, {"chdir", n_chdir}, {"env", n_env}};
   static const struct { const char *name; int value; } constants[] = {{"F_OK", F_OK}, {"R_OK", R_OK}, {"W_OK", W_OK}, {"X_OK", X_OK}, {"O_RDONLY", O_RDONLY}, {"O_WRONLY", O_WRONLY}, {"O_RDWR", O_RDWR}, {"O_CREAT", O_CREAT},
     {"O_EXCL", O_EXCL}, {"O_TRUNC", O_TRUNC}, {"O_APPEND", O_APPEND}};
   Obj host = JSObjectMake(ctx, NULL, NULL), c = JSObjectMake(ctx, NULL, NULL);

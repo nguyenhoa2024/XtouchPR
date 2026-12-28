@@ -1,4 +1,4 @@
-// require('os'): what the system tells (uname, sysconf, getpwuid). Not here: networkInterfaces answers an empty object, cpus has no model or times.
+// require('os'): what the system tells (uname, sysconf, getpwuid). cpus has no model or times.
 var host = internal.host;
 function uname() { var u = host.uname(); return typeof u === 'number' ? ['', '', '', '', ''] : u; }
 // The numbers of iOS (sys/signal.h, sys/errno.h), names and order as the original lists them (asked 2026-12-27).
@@ -22,7 +22,22 @@ var os = {
   totalmem: function totalmem() { return host.sysinfo()[1]; },
   loadavg: function loadavg() { var s = host.sysinfo(); return [s[4], s[5], s[6]]; },
   uptime: function uptime() { return host.sysinfo()[3]; },
-  networkInterfaces: function networkInterfaces() { return {}; },
+  networkInterfaces: function networkInterfaces() {
+    var out = {}, all = host.interfaces();
+    if (typeof all === 'number') return out;
+    function bits(mask, v6) {
+      var n = 0;
+      if (!v6) mask.split('.').forEach(function (b) { for (b = Number(b); b & 128; b = b << 1 & 255) n++; });
+      else mask.split('::')[0].split(':').forEach(function (h) { for (h = parseInt(h || '0', 16); h & 32768; h = h << 1 & 65535) n++; });
+      return n;
+    }
+    all.forEach(function (i) {
+      var v6 = i[1] === 6, e = { address: i[2], netmask: i[3], family: v6 ? 'IPv6' : 'IPv4', mac: i[4], internal: i[5] === 1, cidr: i[2] + '/' + bits(i[3], v6) };
+      if (v6) e.scopeid = i[6];
+      (out[i[0]] = out[i[0]] || []).push(e);
+    });
+    return out;
+  },
   userInfo: function userInfo(options) {
     var u = host.user(), buffer = options && options.encoding === 'buffer', B = internal.require('buffer').Buffer;
     function t(s) { return buffer ? B.from(s) : s; }
@@ -34,7 +49,7 @@ var os = {
   machine: function machine() { return uname()[4]; },
   availableParallelism: function availableParallelism() { return host.sysinfo()[0]; },
   getPriority: function getPriority() { return 0; },
-  setPriority: function setPriority() { throw internal.coded(Error, 'ERR_UNSUPPORTED', 'os.setPriority() is not supported in a jscore context'); },
+  setPriority: function setPriority() {}      /* changes nothing, also in the original: getPriority stays 0 */,
   constants: { signals: signals, errno: errnos, priority: { PRIORITY_LOW: 19, PRIORITY_BELOW_NORMAL: 10, PRIORITY_NORMAL: 0, PRIORITY_ABOVE_NORMAL: -7, PRIORITY_HIGH: -14, PRIORITY_HIGHEST: -20 } }
 };
 module.exports = os;
