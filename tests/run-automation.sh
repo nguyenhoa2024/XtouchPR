@@ -559,7 +559,7 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/TempSweep.swift tests/fileops/main.swift -o "$dir/fileops"
   "$dir/fileops" "$dir" | tail -1 | grep -q "FILEOPS OK"
   echo "PASS: FileOps (liên kết trong thư mục app, chuyển/chép không ghi đè, không thoát gốc, dữ liệu kéo thả)"
-  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift tests/appscope/main.swift -o "$dir/appscope"
+  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift iOS/WebConsolePage.swift tests/appscope/main.swift -o "$dir/appscope"
   mkdir -p "$dir/scratch-home"                              # this test deletes <Documents>/XtouchPR: never run it with the real home
   env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DOCUMENTS_DIR HOME="$dir/scratch-home" CFFIXED_USER_HOME="$dir/scratch-home" "$dir/appscope" | tail -1 | grep -q "APPSCOPE OK"
   echo "PASS: AppScope (không container: chỉ đụng thư mục/nhóm keychain của chính ứng dụng)"

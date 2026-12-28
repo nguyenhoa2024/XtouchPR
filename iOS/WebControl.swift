@@ -462,7 +462,7 @@ final class WebControlServer: ObservableObject {
                                                     : HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(req.path, req.method)))
         // Any method, as the original: 200 and a page that goes on to the scripts. Programs look here whether the phone answers and do not follow a redirection.
         case (_, "/"), (_, "/index.html"): respond(conn, HTTPResponse.html(WebApiCompat.frontPage))
-        case (_, let p) where WebConsolePage.names.contains(p): still(conn, req, "console") { WebConsolePage.html }
+        case (_, let p) where WebConsolePage.names.contains(p): still(conn, req, "console") { WebConsolePage.html(home: Explorer.home.path) }
         case ("GET", let p) where p.hasPrefix("/moc_lang/"):                        // the texts of one language, for the pages above; nothing of the device in them
             if let t = WebLang.file(p) { still(conn, req, p, type: "application/javascript; charset=utf-8") { t } } else { respond(conn, HTTPResponse.status(404, tr("Không tìm thấy"))) }
         case ("GET", let p) where WebScripts.files[p] != nil: respond(conn, HTTPResponse.data(Data(WebScripts.files[p]!.utf8), type: "application/javascript"))      // pages of webview.show ask for them

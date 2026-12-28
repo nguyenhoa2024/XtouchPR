@@ -92,11 +92,14 @@ private func mapContacts(_ s: CNAuthorizationStatus) -> Int32 {
 }
 
 /// The display is read without a recording (iOS/ScreenGrab.c), as every `screen` command does it. Asked until it worked once: it is refused while the display sleeps.
-@MainActor private var screenIsRead = false
-@MainActor private func readsScreen() -> Bool {
+private let screenLock = NSLock()
+private var screenWasRead = false                                            // screenLock
+private var screenIsRead: Bool { screenLock.lock(); defer { screenLock.unlock() }; return screenWasRead }
+private func readsScreen() -> Bool {
+    if screenIsRead { return true }
     var w = 0.0, h = 0.0, picture: UnsafeMutablePointer<UInt8>?
-    if !screenIsRead, moc_host_screen_size(&w, &h) == 0, moc_sys_screen_rows(Int32(w), Int32(h), 0, 0, &picture) == 0 { screenIsRead = true; free(picture) }
-    return screenIsRead
+    guard moc_host_screen_size(&w, &h) == 0, moc_sys_screen_rows(Int32(w), Int32(h), 0, 0, &picture) == 0 else { return false }
+    free(picture); screenLock.lock(); screenWasRead = true; screenLock.unlock(); return true
 }
 
 private func statusFor(_ cap: PermCap) -> Int32 {
@@ -132,6 +135,7 @@ private func statusFor(_ cap: PermCap) -> Int32 {
         // Nhận/gửi UDP broadcast + multicast (Apple duyệt theo đơn). Thiếu: chỉ quét từng địa chỉ.
         return signedEntitlementPresent("com.apple.developer.networking.multicast") ? PERM_GRANTED : PERM_UNAVAILABLE
     case .screen_capture:
+        if readsScreen() { return PERM_GRANTED }                              // what `screen` commands do; permission.status said "unavailable" while they worked
         // Đường chính thức: ReplayKit Broadcast (người dùng tự bấm bắt đầu). Cần phần mở rộng trong gói + App Group.
         switch ScreenBroadcast.state {
         case .live: return PERM_GRANTED
@@ -284,7 +288,7 @@ struct PermissionsView: View {
 
     @MainActor private func reload() {
         // iOS lets no program feed the sensors: nothing to grant there.
-        rows = PermCap.allCases.filter { $0 != .accelerometer }.map { Row(cap: $0, status: $0 == .screen_capture && readsScreen() ? PERM_GRANTED : statusFor($0)) }
+        rows = PermCap.allCases.filter { $0 != .accelerometer }.map { Row(cap: $0, status: statusFor($0)) }
     }
 
     // requestFor chặn bằng semaphore tới khi người dùng trả lời → chạy luồng nền, main vẫn rảnh để hiện hộp thoại.
