@@ -36,3 +36,17 @@ os.unsetenv = os.unsetenv or function(k) os.setenv(k, nil) end pcall(os.unsetenv
 local function open_files() local n = 0 for _ in require('lfs').dir('/proc/self/fd') do n = n + 1 end return n end
 if require('lfs').attributes('/proc/self/fd') then local before = open_files() for i = 1, 30 do pcall(io.popen, 'echo a\0b') pcall(os.run, 'echo a\0b') pcall(os.run, { 'echo', 'a\0b' }) end collectgarbage() local after = open_files() assert(after <= before, before .. ' descriptors, then ' .. after) end
 assert(not pcall(require('posix').kill, (1 << 32) - 2, 0))
+-- jscore: JavaScript that calls Lua while Lua reads a value (a getter), an error that cannot be told, functions given to JavaScript, values of another context, tables that are in many places
+local js_there, J = pcall(require, 'jscore') local made, c = pcall(function() return J.context() end)
+if js_there and made then
+  c:set('f', function() return 7 end)
+  local t0 = os.time() assert(c:eval('({get x(){return f()}})'):to_object().x == 7) assert(c:eval('({toString(){return "t"+f()}})'):to_string() == 't7' and c:eval('({valueOf(){return f()}})'):to_number() == 7 and c:eval('({toJSON(){return f()}})'):to_json() == '7') assert(os.time() - t0 < 5)
+  local v c:set('again', function() return v:to_object().x end) v = c:eval('({get x(){return again()}})') pcall(function() return v:to_object() end)
+  c:set('bad', function() error(setmetatable({}, { __tostring = function() error('inner') end })) end)
+  c:eval('setTimeout(function(){ try { bad() } catch (e) { globalThis.got = String(e) } }, 0)') assert(c:get('got'):to_string():find('inner')) c:eval('setTimeout(function(){ globalThis.later = 5 }, 0)') assert(c:get('later'):to_number() == 5)
+  local kept = setmetatable({}, { __mode = 'v' }) for i = 1, 6000 do local big = { i } kept[i] = big c:set('g', function() return big end) if i % 2000 == 0 then c:eval('var a=[]; for (var i=0;i<200000;i++) a.push({i:i}); a=null; 1') end end
+  c:set('g', function() end) collectgarbage() collectgarbage() local n = 0 for _ in pairs(kept) do n = n + 1 end assert(n < 5000, n .. ' functions kept')
+  local other = J.context() local ok, e = pcall(c.set, c, 'o', { other:eval('({a:1})') }) assert(not ok and e:find('another context')) assert(c:set('o', other:eval('"text"')) and c:get('o'):to_string() == 'text')
+  local t = {} for _ = 1, 40 do t = { t, t } end ok, e = pcall(c.set, c, 'x', t) assert(not ok and e:find('too many values'))
+  assert(select(2, pcall(c.set_json, c, nil, '1')):find('string expected') and select(2, pcall(c.set_json, c, 'k', nil)):find('string expected'))
+end

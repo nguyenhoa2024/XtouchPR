@@ -151,7 +151,15 @@ static void report(lua_State *L) {                                       /* erro
   const char *m = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : NULL;
   if (m && !closing && !moc_host_should_stop()) moc_host_log(m);
 }
+/* 1: the lock is taken, leave() gives it back. 2: this thread has it already (foreign code that was called without giving it away, a getter of a JavaScript object for one, calls Lua): waiting
+   for it would wait for ever. */
+static _Thread_local int nested;
 static int enter(unsigned g, int same, int ms) {
+  if (mine) {
+    if (!on || g != generation || nested >= 60) return 0;                /* every level is a coroutine of its own, so Lua's count of C calls does not end a recursion */
+    nested++;
+    return 2;
+  }
   pthread_mutex_lock(&mu);
   int ok = on && g == generation && !(closing && !same);
   if (ok) {
@@ -161,7 +169,8 @@ static int enter(unsigned g, int same, int ms) {
   pthread_mutex_unlock(&mu);
   return ok;
 }
-static void leave(void) {
+static void leave(int how) {
+  if (how == 2) { nested--; return; }
   pthread_mutex_lock(&mu);
   active--; held = mine = 0; pthread_cond_broadcast(&cv);
   pthread_mutex_unlock(&mu);
@@ -169,9 +178,9 @@ static void leave(void) {
 
 int moc_callback(unsigned g, lua_CFunction run, void *arg, int mode, int ms) {
   lua_State *from = calling, *L = from;
-  int same = from != NULL && mode == MOC_CB_CALLER, ok;
+  int same = from != NULL && mode == MOC_CB_CALLER, ok, how;
   if (from && failed) return 0;                                          /* the foreign function is finishing after an error */
-  if ((ok = enter(g, from != NULL, ms)) <= 0) return ok;
+  if ((how = enter(g, from != NULL, ms)) <= 0) return how;
   ok = 0;
   calling = NULL;
   if (!same) {
@@ -195,13 +204,13 @@ int moc_callback(unsigned g, lua_CFunction run, void *arg, int mode, int ms) {
     if (lua_pcall(S, 1, 0, 0) != LUA_OK) lua_pop(S, 1);
   }
   calling = from;
-  leave();
+  leave(how);
   return ok;
 }
 int moc_callback_thread(unsigned g, lua_State *co, int nargs, int ms) {
   lua_State *from = calling;
-  int n = 0, rc = enter(g, from != NULL, ms);
-  if (rc <= 0) return rc;
+  int n = 0, how = enter(g, from != NULL, ms), rc;
+  if (how <= 0) return how;
   calling = NULL;
   rc = LUA_ERRRUN;
   if (lua_status(co) == LUA_OK && lua_gettop(co) > nargs && lua_checkstack(co, 4)) {     /* otherwise the script resumed or closed it itself */
@@ -209,18 +218,18 @@ int moc_callback_thread(unsigned g, lua_State *co, int nargs, int ms) {
     if (rc == LUA_OK || rc == LUA_YIELD) lua_pop(co, n); else report(co);
   }
   calling = from;
-  leave();
+  leave(how);
   return rc == LUA_OK || rc == LUA_YIELD;
 }
 
 int moc_callback_on(unsigned g, lua_State *L, int nargs, int nresults, int ms) {
   lua_State *from = calling;
-  int rc = enter(g, from != NULL, ms);
-  if (rc <= 0) return rc;
+  int how = enter(g, from != NULL, ms), rc;
+  if (how <= 0) return how;
   calling = NULL;
   rc = lua_pcall(L, nargs, nresults, 0);
   calling = from;
-  leave();
+  leave(how);
   return rc == LUA_OK;
 }
 
