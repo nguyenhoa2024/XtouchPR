@@ -8,5 +8,5 @@
 | file | sha256 (as stored here) |
 | --- | --- |
 | https.lua | 9cad3b296c18fb7bf08511470c3279de2cbd102a3d3eac59dcfa8479debfa4e0 |
-| luasec_mbedtls.c | 53f556e6aa843fb18432d74018c7f9e0dbf465fa2db95564352ca7c85c349f7b |
+| luasec_mbedtls.c | c29ec7bece8b3fbe98491268a8a8b2ee0031df048c9042f449a69b0607d076d8 |
 | ssl.lua | b132feb9f26ac38cb1eca19ef30ed1a58809c75aece03d844dbb8feb9604a45c |
