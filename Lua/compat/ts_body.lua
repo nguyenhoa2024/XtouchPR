@@ -362,7 +362,7 @@ function I.getNetIP()                                                        -- 
   return ''
 end
 function I.ftpGet(...) local u, p = ... local n = select('#', ...) str(1, u, n) str(2, p, n) return ftp.download(...) end      -- (address, local file, …), the arguments of ftp.download
-function I.ftpPut(...) local u, p = ... local n = select('#', ...) str(1, u, n) str(2, p, n) return ftp.upload(...) end
+function I.ftpPut(...) local u, p = ... local n = select('#', ...) str(1, u, n) str(2, p, n) if u:find('^%a+://') and not p:find('^%a+://') then return ftp.upload(p, u, select(3, ...)) end return ftp.upload(...) end      -- (address, local file) like ftpGet; ftp.upload wants the file first, that order is taken too
 function I.ftpFileSize(...) local u = ... str(1, u, select('#', ...)) local size, why = use('ftpFileSize', ftp, 'size')(...) if not size then return -2, why end return size end
 
 -- ---------- time, messages ----------
