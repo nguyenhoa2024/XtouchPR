@@ -6458,10 +6458,12 @@ static const char *PRELUDE =
  "function path.data()   return app.data_path() end\n"
  "function path.bundle() return app.bundle_path() end\n"
  "function path.sub(name) local d = app.data_path(); if not d then return nil end return path.join(d, name) end\n"
- "function path.scripts() return path.sub('lua/scripts') end\n"
+ /* Up to 0.49 the folders were named scripts, images and logs: one that a script has made stays the answer, else the folder the engine really uses. */
+ "function path.kept(old, name) local p = path.sub(old); if p and file.is_dir(p) then return p end return path.sub(name) end\n"
+ "function path.scripts() return path.kept('scripts', 'lua/scripts') end\n"
  "function path.lua()     return path.sub('lua') end\n"
- "function path.images()  return path.sub('res') end\n"
- "function path.logs()    return path.sub('log') end\n"
+ "function path.images() return path.kept('images', 'res') end\n"
+ "function path.logs() return path.kept('logs', 'log') end\n"
  "function path.config()  return path.sub('config') end\n"
  /* Ánh xạ đường dẫn XXTouch cũ vào sandbox XtouchPR. KHÔNG thoát sandbox:
     chỉ nhận tiền tố 1ferver đã biết, ghép phần đuôi vào data_path. Không khớp -> trả nguyên path. */

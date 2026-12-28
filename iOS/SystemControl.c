@@ -429,7 +429,7 @@ int moc_sys_autolock(int seconds){
     if(!answers(c,"setValue:forSetting:")) return 1;
     int want = seconds > 0 && seconds < 2147483647 ? seconds : 0, before = moc_sys_autolock_now();
     ((void(*)(id,SEL,id,id))objc_msgSend)(c, sel_registerName("setValue:forSetting:"), number(want ? want : 2147483647), text("maxInactivity"));
-    for(int i = 0; i < 25; i++){                                                  /* it gives no answer: refused is when the value stays what it was */
+    for(int i = 0; i < 100; i++){                                                 /* it gives no answer: refused is when the value stays what it was. Seen on phones: there after 140 to 205 ms */
         int now = moc_sys_autolock_now(); if(now < 0 || now == want || now != before) return 0;
         usleep(20000);
     }
