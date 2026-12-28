@@ -130,10 +130,11 @@ static int k_convex_meet(lua_State *L){                                     /* i
     lua_pushnumber(L,(float)fabs(area)); return g_give(L,o,k)+1;
 }
 /* ---------- lines through points ---------- */
+/* Multiplied and added in one step where the compiler does so for arm64: the kind l1 goes to another line after the smallest difference (tests/cvmat with OpenCV 3.4.20 for arm64). */
 static void g_line(const GP *p, int n, const float *w, float *line){
     double x=0, y=0, x2=0, y2=0, xy=0, s=0; for(int i=0;i<n;i++){ if(w){ x+=w[i]*p[i].x; y+=w[i]*p[i].y; x2+=w[i]*p[i].x*p[i].x; y2+=w[i]*p[i].y*p[i].y; xy+=w[i]*p[i].x*p[i].y; s+=w[i]; } else { x+=p[i].x; y+=p[i].y; x2+=p[i].x*p[i].x; y2+=p[i].y*p[i].y; xy+=p[i].x*p[i].y; } }
     if(!w) s=(float)n;
-    x/=s; y/=s; x2/=s; y2/=s; xy/=s; float t=(float)atan2(2*(xy-x*y),(x2-x*x)-(y2-y*y))/2; line[0]=(float)cos(t); line[1]=(float)sin(t); line[2]=(float)x; line[3]=(float)y;
+    x/=s; y/=s; x2/=s; y2/=s; xy/=s; const double dxy=fma(-x,y,xy), dx2=fma(-x,x,x2), dy2=fma(-y,y,y2); float t=(float)atan2(2*dxy,dx2-dy2)/2; line[0]=cosf(t); line[1]=sinf(t); line[2]=(float)x; line[3]=(float)y;
 }
 static int k_fit_line(lua_State *L){                                        /* fitLine: ({x1, y1, ...}, kind 1 l1, 2 l2, 4 l12, 5 fair, 6 welsch, 7 huber, param, reps, aeps) -> vx, vy, x, y */
     int n, kind=(int)luaL_checkinteger(L,2); GP *p=g_points(L,1,&n); float c=(float)luaL_optnumber(L,3,0), reps=(float)luaL_optnumber(L,4,0.01), aeps=(float)luaL_optnumber(L,5,0.01), line[4]={0,0,0,0}, l[4], old[4]={0,0,0,0}; if(reps==0) reps=1; if(aeps==0) aeps=0.01f;
@@ -143,11 +144,11 @@ static int k_fit_line(lua_State *L){                                        /* f
             memset(w,0,(size_t)n*sizeof *w); for(int i=0;i<(n<10?n:10);){ rng=(uint64_t)(uint32_t)rng*4164903690U+(rng>>32); int j=(int)((uint32_t)rng%(uint32_t)n); if(w[j]<FLT_EPSILON){ w[j]=1; i++; } }
             g_line(p,n,w,l);
             for(int i=0;i<30;i++){
-                toil(L,&done,16.0*n); if(i){ double t=l[0]*old[0]+l[1]*old[1]; t=t<-1?-1:t>1?1:t; if(fabs(acos(t))<aeps){ float x=fabsf(l[2]-old[2]), y=fabsf(l[3]-old[3]); if((x>y?x:y)<reps) break; } }
-                float nx=l[1], ny=-l[0]; double sum=0; err=0; for(int j=0;j<n;j++){ float x=p[j].x-l[2], y=p[j].y-l[3]; r[j]=fabsf(nx*x+ny*y); err+=r[j]; }
+                toil(L,&done,16.0*n); if(i){ double t=fmaf(l[0],old[0],l[1]*old[1]); t=t<-1?-1:t>1?1:t; if(fabs(acos(t))<aeps){ float x=fabsf(l[2]-old[2]), y=fabsf(l[3]-old[3]); if((x>y?x:y)<reps) break; } }
+                float nx=l[1], ny=-l[0]; double sum=0; err=0; for(int j=0;j<n;j++){ float x=p[j].x-l[2], y=p[j].y-l[3]; r[j]=fabsf(fmaf(nx,x,ny*y)); err+=r[j]; }
                 if(err<least){ least=err; memcpy(line,l,sizeof l); if(err<n*FLT_EPSILON) break; }
                 for(int j=0;j<n;j++){
-                    float d=r[j]; if(kind==1) w[j]=(float)(1./(d>1e-6?d:1e-6)); else if(kind==4) w[j]=1.0f/(float)sqrt(1+(double)(d*d*0.5)); else if(kind==5) w[j]=1/(1+d*(c==0?1/1.3998f:1/c)); else if(kind==6){ float q=c==0?1/2.9846f:1/c; w[j]=(float)exp(-d*d*q*q); } else { float q=c<=0?1.345f:c; w[j]=d<q?1.0f:q/d; }
+                    float d=r[j]; if(kind==1) w[j]=(float)(1./(d>1e-6?d:1e-6)); else if(kind==4) w[j]=1.0f/(float)sqrt(1+(double)(d*d*0.5)); else if(kind==5) w[j]=1/fmaf(d,c==0?1/1.3998f:1/c,1); else if(kind==6){ float q=c==0?1/2.9846f:1/c; w[j]=(float)exp(-d*d*q*q); } else { float q=c<=0?1.345f:c; w[j]=d<q?1.0f:q/d; }
                     sum+=w[j];
                 }
                 if(fabs(sum)>FLT_EPSILON){ sum=1./sum; for(int j=0;j<n;j++) w[j]=(float)(w[j]*sum); } else for(int j=0;j<n;j++) w[j]=1;
