@@ -470,7 +470,7 @@ do
   for n in ('chmod lchmod chown lchown lchmod_r lchown_r lchownmod_r kill killall dlopen'):gmatch('%S+') do raw[n] = sys[n] end
   local function as(t, n, turn)
     local f = t[n] if not f then return end
-    t[n] = function(...) local r = table.pack(pcall(f, ...)) if not r[1] then if P.is_ctl(r[2]) then error(r[2], 0) end error(r[2], 2) end return turn(r[2], r[3], ...) end
+    t[n] = function(...) local r = table.pack(pcall(f, ...)) if not r[1] then if P.is_ctl(r[2]) then error(r[2], 0) end error(type(r[2]) == 'string' and r[2]:gsub("to '%?'", "to '" .. n .. "'", 1) or r[2], 2) end return turn(r[2], r[3], ...) end
   end
   local function number_(v) return v and 0 or -1 end
   for _, n in ipairs { 'chmod', 'lchmod', 'chown', 'lchown', 'kill' } do as(sys, n, number_) end

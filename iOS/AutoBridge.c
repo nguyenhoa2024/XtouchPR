@@ -6977,8 +6977,10 @@ static int dbg_busy(lua_State *L){
 }
 static void dbg_hook(lua_State *L, lua_Debug *ar){
     static const char *const names[] = {"call", "return", "line", "count", "tail call"};
-    int ev = ar->event;
-    if(ev == LUA_HOOKCOUNT || ((ev == LUA_HOOKCALL || ev == LUA_HOOKTAILCALL) && dbg_stopping())){
+    static int since = 0;                          /* instructions since the engine last looked: a script may count in smaller steps */
+    int ev = ar->event, step = ev == LUA_HOOKCOUNT ? lua_gethookcount(L) : 0;
+    if((ev == LUA_HOOKCOUNT && ((since += step) >= MOC_HOOK_COUNT || dbg_stopping())) || ((ev == LUA_HOOKCALL || ev == LUA_HOOKTAILCALL) && dbg_stopping())){
+        if(ev == LUA_HOOKCOUNT) since = 0;
         hook(L, ar);                               /* engine trước: Dừng/exit/restart ném lỗi tại đây, Tạm dừng chờ tại đây */
         if(dbg_stopping()) return;                 /* (handler xpcall được bỏ qua) — không gọi hook người dùng khi đang dừng */
     }
@@ -6993,7 +6995,7 @@ static void dbg_hook(lua_State *L, lua_Debug *ar){
             : ev == LUA_HOOKLINE ? LUA_MASKLINE : LUA_MASKCOUNT;
     if(!(h->mask & bit)){ lua_pop(L, 2); return; }
     if(bit == LUA_MASKCOUNT){
-        h->left -= MOC_HOOK_COUNT;
+        h->left -= step;
         if(h->left > 0){ lua_pop(L, 2); return; }
         h->left = h->count;
     }
@@ -7044,7 +7046,8 @@ static int dbg_sethook(lua_State *L){
         h->mask = mask; h->count = count; h->left = count;
         lua_pushvalue(L, arg + 1); lua_setiuservalue(L, -2, 1);
         lua_rawset(L, -3); lua_pop(L, 1);
-        lua_sethook(L1, dbg_hook, mask | dbg_engine_mask(), MOC_HOOK_COUNT);
+        int parts = count > 0 ? (count - 1) / MOC_HOOK_COUNT + 1 : 0;      /* the asked number itself when it is small, else equal parts of it */
+        lua_sethook(L1, dbg_hook, mask | dbg_engine_mask(), parts ? (count - 1) / parts + 1 : MOC_HOOK_COUNT);
     }
     /* lua_sethook đặt lại bộ đếm lệnh của L1: gọi sethook liên tục có thể không bao giờ tới mốc đếm của engine — kiểm
        Dừng/Tạm dừng tại chỗ (R33-02). */

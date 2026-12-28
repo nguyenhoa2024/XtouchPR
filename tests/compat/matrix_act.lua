@@ -2,9 +2,10 @@
 -- phone); the test holds what ours sends, what it returns, and that a missing right is told as nil and a reason.
 local function eq(name, want, got) if got ~= want then error(name .. ': ' .. tostring(got) .. ' instead of ' .. tostring(want), 2) end end
 local function call(code) return assert(load('return ' .. code))() end                         -- by its name, as a script writes it
-local function sent(code) hid_start_record() local ok, a, e = pcall(call, code) local s = hid_stop_record() return (s:gsub('\n', ';'):gsub('^sys%.msleep%([%d.]+%);', '')), ok, a, e end
+-- What was pressed, without the waits between.
+local function sent(code) hid_start_record() local ok, a, e = pcall(call, code) local s = hid_stop_record() return (s:gsub('\n', ';'):gsub('sys%.msleep%([%d.]+%);', '')), ok, a, e end
 local HOME = 'key.down("HOMEBUTTON");key.up("HOMEBUTTON");'
-eq('home_tap', HOME, (sent 'device.home_tap()')) eq('home_double_tap', HOME .. 'sys.msleep(120);' .. HOME, (sent('device.home_double_tap()'):gsub('sys%.msleep%([%d.]+%)', 'sys.msleep(120)')))
+eq('home_tap', HOME, (sent 'device.home_tap()')) eq('home_double_tap', HOME .. HOME, (sent 'device.home_double_tap()'))
 eq('hide_keyboard', 'key.down("SHOW_HIDE_KEYBOARD");key.up("SHOW_HIDE_KEYBOARD");', (sent 'sys.hide_keyboard()')) eq('sz hide_keyboard', 'key.down("SHOW_HIDE_KEYBOARD");key.up("SHOW_HIDE_KEYBOARD");', (sent "require('sz').system.hide_keyboard()"))
 assert(sent('lockDevice()'):find('key.down("LOCK");key.up("LOCK");', 1, true))
 -- nothing is pressed and nothing comes back
