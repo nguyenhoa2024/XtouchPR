@@ -147,6 +147,12 @@ return require('module').wrapper ==> ["(function(exports, require, module, __fil
 var A=require('assert').AssertionError,e=new A();return [e.message,e.actual,e.operator,e.code,e.generatedMessage] ==> ["Assertion failed",null,null,"ERR_ASSERTION",true]
 var A=require('assert').AssertionError,e=new A('x');return [e.message] ==> ["Assertion failed"]
 var A=require('assert').AssertionError,e=new A(null);return [e.message] ==> ["Assertion failed"]
+var n=__jsc_native_zlib;return [n.constants===require('zlib').constants,JSON.stringify(n.constants)===JSON.stringify(require('zlib').constants),Object.keys(n.constants).length,Object.keys(require('zlib').constants).length] ==> [true,true,63,63]
+require.resolve.paths() ==> THROW TypeError: require.resolve.paths: module ID must be a string undefined
+return typeof require.resolve.paths('zzz')[0] ==> string
+var d=Object.getOwnPropertyDescriptor(AbortSignal.prototype,'onabort');return [!!d,d&&typeof d.get,d&&typeof d.set] ==> [true,"function","function"]
+var a=new AbortController(),l=[];a.signal.addEventListener('abort',function(){l.push('l')});a.signal.onabort=function(e){l.push('o'+e.type+(this===a.signal))};a.abort();return l ==> ["oaborttrue","l"]
+return Object.keys(require).sort() ==> ["_getEntryDir","_isPreloaded","_load","_popEntryDir","_preload","_pushEntryDir","_setMain","builtinModules","cache","getBaseDir","isBuiltin","main","preload","register","resolve","setBaseDir"]
 -- [own] the lines from here on are answers of XtouchPR: the original answers differently (docs/ORIGINAL-20261225.md)
 var s=require('stream'),r=new s.Readable({read(){}});r.destroy();return [s.isDestroyed(r),s.isReadable(r),s.isDestroyed({}),s.isDestroyed(null)] ==> [true,false,false,false]
 var s=require('stream');var a=s.getDefaultHighWaterMark(false),b=s.getDefaultHighWaterMark(true);s.setDefaultHighWaterMark(false,1000);var c=s.getDefaultHighWaterMark(false),d=new s.Readable({read(){}}).readableHighWaterMark;s.setDefaultHighWaterMark(false,a);return [a,b,c,d,s.getDefaultHighWaterMark(false)] ==> [16384,16,1000,1000,16384]
@@ -174,5 +180,9 @@ end
 do -- [own] the interfaces of this machine: the loopback one when it is up
   local v = assert(c:eval("(function(){var n=require('os').networkInterfaces(),bad=[];Object.keys(n).forEach(function(k){n[k].forEach(function(e){if(!(e.family==='IPv4'||e.family==='IPv6')||e.cidr.indexOf(e.address+'/')!==0||!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(e.mac)||typeof e.internal!=='boolean'||(e.family==='IPv6')!==('scopeid' in e))bad.push(e)});});var l=n.lo0||n.lo;return JSON.stringify([bad,l?l[0].cidr:'127.0.0.1/8'])})()"))
   if v:to_string() ~= '[[],"127.0.0.1/8"]' then bad[#bad + 1] = 'networkInterfaces: ' .. v:to_string() end
+end
+do -- the inner names that are the public modules
+  local v = c:eval("(function(){var o=__jsc_native_os,h=require('http'),n=__jsc_native_http_server;return JSON.stringify([o.machine()===require('os').machine(),Object.keys(o).length,n.Server===h.Server,n.createServer===h.createServer,__jsc_native_zlib.constants===require('zlib').constants,require.resolve.paths('a').length])})()")
+  if v:to_string() ~= '[true,12,true,true,true,1]' then bad[#bad + 1] = 'inner names: ' .. v:to_string() end
 end
 if #bad > 0 then error(#bad .. ' of ' .. n .. ' answers differ:\n' .. table.concat(bad, '\n'), 0) end

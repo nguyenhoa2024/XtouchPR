@@ -147,10 +147,11 @@ AbortError.prototype = Object.create(Error.prototype, { constructor: { value: Ab
 var make = {};
 function AbortSignal(key) {
   if (key !== make) throw internal.coded(TypeError, 'ERR_ILLEGAL_CONSTRUCTOR', 'Illegal constructor');
-  this._aborted = false; this._reason = undefined; this._listeners = []; this.onabort = null;
+  this._aborted = false; this._reason = undefined; this._listeners = []; this._onabort = null;
 }
 Object.defineProperty(AbortSignal.prototype, 'aborted', { get: function () { return this._aborted; }, enumerable: true, configurable: true });
 Object.defineProperty(AbortSignal.prototype, 'reason', { get: function () { return this._reason; }, enumerable: true, configurable: true });
+Object.defineProperty(AbortSignal.prototype, 'onabort', { get: function () { return this._onabort; }, set: function (f) { this._onabort = typeof f === 'function' ? f : null; }, enumerable: true, configurable: true });
 AbortSignal.prototype.throwIfAborted = function throwIfAborted() { if (this._aborted) throw this._reason; };
 AbortSignal.prototype.addEventListener = function addEventListener(type, fn, options) {
   if (type !== 'abort' || fn == null) return;
