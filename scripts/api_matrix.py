@@ -216,7 +216,7 @@ def called_in(src, names, methods):
     return got
 
 # ---------------------------------------------------------------- the table
-STATUS = [("FULL-VERIFIED", "chạy đúng trên PC và trên iPhone (0.49), có mốc đối chiếu với bản gốc hoặc tài liệu"), ("TEST-PASS", "đã được bài kiểm gọi và chạy đúng ở nơi ghi trong cột kết quả"),
+STATUS = [("SOURCE-ONLY", "có trong mã kiểm thử, chưa có kết quả riêng cho lệnh"), ("FULL-VERIFIED", "chạy đúng trên PC và trên iPhone (0.49), có mốc đối chiếu với bản gốc hoặc tài liệu"), ("TEST-PASS", "đã được bài kiểm gọi và chạy đúng ở nơi ghi trong cột kết quả"),
     ("UNVERIFIED", "bài kiểm chạy đúng, nhưng chưa có mốc đối chiếu nào với bản gốc hay tài liệu công khai, hoặc tài liệu ghi rõ là chưa đối chiếu"), ("MISMATCH", "có và chạy, khác bản gốc ở chỗ đã ghi"),
     ("INCOMPLETE", "có và chạy, còn một phần chưa làm"), ("SOURCE-READY", "bài kiểm mới chỉ gọi với đối số sai (kiểm câu lỗi), chưa có lượt gọi đúng"), ("DEVICE-TEST-PENDING", "trên PC chỉ trả lời “không có iOS”; cần chạy trên máy và chưa có bài kiểm trên máy"),
     ("ENTITLEMENT-PENDING", "mã đã có, chờ quyền Apple"), ("TEST-SKIP", "có mã, chưa bài kiểm nào gọi tới"), ("PLATFORM-UNSUPPORTED", "iOS không cho làm"), ("TEST-FAIL", "bài kiểm thất bại"), ("MISSING", "bản gốc mới có, XtouchPR không có")]
@@ -255,19 +255,24 @@ def generate():
         r = note(k, "RIGHT"); right = r[4] if r else ""
         if k[0] == "js":
             has = k[2] not in jsmiss or jsmiss[k[2]] == "DIFF"; f = js_src.get(k[2].split(".")[-1].split(" ")[-1]); src = "Lua/compat/jsnode, Lua/compat/ffi_js*.c"
-            if f: test, res, st = f, "đọc mã bài kiểm: có gọi", "TEST-PASS"
+            if f: test, res, st = f, "đọc mã bài kiểm", "SOURCE-ONLY"
             else: st = "TEST-SKIP"
-        elif k[0] == "web": has = k in ours or bool(web_src.get(k[2], ("", ""))[0]); src, test = web_src.get(k[2], ("", "")); st = "TEST-PASS" if test else "TEST-SKIP"; res = "PC đạt (máy chủ thật)" if test else ""
+        elif k[0] == "web": has = k in ours or bool(web_src.get(k[2], ("", ""))[0]); src, test = web_src.get(k[2], ("", "")); st = "SOURCE-ONLY" if test else "TEST-SKIP"; res = "đọc mã bài kiểm" if test else ""
         else:
-            if NO_RETURN.fullmatch(k[2]) and (k[1] or k[2]).split(".")[0] in ("posix", "unix"): c = ["1", "0", "0", "1", "tests/compat/matrix_posixproc.lua", ""]      # they never come back, the recorder cannot see an answer: the test reads the exit of the child that called them
             ph = onphone.get(k); good = bool(c and int(c[0])); only = note(k, "ERROR-ONLY") if c and not good else None      # the original only ever refuses, or the call does not come back: being called is all there is to see
             if only: good = True; c = c[:4] + [c[4] or only[5], c[5]]
             if c: test = c[4] or "chỉ gọi sai đối số hoặc bị từ chối"; res = "PC đạt: " + only[4] if only else "PC đạt (%s bài)" % c[3] if good else "PC: " + ("từ chối: " + c[5] if c[5] else "chỉ kiểm lỗi")
-            if ph: test = (test + "; " if test else "") + ph[0]; res = (res + "; " if res else "") + "iPhone %s" % ("đạt" if ph[1][1] == "0" else "bộ này có %s lỗi" % ph[1][1])
-            mod = any(re.match(r"third_party/|Lua/l\w+\.c|Lua/lpeg", x) for x in i[1:3]); full = show(k); ref = full in public or full in words or (k[0] == "object" and k[2] in words) or (k[0] == "module" and (k[1] + "." + k[2] in words or k[1].split(".")[-1] + "." + k[2] in words)) or bool(c and ("observed" in c[4] or replayed(c[4], k[2]))) or mod or bool(note(k, "REFERENCE")) or (full in asked if k[0] != "object" else k in methods.get(k[2], ()) and ":" + k[2] in asked)
-            if good and ph and ph[1][1] == "0": st = "FULL-VERIFIED" if ref else "UNVERIFIED"
-            elif good or (ph and ph[1][1] == "0"): st = "TEST-PASS" if ref else "UNVERIFIED"
-            elif ph: st = "TEST-FAIL"
+            if ph: test = (test + "; " if test else "") + ph[0]; res = (res + "; " if res else "") + "bộ kiểm iPhone %s" % ("đạt" if ph[1][1] == "0" else "bộ này có %s lỗi" % ph[1][1])
+            mod = any(re.match(r"third_party/|Lua/l\w+\.c|Lua/lpeg", x) for x in i[1:3])
+            full = show(k)
+            name = k[1] + "." + k[2] if k[0] == "module" else full
+            compared = name in asked
+            if k[0] == "object":
+                compared = k in methods.get(k[2], ()) and ":" + k[2] in asked
+            ref = full in public or name in words or compared or mod or bool(note(k, "REFERENCE"))
+            # Phone results cover a suite. Source matches cannot identify skipped calls.
+            if good: st = "TEST-PASS" if ref else "UNVERIFIED"
+            elif ph: st = "SOURCE-ONLY"
             elif c and re.search(r"trên iOS|hệ thống|reboot3|PhotoKit|ONNX Runtime|không tự nâng|từ chối$|entitlement|the system|XtouchPR (?:không|has)|Wi-Fi:", c[5]): st = "DEVICE-TEST-PENDING"
             elif c: st = "SOURCE-READY"
             else: st = "DEVICE-TEST-PENDING" if ap else "TEST-SKIP"
@@ -278,6 +283,8 @@ def generate():
         if not has:
             if k not in new: continue
             a = note(k, "MISSING"); st, lack, src = "MISSING", (a[4] + (" (" + a[5] + ")" if a[5] else "")) if a else "chưa có", ""
+        elif st == "SOURCE-ONLY": lack = lack or "cần kết quả riêng cho lệnh"
+        elif st == "UNVERIFIED": lack = lack or "cần mốc đối chiếu"
         elif st == "TEST-SKIP": lack = lack or "chưa có bài kiểm gọi tới"
         elif st in ("DEVICE-TEST-PENDING", "SOURCE-READY"): lack = lack or ("cần bài kiểm trên máy" if st[0] == "D" else "cần bài kiểm gọi đúng")
         table[k] = [("có" if k in old else "chưa ghi" if k[0] in ("js", "web") else "—"), ("có" if k in new else "—") + (" " + tag if tag else ""), "có" if has else "—", src, test, res, right or "không", st, lack, i[3]]
@@ -291,18 +298,15 @@ def replays():
         if re.search(r"1\.3\.8-\d+ answered", s[:600]):
             for l in s.split("\n"):
                 e, m, want = l.partition(" => ")
-                if m and want != "?": e = re.sub(r"'[^']*'|\"[^\"]*\"", "''", e); out |= set(re.findall(r"(?<![\w.:])[A-Za-z_][\w.]*", e)) | set(re.findall(r"(?<=[\w)\]]):[A-Za-z_]\w*(?=\()", e))
+                if not m or want.strip() in ("", "?"): continue
+                code = re.sub(r'"[^"]*"', '""', lua_code(e)).strip()
+                if re.search(r"\b(if|and|or|function|while|for)\b", code): continue
+                out.update(re.findall(r"(?<![\w.:])[A-Za-z_]\w*(?:\.\w+)*(?=\s*\()", code))
+                out.update(re.findall(r"(?<=[\w)\]]):[A-Za-z_]\w*(?=\s*\()", code))
+                out.update(re.findall(r"\bpcall\(\s*([A-Za-z_][\w.]*)\s*[,)]", code))
     return out
-NO_RETURN = re.compile(r"(?:unistd\.|stdlib\.|deprecated\.)?(?:exec|execp|execx|execlp|_exit|abort)")
-_replay = {}
-def replayed(tests, name):
-    """a replay test (its head names the build that answered) compares a line with this name; lines ending in "=> ?" are run but not compared"""
-    for t in re.findall(r"tests/[\w/.-]+\.lua", tests):
-        if t not in _replay:
-            s = text(path(t)) if os.path.exists(path(t)) else ""
-            _replay[t] = set(re.findall(r"\w+", "\n".join(l.split(" => ")[0] for l in s.split("\n") if " => " in l and not l.endswith("=> ?")))) if re.search(r"1\.3\.8-\d+ answered", s[:600]) else set()
-        if name.split(".")[-1] in _replay[t]: return True
-    return False
+
+
 def js_index():
     out = {}
     for p in sorted(glob.glob(path("tests", "compat", "js*.lua")) + glob.glob(path("tests", "compat", "observed_js*.lua")) + glob.glob(path("tests", "compat", "matrix_js*.lua")) + glob.glob(path("tests", "ffi", "*js*.lua"))):
@@ -338,7 +342,7 @@ def main():
     asked = [k for k in target if k[0] in ("global", "module", "object")]; tr = lambda f: sum(1 for k in asked if f(target[k]))
     distinct = len({target[k][9] or show(k) for k in asked}); cf = [k for k in names if k in new and k not in table]
     o += ["", "| Số | Đếm được | Mẫu số |", "|---|---:|---:|", "| Tên gọi được trong script (toàn cục, mô-đun, đối tượng) | %d | %d |" % (len(asked), T), "| — trong đó số hàm khác nhau (một hàm có thể mang nhiều tên) | %d | %d |" % (distinct, len(asked)),
-          "| — có trong XtouchPR | %d | %d |" % (tr(lambda v: v[2] == "có"), len(asked)), "| TEST-PASS của nhóm JavaScript và web: đọc mã bài kiểm, không ghi lượt gọi | %d | %d |" % (sum(1 for k, v in target.items() if k[0] in ("js", "web") and v[7] == "TEST-PASS"), every["TEST-PASS"]), "| — được bài kiểm trên PC gọi và trả kết quả | %d | %d |" % (tr(lambda v: "PC đạt" in v[5]), len(asked)), "| — được bộ kiểm trên iPhone gọi | %d | %d |" % (tr(lambda v: "iPhone" in v[5]), len(asked)),
+          "| — có trong XtouchPR | %d | %d |" % (tr(lambda v: v[2] == "có"), len(asked)), "| SOURCE-ONLY của nhóm JavaScript và web: đọc mã bài kiểm, không ghi lượt gọi | %d | %d |" % (sum(1 for k, v in target.items() if k[0] in ("js", "web") and v[7] == "SOURCE-ONLY"), every["SOURCE-ONLY"]), "| — được bài kiểm trên PC gọi và trả kết quả | %d | %d |" % (tr(lambda v: "PC đạt" in v[5]), len(asked)), "| — có trong mã bài kiểm iPhone | %d | %d |" % (tr(lambda v: "iPhone" in v[5]), len(asked)),
           "| Mới so với bản gốc cũ (NEW) | %d | %d |" % (tr(lambda v: "NEW" in v[1]), len(asked)), "| Đổi hành vi so với bản gốc cũ, có ghi trong tài liệu (CHANGED) | %d | %d |" % (tr(lambda v: "CHANGED" in v[1]), len(asked)),
           "| Bản gốc mới đã bỏ (REMOVED) | %d | %d |" % (len(gone), len([k for k in old if k in table])), "| Cần quyền Apple | %d | %d |" % (tr(lambda v: v[6] != "không"), len(asked)), "| Tên riêng của XtouchPR (bản gốc không có) | %d | %d |" % (len(mine), len(mine)),
           "| Hằng số, bảng và biến của bản gốc mới | %d | %d |" % (len(cf), len(cf)), "| — có trong XtouchPR | %d | %d |" % (sum(1 for k in cf if k in impl or k in phone), len(cf)), "| — số có giá trị trùng bản gốc, đọc trên cùng một máy | %d | %d |" % (sum(1 for v in const.values() if v == "same"), len(const)), ""]
