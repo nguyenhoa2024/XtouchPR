@@ -47,8 +47,9 @@ function inspect(value, opts) {
 inspect.defaultOptions = Object.assign({}, defaults);
 
 // ---- format
-function format(first) {
-  var args = arguments, at = 0, out = '';
+function format(first) { return formatWith({}, arguments); }
+function formatWith(options, args) {
+  var first = args[0], at = 0, out = '';
   if (typeof first === 'string') {
     at = 1;
     out = first.replace(/%[sdifjoO%]/g, function (m) {
@@ -61,11 +62,11 @@ function format(first) {
         case 'i': return typeof v === 'bigint' ? v + 'n' : typeof v === 'symbol' || (typeof v === 'object' && v !== null) ? 'NaN' : String(parseInt(v, 10));
         case 'f': return String(parseFloat(v));
         case 'j': return JSON.stringify(v);      // a cycle throws
-        default: return inspect(v);
+        default: return inspect(v, options);
       }
     });
   }
-  for (; at < args.length; at++) out += (at ? ' ' : '') + inspect(args[at]);
+  for (; at < args.length; at++) out += (at ? ' ' : '') + inspect(args[at], options);
   return out;
 }
 
@@ -102,7 +103,7 @@ function callbackify(original) {
     var args = Array.prototype.slice.call(arguments), cb = args.pop(), self = this;
     if (typeof cb !== 'function') throw internal.invalidType('last argument', 'of type function', cb);
     original.apply(this, args).then(function (v) { internal.process.nextTick(cb.bind(self), null, v); }, function (e) {
-      if (!e) { var w = new Error('Promise was rejected with a falsy value'); w.code = 'ERR_FALSY_VALUE_REJECTION'; w.reason = e; e = w; }
+      if (!e) { var w = new Error('Promise was rejected with falsy value'); w.reason = e; e = w; }
       internal.process.nextTick(cb.bind(self), e);
     });
   }
@@ -192,7 +193,7 @@ var types = {
   isDate: function (v) { return tag(v) === 'Date' && v instanceof Date; }, isRegExp: function (v) { return tag(v) === 'RegExp' && v instanceof RegExp; }, isPromise: function (v) { return v instanceof Promise; },
   isArrayBuffer: function (v) { return v instanceof ArrayBuffer; }, isArrayBufferView: function (v) { return ArrayBuffer.isView(v); }, isTypedArray: function (v) { return v instanceof TypedArray; },
   isDataView: function (v) { return v instanceof DataView; }, isMap: function (v) { return v instanceof Map; }, isSet: function (v) { return v instanceof Set; }, isWeakMap: function (v) { return v instanceof WeakMap; },
-  isWeakSet: function (v) { return v instanceof WeakSet; }, isError: function (v) { return v instanceof Error; }, isNativeError: function (v) { return v instanceof Error; },
+  isWeakSet: function (v) { return v instanceof WeakSet; }, isError: function (v) { return v instanceof Error; }, isNativeError: function (v) { return tag(v) === 'Error' && v instanceof Error; },
   isGeneratorFunction: function (v) { return v instanceof GeneratorFunction; }, isGeneratorObject: function (v) { return tag(v) === 'Generator'; }, isAsyncFunction: function (v) { return v instanceof AsyncFunction; },
   isSymbol: function (v) { return typeof v === 'symbol'; }, isStringObject: function (v) { return v instanceof String; }, isNumberObject: function (v) { return v instanceof Number; },
   isBooleanObject: function (v) { return v instanceof Boolean; }, isBoxedPrimitive: function (v) { return v instanceof String || v instanceof Number || v instanceof Boolean || (typeof v === 'object' && v !== null && (tag(v) === 'Symbol' || tag(v) === 'BigInt')); }
@@ -258,7 +259,7 @@ TextEncoder.prototype.encodeInto = function encodeInto(src, dest) {
   }
   return { written: written, read: read };
 };
-var labels = { 'utf-8': 'utf-8', 'utf8': 'utf-8', 'unicode-1-1-utf-8': 'utf-8', 'utf-16le': 'utf-16le', 'utf-16': 'utf-16le', 'ucs-2': 'utf-16le', 'latin1': 'iso-8859-1', 'iso-8859-1': 'iso-8859-1', 'ascii': 'us-ascii', 'us-ascii': 'us-ascii', 'windows-1252': 'windows-1252' };
+var labels = { 'utf-8': 'utf-8', 'utf8': 'utf-8', 'unicode-1-1-utf-8': 'utf-8', 'utf-16le': 'utf-16le', 'utf-16': 'utf-16le', 'ucs-2': 'utf-16le', 'utf-16be': 'utf-16be', 'latin1': 'iso-8859-1', 'iso-8859-1': 'iso-8859-1', 'ascii': 'us-ascii', 'us-ascii': 'us-ascii', 'windows-1252': 'windows-1252' };
 function TextDecoder(label, options) {
   if (!(this instanceof TextDecoder)) throw new TypeError("Class constructor TextDecoder cannot be invoked without 'new'");
   var name = labels[String(label === undefined ? 'utf-8' : label).trim().toLowerCase()];
@@ -271,7 +272,7 @@ TextDecoder.prototype.decode = function decode(input, options) {
   if (input === undefined) bytes = new Uint8Array(0);
   else if (input instanceof ArrayBuffer || tag(input) === 'SharedArrayBuffer') bytes = new Uint8Array(input);
   else if (ArrayBuffer.isView(input)) bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-  else throw internal.invalidType('input', 'an instance of ArrayBuffer or ArrayBufferView', input);
+  else throw internal.coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "list" argument must be an instance of SharedArrayBuffer, ArrayBuffer or ArrayBufferView.');
   var stream = !!(options && options.stream), out;
   if (this._pending) { var joined = new Uint8Array(this._pending.length + bytes.length); joined.set(this._pending); joined.set(bytes, this._pending.length); bytes = joined; this._pending = null; }
   if (this._encoding === 'utf-8') {
@@ -279,12 +280,12 @@ TextDecoder.prototype.decode = function decode(input, options) {
     out = utf8Decode(bytes, 0, bytes.length, state);
     if (state.bad && this._fatal) throw internal.coded(TypeError, 'ERR_ENCODING_INVALID_ENCODED_DATA', 'The encoded data was not valid for encoding utf-8');
     if (state.rest) this._pending = bytes.slice(bytes.length - state.rest);
-  } else if (this._encoding === 'utf-16le') {
-    var n = bytes.length & ~1, units = [];
+  } else if (this._encoding === 'utf-16le' || this._encoding === 'utf-16be') {
+    var n = bytes.length & ~1, units = [], high = this._encoding === 'utf-16be' ? 0 : 1;
     out = '';
-    for (var i = 0; i < n; i += 2) { units.push(bytes[i] | (bytes[i + 1] << 8)); if (units.length > 8000) { out += String.fromCharCode.apply(null, units); units = []; } }
+    for (var i = 0; i < n; i += 2) { units.push(bytes[i + 1 - high] | (bytes[i + high] << 8)); if (units.length > 8000) { out += String.fromCharCode.apply(null, units); units = []; } }
     out += String.fromCharCode.apply(null, units);
-    if (bytes.length & 1) { if (stream) this._pending = bytes.slice(n); else if (this._fatal) throw internal.coded(TypeError, 'ERR_ENCODING_INVALID_ENCODED_DATA', 'The encoded data was not valid for encoding utf-16le'); else out += '\ufffd'; }
+    if (bytes.length & 1) { if (stream) this._pending = bytes.slice(n); else if (this._fatal) throw internal.coded(TypeError, 'ERR_ENCODING_INVALID_ENCODED_DATA', 'The encoded data was not valid for encoding ' + this._encoding); else out += '\ufffd'; }
   } else {
     var cp1252 = '\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';
     out = '';
@@ -296,7 +297,7 @@ TextDecoder.prototype.decode = function decode(input, options) {
 };
 
 module.exports = {
-  promisify: promisify, callbackify: callbackify, format: format, formatWithOptions: function formatWithOptions(options) { if (options === null || typeof options !== 'object') throw internal.invalidType('inspectOptions', 'of type object', options); return format.apply(null, Array.prototype.slice.call(arguments, 1)); }, inspect: inspect,
+  promisify: promisify, callbackify: callbackify, format: format, formatWithOptions: function formatWithOptions(options) { if (options === null || typeof options !== 'object') throw internal.invalidType('inspectOptions', 'of type object', options); return formatWith(options, Array.prototype.slice.call(arguments, 1)); }, inspect: inspect,
   deprecate: deprecate, inherits: inherits, types: types, isDeepStrictEqual: function isDeepStrictEqual(a, b) { return deepEqual(a, b, true); }, debuglog: debuglog,
   isArray: Array.isArray, isBoolean: function (v) { return typeof v === 'boolean'; }, isNull: function (v) { return v === null; }, isNullOrUndefined: function (v) { return v == null; },
   isNumber: function (v) { return typeof v === 'number'; }, isString: function (v) { return typeof v === 'string'; }, isSymbol: function (v) { return typeof v === 'symbol'; }, isUndefined: function (v) { return v === undefined; },

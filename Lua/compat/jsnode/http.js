@@ -13,7 +13,7 @@ var STATUS_CODES = { 100: 'Continue', 101: 'Switching Protocols', 102: 'Processi
   505: 'HTTP Version Not Supported', 506: 'Variant Also Negotiates', 507: 'Insufficient Storage', 508: 'Loop Detected', 510: 'Not Extended', 511: 'Network Authentication Required' };
 var maxHeaderSize = 16384, tokenRe = /^[\^_`a-zA-Z\-0-9!#$%&'*+.|~]+$/, badValueRe = /[^\t\x20-\x7e\x80-\xff]/, CRLF = '\r\n';
 function validateHeaderName(name, label) {
-  if (typeof name !== 'string' || !name || !tokenRe.test(name)) throw coded(TypeError, 'ERR_INVALID_HTTP_TOKEN', (label || 'Header name') + ' must be a valid HTTP token ["' + name + '"]');
+  if (typeof name !== 'string' || !name || !tokenRe.test(name)) throw coded(TypeError, 'ERR_INVALID_HTTP_TOKEN', (label || 'Header name') + ' must be a valid HTTP token' + (name ? ' ["' + name + '"]' : ''));
 }
 function validateHeaderValue(name, value) {
   if (value === undefined) throw coded(TypeError, 'ERR_HTTP_INVALID_HEADER_VALUE', 'Invalid value "undefined" for header "' + name + '"');

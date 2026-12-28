@@ -153,8 +153,8 @@ function memcpy(to, from, n) { if (n === undefined) throw new TypeError('memcpy:
 
 // FFI_Int64(v) is a number there, `new` fails and its methods answer 0 for everything.
 function FFI_Int64(v) { if (new.target) throw new TypeError('FFI_Int64 cannot be constructed: use a BigInt'); return v === undefined ? 0 : Number(v); }
-FFI_Int64.fromHiLo = function (hi, lo) { return Number((BigInt.asIntN(32, BigInt(hi)) << 32n) + BigInt.asUintN(32, BigInt(lo))); };
-['toString', 'toNumber', 'toBigInt', 'toHex', 'add', 'sub', 'mul', 'neg', 'eq', 'lt', 'gt', 'cmp', 'and', 'or', 'xor', 'not', 'shl', 'shr'].forEach(function (k) { FFI_Int64.prototype[k] = function () { return 0; }; });
+FFI_Int64.fromHiLo = function (hi, lo) { return Number((BigInt.asIntN(32, BigInt(hi === undefined ? 0 : hi)) << 32n) + BigInt.asUintN(32, BigInt(lo === undefined ? 0 : lo))); };
+['toString', 'toNumber', 'toBigInt', 'toHex', 'add', 'sub', 'mul', 'neg', 'eq', 'lt', 'gt', 'cmp', 'and', 'or', 'xor', 'not', 'shl', 'shr'].forEach(function (k) { FFI_Int64.prototype[k] = function () { return k === 'toString' ? '0' : k === 'toHex' ? '0x0' : k === 'toBigInt' ? undefined : k === 'eq' || k === 'lt' || k === 'gt' ? false : 0; }; });
 delete FFI_Int64.prototype.constructor;
 
 // ---- declarations in C
@@ -281,10 +281,10 @@ function cast(type, v) {
   if (p.field.type === 'struct' || p.field.type === 'array' || p.field.none) throw unknown('cast', type);
   if (v !== null && typeof v === 'object') v = v.__ffi_value !== undefined ? v.__ffi_value : pointer(v, 'ptr');
   function number() { return Number(v); }
-  return { __ffi_type: p.field.type, __ffi_value: v, toNumber: number, valueOf: number };
+  return { __ffi_type: p.field.type, __ffi_value: v, toNumber: function toNumber() { return number(); }, valueOf: function valueOf() { return number(); } };
 }
 function istype(type, v) { var p = typeof type === 'string' ? parsed(type) : null; return !!(p && v && typeof v === 'object' && p.field.type === 'struct' && !p.field.isPointer && v._field === p.field); }
-function tonumber(v) { return v !== null && typeof v === 'object' ? (typeof v.toNumber === 'function' ? v.toNumber() : Number(pointer(v, 'ptr'))) : Number(v); }
+function tonumber(v) { return v !== null && typeof v === 'object' ? (typeof v.toNumber === 'function' ? v.toNumber() : Number(pointer(v, 'ptr'))) : v === undefined ? null : typeof v === 'bigint' ? v : Number(v); }
 function addressof(v) { if (typeof v === 'number') return v; var p = addressOf(v); if (p === undefined) throw new TypeError('ffi.addressof: value has no address'); return p; }
 // string(p) is text up to the zero byte; string(p, n) is an ArrayBuffer of n bytes, text(p, n) does not look at n: all as there.
 function string(p, n) { return n === undefined ? textAt(place(p, 0, 'string')) : toArrayBufferCopy(p, 0, n); }

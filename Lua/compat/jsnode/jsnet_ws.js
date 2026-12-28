@@ -121,6 +121,7 @@ Receiver.prototype.fail = function (e) { this.dead = true; this.buf = EMPTY; thi
 // ---- WebSocket
 function WebSocket(address, protocols, options) {
   if (!(this instanceof WebSocket)) throw new TypeError("Class constructor WebSocket cannot be invoked without 'new'");
+  if (address === undefined) throw new Error('WebSocket: url required');
   EE.call(this);
   this.readyState = 0; this.url = ''; this.protocol = ''; this.extensions = ''; this.binaryType = 'nodebuffer'; this.bufferedAmount = 0; this.isPaused = false;
   var hidden = { socket: null, receiver: null, isServer: false, closeFrameSent: false, closeFrameReceived: false, closeCode: 1006, closeMessage: EMPTY, closeTimer: null, req: null, errorEmitted: false, handlers: Object.create(null) };

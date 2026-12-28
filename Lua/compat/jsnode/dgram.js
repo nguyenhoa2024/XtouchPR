@@ -13,6 +13,7 @@ function Socket(type, listener) {
   EE.call(this);
   var options = null, self = this;
   if (type !== null && typeof type === 'object') { options = type; type = options.type; }
+  if (type === undefined || type === null) throw coded(TypeError, 'ERR_MISSING_ARGS', 'Missing socket type');
   if (type !== 'udp4' && type !== 'udp6') throw Object.assign(coded(TypeError, 'ERR_SOCKET_BAD_TYPE', 'Bad socket type. Must be udp4 or udp6'), { syscall: 'createSocket' });
   if (options && options.lookup !== undefined && typeof options.lookup !== 'function') throw invalidType('lookup', 'of type function', options.lookup);
   this.type = type; this._family = type === 'udp6' ? 6 : 4; this._bindState = UNBOUND; this._connectState = DISCONNECTED; this._reuseAddr = !!(options && options.reuseAddr);

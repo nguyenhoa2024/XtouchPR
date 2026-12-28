@@ -132,7 +132,10 @@ Buffer.byteLength = function byteLength(value, encoding) {
 };
 Buffer.concat = function concat(list, length) {
   // Whatever is no Buffer goes through Buffer.from, a text as the list gives its characters (asked 2026-12-26).
-  list = Array.from(list === undefined || list === null ? [] : list, function (b) { return b instanceof Uint8Array ? b : Buffer.from(b); });
+  // No list gives undefined; a list of numbers and nothing else gives an empty Buffer (asked 2026-12-28).
+  if (list === undefined) return undefined;
+  if (Array.isArray(list) && list.length && list.every(function (b) { return typeof b === 'number'; })) list = [];
+  list = Array.from(list === null ? [] : list, function (b) { return b instanceof Uint8Array ? b : Buffer.from(b); });
   var i;
   if (length === undefined) { length = 0; for (i = 0; i < list.length; i++) if (list[i] && list[i].length) length += list[i].length; }
   else { if (typeof length !== 'number') throw invalidType('length', 'of type number', length); if (!(length >= 0 && length <= kMaxLength) || length !== Math.floor(length)) throw outOfRange('length', '>= 0 && <= ' + kMaxLength, length); }
@@ -205,6 +208,7 @@ def('copy', function copy(target, targetStart, sourceStart, sourceEnd) {
   return n;
 });
 def('write', function write(string, offset, length, encoding) {
+  if (arguments.length === 0) return 0;
   string = String(string);
   if (offset === undefined) { offset = 0; length = this.length; }
   else if (typeof offset === 'string') { encoding = offset; offset = 0; length = this.length; }
@@ -216,7 +220,7 @@ def('write', function write(string, offset, length, encoding) {
     else if (typeof length === 'string') { encoding = length; length = remaining; }
     else length = Math.min(Math.max(Math.trunc(length) || 0, 0), remaining);
   }
-  var enc = encodingOf(encoding), bytes = encode(string, enc);
+  var enc = encodingOf(encoding, false) || 'utf8', bytes = encode(string, enc);      // an unknown name counts as utf8 here (asked 2026-12-28)
   if (bytes.length > length) {
     bytes = bytes.subarray(0, length);
   }
@@ -233,7 +237,7 @@ def('fill', function fill(value, offset, end, encoding) {
     else if (value.length === 1 && (enc === 'utf8' || enc === 'latin1')) { var code = value.charCodeAt(0); if (enc === 'latin1' || code < 128) value = code; }
     if (typeof value === 'string') value = encode(value, enc);
   }
-  if (offset === undefined) offset = 0; else checkRange(offset, 'offset', 0, kMaxLength);
+  if (offset === undefined || offset < 0) offset = 0; else checkRange(offset, 'offset', 0, kMaxLength);      // before the start is the start (asked 2026-12-28)
   if (end === undefined || end > this.length) end = this.length; else checkRange(end, 'end', 0, this.length);
   if (offset >= end) return this;
   if (typeof value === 'number') { Uint8Array.prototype.fill.call(this, value & 255, offset, end); return this; }

@@ -6,13 +6,14 @@ function AssertionError(options) {
   var message = options.message !== undefined ? String(options.message) : options.operator === undefined ? 'Assertion failed' : show(options.actual) + ' ' + options.operator + ' ' + show(options.expected);
   var e = new Error(message);
   Object.setPrototypeOf(e, AssertionError.prototype);
+  Object.defineProperties(e, { message: { value: message, enumerable: true, writable: true, configurable: true }, name: { value: 'AssertionError', enumerable: true, writable: true, configurable: true } });
   e.generatedMessage = options.message === undefined; e.code = 'ERR_ASSERTION'; e.actual = options.actual; e.expected = options.expected; e.operator = options.operator;
-  Object.defineProperty(e, 'toString', { value: function () { return 'AssertionError [ERR_ASSERTION]: ' + this.message; }, writable: true, configurable: true });
   return e;
 }
 AssertionError.prototype = Object.create(Error.prototype, { constructor: { value: AssertionError, writable: true, configurable: true }, name: { value: 'AssertionError', writable: true, configurable: true } });
 AssertionError.prototype.toJSON = function toJSON() { return { name: this.name, code: this.code, actual: this.actual, expected: this.expected, operator: this.operator, message: this.message, generatedMessage: this.generatedMessage, stack: undefined }; };
 Object.defineProperty(AssertionError.prototype, 'toJSON', { enumerable: false });
+Object.defineProperty(AssertionError.prototype, 'toString', { value: function () { return 'AssertionError [ERR_ASSERTION]: ' + this.message; }, writable: true, configurable: true });
 function show(v) { var s = util.inspect(v, { depth: 3, breakLength: Infinity }); return s.length > 128 ? s.slice(0, 125) + '...' : s; }
 function fail(actual, expected, message, operator, text) {
   if (message instanceof Error) throw message;
@@ -28,30 +29,30 @@ assert.notEqual = function notEqual(a, b, message) { if (a == b || (a !== a && b
 assert.strictEqual = function strictEqual(a, b, message) { if (!Object.is(a, b)) fail(a, b, message, '===', 'Expected inputs to be strictly equal:\n\n' + show(a) + ' !== ' + show(b)); };
 assert.notStrictEqual = function notStrictEqual(a, b, message) { if (Object.is(a, b)) fail(a, b, message, '!==', 'Expected inputs to be strictly unequal:\n\n' + show(b)); };
 assert.deepEqual = function deepEqual_(a, b, message) { if (!deepEqual(a, b, false)) fail(a, b, message, 'deepEqual', 'Expected inputs to be loosely deep-equal:\n\n' + show(a) + '\n\nshould equal\n\n' + show(b)); };
-assert.notDeepEqual = function notDeepEqual(a, b, message) { if (deepEqual(a, b, false)) fail(a, b, message, 'notDeepEqual', 'Expected actual to not be loosely deep-equal to expected:\n\n' + show(b)); };
+assert.notDeepEqual = function notDeepEqual(a, b, message) { if (deepEqual(a, b, false)) fail(a, b, message, 'notDeepEqual', 'Expected actual to not be loosely deep-equal to expected:\n\n' + show(a)); };
 assert.deepStrictEqual = function deepStrictEqual(a, b, message) { if (!deepEqual(a, b, true)) fail(a, b, message, 'deepStrictEqual', 'Expected inputs to be strictly deep-equal:\n\n' + show(a) + '\n\nshould deep equal\n\n' + show(b)); };
 assert.notDeepStrictEqual = function notDeepStrictEqual(a, b, message) { if (deepEqual(a, b, true)) fail(a, b, message, 'notDeepStrictEqual', 'Expected actual to not be strictly deep-equal to expected:\n\n' + show(b)); };
 assert.ifError = function ifError(err) { if (err !== null && err !== undefined) { var e = new AssertionError({ actual: err, expected: null, operator: 'ifError', message: 'ifError got unwanted exception: ' + (err && err.message !== undefined ? err.message : util.inspect(err)) }); e.generatedMessage = false; throw e; } };
-var unexpected = 'Thrown error did not match expected';
+function unexpected(name) { return (name === 'rejects' ? 'Rejected' : 'Thrown') + ' error did not match expected'; }
 function matches(actual, expected, message, name) {
   if (expected === undefined) return true;
   if (typeof expected === 'function') {
     if (expected.prototype !== undefined && actual instanceof expected) return true;
     if (Error.isPrototypeOf(expected)) {
-      fail(actual, expected, message === undefined ? unexpected : message, name);
+      fail(actual, expected, message === undefined ? unexpected(name) : message, name);
     }
     var r = expected.call({}, actual);
-    if (r !== true) fail(actual, expected, message === undefined ? unexpected : message, name);
+    if (r !== true) fail(actual, expected, message === undefined ? unexpected(name) : message, name);
     return true;
   }
-  if (expected instanceof RegExp) { if (expected.test(String(actual))) return true; fail(actual, expected, message === undefined ? unexpected : message, name); }
+  if (expected instanceof RegExp) { if (expected.test(String(actual))) return true; fail(actual, expected, message === undefined ? unexpected(name) : message, name); }
   if (typeof expected === 'object' && expected !== null) {
     var keys = Object.keys(expected);
     if (expected instanceof Error) keys.push('name', 'message');
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i], a = actual == null ? undefined : actual[k], e = expected[k];
       if (typeof a === 'string' && e instanceof RegExp && e.test(a)) continue;
-      if (!(actual != null && k in Object(actual)) || !deepEqual(a, e, true)) fail(actual, expected, message === undefined ? unexpected : message, name);
+      if (!(actual != null && k in Object(actual)) || !deepEqual(a, e, true)) fail(actual, expected, message === undefined ? unexpected(name) : message, name);
     }
     return true;
   }
@@ -79,7 +80,7 @@ assert.doesNotThrow = function doesNotThrow(fn, expected, message) {
   }
 };
 function promiseOf(p, name) {
-  if (typeof p === 'function') { try { p = p(); } catch (e) { return Promise.reject(e); } if (!p || typeof p.then !== 'function') return Promise.reject(internal.coded(TypeError, 'ERR_INVALID_RETURN_VALUE', 'Expected instance of Promise to be returned from the "promiseFn" function but got ' + (p === null || p === undefined ? String(p) : typeof p === 'object' && p.constructor ? 'an instance of ' + p.constructor.name : 'type ' + typeof p) + '.')); }
+  if (typeof p === 'function') { try { p = p(); } catch (e) { return Promise.reject(e); } if (!p || typeof p.then !== 'function') return Promise.reject(internal.coded(TypeError, 'ERR_INVALID_RETURN_VALUE', 'asyncFn must return a Promise')); }
   else if (!p || typeof p.then !== 'function') return Promise.reject(internal.invalidType('asyncFn', 'of type function or Promise', p));
   return p;
 }
@@ -99,14 +100,15 @@ assert.doesNotReject = function doesNotReject(p, expected, message) {
     throw e;
   });
 };
-assert.match = function match(string, regexp, message) {
-  if (!(regexp instanceof RegExp)) throw internal.invalidType('regexp', 'an instance of RegExp', regexp);
-  if (typeof string !== 'string' || !regexp.test(string)) fail(string, regexp, message, 'match', typeof string !== 'string' ? 'The "string" argument must be of type string. Received type ' + typeof string + ' (' + util.inspect(string) + ')' : 'The input did not match the regular expression ' + util.inspect(regexp));
-};
-assert.doesNotMatch = function doesNotMatch(string, regexp, message) {
-  if (!(regexp instanceof RegExp)) throw internal.invalidType('regexp', 'an instance of RegExp', regexp);
-  if (typeof string !== 'string' || regexp.test(string)) fail(string, regexp, message, 'doesNotMatch', typeof string !== 'string' ? 'The "string" argument must be of type string. Received type ' + typeof string + ' (' + util.inspect(string) + ')' : 'The input was expected to not match the regular expression ' + util.inspect(regexp));
-};
+function matching(name, wanted, text) {
+  return function (string, regexp, message) {
+    if (!(regexp instanceof RegExp)) throw internal.invalidType('regexp', 'of type RegExp', regexp);
+    if (typeof string !== 'string') throw internal.invalidType('string', 'of type string', string);
+    if (regexp.test(string) !== wanted) { if (message instanceof Error) throw message; var e = new AssertionError({ actual: string, expected: regexp, operator: name, message: message === undefined ? text + util.inspect(regexp) : message }); e.generatedMessage = false; throw e; }
+  };
+}
+assert.match = matching('match', true, 'The input did not match the regular expression ');
+assert.doesNotMatch = matching('doesNotMatch', false, 'The input was expected to not match the regular expression ');
 assert.AssertionError = AssertionError;
 function strict(value, message) { assert.ok.apply(null, arguments); }
 Object.keys(assert).forEach(function (k) { strict[k] = assert[k]; });

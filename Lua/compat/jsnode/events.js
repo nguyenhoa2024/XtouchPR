@@ -160,6 +160,7 @@ AbortSignal.prototype.addEventListener = function addEventListener(type, fn, opt
 };
 AbortSignal.prototype.removeEventListener = function removeEventListener(type, fn) { if (type === 'abort') this._listeners = this._listeners.filter(function (l) { return l.fn !== fn; }); };
 AbortSignal.prototype.dispatchEvent = function dispatchEvent(event) {
+  if (!event || event.type !== 'abort') return false;      // it knows this one kind (asked 2026-12-28)
   var self = this, list = this._listeners.slice();
   if (typeof this.onabort === 'function') { try { this.onabort.call(this, event); } catch (e) { internal.report(e); } }
   list.forEach(function (l) {
@@ -214,10 +215,10 @@ function listenerCount(emitter, type) { return typeof emitter.listenerCount === 
 function getEventListeners(emitter, type) {
   if (typeof emitter.listeners === 'function') return emitter.listeners(type);
   if (emitter instanceof AbortSignal) return type === 'abort' ? emitter._listeners.map(function (l) { return l.fn; }) : [];
-  throw internal.invalidType('emitter', 'an instance of EventEmitter or EventTarget', emitter);
+  return [];
 }
 function setMaxListeners(n) {
-  checkMax(n === undefined ? defaultMax : n, 'n');
+  checkMax(n, 'n');
   if (arguments.length < 2) { defaultMax = n; return; }
   for (var i = 1; i < arguments.length; i++) if (typeof arguments[i].setMaxListeners === 'function') arguments[i].setMaxListeners(n);
 }

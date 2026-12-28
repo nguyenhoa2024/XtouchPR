@@ -28,7 +28,7 @@ P._read = function () {
   part.on('error', function (e) { self._error(e); self.destroy(e); });
   part.resume();
 };
-P._error = function (err) { if (!this.error) { this.error = err; } };
+P._error = function (err) { if (!this.error) { this.error = err; this.emit('error', err); } };
 P.setBoundary = function (boundary) { if (typeof boundary !== 'string') throw new TypeError('FormData boundary must be a string'); this._boundary = boundary; };
 P._generateBoundary = function () { var b = Buffer.alloc(12); more.random(b); this._boundary = '--------------------------' + b.toString('hex'); };
 P.getBoundary = function () { if (!this._boundary) this._generateBoundary(); return this._boundary; };
@@ -69,7 +69,7 @@ P._trackLength = function (header, value, options) {
 };
 P.append = function (field, value, options) {
   options = typeof options === 'string' ? { filename: options } : options || {};
-  if (Array.isArray(value)) { var refused = new Error('Arrays are not supported.'); this._error(refused); this.emit('error', refused); return; }      // without a listener this throws
+  if (Array.isArray(value)) { var refused = new Error('Arrays are not supported.'); this._error(refused); return; }      // without a listener this throws
   var plain = !(ArrayBuffer.isView(value) || value instanceof ArrayBuffer || isStream(value));
   if (plain) value = String(value);
   if (typeof value === 'string') value = Buffer.from(value, 'utf8');
@@ -88,7 +88,7 @@ P.getHeaders = function (userHeaders) {
 };
 P.hasKnownLength = function () { return this._valuesToMeasure.length === 0; };
 P.getLengthSync = function () {
-  if (this._valuesToMeasure.length) { this._error(new Error('Cannot calculate proper length in synchronous way.')); throw this.error; }
+  if (this._valuesToMeasure.length) { if (!this.error) this.error = new Error('Cannot calculate proper length in synchronous way.'); throw this.error; }
   var n = this._overheadLength + this._valueLength; if (this._parts.length) n += this._lastBoundary().length; return n;
 };
 // The length of a stream part: a file stream by its file (and its start/end), an http answer by its content-length; anything else is not known.
@@ -105,7 +105,7 @@ P.getLength = function (cb) {
   if (!left) { internal.global.nextTick(function () { cb(null, n); }); return; }
   this._valuesToMeasure.forEach(function (v) { self._lengthRetriever(v, function (err, length) { if (failed) return; if (err) { failed = true; cb(err); return; } n += length; if (--left === 0) cb(null, n); }); });
 };
-P._ensureStarted = missing('_ensureStarted'); P._pumpQueue = missing('_pumpQueue'); P._pumpStream = missing('_pumpStream');
+P._ensureStarted = function () {}; P._pumpQueue = missing('_pumpQueue'); P._pumpStream = missing('_pumpStream');
 P.pipe = function (dest, options) { return Readable.prototype.pipe.call(this, dest, options); }; P.pause = function () { return Readable.prototype.pause.call(this); }; P.resume = function () { return Readable.prototype.resume.call(this); };
 P.submit = function (params, cb) {
   var self = this, options, request;
@@ -125,8 +125,8 @@ P.submit = function (params, cb) {
   return request;
 };
 P.getBuffer = function () {
-  if (this._parts.some(isStream)) throw new Error('form-data: getBuffer() cannot hold a stream part; pipe() or submit() the form');
-  return Buffer.concat(this._parts.concat(this._parts.length ? [Buffer.from(this._lastBoundary(), 'utf8')] : []));
+  if (this._parts.some(isStream)) throw new Error('Cannot get buffer from FormData with stream values');
+  return Buffer.concat(this._parts.concat([Buffer.from(this._lastBoundary(), 'utf8')]));
 };
 P.toString = function () { return '[object FormData]'; };
 module.exports = FormData;

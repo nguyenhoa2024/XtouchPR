@@ -39,9 +39,8 @@ var os = {
     return out;
   },
   userInfo: function userInfo(options) {
-    var u = host.user(), buffer = options && options.encoding === 'buffer', B = internal.require('buffer').Buffer;
-    function t(s) { return buffer ? B.from(s) : s; }
-    return { uid: u[0], gid: u[1], username: t(u[2]), homedir: t(u[3]), shell: u[4] ? t(u[4]) : null };
+    var u = host.user();      // texts also with encoding "buffer" (asked 2026-12-28)
+    return { uid: u[0], gid: u[1], username: u[2], homedir: u[3], shell: u[4] || null };
   },
   hostname: function hostname() { return host.hostname(); },
   release: function release() { return uname()[2]; },

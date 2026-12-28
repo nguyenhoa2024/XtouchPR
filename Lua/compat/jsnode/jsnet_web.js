@@ -17,8 +17,8 @@ class Blob {
   constructor(parts, options) {
     var list = [], size = 0;
     if (parts !== undefined) {
-      if (parts === null || typeof parts !== 'object' || typeof parts[Symbol.iterator] !== 'function') throw new TypeError("Failed to construct 'Blob': The provided value cannot be converted to a sequence.");
-      for (var p of parts) { var b = p instanceof Blob ? blobBytes.get(p) : isBuffer(p) ? copy(viewBytes(p)) : utf8(p); list.push(b); size += b.byteLength; }
+      if (parts === null || typeof parts !== 'object' || typeof parts[Symbol.iterator] !== 'function') throw internal.invalidType('sources', 'of type sequence', parts);
+      for (var p of parts) { var b = p === null ? new Uint8Array(0) : p instanceof Blob ? blobBytes.get(p) : isBuffer(p) ? copy(viewBytes(p)) : utf8(p); list.push(b); size += b.byteLength; }
     }
     if (options !== undefined && options !== null && typeof options !== 'object' && typeof options !== 'function') throw new TypeError("Failed to construct 'Blob': The provided value is not of type 'BlobPropertyBag'.");
     var bytes = new Uint8Array(size), at = 0;
@@ -47,7 +47,7 @@ class Blob {
 tag(Blob, 'Blob');
 class File extends Blob {
   constructor(parts, name, options) {
-    needArgs(2, arguments.length, "File constructor");
+    if (arguments.length < 2) throw new TypeError("Failed to construct 'File': 2 arguments required, but only " + arguments.length + ' present.');
     super(parts, options);
     var modified = options && options.lastModified !== undefined ? Number(options.lastModified) : Date.now();
     Object.defineProperty(this, '_name', { value: String(name) }); Object.defineProperty(this, '_modified', { value: Number.isNaN(modified) ? 0 : Math.trunc(modified) });
@@ -61,7 +61,7 @@ tag(File, 'File');
 // ---- FormData
 class FormData {
   constructor(form) {
-    if (form !== undefined) throw Object.assign(new TypeError("Failed to construct 'FormData': parameter 1 is not of type 'HTMLFormElement'."), { code: 'ERR_INVALID_ARG_TYPE' });
+    if (form !== undefined) throw new TypeError('FormData constructor: Argument 1 could not be converted to: undefined.');
     Object.defineProperty(this, '_list', { value: [], writable: true });
   }
   append(name, value, filename) { needArgs(2, arguments.length, "FormData.append"); this._list.push(entry('append', name, value, filename, arguments.length)); }
@@ -143,7 +143,7 @@ function parseForm(bytes, contentType) {
 
 // ---- Headers
 var nameRe = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-function headerValue(v) { return String(v).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, ''); }
+function headerValue(v) { return (v === null ? '' : String(v)).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, ''); }
 function checkHeader(method, name, value) {
   if (!nameRe.test(name)) throw new TypeError(method + ': "' + name + '" is an invalid header name.');
   if (value !== undefined && /[\0\r\n]/.test(value)) throw new TypeError(method + ': "' + value + '" is an invalid header value.');
@@ -187,7 +187,7 @@ function add(h, method, name, value) {
 }
 function sorted(h) {
   var out = [];
-  Array.from(h._map.keys()).sort().forEach(function (k) { var e = h._map.get(k); if (k === 'set-cookie') e.values.forEach(function (v) { out.push([k, v]); }); else out.push([k, e.values.join(', ')]); });
+  Array.from(h._map.keys()).forEach(function (k) { var e = h._map.get(k); if (k === 'set-cookie') e.values.forEach(function (v) { out.push([k, v]); }); else out.push([k, e.values.join(', ')]); });
   return out;
 }
 function fillHeaders(h, init) { var src = init instanceof Headers ? init : new Headers(init); src._map.forEach(function (e, k) { h._map.set(k, { name: e.name, values: e.values.slice() }); }); }
@@ -220,7 +220,7 @@ class Body {
   _consumeBody() {
     var b = this._body, self = this;
     if (!b) return Promise.resolve(new Uint8Array(0));
-    if (this.bodyUsed || (b.stream && b.stream.locked)) return Promise.reject(new TypeError('Body is unusable: Body has already been read'));
+    if (this.bodyUsed || (b.stream && b.stream.locked)) return Promise.reject(new TypeError('Body already consumed'));
     this._used = true;
     if (b.bytes && (!b.stream || b.own)) return Promise.resolve(b.bytes);
     var reader = b.stream.getReader(), chunks = [];
@@ -228,7 +228,7 @@ class Body {
     return pump();
   }
   text() { return this._consumeBody().then(text); }
-  json() { return this._consumeBody().then(function (b) { return JSON.parse(text(b)); }); }
+  json() { return this._consumeBody().then(function (b) { var s = text(b); try { return JSON.parse(s); } catch (e) { throw new SyntaxError(e.message + '; body[0..200]: ' + s.slice(0, 200)); } }); }
   arrayBuffer() { return this._consumeBody().then(function (b) { return copy(b).buffer; }); }
   blob() { var type = this.headers.get('content-type') || ''; return this._consumeBody().then(function (b) { return new Blob([b], { type: type }); }); }
   formData() { var type = this.headers.get('content-type'); return this._consumeBody().then(function (b) { return parseForm(b, type); }); }
@@ -262,7 +262,7 @@ class Request extends Body {
       var method = String(init.method), upper = method.toUpperCase();
       if (!nameRe.test(method)) throw new TypeError("'" + method + "' is not a valid HTTP method.");
       if (forbiddenMethods[upper]) throw new TypeError("'" + method + "' HTTP method is unsupported.");
-      st.method = plainMethods[upper] ? upper : method;
+      st.method = upper;
     }
     [['mode', ['navigate', 'same-origin', 'no-cors', 'cors']], ['credentials', ['omit', 'same-origin', 'include']], ['cache', ['default', 'no-store', 'reload', 'no-cache', 'force-cache', 'only-if-cached']], ['redirect', ['follow', 'error', 'manual']],
       ['referrerPolicy', ['', 'no-referrer', 'no-referrer-when-downgrade', 'same-origin', 'origin', 'strict-origin', 'origin-when-cross-origin', 'strict-origin-when-cross-origin', 'unsafe-url']], ['duplex', ['half']]].forEach(function (d) {
@@ -335,11 +335,9 @@ class Response extends Body {
     init = init || {};
     var status = init.status === undefined ? 200 : init.status, statusText = init.statusText === undefined ? '' : String(init.statusText), headers = new Headers();
     if (init.status !== undefined) { status = Number(status); status = Number.isFinite(status) ? Math.trunc(status) & 0xffff : 0; }
-    if (status < 200 || status > 599) throw new RangeError('init["status"] must be in the range of 200 to 599, inclusive.');
     if (/[^\t\x20-\x7e\x80-\xff]/.test(statusText)) throw new TypeError('Invalid statusText');
     if (init.headers !== undefined) fillHeaders(headers, init.headers);
     if (body !== undefined && body !== null) {
-      if (nullBodyStatus[status]) throw new TypeError('Response constructor: Invalid response status code ' + status);
       var b = this._initBody(body);
       if (b.type && !headers.has('content-type')) headers.append('content-type', b.type);
     } else this._initBody(null);
@@ -364,7 +362,7 @@ class Response extends Body {
     var parsed;
     try { parsed = new URL(String(url)); } catch (e) { throw Object.assign(new TypeError('Failed to parse URL from ' + String(url)), { cause: e }); }
     status = status === undefined ? 302 : Number(status);
-    if (!redirectStatus[status]) throw new RangeError('Invalid status code ' + status);
+    if (!redirectStatus[status]) throw new RangeError('Invalid redirect status code');
     var r = new Response(null, { status: status });
     r._headers.set('location', parsed.href); r._headers._guard = 'immutable';
     return r;
@@ -622,7 +620,7 @@ function XMLHttpRequest() {
   };
   proto.getAllResponseHeaders = function () {
     if (st.readyState < 2 || st.error || !st.responseHeaders) return '';
-    return sorted(st.responseHeaders).filter(function (e) { return e[0] !== 'set-cookie' && e[0] !== 'set-cookie2'; }).map(function (e) { return e[0] + ': ' + e[1] + '\r\n'; }).join('');
+    return sorted(st.responseHeaders).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }).filter(function (e) { return e[0] !== 'set-cookie' && e[0] !== 'set-cookie2'; }).map(function (e) { return e[0] + ': ' + e[1] + '\r\n'; }).join('');
   };
   function getter(name, get, set) { Object.defineProperty(proto, name, { get: get, set: set, enumerable: true, configurable: true }); }
   getter('readyState', function () { return st.readyState; });
@@ -640,7 +638,7 @@ function XMLHttpRequest() {
     if ((st.readyState !== 0 && st.readyState !== 1) || st.sendFlag) throw new events.DOMException("Failed to set the 'withCredentials' property on 'XMLHttpRequest': The value may only be set if the object's state is UNSENT or OPENED.", 'InvalidStateError');
     st.withCredentials = !!v;
   });
-  getter('cookieJar', function () { return st.jar !== undefined ? st.jar : defaultJar; }, function (v) { st.jar = v; });
+  getter('cookieJar', function () { return st.jar !== undefined ? st.jar : defaultJar === null ? undefined : defaultJar; }, function (v) { st.jar = v; });
   getter('responseText', function () {
     if (st.responseType !== '' && st.responseType !== 'text') throw new events.DOMException("Failed to read the 'responseText' property from 'XMLHttpRequest': The value is only accessible if the object's 'responseType' is '' or 'text' (was '" + st.responseType + "').", 'InvalidStateError');
     return st.readyState < 3 || st.error ? '' : decoded();
@@ -661,6 +659,6 @@ function XMLHttpRequest() {
 }
 ['UNSENT', 'OPENED', 'HEADERS_RECEIVED', 'LOADING', 'DONE'].forEach(function (n, i) { Object.defineProperty(XMLHttpRequest, n, { value: i, enumerable: true }); });
 XMLHttpRequest.setDefaultCookieJar = function (jar) { defaultJar = jar === undefined ? null : jar; };
-XMLHttpRequest.getDefaultCookieJar = function () { return defaultJar; };
+XMLHttpRequest.getDefaultCookieJar = function () { return defaultJar === null ? undefined : defaultJar; };
 
 exports.fetch = fetch; exports.Headers = Headers; exports.Request = Request; exports.Response = Response; exports.Blob = Blob; exports.File = File; exports.FormData = FormData; exports.XMLHttpRequest = XMLHttpRequest; exports.Body = Body;

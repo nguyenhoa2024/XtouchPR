@@ -1,7 +1,9 @@
 // require('punycode'): RFC 3492 and the IDNA helpers, with the names of punycode.js 2.
 var base = 36, tMin = 1, tMax = 26, skew = 38, damp = 700, initialBias = 72, initialN = 128;
 function fail(type) { var messages = { 'overflow': 'Overflow: input needs wider integers to process', 'not-basic': 'Illegal input >= 0x80 (not a basic code point)', 'invalid-input': 'Invalid input' }; throw new RangeError(messages[type]); }
+function given(v, name) { if (v === undefined || v === null) throw new TypeError("Cannot read properties of " + v + " (reading '" + name + "')"); return v; }
 function ucs2decode(s) {
+  given(s, 'length');
   var out = [];
   for (var i = 0; i < s.length; i++) {
     var c = s.charCodeAt(i);
@@ -10,7 +12,7 @@ function ucs2decode(s) {
   }
   return out;
 }
-function ucs2encode(points) { return String.fromCodePoint.apply(null, points); }
+function ucs2encode(points) { try { return String.fromCodePoint.apply(null, points); } catch (e) { if (e instanceof RangeError) throw new RangeError('Invalid code point'); throw e; } }
 function digitOf(c) { return c >= 0x30 && c < 0x3a ? 26 + (c - 0x30) : c >= 0x41 && c < 0x5b ? c - 0x41 : c >= 0x61 && c < 0x7b ? c - 0x61 : base; }
 function charOf(d) { return d + 22 + 75 * (d < 26); }
 function adapt(delta, count, first) {
@@ -76,7 +78,7 @@ function encode(input) {
   return out.join('');
 }
 function mapDomain(domain, fn) {
-  var parts = domain.split('@'), result = '';
+  var parts = given(domain, 'split').split('@'), result = '';
   if (parts.length > 1) { result = parts[0] + '@'; domain = parts[1]; }
   domain = domain.replace(/[\u3002\uFF0E\uFF61]/g, '.');
   return result + domain.split('.').map(fn).join('.');

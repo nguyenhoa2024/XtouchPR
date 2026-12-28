@@ -162,7 +162,7 @@ function seconds(t, name) {
   return 0;      // XXTouch takes it without an error
 }
 fs.utimesSync = function utimesSync(path, atime, mtime) { path = pathOf(path, 'utimesSync'); check(host.utimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'utimes', path); };
-fs.lutimesSync = function lutimesSync(path, atime, mtime) { path = pathOf(path, 'lutimesSync'); check(host.lutimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'lutime', path); };
+fs.lutimesSync = function lutimesSync(path, atime, mtime) { path = pathOf(path, 'lutimesSync'); check(host.lutimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'lutimes', path); };
 fs.truncateSync = function truncateSync(path, len) {
   if (typeof path === 'number') return fs.ftruncateSync(path, len);
   path = pathOf(path, 'truncateSync');
@@ -180,7 +180,7 @@ fs.realpathSync = function realpathSync(path, options) {
   return textOr(r, options);
 };
 fs.realpathSync.native = fs.realpathSync;
-fs.mkdtempSync = function mkdtempSync(prefix, options) { prefix = pathOf(prefix, 'mkdtempSync'); return textOr(check(host.mkdtemp(prefix), 'mkdtemp', prefix + 'XXXXXX'), options); };
+fs.mkdtempSync = function mkdtempSync(prefix, options) { prefix = pathOf(prefix, 'mkdtempSync'); return textOr(check(host.mkdtemp(prefix), 'mkdtemp', prefix), options); };
 var made;                                                                 // the first folder the last mkdirSync made: the answer of fs.promises.mkdir
 fs.mkdirSync = function mkdirSync(path, options) {
   made = undefined;

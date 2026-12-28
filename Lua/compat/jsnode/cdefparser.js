@@ -21,6 +21,7 @@ peg$SyntaxError.prototype.format = function format(sources) {
   return text + '\n --> ' + where + '\n' + pad + ' |\n' + at.start.line + ' | ' + line + '\n' + pad + ' | ' + ''.padEnd(at.start.column - 1, ' ') + ''.padEnd(end - at.start.column || 1, '^');
 };
 function peg$parse(input, options) {
+  input.charAt(0);      // no text at all: a TypeError
   options = options || {};
   var rule = options.startRule === undefined ? 'Start' : options.startRule, wide = !!options.wide, at = 0, far = 0, wanted = [];
   if (rule !== 'Start' && rule !== 'TypeExpression') throw new Error('Can\'t start parsing from rule "' + rule + '".');

@@ -637,7 +637,7 @@ function writeChunk(stream, chunk, encoding, cb) {
     if (typeof chunk === 'string') { if (state.decodeStrings !== false) { chunk = Buffer.from(chunk, encoding); encoding = 'buffer'; } }
     else if (chunk instanceof Buffer) encoding = 'buffer';
     else if (ArrayBuffer.isView(chunk)) { chunk = toBuffer(chunk); encoding = 'buffer'; }
-    else throw invalidType('chunk', 'of type string or an instance of Buffer, TypedArray, or DataView', chunk);
+    else throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'Invalid non-string/buffer chunk');
   }
   var err;
   if (state.ending) err = coded(Error, 'ERR_STREAM_WRITE_AFTER_END', 'write after end');
@@ -741,7 +741,7 @@ function clearBuffer(stream, state) {
 }
 Writable.prototype._write = function (chunk, encoding, cb) {
   if (this._writev) this._writev([{ chunk: chunk, encoding: encoding }], cb);
-  else throw coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', 'The _write() method is not implemented');
+  else throw coded(Error, 'ERR_METHOD_NOT_IMPLEMENTED', '_write() is not implemented');
 };
 Writable.prototype._writev = null;
 Writable.prototype.end = function (chunk, encoding, cb) {
