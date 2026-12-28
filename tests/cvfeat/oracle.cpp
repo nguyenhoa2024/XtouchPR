@@ -43,7 +43,7 @@ static void feature(const std::string &algo, const std::string &pic, const std::
 }
 static void robust(std::istringstream &in){
   std::string kind, method, file; double thr, conf; int iters, refine; in>>kind>>method>>thr>>iters>>conf>>refine>>file; std::ifstream f((D+file).c_str()); std::vector<Point2f> a, b; double x, y, u, v; while(f>>x>>y>>u>>v){ a.push_back(Point2f((float)x,(float)y)); b.push_back(Point2f((float)u,(float)v)); }
-  Mat mask, M; int how=method=="lmeds"?LMEDS:RANSAC;
+  Mat mask, M; int how=method=="lmeds"?LMEDS:method=="rho"?RHO:RANSAC;
   // the command gives nil for fewer pairs than the model needs; the library raises an error
   if((int)a.size()>=(kind=="homography"?4:kind=="affine"?3:2)) M=kind=="homography"?findHomography(a,b,how,thr,mask,iters,conf):kind=="affine"?estimateAffine2D(a,b,mask,how,thr,(size_t)iters,conf,(size_t)refine):estimateAffinePartial2D(a,b,mask,how,thr,(size_t)iters,conf,(size_t)refine);
   if(M.empty()){ printf("nil\n"); return; }
@@ -57,10 +57,29 @@ static void match(std::istringstream &in){
   if(k==0){ std::vector<DMatch> l; bf.match(q,t,l); for(auto &m: l) printf("%d:%d:%.9g ",m.queryIdx+1,m.trainIdx+1,m.distance); printf("\n"); return; }
   bf.knnMatch(q,t,r,k); for(auto &l: r){ for(auto &m: l) printf("%d:%d:%.9g ",m.queryIdx+1,m.trainIdx+1,m.distance); printf("\n"); }
 }
+// a picture both sides can compute: picture() of cases.lua
+static Mat picture(int w, int h, int cn, const std::string &kind, int seed){
+  static const char *const N[]={"uint8","int8","uint16","int16","int32","float32","float64"}; int d=0; while(kind!=N[d]) d++; Mat m(h,w,CV_MAKETYPE(d,cn));
+  for(int y=0;y<h;y++) for(int x=0;x<w;x++) for(int c=0;c<cn;c++){ long long v=((long long)x*x*31+y*y*17+x*y*7+c*90+seed*13+x*37+y*11)%251; int i=x*cn+c;
+    switch(d){ case 0: m.ptr<uchar>(y)[i]=(uchar)(v>125?255-v%7:v); break; case 1: m.ptr<schar>(y)[i]=(schar)(v-125); break; case 2: m.ptr<ushort>(y)[i]=(ushort)(v*261); break; case 3: m.ptr<short>(y)[i]=(short)(v*261-32500); break;
+      case 4: m.ptr<int>(y)[i]=(int)(v*8000001-1000000000); break; case 5: m.ptr<float>(y)[i]=(float)(v/8.0-3); break; default: m.ptr<double>(y)[i]=v/8.0-3; } }
+  return m;
+}
+static void show(const Mat &m){ Mat d; m.convertTo(d,CV_64F); printf("%dx%dx%d",m.cols,m.rows,m.channels()); for(int y=0;y<d.rows;y++) for(int i=0;i<d.cols*d.channels();i++) printf(" %.17g",d.ptr<double>(y)[i]); printf("\n"); }
+static void imgproc(std::istringstream &in){
+  int w, h, cn, seed; std::string kind, op; in>>w>>h>>cn>>kind>>seed>>op; Mat a=picture(w,h,cn,kind,seed), o;
+  if(op=="erode" || op=="dilate" || op=="hit"){ int kw, kh, n; std::string s; in>>kw>>kh>>n>>s; Mat k(kh,kw,CV_8U), k8(kh,kw,CV_8S); for(int i=0;i<kw*kh;i++){ k.data[i]=s[i]=='1'; ((schar*)k8.data)[i]=s[i]=='1'?1:s[i]=='-'?-1:0; }
+    if(op=="hit"){ a=a>125; morphologyEx(a,o,MORPH_HITMISS,k8,Point(-1,-1),n); } else if(op=="erode") erode(a,o,k,Point(-1,-1),n); else dilate(a,o,k,Point(-1,-1),n); }
+  else if(op=="exact"){ int dw, dh; in>>dw>>dh; resize(a,o,Size(dw,dh),0,0,INTER_LINEAR_EXACT); }
+  else { int n=op=="affine"?6:op=="perspective"?9:0, dw, dh, how, b; double m[9]; for(int i=0;i<n;i++) in>>m[i]; in>>dw>>dh>>how>>b; o=Mat::zeros(dh,dw,a.type()); Scalar v=Scalar::all(7);
+    if(n==6) warpAffine(a,o,Mat(2,3,CV_64F,m),Size(dw,dh),how,b,v); else if(n==9) warpPerspective(a,o,Mat(3,3,CV_64F,m),Size(dw,dh),how,b,v);
+    else { Mat X(dh,dw,CV_32F), Y(dh,dw,CV_32F); for(int y=0;y<dh;y++) for(int x=0;x<dw;x++){ X.at<float>(y,x)=(float)(x*0.83+y*0.21-2.5); Y.at<float>(y,x)=(float)(y*0.77-x*0.13+1.25); } remap(a,o,X,Y,how,b,v); } }
+  show(o);
+}
 int main(int argc, char **argv){
   if(argc<3) return 2; D=std::string(argv[1])+"/"; setNumThreads(1); std::ifstream f((D+argv[2]+".txt").c_str()); std::string l;
   while(std::getline(f,l)){ std::istringstream in(l); std::string name, what; in>>name>>what; printf("== %s\n",name.c_str());
-    try { if(what=="robust") robust(in); else if(what=="match") match(in); else { std::string pic, mode, o, m; in>>pic>>mode>>o>>m; feature(what,pic,mode,o,m); } }
+    try { if(what=="robust") robust(in); else if(what=="img") imgproc(in); else if(what=="match") match(in); else { std::string pic, mode, o, m; in>>pic>>mode>>o>>m; feature(what,pic,mode,o,m); } }
     catch(const cv::Exception &e){ std::string w=e.what(); size_t p=w.find("/modules/"); while(!w.empty() && w[w.size()-1]=='\n') w.erase(w.size()-1); printf("ERR %s\n",p==std::string::npos?w.c_str():w.substr(p).c_str()); } }
   return 0;
 }
