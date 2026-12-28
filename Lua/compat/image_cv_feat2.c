@@ -292,7 +292,7 @@ static int ended(lua_State *L, Pool *P, int code){
 /* a one-channel matrix of bytes, or nothing; -> its bytes */
 static const uchar *gray_arg(lua_State *L, int i, int *w, int *h, int optional){
     if(optional && lua_isnoneornil(L,i)) return NULL;
-    Mat *m=mat(L,i); if(m->type!=U8 || m->ch!=1) luaL_argerror(L,i,"one channel of bytes expected"); *w=m->cols; *h=m->rows; return m->data;
+    Mat *m=mat(L,i); if(m->type!=U8 || m->ch!=1) luaL_argerror(L,i,"one channel of bytes expected"); if(m->rows<1 || m->cols<1) luaL_argerror(L,i,"the cv.mat has no elements"); *w=m->cols; *h=m->rows; return m->data;
 }
 /* (gray, mask | nil, keypoints | nil, descriptors wanted, max_features, scale_factor, levels, fast_threshold) -> keypoints, bytes of the descriptors (32 for each keypoint) | nil */
 static int f_orb(lua_State *L){

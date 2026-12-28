@@ -17,7 +17,8 @@ static const char *const TYPE[NTYPES+1]={"uint8","int8","uint16","int16","int32"
 static const unsigned char SIZE[NTYPES]={1,1,2,2,4,4,8};
 typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;      /* the layout of image_cv.c */
 
-static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,MAT_MT); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
+static Mat *mat_any(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,MAT_MT); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
+static Mat *mat(lua_State *L, int i){ Mat *m=mat_any(L,i); if(m->rows<1 || m->cols<1) luaL_argerror(L,i,"the cv.mat has no elements"); return m; }
 static Mat *mat_new(lua_State *L, int rows, int cols, int ch, int type){     /* pushes it */
     lua_pushvalue(L,lua_upvalueindex(1)); lua_pushinteger(L,rows); lua_pushinteger(L,cols); lua_pushinteger(L,ch); lua_pushstring(L,TYPE[type]); lua_call(L,4,1); return mat(L,-1);
 }
@@ -44,8 +45,8 @@ static int n_fill(lua_State *L){                                            /* (
     for(size_t i=0;i<n;i++){ if(!(i&0xffff) && moc_img_stop()) return moc_img_stop_error(L); lua_geti(L,2,(lua_Integer)i+1); if(!lua_isnumber(L,-1)){ lua_pushstring(L,luaL_typename(L,-1)); return 1; } wr(m,i,lua_tonumber(L,-1),1); lua_pop(L,1); }
     return 0;
 }
-static int n_bytes(lua_State *L){ Mat *m=mat(L,1); lua_pushlstring(L,(const char*)m->data,count_of(m)*SIZE[m->type]); return 1; }
-static int n_from_bytes(lua_State *L){ Mat *m=mat(L,1); size_t n; const char *s=luaL_checklstring(L,2,&n); if(n!=count_of(m)*SIZE[m->type]) return luaL_error(L,"image.cv: byte count"); memcpy(m->data,s,n); return 0; }
+static int n_bytes(lua_State *L){ Mat *m=mat_any(L,1); lua_pushlstring(L,(const char*)m->data,count_of(m)*SIZE[m->type]); return 1; }
+static int n_from_bytes(lua_State *L){ Mat *m=mat_any(L,1); size_t n; const char *s=luaL_checklstring(L,2,&n); if(n!=count_of(m)*SIZE[m->type]) return luaL_error(L,"image.cv: byte count"); memcpy(m->data,s,n); return 0; }
 static int n_put(lua_State *L){                                             /* (matrix, row, column, channel, value) */
     Mat *m=mat(L,1); lua_Integer y=luaL_checkinteger(L,2), x=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4); if(y<0 || x<0 || c<0 || y>=m->rows || x>=m->cols || c>=m->ch) return luaL_error(L,"cv.mat: index out of range");
     wr(m,((size_t)y*(size_t)m->cols+(size_t)x)*(size_t)m->ch+(size_t)c,luaL_checknumber(L,5),1); return 0;

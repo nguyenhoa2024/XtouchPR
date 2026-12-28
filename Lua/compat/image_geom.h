@@ -245,7 +245,7 @@ static int k_approx(lua_State *L){                                          /* a
 static const char *const MOMENT[]={"m00","m10","m01","m20","m11","m02","m30","m21","m12","m03","mu20","mu11","mu02","mu30","mu21","mu12","mu03","nu20","nu11","nu02","nu30","nu21","nu12","nu03"};
 static int k_moments(lua_State *L){                                         /* moments of an outline { x1, y1, … } or of the values of a matrix */
     int n=0; double a[10]={0}, m[24]={0}, x0=0, y0=0; static const double F[]={0.5,1./6,1./6,1./12,1./24,1./12,1./20,1./60,1./60,1./20};
-    if(lua_isuserdata(L,1)){ Mat *g=mat(L,1); if(g->ch!=1) return luaL_error(L,"image.cv.moments: one channel expected"); double *v=room(L,(size_t)g->cols);
+    if(lua_isuserdata(L,1)){ Mat *g=mat_any(L,1); if(g->ch!=1) return luaL_error(L,"image.cv.moments: one channel expected"); double *v=room(L,(size_t)g->cols);
         for(int y=0;y<g->rows;y++){ check_stop(L,y); get_row(g,y,v); double r[4]={0}, Y=y; for(int x=0;x<g->cols;x++){ double z=v[x], X=x; r[0]+=z; r[1]+=z*X; r[2]+=z*X*X; r[3]+=z*X*X*X; } a[0]+=r[0]; a[1]+=r[1]; a[2]+=r[0]*Y; a[3]+=r[2]; a[4]+=r[1]*Y; a[5]+=r[0]*Y*Y; a[6]+=r[3]; a[7]+=r[2]*Y; a[8]+=r[1]*Y*Y; a[9]+=r[0]*Y*Y*Y; }
         for(int i=0;i<10;i++) a[i]/=F[i];
     } else { luaL_checktype(L,1,LUA_TTABLE); n=(int)lua_rawlen(L,1)/2; }

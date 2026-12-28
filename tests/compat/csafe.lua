@@ -16,3 +16,23 @@ for _, f in ipairs { 'convex_hull', 'min_area_rect', 'min_enclosing_circle', 'mi
 m = mat.zeros(1, 3) for x = 0, 2 do m:set(0, x, x + 1) end
 local function row(kind) local o, s = cv.copy_make_border(m, 0, 0, 7, 7, kind), {} for x = 0, 16 do s[#s + 1] = math.tointeger(o:get(0, x)) end return table.concat(s) end
 for kind, want in pairs { reflect = '11233211233211233', reflect101 = '23212321232123212', wrap = '31231231231231231' } do assert(row(kind) == want, kind .. ' ' .. row(kind)) end
+-- a transform of fewer than eight columns
+for _, n in ipairs { 1, 2, 4, 8, 16 } do local a, b = mat.zeros(n, n), mat.zeros(n, n) for y = 0, n - 1 do for x = 0, n - 1 do local v = (x * 37 + y * 91 + x * x * y * 13) % 200 a:set(y, x, v) b:set((y + (n > 2 and 1 or 0)) % n, x, v) end end
+  local p = cv.imgproc.phase_correlate(a, b) assert(math.abs(p.x) < 1e-9 and math.abs(p.y - (n > 2 and 1 or 0)) < 1e-9, n) end
+-- a picture without key points gives descriptors without rows: no input for what reads neighbours, and nothing to divide by
+for _, kind in ipairs { 'orb', 'sift', 'akaze' } do local _, e = cv.features2d[kind]():detect_and_compute(mat.zeros(90, 90)) local r, c = e:shape() if type(r) == 'table' then r, c = r[1], r[2] end assert(r == 0, kind)
+  assert(cv.core.count_non_zero(e) == 0 and cv.core.sum(e)[1] == 0)
+  for _, f in ipairs { cv.blur, cv.resize, cv.flip, cv.median_blur, cv.imgproc.phase_correlate, cv.imgproc.match_template, cv.video.find_transform_ecc, cv.video.calc_optical_flow_farneback, cv.canny, cv.warp_affine } do pcall(f, e, e, 3, 3) pcall(f, e, 3, 3) pcall(f, e) end end
+-- the mean of an area whose sum is larger than an int
+local big = cv.to_image(cv.bitwise_not(mat.zeros(2500, 4000, 'uint8', 3))) if big and big.cv_resize then local one = big:cv_resize(1, 1) assert(one:get_color(0, 0) & 0xffffff == 0xffffff) end big = nil collectgarbage()
+-- the built-in shell's expressions
+os.setenv('MOC_NO_SHELL', '1')
+local function grep(option, pattern, text) local p, t = os.tmpname(), os.tmpname() local f = io.open(p, 'w') f:write(pattern) f:close() f = io.open(t, 'w') f:write(text) f:close() local ok, _, code, out, err = os.run('grep ' .. option .. ' -f ' .. p .. ' ' .. t) os.remove(p) os.remove(t) return code, out, err end
+local code, out = grep('-c', 'a\\\0b', 'a\0b\n') assert(code == 0 or code == 1)
+code, out = grep('-cE', 'x' .. ('|a'):rep(60000), 'aaa\nb\n') assert(code == 0 and out == '1\n') code, out = grep('-oE', '(a|ab)(c|bcd|x)', 'abcd\n') assert(out == 'abcd\n')
+for _, q in ipairs { { '-cE', 'a' .. ('*'):rep(150000) }, { '-cP', '(?:(?:(?:){30000}){30000}){30000}' }, { '-cE', '*{30000}{30000}{30000}' } } do local c, o, e = grep(q[1], q[2], 'aaa\nb\n') assert(c == 0 or (c == 2 and e:find('too big')), q[2]:sub(1, 9)) end
+os.unsetenv = os.unsetenv or function(k) os.setenv(k, nil) end pcall(os.unsetenv, 'MOC_NO_SHELL')
+-- a command that cannot be started leaves no descriptor open; a number beyond 32 bits is no process
+local function open_files() local n = 0 for _ in require('lfs').dir('/proc/self/fd') do n = n + 1 end return n end
+if require('lfs').attributes('/proc/self/fd') then local before = open_files() for i = 1, 30 do pcall(io.popen, 'echo a\0b') pcall(os.run, 'echo a\0b') pcall(os.run, { 'echo', 'a\0b' }) end collectgarbage() local after = open_files() assert(after <= before, before .. ' descriptors, then ' .. after) end
+assert(not pcall(require('posix').kill, (1 << 32) - 2, 0))

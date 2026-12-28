@@ -189,7 +189,7 @@ int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst
             }
             if(whole){                                                       /* plain mean of kx x ky pixels; 2x2 rounds half up */
                 float k=1.f/(float)(kx*ky);
-                for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ int t=0; for(int v=0;v<ky;v++){ const unsigned char *p=src+((size_t)(y*ky+v)*(size_t)sw+(size_t)(x*kx))*(size_t)ch+c; for(int u=0;u<kx;u++) t+=p[u*ch]; }
+                for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ int64_t t=0; for(int v=0;v<ky;v++){ const unsigned char *p=src+((size_t)(y*ky+v)*(size_t)sw+(size_t)(x*kx))*(size_t)ch+c; for(int u=0;u<kx;u++) t+=p[u*ch]; }
                     *o++=kx==2 && ky==2?(unsigned char)((t+2)>>2):even_round((double)((float)t*k)); }
                 continue;
             }
