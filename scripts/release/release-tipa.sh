@@ -25,7 +25,7 @@ if [ -z "$file" ]; then
   version=${want:-${old%.*}.$(( ${old##*.} + 1 ))}
   [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || die "bad version $version"
   sed -i -E "s/^  APP_VERSION: .*/  APP_VERSION: \"$version\"/; s/^  APP_BUILD: .*/  APP_BUILD: \"$build\"/" project.yml
-  git commit -q -m "Release $version (build $build)" -m "Co-Authored-By: Claude Code <noreply@anthropic.com>" project.yml
+  git commit -q -m "Release $version (build $build)" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" project.yml
   git push -q origin "$BRANCH"
   head=$(git rev-parse HEAD)
   echo "version $old -> $version (build $build), commit ${head:0:7}"
