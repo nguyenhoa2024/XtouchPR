@@ -330,7 +330,9 @@ function M.hough_circles(a, method, dp, dist, p1, p2, r0, r1)
   local high = floor(p1 + 0.5) return K.circles(a, K.canny(a, max(1, high // 2), high, 3), dp, dist, p2, I_(r0, 7, fn, 0), I_(r1, 8, fn, 0))
 end
 function M.good_features_to_track(a, most, quality, dist, mask, block, harris, k) local fn = 'good_features_to_track' local o = K.corners(gray(M_(a, 1, fn)), I_(most, 2, fn, 0), N_(quality, 3, fn, 0.01), N_(dist, 4, fn, 1), I_(block, 6, fn, 3), mask and gray(M_(mask, 5, fn)), harris and true or false, k) for _, p in ipairs(o) do p.x, p.y = p.x + 0.0, p.y + 0.0 end return o end
-function M.phase_correlate(a, b, window) local x, y, r = K.phase(gray(M_(a, 1, 'phase_correlate')), gray(M_(b, 2, 'phase_correlate')), window and M_(window, 3, 'phase_correlate')) return { x = x, y = y, response = r } end
+-- The original turns colour into grey here in float32 and rounds it back to uint8 (cvt_color of uint8 uses fixed point).
+local function float_gray(m) local _, _, c = K.info(m) if c == 1 then return m end return M.cvt_color(m:astype('float32'), c == 4 and 'BGRA2GRAY' or 'BGR2GRAY'):astype('uint8') end
+function M.phase_correlate(a, b, window) local x, y, r = K.phase(float_gray(M_(a, 1, 'phase_correlate')), float_gray(M_(b, 2, 'phase_correlate')), window and M_(window, 3, 'phase_correlate')) return { x = x, y = y, response = r } end
 
 -- ---------- functions on pictures ----------
 for name, method in pairs { binarization = 'cv_binaryzation', compare_image = 'cv_compare_image', detect_templates = 'cv_detect_templates', find_image = 'cv_find_image', find_image_old = 'cv_find_image_old', find_polygon = 'cv_find_polygon', find_shapes = 'cv_find_shapes', to_shapes = 'cv_to_shapes', resize_copy = 'cv_resize_copy', binarize_copy = 'cv_binaryzation_copy' } do
