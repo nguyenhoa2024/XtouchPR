@@ -70,10 +70,10 @@ probe("sys.lchown", sys.lchown, "!bad argument #1 to 'sys.lchown' (string expect
 probe("sys.lchmod", sys.lchmod, "!bad argument #1 to 'sys.lchmod' (string expected, got no value)", "!bad argument #1 to 'sys.lchmod' (string expected, got nil)", "(number)")
 probe("sys.chmod", sys.chmod, "!bad argument #1 to 'sys.chmod' (string expected, got no value)", "!bad argument #1 to 'sys.chmod' (string expected, got nil)", "(number)")
 probe("sys.chown", sys.chown, "!bad argument #1 to 'sys.chown' (string expected, got no value)", "!bad argument #1 to 'sys.chown' (string expected, got nil)", "(number)")
-probe("sys.remove_all_xattrs", sys.remove_all_xattrs, "!bad argument #1 to '?' (string expected, got no value)", "!bad argument #1 to '?' (string expected, got nil)", "(false,string)", "(true)")
+probe("sys.remove_all_xattrs", sys.remove_all_xattrs, "!bad argument #1 to 'sys.remove_all_xattrs' (string expected, got no value)", "!bad argument #1 to 'sys.remove_all_xattrs' (string expected, got nil)", "(false,string)", "(true)")
 probe("sys.rm_rf", sys.rm_rf, "!bad argument #1(path) to 'sys.rm_rf' (string expected, got no value)", "!bad argument #1(path) to 'sys.rm_rf' (string expected, got nil)", "(false,string)", "(true)", "(false,string)")
 probe("sys.clear_dir", sys.clear_dir, "!bad argument #1 to 'sys.clear_dir' (string expected, got nil)", "!bad argument #1 to 'sys.clear_dir' (string expected, got nil)", "(false,string)")
-probe("sys.dlopen", sys.dlopen, "!bad argument #1 to '?' (string expected, got no value)", "!bad argument #1 to '?' (string expected, got nil)", "(userdata)", "(number)")
+probe("sys.dlopen", sys.dlopen, "!bad argument #1 to 'sys.dlopen' (string expected, got no value)", "!bad argument #1 to 'sys.dlopen' (string expected, got nil)", "(userdata)", "(number)")
 probe("sys.net_time", sys.net_time, "(number)", "(number)", "!bad argument #1 to 'sys.net_time' (opt.number expected, got string)")
 
 local ok, why = sys.rm_rf('')

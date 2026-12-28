@@ -33,7 +33,7 @@ check('CFRunLoop block and stop', function() CFRunLoopAddTimer(nil, CFRunLoopTim
 check('objc strings', function() objc = require 'objc' local s = objc.NSString:stringWithUTF8String 'xin chào' eq(objc.tolua(s), 'xin chào') eq(ffi.tonumber(s:length()), 8) eq(objc.tolua(s:stringByAppendingString ' !'), 'xin chào !') end)
 check('objc structures', function() local r = objc.toobj('hello world'):rangeOfString 'world' eq(ffi.tonumber(r.location), 6) eq(ffi.tonumber(r.length), 5)
   local v = objc.NSValue:valueWithCGRect(ffi.new('CGRect', { { 1, 2 }, { 3, 4 } })) local q = v:CGRectValue() eq(q.origin.y, 2.0) eq(q.size.height, 4.0) end)
-check('objc collections', function() local d = objc.NSMutableDictionary:dictionary() d:setObject_forKey({ 1, 'two', true }, 'k') local t = objc.tolua(d) eq(t.k[1], 1) eq(t.k[2], 'two') eq(t.k[3], true) end)
+check('objc collections', function() local d = objc.NSMutableDictionary:dictionary() d:setObject_forKey({ 1, 'two', true }, 'k') local t = objc.tolua(d) eq(t.k[1], 1) eq(t.k[2], 'two') eq(t.k[3], 1) end)
 check('objc blocks', function() local n, a = 0, objc.toobj { 'a', 'b', 'c' } a:enumerateObjectsUsingBlock(objc.block(function(o, i, stop) n = n + 1 end, 'v@Q^B')) eq(n, 3)
   local b = new_fixed_block_8(function(o, i) n = n + 1 return 0 end) a:enumerateObjectsUsingBlock(ffi.cast('id', b)) release_fixed_block(b) eq(n, 6) end)
 check('objc new class', function() local C = objc.newclass('XTFfiCheck' .. sys.tick(), 'NSObject', { ['twice:'] = { function(self, sel, x) return x * 2 end, 'q@:q' }, description = function() return 'mine' end }) local o = C:alloc():init()

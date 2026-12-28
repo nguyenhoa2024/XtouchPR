@@ -438,6 +438,7 @@ void moc_std_sigrun(lua_State *L) {                           /* called by the e
 static int l_raise(lua_State *L) {
     int s = (int)luaL_checkinteger(L, 1); if (s < 0 || s >= NSIG) return fail(L, EINVAL);
     if (s == SIGSTOP || s == SIGTSTP || s == SIGTTIN || s == SIGTTOU) return fail(L, ENOTSUP);       /* would freeze the whole app */
+    if (moc_std_forked && s && !sig_held[s] && sig_told[s].sa_handler == SIG_DFL && s != SIGCHLD) { return result(L, raise(s)); }      /* a child can really end */
     if (s && sig_held[s]) sig_seen[s] = 1; else if (s) { if (s == SIGKILL) end_script(L); deliver(L, s); }
     lua_pushinteger(L, 0); return 1;
 }
@@ -455,7 +456,7 @@ static int l_alarm(lua_State *L) {
 static int l_fork(lua_State *L) {
     fflush(NULL); pid_t p = fork(); int e = errno;
     if (p < 0) { lua_pushnil(L); if (e == EPERM) lua_pushfstring(L, "%s (this system does not let an application copy itself; posix.spawn, sys.task and os.execute start programs)", strerror(e)); else lua_pushstring(L, strerror(e)); lua_pushinteger(L, e); return 3; }
-    if (p == 0) { moc_std_forked = 1; nkids = 0; moc_std_sigflag = 0; for (int i = 0; i < NSIG; i++) sig_seen[i] = 0; } else track(p, FORKED, 0);
+    if (p == 0) { moc_std_forked = 1; nkids = 0; moc_std_sigflag = 0; for (int i = 1; i < NSIG; i++) { sig_seen[i] = 0; struct sigaction a; if (!sig_held[i] && sig_told[i].sa_handler == SIG_DFL && !sigaction(i, NULL, &a) && a.sa_handler != SIG_DFL && (sig_changed[i] || a.sa_handler != SIG_IGN)) signal(i, SIG_DFL); } } else track(p, FORKED, 0);
     lua_pushinteger(L, p); return 1;
 }
 static int l_forked(lua_State *L) { lua_pushboolean(L, moc_std_forked); return 1; }

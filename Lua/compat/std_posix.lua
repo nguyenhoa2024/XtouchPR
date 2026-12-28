@@ -3,7 +3,6 @@ local P, N, exit = ...
 local real = {}                                                          -- upstream functions still needed
 local function ok0(a, e, c) if a then return 0 end return nil, e, c end
 local function arg(i, v, t, fn) if type(v) ~= t then error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, fn, t, v == nil and 'no value' or type(v)), 3) end return v end
-local function int(i, v, fn) local n = math.tointeger(v) if not n then error(("bad argument #%d to '%s' (integer expected, got %s)"):format(i, fn, v == nil and 'no value' or type(v)), 3) end return n end
 -- Arguments the C function refuses: its own words, with the name and the line of the script's call instead of the ones of the function around it.
 local function refuse(raw, fn, ...) local _, e = pcall(raw, ...) error((tostring(e):gsub("to '[^']*'", "to '" .. fn .. "'", 1)), 3) end
 -- Runs a program in place of the script: its input and output are the app's, and the script ends with it. env ({ name = value }): for execve of unix.lua, not in luaposix.
@@ -20,9 +19,9 @@ local PATCH = {
   ['posix.unistd'] = function(m)
     real._exit = m._exit
     for _, k in ipairs { 'getuid', 'geteuid', 'getgid', 'getegid' } do local own = m[k] m[k] = function() return N.shell_uid() == 0 and 0 or own() end end              -- the same as sys.getuid: root where the helper works
-    m._exit = function(n) if N.forked() then return real._exit(n or 0) end return exit(n) end
+    m._exit = N.checked('i', function(n) n = math.tointeger(n) if N.forked() then return real._exit(n) end return exit(n) end)
     m.exec, m.execp, m.fork = replace('exec', m.exec), replace('execp', m.execp), N.fork
-    m.alarm = function(n) return N.alarm(int(1, n, 'alarm')) end
+    m.alarm = N.checked('i', N.alarm)
     m.chdir = function(p) arg(1, p, 'string', 'chdir') local ok, e = P.chdir(p) if ok then return 0 end local _, c = require('posix.errno').errno() return nil, p .. ': ' .. tostring(e), c end
   end,
   ['posix.stdlib'] = function(m)
@@ -30,9 +29,10 @@ local PATCH = {
     m.setenv = function(k, v, over) arg(1, k, 'string', 'setenv') if v ~= nil then v = tostring(v) end return ok0(N.setenv(k, v, over)) end
   end,
   ['posix.signal'] = function(m)
-    m.kill = function(p, s) return ok0(N.kill(int(1, p, 'kill'), s)) end
-    m.killpg = function(p, s) p = int(1, p, 'killpg') return ok0(N.kill(p == 0 and 0 or -p, s)) end
-    m.raise, m.signal = function(s) return N.raise(int(1, s, 'raise')) end, N.signal
+    m.kill = N.checked('io', function(p, s) return ok0(N.kill(math.tointeger(p), s)) end)
+    m.killpg = N.checked('io', function(p, s) p = math.tointeger(p) return ok0(N.kill(p == 0 and 0 or -p, s)) end)
+    m.raise = N.checked('i', function(s) return N.raise(math.tointeger(s)) and 0 or -1 end)               -- luaposix gives the bare -1
+    m.signal = N.checked('iho', N.signal)
   end,
   ['posix.fcntl'] = function(m)
     local raw = m.fcntl
@@ -56,8 +56,9 @@ return function()
   local function wait(pid) return N.wait(pid) end                         -- "exited"/"killed" as luaposix words them
   local WORD = { exit = 'exited', signal = 'killed' }
   M.spawn = function(task, ...)
+    if type(task) == 'function' then return spawn(function(...) local n = task(...) io.stdout:flush() require('posix.unistd')._exit(math.tointeger(n) or n == true and 0 or n and 1 or 0) end, ...) end      -- its answer is the exit code
     if type(task) ~= 'table' then return spawn(task, ...) end
-    local pid, e = start(task, { stdin = 0, stdout = 1, stderr = 2 }) if not pid then return 127, 'exited' end
+    local pid, _, c = start(task, { stdin = 0, stdout = 1, stderr = 2 }) if not pid then return c or 127, 'exited' end                 -- luaposix: the number of the error is the exit code
     local how, code = wait(pid) return code, WORD[how] or how
   end
   M.popen = function(task, mode, pipe_fn)

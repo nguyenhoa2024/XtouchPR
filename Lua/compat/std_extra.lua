@@ -154,7 +154,9 @@ end
 
 -- ---------- table_deep ----------
 X.table_deep = { deep_copy = table.deep_copy, deep_dump = table.deep_dump, deep_print = table.deep_print, load_string = table.load_string,
-  dump_t = function(t, compact) return (table.deep_dump(t, compact and true or false):gsub('^return ', '')) end }
+  dump_t = function(t, compact)
+    if t == nil then error('table index is nil') elseif type(t) ~= 'table' then error(("bad argument #1 to 'for iterator' (table expected, got %s)"):format(type(t))) end      -- the original's words
+    return (table.deep_dump(t, compact and true or false):gsub('^return ', '')) end }
 
 -- ---------- functor: callable tables and argument binding, as observed ----------
 do

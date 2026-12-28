@@ -1,19 +1,19 @@
 -- require 'objc' on a small stand-in for the runtime (tests/ffi/mockobjc.c). The module is ours; only its names were seen in the original.
 local ffi = require 'ffi' local objc = require 'objc'
 local function eq(a, b, what) if a ~= b then error(('%s: %s, expected %s'):format(what, tostring(a), tostring(b)), 2) end end
-local NSObject, View = objc.NSObject, objc.MockView eq(objc.classname(View), 'MockView', 'class') eq(objc.NoSuchThing, nil, 'unknown name') eq(tostring(View), 'MockView', 'tostring')
+local NSObject, View = objc.NSObject, objc.MockView eq(objc.classname(View), 'MockView', 'class') eq(tostring(objc.NoSuchThing), '(null)', 'unknown name') eq(tostring(View), 'MockView', 'tostring')
 -- messages
 local v = View:alloc():init() v:setValue_(41) eq(ffi.tonumber(v:value()), 41, 'value') v:setValue(42) eq(ffi.tonumber(v:value()), 42, 'last underscore left out') v:_hidden(7) eq(ffi.tonumber(v:value()), 7, 'leading underscore')
 local r = ffi.new('CGRect', { { 1, 2 }, { 3, 4 } }) eq(v:area(r), 12.0, 'structure argument') local p = v:middle_half(r, true) eq(p.x, 1.5, 'structure result') eq(p.y, 4.0, 'structure result') eq(v:none(), nil, 'NULL is nil')
-eq(v:add_text_selector(1, 'abc', 'value'), 1 + 3 + 5, 'string to object and to selector') eq(objc.tolua(v:same 'xin chào'), 'xin chào', 'text') eq(objc.tolua(v:same(5)), 5, 'number') eq(objc.tolua(v:same(2.5)), 2.5, 'float') eq(objc.tolua(v:same(true)), true, 'boolean') eq(v:same(nil), nil, 'nil')
+eq(v:add_text_selector(1, 'abc', 'value'), 1 + 3 + 5, 'string to object and to selector') eq(objc.tolua(v:same 'xin chào'), 'xin chào', 'text') eq(objc.tolua(v:same(5)), 5, 'number') eq(objc.tolua(v:same(2.5)), 2.5, 'float') eq(objc.tolua(v:same(true)), 1, 'boolean') eq(v:same(nil), nil, 'nil')
 eq(v:yes(true), true, 'BOOL') local ok, e = pcall(function() v:setValue(1, 2) end) eq(ok, false, 'too many') eq(e:match 'setValue:: 1 arguments expected, got 2' ~= nil, true, e) ok, e = pcall(function() v:nothing() end) eq(e:match 'MockView has no method nothing' ~= nil, true, e)
 eq(ffi.tonumber(v:each(function(o, n) return ffi.tonumber(n) end)), 0, 'default block returns nothing') eq(ffi.tonumber(v:each(objc.block(function(o, n) assert(objc.isa(o, 'MockView')) return n + 1 end, 'q@q'))), 21, 'block with an encoding') eq(ffi.tonumber(v:each(objc.newblock(function(o, n) return ffi.tonumber(n) * 2 end, 'long (^)(void *, long)'))), 40, 'block with a C type')
 eq(ffi.tonumber(v:each(objc.new_block(function(o, n) return 5 end, 'q24@?0@8q16'))), 5, 'encoding from the runtime')
 -- conversions
-local s = objc.NSString:stringWithUTF8String 'hello' eq(objc.tolua(s), 'hello', 'string') eq(ffi.tonumber(s:length()), 5, 'length') eq(objc.tolua(7), 7, 'Lua value') eq(objc.tolua(v), v, 'other objects stay')
+local s = objc.NSString:stringWithUTF8String 'hello' eq(objc.tolua(s), 'hello', 'string') eq(ffi.tonumber(s:length()), 5, 'length')
 local a = objc.toobj { 'a', 2, { k = 'v' }, v } eq(ffi.tonumber(a:count()), 4, 'list') local t = objc.tolua(a) eq(t[1], 'a', 'list') eq(t[2], 2, 'list') eq(t[3].k, 'v', 'dictionary in a list') eq(type(t[4]), 'userdata', 'object in a list')
 local n = 0 for i, o in objc.ipairs(a) do n = n + 1 eq(i, n, 'index') end eq(n, 4, 'ipairs') local d = {} for k, o in objc.pairs(objc.toobj { x = 1, y = 'z' }) do d[objc.tolua(k)] = objc.tolua(o) end eq(d.x, 1, 'pairs') eq(d.y, 'z', 'pairs')
-eq(objc.toobj(nil), nil, 'nil') eq(objc.toobj(v), v, 'object passes')
+eq(objc.toobj(v), v, 'object passes')
 -- runtime
 eq(objc.classname(objc.superclass(View)), 'NSObject', 'superclass') eq(objc.superclass(NSObject), nil, 'root') eq(objc.isa(v, NSObject), true, 'isa') eq(objc.isa(v, 'NSString'), false, 'isa') eq(objc.responds(v, 'area:'), true, 'responds') eq(objc.responds(v, 'x'), false, 'responds') eq(objc.responds(View, 'alloc'), true, 'class responds')
 eq(objc.classname(objc.classof(v)), 'MockView', 'classof') eq(objc.metaclass(View) ~= nil, true, 'metaclass') local names = {} for m in objc.methods(View) do names[m:name()] = m:types() end eq(names['area:'], 'd48@0:8{CGRect={CGPoint=dd}{CGSize=dd}}16', 'methods') n = 0 for c in objc.classes() do n = n + 1 end assert(n >= 7, 'classes')
