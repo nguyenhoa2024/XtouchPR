@@ -132,7 +132,7 @@ end
 -- arguments: [session,] [method,] options
 local function stream_args(name, method, ...)
   local a, n, session = table.pack(...), 1 if is_session(a[1]) then session, n = a[1], 2 elseif a[1] == nil or type(a[1]) ~= 'table' and type(a[1]) ~= 'string' or not method and type(a[1]) ~= 'string' then bad(1, 'session', name, 'http_session_object', type(a[1])) end
-  if not method then method = a[n] n = n + 1 if type(method) ~= 'string' then bad(n - 1, 'method', name, 'string', type(method)) end end
+  if not method then method = a[n] n = n + 1 if type(method) ~= 'string' then bad(n - 1, 'method', name, 'string', n - 1 > a.n and 'no value' or type(method)) end end
   local o = a[n] if type(o) ~= 'table' then bad(n, 'options', name, 'table', n > a.n and 'no value' or type(o)) end
   if type(o.url) ~= 'string' then bad(n, 'options.url', name, 'string', type(o.url)) end return session, method:upper(), o
 end
@@ -157,7 +157,7 @@ local function session_request(method, session, url, timeout, headers, data, raw
     if type(url) ~= 'string' then bad(2, 'url', name, 'string.table', url == nil and 'no value' or type(url)) end
     if timeout ~= nil and not tonumber(timeout) then bad(3, 'timeout', name, 'opt.number', type(timeout)) end
     if method == 'GET' or method == 'HEAD' then raw, data = data, nil end o = { url = url, timeout = timeout, headers = (type(headers) == 'table' or type(headers) == 'string') and headers or nil, data = data, raw = raw }
-  elseif type(o.url) ~= 'string' then error(("bad argument #2 to field '%s' (field `url` must be a string)"):format(method:lower()), 0) end
+  elseif type(o.url) ~= 'string' then local l = P.outside(1) local by = debug.getinfo(l + 1, 'l') error(("bad argument #1 to field '%s' (field `url` must be a string)"):format(method:lower()), by and by.currentline > 0 and l + 1 or 0) end
   local limit = (tonumber(o.timeout) or 10) * 1000 if limit <= 0 then return -1, nil, nil end
   local q = setmetatable({ timeout = limit / 1000 }, { __index = o }) local s, from = raw_stream(session, method, q), clock()
   local parts, size = {}, 0

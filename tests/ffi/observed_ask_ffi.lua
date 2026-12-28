@@ -186,6 +186,13 @@ check [=[
 dispatch_sync(g, function() error('boom', 0) end) => ERR "boom"
 dispatch_barrier_sync(q, function() error('boom', 0) end) => ERR "boom"
 ]=]
+check [=[
+CFRelease() => ERR "[string \"return CFRelease()\"]:1: bad argument #1 to 'CFRelease' (userdata expected, got no value)"
+CFRelease({}) => ERR "[string \"return CFRelease({})\"]:1: bad argument #1 to 'CFRelease' (userdata expected, got table)"
+CFRelease('x') => ERR "[string \"return CFRelease('x')\"]:1: bad argument #1 to 'CFRelease' (userdata expected, got string)"
+type(dispatch_get_main_queue()), select('#', dispatch_get_main_queue()), dispatch_get_main_queue() == dispatch_get_main_queue() => "userdata" , 1 , true
+type(dispatch_get_main_queue(5)) => "userdata"
+]=]
 k = IOHIDEventCreateKeyboardEvent(nil, 77, 7, 4, true, 0)
 hand = IOHIDEventCreateDigitizerEvent(nil, 5, 3, 99, 1, 2, 4, 0.25, 0.5, 0.75, 0.125, 0.5, true, false, 0)
 finger = IOHIDEventCreateDigitizerFingerEventWithQuality(nil, 6, 1, 2, 3, 0.25, 0.5, 0.75, 0.125, 90, 5, 6, 0.5, 0.75, 0.25, true, true, 0)

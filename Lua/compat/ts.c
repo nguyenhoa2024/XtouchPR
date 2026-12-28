@@ -106,7 +106,7 @@ static int l_pos_add(lua_State *L){
         callback(L, 2); lua_pushinteger(L, a->x); lua_pushinteger(L, a->y); lua_pushinteger(L, b->x); lua_pushinteger(L, b->y); lua_call(L, 4, 2);
         sum = similarity((int)lua_tointeger(L, -2), a->c) + similarity((int)lua_tointeger(L, -1), b->c);
     } else {
-        lua_Integer n = meta_int(L, a ? 2 : 1, "__add"); Pos *p = a ? a : b;
+        lua_Integer n = a && lua_isnil(L, 2) ? 0 : meta_int(L, a ? 2 : 1, "__add"); Pos *p = a ? a : b;
         sum = (lua_Integer)((lua_Unsigned)n + (lua_Unsigned)similarity(pixel(L, p->x, p->y), p->c));
     }
     lua_pushinteger(L, sum / 2); return 1;

@@ -346,7 +346,7 @@ screen.capture2 = screen.image                                                  
 local function upright_image() local o = screen.init(0) local ok, im = pcall(screen.image) screen.init(o) if not ok then error(im, 3) end return im end      -- the orientation of the script comes back also when no picture could be made
 function screen.capture3() local im = upright_image() local data = im:png_data() im:destroy() return data end      -- PNG data of the whole upright screen; arguments and screen.init change nothing
 function screen.is_window_surface_fallback() return false end
-function screen.surfbytes() local im = upright_image() local a, b, c, d = N.surface(im) im:destroy() return a, b, c, d end      -- the panel's own orientation
+function screen.surfbytes() local im = upright_image() local bytes = N.surface(im) im:destroy() return bytes end      -- the panel's own orientation; one value, rows of #bytes // height
 do
   local find, unrotate, max, min = P.img_find_image, screen.unrotate_xy, math.max, math.min
   function screen.find_image(...)

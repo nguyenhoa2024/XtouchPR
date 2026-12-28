@@ -16,3 +16,4 @@
    another function type keeps its address (upstream passed NULL).
 5. `callback[<not a string>]` is a Lua error; no global `operator new`/`delete`; byte order without a build system; `tostring` of a 64-bit integer ends without a zero byte.
 6. An enum has its name as text (`tostring` of a value or a type; upstream passes NULL to strlen).
+7. A pointer compared (`<`, `<=`) with a value that is not cdata, or a type compared with one, is a Lua error; upstream read a NULL cdata.

@@ -1,4 +1,5 @@
 -- What the original (XXTouch 1.3.8) answered to these calls, recorded on 2026-12-23; "?" = executed but not compared (random, time, device, or a message of Lua 5.4 itself).
+-- The three texts of memoryRead, memorySearch, memoryWrite came in English that day; the original says them in the language of its interface (Vietnamese on 28 Dec 2026), so do the lines below.
 function S(v, d) d = d or 0 local t = type(v)
   if t == 'string' then if #v > 300 then return ('str#%d:%q'):format(#v, v:sub(1, 80)) end return ('%q'):format(v):gsub('\\\n', '\\n') .. '' end
   if t == 'number' then return (math.type(v) == 'float' and 'f:' or '') .. tostring(v) end
@@ -161,9 +162,9 @@ mSleep(-5) => (none)
 mSleep(1.7) => (none)
 mSleep(nil) => ERR "bad argument #1(millisecond) to 'sys.msleep' (number expected, got nil)"
 luaExitIfCall() => (none)
-memoryRead() => ERR "app.mem_read has been removed for policy reasons"
-memorySearch() => ERR "app.mem_find has been removed for policy reasons"
-memoryWrite() => ERR "app.mem_write has been removed for policy reasons"
+memoryRead() => ERR "app.mem_read đã bị xóa vì lý do chính sách"
+memorySearch() => ERR "app.mem_find đã bị xóa vì lý do chính sách"
+memoryWrite() => ERR "app.mem_write đã bị xóa vì lý do chính sách"
 ]==]
 os.remove(TMP .. 'ts_a.txt')
 p = pos.new(10, 20, 0x112233) q = pos.new(13, 24, 0x112233) c = color.new(0x123456)
