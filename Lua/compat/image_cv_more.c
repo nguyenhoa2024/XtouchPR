@@ -23,6 +23,8 @@ static Mat *mat_new(lua_State *L, int rows, int cols, int ch, int type){     /* 
 }
 static void *room(lua_State *L, size_t n){ return lua_newuserdatauv(L,n?n:1,0); }
 static void check_stop(lua_State *L, int y){ if(!(y&63) && moc_img_stop()) moc_img_stop_error(L); }
+/* The same where one row can be a lot of work: `done` adds up the steps since the last look. */
+static void toil(lua_State *L, double *done, double steps){ if((*done+=steps)>=3e7){ *done=0; if(moc_img_stop()) moc_img_stop_error(L); } }
 static double rd(const Mat *m, size_t i){
     switch(m->type){ case U8: return m->data[i]; case S8: return ((int8_t*)m->data)[i]; case U16: return ((uint16_t*)(void*)m->data)[i]; case S16: return ((int16_t*)(void*)m->data)[i];
         case S32: return ((int32_t*)(void*)m->data)[i]; case F32: return ((float*)(void*)m->data)[i]; default: return ((double*)(void*)m->data)[i]; }
@@ -54,7 +56,8 @@ static int n_swap16(lua_State *L){ size_t n; const char *s=luaL_checklstring(L,1
 enum { B_CONSTANT, B_REPLICATE, B_REFLECT, B_REFLECT101 };
 static int edge(int p, int n, int b){
     if((unsigned)p<(unsigned)n) return p; if(b==B_CONSTANT) return -1; if(n==1) return 0; if(b==B_REPLICATE) return p<0?0:n-1;
-    int d=b==B_REFLECT101; do{ if(p<0) p=-p-1+d; else p=n-1-(p-n)-d; }while((unsigned)p>=(unsigned)n); return p;
+    int d=b==B_REFLECT101, t=2*(n-d); p%=t; if(p<0) p+=t;
+    return p<n?p:t-1+d-p;
 }
 static int n_filter(lua_State *L){                                          /* (src, kernel, type of the result, border, delta, anchor x, anchor y) -> matrix; the kernel is laid on as it is (correlation) */
     static const char *const B[]={"constant","replicate","reflect","reflect101",NULL};
@@ -62,13 +65,13 @@ static int n_filter(lua_State *L){                                          /* (
     if(k->ch!=1 || kw>4097 || kh>4097 || ax<0 || ay<0 || ax>=kw || ay>=kh) return luaL_error(L,"image.cv: invalid kernel");
     Mat *o=mat_new(L,h,w,ch,type); int top=lua_gettop(L); size_t n=(size_t)w*(size_t)ch; double *kv=(double*)room(L,sizeof(double)*(size_t)kw*(size_t)kh), *rows=(double*)room(L,sizeof(double)*n*(size_t)kh), *out=(double*)room(L,sizeof(double)*n);
     int *at=(int*)room(L,sizeof(int)*(size_t)(w+kw)), *have=(int*)room(L,sizeof(int)*(size_t)kh);
-    for(size_t i=0;i<(size_t)kw*(size_t)kh;i++) kv[i]=rd(k,i); for(int i=0;i<w+kw;i++) at[i]=edge(i-ax,w,b);
+    for(size_t i=0;i<(size_t)kw*(size_t)kh;i++) kv[i]=rd(k,i); for(int i=0;i<w+kw;i++) at[i]=edge(i-ax,w,b); double done=0;
     for(int y=0;y<h;y++){
         check_stop(L,y); for(size_t i=0;i<n;i++) out[i]=delta;
         for(int j=0;j<kh;j++){
-            int s=edge(y+j-ay,h,b); have[j]=s; if(s<0) continue; double *r=rows+(size_t)j*n; size_t from=(size_t)s*n; for(size_t i=0;i<n;i++) r[i]=rd(m,from+i);
+            int s=edge(y+j-ay,h,b); have[j]=s; if(s<0) continue; toil(L,&done,2.0*(double)n); double *r=rows+(size_t)j*n; size_t from=(size_t)s*n; for(size_t i=0;i<n;i++) r[i]=rd(m,from+i);
         }
-        for(int j=0;j<kh;j++){ if(have[j]<0) continue; const double *r=rows+(size_t)j*n; for(int i=0;i<kw;i++){ double f=kv[(size_t)j*(size_t)kw+(size_t)i]; if(f==0) continue;
+        for(int j=0;j<kh;j++){ if(have[j]<0) continue; const double *r=rows+(size_t)j*n; for(int i=0;i<kw;i++){ double f=kv[(size_t)j*(size_t)kw+(size_t)i]; if(f==0) continue; toil(L,&done,2.0*(double)n);
             for(int x=0;x<w;x++){ int p=at[x+i]; if(p<0) continue; const double *q=r+(size_t)p*(size_t)ch; double *t=out+(size_t)x*(size_t)ch; for(int c=0;c<ch;c++) t[c]+=f*q[c]; } } }
         size_t to=(size_t)y*n; for(size_t i=0;i<n;i++) wr(o,to+i,out[i],0);
     }
@@ -86,13 +89,14 @@ static int n_sepfilter(lua_State *L){
     int *at=(int*)room(L,sizeof(int)*(size_t)(w+kw)), *have=(int*)room(L,sizeof(int)*(size_t)kh);
     for(int i=0;i<kw;i++){ lua_rawgeti(L,2,i+1); kx[i]=wide?lua_tonumber(L,-1):(double)(float)lua_tonumber(L,-1); lua_pop(L,1); } for(int i=0;i<kh;i++){ lua_rawgeti(L,3,i+1); ky[i]=wide?lua_tonumber(L,-1):(double)(float)lua_tonumber(L,-1); lua_pop(L,1); }
     for(int i=0;i<w+kw;i++) at[i]=edge(i-ax,w,b);
+    double done=0;
     for(int y=0;y<h;y++){
         check_stop(L,y);
         for(int j=0;j<kh;j++){
             int s=edge(y+j-ay,h,b); have[j]=s; if(s<0) continue; size_t from=(size_t)s*n; for(size_t i=0;i<n;i++) line[i]=rd(m,from+i); double *r=rows+(size_t)j*n;
-            for(int x=0;x<w;x++) for(int c=0;c<ch;c++){ double t=0; for(int i=0;i<kw;i++){ int q=at[x+i]; if(q<0) continue; double v=kx[i]*line[(size_t)q*(size_t)ch+(size_t)c]; if(wide) t+=v; else t=(double)((float)t+(float)v); } r[(size_t)x*(size_t)ch+(size_t)c]=t; }
+            for(int x=0;x<w;x++){ if(!(x&63)) toil(L,&done,64.0*kw*ch); for(int c=0;c<ch;c++){ double t=0; for(int i=0;i<kw;i++){ int q=at[x+i]; if(q<0) continue; double v=kx[i]*line[(size_t)q*(size_t)ch+(size_t)c]; if(wide) t+=v; else t=(double)((float)t+(float)v); } r[(size_t)x*(size_t)ch+(size_t)c]=t; } }
         }
-        for(size_t i=0;i<n;i++){ double t=0; int first=1; for(int j=0;j<kh;j++){ double v=have[j]<0?0:ky[j]*rows[(size_t)j*n+i]; if(wide) t+=v; else t=(double)((float)t+(float)v); if(first){ if(wide) t+=delta; else t=(double)((float)t+(float)delta); first=0; } } out[i]=t; }
+        for(size_t i=0;i<n;i++){ if(!(i&63)) toil(L,&done,64.0*kh); double t=0; int first=1; for(int j=0;j<kh;j++){ double v=have[j]<0?0:ky[j]*rows[(size_t)j*n+i]; if(wide) t+=v; else t=(double)((float)t+(float)v); if(first){ if(wide) t+=delta; else t=(double)((float)t+(float)delta); first=0; } } out[i]=t; }
         size_t to=(size_t)y*n; for(size_t i=0;i<n;i++){ double v=out[i]; if(fixed && i>=(n&~(size_t)3)) v=floor(v+0.5); wr(o,to+i,v,0); }
     }
     lua_settop(L,top); return 1;
@@ -107,7 +111,7 @@ static int n_hough(lua_State *L){                                           /* (
     int numangle=(int)na, numrho=(int)nr; size_t cells=(size_t)(numangle+2)*(size_t)(numrho+2); float irho=1/rho;
     int *accum=(int*)room(L,cells*sizeof(int)); memset(accum,0,cells*sizeof(int)); float *sn=(float*)room(L,sizeof(float)*(size_t)numangle), *cs=(float*)room(L,sizeof(float)*(size_t)numangle);
     float ang=0; for(int n=0;n<numangle;ang+=theta,n++){ sn[n]=(float)(sin((double)ang)*irho); cs[n]=(float)(cos((double)ang)*irho); }
-    for(int i=0;i<h;i++){ check_stop(L,i); const unsigned char *p=m->data+(size_t)i*(size_t)w; for(int j=0;j<w;j++) if(p[j]) for(int n=0;n<numangle;n++){ float a=(float)j*cs[n], b=(float)i*sn[n], s=a+b; int r=(int)lrint((double)s)+(numrho-1)/2; if(r>=0 && r<numrho) accum[(size_t)(n+1)*(size_t)(numrho+2)+(size_t)r+1]++; } }
+    double done=0; for(int i=0;i<h;i++){ check_stop(L,i); const unsigned char *p=m->data+(size_t)i*(size_t)w; for(int j=0;j<w;j++) if(p[j]){ toil(L,&done,2.0*numangle); for(int n=0;n<numangle;n++){ float a=(float)j*cs[n], b=(float)i*sn[n], s=a+b; int r=(int)lrint((double)s)+(numrho-1)/2; if(r>=0 && r<numrho) accum[(size_t)(n+1)*(size_t)(numrho+2)+(size_t)r+1]++; } } }
     size_t found=0; for(int pass=0;pass<2;pass++){ int *list=pass?(int*)room(L,sizeof(int)*found):NULL; size_t k=0;
         for(int r=0;r<numrho;r++) for(int n=0;n<numangle;n++){ size_t base=(size_t)(n+1)*(size_t)(numrho+2)+(size_t)r+1; int v=accum[base];
             if(v>threshold && v>accum[base-1] && v>=accum[base+1] && v>accum[base-(size_t)numrho-2] && v>=accum[base+(size_t)numrho+2]){ if(list) list[k]=(int)base; k++; } }
@@ -134,7 +138,7 @@ static int n_backproject(lua_State *L){                                     /* (
 /* ---------- corners to a fraction of a pixel ---------- */
 static float pix(const Mat *m, int x, int y){ if(x<0) x=0; else if(x>=m->cols) x=m->cols-1; if(y<0) y=0; else if(y>=m->rows) y=m->rows-1; size_t i=(size_t)y*(size_t)m->cols+(size_t)x; return m->type==U8?(float)m->data[i]:((const float*)(const void*)m->data)[i]; }
 static void patch(const Mat *m, int W, int H, float cx, float cy, float *dst){      /* W x H values around (cx, cy), between the pixels in proportion, the border repeated */
-    cx-=(float)(W-1)*0.5f; cy-=(float)(H-1)*0.5f; int ix=(int)floorf(cx), iy=(int)floorf(cy); float a=cx-(float)ix, b=cy-(float)iy, a11=(1.f-a)*(1.f-b), a12=a*(1.f-b), a21=(1.f-a)*b, a22=a*b;
+    if(!(fabsf(cx)<1e8f)) cx=-1e8f; if(!(fabsf(cy)<1e8f)) cy=-1e8f; cx-=(float)(W-1)*0.5f; cy-=(float)(H-1)*0.5f;      /* far outside, or no number: the border */ int ix=(int)floorf(cx), iy=(int)floorf(cy); float a=cx-(float)ix, b=cy-(float)iy, a11=(1.f-a)*(1.f-b), a12=a*(1.f-b), a21=(1.f-a)*b, a22=a*b;
     for(int i=0;i<H;i++) for(int j=0;j<W;j++){ float s=pix(m,ix+j,iy+i)*a11; s+=pix(m,ix+j+1,iy+i)*a12; s+=pix(m,ix+j,iy+i+1)*a21; s+=pix(m,ix+j+1,iy+i+1)*a22; dst[i*W+j]=s; }
 }
 static int n_subpix(lua_State *L){                                          /* (gray bytes or float32, { x1, y1, ... }, half window, iterations, epsilon) -> { x1, y1, ... } */
@@ -143,12 +147,12 @@ static int n_subpix(lua_State *L){                                          /* (
     if(iters<1) iters=1; if(iters>100) iters=100; if(!(eps>0)) eps=0; eps*=eps; int ww=win*2+1, W=ww+2;
     float *mask=(float*)room(L,sizeof(float)*(size_t)ww*(size_t)ww), *buf=(float*)room(L,sizeof(float)*(size_t)W*(size_t)W);
     for(int i=0;i<ww;i++){ double y=(double)(i-win)/win, vy=exp(-y*y); for(int j=0;j<ww;j++){ double x=(double)(j-win)/win; mask[i*ww+j]=(float)(vy*exp(-x*x)); } }
-    lua_createtable(L,(int)(2*count<INT_MAX?2*count:0),0);
+    lua_createtable(L,(int)(2*count<INT_MAX?2*count:0),0); double done=0;
     for(size_t p=0;p<count;p++){
-        if(moc_img_stop()) return moc_img_stop_error(L);
+        toil(L,&done,1000);
         lua_rawgeti(L,2,(lua_Integer)(2*p+1)); lua_rawgeti(L,2,(lua_Integer)(2*p+2)); float tx=(float)lua_tonumber(L,-2), ty=(float)lua_tonumber(L,-1), x=tx, y=ty; lua_pop(L,2); int iter=0; double err=0;
         do{
-            double a=0, b=0, c=0, bb1=0, bb2=0; patch(m,W,W,x,y,buf);
+            double a=0, b=0, c=0, bb1=0, bb2=0; toil(L,&done,16.0*W*W); patch(m,W,W,x,y,buf);
             for(int i=0;i<ww;i++){ const float *s=buf+(size_t)(i+1)*(size_t)W+1; double py=i-win; for(int j=0;j<ww;j++){ double k=mask[i*ww+j], gx=s[j+1]-s[j-1], gy=s[j+W]-s[j-W], gxx=gx*gx*k, gxy=gx*gy*k, gyy=gy*gy*k, px=j-win; a+=gxx; b+=gxy; c+=gyy; bb1+=gxx*px+gxy*py; bb2+=gxy*px+gyy*py; } }
             double det=a*c-b*b; if(fabs(det)<=DBL_EPSILON*DBL_EPSILON) break; double scale=1.0/det;
             float nx=(float)(x+c*scale*bb1-b*scale*bb2), ny=(float)(y-b*scale*bb1+a*scale*bb2); err=(double)(nx-x)*(nx-x)+(double)(ny-y)*(ny-y); x=nx; y=ny;

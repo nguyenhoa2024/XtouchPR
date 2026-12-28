@@ -366,6 +366,14 @@ static size_t script_room(void){
     g_img_room = room / 2 > (size_t)128*1024*1024 ? room / 2 : (size_t)128*1024*1024;
     return room;
 }
+/* What one call may still take outside Lua (the pyramids of the feature detectors): what is free now less a reserve. */
+size_t moc_native_room(void){
+#ifdef __APPLE__
+    size_t now = &os_proc_available_memory ? os_proc_available_memory() : 0, keep = (size_t)96*1024*1024;
+    if(now) return now > keep ? now - keep : 0;
+#endif
+    return (size_t)3*1024*1024*1024;
+}
 typedef struct { size_t used, cap; } Mem;
 /* Set only by tests/procapi.c: non-zero makes this allocation fail. A variable, not a weak function: Apple's linker rejects a weak function nobody defines. */
 int (*moc_test_alloc_fails)(void);

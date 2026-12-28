@@ -10,6 +10,10 @@
 #include <string.h>
 #include "image_cv_v4.h"
 
+extern int moc_img_stop(void);                                               /* the script was asked to stop */
+/* The same after so many steps of work, for loops whose single turn can take long. */
+static int toil(double *done, double steps){ if((*done+=steps)<1e7) return 0; *done=0; return moc_img_stop(); }
+
 /* ---------- random numbers of cv::RNG, state (uint64)-1 ---------- */
 typedef struct { uint64_t s; } Rng;
 static unsigned rng_next(Rng *r){ r->s=(uint64_t)(uint32_t)r->s*4164903690u+(uint32_t)(r->s>>32); return (uint32_t)r->s; }
@@ -139,7 +143,8 @@ static int consensus(int kind, int lmeds, const float *m1, const float *m2, int 
     if(count==n){ if(kernel(kind,m1,m2,count,best)<=0) return 0; memset(mask,1,(size_t)count); return 1; }
     int niters=max_iters>1?max_iters:1;
     if(lmeds){ niters=update_iters(confidence,0.45,n,max_iters); if(niters<3) niters=3; }
-    for(int iter=0;iter<niters;iter++){
+    double done=0; for(int iter=0;iter<niters;iter++){
+        if(toil(&done,(lmeds?40.0:4.0)*count+100)) return 0;                  /* f_robust looks again and raises the error */
         if(!sample(kind,m1,m2,count,s1,s2,&rng,lmeds?1000:10000)){ if(iter==0) return 0; break; }
         if(kernel(kind,s1,s2,n,model)<=0) continue;
         if(lmeds){
@@ -183,7 +188,7 @@ static void normal(const double *J, const double *r, int rows, int lx, double *A
 /* -> 0, or -1 without memory */
 static int refine(int kind, const float *src, const float *dst, int count, double *x, int max_iters){
     int lx=kind==HOMOGRAPHY?8:kind==AFFINE?6:4, rows=2*count; double *r=(double*)malloc(sizeof(double)*(size_t)rows*(size_t)(lx+2)); if(!r) return -1;
-    double *rd=r+rows, *J=rd+rows, A[64], Ap[64], v[8], d[8], xd[8], D[8], S=0, lambda=1, lc=0.75; const double Rlo=0.25, Rhi=0.75; int iter=0;
+    double *rd=r+rows, *J=rd+rows, A[64], Ap[64], v[8], d[8], xd[8], D[8], S=0, lambda=1, lc=0.75, done=0; const double Rlo=0.25, Rhi=0.75; int iter=0;
     residuals(kind,src,dst,count,x,r,J); for(int i=0;i<rows;i++) S+=r[i]*r[i];
     normal(J,r,rows,lx,A,v); for(int i=0;i<lx;i++) D[i]=A[i*lx+i];
     for(;;){
@@ -200,7 +205,7 @@ static int refine(int kind, const float *src, const float *dst, int count, doubl
         }
         if(Sd<S){ S=Sd; memcpy(x,xd,sizeof(double)*(size_t)lx); residuals(kind,src,dst,count,x,r,J); normal(J,r,rows,lx,A,v); }
         iter++; double nd=0, nr=0; for(int i=0;i<lx;i++) if(fabs(d[i])>nd) nd=fabs(d[i]); for(int i=0;i<rows;i++) if(fabs(r[i])>nr) nr=fabs(r[i]);
-        if(!(iter<max_iters && nd>=FLT_EPSILON && nr>=FLT_EPSILON)) break;
+        if(!(iter<max_iters && nd>=FLT_EPSILON && nr>=FLT_EPSILON) || toil(&done,100.0*rows+1000)) break;
     }
     free(r); return 0;
 }
@@ -217,6 +222,7 @@ static int f_robust(lua_State *L){
     memset(mask,0,(size_t)count);
     if(kind==HOMOGRAPHY && count==4){ memset(mask,1,4); ok=kernel(kind,src,dst,count,M)>0; }
     else ok=consensus(kind,lmeds,src,dst,count,threshold,confidence,max_iters,M,mask,err,mask2);
+    if(moc_img_stop()) return luaL_error(L,"stopped");
     if(!ok) return 0;
     lua_createtable(L,count,0); for(int i=0;i<count;i++){ lua_pushinteger(L,mask[i]); lua_rawseti(L,-2,i+1); }         /* before the points are moved together */
     if(count>NEEDS[kind] && (kind==HOMOGRAPHY || refine_iters>0)){
@@ -227,6 +233,7 @@ static int f_robust(lua_State *L){
             else { double h[4]={M[0],M[3],M[2],M[5]}; if(refine(kind,src,dst,n,h,refine_iters)) return luaL_error(L,"image.cv: out of memory"); M[0]=M[4]=h[0]; M[1]=-h[1]; M[2]=h[2]; M[3]=h[1]; M[5]=h[3]; }
         }
     }
+    if(moc_img_stop()) return luaL_error(L,"stopped");
     lua_createtable(L,size,0); for(int i=0;i<size;i++){ lua_pushnumber(L,M[i]); lua_rawseti(L,-2,i+1); }
     lua_insert(L,-2); return 2;
 }
@@ -263,7 +270,6 @@ static float dist_u8(const unsigned char *a, const unsigned char *b, int n, int 
     return sqrtf(s);
 }
 static float dist(const Mat *q, int i, const Mat *t, int j, int norm){ size_t w=(size_t)q->cols; return q->type==U8 ? dist_u8(q->data+w*(size_t)i,t->data+w*(size_t)j,q->cols,norm) : dist_f32((const float*)(const void*)q->data+w*(size_t)i,(const float*)(const void*)t->data+w*(size_t)j,q->cols,norm); }
-extern int moc_img_stop(void);                                               /* the script was asked to stop */
 /* (query, train, norm, k, cross) -> for each row of the query a list of { row of train from 1, distance }, nearest first, of equal ones the earlier row; the library's sentence when the matrices do not fit.
    cross: only the pair of which each is the nearest of the other (k must be 1). */
 static int f_match(lua_State *L){
@@ -285,9 +291,8 @@ static int f_match(lua_State *L){
     }
     float *near=(float*)lua_newuserdatauv(L,(sizeof(float)+sizeof(int))*(size_t)K,0); int *at=(int*)(void*)(near+K);
     for(int i=0;i<q->rows;i++){
-        if(!(i&15) && moc_img_stop()) return luaL_error(L,"stopped");
         int have=0;
-        for(int j=0;j<t->rows;j++){ float d=dist(q,i,t,j,norm); if(have==K && !(d<near[K-1])) continue; int k=have<K?have++:K-1; while(k>0 && near[k-1]>d){ near[k]=near[k-1]; at[k]=at[k-1]; k--; } near[k]=d; at[k]=j; }
+        for(int j=0;j<t->rows;j++){ if(!(j&4095) && moc_img_stop()) return luaL_error(L,"stopped"); float d=dist(q,i,t,j,norm); if(have==K && !(d<near[K-1])) continue; int k=have<K?have++:K-1; while(k>0 && near[k-1]>d){ near[k]=near[k-1]; at[k]=at[k-1]; k--; } near[k]=d; at[k]=j; }
         lua_createtable(L,have,0); for(int k=0;k<have;k++){ lua_createtable(L,2,0); lua_pushinteger(L,at[k]+1); lua_rawseti(L,-2,1); lua_pushnumber(L,near[k]); lua_rawseti(L,-2,2); lua_rawseti(L,-2,k+1); } lua_rawseti(L,-3,i+1);
     }
     lua_pop(L,1); return 1;
