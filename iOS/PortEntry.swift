@@ -12,6 +12,12 @@ struct PortDraft: Equatable {
     var port: Int { typed ?? kept }
     /// The end of the typing: a text that is no port goes.
     mutating func settle() { self = .init(port) }
+    /// What − and + count from: the number that stands in the field, also while it is being typed. `value`: before the field has appeared.
+    func base(_ value: Int) -> Int { kept == 0 ? value : port }
+    /// − or + was pressed: that is a choice, typing or not.
+    mutating func step(to port: Int) { self = .init(port) }
+    /// The setting is `value` now; true: not by this field, whose text goes.
+    mutating func follow(_ value: Int, typing: Bool) { if !typing || port != value { self = .init(value) } }
 }
 
 #if os(iOS)
@@ -35,7 +41,7 @@ struct PortEntry: View {
         }
         .onAppear { draft = .init(value) }
         .onChange(of: draft.text) { _ in if live, focused, draft.port != value { value = draft.port } }
-        .onChange(of: value) { n in if !focused || draft.port != n { draft = .init(n) } }
+        .onChange(of: value) { n in draft.follow(n, typing: focused) }
         .onChange(of: focused) { on in if on { draft = .init(value) } else { commit() } }
         .onDisappear { if draft.kept != 0 { commit() } }                // the focus may be gone before anybody was told
     }
@@ -43,7 +49,7 @@ struct PortEntry: View {
         TextField("1024–65535", text: $draft.text).keyboardType(.numberPad).multilineTextAlignment(.trailing).focused($focused).accessibilityLabel(title)
             .toolbar { ToolbarItemGroup(placement: .keyboard) { if focused { Spacer(); Button(tr("Xong")) { focused = false } } } }       // the number pad has no Return key
     }
-    private var stepper: some View { Stepper(title, value: $value, in: PortDraft.range).labelsHidden() }
+    private var stepper: some View { Stepper(title, value: Binding(get: { draft.base(value) }, set: { n in draft.step(to: n); if value != n { value = n } }), in: PortDraft.range).labelsHidden() }
     private func commit() { draft.settle(); if draft.port != value { value = draft.port } }
 }
 #endif

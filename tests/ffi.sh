@@ -7,9 +7,9 @@ U=${MOC_SWIFT_USR:-}
 [ -n "$U" ] || for u in "$HOME"/.local/share/swiftly/toolchains/*/usr; do [ -f "$u/lib/swift/linux/libdispatch.so" ] && U=$u; done
 [ -f "$U/lib/swift/linux/libdispatch.so" ] && [ -f /usr/include/x86_64-linux-gnu/ffi.h ] || { echo "FFI TESTS SKIPPED (no Swift toolchain with libdispatch, or no libffi headers)"; exit 0; }
 CC="$U/bin/clang"; L="$U/lib/swift/linux"
-I=(-I Lua -I iOS -isystem "$U/lib/swift" -isystem "$U/lib/swift/Block")
+I=(-I "$D" -I Lua/compat -I Lua -I iOS -isystem "$U/lib/swift" -isystem "$U/lib/swift/Block")
 C=(-D_DEFAULT_SOURCE -DMOC_DISPATCH_TEST -O1 -g -fblocks -fPIC)
-SRC=(iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c tests/ffi/run.c tests/ffi/mockobjc.c Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c third_party/alien/alien.c third_party/lua-spawn/spawn_posix.c third_party/cffi-lua/*.cc)
+SRC=(iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c tests/ffi/run.c tests/ffi/mockobjc.c tests/ffi/messages.c Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c third_party/alien/alien.c third_party/lua-spawn/spawn_posix.c third_party/cffi-lua/*.cc)
 fail=0
 build() {
   local f=$1 o std=(-std=gnu11) warn=(-w)
@@ -18,8 +18,10 @@ build() {
   case "$f" in *.cc) std=(-std=c++14 -fno-exceptions -fno-rtti);; Lua/compat/ffi*.c|third_party/alien/*) warn=(-Wall -Wextra -Werror);; esac
   "$CC" "${std[@]}" "${C[@]}" "${warn[@]}" $F "${I[@]}" -c "$f" -o "$o" || { echo "BUILD FAILED $f"; rm -f "$o"; }
 }
+{ sed -n '/^\/\* What a registration gives/,/^\/\* hid_event_register_callback(/p' Lua/compat/ffi_system.c | sed '$d'; sed -n '/^\/\* -* CPDistributedMessagingCenter/,/^static int l_msg_stop/p' Lua/compat/ffi_system.c; } > "$D/messages.new"
+cmp -s "$D/messages.new" "$D/messages.inc" || { cp "$D/messages.new" "$D/messages.inc"; rm -f "$D/o/tests_ffi_messages.c.o"; }      # the part of the messaging centre, for tests/ffi/messages.c
 n=0; for f in "${SRC[@]}"; do build "$f" & n=$((n+1)); [ $((n % 12)) = 0 ] && wait; done; wait
-rm -f "$D/run"; "$CC" $F "$D"/o/*.o -L "$L" -Wl,-rpath,"$L" -lFoundation -ldispatch -lBlocksRuntime -lffi -lstdc++ -lm -lpthread -ldl -rdynamic -Wl,--wrap=CFGetTypeID -o "$D/run" 2>&1 | grep -E "error|undefined" | head -20
+rm -f "$D/run"; "$CC" $F "$D"/o/*.o -L "$L" -Wl,-rpath,"$L" -lFoundation -ldispatch -lBlocksRuntime -lffi -lstdc++ -lm -lpthread -ldl -rdynamic -Wl,--wrap=CFGetTypeID,--wrap=luaL_setfuncs -o "$D/run" 2>&1 | grep -E "error|undefined" | head -20
 cc -shared -fPIC -Wall -Wextra tests/ffi/threads.c -o "$D/libffitest.so" -lpthread
 [ -x "$D/run" ] || { echo "FFI TESTS FAILED (no binary)"; exit 1; }
 if [ $# = 0 ]; then set -- tests/ffi/*.lua; fi

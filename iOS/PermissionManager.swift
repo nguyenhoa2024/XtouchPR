@@ -137,16 +137,34 @@ private func statusFor(_ cap: PermCap) -> Int32 {
         // Nhận/gửi UDP broadcast + multicast (Apple duyệt theo đơn). Thiếu: chỉ quét từng địa chỉ.
         return signedEntitlementPresent("com.apple.developer.networking.multicast") ? PERM_GRANTED : PERM_UNAVAILABLE
     case .screen_capture:
-        if ScreenProbe.reads() { return PERM_GRANTED }                              // what `screen` commands do; permission.status said "unavailable" while they worked
+        return ScreenLook.now().status
+    case .accelerometer:
+        // Không có cơ chế công khai -> UNAVAILABLE.
+        return PERM_UNAVAILABLE
+    }
+}
+
+/// One look at both ways to the picture of the display: what is said about it comes from the same moment. Not on the main thread.
+private struct ScreenLook {
+    let direct: Bool, state: ScreenBroadcast.State
+    static func now() -> ScreenLook { .init(direct: ScreenProbe.reads(), state: ScreenBroadcast.state) }
+    var recordable: Bool { state == .idle || state == .live }
+    var status: Int32 {
+        if direct { return PERM_GRANTED }                              // what `screen` commands do; permission.status said "unavailable" while they worked
         // Đường chính thức: ReplayKit Broadcast (người dùng tự bấm bắt đầu). Cần phần mở rộng trong gói + App Group.
-        switch ScreenBroadcast.state {
+        switch state {
         case .live: return PERM_GRANTED
         case .idle: return PERM_NOT_DETERMINED
         case .notBuilt, .noAppGroup: return PERM_UNAVAILABLE
         }
-    case .accelerometer:
-        // Không có cơ chế công khai -> UNAVAILABLE.
-        return PERM_UNAVAILABLE
+    }
+    var title: String {
+        if direct { return tr("Đọc thẳng màn hình, không cần bấm ghi") }
+        switch state {
+        case .live, .idle: return tr("Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi")
+        case .noAppGroup: return tr("Cần App Group cho ứng dụng và phần mở rộng ghi")
+        case .notBuilt: return tr("Bản build này không có phần mở rộng ghi màn hình")
+        }
     }
 }
 
@@ -212,12 +230,7 @@ private func permKindTitle(_ c: PermCap) -> String {
     case .camera, .photos, .photos_add, .contacts: return tr("Quyền người dùng")
     case .local_network: return tr("Quyền mạng — iOS hỏi khi kết nối lần đầu")
     case .background_refresh: return tr("Cài đặt hệ thống")
-    case .screen_capture:
-        switch ScreenBroadcast.state {
-        case .live, .idle: return tr("Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi")
-        case .noAppGroup: return tr("Cần App Group cho ứng dụng và phần mở rộng ghi")
-        case .notBuilt: return tr("Bản build này không có phần mở rộng ghi màn hình")
-        }
+    case .screen_capture: return ""                                    // ScreenLook.title
     case .hid, .accelerometer, .app_group, .multicast: return tr("Entitlement — Apple cấp khi ký")
     }
 }
@@ -247,7 +260,7 @@ struct PermissionsView: View {
     private struct Row: Identifiable {
         let cap: PermCap
         let status: Int32
-        var direct = false, broadcast = false                      // the display is read without a recording; the button of the recording belongs here
+        var screen: ScreenLook?                                    // of the row of the display
         var id: String { cap.rawValue }
     }
     @State private var rows: [Row] = []
@@ -262,10 +275,10 @@ struct PermissionsView: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(permTitle(r.cap))
-                            Text(r.direct ? tr("Đọc thẳng màn hình, không cần bấm ghi") : permKindTitle(r.cap)).font(.caption).foregroundColor(.secondary)
+                            Text(r.screen?.title ?? permKindTitle(r.cap)).font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
-                        if r.broadcast { BroadcastButton().frame(width: 44, height: 44) }
+                        if r.screen?.recordable == true { BroadcastButton().frame(width: 44, height: 44) }
                         if requesting == r.id {
                             ProgressView()
                         } else if r.status == PERM_NOT_DETERMINED && ([.camera, .photos, .photos_add, .contacts] as [PermCap]).contains(r.cap) {
@@ -297,8 +310,8 @@ struct PermissionsView: View {
             // iOS lets no program feed the sensors: nothing to grant there.
             PermCap.allCases.filter { $0 != .accelerometer }.map { cap in
                 guard cap == .screen_capture else { return Row(cap: cap, status: statusFor(cap)) }
-                let direct = ScreenProbe.reads(), state = ScreenBroadcast.state
-                return Row(cap: cap, status: direct ? PERM_GRANTED : statusFor(cap), direct: direct, broadcast: state == .idle || state == .live)
+                let look = ScreenLook.now()
+                return Row(cap: cap, status: look.status, screen: look)
             }
         }.value
         if !Task.isCancelled { rows = got }

@@ -9,7 +9,7 @@
 
 | Mục | Số | Cách đếm |
 |---|---:|---|
-| Điều khiển trong ứng dụng | 572 | `tests/ui_matrix.py` |
+| Điều khiển trong ứng dụng | 569 | `tests/ui_matrix.py` |
 | Trong đó là ô cài đặt | 39 | như trên |
 | Hành động rỗng | 0 | như trên, báo lỗi nếu có |
 | Nhãn chưa qua bảng dịch | 0 | như trên |
@@ -17,7 +17,7 @@
 | Ô cài đặt không tìm được trong ô tìm của Cài đặt | 0 | như trên |
 | Ngôn ngữ ứng dụng | 11 | `tests/l10n_check.py` |
 
-Giới hạn của phép đếm: đếm chỗ viết điều khiển trong mã, một chỗ có thể hiện nhiều lần (ví dụ mỗi dòng của danh sách). Script chứng minh có gọi mã, không chứng minh mã đó cho kết quả đúng trên máy. Trang web và widget không nằm trong 572.
+Giới hạn của phép đếm: đếm chỗ viết điều khiển trong mã, một chỗ có thể hiện nhiều lần (ví dụ mỗi dòng của danh sách). Script chứng minh có gọi mã, không chứng minh mã đó cho kết quả đúng trên máy. Trang web và widget không nằm trong 569.
 
 ## 2. Từng màn
 
@@ -80,7 +80,7 @@ Mã M/L là số của bản soát. Đã đối chiếu từng mục với mã n
 
 | Mã | Kết luận | Đã làm | Kiểm |
 |---|---|---|---|
-| M1 | Đúng: gõ 70000 thì 7000 được đặt | `PortEntry.swift`: số sai trả về cổng cũ; dịch vụ mạng chỉ đổi cổng khi gõ xong. Ô cổng của màn Web Control còn dùng `PortField` cũ (tệp thuộc nhánh khác) | EDITORCORE đạt |
+| M1 | Đúng: gõ 70000 thì 7000 được đặt | `PortEntry.swift`: số sai trả về cổng cũ; dịch vụ mạng chỉ đổi cổng khi gõ xong. Màn Web Control cũng dùng `PortEntry` | EDITORCORE đạt |
 | M2 | Đúng: không đọc được danh sách thì coi như không có script nào | `Daemons.swift`: hiện đang làm, lý do lỗi và nút Thử lại | chỉ kiểm kiểu |
 | M3 | Đúng: lỗi ghi bị nuốt, lỗi đọc hiện thành “chưa có” | `ScriptLog.swift`, `LogViewer.swift`; tiến trình nền báo lỗi ghi cho ứng dụng | SCRIPTLOG đạt |
 | M4 | Phần đọc đã sửa ở mục 2; còn tra tên tài khoản trên luồng chính | `RootBrowser.swift` | chỉ kiểm kiểu |
@@ -134,7 +134,7 @@ Chỉ gồm việc PC không chứng minh được. Dùng tệp tự tạo, khô
 ## 6. Mọi điều khiển
 
 <!-- tests/ui_matrix.py: bắt đầu -->
-Tổng: **572** điều khiển trong 103 kiểu, 38 tệp. Theo loại: Button 314, Toggle 61, NavigationLink 37, MenuEntry 23, TextField 22, Picker 16, UIAction 16, UIAlertAction 13, Menu 11, .searchable 9, Stepper 8, SecureField 7, RowAction 4, .onDrop 3, .onDelete 3, .onMove 3, CodeEditor 2, .onDrag 2, pasteTextButton 2, .refreshable 2, PhotoButton 2, ShareTextButton 2, TextEditor 2, UIKeyCommand 1, .onTapGesture 1, .fileImporter 1, .gesture 1, .onOpenURL 1, DatePicker 1, EditButton 1, Slider 1.
+Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 313, Toggle 61, NavigationLink 37, MenuEntry 23, TextField 21, Picker 16, UIAction 16, UIAlertAction 13, Menu 11, .searchable 9, SecureField 7, Stepper 7, RowAction 4, .onDrop 3, .onDelete 3, .onMove 3, CodeEditor 2, .onDrag 2, pasteTextButton 2, .refreshable 2, PhotoButton 2, ShareTextButton 2, TextEditor 2, UIKeyCommand 1, .onTapGesture 1, .fileImporter 1, .gesture 1, .onOpenURL 1, DatePicker 1, EditButton 1, Slider 1.
 
 | Màn (kiểu trong mã) | Loại | Nhãn | Tác động | Tệp:dòng |
 |---|---|---|---|---|
@@ -504,12 +504,12 @@ Tổng: **572** điều khiển trong 103 kiểu, 38 tệp. Theo loại: Button 
 | PackageInstaller | Button | Mở bằng ứng dụng khác… | `sharing = true` | `iOS/PackageInstaller.swift:31` |
 | PackageInstaller | Button | Cài đặt | `install()` | `iOS/PackageInstaller.swift:47` |
 | PackageInstaller | Button | Hủy | `đóng hộp hỏi` | `iOS/PackageInstaller.swift:48` |
-| PermissionsView | Button | Xin quyền | `request(r.cap)` | `iOS/PermissionManager.swift:274` |
-| PermissionsView | Button | Mở Cài đặt iOS | `if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) { ok…` | `iOS/PermissionManager.swift:285` |
-| PermissionsView | Button | Làm mới | `round += 1` | `iOS/PermissionManager.swift:288` |
-| PortEntry | TextField | 1024–65535 | `$draft.text` | `iOS/PortEntry.swift:43` |
-| PortEntry | Button | Xong | `focused = false` | `iOS/PortEntry.swift:44` |
-| PortEntry | Stepper | — | `$value` | `iOS/PortEntry.swift:46` |
+| PermissionsView | Button | Xin quyền | `request(r.cap)` | `iOS/PermissionManager.swift:285` |
+| PermissionsView | Button | Mở Cài đặt iOS | `if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) { ok…` | `iOS/PermissionManager.swift:296` |
+| PermissionsView | Button | Làm mới | `round += 1` | `iOS/PermissionManager.swift:299` |
+| PortEntry | TextField | 1024–65535 | `$draft.text` | `iOS/PortEntry.swift:49` |
+| PortEntry | Button | Xong | `focused = false` | `iOS/PortEntry.swift:50` |
+| PortEntry | Stepper | — | `Binding(get: { draft.base(value) }, set: { n in draft.step(to: n); if value != n { value = n } …` | `iOS/PortEntry.swift:52` |
 | RecorderScreen | Button | Dừng và lưu | `toggle()` | `iOS/RecorderScreen.swift:14` |
 | RecorderScreen | Toggle | Ghi cả phím âm lượng + | `$up` | `iOS/RecorderScreen.swift:21` |
 | RecorderScreen | Toggle | Ghi cả phím âm lượng − | `$down` | `iOS/RecorderScreen.swift:22` |
@@ -540,20 +540,20 @@ Tổng: **572** điều khiển trong 103 kiểu, 38 tệp. Theo loại: Button 
 | RootItem | Button | Đổi tên | `name = entry.name; asking = true` | `iOS/RootBrowser.swift:124` |
 | RootItem | Button | Xóa | `removing = true` | `iOS/RootBrowser.swift:125` |
 | RootItem | Button | Xong | `dismiss()` | `iOS/RootBrowser.swift:131` |
-| RootItem | TextField | Tên mới | `$name` | `iOS/RootBrowser.swift:146` |
-| RootItem | Button | Hủy | `asking = false` | `iOS/RootBrowser.swift:149` |
-| RootItem | Button | Đổi tên | `rename()` | `iOS/RootBrowser.swift:150` |
-| RootItem | Button | Xóa | `work(tr("Đã xoá."), leave: true, removed: true) { moc_fs_remove(entry.path, 0, nil) }` | `iOS/RootBrowser.swift:155` |
-| RootItem | Button | Hủy | `đóng hộp hỏi` | `iOS/RootBrowser.swift:156` |
-| FileRights | Toggle | — | `bit(UInt32(r.1) << UInt32(w.1))` | `iOS/RootBrowser.swift:234` |
-| FileRights | TextField | 755 | `Binding(get: { String(mode, radix: 8) }, set: { if let v = UInt32($0, radix: 8), v <= 0o7777 { …` | `iOS/RootBrowser.swift:237` |
-| FileRights | Button | Xong | `typing = false` | `iOS/RootBrowser.swift:238` |
-| FileRights | TextField | 501 | `$uid` | `iOS/RootBrowser.swift:241` |
-| FileRights | TextField | 501 | `$gid` | `iOS/RootBrowser.swift:242` |
-| FileRights | Button | mobile | `uid = "mobile"; gid = "mobile"` | `iOS/RootBrowser.swift:243` |
-| FileRights | Button | root | `uid = "root"; gid = "wheel"` | `iOS/RootBrowser.swift:243` |
-| FileRights | Toggle | Áp dụng cho mọi thứ bên trong | `$inside` | `iOS/RootBrowser.swift:245` |
-| FileRights | Button | Áp dụng | `apply()` | `iOS/RootBrowser.swift:246` |
+| RootItem | TextField | Tên mới | `$name` | `iOS/RootBrowser.swift:148` |
+| RootItem | Button | Hủy | `asking = false` | `iOS/RootBrowser.swift:151` |
+| RootItem | Button | Đổi tên | `rename()` | `iOS/RootBrowser.swift:152` |
+| RootItem | Button | Xóa | `work(tr("Đã xoá."), leave: true, removed: true) { moc_fs_remove(entry.path, 0, nil) }` | `iOS/RootBrowser.swift:157` |
+| RootItem | Button | Hủy | `đóng hộp hỏi` | `iOS/RootBrowser.swift:158` |
+| FileRights | Toggle | — | `bit(UInt32(r.1) << UInt32(w.1))` | `iOS/RootBrowser.swift:235` |
+| FileRights | TextField | 755 | `Binding(get: { String(mode, radix: 8) }, set: { if let v = UInt32($0, radix: 8), v <= 0o7777 { …` | `iOS/RootBrowser.swift:238` |
+| FileRights | Button | Xong | `typing = false` | `iOS/RootBrowser.swift:239` |
+| FileRights | TextField | 501 | `$uid` | `iOS/RootBrowser.swift:242` |
+| FileRights | TextField | 501 | `$gid` | `iOS/RootBrowser.swift:243` |
+| FileRights | Button | mobile | `uid = "mobile"; gid = "mobile"` | `iOS/RootBrowser.swift:244` |
+| FileRights | Button | root | `uid = "root"; gid = "wheel"` | `iOS/RootBrowser.swift:244` |
+| FileRights | Toggle | Áp dụng cho mọi thứ bên trong | `$inside` | `iOS/RootBrowser.swift:246` |
+| FileRights | Button | Áp dụng | `apply()` | `iOS/RootBrowser.swift:247` |
 | SQLiteViewer | NavigationLink | Đang đếm số dòng | `SQLiteTableView(url: url, table: t)` | `iOS/SQLiteViewer.swift:33` |
 | SQLiteViewer | Button | arrow.clockwise | `reload += 1` | `iOS/SQLiteViewer.swift:50` |
 | SQLiteFailure | Button | Làm mới | `retry` | `iOS/SQLiteViewer.swift:126` |
@@ -662,9 +662,6 @@ Tổng: **572** điều khiển trong 103 kiểu, 38 tệp. Theo loại: Button 
 | WebControlPanel | Button | Huỷ | `server.turnOff()` | `iOS/WebControlPanel.swift:115` |
 | WebControlPanel | Button | Dừng máy chủ | `server.turnOff()` | `iOS/WebControlPanel.swift:124` |
 | WebControlPanel | Button | Bật máy chủ | `guard let port = UInt16(exactly: webPort), port >= 1024 else { webPort = 46980 return } server.…` | `iOS/WebControlPanel.swift:126` |
-| PortField | TextField | 1024–65535 | `$text` | `iOS/WebControlPanel.swift:224` |
-| PortField | Button | Xong | `focused = false` | `iOS/WebControlPanel.swift:225` |
-| PortField | Stepper | — | `$value` | `iOS/WebControlPanel.swift:226` |
 | XuiPresenter | UIAlertAction | Đóng | `đóng hộp hỏi` | `iOS/XuiForm.swift:52` |
 | xuiAsk | UIAlertAction | Hủy | `đóng hộp hỏi` | `iOS/XuiForm.swift:259` |
 | xuiAsk | UIAlertAction | Lưu | `[weak a] _ in done(a?.textFields?.first?.text ?? "")` | `iOS/XuiForm.swift:260` |

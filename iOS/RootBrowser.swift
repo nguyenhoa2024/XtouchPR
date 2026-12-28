@@ -133,8 +133,10 @@ private struct RootItem: View {
             guard entry.link else { leads = Int32(bitPattern: entry.mode & UInt32(S_IFMT)); return }
             let p = entry.path
             let got = await Task.detached(priority: .userInitiated) { () -> (String?, Int32, String) in
-                let kind = moc_fs_kind(p, 1)
-                do { return (RootEntry.target(of: p, to: try FileManager.default.destinationOfSymbolicLink(atPath: p)), kind, "") } catch { return (nil, kind, error.localizedDescription) }
+                do {
+                    let to = try RootEntry.target(of: p, to: try FileManager.default.destinationOfSymbolicLink(atPath: p))
+                    return (to, moc_fs_kind(to, 1), "")                 // the kind of just what is opened
+                } catch { return (nil, moc_fs_kind(p, 1), error.localizedDescription) }
             }.value
             guard !Task.isCancelled else { return }
             blocked = got.2
