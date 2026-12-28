@@ -126,6 +126,10 @@ err("bad argument #4 to '?' (k must be positive)", o.knn_match, o, q, t, 0) err(
 local function line(fn) local ok, e = pcall(fn) return (tostring(e):gsub('^[^:]*:%d+: ', '')) end
 eq(line(function() return f.bf_matcher('l2', 'x') end), "bad argument #2 to 'bf_matcher' (boolean expected, got string)") eq(line(function() return f.bf_matcher('l2', 0) end), "bad argument #2 to 'bf_matcher' (boolean expected, got number)")
 eq(select('#', o:release()), 0) eq(select('#', o:release()), 0) err("bad argument #1 to '?' (object has been released)", o.match, o, q, t) eq(line(function() return o:match(q, t) end), "calling 'match' on bad self (object has been released)")
+do -- original, 2026-12-28: train 1 is nearest to query 2, which is nearest to train 0, which prefers query 1: the pair (2, 1) is the only one. So does OpenCV 3.4.20 (tests/cvfeat).
+  local a, b = cv.mat.from_table(3, 1, 'float32', { 0, 10, 14 }), cv.mat.from_table(2, 1, 'float32', { 9, 100 }) local r = {}
+  for _, m in ipairs(f.bf_matcher('l2', true):match(a, b)) do r[#r + 1] = m.query_idx .. ':' .. m.train_idx .. ':' .. m.distance end eq(table.concat(r, ' '), '2:1:1.0')
+end
 print('observed_cv_feat bf_matcher ok')
 
 -- ---------- features2d.simple_blob_detector ----------
