@@ -158,7 +158,7 @@ def collect(trace, names):
                 if k not in ks: ks = set(ks) | {k}
             if not ks:
                 b = base.get(parts(fn)[0]) or set(); c = {k for k in b if name and k[2].split(".")[-1] == name}; ks = c or (b if len(b) == 1 else set())
-            if not ks and name and re.match("L:=|C:", fn): f0 = parts(fn)[0].rsplit(":", 1)[0]; ks = {k for k in tails.get(name, ()) if parts(known[k][1])[0].rsplit(":", 1)[0] == f0}      # the same name in the same file: held values changed the key
+            if not ks and name and re.match("L:=|C:", fn): fam = lambda key: re.split(r"[_.]", parts(key)[0].rsplit(":", 1)[0])[0]; ks = {k for k in tails.get(name, ()) if fam(known[k][1]) == fam(fn)}      # the same name in the same family of files: held values changed the key, or a forwarder of the lazy part
             if not ks and kind == "global" and ("global", "", name) in known and not re.match(r"L:(:|\[|S:|return |local )", fn): ks = {("global", "", name)}      # a forwarder that gave its place to the real function
             if not ks: lost[(fn[:90], site)] += n; continue
             for k in ks:

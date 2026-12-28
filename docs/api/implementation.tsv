@@ -787,12 +787,12 @@ global		fix_xxt_dirs_permissions	function	Lua/compat/std.lua:369	Lua/compat/std.
 global		fork_dostring	function	Lua/compat/std.lua:378	Lua/compat/std.lua:383	
 global		frontAppBid	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:10	
 global		ftp	table			
-global		ftp.cmd	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	
-global		ftp.download	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	
-global		ftp.list	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	
-global		ftp.rmf	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	
-global		ftp.size	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	
-global		ftp.upload	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	
+global		ftp.cmd	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	
+global		ftp.download	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	
+global		ftp.list	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	
+global		ftp.rmf	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	
+global		ftp.size	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	
+global		ftp.upload	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	
 global		ftpFileSize	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:10	
 global		ftpGet	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:10	
 global		ftpPut	function	Lua/compat/ts.lua:21	Lua/compat/ts.lua:10	
@@ -837,14 +837,14 @@ global		hid_recording	function	Lua/compat/input.lua:312	Lua/compat/input.c:113
 global		hid_start_record	function	Lua/compat/input.lua:311	Lua/compat/input.c:113	
 global		hid_stop_record	function	Lua/compat/input.lua:313	Lua/compat/input.c:114	
 global		http	table			
-global		http.cookies_for_url	function	Lua/compat/net.lua:77	Lua/compat/net.lua:75	
+global		http.cookies_for_url	function	Lua/compat/net.lua:79	Lua/compat/net.lua:77	
 global		http.copy	function	Lua/handbook/handbook.lua:334	Lua/handbook/handbook.lua:911	
 global		http.copy_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
 global		http.delete	function	Lua/handbook/handbook.lua:1665	Lua/handbook/handbook.lua:911	
 global		http.delete_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
 global		http.download	function	Lua/handbook/handbook.lua:945	Lua/handbook/handbook.lua:12	
-global		http.escape	function	Lua/compat/net.lua:77	Lua/compat/net.lua:75	
-global		http.form_urlencoded_to_table	function	Lua/compat/net.lua:77	Lua/compat/net.lua:75	
+global		http.escape	function	Lua/compat/net.lua:79	Lua/compat/net.lua:77	
+global		http.form_urlencoded_to_table	function	Lua/compat/net.lua:79	Lua/compat/net.lua:77	
 global		http.get	function	Lua/handbook/handbook.lua:939	Lua/handbook/handbook.lua:911	
 global		http.get_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
 global		http.head	function	Lua/handbook/handbook.lua:15	Lua/handbook/handbook.lua:911	
@@ -855,7 +855,7 @@ global		http.mkcol	function	Lua/handbook/handbook.lua:911	Lua/handbook/handbook.
 global		http.mkcol_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
 global		http.move	function	Lua/handbook/handbook.lua:335	Lua/handbook/handbook.lua:911	
 global		http.move_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
-global		http.new_proxy_session	function	Lua/compat/net.lua:77	Lua/compat/net.lua:75	
+global		http.new_proxy_session	function	Lua/compat/net.lua:79	Lua/compat/net.lua:77	
 global		http.options	function	Lua/handbook/handbook.lua:114	Lua/handbook/handbook.lua:911	
 global		http.options_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
 global		http.patch	function	Lua/handbook/handbook.lua:911	Lua/handbook/handbook.lua:12	
@@ -870,11 +870,11 @@ global		http.put	function	Lua/handbook/handbook.lua:120	Lua/handbook/handbook.lu
 global		http.put_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
 global		http.request	function	Lua/compat/net.lua:78	iOS/AutoBridge.c:3663	
 global		http.request_stream	function	Lua/compat/net.lua:85	Lua/compat/net.lua:75	
-global		http.sse	function	Lua/compat/net.lua:77	Lua/compat/net.lua:75	
+global		http.sse	function	Lua/compat/net.lua:79	Lua/compat/net.lua:77	
 global		http.table_to_form_urlencoded	function	Lua/handbook/handbook.lua:1004	Lua/handbook/handbook.lua:12	
 global		http.trace	function	Lua/handbook/handbook.lua:911	Lua/handbook/handbook.lua:12	
 global		http.trace_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
-global		http.unescape	function	Lua/compat/net.lua:77	Lua/compat/net.lua:75	
+global		http.unescape	function	Lua/compat/net.lua:79	Lua/compat/net.lua:77	
 global		http.unlock	function	Lua/handbook/handbook.lua:911	Lua/handbook/handbook.lua:12	
 global		http.unlock_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	
 global		httpGet	function	Lua/compat/net.lua:70	Lua/compat/net.lua:67	
@@ -7091,10 +7091,10 @@ module	sz	color.similar	function	iOS/AutoBridge.c:5209		color.similar
 module	sz	ftp	table			
 module	sz	ftp._AUTHOR	string			
 module	sz	ftp._VERSION	string			
-module	sz	ftp.cmd	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	ftp.cmd
-module	sz	ftp.download	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	ftp.download
+module	sz	ftp.cmd	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	ftp.cmd
+module	sz	ftp.download	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	ftp.download
 module	sz	ftp.try_connect	function	Lua/compat/net_sz.lua:20		
-module	sz	ftp.upload	function	Lua/compat/net.lua:72	Lua/compat/net.lua:65	ftp.upload
+module	sz	ftp.upload	function	Lua/compat/net.lua:74	Lua/compat/net.lua:65	ftp.upload
 module	sz	http	table			
 module	sz	http.get	function	Lua/handbook/handbook.lua:939	Lua/handbook/handbook.lua:911	http.get
 module	sz	http.post	function	Lua/handbook/handbook.lua:942	Lua/handbook/handbook.lua:911	http.post
@@ -9125,13 +9125,13 @@ object	pos{method}	polar_projection	function	Lua/compat/ts.c:70
 object	pos{method}	touchMoveTo	function	Lua/compat/ts.lua:13	Lua/compat/ts.c:246	
 object	pos{method}	touch_move_to	function	Lua/compat/ts.lua:13	Lua/compat/ts.c:246	
 object	pos{method}	unpack	function	Lua/compat/ts.c:62		
-object	proxy_session_object	cookies_for_url	function	Lua/compat/net.lua:77	Lua/compat/net.lua:75	http.cookies_for_url
+object	proxy_session_object	cookies_for_url	function	Lua/compat/net.lua:79	Lua/compat/net.lua:77	http.cookies_for_url
 object	proxy_session_object	copy	function	Lua/handbook/handbook.lua:334	Lua/handbook/handbook.lua:911	http.copy
 object	proxy_session_object	copy_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	http.copy_stream
 object	proxy_session_object	delete	function	Lua/handbook/handbook.lua:1665	Lua/handbook/handbook.lua:911	http.delete
 object	proxy_session_object	delete_cookies_for_url	function	Lua/compat/net.lua:79	Lua/compat/net.lua:75	
 object	proxy_session_object	delete_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	http.delete_stream
-object	proxy_session_object	form_urlencoded_to_table	function	Lua/compat/net.lua:77	Lua/compat/net.lua:75	http.form_urlencoded_to_table
+object	proxy_session_object	form_urlencoded_to_table	function	Lua/compat/net.lua:79	Lua/compat/net.lua:77	http.form_urlencoded_to_table
 object	proxy_session_object	get	function	Lua/handbook/handbook.lua:939	Lua/handbook/handbook.lua:911	http.get
 object	proxy_session_object	get_stream	function	Lua/compat/net.lua:83	Lua/compat/net.lua:75	http.get_stream
 object	proxy_session_object	head	function	Lua/handbook/handbook.lua:15	Lua/handbook/handbook.lua:911	http.head

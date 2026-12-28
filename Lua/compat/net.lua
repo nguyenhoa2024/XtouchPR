@@ -8,6 +8,8 @@ preload.coxpcall = preload.coxpcall or function() copcall, coxpcall = pcall, xpc
 for _, k in ipairs { 'lyaml', 'posix', 'spawn' } do preload[k .. '.init'] = preload[k .. '.init'] or function(...) local open = preload[k] if not open then error(("module '%s.init' not found"):format(k), 0) end return open(...) end end
 -- LuaPanda outside a debugging session: only the module; it opens no socket before start().
 if N.open('LuaPanda', true) then preload.LuaPanda = preload.LuaPanda or function() return N.open('LuaPanda') end end
+-- lyaml.functional: iscallable answers with the function itself, or nothing (observed 2026-12-28); lyaml 6.2.8 as published says true or false.
+do local open = preload['lyaml.functional'] if open then preload['lyaml.functional'] = function(...) local m = open(...) if type(m) == 'table' then m.iscallable = function(x) if type(x) ~= 'function' then local mt = getmetatable(x) x = type(mt) == 'table' and mt.__call end if type(x) == 'function' then return x end end end return m end end end
 -- path.fs: the original's table has `symlinkattributes` next to `attributes`; lua-path 0.3.1 as published has not. The file in third_party stays as upstream wrote it.
 do local open = preload['path.lfs.fs'] preload['path.lfs.fs'] = function(...) local m = open(...) if type(m) == 'table' and m.symlinkattributes == nil then m.symlinkattributes = require('lfs').symlinkattributes end return m end end
 -- timerwheel: `clear` (drops every timer) is an addition of the original to its copy; the file in third_party stays as upstream wrote it. Seen in the original 2026-12-25: no results, count() 0 afterwards, ids of before are unknown to cancel.

@@ -49,7 +49,7 @@ global		app.bid_for_pid	19	0	5	3	tests/compat/plain_system.lua:4; tests/compat/s
 global		app.bids_for_pid	1	0	2	1	tests/compat/system.lua:28	
 global		app.bundle_path	13	0	2	3	tests/compat/system_appobj.lua:17; tests/compat/system_cy.lua:3; tests/handbook/system.lua:6	
 global		app.bundles	2	0	0	2	tests/compat/system_cy.lua:3; tests/handbook/system.lua:5	
-global		app.close	3	0	6	1	tests/handbook/system.lua:9	
+global		app.close	38	0	6	6	tests/compat_net/observed_asyncreq.lua:17; tests/compat_net/observed_n4net.lua:10; tests/compat_net/observed_wsgcd.lua:23; tests/compat_net/many.lua:9	
 global		app.data_path	6	0	3	2	tests/compat/system_appobj.lua:17; tests/handbook/system.lua:6	
 global		app.entitlements	1	1	2	1	tests/compat/system.lua:29	Failed to get App's entitlements
 global		app.eval	0	0	2	0		
@@ -505,7 +505,7 @@ global		ftp.rmf	3	3	1	2	tests/compat_net/observed_n4net.lua:38; tests/compat_net
 global		ftp.size	4	3	1	2	tests/compat_net/observed_n4net.lua:34; tests/compat_net/ftp.lua:9	No such file `ftp://127.0.0.1:59385/none`.
 global		ftp.upload	2	4	0	1	tests/compat_net/observed_n4net.lua:34	Couldn't connect to server
 global		functor	10	0	4	1	tests/compat/ts_values.lua	
-global		gamepad.connect	0	0	6	0		
+global		gamepad.connect	8	0	6	3	tests/compat/observed_behav1225.lua:25; tests/compat/hb_input.lua:19; tests/compat/input.lua:101	
 global		getAppName	0	0	1	0		
 global		getColor	10	0	3	2	tests/compat/ts_actions.lua:133; tests/compat/ts_screen.lua	
 global		getColorRGB	4	0	2	1	tests/compat/ts_screen.lua	
@@ -612,7 +612,8 @@ global		jsonDecode	1	0	1	1	tests/compat/ts_values.lua
 global		jsonEncode	5	0	0	2	tests/compat/ts_actions.lua:133; tests/compat/ts_values.lua	
 global		keepScreen	7	0	3	2	tests/compat/ts_actions.lua:65; tests/compat/ts_screen.lua	
 global		key	7	0	0	4	tests/compat/observed_n4touch.lua:182; tests/compat/input.lua:69; tests/handbook (C); tests/handbook/device.lua:12	
-global		key.connect_keyboard	1	1	3	1	tests/compat/hb_input.lua:17	refused
+global		key.connect_global_keyboard	2	1	0	2	tests/compat/observed_behav1225.lua:60; tests/compat/input.lua:95	a global hardware keyboard is already connected
+global		key.connect_keyboard	4	1	3	3	tests/compat/observed_behav1225.lua:41; tests/compat/hb_input.lua:17; tests/compat/input.lua:91	refused
 global		key.disconnect_global_keyboard	5	0	0	2	tests/compat/observed_behav1225.lua:16; tests/compat/input.lua:96	
 global		key.down	8	0	2	4	tests/compat/observed_n4touch.lua:188; tests/compat/observed_n6page.lua:11; tests/compat/input.lua:69; tests/handbook/device.lua:12	
 global		key.get_global_keyboard	5	0	0	2	tests/compat/observed_behav1225.lua:16; tests/compat/input.lua:95	
@@ -677,7 +678,7 @@ global		memorySearch	0	0	1	0
 global		memoryWrite	0	0	1	0		
 global		memory_read_str	2	0	4	1	tests/ffi/blocks.lua:9	
 global		memory_write_str	1	0	2	1	tests/ffi/blocks.lua:9	
-global		mouse.connect	0	0	6	0		
+global		mouse.connect	8	0	6	3	tests/compat/observed_behav1225.lua:25; tests/compat/hb_input.lua:19; tests/compat/input.lua:101	
 global		moveTo	42	1	0	3	tests/compat/observed_n4touch.lua:178; tests/compat/ts_actions.lua:31; tests/handbook (C)	no HID
 global		moveTowards	3	0	0	2	tests/compat/observed_n4touch.lua:167; tests/compat/ts_actions.lua:32	
 global		moveZoomIn	6	1	0	1	tests/compat/ts_actions.lua:33	no HID
@@ -1018,7 +1019,7 @@ global		toast_service_start	0	0	1	0
 global		tonumber	9999	0	0	32	tests/compat/observed_behav3.lua; tests/compat/observed_cs.lua:401; tests/compat/observed_cv_h264.lua:8; tests/compat/observed_cy.lua:13	
 global		tostring	9999	0	8	118	tests/compat/image_observed.lua:120; tests/compat/observed_1223.lua:14; tests/compat/observed_backends.lua:25; tests/compat/observed_behav1225.lua:21	
 global		touch	2	0	1	1	tests/compat/input.lua:39	
-global		touch.click	13	0	48	6	tests/compat/observed_n4touch.lua:170; tests/compat/observed_uin.lua:33; tests/compat/hb_input.lua:12; tests/compat/input.lua:45	
+global		touch.click	15	2	48	6	tests/compat/observed_n4touch.lua:170; tests/compat/observed_uin.lua:33; tests/compat/hb_input.lua:12; tests/compat/input.lua:149	target not found
 global		touch.down	179	0	14	6	tests/compat/observed_n4touch.lua:156; tests/compat/observed_uin.lua:32; tests/compat/hb_input.lua:12; tests/compat/input.lua:21	
 global		touch.drag	40	0	40	1	tests/handbook/regress56.lua:58	
 global		touch.hand_begin	2	0	0	2	tests/compat/observed_n4touch.lua:169; tests/compat/input.lua:32	
@@ -1045,16 +1046,44 @@ global		touchUp	4	0	0	3	tests/compat/observed_cs.lua:653; tests/compat/observed_
 global		tsFindText	1	0	0	1	tests/compat/ts_actions.lua:118	
 global		tsOcrText	1	0	0	1	tests/compat/ts_actions.lua:118	
 global		type	9999	0	0	110	tests/compat/image_observed.lua:10; tests/compat/observed_1223.lua:8; tests/compat/observed_audit1225.lua:10; tests/compat/observed_backends.lua:14	
-global		ui_element.get_auto_restart_call_count	1	0	0	1	tests/compat/observed_uielem.lua:16	
-global		ui_element.list_text_elements	1	0	0	1	tests/compat/input.lua:144	
-global		ui_element.observe	1	0	0	1	tests/compat/uielem_observe.lua:13	
-global		ui_element.snapshot	1	0	0	1	tests/compat/hb_input.lua:37	
-global		ui_element.text_element_at_position	0	0	1	0		
-global		ui_element_builtin.get_auto_restart_call_count	1	0	0	1	tests/compat/observed_uielem.lua:16	
-global		ui_element_builtin.list_text_elements	1	0	0	1	tests/compat/input.lua:144	
-global		ui_element_builtin.observe	1	0	0	1	tests/compat/uielem_observe.lua:13	
-global		ui_element_builtin.snapshot	1	0	0	1	tests/compat/hb_input.lua:37	
-global		ui_element_builtin.text_element_at_position	0	0	1	0		
+global		ui_element.click	2	2	0	2	tests/compat/hb_input.lua:41; tests/compat/input.lua:149	target not found
+global		ui_element.expand	2	1	0	1	tests/compat/uielem_observe.lua:23	target not found
+global		ui_element.find	30	10	0	3	tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:38; tests/compat/input.lua:148	target not found
+global		ui_element.find_all	180	0	0	3	tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:39; tests/compat/input.lua:147	
+global		ui_element.get_auto_restart_call_count	52	0	0	2	tests/compat/observed_uielem.lua:16; tests/compat/input.lua:144	
+global		ui_element.get_ui_snapshot_once	14	0	0	1	tests/compat/observed_uielem.lua:130	
+global		ui_element.hit_test	6	0	0	1	tests/compat/observed_uielem.lua:170	
+global		ui_element.list_text_elements	26	2	0	2	tests/compat/observed_uielem.lua:140; tests/compat/input.lua:144	cannot get app ui elements
+global		ui_element.observe	20	0	0	2	tests/compat/observed_uielem.lua:208; tests/compat/uielem_observe.lua:13	
+global		ui_element.release	27	0	0	2	tests/compat/observed_uielem.lua:106; tests/compat/uielem_observe.lua:23	
+global		ui_element.release_handle	4	0	0	1	tests/compat/observed_uielem.lua:108	
+global		ui_element.scroll	0	1	0	0		target not found
+global		ui_element.set_checked	1	2	0	1	tests/compat/input.lua:150	target not found
+global		ui_element.set_value	0	1	0	0		target not found
+global		ui_element.snapshot	23	0	0	3	tests/compat/observed_uielem.lua:116; tests/compat/hb_input.lua:37; tests/compat/input.lua:147	
+global		ui_element.springboard_state	5	0	0	1	tests/compat/observed_uielem.lua:182	
+global		ui_element.stop_service	2	0	0	2	tests/compat/observed_uielem.lua:185; tests/compat/input.lua:145	
+global		ui_element.text_element_at_position	5	2	1	3	tests/compat/observed_uielem.lua:171; tests/compat/hb_input.lua:40; tests/compat/input.lua:145	cannot get ui element at position
+global		ui_element_builtin.__list_text_elements_for_service	2	1	0	1	tests/compat/observed_uielem.lua:177	cannot get app ui elements
+global		ui_element_builtin.__retain	7	0	0	1	tests/compat/observed_uielem.lua:173	
+global		ui_element_builtin.click	2	2	0	2	tests/compat/hb_input.lua:41; tests/compat/input.lua:149	target not found
+global		ui_element_builtin.expand	2	1	0	1	tests/compat/uielem_observe.lua:23	target not found
+global		ui_element_builtin.find	30	10	0	3	tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:38; tests/compat/input.lua:148	target not found
+global		ui_element_builtin.find_all	180	0	0	3	tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:39; tests/compat/input.lua:147	
+global		ui_element_builtin.get_auto_restart_call_count	52	0	0	2	tests/compat/observed_uielem.lua:16; tests/compat/input.lua:144	
+global		ui_element_builtin.get_ui_snapshot_once	14	0	0	1	tests/compat/observed_uielem.lua:130	
+global		ui_element_builtin.hit_test	6	0	0	1	tests/compat/observed_uielem.lua:170	
+global		ui_element_builtin.list_text_elements	26	2	0	2	tests/compat/observed_uielem.lua:140; tests/compat/input.lua:144	cannot get app ui elements
+global		ui_element_builtin.observe	20	0	0	2	tests/compat/observed_uielem.lua:208; tests/compat/uielem_observe.lua:13	
+global		ui_element_builtin.release	27	0	0	2	tests/compat/observed_uielem.lua:106; tests/compat/uielem_observe.lua:23	
+global		ui_element_builtin.release_handle	4	0	0	1	tests/compat/observed_uielem.lua:108	
+global		ui_element_builtin.scroll	0	1	0	0		target not found
+global		ui_element_builtin.set_checked	1	2	0	1	tests/compat/input.lua:150	target not found
+global		ui_element_builtin.set_value	0	1	0	0		target not found
+global		ui_element_builtin.snapshot	23	0	0	3	tests/compat/observed_uielem.lua:116; tests/compat/hb_input.lua:37; tests/compat/input.lua:147	
+global		ui_element_builtin.springboard_state	5	0	0	1	tests/compat/observed_uielem.lua:182	
+global		ui_element_builtin.stop_service	2	0	0	2	tests/compat/observed_uielem.lua:185; tests/compat/input.lua:145	
+global		ui_element_builtin.text_element_at_position	5	2	1	3	tests/compat/observed_uielem.lua:171; tests/compat/hb_input.lua:40; tests/compat/input.lua:145	cannot get ui element at position
 global		unpack	8007	62	3	23	tests/compat/image_observed.lua:90; tests/compat/observed_cs.lua:254; tests/compat/observed_cvn.lua:1197; tests/compat/observed_cy.lua:33	Out of range
 global		unregister_record_notification	2	0	0	2	tests/compat/observed_uin.lua:26; tests/compat/input.lua:123	
 global		userPath	4	0	0	3	tests/compat/std_new.lua:74; tests/compat/system.lua:39; tests/handbook (C)	
@@ -1098,7 +1127,7 @@ global		wLog	2	1	0	1	tests/compat/ts_actions.lua:111	wLog: the log server of Tou
 global		webview.eval	0	0	1	0		
 global		webview.frame	3	0	1	1	tests/compat/input.lua:131	
 global		webview.rect	1	0	0	1	tests/compat/input.lua:131	
-global		webview.show	0	0	5	0		
+global		webview.show	1	1	5	1	tests/compat/input.lua:122	hộp thoại: không hiển thị được hoặc đã bị đóng
 global		whoAmI	1	0	0	1	tests/compat/ts_values.lua	
 global		wificonf.get_config	7	8	0	2	tests/compat/observed_sysmods.lua:14; tests/compat/system_sysmisc.lua:13	Wi-Fi network not found in saved networks
 global		wificonf.networks	5	1	0	1	tests/compat/observed_sysmods.lua:12	network configuration: iOS does not let this application read it
@@ -1117,20 +1146,20 @@ global		xpp.ui_reload	0	0	1	0
 global		xpp.ui_setup	0	0	1	0		
 global		xpp.ui_show	0	0	2	0		
 global		xpp.xui.clear	4	0	1	2	tests/compat/observed_uin.lua:42; tests/compat/input.lua:139	
-global		xpp.xui.get	10	0	1	2	tests/compat/observed_uin.lua:42; tests/compat/input.lua:139	
+global		xpp.xui.get	113	0	1	3	tests/compat/observed_uigap.lua:5; tests/compat/observed_uin.lua:10; tests/compat/input.lua:139	
 global		xpp.xui.read	4	0	1	2	tests/compat/observed_uin.lua:44; tests/compat/input.lua:139	
-global		xpp.xui.reload	0	0	1	0		
-global		xpp.xui.set	8	0	4	2	tests/compat/observed_uin.lua:42; tests/compat/input.lua:139	
+global		xpp.xui.reload	1	0	1	1	tests/compat/input.lua:111	
+global		xpp.xui.set	14	1	4	2	tests/compat/observed_uin.lua:12; tests/compat/input.lua:139	Invalid default value
 global		xpp.xui.setup	0	0	1	0		
-global		xpp.xui.show	0	0	2	0		
+global		xpp.xui.show	1	1	2	1	tests/compat/input.lua:122	hộp thoại: không hiển thị được hoặc đã bị đóng
 global		xpp.xui.write	2	0	2	2	tests/compat/observed_uin.lua:44; tests/compat/input.lua:139	
 global		xui.clear	4	0	1	2	tests/compat/observed_uin.lua:42; tests/compat/input.lua:139	
-global		xui.get	10	0	1	2	tests/compat/observed_uin.lua:42; tests/compat/input.lua:139	
+global		xui.get	113	0	1	3	tests/compat/observed_uigap.lua:5; tests/compat/observed_uin.lua:10; tests/compat/input.lua:139	
 global		xui.read	4	0	1	2	tests/compat/observed_uin.lua:44; tests/compat/input.lua:139	
-global		xui.reload	0	0	1	0		
-global		xui.set	8	0	4	2	tests/compat/observed_uin.lua:42; tests/compat/input.lua:139	
+global		xui.reload	1	0	1	1	tests/compat/input.lua:111	
+global		xui.set	14	1	4	2	tests/compat/observed_uin.lua:12; tests/compat/input.lua:139	Invalid default value
 global		xui.setup	0	0	1	0		
-global		xui.show	0	0	2	0		
+global		xui.show	1	1	2	1	tests/compat/input.lua:122	hộp thoại: không hiển thị được hoặc đã bị đóng
 global		xui.write	2	0	2	2	tests/compat/observed_uin.lua:44; tests/compat/input.lua:139	
 global		xui_dialog_show	1	0	2	1	tests/compat/input.lua:123	
 global		xxtouch_ping	2	0	0	2	tests/compat/std_new.lua:74; tests/handbook (C)	
@@ -2275,11 +2304,24 @@ module	table_deep	deep_print	1	0	1	1	tests/handbook (C)
 module	table_deep	dump_t	1	0	0	1	tests/compat/std_new.lua:67	
 module	table_deep	load_string	26	18	3	6	tests/compat/observed_1223.lua:13; tests/compat/observed_cbase.lua:60; tests/compat/observed_uin.lua:38; tests/compat/std_new.lua:67	[string "table.load_string"]:1: unexpected symbol near 'return'
 module	timerwheel	new	5	0	0	3	tests/compat/observed_oss.lua:113; tests/compat/net_modules.lua:6; tests/compat_net/oss.lua:17	
-module	ui_element	get_auto_restart_call_count	1	0	0	1	tests/compat/observed_uielem.lua:16	
-module	ui_element	list_text_elements	1	0	0	1	tests/compat/input.lua:144	
-module	ui_element	observe	1	0	0	1	tests/compat/uielem_observe.lua:13	
-module	ui_element	snapshot	1	0	0	1	tests/compat/hb_input.lua:37	
-module	ui_element	text_element_at_position	0	0	1	0		
+module	ui_element	click	2	2	0	2	tests/compat/hb_input.lua:41; tests/compat/input.lua:149	target not found
+module	ui_element	expand	2	1	0	1	tests/compat/uielem_observe.lua:23	target not found
+module	ui_element	find	30	10	0	3	tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:38; tests/compat/input.lua:148	target not found
+module	ui_element	find_all	180	0	0	3	tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:39; tests/compat/input.lua:147	
+module	ui_element	get_auto_restart_call_count	52	0	0	2	tests/compat/observed_uielem.lua:16; tests/compat/input.lua:144	
+module	ui_element	get_ui_snapshot_once	14	0	0	1	tests/compat/observed_uielem.lua:130	
+module	ui_element	hit_test	6	0	0	1	tests/compat/observed_uielem.lua:170	
+module	ui_element	list_text_elements	26	2	0	2	tests/compat/observed_uielem.lua:140; tests/compat/input.lua:144	cannot get app ui elements
+module	ui_element	observe	20	0	0	2	tests/compat/observed_uielem.lua:208; tests/compat/uielem_observe.lua:13	
+module	ui_element	release	27	0	0	2	tests/compat/observed_uielem.lua:106; tests/compat/uielem_observe.lua:23	
+module	ui_element	release_handle	4	0	0	1	tests/compat/observed_uielem.lua:108	
+module	ui_element	scroll	0	1	0	0		target not found
+module	ui_element	set_checked	1	2	0	1	tests/compat/input.lua:150	target not found
+module	ui_element	set_value	0	1	0	0		target not found
+module	ui_element	snapshot	23	0	0	3	tests/compat/observed_uielem.lua:116; tests/compat/hb_input.lua:37; tests/compat/input.lua:147	
+module	ui_element	springboard_state	5	0	0	1	tests/compat/observed_uielem.lua:182	
+module	ui_element	stop_service	2	0	0	2	tests/compat/observed_uielem.lua:185; tests/compat/input.lua:145	
+module	ui_element	text_element_at_position	5	2	1	3	tests/compat/observed_uielem.lua:171; tests/compat/hb_input.lua:40; tests/compat/input.lua:145	cannot get ui element at position
 module	ui_elerthelper	clearRules	4	0	0	1	tests/compat/observed_elert.lua:33	
 module	ui_elerthelper	disable	2	0	1	1	tests/compat/observed_elert.lua:32	
 module	ui_elerthelper	enable	0	1	3	0		ui_elerthelper: the system does not tell whether an alert is shown
@@ -2289,7 +2331,7 @@ module	ui_elerthelper	getRules	22	0	0	1	tests/compat/observed_elert.lua:28
 module	ui_elerthelper	isEnabled	8	0	0	1	tests/compat/observed_elert.lua:28	
 module	ui_elerthelper	plain	19	0	0	1	tests/compat/observed_elert.lua:17	
 module	ui_elerthelper	plainPattern	19	0	0	1	tests/compat/observed_elert.lua:17	
-module	ui_elerthelper	reload	3	0	0	1	tests/compat/observed_elert.lua:32	
+module	ui_elerthelper	reload	4	0	0	2	tests/compat/observed_elert.lua:32; tests/compat/input.lua:111	
 module	ui_elerthelper	setRules	11	0	4	1	tests/compat/observed_elert.lua:40	
 module	ui_elerthelper	stop	4	0	0	1	tests/compat/observed_elert.lua:32	
 module	unix	LOG_MASK	1	0	0	1	tests/extlibs/unix_lib.lua:74	
@@ -2468,7 +2510,7 @@ module	websocket.client_sync	(call)	2	0	0	1	tests/compat_net/tls.lua:47
 module	websocket.frame	decode	1	0	0	1	tests/compat_net/tls.lua:47	
 module	websocket.frame	encode	5	0	0	2	tests/compat_net/observed_wsgcd.lua:12; tests/compat_net/tls.lua:47	
 module	websocket.frame	new_decoder	3	0	0	1	tests/compat_net/observed_wsgcd.lua:12	
-module	websocket.server_gcd	listen	1	0	2	1	tests/compat_net/observed_wsgcd.lua:26	
+module	websocket.server_gcd	listen	9	5	2	3	tests/compat_net/observed_n4net.lua:27; tests/compat_net/observed_wsgcd.lua:26; tests/compat_net/stream.lua:22	invalid_status:404
 module	websocket.tools	create_tcp_for_family	2	3	0	1	tests/compat_net/observed_wsgcd.lua:9	unsupported address family: x
 module	websocket.tools	parse_url	3	0	0	1	tests/compat_net/observed_netrest.lua:40	
 module	websocket.tools	resolve_tcp_addresses	2	1	2	1	tests/compat_net/observed_wsgcd.lua:7	temporary failure in name resolution
