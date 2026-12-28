@@ -89,7 +89,7 @@ do
   end
   local function pad(fn, left)
     return guard(fn, { { 'src', 'string' }, { 'length', 'integer' }, { 'chars', 'opt.string' } }, function(s, n, ch)
-      ch = ch or ' ' local need = n - #s if need <= 0 or ch == '' then return s end
+      ch = ch or ' ' if n <= #s or ch == '' then return s end local need = n - #s
       if n > 64 * 1024 * 1024 then error('resulting string too large', 0) end
       local fill = ch:rep(need // #ch + 1):sub(1, need) return left and fill .. s or s .. fill
     end)
