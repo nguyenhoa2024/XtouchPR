@@ -95,13 +95,16 @@ static void find_all(void) {
     p_keyboard = (fn_keyboard)dlsym(RTLD_DEFAULT, "IOHIDEventCreateKeyboardEvent");
     if (p_create && p_digit && p_finger && p_append && p_dispatch) gClient = p_create(kCFAllocatorDefault);
 }
-/* Asked by the script, by the web page and by the settings, each on a thread of its own: whoever comes second waits for the answer. */
+#define SEND_RIGHT "com.apple.private.hid.client.event-dispatch"
+/* Asked by the script, by the web page and by the settings, each on a thread of its own: whoever comes second waits for the answer. iOS gives a client to every program and then throws the events of
+   one without the right away in silence: such a build says "not available" instead of touches that never arrive. */
 static int resolve(void) {
-    static pthread_once_t once = PTHREAD_ONCE_INIT; static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static int right = 2; static pthread_once_t once = PTHREAD_ONCE_INIT; static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     pthread_once(&once, find_all);
     pthread_mutex_lock(&lock);                                               /* a client that was refused once is asked for again, not given up for the days the background engine lives */
     if (!gClient && p_create && p_digit && p_finger && p_append && p_dispatch) gClient = p_create(kCFAllocatorDefault);
-    int ok = gClient != 0; pthread_mutex_unlock(&lock); return ok;
+    if (right == 2) right = moc_signed_with(SEND_RIGHT);
+    int ok = gClient != 0 && right != 0; pthread_mutex_unlock(&lock); return ok;
 }
 
 /* pressure: 0 = that of a finger, a little different every time, as the original sends it; touch:press and touch.move(..., pressure) give one (matters on phones with 3D Touch). twist: angle of the finger in degrees, below 0 = any. */

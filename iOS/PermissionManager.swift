@@ -124,10 +124,7 @@ private func statusFor(_ cap: PermCap) -> Int32 {
         // iOS KHÔNG có API đọc trạng thái Local Network (chỉ nhắc khi dùng lần đầu).
         return PERM_NOT_DETERMINED
     case .hid:
-        // HID private entitlement (nếu Apple cấp + ký vào binary).
-        return (signedEntitlementPresent("com.apple.private.hid.client.event-dispatch")
-             || signedEntitlementPresent("com.apple.private.hid.client.service-protected"))
-            ? PERM_GRANTED : PERM_UNAVAILABLE
+        return moc_hid_available() != 0 ? PERM_GRANTED : PERM_UNAVAILABLE       // what touch.* and key.* ask themselves
     case .app_group:
         // Có khoá trong chữ ký chưa đủ: phải là đúng nhóm mà widget và phần mở rộng ghi màn hình dùng.
         return MocShared.appGroupAvailable ? PERM_GRANTED : PERM_UNAVAILABLE

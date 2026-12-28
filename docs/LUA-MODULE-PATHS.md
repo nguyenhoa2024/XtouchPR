@@ -1,51 +1,44 @@
-# LUA-MODULE-PATHS — nạp module & tài nguyên Lua trên XtouchPR
+# `require` và đường dẫn mô-đun Lua
 
-> Trạng thái: SOURCE-READY (logic Linux-test được). Giữ **Lua 5.4**. Nguồn:
-> `iOS/AutoBridge.c` (PRELUDE ~dòng 3595–3640, bảng đăng ký ~3820+).
+Đối chiếu với mã ngày 2026-12-28. Nguồn: phần mở đầu của engine trong `iOS/AutoBridge.c` (đoạn `package = {`), `Lua/compat/std.lua` (đoạn `package`). Kiểm lại trên máy thử bản 0.49: `package.path` và `package.cpath` đúng như dưới đây.
 
-## 1. Mô hình nạp module (require/package)
+## Thứ tự tìm
 
-`require`/`package` bị **SANDBOX có chủ đích**: chỉ tra `package.preload` (bảng nội
-bộ trong tiến trình). **KHÔNG** nạp `.lua`/`.so` từ đĩa.
+1. `package.loaded[tên]`: đã nạp thì trả luôn.
+2. `package.preload[tên]`: mô-đun nằm sẵn trong tệp chạy. Không phụ thuộc tệp nào trên đĩa.
+3. Tệp `.lua` của người dùng theo `package.path`. Dấu BOM và dòng đầu bắt đầu bằng `#` được bỏ qua. Lỗi cú pháp nêu đường dẫn và dòng.
+4. Hai bước tìm thư viện C có mặt nhưng không tìm thấy gì.
 
-- Lý do bảo mật: không thực thi mã ngoài tầm kiểm soát (không `require` file tùy ý,
-  không nạp thư viện động → giảm bề mặt tấn công, phù hợp app non-JB trên App Store-like).
-- Module dựng sẵn qua preload: `lfs` (ánh xạ sang `sys.*`/`file.*`), `posix.*` (chỉ
-  các hàm back được bằng năng lực THẬT; hàm không hỗ trợ → `require` báo lỗi rõ).
-- `package.path` / `package.cpath`: KHÔNG dùng để quét đĩa (theo thiết kế). Nếu script
-  cũ đặt `package.path`, giá trị được chấp nhận nhưng loader vẫn chỉ tra preload.
+Không thấy ở đâu thì báo `module '…' not found:` kèm mọi chỗ đã tìm, như Lua chuẩn. `package.searchers` là bảng thật: script thêm bước tìm của mình được.
 
-| Thành phần | Trạng thái | Ghi chú |
-|---|---|---|
-| `require 'lfs'` | SOURCE-READY | preload, ánh xạ năng lực thật |
-| `require 'posix'` / `posix.*` | SOURCE-READY (một phần) | chỉ hàm back được; còn lại lỗi rõ = PLATFORM-UNSUPPORTED |
-| `require '<file trên đĩa>'` | PLATFORM-UNSUPPORTED (chủ đích) | sandbox: không nạp file; báo lỗi rõ |
-| `dofile`/`loadfile` | SOURCE-READY | đọc file trong sandbox app qua `file.*`; mode an toàn |
-| `package.cpath` (.so) | PLATFORM-UNSUPPORTED | iOS non-JB không nạp dylib bên thứ ba lúc chạy |
+## `package.path`
 
-## 2. Đọc/ghi file & tài nguyên
+```
+./?.lua;./?/init.lua;<thư mục chính>/lua/?.lua;<thư mục chính>/lua/?/init.lua;<thư mục chính>/lua/scripts/?.lua;<thư mục chính>/lua/scripts/?/init.lua
+```
 
-- File I/O: namespace `file.*` (POSIX stdio) — đọc/ghi theo đường dẫn trong sandbox
-  app; iOS OS tự giới hạn vào container. Xem IOS-PATH-MATRIX.md.
-- Ảnh: `image.load_file` (host Vision/ImageIO) — SOURCE-READY, cần DEVICE-TEST.
-- Tài nguyên đóng gói: đọc từ `app.bundle_path()` (RO).
-- Đăng ký native module: bảng C đăng ký qua `luaL_requiref`/`reg(L,ns,fns)` lúc khởi
-  tạo state — SOURCE-READY, Linux-test (apicover kiểm đủ namespace tồn tại).
+- `./` là thư mục làm việc của script.
+- Đường dẫn viết cứng `/var/mobile/Media/1ferver/…` trong `package.path` hay trong `require` được đổi về thư mục chính (`docs/IOS-PATH-MATRIX.md`, mục 1).
+- `require "/đường/dẫn/đầy/đủ"` (không có `.lua`) dùng được.
+- Chạy từ gói `.xpp` hay gói cổ điển có `main.lua`: thêm thư mục gói ở đầu, và thư mục làm việc là gói.
+- Script đổi `package.path` thì có hiệu lực ngay.
 
-## 3. Tương thích đường dẫn script cũ (XXTouch)
+## `package.cpath` và tệp `.so`
 
-Script XXTouch cũ hay dùng đường dẫn tuyệt đối kiểu `/var/mobile/Media/1ferver/...`.
-Đã làm (2026-12-22): thư mục chính là đúng đường dẫn đó khi hệ thống cho ghi; khi không,
-engine dẫn mọi đường dẫn ấy về thư mục chính. Quy tắc và giới hạn: `IOS-PATH-MATRIX.md` §2b1.
-Test: `tests/handbook/origpath.lua`. Trên máy thật chưa thử.
+```
+/usr/local/lib/lua/5.3/?.so;/usr/local/lib/lua/5.3/loadall.so;./?.so;<thư mục chính>/lib/?.so
+```
 
-## 4. Phân loại
+Giá trị giống bản gốc để script đọc được, nhưng XtouchPR không nạp tệp `.so` nào. Mô-đun C của bản gốc dựng cho Lua 5.3, engine này là Lua 5.4, nạp vào sẽ hỏng. `package.loadlib(tệp, hàm)` trả `nil`, lý do và `"absent"`, hoặc `"open"` khi không có tệp. Các thư viện C hay dùng đã liên kết sẵn; danh sách ở `docs/PACKAGE-CONTENT-MANIFEST.md`.
 
-| Hạng mục | Phân loại |
+## `dofile`, `loadfile`, `load`
+
+Đọc tệp ở mọi nơi hệ thống cho phép, kể cả tệp chỉ root đọc được (qua tiến trình root của ứng dụng). Đường dẫn của bản gốc được đổi như trên. `dofile` của `jscore` cũng vậy từ sau 0.49.
+
+## Bài kiểm
+
+| Việc | Bài kiểm (PC) |
 |---|---|
-| require preload (lfs, posix hỗ trợ) | SOURCE-READY, Linux TEST-PASS (apicover) |
-| dofile/loadfile sandbox | SOURCE-READY, Linux TEST-PASS |
-| đăng ký native module | SOURCE-READY, Linux TEST-PASS (176-API cover) |
-| nạp .lua/.so từ đĩa | PLATFORM-UNSUPPORTED (chủ đích bảo mật) |
-| ánh xạ path script cũ | SOURCE-READY, test Linux (`tests/handbook/origpath.lua`); DEVICE-TEST-PENDING |
-| image/resource load trên máy | DEVICE-TEST-PENDING |
+| thứ tự tìm, thông báo lỗi, tệp có BOM | `tests/handbook/*.lua`, `tests/compat/std*.lua` |
+| đường dẫn viết cứng | `tests/handbook/origpath.lua`, `tests/compat/js_origpath.lua` |
+| mọi mô-đun nhúng có mặt trong gói đã đóng | `tests/check-app-bundle.sh` |

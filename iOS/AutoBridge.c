@@ -6458,10 +6458,10 @@ static const char *PRELUDE =
  "function path.data()   return app.data_path() end\n"
  "function path.bundle() return app.bundle_path() end\n"
  "function path.sub(name) local d = app.data_path(); if not d then return nil end return path.join(d, name) end\n"
- "function path.scripts() return path.sub('scripts') end\n"
+ "function path.scripts() return path.sub('lua/scripts') end\n"
  "function path.lua()     return path.sub('lua') end\n"
- "function path.images()  return path.sub('images') end\n"
- "function path.logs()    return path.sub('logs') end\n"
+ "function path.images()  return path.sub('res') end\n"
+ "function path.logs()    return path.sub('log') end\n"
  "function path.config()  return path.sub('config') end\n"
  /* Ánh xạ đường dẫn XXTouch cũ vào sandbox XtouchPR. KHÔNG thoát sandbox:
     chỉ nhận tiền tố 1ferver đã biết, ghép phần đuôi vào data_path. Không khớp -> trả nguyên path. */
