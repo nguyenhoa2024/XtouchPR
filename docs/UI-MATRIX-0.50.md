@@ -635,40 +635,40 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | XuiNav | NavigationLink | — | `page` | `iOS/XuiForm.swift:488` |
 | XuiNav | NavigationLink | — | `page` | `iOS/XuiForm.swift:490` |
 | XuiNav | NavigationLink | — | `page` | `iOS/XuiForm.swift:491` |
-| XuiRow | Toggle | — | `Binding(get: { XuiRules.isOn(cell, page.value(cell)) }, set: { page.set(cell, XuiRules.switched…` | `iOS/XuiForm.swift:622` |
-| XuiRow | Button | — | `page.perform(cell)` | `iOS/XuiForm.swift:627` |
-| XuiRow | Picker | — | `Binding(get: { index }, set: { i in if let o = cell.options.first(where: { $0.id == i }) { page…` | `iOS/XuiForm.swift:635` |
-| XuiRow | Stepper | — | `up` | `iOS/XuiForm.swift:686` |
-| XuiRow | Button | minus | `down` | `iOS/XuiForm.swift:689` |
-| XuiRow | Button | plus | `up` | `iOS/XuiForm.swift:690` |
-| XuiValueRow | Button | — | `running = true` | `iOS/XuiForm.swift:718` |
-| XuiClear | Button | Xóa | `page.set(cell, nil)` | `iOS/XuiForm.swift:731` |
-| XuiLink | Button | Gói thiếu tệp %@. | `page.note = String(format: tr("Gói thiếu tệp %@."), f)` | `iOS/XuiForm.swift:749` |
-| XuiLink | Button | safari | `web = true` | `iOS/XuiForm.swift:751` |
-| XuiTags | Button | tagSelectedTextColor | `pick(o)` | `iOS/XuiForm.swift:775` |
-| XuiOptionRow | Button | — | `open = true` | `iOS/XuiForm.swift:807` |
-| XuiOptionRow | Button | Xong | `open = false` | `iOS/XuiForm.swift:809` |
-| XuiOptionList | .onMove | — | `from, to in var v = chosen v.move(fromOffsets: from, toOffset: to) page.set(cell, .array(v))` | `iOS/XuiForm.swift:830` |
-| XuiOptionList | Button | labelColor | `pick(o)` | `iOS/XuiForm.swift:850` |
-| XuiListEditor | Button | textColor | `draft = s; before = items; editing = i` | `iOS/XuiForm.swift:886` |
-| XuiListEditor | .onDelete | — | `at in var v = items; v.remove(atOffsets: at); save(v)` | `iOS/XuiForm.swift:889` |
-| XuiListEditor | .onMove | — | `from, to in var v = items; v.move(fromOffsets: from, toOffset: to); save(v)` | `iOS/XuiForm.swift:890` |
-| XuiListEditor | Button | Thêm mục | `draft = ""; before = items; editing = -1` | `iOS/XuiForm.swift:892` |
-| XuiListEditor | EditButton | — | `sửa thứ tự và xoá` | `iOS/XuiForm.swift:898` |
-| XuiListEditor | TextField | Nội dung | `$draft` | `iOS/XuiForm.swift:905` |
-| XuiListEditor | Button | Hủy | `editing = nil` | `iOS/XuiForm.swift:918` |
-| XuiListEditor | Button | Lưu | `let at = editing editing = nil guard let v = XuiRules.replaced(cell, now: items, before: before…` | `iOS/XuiForm.swift:920` |
-| XuiSlider | Slider | — | `Binding(get: { shown }, set: { drag = XuiRules.snap(cell, $0).number ?? $0 })` | `iOS/XuiForm.swift:949` |
-| XuiTextField | Button | placeholder | `xuiAsk(cell, text: stored, fail: { page.note = $0 }, done: save)` | `iOS/XuiForm.swift:1031` |
-| XuiTextField | Button | Xong | `focused = false` | `iOS/XuiForm.swift:1037` |
-| XuiTextField | Button | ; commit() } label: { Image(systemName:  | `text = ""; commit()` | `iOS/XuiForm.swift:1040` |
-| XuiTextField | SecureField | — | `s` | `iOS/XuiForm.swift:1068` |
-| XuiTextField | TextField | — | `s` | `iOS/XuiForm.swift:1068` |
-| XuiTextArea | TextEditor | — | `$text` | `iOS/XuiForm.swift:1101` |
-| XuiTextArea | Button | Xong | `typing = false` | `iOS/XuiForm.swift:1104` |
-| XuiFileRow | Button | Chưa chọn | `picking = true` | `iOS/XuiForm.swift:1211` |
-| XuiFilePicker | Button | Thư mục cha | `start = start.deletingLastPathComponent()` | `iOS/XuiForm.swift:1251` |
-| XuiFilePicker | Button | folder.fill | `if i.dir { start = i.url } else { pick(i.url) }` | `iOS/XuiForm.swift:1256` |
-| XuiFilePicker | Button | Hủy | `cancel` | `iOS/XuiForm.swift:1261` |
-| XuiFilePicker | Button | Chọn thư mục này | `pick(start)` | `iOS/XuiForm.swift:1262` |
+| XuiRow | Toggle | — | `Binding(get: { XuiRules.isOn(cell, page.value(cell)) }, set: { page.set(cell, XuiRules.switched…` | `iOS/XuiForm.swift:627` |
+| XuiRow | Button | — | `page.perform(cell)` | `iOS/XuiForm.swift:632` |
+| XuiRow | Picker | — | `Binding(get: { index }, set: { i in if let o = cell.options.first(where: { $0.id == i }) { page…` | `iOS/XuiForm.swift:640` |
+| XuiRow | Stepper | — | `up` | `iOS/XuiForm.swift:691` |
+| XuiRow | Button | minus | `down` | `iOS/XuiForm.swift:694` |
+| XuiRow | Button | plus | `up` | `iOS/XuiForm.swift:695` |
+| XuiValueRow | Button | — | `running = true` | `iOS/XuiForm.swift:723` |
+| XuiClear | Button | Xóa | `page.set(cell, nil)` | `iOS/XuiForm.swift:736` |
+| XuiLink | Button | Gói thiếu tệp %@. | `page.note = String(format: tr("Gói thiếu tệp %@."), f)` | `iOS/XuiForm.swift:754` |
+| XuiLink | Button | safari | `web = true` | `iOS/XuiForm.swift:756` |
+| XuiTags | Button | tagSelectedTextColor | `pick(o)` | `iOS/XuiForm.swift:780` |
+| XuiOptionRow | Button | — | `open = true` | `iOS/XuiForm.swift:812` |
+| XuiOptionRow | Button | Xong | `open = false` | `iOS/XuiForm.swift:814` |
+| XuiOptionList | .onMove | — | `from, to in var v = chosen v.move(fromOffsets: from, toOffset: to) page.set(cell, .array(v))` | `iOS/XuiForm.swift:835` |
+| XuiOptionList | Button | labelColor | `pick(o)` | `iOS/XuiForm.swift:855` |
+| XuiListEditor | Button | textColor | `draft = s; before = items; editing = i` | `iOS/XuiForm.swift:891` |
+| XuiListEditor | .onDelete | — | `at in var v = items; v.remove(atOffsets: at); save(v)` | `iOS/XuiForm.swift:894` |
+| XuiListEditor | .onMove | — | `from, to in var v = items; v.move(fromOffsets: from, toOffset: to); save(v)` | `iOS/XuiForm.swift:895` |
+| XuiListEditor | Button | Thêm mục | `draft = ""; before = items; editing = -1` | `iOS/XuiForm.swift:897` |
+| XuiListEditor | EditButton | — | `sửa thứ tự và xoá` | `iOS/XuiForm.swift:903` |
+| XuiListEditor | TextField | Nội dung | `$draft` | `iOS/XuiForm.swift:910` |
+| XuiListEditor | Button | Hủy | `editing = nil` | `iOS/XuiForm.swift:923` |
+| XuiListEditor | Button | Lưu | `let at = editing editing = nil guard let v = XuiRules.replaced(cell, now: items, before: before…` | `iOS/XuiForm.swift:925` |
+| XuiSlider | Slider | — | `Binding(get: { shown }, set: { drag = XuiRules.snap(cell, $0).number ?? $0 })` | `iOS/XuiForm.swift:954` |
+| XuiTextField | Button | placeholder | `xuiAsk(cell, text: stored, fail: { page.note = $0 }, done: save)` | `iOS/XuiForm.swift:1036` |
+| XuiTextField | Button | Xong | `focused = false` | `iOS/XuiForm.swift:1042` |
+| XuiTextField | Button | ; commit() } label: { Image(systemName:  | `text = ""; commit()` | `iOS/XuiForm.swift:1045` |
+| XuiTextField | SecureField | — | `s` | `iOS/XuiForm.swift:1073` |
+| XuiTextField | TextField | — | `s` | `iOS/XuiForm.swift:1073` |
+| XuiTextArea | TextEditor | — | `$text` | `iOS/XuiForm.swift:1106` |
+| XuiTextArea | Button | Xong | `typing = false` | `iOS/XuiForm.swift:1109` |
+| XuiFileRow | Button | Chưa chọn | `picking = true` | `iOS/XuiForm.swift:1216` |
+| XuiFilePicker | Button | Thư mục cha | `start = start.deletingLastPathComponent()` | `iOS/XuiForm.swift:1256` |
+| XuiFilePicker | Button | folder.fill | `if i.dir { start = i.url } else { pick(i.url) }` | `iOS/XuiForm.swift:1261` |
+| XuiFilePicker | Button | Hủy | `cancel` | `iOS/XuiForm.swift:1266` |
+| XuiFilePicker | Button | Chọn thư mục này | `pick(start)` | `iOS/XuiForm.swift:1267` |
 <!-- tests/ui_matrix.py: kết thúc -->

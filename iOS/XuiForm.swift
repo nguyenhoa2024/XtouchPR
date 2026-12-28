@@ -565,14 +565,19 @@ private struct XuiTrack: UIViewRepresentable {
 
 /// Pictures of rows and of the background: read again only when the file has changed, not each time a row is drawn.
 private enum XuiPictures {
-    private static let kept: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 120; return c }()
+    private static let kept: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 120; c.totalCostLimit = 32 << 20; return c }()
     static func image(_ path: String) -> UIImage? {
         var s = stat()
-        guard stat(path, &s) == 0 else { return nil }
-        let key = "\(s.st_mtimespec.tv_sec).\(s.st_mtimespec.tv_nsec) \(s.st_size) \(path)" as NSString
+        guard stat(path, &s) == 0 else { return UIImage(contentsOfFile: path) }      // UIKit also finds name@2x.png for a name without a file of its own
+        #if os(Linux)
+        let t = s.st_mtim
+        #else
+        let t = s.st_mtimespec
+        #endif
+        let key = "\(t.tv_sec).\(t.tv_nsec) \(s.st_size) \(path)" as NSString
         if let i = kept.object(forKey: key) { return i }
         guard let i = UIImage(contentsOfFile: path) else { return nil }
-        kept.setObject(i, forKey: key)
+        kept.setObject(i, forKey: key, cost: Int(i.size.width * i.scale * i.size.height * i.scale) * 4)
         return i
     }
 }
