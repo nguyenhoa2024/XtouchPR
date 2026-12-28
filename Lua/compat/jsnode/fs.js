@@ -161,7 +161,7 @@ function seconds(t, name) {
   if (t instanceof Date) return t.getTime() / 1000;
   return 0;      // XXTouch takes it without an error
 }
-fs.utimesSync = function utimesSync(path, atime, mtime) { path = pathOf(path, 'utimesSync'); check(host.utimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'utime', path); };
+fs.utimesSync = function utimesSync(path, atime, mtime) { path = pathOf(path, 'utimesSync'); check(host.utimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'utimes', path); };
 fs.lutimesSync = function lutimesSync(path, atime, mtime) { path = pathOf(path, 'lutimesSync'); check(host.lutimes(path, seconds(atime, 'atime'), seconds(mtime, 'mtime')), 'lutime', path); };
 fs.truncateSync = function truncateSync(path, len) {
   if (typeof path === 'number') return fs.ftruncateSync(path, len);
@@ -181,7 +181,9 @@ fs.realpathSync = function realpathSync(path, options) {
 };
 fs.realpathSync.native = fs.realpathSync;
 fs.mkdtempSync = function mkdtempSync(prefix, options) { prefix = pathOf(prefix, 'mkdtempSync'); return textOr(check(host.mkdtemp(prefix), 'mkdtemp', prefix + 'XXXXXX'), options); };
+var made;                                                                 // the first folder the last mkdirSync made: the answer of fs.promises.mkdir
 fs.mkdirSync = function mkdirSync(path, options) {
+  made = undefined;
   path = pathOf(path, 'mkdirSync');
   var recursive = false, mode = 511;
   if (typeof options === 'number' || typeof options === 'string') mode = modeOf(options, 511, 'mkdirSync');
@@ -191,6 +193,7 @@ fs.mkdirSync = function mkdirSync(path, options) {
   while (typeof (st = host.stat(at, true)) === 'number') { todo.push(at); var up = pathModule.dirname(at); if (up === at) { st = host.stat(at, true); break; } at = up; }
   if (typeof st !== 'number' && (st[1] & 0xf000) !== 0x4000) throw internal.sysError(todo.length ? -host.enotdir : -host.eexist, 'mkdir', path);
   for (var i = todo.length - 1; i >= 0; i--) { var r = host.mkdir(todo[i], mode); if (r < 0 && !(host.errname(-r)[0] === 'EEXIST')) throw internal.sysError(r, 'mkdir', path); }
+  made = todo.length ? todo[todo.length - 1] : undefined;
   return undefined;
 };
 fs.readdirSync = function readdirSync(path, options) {
@@ -285,7 +288,10 @@ fs.opendirSync = function opendirSync(path, options) {
 };
 
 // ---- callbacks and promises: the synchronous call, one turn of the event loop later
-function later(run, cb) { internal.timers.setImmediate(function () { var r; try { r = run(); } catch (e) { cb(e); return; } cb(null, r); }); }
+// As the original (asked 2026-12-28): a refused argument of the callback form is thrown at once under the name "fs.mkdir", that of a promise rejects as "fs.promises.mkdir"; a failed callback gets (error, null).
+function named(e, name, as) { if (e && e.code === 'ERR_INVALID_ARG_TYPE') e.message = String(e.message).replace('fs.' + name + 'Sync:', 'fs.' + as + ':'); return e; }
+function later(run, cb) { internal.timers.setImmediate(function () { var r; try { r = run(); } catch (e) { cb(e, null); return; } cb(null, r); }); }
+function needCallback(name, cb) { if (typeof cb !== 'function') throw bad(name, 'callback must be a function'); }
 function soon(run) { return new Promise(function (resolve, reject) { internal.timers.setImmediate(function () { try { resolve(run()); } catch (e) { reject(e); } }); }); }
 var names = ['readFile', 'writeFile', 'appendFile', 'stat', 'lstat', 'mkdir', 'readdir', 'unlink', 'rmdir', 'copyFile', 'rename', 'access', 'chmod', 'chown', 'utimes', 'truncate', 'symlink', 'readlink', 'realpath', 'link', 'lutimes',
   'lchmod', 'lchown', 'mkdtemp', 'open', 'close', 'fstat', 'fsync', 'ftruncate', 'fdatasync', 'cp', 'opendir', 'rm'];
@@ -293,24 +299,26 @@ names.forEach(function (name) {
   var sync = fs[name + 'Sync'];
   var f = function () {
     var args = Array.prototype.slice.call(arguments), cb = args.pop();
-    if (typeof cb !== 'function') throw invalidType('cb', 'of type function', cb);
-    later(function () { return sync.apply(fs, args); }, cb);
+    needCallback(name, cb);
+    var error = null, result;
+    try { result = sync.apply(fs, args); } catch (e) { if (e && e.code === 'ERR_INVALID_ARG_TYPE') throw named(e, name, name); error = e; }
+    internal.timers.setImmediate(function () { if (error) cb(error, null); else cb(null, result); });
   };
   Object.defineProperty(f, 'name', { value: name });
   fs[name] = f;
 });
-fs.exists = function exists(path, cb) { if (typeof cb !== 'function') throw invalidType('cb', 'of type function', cb); var r = fs.existsSync(path); internal.timers.setImmediate(function () { cb(r); }); };
+fs.exists = function exists(path, cb) { needCallback('exists', cb); var r = fs.existsSync(path); internal.timers.setImmediate(function () { cb(r); }); };
 fs.read = function read(fd, buffer, offset, length, position, cb) {
   var args = Array.prototype.slice.call(arguments); cb = args.pop();
-  if (typeof cb !== 'function') throw invalidType('cb', 'of type function', cb);
+  needCallback('read', cb);
   if (args.length === 1) { args.push(Buffer.alloc(16384)); }
   else if (args.length === 2 && !ArrayBuffer.isView(args[1])) { var o = args[1] || {}; args = [fd, o.buffer || Buffer.alloc(16384), o.offset, o.length, o.position]; }
-  internal.timers.setImmediate(function () { var n; try { n = fs.readSync.apply(fs, args); } catch (e) { cb(e); return; } cb(null, n, args[1]); });
+  internal.timers.setImmediate(function () { var n; try { n = fs.readSync.apply(fs, args); } catch (e) { cb(e, 0, args[1]); return; } cb(null, n, args[1]); });
 };
 fs.write = function write(fd, buffer) {
   var args = Array.prototype.slice.call(arguments), cb = args.pop();
-  if (typeof cb !== 'function') throw invalidType('cb', 'of type function', cb);
-  internal.timers.setImmediate(function () { var n; try { n = fs.writeSync.apply(fs, args); } catch (e) { cb(e); return; } cb(null, n, buffer); });
+  needCallback('write', cb);
+  internal.timers.setImmediate(function () { var n; try { n = fs.writeSync.apply(fs, args); } catch (e) { cb(e, 0, buffer); return; } cb(null, n, buffer); });
 };
 function FileHandle(fd) { this.fd = fd; }
 FileHandle.prototype.close = function close() { var self = this; return soon(function () { if (self.fd >= 0) { var fd = self.fd; self.fd = -1; fs.closeSync(fd); } }); };
@@ -335,7 +343,7 @@ var promises = {};
 ['readFile', 'writeFile', 'mkdir', 'readdir', 'stat', 'unlink', 'rm', 'copyFile', 'rename', 'appendFile', 'lstat', 'access', 'chmod', 'chown', 'utimes', 'truncate', 'rmdir', 'readlink', 'realpath', 'symlink', 'link', 'lutimes',
   'lchmod', 'lchown', 'mkdtemp', 'cp', 'opendir'].forEach(function (name) {
   var sync = fs[name + 'Sync'];
-  var f = function () { var args = arguments; return soon(function () { return sync.apply(fs, args); }); };
+  var f = function () { var args = arguments; return soon(function () { try { var r = sync.apply(fs, args); return r === undefined && name === 'mkdir' ? made : r; } catch (e) { throw named(e, name, 'promises.' + name); } }); };
   Object.defineProperty(f, 'name', { value: name });
   promises[name] = f;
 });

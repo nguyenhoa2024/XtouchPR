@@ -80,13 +80,13 @@ assert.doesNotThrow = function doesNotThrow(fn, expected, message) {
 };
 function promiseOf(p, name) {
   if (typeof p === 'function') { try { p = p(); } catch (e) { return Promise.reject(e); } if (!p || typeof p.then !== 'function') return Promise.reject(internal.coded(TypeError, 'ERR_INVALID_RETURN_VALUE', 'Expected instance of Promise to be returned from the "promiseFn" function but got ' + (p === null || p === undefined ? String(p) : typeof p === 'object' && p.constructor ? 'an instance of ' + p.constructor.name : 'type ' + typeof p) + '.')); }
-  else if (!p || typeof p.then !== 'function') return Promise.reject(internal.invalidType('promiseFn', 'of type function or an instance of Promise', p));
+  else if (!p || typeof p.then !== 'function') return Promise.reject(internal.invalidType('asyncFn', 'of type function or Promise', p));
   return p;
 }
 assert.rejects = function rejects(p, expected, message) {
   return new Promise(function (resolve, reject) {
     promiseOf(p).then(function () { try { expects('rejects', p, undefined, false, expected, message); } catch (e) { reject(e); } }, function (err) {
-      if (err && (err.code === 'ERR_INVALID_RETURN_VALUE' || (err.code === 'ERR_INVALID_ARG_TYPE' && /promiseFn/.test(err.message)))) return reject(err);
+      if (err && (err.code === 'ERR_INVALID_RETURN_VALUE' || (err.code === 'ERR_INVALID_ARG_TYPE' && /asyncFn/.test(err.message)))) return reject(err);
       try { expects('rejects', p, err, true, expected, message); resolve(); } catch (e) { reject(e); }
     });
   });
@@ -94,7 +94,7 @@ assert.rejects = function rejects(p, expected, message) {
 assert.doesNotReject = function doesNotReject(p, expected, message) {
   if (typeof expected === 'string') { message = expected; expected = undefined; }
   return promiseOf(p).then(function () {}, function (e) {
-    if (e && (e.code === 'ERR_INVALID_RETURN_VALUE' || (e.code === 'ERR_INVALID_ARG_TYPE' && /promiseFn/.test(e.message)))) throw e;
+    if (e && (e.code === 'ERR_INVALID_RETURN_VALUE' || (e.code === 'ERR_INVALID_ARG_TYPE' && /asyncFn/.test(e.message)))) throw e;
     if (expected === undefined || (typeof expected === 'function' && e instanceof expected) || (expected instanceof RegExp && expected.test(String(e)))) fail(e, expected, message || 'Got unwanted rejection', 'doesNotReject');
     throw e;
   });

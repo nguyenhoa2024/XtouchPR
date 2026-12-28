@@ -293,7 +293,7 @@ def js_index():
     out = {}
     for p in sorted(glob.glob(path("tests", "compat", "js*.lua")) + glob.glob(path("tests", "compat", "observed_js*.lua")) + glob.glob(path("tests", "compat", "matrix_js.lua")) + glob.glob(path("tests", "ffi", "*js*.lua"))):
         for n, l in enumerate(text(p).split("\n"), 1):
-            for w in re.findall(r"(?:\.|\b)([A-Za-z_]\w*)\s*\(", l): out.setdefault(w, os.path.relpath(p, ROOT) + ":%d" % n)
+            for w in re.findall(r"(?:\.|\b)([A-Za-z_]\w*)\s*\(", l) + (re.findall(r"\['(\w+)',", l) if "var steps" in l else []): out.setdefault(w, os.path.relpath(p, ROOT) + ":%d" % n)
     return out
 def web_index():
     out = {}; impl = collections.OrderedDict(); tests = {}
