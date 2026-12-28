@@ -51,6 +51,8 @@ static void *view(Ctx ctx, size_t count, const Val args[], size_t i, size_t *siz
 
 /* ---------- geometry ---------- */
 #define BEND 0.05                                                            /* a piece of a curve is halved while its chord may be further away than this many pixels along x or y: gives the corners the original's circles have */
+#define POINTS ((size_t)1 << 24)                                             /* of one path: the pieces of its curves would take gigabytes otherwise */
+extern int moc_host_should_stop(void);
 typedef struct { double x, y; } Pt;
 typedef struct { Pt *p; size_t n, room; size_t *start; int *closed; size_t parts, partroom; int bad; } Lines;          /* polylines: part i is p[start[i]] .. p[start[i + 1] - 1] */
 static void lines_free(Lines *l) { free(l->p); free(l->start); free(l->closed); memset(l, 0, sizeof *l); }
@@ -69,6 +71,7 @@ static void lines_begin(Lines *l) {
 static void lines_add(Lines *l, double x, double y) {
   if (l->bad || !l->parts) return;
   if (l->n == l->room) {
+    if (l->n >= POINTS || moc_host_should_stop()) { l->bad = 1; return; }
     size_t room = l->room ? l->room * 2 : 64;
     Pt *p = realloc(l->p, room * sizeof *p);
     if (!p) { l->bad = 1; return; }
@@ -285,6 +288,7 @@ static int cover(const Lines *l, int evenodd, int hard, int W, int H, Cover *m) 
   m->x = (int)x0; m->y = (int)y0; m->w = (int)(x1 - x0); m->h = (int)(y1 - y0);
   size_t row = (size_t)m->w + 2;
   float top = upright(l) ? 255 : 256;
+  double rows = 0;
   if (!(m->a = calloc(row * (size_t)m->h, sizeof *m->a))) return 0;
   for (size_t i = 0; i < l->parts; i++) {
     const Pt *p = l->p + l->start[i];
@@ -292,6 +296,8 @@ static int cover(const Lines *l, int evenodd, int hard, int W, int H, Cover *m) 
     for (size_t k = 0; k < n; k++) {
       Pt a = p[k], b = p[k + 1 < n ? k + 1 : 0];
       a.x = near_by(a.x - m->x); b.x = near_by(b.x - m->x); a.y = near_by(a.y - m->y); b.y = near_by(b.y - m->y);
+      rows += 2 + fabs(b.y - a.y < m->h ? b.y - a.y : m->h);
+      if (rows > 2e6) { rows = 0; if (moc_host_should_stop()) { free(m->a); m->a = NULL; return 0; } }
       edge(m, a, b);
     }
   }

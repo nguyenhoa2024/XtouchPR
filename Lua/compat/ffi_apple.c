@@ -62,10 +62,11 @@ static Ref mode_arg(lua_State *L, int i) {                              /* Core 
 /* ---------- kept functions ---------- */
 MocKept *moc_keep(lua_State *L, int i) {
   moc_lock_start(L);
-  MocKept *k = malloc(sizeof *k);
-  if (!k) luaL_error(L, "not enough memory");
   lua_pushvalue(L, i);
-  k->ref = luaL_ref(L, LUA_REGISTRYINDEX); k->script = moc_script_generation();
+  int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+  MocKept *k = malloc(sizeof *k);
+  if (!k) { luaL_unref(L, LUA_REGISTRYINDEX, ref); luaL_error(L, "not enough memory"); }
+  k->ref = ref; k->script = moc_script_generation();
   return k;                                                              /* stays allocated: system objects may hold it longer than the script lives */
 }
 static int kept_run(lua_State *L) {
@@ -442,16 +443,19 @@ static int l_source_register(lua_State *L) {
     lua_pushcfunction(L, l_src_gc); lua_setfield(L, -2, "__gc");
   }
   lua_setmetatable(L, -2);
+  MocKept *k = moc_keep(L, 4);                                           /* before there is a source: it can raise */
   dispatch_source_t s = type ? dispatch_source_create(type, timer ? 0 : (uintptr_t)handle, timer ? 0 : (unsigned long)mask, dispatch_get_global_queue(0, 0)) : NULL;
-  if (!s) return luaL_error(L, "could not create dispatch source");
+  if (!s) { luaL_unref(L, LUA_REGISTRYINDEX, k->ref); free(k); return luaL_error(L, "could not create dispatch source"); }
   Source *x = calloc(1, sizeof *x);
   if (!x) { dispatch_resume(s); dispatch_source_cancel(s); dispatch_release(s); return luaL_error(L, "not enough memory"); }
-  MocKept *k = moc_keep(L, 4);
+  const lua_Integer longest = INT64_MAX / (int64_t)NSEC_PER_MSEC;
+  if (handle > longest) handle = longest;
+  if (mask > longest) mask = longest;
   if (timer) dispatch_source_set_timer(s, dispatch_time(DISPATCH_TIME_NOW, handle > 0 ? handle * (int64_t)NSEC_PER_MSEC : 0), mask > 0 ? (uint64_t)mask * NSEC_PER_MSEC : 0, 1000000);
   dispatch_source_set_event_handler(s, ^{ MocKeptCall c = {k, push_source, NULL, 0, s}; moc_kept_run(&c, moc_lock_on_main() ? MAIN_WAIT : -1); });
   x->source = s; x->holders = 2; *h = x;                                 /* the handle's and the registration's */
+  dispatch_resume(s);                                                    /* first: a source that never ran cannot be let go */
   moc_push_registration(L, cancel_dispatch_source, x);
-  dispatch_resume(s);
   return 1;
 }
 

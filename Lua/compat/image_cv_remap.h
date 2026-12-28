@@ -79,10 +79,11 @@ static int k_warp_map(lua_State *L){
     Mat *m=mat(L,1); double M[9]; list_arg(L,2,M,9,0); const int affine=lua_toboolean(L,3); lua_Integer w=luaL_checkinteger(L,4), h=luaL_checkinteger(L,5); const int how=taps_arg(L,6), b=warp_border(L,7);
     if(w<1 || h<1 || w>65535 || h>65535) return luaL_error(L,"image.cv: invalid output size"); if(!remap_can(m,how)) return 0;
     weights_ready(); const unsigned char *cval=outside_pixel(L,8,m); Mat *o=mat_new(L,(int)h,(int)w,m->ch,m->type); const int place=lua_gettop(L); short *xy=(short*)lua_newuserdatauv(L,6*(size_t)w,0); unsigned short *at=(unsigned short*)(xy+2*w);
+    double done=0; const double work=(double)w*m->ch*(how?how*how:1);
     if(affine){
         double D=M[0]*M[4]-M[1]*M[3]; D=D!=0?1./D:0; double A11=M[4]*D, A22=M[0]*D; M[0]=A11; M[1]*=-D; M[3]*=-D; M[4]=A22; double b1=-M[0]*M[2]-M[1]*M[5], b2=-M[3]*M[2]-M[4]*M[5]; M[2]=b1; M[5]=b2;
         int *dx=(int*)lua_newuserdatauv(L,sizeof(int)*2*(size_t)w,0), *dy=dx+w; const int add=how?16:512; for(int x=0;x<w;x++){ dx[x]=sat32(M[0]*x*1024); dy[x]=sat32(M[3]*x*1024); }
-        for(int y=0;y<h;y++){ check_stop(L,y); unsigned X0=(unsigned)sat32((M[1]*y+M[2])*1024)+(unsigned)add, Y0=(unsigned)sat32((M[4]*y+M[5])*1024)+(unsigned)add;
+        for(int y=0;y<h;y++){ check_stop(L,y); toil(L,&done,work); unsigned X0=(unsigned)sat32((M[1]*y+M[2])*1024)+(unsigned)add, Y0=(unsigned)sat32((M[4]*y+M[5])*1024)+(unsigned)add;
             for(int x=0;x<w;x++){ int X=(int)(X0+(unsigned)dx[x])>>(how?5:10), Y=(int)(Y0+(unsigned)dy[x])>>(how?5:10); if(how){ at[x]=(unsigned short)((Y&31)*32+(X&31)); X>>=5; Y>>=5; } xy[2*x]=sat16(X); xy[2*x+1]=sat16(Y); }
             remap_row(m,o,y,0,xy,at,(int)w,how,b,cval); }
     } else {
@@ -90,7 +91,7 @@ static int k_warp_map(lua_State *L){
         if(d!=0){ d=1./d; t[0]=(s[4]*s[8]-s[5]*s[7])*d; t[1]=(s[2]*s[7]-s[1]*s[8])*d; t[2]=(s[1]*s[5]-s[2]*s[4])*d; t[3]=(s[5]*s[6]-s[3]*s[8])*d; t[4]=(s[0]*s[8]-s[2]*s[6])*d; t[5]=(s[2]*s[3]-s[0]*s[5])*d; t[6]=(s[3]*s[7]-s[4]*s[6])*d; t[7]=(s[1]*s[6]-s[0]*s[7])*d; t[8]=(s[0]*s[4]-s[1]*s[3])*d; }
         else memset(t,0,sizeof t);
         const int bh=h<16?(int)h:16, bw=w<1024/bh?(int)w:1024/bh;           /* the library's blocks: the sums start anew at each */
-        for(int y=0;y<h;y++){ check_stop(L,y); for(int x=0;x<w;x+=bw){ const int n=w-x<bw?(int)w-x:bw; double X0=t[0]*x+t[1]*y+t[2], Y0=t[3]*x+t[4]*y+t[5], W0=t[6]*x+t[7]*y+t[8];
+        for(int y=0;y<h;y++){ check_stop(L,y); toil(L,&done,work); for(int x=0;x<w;x+=bw){ const int n=w-x<bw?(int)w-x:bw; double X0=t[0]*x+t[1]*y+t[2], Y0=t[3]*x+t[4]*y+t[5], W0=t[6]*x+t[7]*y+t[8];
             for(int i=0;i<n;i++){ double W=W0+t[6]*i; W=W!=0?(how?32.:1.)/W:0; double U=(X0+t[0]*i)*W, V=(Y0+t[3]*i)*W; if(i<(n&~15)){ U=round(U); V=round(V); }      /* sixteen at a time: halves go away from zero there */ int X=sat32(U), Y=sat32(V); if(how){ at[i]=(unsigned short)((Y&31)*32+(X&31)); X>>=5; Y>>=5; } xy[2*i]=sat16(X); xy[2*i+1]=sat16(Y); }
             remap_row(m,o,y,x,xy,at,n,how,b,cval); } }
     }
@@ -101,7 +102,7 @@ static int k_remap_map(lua_State *L){
     Mat *m=mat(L,1), *X=mat(L,2), *Y=lua_isnoneornil(L,3)?NULL:mat(L,3); const int how=taps_arg(L,4), b=warp_border(L,5);
     if(Y?(X->rows!=Y->rows || X->cols!=Y->cols || X->ch!=1 || Y->ch!=1):X->ch!=2) return luaL_error(L,"image.cv.remap: map_x and map_y must have the same size"); if(!remap_can(m,how)) return 0;
     weights_ready(); const unsigned char *cval=outside_pixel(L,6,m); Mat *o=mat_new(L,X->rows,X->cols,m->ch,m->type); int w=X->cols; short *xy=(short*)lua_newuserdatauv(L,6*(size_t)w,0); unsigned short *at=(unsigned short*)(xy+2*w);
-    for(int y=0;y<X->rows;y++){ check_stop(L,y); for(int x=0;x<w;x++){ float u=(float)get_at(X,y,x,0), v=(float)(Y?get_at(Y,y,x,0):get_at(X,y,x,1)); int p=sat32((double)(how?u*32:u)), q=sat32((double)(how?v*32:v)); if(how){ at[x]=(unsigned short)((q&31)*32+(p&31)); p>>=5; q>>=5; } xy[2*x]=sat16(p); xy[2*x+1]=sat16(q); }
+    double done=0; for(int y=0;y<X->rows;y++){ check_stop(L,y); toil(L,&done,(double)w*m->ch*(how?how*how:1)); for(int x=0;x<w;x++){ float u=(float)get_at(X,y,x,0), v=(float)(Y?get_at(Y,y,x,0):get_at(X,y,x,1)); int p=sat32((double)(how?u*32:u)), q=sat32((double)(how?v*32:v)); if(how){ at[x]=(unsigned short)((q&31)*32+(p&31)); p>>=5; q>>=5; } xy[2*x]=sat16(p); xy[2*x+1]=sat16(q); }
         remap_row(m,o,y,0,xy,at,w,how,b,cval); }
     lua_pushvalue(L,-2); return 1;
 }
@@ -169,9 +170,10 @@ static int k_resize_map(lua_State *L){
     if(!n || m->type==U8 || m->type==S8 || m->type==S32 || W<1 || H<1) return 0;
     Mat *o=mat_new(L,(int)h,(int)w,cn,m->type); if(w==W && h==H){ memcpy(o->data,m->data,bytes_of(m)); return 1; }
     const double sx=1./((double)w/W), sy=1./((double)h/H); const size_t sl=(size_t)W*(size_t)cn, dl=(size_t)w*(size_t)cn;
+    double done=0; const double work=(double)dl*2*n+(double)sl*(sy>1?sy:1);
     if(n==2 && fabs(sx-2)<DBL_EPSILON && fabs(sy-2)<DBL_EPSILON){
         const int even=cn==1 || cn==3 || cn==4, four=cn==1 || cn==4?(int)dl&~3:0;
-        for(int y=0;y<h;y++){ check_stop(L,y); for(size_t i=0;i<dl;i++){ const size_t a=2*(size_t)y*sl+2*(i-i%(size_t)cn)+i%(size_t)cn, b=a+(size_t)cn, c=a+sl, d=b+sl, at=(size_t)y*dl+i;
+        for(int y=0;y<h;y++){ check_stop(L,y); toil(L,&done,work); for(size_t i=0;i<dl;i++){ const size_t a=2*(size_t)y*sl+2*(i-i%(size_t)cn)+i%(size_t)cn, b=a+(size_t)cn, c=a+sl, d=b+sl, at=(size_t)y*dl+i;
             if(m->type==U16){ const uint16_t *S=(const uint16_t*)(const void*)m->data; int v=S[a]+S[b]+S[c]+S[d]; ((uint16_t*)(void*)o->data)[at]=even?(uint16_t)((v+2)>>2):CAST_U16((float)v*0.25f); }
             else if(m->type==S16){ const int16_t *S=(const int16_t*)(const void*)m->data; int v=S[a]+S[b]+S[c]+S[d]; ((int16_t*)(void*)o->data)[at]=even?(int16_t)((v+2)>>2):CAST_S16((float)v*0.25f); }
             else if(m->type==F32){ const float *S=(const float*)(const void*)m->data; float v=S[a]+S[b]; if((int)i<four){ float u=S[c]+S[d]; v+=u; } else { v+=S[c]; v+=S[d]; } ((float*)(void*)o->data)[at]=v*0.25f; }
@@ -179,9 +181,9 @@ static int k_resize_map(lua_State *L){
         return 1;
     }
     if(area && sx>=1 && sy>=1){
-        const int ix=(int)rint(sx), iy=(int)rint(sy); if(fabs(sx-ix)<DBL_EPSILON && fabs(sy-iy)<DBL_EPSILON){ for(int y=0;y<h;y++){ check_stop(L,y); AREA_CALL(_whole,m,o,y,ix,iy) } return 1; }
+        const int ix=(int)rint(sx), iy=(int)rint(sy); if(fabs(sx-ix)<DBL_EPSILON && fabs(sy-iy)<DBL_EPSILON){ for(int y=0;y<h;y++){ check_stop(L,y); toil(L,&done,work); AREA_CALL(_whole,m,o,y,ix,iy) } return 1; }
         AreaPart *X=(AreaPart*)lua_newuserdatauv(L,sizeof(AreaPart)*2*((size_t)W+(size_t)H),0), *Y=X+2*(size_t)W; const int nx=area_parts(W,(int)w,sx,X), ny=area_parts(H,(int)h,sy,Y); void *tmp=lua_newuserdatauv(L,sizeof(double)*2*dl,0);
-        const AreaPart *at=Y, *end=Y+ny; for(int y=0;y<h;y++){ check_stop(L,y); while(at<end && at->di<y) at++; AREA_CALL(_parts,m,o,y,X,nx,at,end,tmp) }
+        const AreaPart *at=Y, *end=Y+ny; for(int y=0;y<h;y++){ check_stop(L,y); toil(L,&done,work); while(at<end && at->di<y) at++; AREA_CALL(_parts,m,o,y,X,nx,at,end,tmp) }
         lua_pop(L,2); return 1;
     }
     const size_t wide=m->type==F64?sizeof(double):sizeof(float); void *lines=lua_newuserdatauv(L,wide*dl*(size_t)n,0);
@@ -190,7 +192,7 @@ static int k_resize_map(lua_State *L){
     for(int x=0;x<w;x++){ float f; int s; if(area){ s=(int)floor(x*sx); f=(float)((x+1)-(s+1)*ux); f=f<=0?0.f:f-(float)floor_of(f); } else { f=(float)((x+0.5)*sx-0.5); s=floor_of(f); f-=(float)s; } if(s<n/2-1){ lo=x+1; if(s<0 && n==2){ f=0; s=0; } } if(s+n/2>=W){ if(x<hi) hi=x; if(s>=W-1 && n==2){ f=0; s=W-1; } }
         float c[8]; weights1(n,f,c); for(int k=0;k<cn;k++){ ofs[x*cn+k]=s*cn+k; memcpy(al+(size_t)(x*cn+k)*(size_t)n,c,sizeof(float)*(size_t)n); } }
     for(int y=0;y<h;y++){ float f; if(area){ rows[y]=(int)floor(y*sy); f=(float)((y+1)-(rows[y]+1)*uy); f=f<=0?0.f:f-(float)floor_of(f); } else { f=(float)((y+0.5)*sy-0.5); rows[y]=floor_of(f); f-=(float)rows[y]; } weights1(n,f,be+(size_t)y*(size_t)n); }
-    for(int y=0;y<h;y++){ check_stop(L,y); switch(m->type){ case U16: resize_u16(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break; case S16: resize_s16(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break;
+    for(int y=0;y<h;y++){ check_stop(L,y); toil(L,&done,work); switch(m->type){ case U16: resize_u16(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break; case S16: resize_s16(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break;
         case F32: resize_f32k(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break; default: resize_f64(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); } }
     lua_pop(L,2); return 1;
 }
@@ -201,7 +203,7 @@ static void exact_line(int from, int to, int F, int *ofs, int64_t *w, int *lo, i
         if(k>=0 && from>1){ if(k<from-1){ ofs[v]=(int)k; volatile double r=f-k; r=r*one; w[2*v+1]=(int64_t)rint(r); w[2*v]=(int64_t)one-w[2*v+1]; } else { ofs[v]=from-1; if(v<b) b=v; } } else if(v+1>a) a=v+1; }
     *lo=a; *hi=b;
 }
-static int64_t fixed_mul(int64_t a, int64_t b){ __int128 p=(__int128)a*b; int neg=p<0; if(neg) p=-p; p=(p+((int64_t)1<<31))>>32; return neg?-(int64_t)p:(int64_t)p; }
+static int64_t fixed_mul(int64_t a, int64_t b){ __int128 p=(__int128)a*b; int neg=p<0; if(neg) p=-p; p=(p+((int64_t)1<<31))>>32; return (int64_t)(neg?-p:p); }
 static void exact_across(const Mat *m, int y, const int *ofs, const int64_t *w, int lo, int hi, int F, int64_t *d, int width){
     const int ch=m->ch, last=m->cols-1; for(int x=0;x<width;x++) for(int c=0;c<ch;c++){ if(x<lo || x>=hi) d[x*ch+c]=(int64_t)get_at(m,y,x<lo?0:last,c)*((int64_t)1<<F); else d[x*ch+c]=w[2*x]*(int64_t)get_at(m,y,ofs[x],c)+w[2*x+1]*(int64_t)get_at(m,y,ofs[x]+1,c); }
 }
@@ -210,7 +212,7 @@ static int k_resize_exact(lua_State *L){                                     /* 
     Mat *o=mat_new(L,(int)h,(int)w,m->ch,m->type); const int F=m->type==U8?8:m->type==S32?32:16; const size_t n=(size_t)w*(size_t)m->ch; int lx, hx, ly, hy, have[2]={-1,-1};
     int64_t *wx=(int64_t*)lua_newuserdatauv(L,(sizeof(int64_t)*2+sizeof(int))*(size_t)(w+h)+sizeof(int64_t)*2*n,0), *wy=wx+2*w, *line[2]={wy+2*h,wy+2*h+n}; int *ox=(int*)(line[1]+n), *oy=ox+w; double *out=room(L,n);
     exact_line(m->cols,(int)w,F,ox,wx,&lx,&hx); exact_line(m->rows,(int)h,F,oy,wy,&ly,&hy);
-    for(int y=0;y<h;y++){ check_stop(L,y); const int edge=y<ly || y>=hy, r=y<ly?0:y>=hy?m->rows-1:oy[y]; for(int k=r;k<=r+!edge;k++) if(have[k&1]!=k){ have[k&1]=k; exact_across(m,k,ox,wx,lx,hx,F,line[k&1],(int)w); }
+    double done=0; for(int y=0;y<h;y++){ check_stop(L,y); toil(L,&done,4.0*(double)n); const int edge=y<ly || y>=hy, r=y<ly?0:y>=hy?m->rows-1:oy[y]; for(int k=r;k<=r+!edge;k++) if(have[k&1]!=k){ have[k&1]=k; exact_across(m,k,ox,wx,lx,hx,F,line[k&1],(int)w); }
         const int64_t *a=line[r&1], *b=line[(r+1)&1], p=wy[2*y], q=wy[2*y+1]; const int G=edge || F==32?F:2*F;
         for(size_t i=0;i<n;i++){ int64_t v=edge?a[i]:F==32?fixed_mul(a[i],p)+fixed_mul(b[i],q):a[i]*p+b[i]*q; out[i]=(double)((v+((int64_t)1<<(G-1)))>>G); } put_row(o,y,out); }
     lua_pop(L,2); return 1;

@@ -1,5 +1,6 @@
 /* image_ncnn.c: the natives of Lua/compat/image_ncnn.lua on iOS/NcnnBridge.h (ncnn 20260526, third_party/ncnn). Matrices cross as bytes of float32 and a shape, so this file knows nothing of the
    engine's tensors. A net stays open while one of its extractors lives; both close when collected. */
+#include "compat.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,7 +49,7 @@ static int nc_names(lua_State *L){                                           /* 
     for(int i=0;i<count;i++){ const char *s=NULL; moc_ncnn_names(n->net,out,i,&s); lua_pushstring(L,s?s:""); lua_rawseti(L,-2,i+1); } return 1;
 }
 static int nc_extractor(lua_State *L){                                       /* (net[, options]) -> extractor | nil */
-    NcNet *n=nc_net(L); MocNcnnOptions o; nc_options(L,2,&o); NcEx *e=(NcEx*)lua_newuserdatauv(L,sizeof *e,1); e->ex=NULL; e->of=n;
+    MocNcnnOptions o; nc_net(L); nc_options(L,2,&o); NcNet *n=nc_net(L); NcEx *e=(NcEx*)lua_newuserdatauv(L,sizeof *e,1); e->ex=NULL; e->of=n;
     if(luaL_newmetatable(L,NC_EX)){ lua_pushcfunction(L,nc_ex_gc); lua_setfield(L,-2,"__gc"); } lua_setmetatable(L,-2); lua_pushvalue(L,1); lua_setiuservalue(L,-2,1);      /* the net outlives it */
     e->ex=moc_ncnn_extractor(n->net,&o); if(!e->ex){ lua_pushnil(L); return 1; } n->passes++; return 1;
 }
@@ -69,8 +70,8 @@ static int nc_extract(lua_State *L){                                         /* 
     int rc = !name && index<0 ? 1 : moc_ncnn_extract(e->ex,name,index,&data,shape,&rank); if(rc){ lua_pushnil(L); lua_pushinteger(L,rc); return 2; }
     size_t total=1; for(int i=0;i<rank;i++) total*=(size_t)shape[i];
     if(total>(SIZE_MAX>>4)){ free(data); lua_pushnil(L); lua_pushinteger(L,3); return 2; }
-    char *room=(char*)lua_newuserdatauv(L,total*sizeof(float)+1,0); memcpy(room,data,total*sizeof(float)); free(data);     /* the copy belongs to the collector before a string is made of it */
-    lua_pushlstring(L,room,total*sizeof(float)); lua_createtable(L,rank,0); for(int i=0;i<rank;i++){ lua_pushinteger(L,shape[i]); lua_rawseti(L,-2,i+1); } return 2;
+    if(moc_push_own(L,data,total*sizeof(float))) return lua_error(L);
+    lua_createtable(L,rank,0); for(int i=0;i<rank;i++){ lua_pushinteger(L,shape[i]); lua_rawseti(L,-2,i+1); } return 2;
 }
 static const luaL_Reg NC_FNS[] = { {"version",nc_version}, {"open",nc_open}, {"close",nc_close}, {"names",nc_names}, {"extractor",nc_extractor}, {"extractor_close",nc_ex_close}, {"input",nc_input}, {"extract",nc_extract}, {NULL,NULL} };
 int moc_image_ncnn_natives(lua_State *L){ luaL_newlib(L,NC_FNS); return 1; }  /* -> the table image_ncnn.lua gets as E.N */

@@ -109,7 +109,7 @@ static int l_inflate(lua_State *L) {                          /* a text that bre
     lua_setmetatable(L, -2);
     if (inflateInit2(&i->z, -15) != Z_OK) { lua_pushnil(L); lua_pushliteral(L, "inflate failed"); return 2; }
     i->open = 1; i->z.next_in = (Bytef *)(uintptr_t)s; i->z.avail_in = (uInt)n;
-    size_t cap = n * 4 + 256, len = 0; int r;
+    size_t cap = n * 4 + 256, len = 0; int r; if (cap > INFLATE_MAX) cap = INFLATE_MAX;
     do {
         char *p = realloc(i->buf, cap); if (!p) return luaL_error(L, "not enough memory");
         i->buf = p; i->z.next_out = (Bytef *)p + len; i->z.avail_out = (uInt)(cap - len);

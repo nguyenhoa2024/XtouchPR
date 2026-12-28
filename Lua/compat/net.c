@@ -79,7 +79,7 @@ extern char *moc_host_net_cookies(const char *url, int remove) __attribute__((we
 #define REQ_MT "async_http_request_object"      /* the name the original gives it; its methods: net_asyncreq.lua */
 #define SESSION_MT "proxy_session_object"
 static int no_host(lua_State *L) { lua_pushnil(L); lua_pushliteral(L, "http: this build has no streaming host"); return 2; }
-static void push_free(lua_State *L, char *s) { if (s) lua_pushstring(L, s); else lua_pushnil(L); free(s); }
+static int push_free(lua_State *L, char *s) { return moc_push_own(L, s, s ? strlen(s) : 0); }
 /* net_open(spec JSON, body | nil, session | nil) -> request | nil, reason */
 static int l_net_open(lua_State *L) {
     size_t n = 0; const char *spec = luaL_checkstring(L, 1), *body = luaL_optlstring(L, 2, NULL, &n);
@@ -88,16 +88,16 @@ static int l_net_open(lua_State *L) {
     void **p = lua_newuserdatauv(L, sizeof *p, 0); *p = NULL; luaL_setmetatable(L, REQ_MT);
     char *err = NULL; *p = moc_host_net_open(spec, body, n, s ? *s : NULL, &err);
     if (*p) { free(err); return 1; }
-    lua_pushnil(L); push_free(L, err ? err : strdup("http: cannot start the request")); return 2;
+    lua_pushnil(L); if (push_free(L, err ? err : strdup("http: cannot start the request"))) return lua_error(L); return 2;
 }
 /* request:poll(limit) -> ready, done, status, header lines | nil, data | nil, failure | nil, sent, to send, received, to receive */
 static int l_req_poll(lua_State *L) {
-    void **p = luaL_checkudata(L, 1, REQ_MT); lua_Integer limit = luaL_optinteger(L, 2, 1 << 20); luaL_argcheck(L, *p, 1, "closed request");
+    void **p = luaL_checkudata(L, 1, REQ_MT); lua_Integer limit = luaL_optinteger(L, 2, 1 << 20); luaL_argcheck(L, *p, 1, "closed request"); luaL_checkstack(L, 16, NULL);
     int status = -1; char *headers = NULL, *err = NULL; unsigned char *data = NULL; size_t n = 0; int64_t c[4] = {0};
     int r = moc_host_net_poll(*p, limit < 1 ? 1 : (size_t)limit, &status, &headers, &data, &n, &err, c);
-    luaL_checkstack(L, 12, NULL); lua_pushboolean(L, r & 1); lua_pushboolean(L, r & 2); lua_pushinteger(L, status); push_free(L, headers);
-    if (data) lua_pushlstring(L, (const char *)data, n); else lua_pushnil(L);
-    free(data); push_free(L, err); for (int i = 0; i < 4; i++) lua_pushinteger(L, (lua_Integer)c[i]);
+    lua_pushboolean(L, r & 1); lua_pushboolean(L, r & 2); lua_pushinteger(L, status); int full = push_free(L, headers); full |= moc_push_own(L, data, n); full |= push_free(L, err);
+    if (full) return luaL_error(L, "not enough memory");
+    for (int i = 0; i < 4; i++) lua_pushinteger(L, (lua_Integer)c[i]);
     return 10;
 }
 static int l_req_close(lua_State *L) { void **p = luaL_checkudata(L, 1, REQ_MT); if (*p) { void *h = *p; *p = NULL; moc_host_net_close(h); } return 0; }
@@ -109,13 +109,13 @@ static int l_session(lua_State *L) {
 static int l_session_gc(lua_State *L) { void **p = luaL_checkudata(L, 1, SESSION_MT); if (*p) { moc_host_net_session_free(*p); *p = NULL; } return 0; }
 static int l_cookies(lua_State *L) {
     const char *url = luaL_checkstring(L, 1); char *s = moc_host_net_cookies ? moc_host_net_cookies(url, lua_toboolean(L, 2)) : NULL;
-    push_free(L, s ? s : strdup("")); return 1;
+    if (push_free(L, s ? s : strdup(""))) return lua_error(L); return 1;
 }
 /* "png" -> "image/png"; nil when the system knows no type for it */
 static int l_mime(lua_State *L) {
     const char *ext = luaL_checkstring(L, 1); char *s = moc_host_net_mime ? moc_host_net_mime(ext) : NULL;
     if (!s || !*s) { free(s); lua_pushnil(L); return 1; }
-    push_free(L, s); return 1;
+    if (push_free(L, s)) return lua_error(L); return 1;
 }
 static void http_types(lua_State *L) {                      /* leaves the metatable of proxy sessions in N.session_mt */
     static const luaL_Reg req[] = {{"poll", l_req_poll}, {"close", l_req_close}, {"__gc", l_req_close}, {"__close", l_req_close}, {NULL, NULL}};

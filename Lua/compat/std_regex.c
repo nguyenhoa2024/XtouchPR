@@ -7,6 +7,7 @@
    records only; "perl", "perlw", "perlx" the same for Perl's syntax.
    The function: (text [, first [, how]]) -> first, last, group 1, … | nothing. how: 1 positions only; 2 true | false; 3 / 4 the last position of the shortest / longest match that begins exactly at first. */
 #include "compat.h"
+#include "std.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +16,7 @@ typedef unsigned char u8;
 enum { SET, ANYSTART, ALT, OPEN, CLOSE, ASSERT, BACKREF, LOOK, KEEP, MATCH };                                      /* NFA nodes */
 enum { A_EMPTY, A_SET, A_CAT, A_ALT, A_REPEAT, A_GROUP, A_ASSERT, A_BACKREF, A_LOOK, A_KEEP };                    /* syntax tree */
 enum { BOL, EOL, BUF_START, BUF_END, WORD_EDGE, NOT_EDGE, WORD_START, WORD_END, BUF_LAST, NO_WORD_BEFORE, NO_WORD_AFTER };                       /* assertions */
-enum { MAX_NODES = 200000, MAX_REPEAT = 32767, MAX_GROUPS = 32, MAX_STATES = 1000, HASH = 2003, MAX_STEPS = 20000000 };
+enum { MAX_NODES = 200000, MAX_REPEAT = 32767, MAX_GROUPS = 32, MAX_STATES = 1000, HASH = 2003, MAX_STEPS = 20000000, MAX_DEPTH = 5000, MAX_BUILD = 4000000 };
 typedef struct { u8 t, opt; int v, out, out2; } Node;                 /* v: set, group, assertion; ALT tries out first; opt: group inside an optional part, or a loop */
 typedef struct { u8 t, lazy; int a, b, min, max, v; } Tree;
 typedef struct { u8 bit[32]; } Set;
@@ -27,6 +28,7 @@ typedef struct {
     Node *node; int nodes, nodecap; Tree *tree; int trees, treecap; Set *set; int sets, setcap;
     int start, groups, loops; u8 icase, newline, backtrack, context, perl, grep, ere, block; int delim; u8 cls[256]; int classes;
     Dfa dfa[2]; int *stack, *mark, *list; int stamp;
+    long work; lua_State *L;                                          /* steps since Stop was looked at, while a search runs */
     u8 first[256]; u8 empty;                                          /* bytes a match can begin with; empty: it can also be empty (or begin with an assertion) */
 } Regex;
 #define HAS(s, c) ((s)->bit[(c) >> 3] >> ((c) & 7) & 1)
@@ -34,7 +36,7 @@ typedef struct {
 #define WORD(c) (isalnum(c) || (c) == '_')
 
 /* ---------- parser ---------- */
-typedef struct { Regex *r; const u8 *s, *e, *from; const char *error; int depth, base, opened[MAX_GROUPS + 1]; } Parser;              /* base: groups of the patterns before this one */
+typedef struct { Regex *r; const u8 *s, *e, *from; const char *error; int depth, base, opened[MAX_GROUPS + 1], deep, built; } Parser;              /* base: groups of the patterns before this one */
 enum { T_END, T_CHAR, T_ANY, T_BRACKET, T_OPEN, T_CLOSE, T_ALT, T_STAR, T_PLUS, T_OPTION, T_BRACE, T_ASSERT, T_CLASS, T_BACKREF, T_BAD };
 typedef struct { int t, v, n; } Token;                                /* n: bytes */
 
@@ -99,7 +101,7 @@ static Token peek(Parser *p, int start) {                             /* basic e
             return t;
         }
         static const char k[] = "bB<>`'"; static const int a[] = {WORD_EDGE, NOT_EDGE, WORD_START, WORD_END, BUF_START, BUF_END};
-        const char *q = strchr(k, c);
+        const char *q = c ? strchr(k, c) : NULL;
         if (q) { t.t = T_ASSERT; t.v = a[q - k]; }
         else if (strchr("wWsS", c)) t.t = T_CLASS;
         else if (c >= '1' && c <= '9') { t.t = T_BACKREF; t.v = c - '0'; }
@@ -263,16 +265,27 @@ static int node(Parser *p, int t, int v, int out, int out2) {
     r->node[r->nodes] = (Node){(u8)t, 0, v, out, out2}; return r->nodes++;
 }
 /* optional: the group is the body of an operator that allows none of it. copy: this is not the first copy {n,m} makes: there glibc forgets the mark of the groups inside, which shows in what they hold. */
-static int build(Parser *p, int a, int next, int optional, int copy) {
-    Regex *r = p->r; if (p->error) return next;
-    Tree t = r->tree[a];
+static int build_one(Parser *p, Tree t, int a, int next, int optional, int copy);
+static int build(Parser *p, int a, int next, int optional, int copy) {       /* operators behind operators nest as deep as the pattern is long, and x{n} of nothing makes no node: both have a limit */
+    if (p->error) return next;
+    if (p->deep >= MAX_DEPTH || ++p->built > MAX_BUILD) { p->error = "Regular expression too big"; return next; }
+    p->deep++; next = build_one(p, p->r->tree[a], a, next, optional, copy); p->deep--; return next;
+}
+static int build_one(Parser *p, Tree t, int a, int next, int optional, int copy) {
+    Regex *r = p->r;
     switch (t.t) {
         case A_SET: return node(p, SET, t.v, next, -1);
         case A_CAT: {                                                 /* long texts are left-deep: no recursion to the left */
             int right = a; while (r->tree[right].t == A_CAT) { next = build(p, r->tree[right].b, next, 0, copy); right = r->tree[right].a; }
             return build(p, right, next, 0, copy);
         }
-        case A_ALT: { int x = build(p, t.a, next, 0, copy), y = build(p, t.b, next, 0, copy); return node(p, ALT, 0, x, y); }
+        case A_ALT: {                                                 /* a list of alternatives (grep -f) is left-deep as well */
+            int n = 0, k = 0, at = a; for (; r->tree[at].t == A_ALT; at = r->tree[at].a) n++;
+            int *up = malloc((size_t)n * sizeof(int)); if (!up) { p->error = "Memory exhausted"; return next; }
+            for (int i = a; k < n; i = r->tree[i].a) up[k++] = r->tree[i].b;
+            int x = build(p, at, next, 0, copy); while (k && !p->error) { int y = build(p, up[--k], next, 0, copy); x = node(p, ALT, 0, x, y); }
+            free(up); return x;
+        }
         case A_GROUP: {
             int c = node(p, CLOSE, t.v, next, -1), x = build(p, t.a, c, 0, copy), o = node(p, OPEN, t.v, x, -1);
             if (!p->error) r->node[c].opt = (u8)optional;
@@ -368,13 +381,15 @@ static int dfa_step(Regex *r, Dfa *d, int from, int cls, int c) {     /* c: a by
     return to * 2 + hit;
 }
 static int before(const Regex *r, const u8 *s, size_t at) { return !r->context ? 0 : at == 0 ? AT_START : side(r, s[at - 1]); }
+static void working(Regex *r, long n) { if ((r->work += n) >= 30000000) { r->work = 0; moc_lua_poll(r->L); } }
 /* Runs from `at`. how 0: does any match exist (unanchored), result: where one ends; 1: longest from here; 2: shortest from here. -1 = none, -2 = no memory */
 static long run_dfa(Regex *r, Dfa *d, const u8 *s, size_t len, size_t at, int how) {
     int st = dfa_state(r, d, &r->start, 1, before(r, s, at)), row = r->classes + 1; long last = -1;
     if (st < 0) return -2;
-    for (size_t i = at;; i++) {
+    for (size_t i = at, seen = at;; i++) {
+        if (i - seen >= 256) { working(r, 256); seen = i; }
         int c = i < len ? s[i] : -1, cls = c < 0 ? r->classes : r->cls[c], t = d->table[st * row + cls];
-        if (t < 0 && (t = dfa_step(r, d, st, cls, c)) < 0) return -2;
+        if (t < 0) { working(r, r->nodes); if ((t = dfa_step(r, d, st, cls, c)) < 0) return -2; }
         if (t & 1) { last = (long)i; if (how != 1) return last; }
         if (c < 0) return last;
         st = t >> 1;
@@ -401,7 +416,9 @@ static int walk(Regex *r, const u8 *s, size_t len, size_t from, size_t to, Span 
     int *head = rev, *link = rev + r->nodes; for (int i = 0; i < r->nodes; i++) head[i] = -1;      /* reverse lists of the empty moves; link[2i], link[2i+1]: moves of node i */
     for (int i = 0; i < r->nodes; i++) { Node *x = &r->node[i]; if (x->t == SET || x->t == MATCH) continue; link[i * 2] = head[x->out]; head[x->out] = i * 2; if (x->t == ALT && x->out2 != x->out) { link[i * 2 + 1] = head[x->out2]; head[x->out2] = i * 2 + 1; } }
 #define CAN(row, k) (v[(row) * (size_t)words + (size_t)((k) >> 5)] >> ((k) & 31) & 1u)
+    long done = 0;
     for (size_t row = rows; row-- > 0;) {
+        if ((done += r->nodes) >= 30000000) { done = 0; if (moc_host_should_stop && moc_host_should_stop()) { free(v); free(rev); return 0; } }
         size_t at = from + row; int top = 0, prev = before(r, s, at), next = at < len ? r->context ? side(r, s[at]) : 0 : AT_START;
         for (int i = 0; i < r->nodes; i++) { Node *x = &r->node[i]; if (x->t == MATCH ? at == to : x->t == SET && at < to && HAS(&r->set[x->v], s[at]) && CAN(row + 1, x->out)) { v[row * (size_t)words + (size_t)(i >> 5)] |= 1u << (i & 31); r->stack[top++] = i; } }
         while (top) for (int k = head[r->stack[--top]]; k >= 0;) { int i = k >> 1; k = link[k]; if (CAN(row, i) || (r->node[i].t == ASSERT && !holds(r, r->node[i].v, prev, next))) continue; v[row * (size_t)words + (size_t)(i >> 5)] |= 1u << (i & 31); r->stack[top++] = i; }
@@ -430,6 +447,7 @@ static long backtrack(Search *q, int cur, long at, Span *g, int longest, long en
     if (!stack || !now || !keep) { free(stack); free(now); free(keep); return -2; }
     Span *grp = (Span *)(void *)(now + 2), *old = grp + groups; long *loop = now + 2 + spans * 2;
     memcpy(grp, g, spans * sizeof(long)); memcpy(old, g, spans * sizeof(long)); for (int i = 0; i < r->loops; i++) loop[i] = -1;
+    const long dear = (long)(size / 256);                             /* a step that copies much counts for more */
     for (;;) {
         Node *x = &r->node[cur]; int fail = 0;
         if (++q->steps > MAX_STEPS) { best = -2; break; }
@@ -439,7 +457,7 @@ static long backtrack(Search *q, int cur, long at, Span *g, int longest, long en
                 int first = x->out, second = x->out2;
                 if (x->opt) { if (loop[x->v] == at) { cur = x->opt == 2 ? first : second; break; } loop[x->v] = at; }        /* a turn that matched nothing is the last one */
                 if (top + size > cap) { long *n = cap * sizeof(long) > ((size_t)256 << 20) ? NULL : realloc(stack, cap * 2 * sizeof(long)); if (!n) { best = -2; goto out; } stack = n; cap *= 2; }
-                now[0] = second; now[1] = at; memcpy(stack + top, now, size * sizeof(long)); top += size;
+                now[0] = second; now[1] = at; memcpy(stack + top, now, size * sizeof(long)); top += size; q->steps += dear;
                 cur = first; break;
             }
             case OPEN: case CLOSE: at_group(x, grp, old, at, groups); cur = x->out; break;
@@ -486,6 +504,7 @@ static int regex_find(lua_State *L) {
     int groups = (r->groups < MAX_GROUPS ? r->groups : MAX_GROUPS) + 1; Span g[MAX_GROUPS + 1]; long end = -1; size_t at = (size_t)(init - 1);
     if (init < 1 || at > len) { if (how == 2) { lua_pushboolean(L, 0); return 1; } return 0; }
     if (r->stamp > 0x7ffffff0) { memset(r->mark, 0, sizeof(int) * (size_t)r->nodes * 2); r->stamp = 0; }
+    r->L = L;
     if (r->backtrack) {
         Search q = {r, s, len, 0, 0};
         for (; at <= len; at++) {
@@ -502,7 +521,7 @@ static int regex_find(lua_State *L) {
         if (end >= 0 && how != 2) for (size_t most = (size_t)end;; at++) {
             if (at > most) { end = -1; break; }
             if (!r->empty && (at == len || !r->first[s[at]])) continue;
-            end = run_dfa(r, &r->dfa[0], s, len, at, 1);
+            working(r, 64); end = run_dfa(r, &r->dfa[0], s, len, at, 1);
             if (end != -1) break;
         }
     }
@@ -512,7 +531,7 @@ static int regex_find(lua_State *L) {
     if (how > 2) { lua_pushinteger(L, end); return 1; }
     lua_pushinteger(L, (lua_Integer)at + 1); lua_pushinteger(L, end);
     if (how == 1) return 2;
-    if (groups > 1 && !r->backtrack && !walk(r, s, len, at, (size_t)end, g, groups)) for (int i = 0; i < groups; i++) g[i].so = -1;
+    if (groups > 1 && !r->backtrack && !walk(r, s, len, at, (size_t)end, g, groups)) { moc_lua_poll(L); for (int i = 0; i < groups; i++) g[i].so = -1; }
     for (int i = 1; i < groups; i++) if (g[i].so < 0 || g[i].eo < 0) lua_pushliteral(L, ""); else lua_pushlstring(L, text + g[i].so, (size_t)(g[i].eo - g[i].so));
     return groups + 1;
 }

@@ -215,9 +215,9 @@ static int f_surf(lua_State *L){
     if(mask && (mw!=w || mh!=h)) return luaL_argerror(L,2,"mask of another size");
     if(given) luaL_checktype(L,3,LUA_TTABLE);
     if(w>=(1<<30) || h>=(1<<30)) return luaL_argerror(L,1,"picture too large");
-    Pool P; memset(&P,0,sizeof P); KPV k={0}; float *desc=NULL; int code=setjmp(P.out); if(code) return ended(L,&P,code);
-    if(given) kp_read(L,3,&P,&k);
-    if(w>0 && h>0) found=surf_run(&P,img,w,h,mask,&k,given,want?&desc:NULL,&o); else k.n=0;
+    Pool *P=pool_new(L); KPV k={0}; float *desc=NULL; int code=setjmp(P->out); if(code) return ended(L,P,code);
+    if(given) kp_read(L,3,P,&k);
+    if(w>0 && h>0) found=surf_run(P,img,w,h,mask,&k,given,want?&desc:NULL,&o); else k.n=0;
     kp_write(L,&k); if(desc && k.n>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*(o.extended?128:64)*sizeof(float)); else lua_pushnil(L);
-    lua_pushinteger(L,found); pool_free(&P); return 3;
+    lua_pushinteger(L,found); pool_free(P); return 3;
 }

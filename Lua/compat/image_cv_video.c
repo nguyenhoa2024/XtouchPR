@@ -13,35 +13,39 @@
 /* The matrix of image_cv.c, as it lays it out. */
 #include "image_cv_view.h"
 enum { U8, S8, U16, S16, S32, F32, F64 };
-static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
+static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); if(m->rows<1 || m->cols<1) luaL_argerror(L,i,"the cv.mat has no elements"); return m; }
 extern int moc_img_stop(void);                                               /* the script was asked to stop */
+extern void moc_native_grew(lua_State *L, size_t n);                          /* AutoBridge.c */
+extern size_t moc_native_room(void);
 static void *room(lua_State *L, size_t n){ luaL_checkstack(L,4,"image.cv.video"); return lua_newuserdatauv(L,n?n:1,0); }      /* scratch, collected later */
 static void stop_check(lua_State *L){ if(moc_img_stop()) luaL_error(L,"stopped"); }
-static int refl(int p, int n){ if(n==1) return 0; for(;;){ if(p<0) p=-p; else if(p>=n) p=2*n-2-p; else return p; } }      /* BORDER_REFLECT_101 */
+/* the same where a row can be a lot of work: `done` adds up the steps since the last look */
+static void toil(lua_State *L, double *done, double steps){ if((*done+=steps)>=3e7){ *done=0; stop_check(L); } }
+static int refl(int p, int n){ if((unsigned)p<(unsigned)n) return p; if(n==1) return 0; int t=2*n-2; p%=t; if(p<0) p+=t; return p<n?p:t-p; }      /* BORDER_REFLECT_101 */
 static int rnd(double v){ return v>=2147483647.0?INT_MAX:v<=-2147483648.0?INT_MIN:(int)lrint(v); }                       /* cvRound / saturate_cast<int> */
-static int flr(double v){ int i=(int)v; return i-(v<i); }
+static int flr(double v){ if(!(v>-2147483648.0 && v<2147483647.0)) return v>0?INT_MAX:INT_MIN; int i=(int)v; return i-(v<i); }
 static int descale(int v, int n){ return (v+(1<<(n-1)))>>n; }
 static const float *f32(const Mat *m){ return (const float*)(const void*)m->data; }
 
 /* ---------- calcOpticalFlowPyrLK ---------- */
 typedef struct { int w, h; unsigned char *core, *pad; } Level;              /* core: w x h; pad: (w + 2 ww) x (h + 2 wh), the picture mirrored around it */
 static void lk_pad(lua_State *L, Level *v, int cn, int ww, int wh){
-    int W=v->w+2*ww; v->pad=(unsigned char*)room(L,(size_t)W*(size_t)(v->h+2*wh)*(size_t)cn);
-    for(int y=-wh;y<v->h+wh;y++){ const unsigned char *s=v->core+(size_t)refl(y,v->h)*(size_t)v->w*(size_t)cn; unsigned char *d=v->pad+(size_t)(y+wh)*(size_t)W*(size_t)cn;
+    double done=0; int W=v->w+2*ww; v->pad=(unsigned char*)room(L,(size_t)W*(size_t)(v->h+2*wh)*(size_t)cn);
+    for(int y=-wh;y<v->h+wh;y++){ const unsigned char *s=v->core+(size_t)refl(y,v->h)*(size_t)v->w*(size_t)cn; unsigned char *d=v->pad+(size_t)(y+wh)*(size_t)W*(size_t)cn; toil(L,&done,W);
         for(int x=-ww;x<v->w+ww;x++) memcpy(d+(size_t)(x+ww)*(size_t)cn,s+(size_t)refl(x,v->w)*(size_t)cn,(size_t)cn); }
 }
-static void pyr_down(const Level *s, Level *d, int cn){
-    static const int K[5]={1,4,6,4,1};
+static void pyr_down(lua_State *L, const Level *s, Level *d, int cn){
+    static const int K[5]={1,4,6,4,1}; double done=0;
     for(int y=0;y<d->h;y++) for(int x=0;x<d->w;x++) for(int c=0;c<cn;c++){ int sum=0;
         for(int j=0;j<5;j++){ const unsigned char *r=s->core+(size_t)refl(2*y+j-2,s->h)*(size_t)s->w*(size_t)cn; int t=0; for(int i=0;i<5;i++) t+=K[i]*r[refl(2*x+i-2,s->w)*cn+c]; sum+=K[j]*t; }
-        d->core[((size_t)y*(size_t)d->w+(size_t)x)*(size_t)cn+(size_t)c]=(unsigned char)((sum+128)>>8); }
+        d->core[((size_t)y*(size_t)d->w+(size_t)x)*(size_t)cn+(size_t)c]=(unsigned char)((sum+128)>>8); if(!c) toil(L,&done,30.0*cn); }
 }
 /* -> number of the last level; lv[0 .. that] */
 static int lk_pyramid(lua_State *L, const Mat *m, Level *lv, int ww, int wh, int max_level){
     int cn=m->ch, w=m->cols, h=m->rows;
     for(int level=0;level<=max_level;level++){
         lv[level].w=w; lv[level].h=h;
-        if(level==0) lv[0].core=m->data; else { lv[level].core=(unsigned char*)room(L,(size_t)w*(size_t)h*(size_t)cn); pyr_down(&lv[level-1],&lv[level],cn); }
+        if(level==0) lv[0].core=m->data; else { lv[level].core=(unsigned char*)room(L,(size_t)w*(size_t)h*(size_t)cn); pyr_down(L,&lv[level-1],&lv[level],cn); }
         lk_pad(L,&lv[level],cn,ww,wh);
         w=(w+1)/2; h=(h+1)/2; if(w<=ww || h<=wh) return level;
     }
@@ -77,7 +81,7 @@ static int v_lk(lua_State *L){
         size_t full=(size_t)(I0->cols+2*ww)*(size_t)(I0->rows+2*wh)*(size_t)cn2;
         short *deriv=(short*)room(L,sizeof(short)*full), *win=(short*)room(L,sizeof(short)*(size_t)ww*(size_t)wh*(size_t)(cn+cn2)), *dwin=win+(size_t)ww*(size_t)wh*(size_t)cn;
         int *t0=(int*)room(L,sizeof(int)*(size_t)(I0->cols+2)*(size_t)cn*2), *t1=t0+(size_t)(I0->cols+2)*(size_t)cn;
-        const float halfx=(float)(ww-1)*0.5f, halfy=(float)(wh-1)*0.5f, FLT_SCALE=1.f/(1<<20); const int wn=ww*cn;
+        const float halfx=(float)(ww-1)*0.5f, halfy=(float)(wh-1)*0.5f, FLT_SCALE=1.f/(1<<20); const int wn=ww*cn; double done=0;
         for(int level=max_level;level>=0;level--){
             stop_check(L);
             const Level *li=&pi[level], *lj=&pj[level]; int cols=li->w, rows=li->h, W=cols+2*ww, stepI=W*cn, dstep=W*cn2;
@@ -110,6 +114,7 @@ static int v_lk(lua_State *L){
                 if(mine<min_eig || Dt<FLT_EPSILON){ if(level==0) status[p]=0; continue; }
                 Dt=1.f/Dt; nx-=halfx; ny-=halfy; float pdx=0, pdy=0;
                 for(int j=0;j<max_count;j++){
+                    toil(L,&done,(double)wn*wh*3);
                     int inx=flr(nx), iny=flr(ny);
                     if(!(nx==nx && ny==ny) || inx<-ww || inx>=cols || iny<-wh || iny>=rows){ if(level==0) status[p]=0; break; }
                     a=nx-(float)inx; b=ny-(float)iny;
@@ -161,9 +166,9 @@ static void gauss_kernel(float *k, int n, double sigma){
 }
 /* cv::sepFilter2D with one symmetric kernel of n taps for rows and columns; d may be s; tmp: w * h. A row of more than five taps is summed from its left end, a shorter one from its centre (the pair beside
    it first); a column always from its centre. */
-static void blur_f32(const float *s, float *d, int w, int h, const float *k, int n, float *tmp){
-    int r=n/2;
-    for(int y=0;y<h;y++){ const float *S=s+(size_t)y*(size_t)w; float *T=tmp+(size_t)y*(size_t)w;
+static void blur_f32(lua_State *L, const float *s, float *d, int w, int h, const float *k, int n, float *tmp){
+    int r=n/2; double done=0;
+    for(int y=0;y<h;y++){ toil(L,&done,(double)w*n); const float *S=s+(size_t)y*(size_t)w; float *T=tmp+(size_t)y*(size_t)w;
         for(int x=0;x<w;x++){ float v; int in=x>=r && x<w-r;
 #define TAP(j) (in?S[x+(j)]:S[refl(x+(j),w)])
             if(n>5){ v=k[0]*TAP(-r); for(int j=1;j<n;j++) v+=k[j]*TAP(j-r); }
@@ -171,7 +176,7 @@ static void blur_f32(const float *s, float *d, int w, int h, const float *k, int
             else { float z=(TAP(-1)+TAP(1))*k[r+1]; v=S[x]*k[r]+z; if(n==5) v+=(TAP(2)+TAP(-2))*k[r+2]; }
 #undef TAP
             T[x]=v; } }
-    for(int y=0;y<h;y++){ float *o=d+(size_t)y*(size_t)w; const float *c=tmp+(size_t)y*(size_t)w;
+    for(int y=0;y<h;y++){ toil(L,&done,(double)w*n); float *o=d+(size_t)y*(size_t)w; const float *c=tmp+(size_t)y*(size_t)w;
         for(int x=0;x<w;x++) o[x]=k[r]*c[x];
         for(int j=1;j<=r;j++){ const float *p=tmp+(size_t)refl(y-j,h)*(size_t)w, *q=tmp+(size_t)refl(y+j,h)*(size_t)w; for(int x=0;x<w;x++) o[x]+=k[r+j]*(q[x]+p[x]); } }
 }
@@ -197,10 +202,10 @@ static void warp(lua_State *L, const float *fs, float *fd, const unsigned char *
     if(!persp){ ad=(int*)room(L,sizeof(int)*(size_t)dw*2); bd=ad+dw; for(int x=0;x<dw;x++){ ad[x]=rnd(M[0]*x*1024); bd[x]=rnd(M[3]*x*1024); } }
     int bh0=dh<32?dh:32, bw0=4096/bh0<dw?4096/bh0:dw;
     for(int y=0;y<dh;y++){
-        int X0=0, Y0=0; if(!persp){ int delta=linear?16:512; X0=rnd((M[1]*y+M[2])*1024)+delta; Y0=rnd((M[4]*y+M[5])*1024)+delta; }
+        int X0=0, Y0=0; if(!persp){ int delta=linear?16:512; X0=(int)((unsigned)rnd((M[1]*y+M[2])*1024)+(unsigned)delta); Y0=(int)((unsigned)rnd((M[4]*y+M[5])*1024)+(unsigned)delta); }
         for(int x=0;x<dw;x++){
             int X, Y;
-            if(!persp){ X=X0+ad[x]; Y=Y0+bd[x]; if(linear){ X>>=5; Y>>=5; } else { X>>=10; Y>>=10; } }
+            if(!persp){ X=(int)((unsigned)X0+(unsigned)ad[x]); Y=(int)((unsigned)Y0+(unsigned)bd[x]); if(linear){ X>>=5; Y>>=5; } else { X>>=10; Y>>=10; } }
             else { int xb=x/bw0*bw0, x1=x-xb; double Xb=M[0]*xb+M[1]*y+M[2], Yb=M[3]*xb+M[4]*y+M[5], Wb=M[6]*xb+M[7]*y+M[8], W=Wb+M[6]*x1; W=W!=0?(linear?32.:1.)/W:0;
                 double fX=(Xb+M[0]*x1)*W, fY=(Yb+M[3]*x1)*W; fX=fX<(double)INT_MIN?(double)INT_MIN:fX>(double)INT_MAX?(double)INT_MAX:fX; fY=fY<(double)INT_MIN?(double)INT_MIN:fY>(double)INT_MAX?(double)INT_MAX:fY; X=rnd(fX); Y=rnd(fY); }
             if(!linear){ int sx=short_of(X), sy=short_of(Y); ud[(size_t)y*(size_t)dw+(size_t)x]=(unsigned)sx<(unsigned)sw && (unsigned)sy<(unsigned)sh?us[(size_t)sy*(size_t)sw+(size_t)sx]:0; continue; }
@@ -310,10 +315,10 @@ static int v_ecc(lua_State *L){
     float *imf=(float*)room(L,sizeof(float)*nd*4), *gx=imf+nd, *gy=gx+nd, *pmf=gy+nd, *jac=(float*)room(L,sizeof(float)*ns*(size_t)np), *map=(float*)(void*)Wm->data;
     unsigned char *pm=(unsigned char*)room(L,nd+ns), *im=pm+nd; float kernel[256]; gauss_kernel(kernel,gs,0);
     for(size_t i=0;i<nd;i++) pm[i]=Mk?Mk->data[i]>0:1;
-    to_f32(T,tf); blur_f32(tf,tf,ws,hs,kernel,gs,tmp);
-    for(size_t i=0;i<nd;i++) pmf[i]=pm[i]; blur_f32(pmf,pmf,wd,hd,kernel,gs,tmp);
+    to_f32(T,tf); blur_f32(L,tf,tf,ws,hs,kernel,gs,tmp);
+    for(size_t i=0;i<nd;i++) pmf[i]=pm[i]; blur_f32(L,pmf,pmf,wd,hd,kernel,gs,tmp);
     for(size_t i=0;i<nd;i++){ float v=pmf[i]*(float)(0.5/0.95); int q=rnd(v); pm[i]=(unsigned char)(q<0?0:q>255?255:q); pmf[i]=(float)pm[i]; }
-    to_f32(Im,imf); blur_f32(imf,imf,wd,hd,kernel,gs,tmp);
+    to_f32(Im,imf); blur_f32(L,imf,imf,wd,hd,kernel,gs,tmp);
     for(int y=0;y<hd;y++) for(int x=0;x<wd;x++){ size_t i=(size_t)y*(size_t)wd+(size_t)x;
         gx[i]=(-0.5f*imf[(size_t)y*(size_t)wd+(size_t)refl(x-1,wd)]+0.5f*imf[(size_t)y*(size_t)wd+(size_t)refl(x+1,wd)])*pmf[i];
         gy[i]=(-0.5f*imf[(size_t)refl(y-1,hd)*(size_t)wd+(size_t)x]+0.5f*imf[(size_t)refl(y+1,hd)*(size_t)wd+(size_t)x])*pmf[i]; }
@@ -374,8 +379,9 @@ static void fb_gaussian(int n, double sigma, float *g, float *xg, float *xxg, do
 }
 static void fb_poly_exp(lua_State *L, const float *src, float *dst, int width, int height, int n, double sigma){
     float *kbuf=(float*)room(L,sizeof(float)*(size_t)(n*6+3)), *rowb=(float*)room(L,sizeof(float)*(size_t)(width+n*2)*3), *g=kbuf+n, *xg=g+n*2+1, *xxg=xg+n*2+1, *row=rowb+n*3; double ig11, ig03, ig33, ig55;
-    fb_gaussian(n,sigma,g,xg,xxg,&ig11,&ig03,&ig33,&ig55);
+    fb_gaussian(n,sigma,g,xg,xxg,&ig11,&ig03,&ig33,&ig55); double done=0;
     for(int y=0;y<height;y++){
+        toil(L,&done,(double)width*n*8);
         float g0=g[0], g1, g2; const float *s0=src+(size_t)y*(size_t)width, *s1; float *d=dst+(size_t)y*(size_t)width*5;
         for(int x=0;x<width;x++){ row[x*3]=s0[x]*g0; row[x*3+1]=row[x*3+2]=0.f; }
         for(int k=1;k<=n;k++){ g0=g[k]; g1=xg[k]; g2=xxg[k]; s0=src+(size_t)(y-k>0?y-k:0)*(size_t)width; s1=src+(size_t)(y+k<height-1?y+k:height-1)*(size_t)width;
@@ -436,8 +442,9 @@ static void fb_update_box(lua_State *L, const float *R0, const float *R1, float 
 static void fb_update_gauss(lua_State *L, const float *R0, const float *R1, float *flowa, float *M, int width, int height, int block, int update){
     int m=block/2, y0=0, y1, min_stripe=(1<<10)/width>block?(1<<10)/width:block; double sigma=m*0.3, s=1;
     float *vb=(float*)room(L,sizeof(float)*((size_t)(width+m*2+2)*5+(size_t)width*5+(size_t)m+1)), *vsum=vb+(m+1)*5, *hsum=vb+(size_t)(width+m*2+2)*5, *kernel=hsum+(size_t)width*5;
-    kernel[0]=(float)s; for(int i=1;i<=m;i++){ float t=(float)exp(-i*i/(2*sigma*sigma)); kernel[i]=t; s+=t*2; } s=1./s; for(int i=0;i<=m;i++) kernel[i]=(float)(kernel[i]*s);
+    kernel[0]=(float)s; for(int i=1;i<=m;i++){ float t=(float)exp(-i*i/(2*sigma*sigma)); kernel[i]=t; s+=t*2; } s=1./s; for(int i=0;i<=m;i++) kernel[i]=(float)(kernel[i]*s); double done=0;
     for(int y=0;y<height;y++){
+        toil(L,&done,(double)width*m*15);
         float *flow=flowa+(size_t)y*(size_t)width*2; const float *c=M+(size_t)y*(size_t)width*5;
         for(int x=0;x<width*5;x++) vsum[x]=c[x]*kernel[0];
         for(int i=1;i<=m;i++){ const float *p=M+(size_t)(y+i<height-1?y+i:height-1)*(size_t)width*5, *q=M+(size_t)(y-i>0?y-i:0)*(size_t)width*5; for(int x=0;x<width*5;x++) vsum[x]+=(p[x]+q[x])*kernel[i]; }
@@ -483,7 +490,7 @@ static int v_farneback(lua_State *L){
             } else memset(flow,0,sizeof(float)*(size_t)width*(size_t)height*2);
         } else { float *t=(float*)room(L,sizeof(float)*(size_t)ph*(size_t)width*2); resize_f32(prev_flow,pw,ph,flow,width,height,2,t); lua_pop(L,1); for(size_t i=0;i<(size_t)width*(size_t)height*2;i++) flow[i]*=(float)(1./pyr); }
         float *kernel=(float*)room(L,sizeof(float)*(size_t)smooth); gauss_kernel(kernel,smooth,sigma);
-        for(int i=0;i<2;i++){ to_f32(img[i],fimg); blur_f32(fimg,blurred,w0,h0,kernel,smooth,tmp); resize_f32(blurred,w0,h0,I,width,height,1,tmp); fb_poly_exp(L,I,R[i],width,height,poly_n,poly_sigma); }
+        for(int i=0;i<2;i++){ to_f32(img[i],fimg); blur_f32(L,fimg,blurred,w0,h0,kernel,smooth,tmp); resize_f32(blurred,w0,h0,I,width,height,1,tmp); fb_poly_exp(L,I,R[i],width,height,poly_n,poly_sigma); }
         lua_pop(L,1);
         fb_matrices(R[0],R[1],flow,Mm,width,height,0,height);
         for(int i=0;i<iters;i++){ stop_check(L); if(flags&256) fb_update_gauss(L,R[0],R[1],flow,Mm,width,height,winsize,i<iters-1); else fb_update_box(L,R[0],R[1],flow,Mm,width,height,winsize,i<iters-1); }
@@ -511,7 +518,11 @@ static int v_bg_new(lua_State *L){
     Bg *b=(Bg*)lua_newuserdatauv(L,sizeof *b,0); memset(b,0,sizeof *b); b->kind=kind; b->history=history>0?history:500; b->threshold=th>0?th:kind==MOG2?16.f:400.f; b->shadows=lua_toboolean(L,4);
     if(luaL_newmetatable(L,BG_MT)){ lua_pushcfunction(L,bg_gc); lua_setfield(L,-2,"__gc"); } lua_setmetatable(L,-2); return 1;
 }
-static void *bg_alloc(lua_State *L, Bg *b, size_t n){ void *p=n<((size_t)768<<20)?calloc(1,n?n:1):NULL; if(!p){ bg_free(b); luaL_error(L,"image.cv.video: out of memory for the background model"); } return p; }
+/* outside Lua's memory, so its collector is told: a script that makes a model for every picture would otherwise hold all the dropped ones */
+static void *bg_alloc(lua_State *L, Bg *b, size_t n){
+    if(n>moc_native_room()) lua_gc(L,LUA_GCCOLLECT);
+    void *p=n<((size_t)768<<20) && n<=moc_native_room()?calloc(1,n?n:1):NULL; if(!p){ bg_free(b); luaL_error(L,"image.cv.video: out of memory for the background model"); } return p;
+}
 static void randu_u8(uint64_t *state, unsigned char *arr, size_t total, int n){
     uint64_t t=*state; unsigned idiff=(unsigned)(n-1);
 #define NEXT(x) ((uint64_t)(unsigned)(x)*4164903690u+((x)>>32))
@@ -560,6 +571,7 @@ static int v_bg_apply(lua_State *L){
         bg_free(b); b->rows=rows; b->cols=cols; b->ch=nch; b->type=m->type;
         if(b->kind==MOG2){ b->gmm=(Gmm*)bg_alloc(L,b,sizeof(Gmm)*px*5); b->mean=(float*)bg_alloc(L,b,sizeof(float)*px*5*(size_t)nch); b->modes=(unsigned char*)bg_alloc(L,b,px); }
         else { b->model=(unsigned char*)bg_alloc(L,b,px*21*(size_t)(nch+1)); for(int i=0;i<3;i++){ b->index[i]=(unsigned char*)bg_alloc(L,b,px); b->nextu[i]=(unsigned char*)bg_alloc(L,b,px); b->counter[i]=0; } }
+        moc_native_grew(L,b->kind==MOG2?px*(5*sizeof(Gmm)+5*sizeof(float)*(size_t)nch+1):px*(21*(size_t)(nch+1)+6));
     }
     ++b->nframes; { int f2=2*b->nframes; rate=rate>=0 && b->nframes>1?rate:1./(f2<b->history?f2:b->history); }
     if(b->kind==MOG2){

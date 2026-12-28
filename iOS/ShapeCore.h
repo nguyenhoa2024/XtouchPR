@@ -273,9 +273,10 @@ static inline void shp_fft2_rows(void *what, size_t part){ const ShpFft2 *f=(con
 static inline void shp_fft2_columns(void *what, size_t part){
     const ShpFft2 *f=(const ShpFft2*)what; double *v=f->v, *col=f->col+(f->spread?16*part*(size_t)f->h:0); const int w=f->w, h=f->h; int x=(int)part*SHP_COLUMNS, to=x+SHP_COLUMNS<w?x+SHP_COLUMNS:w;
     for(;x<to;x+=8){
-        for(int y=0;y<h;y++){ const double *r=v+2*((size_t)y*(size_t)w+(size_t)x); for(int c=0;c<8;c++){ col[2*(c*h+y)]=r[2*c]; col[2*(c*h+y)+1]=r[2*c+1]; } }
-        for(int c=0;c<8;c++) shp_fft(col+2*(size_t)c*(size_t)h,h,f->th,f->dir);
-        for(int y=0;y<h;y++){ double *r=v+2*((size_t)y*(size_t)w+(size_t)x); for(int c=0;c<8;c++){ r[2*c]=col[2*(c*h+y)]; r[2*c+1]=col[2*(c*h+y)+1]; } }
+        const int cs=to-x<8?to-x:8;                                          /* a transform of 1, 2 or 4 columns has no eight */
+        for(int y=0;y<h;y++){ const double *r=v+2*((size_t)y*(size_t)w+(size_t)x); for(int c=0;c<cs;c++){ col[2*(c*h+y)]=r[2*c]; col[2*(c*h+y)+1]=r[2*c+1]; } }
+        for(int c=0;c<cs;c++) shp_fft(col+2*(size_t)c*(size_t)h,h,f->th,f->dir);
+        for(int y=0;y<h;y++){ double *r=v+2*((size_t)y*(size_t)w+(size_t)x); for(int c=0;c<cs;c++){ r[2*c]=col[2*(c*h+y)]; r[2*c+1]=col[2*(c*h+y)+1]; } }
     }
 }
 static inline void shp_parts(int spread, size_t n, void *what, MocPart f){ if(spread) moc_parallel(n,what,f); else for(size_t i=0;i<n;i++) f(what,i); }

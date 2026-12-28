@@ -13,7 +13,7 @@
 enum { U8, S8, U16, S16, S32, F32, F64, NTYPES };
 static const char *const TYPE[NTYPES+1]={"uint8","int8","uint16","int16","int32","float32","float64",NULL};
 #include "image_cv_view.h"
-static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
+static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); if(m->rows<1 || m->cols<1) luaL_argerror(L,i,"the cv.mat has no elements"); return m; }
 static Mat *mat_new(lua_State *L, int rows, int cols, int ch, int type){     /* pushes it; made by image_cv.c (K.new, the upvalue of every function here), where the memory of matrices is counted */
     lua_pushvalue(L,lua_upvalueindex(1)); lua_pushinteger(L,rows); lua_pushinteger(L,cols); lua_pushinteger(L,ch); lua_pushstring(L,TYPE[type]); lua_call(L,4,1); return mat(L,-1);
 }
@@ -21,10 +21,12 @@ static Mat *bytes1(lua_State *L, int i){ Mat *m=mat(L,i); if(m->type!=U8 || m->c
 static void *room(lua_State *L, size_t n){ return lua_newuserdatauv(L,n?n:1,0); }        /* memory that goes with the Lua stack, also when an error is thrown */
 extern int moc_img_stop(void);                                               /* the script was asked to stop */
 extern int moc_img_stop_error(lua_State *L);
+/* the same where one round can be a lot of work: `done` adds up the steps since the last look */
+static void toil(lua_State *L, double *done, double steps){ if((*done+=steps)>=3e7){ *done=0; if(moc_img_stop()) moc_img_stop_error(L); } }
 #define STOP_AT(L, i, mask) do { if(!((i)&(mask)) && moc_img_stop()) moc_img_stop_error(L); } while(0)
 #define SAYS(L, file, line, what, fn) (lua_pushliteral(L,"OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/" file ":" #line ": error: (-215:Assertion failed) " what " in function '" fn "'\n"), lua_error(L))      /* no position in front, as the original (2026-12-26) */
 static int cv_round(double v){ return (int)lrint(v); }                       /* cvRound: to the even number */
-static int reflect101(int p, int n){ if(n==1) return 0; while(p<0 || p>=n){ if(p<0) p=-p; else p=2*n-2-p; } return p; }
+static int reflect101(int p, int n){ if((unsigned)p<(unsigned)n) return p; if(n==1) return 0; int t=2*n-2; p%=t; if(p<0) p+=t; return p<n?p:t-p; }
 
 /* cv::fastAtan2: degrees in [0, 360], single precision, the library's polynomial */
 static float fast_atan2(float y, float x){
@@ -39,15 +41,15 @@ static float fast_atan2(float y, float x){
 
 /* ---------- bytes: Gaussian blur and resize as the library does them with whole numbers ---------- */
 /* cv::GaussianBlur of bytes (n x n, sigma > 0, the edge mirrored without repeating it): weights of 1/256 whose rounding errors are handed on, sums of 16.16 bits, the half goes up. */
-static void blur_bytes(const unsigned char *s, int w, int h, unsigned char *d, int n, double sigma, uint32_t *tmp, int *k, double *t){      /* k, t: room for n */
+static void blur_bytes(lua_State *L, const unsigned char *s, int w, int h, unsigned char *d, int n, double sigma, uint32_t *tmp, int *k, double *t){      /* k, t: room for n */
 #pragma STDC FP_CONTRACT OFF
-    int half=n/2, sum=0; double all=0, err=0, scale=-0.5/(sigma*sigma);
+    int half=n/2, sum=0; double done=0, all=0, err=0, scale=-0.5/(sigma*sigma);
     for(int i=0;i<n;i++){ double x=i-(n-1)*0.5; t[i]=exp(scale*x*x); all+=t[i]; }
     all=1.0/all;
     for(int i=0;i<half;i++){ double v=t[i]*all*256+err; int r=cv_round(v); err=v-r; k[i]=k[n-1-i]=r; sum+=r; }
     k[half]=256-2*sum;
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ uint32_t a=0; for(int i=0;i<n;i++) a+=(uint32_t)k[i]*s[(size_t)y*(size_t)w+(size_t)reflect101(x+i-half,w)]; tmp[(size_t)y*(size_t)w+(size_t)x]=a>65535?65535:a; }
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ uint64_t a=0; for(int i=0;i<n;i++) a+=(uint64_t)k[i]*tmp[(size_t)reflect101(y+i-half,h)*(size_t)w+(size_t)x]; a=(a+32768)>>16; d[(size_t)y*(size_t)w+(size_t)x]=(unsigned char)(a>255?255:a); }
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ if(!x) toil(L,&done,(double)w*n*2); uint32_t a=0; for(int i=0;i<n;i++) a+=(uint32_t)k[i]*s[(size_t)y*(size_t)w+(size_t)reflect101(x+i-half,w)]; tmp[(size_t)y*(size_t)w+(size_t)x]=a>65535?65535:a; }
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ if(!x) toil(L,&done,(double)w*n*4); uint64_t a=0; for(int i=0;i<n;i++) a+=(uint64_t)k[i]*tmp[(size_t)reflect101(y+i-half,h)*(size_t)w+(size_t)x]; a=(a+32768)>>16; d[(size_t)y*(size_t)w+(size_t)x]=(unsigned char)(a>255?255:a); }
 }
 /* cv::resize with INTER_LINEAR_EXACT of one channel of bytes; scale: source steps for one step of the target */
 static void exact_axis(double scale, int src, int dst, int *at, int *w1){
@@ -196,7 +198,7 @@ static int o_lsd(lua_State *L){
     unsigned char *blur=(unsigned char*)room(L,big), *img=(unsigned char*)room(L,n); uint32_t *tmp=(uint32_t*)room(L,big*sizeof *tmp);
     int *xa=(int*)room(L,sizeof(int)*(size_t)(2*w+2*h));
     if(SCALE==1) memcpy(img,m->data,n);
-    else { double sigma=SCALE<1?0.6/SCALE:0.6; int half=(int)ceil(sigma*sqrt(2*3.0*log(10.0))), size=1+2*half; double *t=(double*)room(L,(size_t)size*sizeof *t); int *k=(int*)room(L,(size_t)size*sizeof *k); blur_bytes(m->data,m->cols,m->rows,blur,size,sigma,tmp,k,t); lua_pop(L,2); }
+    else { double sigma=SCALE<1?0.6/SCALE:0.6; int half=(int)ceil(sigma*sqrt(2*3.0*log(10.0))), size=1+2*half; double *t=(double*)room(L,(size_t)size*sizeof *t); int *k=(int*)room(L,(size_t)size*sizeof *k); blur_bytes(L,m->data,m->cols,m->rows,blur,size,sigma,tmp,k,t); lua_pop(L,2); }
     if(SCALE!=1) resize_exact(blur,m->cols,m->rows,img,w,h,1.0/SCALE,xa,xa+w,xa+2*w,xa+2*w+h);
     Lsd s; s.w=w; s.h=h; s.n=0; s.ang=(double*)room(L,n*sizeof(double)); s.mod=(double*)room(L,n*sizeof(double)); s.used=(unsigned char*)room(L,n); s.reg=(int*)room(L,(n+1)*sizeof(int));
     int *order=(int*)room(L,(n+1)*sizeof(int)), *slot=(int*)room(L,(n+1)*sizeof(int)); int count[1025]={0};
@@ -596,7 +598,7 @@ typedef struct { float threshold; int ntrees; } CcStage;
 typedef struct { int x, y, w, h; } Box;
 typedef struct { Box *v; size_t n, cap; } Boxes;
 static void box_add(lua_State *L, Boxes *b, int x, int y, int w, int h){
-    if(b->n==b->cap){ size_t cap=b->cap?b->cap*2:256; Box *v=(Box*)realloc(b->v,cap*sizeof *v); if(!v){ free(b->v); b->v=NULL; luaL_error(L,"image.cv: out of memory"); return; } b->v=v; b->cap=cap; }
+    if(b->n==b->cap){ size_t cap=b->cap?b->cap*2:256; if(cap>((size_t)1<<23)){ luaL_error(L,"image.cv: too many candidates"); return; } Box *v=(Box*)realloc(b->v,cap*sizeof *v); if(!v){ free(b->v); b->v=NULL; luaL_error(L,"image.cv: out of memory"); return; } b->v=v; b->cap=cap; }
     Box *o=b->v+b->n++; o->x=x; o->y=y; o->w=w; o->h=h;
 }
 static int box_like(const Box *a, const Box *b, double eps){
@@ -604,11 +606,11 @@ static int box_like(const Box *a, const Box *b, double eps){
     return abs(a->x-b->x)<=delta && abs(a->y-b->y)<=delta && abs(a->x+a->w-b->x-b->w)<=delta && abs(a->y+a->h-b->y-b->h)<=delta;
 }
 /* cv::partition: the classes of rectangles that are alike, numbered as the library numbers them; work: 2 * n ints -> number of classes */
-static int box_classes(const Box *v, int n, int *labels, int *work, double eps){
-    int *parent=work, *rank=work+n, classes=0;
+static int box_classes(lua_State *L, const Box *v, int n, int *labels, int *work, double eps){
+    int *parent=work, *rank=work+n, classes=0; double done=0;
     for(int i=0;i<n;i++){ parent[i]=-1; rank[i]=0; }
     for(int i=0;i<n;i++){
-        int root=i; while(parent[root]>=0) root=parent[root];
+        toil(L,&done,4.0*n); int root=i; while(parent[root]>=0) root=parent[root];
         for(int j=0;j<n;j++){
             if(i==j || !box_like(v+i,v+j,eps)) continue;
             int root2=j; while(parent[root2]>=0) root2=parent[root2];
@@ -626,7 +628,7 @@ static int box_classes(const Box *v, int n, int *labels, int *work, double eps){
 /* cv::groupRectangles: the mean of each class with more than `least` members that does not lie inside a stronger one; counts (may be NULL): members of each kept class. In place -> how many stay */
 static int box_group(lua_State *L, Boxes *b, int least, double eps, int **counts){
     int n=(int)b->n; if(least<=0 || n==0){ if(counts){ *counts=(int*)room(L,sizeof(int)*(size_t)(n+1)); for(int i=0;i<n;i++) (*counts)[i]=1; } return n; }
-    int *labels=(int*)room(L,sizeof(int)*(size_t)n*3), classes=box_classes(b->v,n,labels,labels+n,eps);
+    int *labels=(int*)room(L,sizeof(int)*(size_t)n*3), classes=box_classes(L,b->v,n,labels,labels+n,eps);
     Box *r=(Box*)room(L,sizeof(Box)*(size_t)classes); int *w=(int*)room(L,sizeof(int)*(size_t)classes*2), kept=0; memset(r,0,sizeof(Box)*(size_t)classes); memset(w,0,sizeof(int)*(size_t)classes*2);
     for(int i=0;i<n;i++){ Box *q=r+labels[i]; q->x+=b->v[i].x; q->y+=b->v[i].y; q->w+=b->v[i].w; q->h+=b->v[i].h; w[labels[i]]++; }
     for(int i=0;i<classes;i++){ float s=1.f/w[i]; r[i].x=(int)lrintf(r[i].x*s); r[i].y=(int)lrintf(r[i].y*s); r[i].w=(int)lrintf(r[i].w*s); r[i].h=(int)lrintf(r[i].h*s); }
@@ -666,7 +668,7 @@ static int o_cascade(lua_State *L){
     float all[1024], scales[1024]; int nall=0, ns=0;
     for(double factor=1;nall<1024;factor*=factor0){ int ww=cv_round(W*factor), wh=cv_round(H*factor); if(ww>iw || wh>ih) break; all[nall++]=(float)factor; }
     for(int i=0;i<nall;i++){ int ww=(int)lrintf(W*all[i]), wh=(int)lrintf(H*all[i]); if(ww>maxw || wh>maxh) break; if(ww<minw || wh<minh) continue; scales[ns++]=all[i]; }
-    if(ns==0 && nall>0){ int best=0; double bd=0; for(int v=0;v<nall;v++){ int ww=(int)lrintf(W*all[v]), wh=(int)lrintf(H*all[v]); double d=(double)(minw-ww)*(minw-ww)+(double)(minh-wh)*(minh-wh); if(v==0 || bd>d){ bd=d; best=v; } } scales[ns++]=all[best]; }
+    if(ns==0 && nall>0){ int best=0; double bd=0; for(int v=0;v<nall;v++){ int ww=(int)lrintf(W*all[v]), wh=(int)lrintf(H*all[v]); double dw=(double)minw-ww, dh=(double)minh-wh, d=dw*dw+dh*dh; if(v==0 || bd>d){ bd=d; best=v; } } scales[ns++]=all[best]; }
     if(ns==0) return lua_pushvalue(L,18), 1;
     /* every scale: the picture made smaller, its sums over rectangles (and of squares, and over tilted rectangles); the rows of the scales are walked in stripes as the library's loop does */
     typedef struct { int sw, sh, step, ystep, stripe, ww, wh, winw, winh; float scale; uint32_t *sum, *sq; int32_t *tilt; int ext; } Scale;
@@ -960,7 +962,7 @@ static int o_hog_detect(lua_State *L){
     /* HOGDescriptor::groupRectangles: the mean rectangle of every class of similar ones with more than `group` members that is not inside a stronger class, with the largest weight of the class */
     int n=(int)found->n, least=(int)group; lua_Integer out=0, wout=0;
     if(least>0 && n>0){
-        int *labels=(int*)room(L,sizeof(int)*(size_t)n*3), classes=box_classes(found->v,n,labels,labels+n,0.2);
+        int *labels=(int*)room(L,sizeof(int)*(size_t)n*3), classes=box_classes(L,found->v,n,labels,labels+n,0.2);
         double *r=(double*)room(L,sizeof(double)*(size_t)classes*5); int *cnt=(int*)room(L,sizeof(int)*(size_t)classes); Box *b=(Box*)room(L,sizeof(Box)*(size_t)classes);
         for(int i=0;i<classes;i++){ r[i*5]=r[i*5+1]=r[i*5+2]=r[i*5+3]=0; r[i*5+4]=-DBL_MAX; cnt[i]=0; }
         for(int i=0;i<n;i++){ double *q=r+labels[i]*5; q[0]+=found->v[i].x; q[1]+=found->v[i].y; q[2]+=found->v[i].w; q[3]+=found->v[i].h; if(q[4]<fw->v[i]) q[4]=fw->v[i]; cnt[labels[i]]++; }

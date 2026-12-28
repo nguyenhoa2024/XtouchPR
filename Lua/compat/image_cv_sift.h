@@ -322,7 +322,7 @@ static void sift_unique(KPV *k){
     k->n=i+1;
 }
 static inline void sift_unpack(const KP *p, int *octave, int *layer, float *scale){
-    int o=p->octave&255; *layer=(p->octave>>8)&255; o=o<128?o:(-128|o); *octave=o; *scale=o>=0?(o<31?1.f/(float)(1<<o):0.f):(float)(1<<-o);
+    int o=p->octave&255; *layer=(p->octave>>8)&255; o=o<128?o:(-128|o); *octave=o; *scale=o>=0?(o<31?1.f/(float)(1<<o):0.f):(float)(int)(1u<<(-o&31));
 }
 
 /* SIFT_Impl::detectAndCompute. given: the keypoints are the script's (compute). desc: NULL, or where the descriptors go (128 single precision numbers for each keypoint that is left). */
@@ -375,9 +375,9 @@ static int f_sift(lua_State *L){
     if(mask && (mw!=w || mh!=h)) return luaL_argerror(L,2,"mask of another size");
     if(o.layers<1 || o.layers>250) return luaL_argerror(L,6,"octave_layers out of range");
     if(given) luaL_checktype(L,3,LUA_TTABLE);
-    Pool P; memset(&P,0,sizeof P); KPV k={0}; float *desc=NULL; int code=setjmp(P.out); if(code) return ended(L,&P,code);
-    if(given) kp_read(L,3,&P,&k);
-    if(w>0 && h>0) sift_run(&P,img,w,h,mask,&k,given,want?&desc:NULL,&o); else k.n=0;
+    Pool *P=pool_new(L); KPV k={0}; float *desc=NULL; int code=setjmp(P->out); if(code) return ended(L,P,code);
+    if(given) kp_read(L,3,P,&k);
+    if(w>0 && h>0) sift_run(P,img,w,h,mask,&k,given,want?&desc:NULL,&o); else k.n=0;
     kp_write(L,&k); if(desc && k.n>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*SIFT_WIDTH*sizeof(float)); else lua_pushnil(L);
-    pool_free(&P); return 2;
+    pool_free(P); return 2;
 }

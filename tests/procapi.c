@@ -12,9 +12,11 @@ void moc_hid_key(const char*n,int d){(void)n;(void)d;}
 /* sys.log("!push 300") in a script: another thread (as the web server does) adds 300 values "sau1", "sau2"… to the queue "to"; "!join" waits for it and puts into "giua" how many of them saw the queue while it was taken apart. */
 static pthread_t pusher; static long push_n, push_all, push_full, push_inside;
 static void *push_values(void *arg){ (void)arg; for(long i=0;i<push_n;i++){ char b[32]; snprintf(b,sizeof b,"sau%ld",++push_all); size_t n = moc_proc_queue_push("to",b); if(n && n < (size_t)push_full) push_inside++; if(!(i%8)) usleep(100); } return NULL; }
+static void memory_full(void);
 void moc_host_log(const char*m){
     if(sscanf(m,"!push %ld %ld",&push_n,&push_full) == 2){ pthread_create(&pusher,NULL,push_values,NULL); return; }
     if(!strcmp(m,"!join")){ char b[32]; pthread_join(pusher,NULL); snprintf(b,sizeof b,"%ld",push_inside); moc_proc_set("giua",b); return; }
+    if(!strcmp(m,"!full")){ memory_full(); return; }                                          /* from here on Lua gets no more memory in this thread */
     if(!strcmp(m,"!new")){ push_all = push_inside = 0; return; }
     printf("%s\n", m);
 }
@@ -31,6 +33,7 @@ int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,uns
 static int fails;
 /* Từ lần cấp phát thứ g_fail_at của luồng này trở đi, mọi lần cấp phát (Lua và native) đều thất bại; 0 = tắt. */
 static _Thread_local long g_fail_at, g_allocs;
+static void memory_full(void){ g_allocs = 0; g_fail_at = 1; }
 static int alloc_fails(void){ return g_fail_at && ++g_allocs >= g_fail_at; }
 extern int (*moc_test_alloc_fails)(void);
 /* want: các đoạn phải có trong câu trả lời, cách nhau bằng '|'; "!x" = không được có x. */
@@ -93,6 +96,9 @@ static void lua(int line, const char *code){ char out[2048]; if(moc_auto_run(cod
 int main(void){
     moc_test_alloc_fails = alloc_fails;
     char out[1024];
+    /* a script that ends while the memory is full, with a number, an object or nothing: an error without protection would end the whole app */
+    static const char *const LAST[] = {"5.25","5","'text'","setmetatable({}, { __tostring = function() return 'x' .. 5 .. {} end })","{}"};
+    for(int i=0;i<5;i++) for(int k=0;k<2;k++){ char code[300]; snprintf(code,sizeof code,k?"register_atexit('a', function() print(1) end) sys.log('!full') error(%s, 0)":"sys.log('!full') error(%s, 0)",LAST[i]); int rc = moc_auto_run(code,out,sizeof out); g_fail_at = 0; if(rc != 1){ fails++; printf("FAIL %d: %s\n",__LINE__,code); } }
     alarm(900);                                                                                /* treo (vd. vòng lặp trong __gc) -> tiến trình bị giết, không chờ mãi */
     /* ngân sách 64 MiB tính GỘP chuỗi + mảng nở ra: đúng lúc mảng 4096 ô phải nhân đôi thì không còn đủ cho cả hai */
     LUA("local v = ('x'):rep(16351 - 32) for i = 1, 4096 do assert(proc_queue_push('ns', v) == i) end assert(proc_queue_push('ns', v) == 0, 'vượt ngân sách') assert(proc_queue_size('ns') == 4096) "

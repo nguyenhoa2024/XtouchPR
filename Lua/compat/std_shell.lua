@@ -59,7 +59,7 @@ local function external(st, argv)                                        -- a pr
   if type(r) == 'table' then
     if r ~= st.loopsource then input = r:all() elseif r.chunk then input = r.chunk:sub(r.pos) end      -- inside `while read` it sees what is there and leaves it to the loop
   end
-  local ir, iw = N.pipe() local rd, w = N.pipe() local er, ew = N.pipe() if not er then err('cannot create pipes\n') return 126 end
+  N.args(argv) local ir, iw = N.pipe() local rd, w = N.pipe() local er, ew = N.pipe() if not er then err('cannot create pipes\n') return 126 end
   local pid, e = N.spawn(prog, argv, { stdin = ir, stdout = w, stderr = ew, env = L.environment(st) }) N.close(ir) N.close(w) N.close(ew)
   if not pid then N.close(iw) N.close(rd) N.close(er) L.warn(st, argv[1] .. ': ' .. e) return 126 end
   local o, x, late = N.capture(rd, er, left() and math.max(0, left()) / 1000, iw, input) if o ~= '' then out(o) end if x ~= '' then err(x) end if late then N.kill_group(pid, 9, true) end

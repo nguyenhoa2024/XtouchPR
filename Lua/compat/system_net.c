@@ -1,6 +1,7 @@
 /* Natives of system_net.lua (wificonf, ethconf, localization, app.local_network_permissions, simulated_location). See compat.h.
    The iOS side is iOS/NetConfig.c, iOS/LocationSim.c and iOS/SystemHost.swift; elsewhere the functions are missing and every call answers nil and the reason. */
 #include <stdlib.h>
+#include <string.h>
 #include "compat.h"
 extern int moc_load_compat_system_net(lua_State *L);
 extern int moc_open_simulated_location(lua_State *L);                                        /* system_sim.c */
@@ -12,12 +13,12 @@ extern int moc_netconfig_write(const char *service, const char *plist, size_t si
 extern char *moc_host_interface_language(const char *set, char **why) __attribute__((weak));
 #include "HostPool.h"
 
-static int refused(lua_State *L, char *why, const char *other){ lua_pushnil(L); if(why){ lua_pushstring(L, why); free(why); return 2; } if(other){ lua_pushstring(L, other); return 2; } return 1; }
+static int refused(lua_State *L, char *why, const char *other){ lua_pushnil(L); if(why){ if(moc_push_own(L, why, strlen(why))) return lua_error(L); return 2; } if(other){ lua_pushstring(L, other); return 2; } return 1; }
 static int n_netconfig(lua_State *L){
     if(!moc_netconfig_copy){ lua_pushnil(L); lua_pushliteral(L, "network configuration: only on iOS"); return 2; }
     size_t n = 0; char *why = NULL, *s = moc_netconfig_copy(&n, &why);
     if(!s) return refused(L, why, "network configuration: iOS does not answer");
-    free(why); lua_pushlstring(L, s, n); free(s); return 1;
+    free(why); if(moc_push_own(L, s, n)) return lua_error(L); return 1;
 }
 /* (service id, XML property list { IPv4 = …, DNS = … }) -> true | nil, reason. The parts replace the ones the service has; the checking is done in system_net.lua. */
 static int n_netconfig_set(lua_State *L){
@@ -33,14 +34,14 @@ static int n_local_network(lua_State *L){
     if(!moc_netconfig_local_network){ lua_pushnil(L); lua_pushliteral(L, "app.local_network_permissions: only on iOS"); return 2; }
     char *why = NULL, *s = moc_netconfig_local_network(bundle, &why);
     if(!s) return refused(L, why, NULL);
-    free(why); lua_pushstring(L, s); free(s); return 1;
+    free(why); if(moc_push_own(L, s, strlen(s))) return lua_error(L); return 1;
 }
 static int n_language(lua_State *L){
     const char *set = luaL_optstring(L, 1, NULL);
     if(!moc_host_interface_language){ lua_pushnil(L); lua_pushliteral(L, "localization: only on iOS"); return 2; }
     char *why = NULL, *s = moc_host_interface_language(set, &why);
     if(!s) return refused(L, why, NULL);
-    free(why); lua_pushstring(L, s); free(s); return 1;
+    free(why); if(moc_push_own(L, s, strlen(s))) return lua_error(L); return 1;
 }
 /* N.net(P, N, H): runs system_net.lua as chunk(P, N, X, H). */
 static int n_net(lua_State *L){

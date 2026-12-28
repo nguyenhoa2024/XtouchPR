@@ -78,6 +78,8 @@ static void drop(id o){ if(o) ((void(*)(id,SEL))objc_msgSend)(o, sel_registerNam
 
 extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
+/* The thread of a script has no pool that empties while it runs: what these functions ask for goes when they return, not when a script of days ends. */
+#define POOLED(type, name, params, args) static type name##_ params; type moc_sys_##name params { void *pool = objc_autoreleasePoolPush(); type r = name##_ args; objc_autoreleasePoolPop(pool); return r; } static type name##_ params
 int moc_sys_has_app(const char *bundle){
     moc_library("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices");
     void *pool = objc_autoreleasePoolPush();
@@ -106,7 +108,7 @@ char *moc_sys_apps(void){
     return t.s;
 }
 
-int moc_sys_open_app(const char *bundle){
+POOLED(int, open_app, (const char *bundle), (bundle)){
     int (*launch)(id, signed char) = (int(*)(id,signed char))sym(SBS,"SBSLaunchApplicationWithIdentifier");
     if(launch && launch(text(bundle), 0) == 0) return 0;                          /* works while this app is in the background too */
     id space = shared("LSApplicationWorkspace","defaultWorkspace");
@@ -114,12 +116,12 @@ int moc_sys_open_app(const char *bundle){
     return ((signed char(*)(id,SEL,id))objc_msgSend)(space, sel_registerName("openApplicationWithBundleID:"), text(bundle)) ? 0 : 2;
 }
 
-int moc_sys_wake_app(const char *bundle){
+POOLED(int, wake_app, (const char *bundle), (bundle)){
     int (*launch)(id, signed char) = (int(*)(id,signed char))sym(SBS,"SBSLaunchApplicationWithIdentifier");
     return !launch ? 1 : launch(text(bundle), 1) ? 2 : 0;
 }
 
-int moc_sys_open_url(const char *address){
+POOLED(int, open_url, (const char *address), (address)){
     id url = text(address) ? ((id(*)(id,SEL,id))objc_msgSend)((id)objc_getClass("NSURL"), sel_registerName("URLWithString:"), text(address)) : NULL;
     id space = shared("LSApplicationWorkspace","defaultWorkspace");
     if(!url) return 2;
@@ -128,7 +130,7 @@ int moc_sys_open_url(const char *address){
     return answers(space,ways[1]) ? 2 : 1;
 }
 
-int moc_sys_can_open_url(const char *address){
+POOLED(int, can_open_url, (const char *address), (address)){
     id url = text(address) ? ((id(*)(id,SEL,id))objc_msgSend)((id)objc_getClass("NSURL"), sel_registerName("URLWithString:"), text(address)) : NULL;
     id space = shared("LSApplicationWorkspace","defaultWorkspace");
     if(!url || !answers(space,"applicationsAvailableForOpeningURL:")) return -1;
@@ -163,7 +165,7 @@ static char *front_of_layout(void){
     objc_autoreleasePoolPop(pool);
     return out;
 }
-char *moc_sys_front(void){
+POOLED(char *, front, (void), ()){
     id (*front)(void) = (id(*)(void))sym(SBS,"SBSCopyFrontmostApplicationDisplayIdentifier");
     unsigned (*port)(void) = (unsigned(*)(void))sym(SBS,"SBSSpringBoardServerPort");
     if(!front || !port || !port()) return NULL;
@@ -187,7 +189,7 @@ static int helper(int pid, const char *exe){
     free(args);
     return yes;
 }
-int moc_sys_pid(const char *bundle, const char *path){
+POOLED(int, pid, (const char *bundle, const char *path), (bundle, path)){
     signed char (*find)(id, int *) = (signed char(*)(id,int*))sym(SBS,"SBSProcessIDForDisplayIdentifier");
     int pid = 0;
     if(find && find(text(bundle), &pid) && pid > 0) return pid;
@@ -256,7 +258,7 @@ int moc_sys_locked(void){ return lock_state(NULL); }
 int moc_sys_passcode(void){ int has = 1; return lock_state(&has) >= 0 ? has : 1; }
 int moc_sys_wake(void){ void (*wake)(void) = (void(*)(void))sym(SBS,"SBSUndimScreen"); if(!wake) return 1; wake(); return 0; }
 
-char *moc_sys_answer(const char *question){
+POOLED(char *, answer, (const char *question), (question)){
     id (*copy)(id) = (id(*)(id))sym("/usr/lib/libMobileGestalt.dylib","MGCopyAnswer");
     id a = copy ? copy(text(question)) : NULL;
     if(!a) return NULL;
@@ -328,7 +330,7 @@ static int terminate(const char *bundle, const char *why){
     ((void(*)(id,SEL,id,long long,signed char,id))objc_msgSend)(service, sel_registerName("terminateApplication:forReason:andReport:withDescription:"), text(bundle), 1LL, 0, text(why));
     return 0;
 }
-int moc_sys_quit(const char *bundle){ return terminate(bundle, "quit by script"); }
+POOLED(int, quit, (const char *bundle), (bundle)){ return terminate(bundle, "quit by script"); }
 
 static id system_service(void){
     moc_library("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices");
@@ -342,7 +344,7 @@ static int flag(id o, const char *name){ return answers(o,name) ? ((signed char(
 static void put_flag(id o, const char *name, int on){ if(answers(o,name)) ((void(*)(id,SEL,signed char))objc_msgSend)(o, sel_registerName(name), (signed char)on); }
 
 /* Volume of what plays or would play, whatever application is in front. The number of the audio session stands still in a process without a session that is open. */
-double moc_sys_volume(double value){
+POOLED(double, volume, (double value), (value)){
     moc_library(PRIVATE("MediaExperience")); moc_library(PRIVATE("Celestial"));
     id c = shared("AVSystemController","sharedAVSystemController"); float now = -1; id name = NULL;
     if(value >= 0){
@@ -374,7 +376,7 @@ static int wifi(int value){
     int now = device && power ? power(device) != 0 : value; drop(device);
     return now;
 }
-char *moc_sys_wifi_info(void){
+POOLED(char *, wifi_info, (void), ()){
     id device = wifi_device(NULL), (*current)(id) = (id(*)(id))sym(NULL,"WiFiDeviceClientCopyCurrentNetwork"), (*ssid)(id) = (id(*)(id))sym(NULL,"WiFiNetworkGetSSID");
     id (*property)(id, id) = (id(*)(id,id))sym(NULL,"WiFiNetworkGetProperty"), (*password)(id) = (id(*)(id))sym(NULL,"WiFiNetworkCopyPassword");
     int (*hidden)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsHidden"), (*wpa)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsWPA"), (*wep)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsWEP");
@@ -412,7 +414,7 @@ static int pair(const char *library, const char *get, const char *set_, int valu
     if(value >= 0){ s(value); usleep(200000); }
     return g ? (g() & 0xff) != 0 : value;
 }
-int moc_sys_switch(const char *name, int value){
+POOLED(int, switch, (const char *name, int value), (name, value)){
     static const char AX[] = "/usr/lib/libAccessibility.dylib", TELEPHONY[] = "/System/Library/Frameworks/CoreTelephony.framework/CoreTelephony";
     if(!strcmp(name,"wifi")) return wifi(value);
     if(!strcmp(name,"bluetooth")) return bluetooth(value);
@@ -436,7 +438,7 @@ int moc_sys_autolock(int seconds){
     return 2;
 }
 /* seconds until the display locks by itself; 0 = never, -1 = not known (seen on iOS 15.8: "never" is kept as INT_MAX) */
-int moc_sys_autolock_now(void){
+POOLED(int, autolock_now, (void), ()){
     moc_library(PRIVATE("ManagedConfiguration"));
     id c = shared("MCProfileConnection","sharedConnection");
     if(!answers(c,"effectiveValueForSetting:")) return -1;
@@ -497,7 +499,7 @@ int moc_sys_respring(void){
     return 0;
 }
 
-unsigned char *moc_sys_icon(const char *bundle, size_t *size){
+POOLED(unsigned char *, icon, (const char *bundle, size_t *size), (bundle, size)){
     id (*icon)(id) = (id(*)(id))sym(SBS,"SBSCopyIconImagePNGDataForDisplayIdentifier");
     id data = icon ? icon(text(bundle)) : NULL; unsigned char *out = NULL;
     *size = answers(data,"length") ? ((unsigned long(*)(id,SEL))objc_msgSend)(data, sel_registerName("length")) : 0;

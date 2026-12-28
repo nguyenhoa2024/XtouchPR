@@ -73,9 +73,9 @@ static void g_round3(GP a, GP b, GP c, GP *o, float *r){
     float cx=(c1*wy-c2*uy)/det, cy=(ux*c2-wx*c1)/det; o->x=cx; o->y=cy; cx-=a.x; cy-=a.y; *r=sqrtf(cx*cx+cy*cy)+G_EPS;
 }
 static int k_min_circle(lua_State *L){                                      /* minEnclosingCircle -> x, y, radius */
-    int n; GP *p=g_points(L,1,&n), c={0,0}; float r=0; if(n==1){ c=p[0]; r=G_EPS; } else if(n>1){ c=g_mid(p[0],p[1]); r=g_far(p[0],p[1])/2.0f+G_EPS; }
-    for(int i=2;i<n;i++) if(!(g_far(p[i],c)<r)){ check_stop(L,i); GP c2=g_mid(p[0],p[i]); float r2=g_far(p[0],p[i])/2.0f+G_EPS;
-        for(int j=1;j<i;j++) if(!(g_far(c2,p[j])<r2)){ GP c3=g_mid(p[j],p[i]); float r3=g_far(p[j],p[i])/2.0f+G_EPS; for(int k=0;k<j;k++) if(!(g_far(c3,p[k])<r3)){ GP q; float t=0; g_round3(p[i],p[j],p[k],&q,&t); if(t>0){ r3=t; c3=q; } } if(r3>0){ r2=r3; c2=c3; } }
+    int n; GP *p=g_points(L,1,&n), c={0,0}; float r=0; double done=0; if(n==1){ c=p[0]; r=G_EPS; } else if(n>1){ c=g_mid(p[0],p[1]); r=g_far(p[0],p[1])/2.0f+G_EPS; }
+    for(int i=2;i<n;i++) if(!(g_far(p[i],c)<r)){ GP c2=g_mid(p[0],p[i]); float r2=g_far(p[0],p[i])/2.0f+G_EPS;
+        toil(L,&done,4.0*i); for(int j=1;j<i;j++) if(!(g_far(c2,p[j])<r2)){ toil(L,&done,8.0*j); GP c3=g_mid(p[j],p[i]); float r3=g_far(p[j],p[i])/2.0f+G_EPS; for(int k=0;k<j;k++) if(!(g_far(c3,p[k])<r3)){ GP q; float t=0; g_round3(p[i],p[j],p[k],&q,&t); if(t>0){ r3=t; c3=q; } } if(r3>0){ r2=r3; c2=c3; } }
         if(r2>0){ r=r2; c=c2; } }
     lua_pushnumber(L,c.x); lua_pushnumber(L,c.y); lua_pushnumber(L,r); return 3;
 }
@@ -139,11 +139,11 @@ static int k_fit_line(lua_State *L){                                        /* f
     int n, kind=(int)luaL_checkinteger(L,2); GP *p=g_points(L,1,&n); float c=(float)luaL_optnumber(L,3,0), reps=(float)luaL_optnumber(L,4,0.01), aeps=(float)luaL_optnumber(L,5,0.01), line[4]={0,0,0,0}, l[4], old[4]={0,0,0,0}; if(reps==0) reps=1; if(aeps==0) aeps=0.01f;
     if(kind==2) g_line(p,n,NULL,line); else {
         float *w=(float*)room(L,(size_t)n), *r=(float*)room(L,(size_t)n); double least=DBL_MAX, err=0; uint64_t rng=~(uint64_t)0;
-        for(int k=0;k<20;k++){
-            memset(w,0,(size_t)n*sizeof *w); check_stop(L,k*n); for(int i=0;i<(n<10?n:10);){ rng=(uint64_t)(uint32_t)rng*4164903690U+(rng>>32); int j=(int)((uint32_t)rng%(uint32_t)n); if(w[j]<FLT_EPSILON){ w[j]=1; i++; } }
+        double done=0; for(int k=0;k<20;k++){
+            memset(w,0,(size_t)n*sizeof *w); for(int i=0;i<(n<10?n:10);){ rng=(uint64_t)(uint32_t)rng*4164903690U+(rng>>32); int j=(int)((uint32_t)rng%(uint32_t)n); if(w[j]<FLT_EPSILON){ w[j]=1; i++; } }
             g_line(p,n,w,l);
             for(int i=0;i<30;i++){
-                if(i){ double t=l[0]*old[0]+l[1]*old[1]; t=t<-1?-1:t>1?1:t; if(fabs(acos(t))<aeps){ float x=fabsf(l[2]-old[2]), y=fabsf(l[3]-old[3]); if((x>y?x:y)<reps) break; } }
+                toil(L,&done,16.0*n); if(i){ double t=l[0]*old[0]+l[1]*old[1]; t=t<-1?-1:t>1?1:t; if(fabs(acos(t))<aeps){ float x=fabsf(l[2]-old[2]), y=fabsf(l[3]-old[3]); if((x>y?x:y)<reps) break; } }
                 float nx=l[1], ny=-l[0]; double sum=0; err=0; for(int j=0;j<n;j++){ float x=p[j].x-l[2], y=p[j].y-l[3]; r[j]=fabsf(nx*x+ny*y); err+=r[j]; }
                 if(err<least){ least=err; memcpy(line,l,sizeof l); if(err<n*FLT_EPSILON) break; }
                 for(int j=0;j<n;j++){
@@ -198,6 +198,7 @@ static int k_triangle(lua_State *L){                                        /* m
     int n; GP *q=g_points(L,1,&n), *h=(GP*)room(L,(size_t)n+4), best[3], g; Tri T={h,g_hull(L,q,n,1,h)}, *t=&T; double area=DBL_MAX; int a=1, b=2, some=0; n=T.n; if(n<1) return luaL_error(L,"image.cv.min_enclosing_triangle: no points");
     if(n<=3){ for(int i=0;i<3;i++) best[i]=h[i%n]; area=t_size(best[0],best[1],best[2]); some=1; }
     else for(int c=0, turns=0;c<n;c++){
+        check_stop(L,c);
         while((T_HIGH(t_next(t,b))>T_HIGH(b) || t_like(T_HIGH(t_next(t,b)),T_HIGH(b))) && turns++<64*n) b=t_next(t,b);
         while(T_HIGH(b)>T_HIGH(a) && turns++<64*n){ if(t_gamma(t,a,a,c,&g) && t_where(t,t_angle(h[b],g),b,c)==T_BELOW) b=t_next(t,b); else a=t_next(t,a); }
         while(t_gamma(t,b,a,c,&g) && t_where(t,t_angle(h[b],g),b,c)==T_BELOW && (T_HIGH(b)>T_HIGH(t_prev(t,a)) || t_like(T_HIGH(b),T_HIGH(t_prev(t,a)))) && turns++<64*n) b=t_next(t,b);
@@ -215,8 +216,8 @@ static int k_triangle(lua_State *L){                                        /* m
 /* ---------- outlines with fewer points, moments ---------- */
 typedef struct { double x, y; int i; } GD;
 static int k_approx(lua_State *L){                                          /* approxPolyDP: ({x1, y1, ...}, eps, closed) -> numbers of the points that stay, in OpenCV's order */
-    luaL_checktype(L,1,LUA_TTABLE); int n=(int)lua_rawlen(L,1)/2, round=lua_toboolean(L,3), loop=round, m=0, top=0, pos=0, cap=16, right=0, rend=0, le=0; double eps=luaL_checknumber(L,2); eps*=eps; if(n<1){ lua_newtable(L); return 1; }
-    GD *p=(GD*)room(L,3*(size_t)n), *d=(GD*)room(L,3*(size_t)n+3), a={-1000000,-1000000,0}, b, q; for(int k=0;k<n;k++){ lua_rawgeti(L,1,2*k+1); lua_rawgeti(L,1,2*k+2); p[k].x=lua_tonumber(L,-2); p[k].y=lua_tonumber(L,-1); p[k].i=k+1; lua_pop(L,2); }
+    luaL_checktype(L,1,LUA_TTABLE); int n=(int)lua_rawlen(L,1)/2, round=lua_toboolean(L,3), loop=round, m=0, top=0, pos=0, cap=16, right=0, rend=0, le=0; double eps=luaL_checknumber(L,2); eps*=eps; if(!(eps<1e300)) eps=eps>0?1e300:0; if(n<1){ lua_newtable(L); return 1; }
+    GD *p=(GD*)room(L,3*(size_t)n), *d=(GD*)room(L,3*(size_t)n+3), a={-1000000,-1000000,0}, b, q; for(int k=0;k<n;k++){ lua_rawgeti(L,1,2*k+1); lua_rawgeti(L,1,2*k+2); p[k].x=lua_tonumber(L,-2); p[k].y=lua_tonumber(L,-1); p[k].i=k+1; lua_pop(L,2); if(!(fabs(p[k].x)<1e150 && fabs(p[k].y)<1e150)) return luaL_error(L,"image.cv.approx_poly_dp: point %d is out of range",k+1); }      /* the products below stay finite: otherwise it would divide for ever */
     cap=2*n+8; int *st=(int*)room(L,(size_t)cap+4), turns=3;                   /* pairs: start, end */
 #define G_READ(v,from,at,count) do { v=from[at]; if(++at>=(count)) at=0; } while(0)
     if(!loop){ if(p[0].x!=p[n-1].x || p[0].y!=p[n-1].y){ st[0]=0; st[1]=n-1; top=1; } else { loop=1; turns=1; } right=n; }
@@ -224,9 +225,10 @@ static int k_approx(lua_State *L){                                          /* a
         right=0; for(int i=0;i<turns;i++){ double far=0; pos=(pos+right)%n; G_READ(a,p,pos,n); for(int j=1;j<n;j++){ G_READ(q,p,pos,n); double x=q.x-a.x, y=q.y-a.y, t=x*x+y*y; if(t>far){ far=t; right=j; } } le=far<=eps; }
         if(!le){ int s=pos%n; right=(right+s)%n; st[0]=right; st[1]=s; st[2]=s; st[3]=right; top=2; } else d[m++]=a;      /* two points far apart */
     }
+    double done=0;
     while(top>0){
         int s=st[2*--top], e=st[2*top+1]; b=p[e]; pos=s; G_READ(a,p,pos,n);
-        if(pos!=e){ double x=b.x-a.x, y=b.y-a.y, far=0; while(pos!=e){ G_READ(q,p,pos,n); double t=fabs((q.y-a.y)*x-(q.x-a.x)*y); if(t>far){ far=t; right=(pos+n-1)%n; } } le=far*far<=eps*(x*x+y*y); } else { le=1; a=p[s]; }
+        if(pos!=e){ double x=b.x-a.x, y=b.y-a.y, far=0; toil(L,&done,4.0*((e-s+n)%n)); while(pos!=e){ G_READ(q,p,pos,n); double t=fabs((q.y-a.y)*x-(q.x-a.x)*y); if(t>far){ far=t; right=(pos+n-1)%n; } } le=far*far<=eps*(x*x+y*y); } else { le=1; a=p[s]; }
         if(le) d[m++]=a; else { rend=e; st[2*top]=right; st[2*top+1]=rend; top++; st[2*top]=s; st[2*top+1]=right; top++; }
     }
     if(!loop) d[m++]=p[n-1];
@@ -243,7 +245,7 @@ static int k_approx(lua_State *L){                                          /* a
 static const char *const MOMENT[]={"m00","m10","m01","m20","m11","m02","m30","m21","m12","m03","mu20","mu11","mu02","mu30","mu21","mu12","mu03","nu20","nu11","nu02","nu30","nu21","nu12","nu03"};
 static int k_moments(lua_State *L){                                         /* moments of an outline { x1, y1, … } or of the values of a matrix */
     int n=0; double a[10]={0}, m[24]={0}, x0=0, y0=0; static const double F[]={0.5,1./6,1./6,1./12,1./24,1./12,1./20,1./60,1./60,1./20};
-    if(lua_isuserdata(L,1)){ Mat *g=mat(L,1); if(g->ch!=1) return luaL_error(L,"image.cv.moments: one channel expected"); double *v=room(L,(size_t)g->cols);
+    if(lua_isuserdata(L,1)){ Mat *g=mat_any(L,1); if(g->ch!=1) return luaL_error(L,"image.cv.moments: one channel expected"); double *v=room(L,(size_t)g->cols);
         for(int y=0;y<g->rows;y++){ check_stop(L,y); get_row(g,y,v); double r[4]={0}, Y=y; for(int x=0;x<g->cols;x++){ double z=v[x], X=x; r[0]+=z; r[1]+=z*X; r[2]+=z*X*X; r[3]+=z*X*X*X; } a[0]+=r[0]; a[1]+=r[1]; a[2]+=r[0]*Y; a[3]+=r[2]; a[4]+=r[1]*Y; a[5]+=r[0]*Y*Y; a[6]+=r[3]; a[7]+=r[2]*Y; a[8]+=r[1]*Y*Y; a[9]+=r[0]*Y*Y*Y; }
         for(int i=0;i<10;i++) a[i]/=F[i];
     } else { luaL_checktype(L,1,LUA_TTABLE); n=(int)lua_rawlen(L,1)/2; }

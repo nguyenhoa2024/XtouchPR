@@ -19,9 +19,10 @@ static int l_trim(lua_State *L) { return trim_(L, 3); }
 static int l_ltrim(lua_State *L) { return trim_(L, 1); }
 static int l_rtrim(lua_State *L) { return trim_(L, 2); }
 static int l_atrim(lua_State *L) { const char *s = luaL_checkstring(L, 1); size_t n = strlen(s); luaL_Buffer b; char *o = luaL_buffinitsize(L, &b, n), *w = o; for (size_t i = 0; i < n; i++) if (!isspace((unsigned char)s[i])) *w++ = s[i]; luaL_pushresultsize(&b, (size_t)(w - o)); return 1; }
-static const char *find(const char *s, size_t n, const char *p, size_t k) {
+static const char *find(lua_State *L, const char *s, size_t n, const char *p, size_t k) {
+    size_t done = 0;
     if (k == 1) return memchr(s, *p, n);
-    while (n >= k) { const char *q = memchr(s, *p, n - k + 1); if (!q) return NULL; if (!memcmp(q, p, k)) return q; n -= (size_t)(q + 1 - s); s = q + 1; }
+    while (n >= k) { const char *q = memchr(s, *p, n - k + 1); if (!q) return NULL; if (!memcmp(q, p, k)) return q; if ((done += k) > 1u << 28) { done = 0; moc_lua_poll(L); } n -= (size_t)(q + 1 - s); s = q + 1; }
     return NULL;
 }
 /* split(text, separator [, count]) -> parts [, what follows the first `count` parts] */
@@ -29,7 +30,7 @@ static int l_split(lua_State *L) {
     size_t n, k; const char *s = luaL_checklstring(L, 1, &n), *p = luaL_checklstring(L, 2, &k), *q; lua_Integer max = luaL_optinteger(L, 3, 0), i = 0;
     luaL_argcheck(L, k > 0, 2, "separator cannot be empty");
     lua_newtable(L);
-    while ((q = find(s, n, p, k))) {
+    while ((q = find(L, s, n, p, k))) {
         lua_pushlstring(L, s, (size_t)(q - s)); lua_rawseti(L, -2, ++i); n -= (size_t)(q - s) + k; s = q + k;
         if (max > 0 && i == max) { lua_pushlstring(L, s, n); return 2; }
     }
