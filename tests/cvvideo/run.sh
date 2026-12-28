@@ -12,5 +12,8 @@ P=$MOC_OPENCV3_PREFIX
 nice -n 15 g++ -O1 -std=c++11 tests/cvvideo/oracle.cpp -I"$P/include" -L"$P/lib" -L"$P/share/OpenCV/3rdparty/lib" -lopencv_video -lopencv_imgproc -lopencv_core -lzlib -lpthread -ldl -o "$D/oracle" || exit 1
 nice -n 15 bash tests/box.sh "$D/w" "$D/handbook" "$D/w" tests/cvvideo/gen.lua | tail -1
 [ -s "$D/w/ours.txt" ] || { echo "FAIL: gen.lua wrote nothing"; exit 1; }
-OPENCV_CPU_DISABLE=AVX2,AVX,FMA3 "$D/oracle" "$D/w" && python3 -I tests/cvvideo/diff.py "$D/w/ours.txt" "$D/w/theirs.txt" | grep -v "maxdiff=0 "
+OPENCV_CPU_DISABLE=AVX2,AVX,FMA3 "$D/oracle" "$D/w" && python3 -I tests/cvvideo/diff.py "$D/w/ours.txt" "$D/w/theirs.txt" > "$D/diff.txt" || exit 1
+grep -v "maxdiff=0 " "$D/diff.txt"
+# Without the PC's order of summing find_transform_ecc with a wide filter ends a little elsewhere, so the marks count only with it.
+if [ -n "$MOC_CV_SSE_ORDER" ] && grep -q "<<<<" "$D/diff.txt"; then echo "CVVIDEO FAIL"; exit 1; fi
 echo "CVVIDEO compared $(wc -l < "$D/w/theirs.txt") results"

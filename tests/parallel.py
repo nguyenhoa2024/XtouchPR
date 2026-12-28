@@ -60,7 +60,7 @@ def run(item):
     i, (name, text) = item; tree = f"{work}/{i}"; shutil.copytree(src, tree, symlinks=True)
     script = f"{tree}/tests/piece.sh"; open(script, "w", encoding="utf-8").write(base.replace("set -euo pipefail", "set -Eeuo pipefail\ntrap 'echo \"stopped at: $BASH_COMMAND\" | cut -c1-240' ERR") + "\n" + defs + "\n" + text + "\n")
     t = time.time()
-    ro = [x for v in ("MOC_OPENCV_PREFIX", "MOC_ORT_PREFIX", "MOC_OPENSSL_PREFIX", "MOC_DARWIN_INCLUDE", "MOC_DARWIN_TBD") if os.environ.get(v, "").startswith("/tmp/") for x in ("--ro-bind", os.environ[v], os.environ[v])]
+    ro = [x for v in ("MOC_OPENCV_PREFIX", "MOC_ORT_PREFIX", "MOC_OPENSSL_PREFIX", "MOC_OPENCV3_PREFIX", "MOC_OPENCV3_VIDEO_PREFIX", "MOC_OPENCV3_SRC", "MOC_DARWIN_INCLUDE", "MOC_DARWIN_TBD") if os.environ.get(v, "").startswith("/tmp/") for x in ("--ro-bind", os.environ[v], os.environ[v])]
     x11 = ["--ro-bind", "/tmp/.X11-unix", "/tmp/.X11-unix"] if os.path.isdir("/tmp/.X11-unix") else []
     box = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", *ro, *x11, "--bind", tree, tree, "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session", "--tmpfs", os.path.expanduser("~/Documents"), "--tmpfs", os.path.expanduser("~/.cache"),
            "--setenv", "TMPDIR", "/tmp", "--dir", "/tmp/home", "--setenv", "HOME", "/tmp/home", "--setenv", "SWIFTLY_HOME_DIR", os.path.expanduser("~/.local/share/swiftly"),
@@ -68,10 +68,14 @@ def run(item):
     r = subprocess.run([*box, "bash", "tests/piece.sh"], capture_output=True, text=True, errors="replace"); log = r.stdout + r.stderr
     open(f"{work}/{i}.log", "w").write(log); shutil.rmtree(tree, ignore_errors=True)
     return i, name, r.returncode, time.time() - t, log
-bad = 0; start = time.time()
+# A check that was left out is no pass: it is listed by name and the head line counts it.
+skip_line = re.compile(r"\bSKIP(PED)?\b|\bskipped[ :(]+(MOC_|need)|not set\)")
+bad = 0; skips = []; start = time.time()
 with ThreadPoolExecutor(jobs) as ex:
     for i, name, rc, t, log in ex.map(run, enumerate(pieces)):
+        skips += [(name, l.strip()) for l in log.split("\n") if skip_line.search(l)]
         if rc:
             bad += 1; keep.append(i); print(f"FAIL [{t:.0f} s] {name}"); print("\n".join("    " + l[:260] for l in log.split("\n") if l.strip() and "tmpnam" not in l and "loslib" not in l)[-1500:])
 shutil.rmtree(src, ignore_errors=True)
-print(f"{'PARALLEL OK' if not bad else 'PARALLEL FAIL'}: {len(pieces) - bad}/{len(pieces)} pieces, {time.time() - start:.0f} s" + (f", logs in {work}" if bad else "")); sys.exit(bad != 0)
+for name, l in skips: print(f"SKIPPED [{name[:40]}] {l[:200]}")
+print(f"{'PARALLEL OK' if not bad else 'PARALLEL FAIL'}: {len(pieces) - bad}/{len(pieces)} pieces, {len(skips)} checks SKIPPED, {time.time() - start:.0f} s" + (f", logs in {work}" if bad else "")); sys.exit(bad != 0)

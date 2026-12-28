@@ -39,10 +39,12 @@ if [ "$MOC_OPENCV3_FMA" = 1 ] && [ -d "$MOC_OPENCV3_SRC/samples/data" ]; then
   { $W/oracle hog $W/img/hog.txt; $W/oracle hogerr $(cat $W/img/hogerr.txt) | sed 's/ ok .*/ ok/'; $W/oracle hogo $W/img/hogo.txt; } > $W/hog.want; PARTS="$PARTS hog"
 fi
 ( cd $W/img && ../oracle lsd lsd*.pgm ) > $W/lsd.want; $W/oracle gc $W/img > $W/gc.want; $W/oracle ar $W/img > $W/ar.want; $W/oracle cc $W/img/cc.txt > $W/cc.want
-bad=0
-for n in $PARTS; do
-  sed "s#@DIR@#$W/img#" $T/pre.lua | cat - $T/$n.lua > $W/o/$n.lua; chmod -R u+rwx $W/home; rm -rf $W/home; mkdir -p $W/home
-  nice -n 15 bash tests/box.sh $W/home $W/handbook $W/home $W/o/$n.lua > $W/$n.log 2>&1; cp $W/home/out.txt $W/$n.have 2>/dev/null || : > $W/$n.have
-  if cmp -s $W/$n.want $W/$n.have && [ -s $W/$n.want -o $n = cc ]; then echo "cvobj $n: $(wc -l < $W/$n.want) lines agree"; else echo "FAIL cvobj $n: $(diff $W/$n.want $W/$n.have | head -3)"; bad=1; fi
-done
+part() {   # one group of functions in a home folder of its own, so that all groups run at the same time
+  local n=$1 h=$W/home.$1; rm -rf $h; mkdir -p $h; sed "s#@DIR@#$W/img#" $T/pre.lua | cat - $T/$n.lua > $W/o/$n.lua
+  nice -n 15 bash tests/box.sh $h $W/handbook $h $W/o/$n.lua > $W/$n.log 2>&1; cp $h/out.txt $W/$n.have 2>/dev/null || : > $W/$n.have
+  if cmp -s $W/$n.want $W/$n.have && [ -s $W/$n.want -o $n = cc ]; then echo "cvobj $n: $(wc -l < $W/$n.want) lines agree"; [ $n != cc ] || [ -s $W/$n.want ] || echo "CVOBJ SKIP cascades (MOC_OPENCV3_SRC is not set)"
+  else echo "FAIL cvobj $n: $(diff $W/$n.want $W/$n.have | head -3)"; return 1; fi
+}
+bad=0; ids=; for n in $PARTS; do part $n & ids="$ids $!"; done; for i in $ids; do wait $i || bad=1; done
+[ "$MOC_OPENCV3_FMA" = 1 ] && [ -d "$MOC_OPENCV3_SRC/samples/data" ] || echo "CVOBJ SKIP hog_descriptor (needs MOC_OPENCV3_FMA=1 and MOC_OPENCV3_SRC)"
 [ $bad = 0 ] && echo "CVOBJ OK" || { echo "CVOBJ FAIL"; exit 1; }
