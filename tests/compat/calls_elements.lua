@@ -30,4 +30,10 @@ for who, U in pairs { builtin = ui_element_builtin, module = require 'ui_element
   s, ok, info = sent(U.clear_text, { text = 'Below' }) eq(info, 'target not hittable', 'below the screen')
 end
 key.input_text = real
+-- the same by their full names
+do
+  local F, L, W, E = { text = 'Search' }, { text = 'Volume' }, { text = 'Wi-Fi' }, require 'ui_element' os.remove 'ax_tree.json' os.remove 'ax_at.json'
+  eq((ui_element_builtin.input_text(F, 'a')), true, 'input_text') eq((ui_element_builtin.set_text(F, 'a')), true, 'set_text') eq((ui_element_builtin.clear_text(F)), true, 'clear_text') eq((ui_element_builtin.set_value(L, 0.2)), true, 'set_value') eq((ui_element_builtin.increase(L)), true, 'increase') eq((ui_element_builtin.decrease(L)), true, 'decrease') eq((ui_element_builtin.toggle(W)), true, 'toggle') eq((ui_element_builtin.scroll 'down'), true, 'scroll')
+  eq((E.input_text(F, 'a')), true, 'input_text') eq((E.set_text(F, 'a')), true, 'set_text') eq((E.clear_text(F)), true, 'clear_text') eq((E.increase(L)), true, 'increase') eq((E.decrease(L)), true, 'decrease') eq((E.toggle(W)), true, 'toggle')
+end
 sys.log('CALLS OK')

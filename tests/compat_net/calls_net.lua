@@ -26,6 +26,13 @@ T('copas', function()
 end)
 -- a broker of three packets: CONNECT is answered, then the connection ends
 local function broker(l, copas, log) copas.addserver(l, copas.handler(function(s) local h = s:receive(2) if not h then return end log[1] = h .. (s:receive(h:byte(2)) or '') s:send '\32\2\0\0' copas.sleep(0.05) end)) end
+T('socket.ftp', function()          -- with copas loaded, which wraps them
+  local f = require 'socket.ftp' eq((f.get(base .. '/a.txt;type=i')), 'hello', 'get') eq((f.put(base .. '/calls2.txt;type=i', 'chữ')), #'chữ', 'put') assert(f.command { host = host, port = FTP, command = 'dele', argument = 'calls2.txt', check = 250 }, 'command') eq((ftp.size(base .. '/calls2.txt')), nil, 'gone')
+  local copas, l, some, e1 = require 'copas', assert(socket.bind(host, 0)), nil, nil local port = select(2, l:getsockname()) copas.addserver(l, copas.handler(function(s) s:send 'part' copas.sleep(0.05) end)) copas.addthread(function() local ok, e = pcall(function() local raw = socket.tcp() raw:settimeout(0) copas.connect(raw, host, port) some = copas.receivepartial(raw, 2) .. copas.receivePartial(raw, 2) raw:close() end) e1 = not ok and e or nil copas.removeserver(l) end) copas.loop() eq(e1, nil, 'receivepartial') eq(some, 'part', 'receivepartial of what is there')
+end)
+T('mqtt with a server', function() if not D then return end      -- curld.py answers MQTT eight ports after its first
+  local mqtt = require 'mqtt' local cl, seen = mqtt.client { uri = host .. ':' .. tonumber(os.getenv 'CURLD_PORT') + 8, clean = true, id = 'calls' }, nil cl:on { connect = function(ack) seen = ack.rc cl:disconnect() end } eq(select('#', mqtt.run_sync(cl)), 0, 'run_sync ends with the connection') eq(seen, 0, 'connected')
+end)
 T('mqtt', function()
   local mqtt, P = require 'mqtt', require 'mqtt.protocol'
   local function input(s) local t = { 0, available = #s } t.read_func = function(n) local r = s:sub(1, n) s = s:sub(n + 1) t[1] = t[1] + #r return r end return t end
