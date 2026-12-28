@@ -27,4 +27,10 @@ q([[true<boolean> | 0.0<number> | float<string>]], function() local r = t:clear_
 local w = ev.Timer.new(F, 5) q([[true<boolean> | function<string> | 1<number>]], function() w.start = 5 w.zz = 1 local s = w.start return type(s), w.zz end) q([[true<boolean> | 3<number>]], function() local m = getmetatable(w) m.extra = 3 local e = w.extra m.extra = nil return e end) q([[true<boolean> | true<boolean> | false<boolean>]], function() return getmetatable(w) == debug.getmetatable(w), getmetatable(w).__index == debug.getmetatable(w) end)
 q([[true<boolean> | 3<number> | true<boolean> | true<boolean> | 256<number> | integer<string> | x<string>]], function() local r = {} local a = ev.Timer.new(function(...) r = table.pack(...) end, 0) a.tag = 'x' a:start(L2) L2:loop() return r.n, rawequal(r[1], L2), rawequal(r[2], a), r[3], math.type(r[3]), r[2].tag end) q([[true<boolean> | 0<number>]], function() return select('#', L2:loop()) end)
 end end end
+-- A finalizer called by hand releases that object only: its methods refuse, a second call does nothing. (How the calls answer after it is ours, not asked: the finalizers of the original are not called by hand there.)
+do local ncnn = require 'ncnn' local a = ncnn.mat('float32', { 3 }, { 1, 2, 3 }) local b = a:reshape({ 3, 1 }) or a:clone() local gc = getmetatable(a).__gc gc(a) gc(a)
+  eq(tostring(a), 'ncnn.mat{destroyed}', 'mat after __gc') eq(pcall(a.dims, a), false, 'method after __gc') eq(b:dims() > 0, true, 'the other mat')
+  for what, o in pairs { ['coreml decoder'] = coreml.create_decoder { task = 'detect' }, ['coreml tracker'] = coreml.tracker(), ['ncnn decoder'] = ncnn.create_decoder { task = 'detect' }, ['onnx tracker'] = require('onnxruntime').tracker() } do
+    local g = getmetatable(o).__gc eq(type(g), 'function', what .. ' __gc') eq(pcall(g, o), true, what .. ' first') eq(pcall(g, o), true, what .. ' second') end
+  for _ = 1, 200 do ncnn.mat('float32', { 3 }, { 1, 2, 3 }) coreml.tracker() end collectgarbage() collectgarbage() eq(b:dims() > 0, true, 'after a collection') end
 if bad[1] then error(#bad .. ' differences:\n' .. table.concat(bad, '\n'), 0) end print('observed_objs OK')

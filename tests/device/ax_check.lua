@@ -48,7 +48,7 @@ check('app.idfv', function() local a, b = app.idfv(app.bid()), app.idfv('com.app
 check('app.data_path of Settings', function() local p = app.data_path('com.apple.Preferences') return p == '/var/mobile', p end)
 check('app.data_path of nothing', function() return app.data_path('com.none.none') == nil end)
 check('objc_choose', function() local C = objc.newclass('XTAxCheck' .. sys.tick(), 'NSObject', {}) local o = C:alloc():init() local n = #objc_choose(objc.classname(C)) return n == 1 and o ~= nil, n end)
-check('message server', function() local c = 'com.xtouchpr.ax-check' cpdistributed_messaging_center_register_callback(c, 'ask', function(_, t) return { answer = (t.n or 0) + 1 } end) local ok, e = cpdistributed_messaging_center_run_server(c) if not ok then return false, e end
+check('message server', function() local c = 'com.xtouchpr.ax-check' local h <close> = setmetatable({}, { __close = function(t) t[1]:release() end }) h[1] = cpdistributed_messaging_center_register_callback(c, 'ask', function(_, t) return { answer = (t.n or 0) + 1 } end) local ok, e = cpdistributed_messaging_center_run_server(c) if not ok then return false, e end
   local r = cpdistributed_messaging_center_send_message_and_receive_reply(c, 'ask', { n = 41 }) cpdistributed_messaging_center_stop_server(c) return r and r.answer == 42, r and r.answer or 'no reply' end)
 
 -- Where application accessibility was off, the engine has turned it on for this script and gives it back when the script ends (iOS/CompatElements.c): seen again as 0 by the next script.
