@@ -1917,7 +1917,8 @@ static int l_os_restart(lua_State *L){
 static int l_os_exit(lua_State *L){ return ctl_request(L, 1); }
 /* An error in a task without an error callback ends the whole script, as in the original: a pcall around sys.msleep of the script itself cannot catch it. The run ends with that error. */
 static const char k_death_key = 0;
-static int solo_msgh(lua_State *L), last_words(lua_State *L);
+static int solo_msgh(lua_State *L), solo_meta(lua_State *L);
+static const char *last_words(lua_State *L, char b[64]);
 static int l_hb_die(lua_State *L){
     if(lua_isnoneornil(L,1)){ lua_settop(L,0); lua_pushliteral(L,"nil"); }
     lua_settop(L,1); if(luaL_getmetafield(L,1,"__tostring") != LUA_TNIL){ lua_settop(L,1); lua_pushcfunction(L,solo_msgh); lua_insert(L,1); lua_pcall(L,1,1,0); }      /* its text now: once the end is asked for no function of the script runs any more */
@@ -7533,7 +7534,7 @@ static void atexit_run(lua_State *L){
     int ctl = g_ctl_req; g_ctl_req = 0; g_grace_end = run_clock() + ATEXIT_SECONDS;
     lua_sethook(L, hook, LUA_MASKCOUNT, MOC_HOOK_COUNT);
     lua_pushnil(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_death_key);
-    if(lua_pcall(L,0,0,0)){ if(!lua_isstring(L,-1)) lua_rawgetp(L, LUA_REGISTRYINDEX, &k_death_key); lua_pushcfunction(L,last_words); lua_insert(L,-2); lua_pcall(L,1,1,0); const char *m = lua_type(L,-1) == LUA_TSTRING ? lua_tostring(L,-1) : NULL; moc_host_log(m ? m : "register_atexit: bị cắt vì quá 3 giây"); }
+    if(lua_pcall(L,0,0,0)){ if(!lua_isstring(L,-1)) lua_rawgetp(L, LUA_REGISTRYINDEX, &k_death_key); char b[64]; const char *m = last_words(L,b); moc_host_log(m ? m : "register_atexit: bị cắt vì quá 3 giây"); }
     g_grace_end = 0; g_ctl_req = ctl; lua_settop(L,0);
 }
 /* op 0: dấu thời gian -> văn bản (out); 1: văn bản -> dấu thời gian (value). 0 = OK. */
@@ -7808,8 +7809,15 @@ static void xui_deadline(lua_State *L, lua_Debug *ar){
     }
 }
 /* Trình xử lý lỗi của các lần chạy có bảo vệ: đổi lỗi thành CHUỖI ngay trong vùng bảo vệ (đổi số -> chuỗi có cấp phát). */
-/* What is said of the error a script ended with: text and numbers as they are, an object by its __tostring (lcurl's). */
-static int last_words(lua_State *L){ if(luaL_getmetafield(L,1,"__tostring") != LUA_TNIL){ lua_settop(L,1); lua_pushcfunction(L,solo_msgh); lua_insert(L,1); lua_call(L,1,1); } if(lua_isnumber(L,1)) lua_tostring(L,1); lua_settop(L,1); return 1; }
+/* The text of the error on top, without a call of Lua that could raise: the memory may still be full, and an error without protection ends the whole app. An object that is no text: its __tostring, protected (lcurl's). */
+static const char *last_words(lua_State *L, char b[64]){
+    if(lua_type(L,-1) > LUA_TSTRING){ lua_pushcfunction(L,solo_meta); lua_insert(L,-2); lua_pcall(L,1,1,0); }
+    if(lua_isinteger(L,-1)) snprintf(b, 64, LUA_INTEGER_FMT, (LUAI_UACINT)lua_tointeger(L,-1));
+    else if(lua_type(L,-1) == LUA_TNUMBER){ snprintf(b, 56, LUA_NUMBER_FMT, (LUAI_UACNUMBER)lua_tonumber(L,-1)); if(b[strspn(b, "-0123456789")] == 0) strcat(b, ".0"); }
+    else return lua_type(L,-1) == LUA_TSTRING ? lua_tostring(L,-1) : NULL;
+    return b;
+}
+static int solo_meta(lua_State *L){ if(luaL_getmetafield(L,1,"__tostring") != LUA_TNIL) luaL_tolstring(L,1,NULL); return 1; }
 static int solo_msgh(lua_State *L){ if(lua_type(L,1) != LUA_TSTRING) luaL_tolstring(L,1,NULL); return 1; }
 /* Thông báo lỗi sau lua_pcall mà không cấp phát. */
 static const char *solo_error(lua_State *L){ return lua_type(L,-1) == LUA_TSTRING ? lua_tostring(L,-1) : "thiếu bộ nhớ"; }
@@ -8419,8 +8427,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     }
     if(restart) snprintf(out,capacity,"restart");                  /* os.restart(): host chạy lại script */
     else if(err){
-        lua_pushcfunction(L,last_words); lua_insert(L,-2); lua_pcall(L,1,1,0);      /* protected: the memory may still be full, and an error without protection ends the whole app */
-        const char *m = lua_type(L,-1) == LUA_TSTRING ? lua_tostring(L,-1) : NULL; snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
+        char b[64]; const char *m = last_words(L,b); snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
     mem.cap += (size_t)8*1024*1024;                                          /* what the script leaves may fill everything: register_atexit and the finalizers still have room */
     atexit_run(L);      /* register_atexit */
     moc_compat_leave(L);
