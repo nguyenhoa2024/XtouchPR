@@ -34,6 +34,19 @@ eq(type(IOHIDEventGetAttributeDataPtr(k)), 'userdata') IOHIDEventSetAttributeDat
 -- sending
 local client = IOHIDEventSystemClientCreate() eq(type(client), 'userdata') eq(select('#', IOHIDEventSystemClientDispatchEvent(client, k)), 0) eq(IOHIDEventGetEventFlags(k), 0x18001, 'the event reached the client') eq(type(IOHIDEventSystemClientCreate(nil)), 'userdata')
 
+-- watching: a handle as the newest original gives (asked 28 Dec 2026); after release nothing arrives any more
+do
+  local n, got = 0
+  local function send(want) IOHIDEventSystemClientDispatchEvent(client, k) for _ = 1, 400 do if want and n >= want then break end sys.msleep(want and 10 or 1) end end
+  local h = hid_event_register_callback(nil, function(e) n = n + 1 got = e end) local mt = debug.getmetatable(h)
+  eq(type(h), 'userdata') eq(mt.__name, '_LuaHIDEventCallbackHandle') eq(type(mt.__gc), 'function') eq(type(mt.__index), 'table') eq(type(h.release), 'function') eq(tostring(h):match('^userdata: 0x') ~= nil, true)
+  send(1) eq(n, 1, 'the function was called') eq(got, k)
+  eq(select('#', h:release()), 0) eq(select('#', h:release()), 0, 'twice') send() eq(n, 1, 'nothing after release')
+  fails('_LuaHIDEventCallbackHandle expected, got number', h.release, 5) fails('_LuaHIDEventCallbackHandle expected, got no value', h.release)
+  hid_event_register_callback(nil, function() n = n + 10 end) collectgarbage() collectgarbage() send(11) eq(n, 11, 'a handle that was not kept')
+  fails('bad argument #2', hid_event_register_callback, nil) fails('bad argument #2', hid_event_register_callback, nil, 5) fails('bad argument #2', hid_event_register_callback)
+end
+
 -- wrong arguments
 local one = { 'IOHIDEventGetType', 'IOHIDEventGetParent', 'IOHIDEventGetChildren', 'IOHIDEventGetEventFlags', 'IOHIDEventGetSenderID', 'IOHIDEventGetTimeStamp', 'IOHIDEventGetAttributeData', 'IOHIDEventGetAttributeDataLength', 'IOHIDEventGetAttributeDataPtr' }
 for _, n in ipairs(one) do fails('bad argument #1', _G[n]) fails('bad argument #1', _G[n], nil) fails('bad argument #1', _G[n], {}) end

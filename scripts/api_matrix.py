@@ -248,6 +248,8 @@ def generate():
         tag = "NEW" if k in new and k not in old and k[0] in ("global", "module", "object") else "REMOVED" if k in old and k not in new else ""
         if note(k, "CHANGED"): tag = (tag + " CHANGED").strip()
         i = impl.get(k, ["", "", "", ""]); c = calls.get(k); src = i[1] + (" → " + i[2] if i[2] else ""); test = res = lack = ""; st = ""; has = k in ours
+        ap = note(k, "APPLE-SOURCE")
+        if ap and not has: has, src, st = True, ap[5], "DEVICE-TEST-PENDING"      # objects only the phone's own services give
         r = note(k, "RIGHT"); right = r[4] if r else ""
         if k[0] == "js":
             has = k[2] not in jsmiss or jsmiss[k[2]] == "DIFF"; f = js_src.get(k[2].split(".")[-1].split(" ")[-1]); src = "Lua/compat/jsnode, Lua/compat/ffi_js*.c"
@@ -265,7 +267,7 @@ def generate():
             elif ph: st = "TEST-FAIL"
             elif c and re.search(r"trên iOS|hệ thống|reboot3|PhotoKit|ONNX Runtime|không tự nâng|từ chối$|entitlement|the system|XtouchPR (?:không|has)|Wi-Fi:", c[5]): st = "DEVICE-TEST-PENDING"
             elif c: st = "SOURCE-READY"
-            else: st = "TEST-SKIP"
+            else: st = "DEVICE-TEST-PENDING" if ap else "TEST-SKIP"
         if k in new or k in old:
             for w in ("PLATFORM-UNSUPPORTED", "ENTITLEMENT-PENDING", "MISMATCH", "INCOMPLETE", "UNVERIFIED"):
                 a = note(k, w)

@@ -1,5 +1,6 @@
 /* HID events for tests/ffi/hid.lua (Linux): the functions of IOKit that Lua/compat/ffi_system.c looks up, with the field numbers of Apple's open source IOHIDFamily (field = type << 16 | index). They keep what they
    are given, so that a test sees whether every argument arrives in its place; real behaviour is checked on a device by tests/device/ffi_check.lua. */
+#include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +42,14 @@ Index IOHIDEventGetAttributeDataLength(Event *e) { return e->size; }
 typedef void (*Call)(P target, P refcon, P service, P event);
 static Call called; static P called_with;
 P IOHIDEventSystemClientCreate(P a) { (void)a; return CFStringCreateWithCString(NULL, "client", 0x08000100); }
-void IOHIDEventSystemClientDispatchEvent(P client, Event *e) { e->flags |= 0x8000; if (called) called(NULL, called_with, client, e); }
+typedef struct { Call f; P with, client; Event *e; } Sent;
+static void *arrive(void *p) { Sent *s = p; s->f(NULL, s->with, s->client, s->e); free(s); return NULL; }      /* as on a phone: never from inside the call that sends */
+void IOHIDEventSystemClientDispatchEvent(P client, Event *e) {
+  e->flags |= 0x8000;
+  if (!called) return;
+  Sent *s = malloc(sizeof *s); *s = (Sent){called, called_with, client, e};
+  pthread_t t; if (pthread_create(&t, NULL, arrive, s)) abort(); pthread_detach(t);
+}
 void IOHIDEventSystemClientScheduleWithRunLoop(P client, P loop, P mode) { (void)client; (void)loop; (void)mode; }
 void IOHIDEventSystemClientUnscheduleWithRunLoop(P client, P loop, P mode) { (void)client; (void)loop; (void)mode; }
 void IOHIDEventSystemClientRegisterEventCallback(P client, Call f, P target, P refcon) { (void)client; (void)target; called = f; called_with = refcon; }

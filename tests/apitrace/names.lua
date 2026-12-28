@@ -31,6 +31,7 @@ local make = {
   ['cffi_cdata_handle'] = function() return require('ffi').new('int[2]') end, ['cffi_lib_handle'] = function() return require('ffi').C end, ['async_http_request_object'] = function() return http.async_get('http://127.0.0.1:1/') end,
   ['app.xxtouch.ui_element.snapshot'] = function() return require('ui_element').snapshot() end, ['app.xxtouch.ui_element.observer'] = function() return require('ui_element').observe(nil, function() end) end,
   ['xxtouch.hardware_keyboard'] = function() return key.connect_keyboard() end, ['xxtouch.hardware_mouse'] = function() return mouse.connect() end, ['xxtouch.hardware_gamepad'] = function() return gamepad.connect() end,
+  ['_LuaHIDEventCallbackHandle'] = function() return hid_event_register_callback(nil, function() end) end,
   ['uimatcher'] = function() return uimatcher and uimatcher('a') end,
 }
 local tables = { coreml_model_request_object = '___f___coreml_model_request___index', coreml_vision_request_object = '___f___coreml_vision_request___index', detect_rectangles_request_object = '___f___detect_rectangles_request___index',

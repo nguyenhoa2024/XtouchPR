@@ -43,3 +43,5 @@ module	simulated_location	.*	RIGHT	com.apple.locationd.simulation	docs/ENTITLEME
 global		gps.*	RIGHT	com.apple.locationd.simulation	docs/ENTITLEMENT-MATRIX.md
 global		screen.*	RIGHT	ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit	docs/APPLE-PERMISSION-MATRIX.md
 module	ssl.context	setdane	INCOMPLETE	báo “DANE is not supported”: mbedTLS không có DANE, bản gốc (OpenSSL) nhận	tests/compat_net/matrix_ssl.lua
+object	_LuaCFNotificationCenterCallbackHandle	release	APPLE-SOURCE	đối tượng chỉ iOS tạo được	Lua/compat/ffi_system.c: l_note_release
+object	_LuaCPDistributedMessagingCenterCallbackHandle	release	APPLE-SOURCE	đối tượng chỉ iOS tạo được	Lua/compat/ffi_system.c: l_msg_release
