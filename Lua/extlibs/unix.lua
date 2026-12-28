@@ -13,7 +13,7 @@ M.getenv = check('s', function(name) local v = getenv(tostring(name)) if v then 
 for _, n in ipairs { 'getuid', 'geteuid', 'getgid', 'getegid' } do M[n] = U[n] end                      -- 0 where the root helper works, as sys.getuid
 -- Upstream would divide by zero for 0, and never end for a negative length.
 M.arc4random_buf = check('i', function(n)
-  local t = {} int(n, 1, 'arc4random_buf', 0, 64 << 20)
+  local t = {} n = int(n, 1, 'arc4random_buf', 0, 64 << 20)
   while n > 0 do local k = math.min(n, 1 << 20) t[#t + 1], n = X.random(k), n - k end
   return table.concat(t)
 end)

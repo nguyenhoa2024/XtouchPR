@@ -212,9 +212,12 @@ require('objc').try_catch
 require('objc').trycatch
 require('openssl').bn.__gc
 require('path.findfile').load
+require('posix').abort
 require('posix').openpty
 require('posix._strict')
+require('posix.stdlib').abort
 require('posix.sys.msg').msgget
+require('posix.unistd')._exit
 require('posix.util').openpty
 require('secureview').add_subview
 require('secureview').create
