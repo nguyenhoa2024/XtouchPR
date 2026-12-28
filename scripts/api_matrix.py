@@ -112,6 +112,9 @@ def collect(trace, names):
             if len(a) == 6 and not l.startswith("#"):
                 k = tuple(a[:3]); known.setdefault(k, (a[3], a[4], a[5], os.path.basename(p)))
                 if a[3] == "function": bykey[a[4]].add(k)
+    tails = collections.defaultdict(list)
+    for k, v in known.items():
+        if v[0] == "function" and k[0] != "object": tails[k[2].split(".")[-1]].append(k)
     lines = collections.Counter(parts(v[1])[0] for v in known.values() if v[0] == "function"); luas = {}
     def registered(k, at):
         """made by a wrapper that serves many names: the line that names it"""
@@ -154,6 +157,8 @@ def collect(trace, names):
                 if k not in ks: ks = set(ks) | {k}
             if not ks:
                 b = base.get(parts(fn)[0]) or set(); c = {k for k in b if name and k[2].split(".")[-1] == name}; ks = c or (b if len(b) == 1 else set())
+            if not ks and name and re.match("L:=|C:", fn): f0 = parts(fn)[0].rsplit(":", 1)[0]; ks = {k for k in tails.get(name, ()) if parts(known[k][1])[0].rsplit(":", 1)[0] == f0}      # the same name in the same file: held values changed the key
+            if not ks and kind == "global" and ("global", "", name) in known and not re.match(r"L:(:|\[|S:|return |local )", fn): ks = {("global", "", name)}      # a forwarder that gave its place to the real function
             if not ks: lost[(fn[:90], site)] += n; continue
             for k in ks:
                 c = calls[k]; c[0] += out - ref; c[1] += ref; c[2] += n - out
@@ -179,7 +184,7 @@ def collect(trace, names):
             c = calls[k]; files = collections.OrderedDict()
             for w, _ in sorted(c[3].items(), key=lambda x: ("observed" not in x[0], x[0])): files.setdefault(w.rsplit(":", 1)[0] if ".lua:" in w else w, w)
             f.write("\t".join([*k, *(str(min(x, 9999)) for x in c[:3]), str(len(files)), "; ".join(list(files.values())[:4]), (c[4].most_common(1) or [("",)])[0][0]]) + "\n")
-    print("names", len(known), "functions called by tests", len(calls), "calls without a name:", *lost.most_common(25), sep="\n  ")
+    print("names", len(known), "functions called by tests", len(calls), "calls without a name:", *(x for x in lost.most_common(100000) if re.match("L:=|C:", x[0][0]) and x[0][1].split(" ")[0] in ("field", "method", "global")), sep="\n  ")
 
 # ---------------------------------------------------------------- the phone checks: which names they call
 def lua_code(s):
@@ -256,7 +261,7 @@ def generate():
             if good and ph and ph[1][1] == "0": st = "FULL-VERIFIED" if ref else "UNVERIFIED"
             elif good or (ph and ph[1][1] == "0"): st = "TEST-PASS" if ref else "UNVERIFIED"
             elif ph: st = "TEST-FAIL"
-            elif c and c[5]: st = "DEVICE-TEST-PENDING"
+            elif c and re.search(r"trên iOS|hệ thống|reboot3|PhotoKit|ONNX Runtime|không tự nâng|từ chối$|entitlement|the system|XtouchPR (?:không|has)|Wi-Fi:", c[5]): st = "DEVICE-TEST-PENDING"
             elif c: st = "SOURCE-READY"
             else: st = "TEST-SKIP"
         if k in new or k in old:
@@ -281,12 +286,12 @@ def web_index():
     for p in sorted(glob.glob(path("iOS", "*.swift"))):
         for n, l in enumerate(text(p).split("\n"), 1):
             for w in re.findall(r'"(/[\w\-/]+)"', l):
-                if "case " in l or p.endswith("WebApiCompat.swift") or "==" in l: impl.setdefault(w, os.path.relpath(p, ROOT) + ":%d" % n)
+                if "case " in l or os.path.basename(p).startswith("Web") or "==" in l: impl.setdefault(w, os.path.relpath(p, ROOT) + ":%d" % n)
     for p in sorted(glob.glob(path("tests", "webserver", "*.py")) + glob.glob(path("tests", "webapi", "*"))):
         for n, l in enumerate(text(p).split("\n"), 1):
             for w in re.findall(r'["\'](/[\w\-/]+)', l): tests.setdefault(w, os.path.relpath(p, ROOT) + ":%d" % n)
     for a in rows("original-20261225.tsv", 4):
-        if a[0] == "web": w = a[2].split(" ")[-1]; out[a[2]] = (impl.get(w, ""), tests.get(w, ""))
+        if a[0] == "web": w = a[2].split(" ")[-1]; out[a[2]] = (impl.get(w, ""), tests.get(w, "")) if "/" in w else ("iOS/NetCore.swift:%d" % (text(path("iOS", "NetCore.swift"))[:text(path("iOS", "NetCore.swift")).index("UDP 46953")].count("\n") + 1), "")
     return out
 def write(name, s, check, bad):
     p = os.path.join(ROOT, name)
