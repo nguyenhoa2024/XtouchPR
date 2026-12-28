@@ -37,6 +37,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `objc`: lớp không có tên trả `(null)` thay vì `nil`; `objc.tolua` của giá trị đúng trả 1. Cú pháp `s.length()` của bản gốc chạy được, `obj:ten_ham()` vẫn dùng như cũ.
 - `objc_retain`, `objc_autorelease` không trả gì, như bản gốc.
 - `profile.list()` trả danh sách bảng thay vì danh sách mã hồ sơ; lấy mã bằng `.PayloadIdentifier`.
+- JavaScript (`jscore`): với ứng dụng không có, các hàm đọc của `app.*` trả `null` thay vì `[null, lời báo]` (mảng này luôn được tính là đúng). `device.is_vpn_on`, `vpn_status` trả `{ connected, status }`. `sys.ctlbyname` ném lỗi khi tên không có. `dofile` không trả gì; tệp để lại kết quả trong biến toàn cục. `crypto.hkdfSync` trả `Buffer`. Tiêu đề trong `Headers` giữ thứ tự đã thêm. Tất cả như bản gốc.
 
 ## 0.49 (build 53) — 2026-12-28
 
