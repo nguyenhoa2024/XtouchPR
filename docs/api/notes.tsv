@@ -45,3 +45,4 @@ global		screen.*	RIGHT	ứng dụng khác ở trước: quyền chụp màn hìn
 module	ssl.context	setdane	INCOMPLETE	báo “DANE is not supported”: mbedTLS không có DANE, bản gốc (OpenSSL) nhận	tests/compat_net/matrix_ssl.lua
 object	_LuaCFNotificationCenterCallbackHandle	release	APPLE-SOURCE	đối tượng chỉ iOS tạo được	Lua/compat/ffi_system.c: l_note_release
 object	_LuaCPDistributedMessagingCenterCallbackHandle	release	APPLE-SOURCE	đối tượng chỉ iOS tạo được	Lua/compat/ffi_system.c: l_msg_release
+global		msgtest	INCOMPLETE	lời gọi đúng trả nil và lý do; bản gốc trả true mà không có tài liệu nói nó làm gì	tests/compat/matrix_more.lua
