@@ -14,7 +14,10 @@
   `hog.cpp` with `modules/core/src/mathfuncs_core.simd.hpp` (hog_descriptor: gradients, block histograms, detection, in the arithmetic order of the arm64 build), opencv_contrib `modules/aruco/src/aruco.cpp` and `dictionary.cpp`
   (candidate squares and their identification), and the small pieces these use (fastAtan2, the fixed-point Gaussian blur and INTER_LINEAR_EXACT resize of bytes, Otsu's threshold,
   getPerspectiveTransform, nearest-neighbour warpPerspective).
-- Checked with: `tests/cvobj/run.sh` (needs a build of OpenCV 3.4.20 with the aruco module, `MOC_OPENCV3_PREFIX`; hog_descriptor is compared with a clang + FMA build, `MOC_OPENCV3_FMA=1`).
+  In `Lua/compat/image_cv_remap.h` (part of image_cv.c): `modules/imgproc/src/imgwarp.cpp` (warpAffine, warpPerspective, remap with their tables of weights),
+  `resize.cpp` and `fixedpoint.inl.hpp` (linear, cubic, Lanczos, area and INTER_LINEAR_EXACT of every kind of number that the library takes, in the arithmetic order of the arm64 build).
+- Checked with: `tests/cvobj/run.sh` (needs a build of OpenCV 3.4.20 with the aruco module, `MOC_OPENCV3_PREFIX`; hog_descriptor is compared with the arm64 build, `MOC_OPENCV3_ARM_PREFIX`),
+  `tests/cvfeat/run.sh` (group img: morphology, resize, warps, remap; arm64 build).
 
 | file | sha256 (as stored here) |
 | --- | --- |
