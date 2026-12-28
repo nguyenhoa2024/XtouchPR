@@ -130,9 +130,37 @@ RESIZE_ROWS(resize_s16,int16_t,float,8,CAST_S16)
 RESIZE_ROWS(resize_f32k,float,float,4,CAST_SAME)
 RESIZE_ROWS(resize_f64,double,double,0,CAST_SAME)
 static int floor_of(float v){ int i=(int)v; return i-((float)i>v); }
+/* INTER_AREA of the same kinds of number, from a larger picture to a smaller one: whole steps are plain means, others weighted sums. */
+typedef struct { int si, di; float a; } AreaPart;
+static int area_parts(int from, int to, double scale, AreaPart *t){
+    int k=0; for(int d=0;d<to;d++){ double a=d*scale, b=a+scale, cell=fmin(scale,from-a); int s1=(int)ceil(a), s2=(int)floor(b); if(s2>from-1) s2=from-1; if(s1>s2) s1=s2;
+        if(s1-a>1e-3) t[k++]=(AreaPart){s1-1,d,(float)((s1-a)/cell)};
+        for(int s=s1;s<s2;s++) t[k++]=(AreaPart){s,d,(float)(1.0/cell)};
+        if(b-s2>1e-3) t[k++]=(AreaPart){s2,d,(float)(fmin(fmin(b-s2,1.),cell)/cell)}; }
+    return k;
+}
+#define AREA_ROWS(NAME,T,WT,CAST) \
+static void NAME##_whole(const Mat *m, Mat *o, int y, int ix, int iy){ \
+    const int cn=m->ch, area=ix*iy; const float scale=1.f/(float)area; const size_t sl=(size_t)m->cols*(size_t)cn; const T *S0=(const T*)(const void*)m->data+(size_t)y*(size_t)iy*sl; T *D=(T*)(void*)o->data+(size_t)y*(size_t)o->cols*(size_t)cn; \
+    for(int x=0;x<o->cols;x++) for(int c=0;c<cn;c++){ const T *S=S0+(size_t)x*(size_t)ix*(size_t)cn+c; WT v=0; int k=0; \
+        for(;k<=area-4;k+=4) v+=S[(size_t)(k/ix)*sl+(size_t)(k%ix*cn)]+S[(size_t)((k+1)/ix)*sl+(size_t)((k+1)%ix*cn)]+S[(size_t)((k+2)/ix)*sl+(size_t)((k+2)%ix*cn)]+S[(size_t)((k+3)/ix)*sl+(size_t)((k+3)%ix*cn)]; \
+        for(;k<area;k++) v+=S[(size_t)(k/ix)*sl+(size_t)(k%ix*cn)]; *D++=CAST(v*scale); } \
+} \
+static void NAME##_parts(const Mat *m, Mat *o, int y, const AreaPart *X, int nx, const AreaPart *Y, const AreaPart *end, void *room2){ \
+    const int cn=m->ch, dw=o->cols*cn; WT *buf=(WT*)room2, *sum=buf+dw; int first=1; T *D=(T*)(void*)o->data+(size_t)y*(size_t)dw; for(int i=0;i<dw;i++) sum[i]=0; \
+    for(;Y<end && Y->di==y;Y++,first=0){ const T *S=(const T*)(const void*)m->data+(size_t)Y->si*(size_t)m->cols*(size_t)cn; const WT beta=Y->a; for(int i=0;i<dw;i++) buf[i]=0; \
+        for(int k=0;k<nx;k++){ const WT alpha=X[k].a; const T *s=S+X[k].si*cn; WT *b=buf+X[k].di*cn; for(int c=0;c<cn;c++) b[c]+=s[c]*alpha; } \
+        if(first && y) for(int i=0;i<dw;i++) sum[i]=beta*buf[i]; else for(int i=0;i<dw;i++) sum[i]+=beta*buf[i]; } \
+    for(int i=0;i<dw;i++) D[i]=CAST(sum[i]); \
+}
+AREA_ROWS(area_u16,uint16_t,float,CAST_U16)
+AREA_ROWS(area_s16,int16_t,float,CAST_S16)
+AREA_ROWS(area_f32,float,float,CAST_SAME)
+AREA_ROWS(area_f64,double,double,CAST_SAME)
+#define AREA_CALL(PART,...) switch(m->type){ case U16: area_u16##PART(__VA_ARGS__); break; case S16: area_s16##PART(__VA_ARGS__); break; case F32: area_f32##PART(__VA_ARGS__); break; default: area_f64##PART(__VA_ARGS__); }
 /* (src, width, height, interpolation) | nothing: this kind of number is not computed here */
 static int k_resize_map(lua_State *L){
-    Mat *m=mat(L,1); lua_Integer w=luaL_checkinteger(L,2), h=luaL_checkinteger(L,3); const int n=taps_arg(L,4), cn=m->ch, W=m->cols, H=m->rows; if(w<1 || h<1 || w>65535 || h>65535) return luaL_error(L,"image.cv.resize: invalid output size");
+    Mat *m=mat(L,1); lua_Integer w=luaL_checkinteger(L,2), h=luaL_checkinteger(L,3); const int n=taps_arg(L,4), area=!strcmp(luaL_optstring(L,4,""),"area"), cn=m->ch, W=m->cols, H=m->rows; if(w<1 || h<1 || w>65535 || h>65535) return luaL_error(L,"image.cv.resize: invalid output size");
     if(!n || m->type==U8 || m->type==S8 || m->type==S32 || W<1 || H<1) return 0;
     Mat *o=mat_new(L,(int)h,(int)w,cn,m->type); if(w==W && h==H){ memcpy(o->data,m->data,bytes_of(m)); return 1; }
     const double sx=1./((double)w/W), sy=1./((double)h/H); const size_t sl=(size_t)W*(size_t)cn, dl=(size_t)w*(size_t)cn;
@@ -145,11 +173,18 @@ static int k_resize_map(lua_State *L){
             else { const double *S=(const double*)(const void*)m->data; ((double*)(void*)o->data)[at]=(S[a]+S[b]+S[c]+S[d])*0.25; } } }
         return 1;
     }
+    if(area && sx>=1 && sy>=1){
+        const int ix=(int)rint(sx), iy=(int)rint(sy); if(fabs(sx-ix)<DBL_EPSILON && fabs(sy-iy)<DBL_EPSILON){ for(int y=0;y<h;y++){ check_stop(L,y); AREA_CALL(_whole,m,o,y,ix,iy) } return 1; }
+        AreaPart *X=(AreaPart*)lua_newuserdatauv(L,sizeof(AreaPart)*2*((size_t)W+(size_t)H),0), *Y=X+2*(size_t)W; const int nx=area_parts(W,(int)w,sx,X), ny=area_parts(H,(int)h,sy,Y); void *tmp=lua_newuserdatauv(L,sizeof(double)*2*dl,0);
+        const AreaPart *at=Y, *end=Y+ny; for(int y=0;y<h;y++){ check_stop(L,y); while(at<end && at->di<y) at++; AREA_CALL(_parts,m,o,y,X,nx,at,end,tmp) }
+        lua_pop(L,2); return 1;
+    }
     const size_t wide=m->type==F64?sizeof(double):sizeof(float); void *lines=lua_newuserdatauv(L,wide*dl*(size_t)n,0);
     int *ofs=(int*)lua_newuserdatauv(L,sizeof(int)*(dl+(size_t)h)+sizeof(float)*(size_t)n*(dl+(size_t)h),0), *rows=ofs+dl, lo=0, hi=(int)w, have[8]={-1,-1,-1,-1,-1,-1,-1,-1}; float *al=(float*)(rows+h), *be=al+(size_t)n*dl;
-    for(int x=0;x<w;x++){ float f=(float)((x+0.5)*sx-0.5); int s=floor_of(f); f-=(float)s; if(s<n/2-1){ lo=x+1; if(s<0 && n==2){ f=0; s=0; } } if(s+n/2>=W){ if(x<hi) hi=x; if(s>=W-1 && n==2){ f=0; s=W-1; } }
+    const double ux=(double)w/W, uy=(double)h/H;                                  /* area to a larger picture: linear with steeper weights */
+    for(int x=0;x<w;x++){ float f; int s; if(area){ s=(int)floor(x*sx); f=(float)((x+1)-(s+1)*ux); f=f<=0?0.f:f-(float)floor_of(f); } else { f=(float)((x+0.5)*sx-0.5); s=floor_of(f); f-=(float)s; } if(s<n/2-1){ lo=x+1; if(s<0 && n==2){ f=0; s=0; } } if(s+n/2>=W){ if(x<hi) hi=x; if(s>=W-1 && n==2){ f=0; s=W-1; } }
         float c[8]; weights1(n,f,c); for(int k=0;k<cn;k++){ ofs[x*cn+k]=s*cn+k; memcpy(al+(size_t)(x*cn+k)*(size_t)n,c,sizeof(float)*(size_t)n); } }
-    for(int y=0;y<h;y++){ float f=(float)((y+0.5)*sy-0.5); rows[y]=floor_of(f); f-=(float)rows[y]; weights1(n,f,be+(size_t)y*(size_t)n); }
+    for(int y=0;y<h;y++){ float f; if(area){ rows[y]=(int)floor(y*sy); f=(float)((y+1)-(rows[y]+1)*uy); f=f<=0?0.f:f-(float)floor_of(f); } else { f=(float)((y+0.5)*sy-0.5); rows[y]=floor_of(f); f-=(float)rows[y]; } weights1(n,f,be+(size_t)y*(size_t)n); }
     for(int y=0;y<h;y++){ check_stop(L,y); switch(m->type){ case U16: resize_u16(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break; case S16: resize_s16(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break;
         case F32: resize_f32k(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break; default: resize_f64(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); } }
     lua_pop(L,2); return 1;
