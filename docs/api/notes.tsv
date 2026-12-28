@@ -49,3 +49,6 @@ global		os\.(exit|restart)|lua_restart|lua_exit|luaExit|thread\.exit	ERROR-ONLY	
 module	unix	execl|execlp|execvp|execve|exit|_exit	ERROR-ONLY	không quay về: bài kiểm xem điều xảy ra sau đó	tests/extlibs/matrix_ready.lua
 js		.*form-data.*\._(ensureStarted|pumpQueue|pumpStream)	INCOMPLETE	nửa trong của luồng gửi: gọi thẳng thì báo lỗi rõ; append, pipe, submit, getBuffer không cần chúng	Lua/compat/jsnode/form-data.js
 object	paddle_yolov3_object_detector	destroy|predict	MODEL-SOURCE	cần tệp mô hình YOLOv3, ở đây không có	Lua/compat/image_paddle.lua:136
+# calls (28 Dec 2026): valid calls the recorder cannot see an answer of
+module	mobdebug	onexit	ERROR-ONLY	không quay về: bài kiểm xem kịch bản dừng ngay sau đó	tests/compat_net/debug_exit.lua
+module	posix|posix\.unistd|unix	tcsetpgrp|setsid	ERROR-ONLY	lời gọi đúng chạy trong tiến trình con (đổi phiên và nhóm của chính nó), bộ ghi không thấy: bài kiểm đọc mã thoát của con	tests/compat/calls_misc.lua
