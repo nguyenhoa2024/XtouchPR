@@ -705,6 +705,7 @@ fi
 python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
 python3 -I tests/l10n_check.py . | tail -1 | grep -q "L10N CHECK OK"   # every .lproj: keys and format specifiers of the English table, registered in project.yml and AppLanguage
 python3 -I tests/web_l10n_check.py . | tail -1 | grep -q "WEB L10N OK"   # web pages: every language of the app, every text of the pages (iOS/WebLang.swift)
+python3 -I tests/ui_matrix.py . | tail -1 | grep -q "UIMATRIX OK"     # every control of the app: a real action, a translated label, a setting that is read somewhere
 python3 -I tests/bar_items.py . | tail -1 | grep -q "BARITEMS OK"      # buttons of the coloured navigation bars can be seen
 echo "PASS: localization tables complete ($(ls -d iOS/*.lproj | wc -l) languages)"
 

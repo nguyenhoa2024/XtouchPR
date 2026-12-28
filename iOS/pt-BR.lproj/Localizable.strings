@@ -626,7 +626,6 @@
 "Xem nội dung gói" = "Mostrar conteúdo do pacote";
 "Xoá dòng" = "Apagar linha";
 "chỉ dùng được trong gói XPP" = "disponível apenas dentro de um pacote XPP";
-"iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand)." = "O iOS não permite que apps executem comandos do sistema (RunCommand).";
 "iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới." = "O iOS não permite que apps listem os apps instalados — insira um ID de bundle ou escolha um abaixo.";
 "Ô “%@” không có trong tài liệu XUI — không hiển thị được." = "A célula “%@” não está na documentação do XUI — não pode ser mostrada.";
 "Đây là gói script XPA, không phải bản cập nhật ứng dụng." = "Este é um pacote de scripts XPA, não uma atualização do app.";

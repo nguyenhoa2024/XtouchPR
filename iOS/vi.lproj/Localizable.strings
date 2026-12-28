@@ -632,7 +632,6 @@
 "Xem nội dung gói" = "Xem nội dung gói";
 "Xoá dòng" = "Xoá dòng";
 "chỉ dùng được trong gói XPP" = "chỉ dùng được trong gói XPP";
-"iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand)." = "iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand).";
 "iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới." = "iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới.";
 "Ô “%@” không có trong tài liệu XUI — không hiển thị được." = "Ô “%@” không có trong tài liệu XUI — không hiển thị được.";
 "Đây là gói script XPA, không phải bản cập nhật ứng dụng." = "Đây là gói script XPA, không phải bản cập nhật ứng dụng.";

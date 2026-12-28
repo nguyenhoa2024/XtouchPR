@@ -626,7 +626,6 @@
 "Xem nội dung gói" = "顯示套件內容";
 "Xoá dòng" = "刪除此行";
 "chỉ dùng được trong gói XPP" = "僅能在 XPP 套件內使用";
-"iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand)." = "iOS 不允許 App 執行系統指令（RunCommand）。";
 "iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới." = "iOS 不允許 App 列出已安裝的 App — 請輸入 bundle ID 或從下方選擇。";
 "Ô “%@” không có trong tài liệu XUI — không hiển thị được." = "XUI 文件中沒有「%@」這種 cell — 無法顯示。";
 "Đây là gói script XPA, không phải bản cập nhật ứng dụng." = "這是 XPA 腳本套件，不是 App 更新。";

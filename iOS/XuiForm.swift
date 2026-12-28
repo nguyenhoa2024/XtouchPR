@@ -201,7 +201,11 @@ final class XuiPage: ObservableObject {
                 }
             }
         case .mail(let m): Task { @MainActor in XuiMail.compose(m, bundle: bundle) { self.note = $0 } }
-        case .command: note = tr("iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand).")
+        case .command(let s):
+            guard Scheduler.shared.eligibleUntil > Date() else { note = tr("Chưa xác minh giấy phép."); return }
+            AutomationHost.shared.run(XuiRules.commandScript(s, c), label: c.label.isEmpty ? "RunCommand" : c.label, context: .init(script: nil, bundle: bundle.path)) { ok, message in
+                if ok { NotificationCenter.default.post(name: .xuiChanged, object: c.slot?.defaults) } else { self.note = message }
+            }
         case .missing(let k): note = String(format: tr("Nút thiếu tham số “%@”."), k)
         case .unknown(let a): note = String(format: tr("Không có hành động “%@”."), a)
         }
@@ -424,7 +428,7 @@ private struct XuiChrome: ViewModifier {
         } else { content }
     }
     @ViewBuilder private var background: some View {
-        if let p = theme.backgroundImage, let i = UIImage(contentsOfFile: p) { Image(uiImage: i).resizable().scaledToFill().ignoresSafeArea() }
+        if let p = theme.backgroundImage, let i = XuiPictures.image(p) { Image(uiImage: i).resizable().scaledToFill().ignoresSafeArea() }
         else if let c = theme.tint("backgroundColor") { c.ignoresSafeArea() }
     }
 }
@@ -559,10 +563,24 @@ private struct XuiTrack: UIViewRepresentable {
     }
 }
 
+/// Pictures of rows and of the background: read again only when the file has changed, not each time a row is drawn.
+private enum XuiPictures {
+    private static let kept: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 120; return c }()
+    static func image(_ path: String) -> UIImage? {
+        var s = stat()
+        guard stat(path, &s) == 0 else { return nil }
+        let key = "\(s.st_mtimespec.tv_sec).\(s.st_mtimespec.tv_nsec) \(s.st_size) \(path)" as NSString
+        if let i = kept.object(forKey: key) { return i }
+        guard let i = UIImage(contentsOfFile: path) else { return nil }
+        kept.setObject(i, forKey: key)
+        return i
+    }
+}
+
 private struct XuiIcon: View {
     let path: String?
     var body: some View {
-        if let path, let i = UIImage(contentsOfFile: path) {
+        if let path, let i = XuiPictures.image(path) {
             Image(uiImage: i).resizable().scaledToFit().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: 6))
         }
     }
@@ -677,7 +695,7 @@ private struct XuiRow: View {
 
     private var about: some View {
         VStack(spacing: 8) {
-            if let p = cell["iconFull"]?.string ?? cell["imagePathFull"]?.string, let i = UIImage(contentsOfFile: p) {
+            if let p = cell["iconFull"]?.string ?? cell["imagePathFull"]?.string, let i = XuiPictures.image(p) {
                 Image(uiImage: i).resizable().scaledToFit().frame(width: 80, height: 80).clipShape(RoundedRectangle(cornerRadius: 16))
             }
             Text(cell.label).font(.title3.bold()).foregroundColor(theme.tint("tintColor") ?? .primary)
