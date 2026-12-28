@@ -1,5 +1,72 @@
 # FINAL AUDIT — XtouchPR so với MKTouch (XXTExplorer 1.3.8) bản gốc
 
+> **Số liệu hiện hành: mục 0 (28/12/2026).** Từ mục 1 trở đi là bản kiểm ngày 22/12/2026, giữ làm lịch sử; khác nhau thì mục 0 đúng.
+
+## 0. Nghiệm thu mã nguồn 0.50, 28/12/2026
+
+### 0.1. Phiên bản
+
+| | |
+|---|---|
+| Bản gốc cũ | 1.3.8-20260402100402 |
+| Bản gốc mới nhất (mốc đối chiếu) | 1.3.8-20261225111225 |
+| XtouchPR đã phát hành | 0.49 (53) |
+| XtouchPR đang kiểm | mã nguồn 0.50, chưa đóng gói; engine như commit `5b80ab37` |
+
+### 0.2. Lệnh
+
+Mẫu số là mọi tên gọi được của bản gốc mới, không bỏ tên nào. Từng lệnh: `docs/API-MATRIX-20261225.md`; riêng các lệnh chưa đạt: `docs/api/open.tsv`.
+
+| Trạng thái | Số lệnh | Nghĩa |
+|---|---:|---|
+| TEST-PASS | 4.813 | bài kiểm trên PC gọi thật, có mốc đối chiếu |
+| UNVERIFIED | 570 | chạy được, chưa đối chiếu được với bản gốc |
+| SOURCE-ONLY | 239 | có trong mã bài kiểm, chưa có lượt gọi được ghi |
+| MISSING | 154 | 143 hàm nội bộ JavaScript, 10 biến toàn cục nội bộ, `showUI` |
+| SOURCE-READY | 75 | mới kiểm với đối số sai |
+| DEVICE-TEST-PENDING | 33 | chỉ kiểm được trên iPhone |
+| MISMATCH | 29 | khác bản gốc, lý do ghi ở từng dòng |
+| TEST-SKIP | 26 | có mã, chưa bài kiểm nào gọi |
+| INCOMPLETE | 15 | còn thiếu một phần |
+| PLATFORM-UNSUPPORTED | 4 | iOS không cho |
+| TEST-FAIL | 0 | |
+| FULL-VERIFIED | 0 | cần chạy đúng cả trên iPhone với bản 0.50 |
+| **Tổng** | **5.958** | TEST-PASS = 80,8 % |
+
+- Script Lua (toàn cục, mô-đun, đối tượng): có 4.425/4.436 tên; 3.850 TEST-PASS (86,8 %).
+- JavaScript: 900/1.450 TEST-PASS. Hỏi bản gốc 865 biểu thức: 661 giống, 181 cố ý khác, 23 chưa so được. Tên chỉ nằm trong câu cố ý khác không được tính là đạt.
+- Lệnh web: 63/72 TEST-PASS; 4 lệnh mã hoá riêng của bản gốc bị từ chối và nói rõ lý do.
+- So với bản gốc cũ, bản mới thêm 494 tên và bỏ 11 tên (không tính JavaScript và web). Hằng số, bảng, biến: có 4.342/4.650.
+- 96 lệnh cần quyền Apple. Bảng quyền: `docs/PERMISSIONS-0.50.md`.
+
+### 0.3. Bộ kiểm
+
+| | |
+|---|---|
+| Commit | `5b80ab37`; sau đó chỉ đổi bài kiểm, công cụ đếm và tài liệu |
+| Kết quả | 96/96 phần đạt; trang web WEBKIT, CONSOLE, CONSOLE FAULTS đạt |
+| Bỏ qua, không tính là đạt | 2: mã hoá ZIP bằng thư viện Apple (cần máy Apple); lượt trang web trong bộ chính (chạy riêng, đạt) |
+| Lượt trước đó | `27a47be0`: 95/96 và 1 bài web hỏng. Nguyên nhân: hàng 50-39 của `docs/NHAT-KY-FIX.md` và một bài web đếm cứng số luồng |
+| Môi trường | Ubuntu 22.04, gcc 11.4.0, clang 21.0.0, Swift 6.4.4, Python 3.10.12, WebKit2GTK 2.50.4 |
+| Thư viện đối chiếu | OpenCV 3.4.20 (arm64 qua qemu 7.2.22) và 4.5.4, ONNX Runtime 1.24.4, OpenSSL 1.1.1w, Lua 5.3.1 và 5.3.6 |
+| Xcode | chưa chạy |
+| iPhone | 0.50 chưa chạy; các bộ kiểm trong `docs/API-MATRIX-20261225.md` là của 0.49 |
+
+### 0.4. Giao diện
+
+569 điều khiển, 39 là ô cài đặt; 0 hành động rỗng, 0 ô cài đặt không nơi nào đọc. Năm màn chưa có bài kiểm riêng: cài gói, xem HTML, Lua Studio, Khác, Quyền. Phần vẽ mới kiểm kiểu bằng SDK giả. Chi tiết: `docs/UI-MATRIX-0.50.md`.
+
+### 0.5. Còn lại
+
+| Việc | Vướng ở đâu |
+|---|---|
+| Dựng bằng Xcode, chạy 0.50 trên hai máy | chờ chủ dự án duyệt đóng gói |
+| `minValue`, `maxValue` của `ui_element` | iOS không có hàm riêng để đọc; dò số thuộc tính làm ứng dụng Cài đặt thoát |
+| TLS-SRP, DANE | mbedTLS không có |
+| `showUI` | chờ chủ dự án đưa ví dụ |
+| 10 hàm nội bộ, trong đó 2 hàm bảo vệ script | không có tài liệu; 2 hàm bảo vệ để yên |
+| Lệnh chạm, phím, hộp thoại, Wi-Fi, danh bạ, cài gỡ | không gọi trên bản gốc vì làm đổi máy; so bằng tài liệu và thử bản mình trên iPhone |
+
 > Ngày 2026-12-22 · nhánh `build/moc-tipa` trong workspace TEST (chỉ commit trên máy, chưa push).
 > Bản gốc dùng để đối chiếu: `Payload/XXTExplorer.app` (phân tích tĩnh, chỉ đọc), tài liệu công khai xxtouch.app, và máy 192.168.5.21 (chỉ đọc, không sửa).
 > Kiểm toán hai bên: Claude (tài liệu này + mã sửa) và Codex (review chéo R9 → R59; R60–R61 do phiên Claude độc lập đọc vì Codex hết hạn mức; đợt FD còn viết mã phần màu/ảnh, HTTP/FTP/webview).
