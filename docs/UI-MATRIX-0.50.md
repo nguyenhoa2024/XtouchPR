@@ -108,6 +108,8 @@ Còn lại, nhỏ: mẫu mặc định trong ô mã của `/matrix_dict` giữ t
 
 Chỉ gồm việc PC không chứng minh được. Dùng tệp tự tạo, không dùng dữ liệu của chủ dự án.
 
+Đã kiểm trên iPhone iOS 15, bản 0.50, ngày 2026-12-29: mục 1, 4, 5 (tệp `.zip`), 6 (đổi quyền), 7 (tệp hỏng), 8 (chuỗi vô nghĩa), 10, 11 (thay ảnh), 18 (máy dọc, không có ô nhập), 19, 20, 22 đạt. Mục 6 thiếu nút “Xong”, sửa ở 0.51 (51-06). Các mục còn lại chưa kiểm.
+
 1. Mở một script, bấm toàn màn hình, bấm kính lúp, gõ một từ có nhiều lần: chỗ tìm thấy được tô, số “n/m” đúng, nút kế/trước cuộn tới nơi.
 2. Có bàn phím ngoài: Cmd-F mở thanh tìm, kể cả tệp chỉ đọc.
 3. iPhone rộng 320–375 pt: nhãn vị trí con trỏ của trình soạn không bị cắt; bàn phím không che dòng đang gõ.
@@ -134,7 +136,7 @@ Chỉ gồm việc PC không chứng minh được. Dùng tệp tự tạo, khô
 ## 6. Mọi điều khiển
 
 <!-- tests/ui_matrix.py: bắt đầu -->
-Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 313, Toggle 61, NavigationLink 37, MenuEntry 23, TextField 21, Picker 16, UIAction 16, UIAlertAction 13, Menu 11, .searchable 9, SecureField 7, Stepper 7, RowAction 4, .onDrop 3, .onDelete 3, .onMove 3, CodeEditor 2, .onDrag 2, pasteTextButton 2, .refreshable 2, PhotoButton 2, ShareTextButton 2, TextEditor 2, UIKeyCommand 1, .onTapGesture 1, .fileImporter 1, .gesture 1, .onOpenURL 1, DatePicker 1, EditButton 1, Slider 1.
+Tổng: **563** điều khiển trong 103 kiểu, 39 tệp. Theo loại: Button 308, Toggle 61, NavigationLink 37, MenuEntry 23, TextField 20, Picker 16, UIAction 16, UIAlertAction 13, Menu 11, .searchable 9, SecureField 7, Stepper 7, RowAction 4, .onDrop 3, .onDelete 3, .onMove 3, CodeEditor 2, .onDrag 2, pasteTextButton 2, .refreshable 2, PhotoButton 2, ShareTextButton 2, TextEditor 2, UIKeyCommand 1, .onTapGesture 1, .fileImporter 1, .gesture 1, .onOpenURL 1, DatePicker 1, EditButton 1, Slider 1.
 
 | Màn (kiểu trong mã) | Loại | Nhãn | Tác động | Tệp:dòng |
 |---|---|---|---|---|
@@ -151,7 +153,7 @@ Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 
 | ArchivePanel | Button | Giải nén tất cả | `extract()` | `iOS/ArchivePanel.swift:58` |
 | ArchivePanel | Button | Hủy | `stop?.set()` | `iOS/ArchivePanel.swift:63` |
 | ArchivePanel | Button | — | `if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) }` | `iOS/ArchivePanel.swift:73` |
-| ArchivePanel | .searchable | Tìm theo tên | `text: $query, prompt: tr("Tìm theo tên")` | `iOS/ArchivePanel.swift:80` |
+| ArchivePanel | .searchable | Tìm theo tên | `text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("Tìm theo tên")` | `iOS/ArchivePanel.swift:80` |
 | AutomationPanel | Button | Chạy script đã chọn | `host.runFile(url)` | `iOS/AutomationPanel.swift:16` |
 | AutomationPanel | Button | Chạy | `host.run(script, viaApp: true)` | `iOS/AutomationPanel.swift:28` |
 | AutomationPanel | Button | Dừng | `host.requestStop()` | `iOS/AutomationPanel.swift:31` |
@@ -180,31 +182,31 @@ Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 
 | FunctionsView | NavigationLink | \(index + 1)   | `List(rows.indices.dropFirst(symbol.line - 1), id: \.self) { index in Text(verbatim: "\(index + …` | `iOS/CodeAppearance.swift:99` |
 | FunctionsView | .searchable | Tìm tên hàm | `text: $query, prompt: tr("Tìm tên hàm")` | `iOS/CodeAppearance.swift:113` |
 | CodeTextView | UIKeyCommand | — | `action` | `iOS/CodeEditor.swift:125` |
-| KeyRow | UIAction | — | `[weak self] _ in self?.send(command)` | `iOS/CodeEditor.swift:754` |
-| CodeEditorBox | CodeEditor | — | `$text` | `iOS/CodeEditor.swift:868` |
-| CodeEditorBox | CodeEditor | — | `$text` | `iOS/CodeEditor.swift:884` |
-| CodeEditorBox | Button | Thu nhỏ | `place = full.selection; expanded = false` | `iOS/CodeEditor.swift:891` |
-| CodeEditorBox | Button | magnifyingglass | `find` | `iOS/CodeEditor.swift:902` |
-| CodeEditorBox | Button | function | `picking.wrappedValue = true` | `iOS/CodeEditor.swift:904` |
-| CodeEditorBox | Menu | Bật hoặc tắt chú thích | `mở menu` | `iOS/CodeEditor.swift:911` |
-| CodeEditorBox | Button | Bật hoặc tắt chú thích | `proxy.run(.comment)` | `iOS/CodeEditor.swift:912` |
-| CodeEditorBox | Button | Tăng thụt lề | `proxy.run(.right)` | `iOS/CodeEditor.swift:913` |
-| CodeEditorBox | Button | Giảm thụt lề | `proxy.run(.left)` | `iOS/CodeEditor.swift:914` |
-| CodeEditorBox | Button | Chuyển dòng lên | `proxy.run(.moveUp)` | `iOS/CodeEditor.swift:915` |
-| CodeEditorBox | Button | Chuyển dòng xuống | `proxy.run(.moveDown)` | `iOS/CodeEditor.swift:916` |
-| CodeEditorBox | Button | Nhân đôi dòng | `proxy.run(.duplicate)` | `iOS/CodeEditor.swift:917` |
-| CodeEditorBox | Button | Xoá dòng | `proxy.run(.deleteLine)` | `iOS/CodeEditor.swift:918` |
-| CodeEditorBox | Button | arrow.uturn.backward | `proxy.run(.undo)` | `iOS/CodeEditor.swift:920` |
-| CodeEditorBox | Button | arrow.uturn.forward | `proxy.run(.redo)` | `iOS/CodeEditor.swift:921` |
-| CodeEditorBox | Button | arrow.up.left.and.arrow.down.right | `expand` | `iOS/CodeEditor.swift:924` |
-| FindBar | TextField | Tìm trong mã | `$query` | `iOS/CodeEditor.swift:964` |
-| FindBar | Button | chevron.up | `go(false)` | `iOS/CodeEditor.swift:966` |
-| FindBar | Button | chevron.down | `go(true)` | `iOS/CodeEditor.swift:967` |
-| FindBar | Button | textformat | `sensitive.toggle()` | `iOS/CodeEditor.swift:968` |
-| FindBar | Button | xmark.circle.fill | `proxy.endFind(); close()` | `iOS/CodeEditor.swift:970` |
-| FunctionJump | Button | — | `pick(f.line)` | `iOS/CodeEditor.swift:1017` |
-| FunctionJump | .searchable | Tìm tên hàm | `text: $query, prompt: tr("Tìm tên hàm")` | `iOS/CodeEditor.swift:1020` |
-| FunctionJump | Button | Đóng | `dismiss()` | `iOS/CodeEditor.swift:1022` |
+| KeyRow | UIAction | — | `[weak self] _ in self?.send(command)` | `iOS/CodeEditor.swift:755` |
+| CodeEditorBox | CodeEditor | — | `$text` | `iOS/CodeEditor.swift:869` |
+| CodeEditorBox | CodeEditor | — | `$text` | `iOS/CodeEditor.swift:885` |
+| CodeEditorBox | Button | Thu nhỏ | `place = full.selection; expanded = false` | `iOS/CodeEditor.swift:892` |
+| CodeEditorBox | Button | magnifyingglass | `find` | `iOS/CodeEditor.swift:903` |
+| CodeEditorBox | Button | function | `picking.wrappedValue = true` | `iOS/CodeEditor.swift:905` |
+| CodeEditorBox | Menu | Bật hoặc tắt chú thích | `mở menu` | `iOS/CodeEditor.swift:912` |
+| CodeEditorBox | Button | Bật hoặc tắt chú thích | `proxy.run(.comment)` | `iOS/CodeEditor.swift:913` |
+| CodeEditorBox | Button | Tăng thụt lề | `proxy.run(.right)` | `iOS/CodeEditor.swift:914` |
+| CodeEditorBox | Button | Giảm thụt lề | `proxy.run(.left)` | `iOS/CodeEditor.swift:915` |
+| CodeEditorBox | Button | Chuyển dòng lên | `proxy.run(.moveUp)` | `iOS/CodeEditor.swift:916` |
+| CodeEditorBox | Button | Chuyển dòng xuống | `proxy.run(.moveDown)` | `iOS/CodeEditor.swift:917` |
+| CodeEditorBox | Button | Nhân đôi dòng | `proxy.run(.duplicate)` | `iOS/CodeEditor.swift:918` |
+| CodeEditorBox | Button | Xoá dòng | `proxy.run(.deleteLine)` | `iOS/CodeEditor.swift:919` |
+| CodeEditorBox | Button | arrow.uturn.backward | `proxy.run(.undo)` | `iOS/CodeEditor.swift:921` |
+| CodeEditorBox | Button | arrow.uturn.forward | `proxy.run(.redo)` | `iOS/CodeEditor.swift:922` |
+| CodeEditorBox | Button | arrow.up.left.and.arrow.down.right | `expand` | `iOS/CodeEditor.swift:925` |
+| FindBar | TextField | Tìm trong mã | `$query` | `iOS/CodeEditor.swift:965` |
+| FindBar | Button | chevron.up | `go(false)` | `iOS/CodeEditor.swift:967` |
+| FindBar | Button | chevron.down | `go(true)` | `iOS/CodeEditor.swift:968` |
+| FindBar | Button | textformat | `sensitive.toggle()` | `iOS/CodeEditor.swift:969` |
+| FindBar | Button | xmark.circle.fill | `proxy.endFind(); close()` | `iOS/CodeEditor.swift:971` |
+| FunctionJump | Button | — | `pick(f.line)` | `iOS/CodeEditor.swift:1018` |
+| FunctionJump | .searchable | Tìm tên hàm | `text: $query, prompt: tr("Tìm tên hàm")` | `iOS/CodeEditor.swift:1021` |
+| FunctionJump | Button | Đóng | `dismiss()` | `iOS/CodeEditor.swift:1023` |
 | View | NavigationLink | — | `destination` | `iOS/Compat.swift:29` |
 | ShareTextButton | Button | — | `showing = true` | `iOS/Compat.swift:81` |
 | pasteTextButton | Button | Dán | `if let text = UIPasteboard.general.string { receive([text]) }` | `iOS/Compat.swift:91` |
@@ -428,6 +430,7 @@ Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 
 | ImageLab | Button | Lưu bản sao vào album | `message = "" busy = true Task { defer { busy = false } guard await PHPhotoLibrary.requestAuthor…` | `iOS/ImageLab.swift:306` |
 | UpdatedAlert | Button | Đóng ứng dụng | `let host = AutomationHost.shared, busy = host.running && !ServiceClient.linked if busy { host.r…` | `iOS/InstalledCopy.swift:42` |
 | UpdatedAlert | Button | Để sau | `đóng hộp hỏi` | `iOS/InstalledCopy.swift:48` |
+| KeyboardDone | Button | Xong | `typing.wrappedValue = false` | `iOS/KeyboardDone.swift:16` |
 | MenuEntry | UIAction | — | `_ in run()` | `iOS/LazyMenu.swift:18` |
 | LogViewer | Toggle | Chỉ hiện lỗi | `$onlyErrors` | `iOS/LogViewer.swift:21` |
 | LogViewer | .searchable | Tìm trong nhật ký | `text: $query, prompt: tr("Tìm trong nhật ký")` | `iOS/LogViewer.swift:30` |
@@ -507,9 +510,8 @@ Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 
 | PermissionsView | Button | Xin quyền | `request(r.cap)` | `iOS/PermissionManager.swift:285` |
 | PermissionsView | Button | Mở Cài đặt iOS | `if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) { ok…` | `iOS/PermissionManager.swift:296` |
 | PermissionsView | Button | Làm mới | `round += 1` | `iOS/PermissionManager.swift:299` |
-| PortEntry | TextField | 1024–65535 | `$draft.text` | `iOS/PortEntry.swift:49` |
-| PortEntry | Button | Xong | `focused = false` | `iOS/PortEntry.swift:50` |
-| PortEntry | Stepper | — | `Binding(get: { draft.base(value) }, set: { n in draft.step(to: n); if value != n { value = n } …` | `iOS/PortEntry.swift:52` |
+| PortEntry | TextField | 1024–65535 | `$draft.text` | `iOS/PortEntry.swift:50` |
+| PortEntry | Stepper | — | `Binding(get: { draft.base(value) }, set: { n in draft.step(to: n); if value != n { value = n } …` | `iOS/PortEntry.swift:53` |
 | RecorderScreen | Button | Dừng và lưu | `toggle()` | `iOS/RecorderScreen.swift:14` |
 | RecorderScreen | Toggle | Ghi cả phím âm lượng + | `$up` | `iOS/RecorderScreen.swift:21` |
 | RecorderScreen | Toggle | Ghi cả phím âm lượng − | `$down` | `iOS/RecorderScreen.swift:22` |
@@ -540,20 +542,17 @@ Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 
 | RootItem | Button | Đổi tên | `name = entry.name; asking = true` | `iOS/RootBrowser.swift:124` |
 | RootItem | Button | Xóa | `removing = true` | `iOS/RootBrowser.swift:125` |
 | RootItem | Button | Xong | `dismiss()` | `iOS/RootBrowser.swift:131` |
-| RootItem | TextField | Tên mới | `$name` | `iOS/RootBrowser.swift:148` |
-| RootItem | Button | Hủy | `asking = false` | `iOS/RootBrowser.swift:151` |
-| RootItem | Button | Đổi tên | `rename()` | `iOS/RootBrowser.swift:152` |
-| RootItem | Button | Xóa | `work(tr("Đã xoá."), leave: true, removed: true) { moc_fs_remove(entry.path, 0, nil) }` | `iOS/RootBrowser.swift:157` |
-| RootItem | Button | Hủy | `đóng hộp hỏi` | `iOS/RootBrowser.swift:158` |
-| FileRights | Toggle | — | `bit(UInt32(r.1) << UInt32(w.1))` | `iOS/RootBrowser.swift:235` |
-| FileRights | TextField | 755 | `Binding(get: { String(mode, radix: 8) }, set: { if let v = UInt32($0, radix: 8), v <= 0o7777 { …` | `iOS/RootBrowser.swift:238` |
-| FileRights | Button | Xong | `typing = false` | `iOS/RootBrowser.swift:239` |
-| FileRights | TextField | 501 | `$uid` | `iOS/RootBrowser.swift:242` |
-| FileRights | TextField | 501 | `$gid` | `iOS/RootBrowser.swift:243` |
-| FileRights | Button | mobile | `uid = "mobile"; gid = "mobile"` | `iOS/RootBrowser.swift:244` |
-| FileRights | Button | root | `uid = "root"; gid = "wheel"` | `iOS/RootBrowser.swift:244` |
-| FileRights | Toggle | Áp dụng cho mọi thứ bên trong | `$inside` | `iOS/RootBrowser.swift:246` |
-| FileRights | Button | Áp dụng | `apply()` | `iOS/RootBrowser.swift:247` |
+| RootItem | Button | Đóng | `open = nil` | `iOS/RootBrowser.swift:146` |
+| RootItem | Button | Xóa | `work(tr("Đã xoá."), leave: true, removed: true) { moc_fs_remove(entry.path, 0, nil) }` | `iOS/RootBrowser.swift:149` |
+| RootItem | Button | Hủy | `đóng hộp hỏi` | `iOS/RootBrowser.swift:150` |
+| FileRights | Toggle | — | `bit(UInt32(r.1) << UInt32(w.1))` | `iOS/RootBrowser.swift:228` |
+| FileRights | TextField | 755 | `Binding(get: { String(mode, radix: 8) }, set: { if let v = UInt32($0, radix: 8), v <= 0o7777 { …` | `iOS/RootBrowser.swift:231` |
+| FileRights | TextField | 501 | `$uid` | `iOS/RootBrowser.swift:235` |
+| FileRights | TextField | 501 | `$gid` | `iOS/RootBrowser.swift:236` |
+| FileRights | Button | mobile | `uid = "mobile"; gid = "mobile"` | `iOS/RootBrowser.swift:237` |
+| FileRights | Button | root | `uid = "root"; gid = "wheel"` | `iOS/RootBrowser.swift:237` |
+| FileRights | Toggle | Áp dụng cho mọi thứ bên trong | `$inside` | `iOS/RootBrowser.swift:239` |
+| FileRights | Button | Áp dụng | `apply()` | `iOS/RootBrowser.swift:240` |
 | SQLiteViewer | NavigationLink | Đang đếm số dòng | `SQLiteTableView(url: url, table: t)` | `iOS/SQLiteViewer.swift:33` |
 | SQLiteViewer | Button | arrow.clockwise | `reload += 1` | `iOS/SQLiteViewer.swift:50` |
 | SQLiteFailure | Button | Làm mới | `retry` | `iOS/SQLiteViewer.swift:126` |
@@ -614,29 +613,28 @@ Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 
 | StudioSource | Toggle | Gợi ý dán khi mở ứng dụng | `$pasteDetect` | `iOS/Studio.swift:49` |
 | StudioSource | pasteTextButton | — | `strings in guard pasteDetect, ready, let text = strings.first else { return } input += text off…` | `iOS/Studio.swift:51` |
 | StudioSource | TextEditor | — | `$input` | `iOS/Studio.swift:57` |
-| StudioSource | Button | Xong | `typing = false` | `iOS/Studio.swift:58` |
-| KeyPicker | Menu | Chèn phím (key.press) | `mở menu` | `iOS/Studio.swift:69` |
-| KeyPicker | Button | — | `insert(name)` | `iOS/Studio.swift:69` |
-| EngineRows | Button | Dừng script | `engine.requestStop()` | `iOS/Studio.swift:80` |
-| EngineRows | Button | Chạy bằng engine | `run()` | `iOS/Studio.swift:82` |
-| Studio | Toggle | Chỉ đọc | `$readOnly` | `iOS/Studio.swift:193` |
-| Studio | Button | Thụt lề dòng mới | `appendLine()` | `iOS/Studio.swift:198` |
-| Studio | Button | Chạy Lua | `Task { await process(nil) }` | `iOS/Studio.swift:202` |
-| Studio | ShareTextButton | Chia sẻ | `Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up")` | `iOS/Studio.swift:211` |
-| Studio | NavigationLink | Đoạn mã mẫu | `SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home,…` | `iOS/Studio.swift:217` |
-| Studio | Menu | Chọn mẫu thay cho mã hiện tại | `mở menu` | `iOS/Studio.swift:223` |
-| Studio | Button | Gộp khoảng trắng | `script = "return (text:gsub('%s+', ' '))"` | `iOS/Studio.swift:224` |
-| Studio | Button | Lấy dãy số đầu tiên | `script = "return text:match('%d+') or ''"` | `iOS/Studio.swift:225` |
-| Studio | Button | Đếm ký tự | `script = "return tostring(utf8.len(text))"` | `iOS/Studio.swift:226` |
-| Studio | Toggle | Chỉ đọc | `$readOnly` | `iOS/Studio.swift:228` |
-| Studio | Button | Thử lại | `attempt += 1` | `iOS/Studio.swift:235` |
-| Studio | NavigationLink | Công cụ soạn thảo | `EditorPanel(script: editable, width: indent, limit: limit, locked: locked)` | `iOS/Studio.swift:245` |
-| Studio | NavigationLink | Danh sách hàm Lua | `FunctionsView(source: script)` | `iOS/Studio.swift:248` |
-| Studio | Button | Kiểm tra cú pháp | `let source = script Task { let e = await Task.detached { LuaRunner.syntaxError(ScriptSource.nor…` | `iOS/Studio.swift:251` |
-| Studio | Toggle | Xem trước cú pháp Lua | `$preview` | `iOS/Studio.swift:257` |
-| Studio | Button | Thụt lề dòng mới | `appendLine()` | `iOS/Studio.swift:274` |
-| Studio | Button | Chạy Lua | `Task { await process(nil) }` | `iOS/Studio.swift:275` |
-| Studio | Button | Đã lưu | `guard script.utf8.count <= limit else { output = TextDocument.tooLarge(limit); return } // Lưu …` | `iOS/Studio.swift:280` |
+| KeyPicker | Menu | Chèn phím (key.press) | `mở menu` | `iOS/Studio.swift:68` |
+| KeyPicker | Button | — | `insert(name)` | `iOS/Studio.swift:68` |
+| EngineRows | Button | Dừng script | `engine.requestStop()` | `iOS/Studio.swift:79` |
+| EngineRows | Button | Chạy bằng engine | `run()` | `iOS/Studio.swift:81` |
+| Studio | Toggle | Chỉ đọc | `$readOnly` | `iOS/Studio.swift:192` |
+| Studio | Button | Thụt lề dòng mới | `appendLine()` | `iOS/Studio.swift:197` |
+| Studio | Button | Chạy Lua | `Task { await process(nil) }` | `iOS/Studio.swift:201` |
+| Studio | ShareTextButton | Chia sẻ | `Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up")` | `iOS/Studio.swift:210` |
+| Studio | NavigationLink | Đoạn mã mẫu | `SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home,…` | `iOS/Studio.swift:216` |
+| Studio | Menu | Chọn mẫu thay cho mã hiện tại | `mở menu` | `iOS/Studio.swift:222` |
+| Studio | Button | Gộp khoảng trắng | `script = "return (text:gsub('%s+', ' '))"` | `iOS/Studio.swift:223` |
+| Studio | Button | Lấy dãy số đầu tiên | `script = "return text:match('%d+') or ''"` | `iOS/Studio.swift:224` |
+| Studio | Button | Đếm ký tự | `script = "return tostring(utf8.len(text))"` | `iOS/Studio.swift:225` |
+| Studio | Toggle | Chỉ đọc | `$readOnly` | `iOS/Studio.swift:227` |
+| Studio | Button | Thử lại | `attempt += 1` | `iOS/Studio.swift:234` |
+| Studio | NavigationLink | Công cụ soạn thảo | `EditorPanel(script: editable, width: indent, limit: limit, locked: locked)` | `iOS/Studio.swift:244` |
+| Studio | NavigationLink | Danh sách hàm Lua | `FunctionsView(source: script)` | `iOS/Studio.swift:247` |
+| Studio | Button | Kiểm tra cú pháp | `let source = script Task { let e = await Task.detached { LuaRunner.syntaxError(ScriptSource.nor…` | `iOS/Studio.swift:250` |
+| Studio | Toggle | Xem trước cú pháp Lua | `$preview` | `iOS/Studio.swift:256` |
+| Studio | Button | Thụt lề dòng mới | `appendLine()` | `iOS/Studio.swift:273` |
+| Studio | Button | Chạy Lua | `Task { await process(nil) }` | `iOS/Studio.swift:274` |
+| Studio | Button | Đã lưu | `guard script.utf8.count <= limit else { output = TextDocument.tooLarge(limit); return } // Lưu …` | `iOS/Studio.swift:279` |
 | AppListScreen | Toggle | Hiện ứng dụng hệ thống | `$system` | `iOS/SystemScreens.swift:41` |
 | AppListScreen | .searchable | Tìm theo tên hoặc mã ứng dụng | `text: $query, prompt: tr("Tìm theo tên hoặc mã ứng dụng")` | `iOS/SystemScreens.swift:48` |
 | AppListScreen | Menu | Sao chép mã ứng dụng | `mở menu` | `iOS/SystemScreens.swift:57` |
@@ -696,12 +694,10 @@ Tổng: **569** điều khiển trong 102 kiểu, 38 tệp. Theo loại: Button 
 | XuiListEditor | Button | Lưu | `let at = editing editing = nil guard let v = XuiRules.replaced(cell, now: items, before: before…` | `iOS/XuiForm.swift:925` |
 | XuiSlider | Slider | — | `Binding(get: { shown }, set: { drag = XuiRules.snap(cell, $0).number ?? $0 })` | `iOS/XuiForm.swift:954` |
 | XuiTextField | Button | placeholder | `xuiAsk(cell, text: stored, fail: { page.note = $0 }, done: save)` | `iOS/XuiForm.swift:1036` |
-| XuiTextField | Button | Xong | `focused = false` | `iOS/XuiForm.swift:1042` |
 | XuiTextField | Button | ; commit() } label: { Image(systemName:  | `text = ""; commit()` | `iOS/XuiForm.swift:1045` |
 | XuiTextField | SecureField | — | `s` | `iOS/XuiForm.swift:1073` |
 | XuiTextField | TextField | — | `s` | `iOS/XuiForm.swift:1073` |
 | XuiTextArea | TextEditor | — | `$text` | `iOS/XuiForm.swift:1106` |
-| XuiTextArea | Button | Xong | `typing = false` | `iOS/XuiForm.swift:1109` |
 | XuiFileRow | Button | Chưa chọn | `picking = true` | `iOS/XuiForm.swift:1216` |
 | XuiFilePicker | Button | Thư mục cha | `start = start.deletingLastPathComponent()` | `iOS/XuiForm.swift:1255` |
 | XuiFilePicker | Button | folder.fill | `if i.dir { start = i.url } else { pick(i.url) }` | `iOS/XuiForm.swift:1260` |

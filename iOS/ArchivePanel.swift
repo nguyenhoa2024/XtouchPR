@@ -77,7 +77,7 @@ struct ArchivePanel: View {
                 }
             } else if failure.isEmpty { ProgressView() }
         }
-        .searchable(text: $query, prompt: tr("Tìm theo tên"))
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("Tìm theo tên"))        // hidden at first, it left the first row under the bar
         .navigationBarBackButtonHidden(busy)
         .navigationTitle(url.lastPathComponent)
         .task(id: Key(count: items?.count, query: query)) { await search() }

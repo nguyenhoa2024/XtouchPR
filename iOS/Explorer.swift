@@ -41,7 +41,7 @@ struct Preferences: View {
     }
     private func matches(_ labels: [String]) -> Bool {
         let words = filter.trimmingCharacters(in: .whitespaces)
-        return words.isEmpty || labels.contains { $0.localizedCaseInsensitiveContains(words) }
+        return words.isEmpty || labels.contains { looseMatch($0, words) }
     }
     // Every label of a section: the search must find each of them (tests/ui_matrix.py compares).
     private var filesLabels: [String] {
@@ -1526,7 +1526,7 @@ private struct ItemDetails: View {
     }
 }
 
-private extension View {
+extension View {
     func namePrompt(_ title: String, presented: Binding<Bool>, name: Binding<String>, field: String? = nil, problem: String = "", action: String = tr("Lưu"), save: @escaping () -> Void) -> some View {
         modifier(NamePrompt(title: title, presented: presented, name: name, field: field, problem: problem, action: action, save: save))
     }

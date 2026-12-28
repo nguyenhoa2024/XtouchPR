@@ -165,6 +165,12 @@ Cập nhật: 2026-12-29 06:00. 0.50 đã phát hành và cài trên hai máy; c
 | 51-03 | JavaScript: `id-aes128-wrap` và AES-KW của `crypto.subtle` báo “wrap mode not allowed” trên iPhone | 0.51 | 🟡 | bật cờ cho phép; `tests/compat/jsmore_node.lua` chạy với OpenSSL 1.1.1w |
 | 51-04 | `objc.trycatch(hàm)` một đối số bị từ chối; `objc.try`, `objc.trycatch` không trả kết quả, không chuyển đối số | 0.51 | 🟡 | như bản gốc, hỏi 29/12/2026; `tests/device/calls_check.lua` |
 | 51-05 | `objc_setAssociatedObject` thiếu đối số thứ ba thì nhận luôn; câu lỗi của đối số thứ tư khác bản gốc | 0.51 | 🟡 | `tests/device/objc_replay.lua` |
+| 51-06 | Bàn phím số không có nút “Xong” (quyền tệp, cổng dịch vụ, biểu mẫu XUI), không đóng được bàn phím | 0.51 | 🟡 | thanh trên bàn phím của SwiftUI không hiện ở iOS 15; `iOS/KeyboardDone.swift` đặt nút ngay trong dòng; hồi quy cấm dùng lại kiểu cũ |
+| 51-07 | Nhãn “Cổng” bị ép mất ở Dịch vụ mạng, Điều khiển máy khác | 0.51 | 🟡 | ô số chiếm hết dòng; `iOS/PortEntry.swift` cho ô rộng cố định |
+| 51-08 | Mở tệp dài rồi bấm toàn màn hình thì nhảy xuống cuối tệp, chèn mẫu cũng rơi xuống cuối | 0.51 | 🟡 | iOS đặt con trỏ ở cuối khi nạp chữ; `iOS/CodeEditor.swift`, `tests/codeeditor` (mã cũ trượt) |
+| 51-09 | Thư mục gốc: đổi tên lần đầu mở ra ô trống; trùng tên báo tiếng Anh | 0.51 | 🟡 | dùng chung ô nhập với danh sách tệp; `iOS/RootBrowser.swift` |
+| 51-10 | Thư mục gốc: xem tệp không có nút Đóng; liên kết tới thư mục có nút Chép luôn báo lỗi | 0.51 | 🟡 | thêm nút Đóng, ẩn nút Chép ở liên kết tới thư mục; `iOS/RootBrowser.swift`, `iOS/ArchivePanel.swift` |
+| 51-11 | Tìm trong Tuỳ chọn và danh sách ứng dụng phải gõ đủ dấu | 0.51 | 🟡 | `looseMatch` bỏ dấu, coi “đ” là “d”; `tests/editorcore` |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |

@@ -33,7 +33,7 @@ struct AppListScreen: View {
     @State private var system = false
 
     private var shown: [SystemControl.App] {
-        (apps ?? []).filter { (system || $0.type == "User") && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)) }
+        (apps ?? []).filter { (system || $0.type == "User") && (query.isEmpty || looseMatch($0.name, query) || $0.id.localizedCaseInsensitiveContains(query)) }
     }
     var body: some View {
         let shown = self.shown

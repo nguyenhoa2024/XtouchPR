@@ -9,6 +9,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `jscore`: `createECDH().setPrivateKey`, khoá EC dạng `sec1`, mã hoá `aes-wrap` và AES-KW chạy được trên iPhone.
 - `objc.try`, `objc.trycatch` trả kết quả của hàm và nhận một đối số, như bản gốc.
 - `objc_setAssociatedObject` báo lỗi khi thiếu đối số thứ ba, như bản gốc.
+- Bàn phím số có nút Xong ở ô quyền tệp, ô cổng và biểu mẫu XUI. Nhãn “Cổng” không còn bị ép mất.
+- Mở tệp dài ở toàn màn hình không còn nhảy xuống cuối tệp.
+- Thư mục gốc: đổi tên luôn điền sẵn tên cũ, màn xem tệp có nút Đóng.
+- Ô tìm trong Tuỳ chọn và danh sách ứng dụng nhận chữ không dấu.
 
 ## 0.50 (build 54) — 2026-12-29
 

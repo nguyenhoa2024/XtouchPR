@@ -127,5 +127,8 @@ seek.textView.insertText("x"); check(seek.spot.isHidden && seek.storage.string =
 var shut = CodeEditorConfig(); shut.readOnly = true; let reads = editor("print(1)", shut); reads.perform(.show(NSRange(location: 0, length: 5)))
 check(!reads.spot.isHidden && reads.textView.selectedRange.length == 5, "also while reading only"); reads.clearSpot(); check(reads.spot.isHidden, "closed")
 var asked = 0; seek.textView.find = { asked += 1 }; check(seek.textView.keyCommands?.count == 9 && reads.textView.keyCommands?.count == 1, "Cmd-F also while reading only")
+// A file that was just opened: the caret stands on the first line as the label says, full screen and templates start there. A later change from outside does not pull it back.
+let opened = editor("-- 1\n-- 2\n-- 3"); check(opened.textView.selectedRange == NSRange(location: 0, length: 0), "opened: the caret is at \(opened.textView.selectedRange)")
+settle(opened); opened.textView.selectedRange = NSRange(location: 5, length: 0); opened.setText("-- 1\n-- 2\n-- 3\n-- 4"); check(opened.textView.selectedRange.location != 0, "a change from outside does not go back to the start")
 check(rangeExceptions == 0, "outside of the text")
 if fails == 0 { print("CODEEDITOR OK") } else { print("CODEEDITOR: \(fails) lỗi"); exit(1) }

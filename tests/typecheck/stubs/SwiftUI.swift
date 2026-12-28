@@ -391,7 +391,7 @@ extension TextSelectability where Self == EnabledTextSelectability { public stat
 extension TextSelectability where Self == DisabledTextSelectability { public static var disabled: Self { fatalError() } }
 public struct TextInputAutocapitalization { public static var never: Self { fatalError() }; public static var words: Self { fatalError() }; public static var sentences: Self { fatalError() }; public static var characters: Self { fatalError() } }
 public struct SubmitLabel { public static var done: Self { fatalError() }; public static var search: Self { fatalError() }; public static var go: Self { fatalError() } }
-public struct SearchFieldPlacement { public static let automatic = Self() }
+public struct SearchFieldPlacement { public enum NavigationBarDrawerDisplayMode { case automatic, always }; public static func navigationBarDrawer(displayMode: NavigationBarDrawerDisplayMode) -> SearchFieldPlacement { fatalError() }; public static let automatic = Self() }
 public struct AccessibilityTraits: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let isButton = Self(rawValue: 1), isSelected = Self(rawValue: 2), isHeader = Self(rawValue: 4) }
 public struct AccessibilityChildBehavior { public static let ignore = Self(), contain = Self(), combine = Self() }
 public struct AccessibilityActionKind: Equatable { public static let `default` = Self() }

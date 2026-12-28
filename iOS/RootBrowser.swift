@@ -11,7 +11,7 @@ extension RootEntry {
         guard code == 0 else { return .failure(.init(message: code == E2BIG ? String(format: tr("Thư mục có hơn %ld mục nên không hiện được."), limit) : String(cString: strerror(code)))) }
         return .success(records.map { read(Data(bytes: $0, count: size), below: folder) } ?? [])
     }
-    static func reason(_ code: Int32) -> String? { code == 0 ? nil : String(cString: strerror(code)) }
+    static func reason(_ code: Int32) -> String? { code == 0 ? nil : code == EEXIST ? tr("Tệp hoặc thư mục đã tồn tại") : String(cString: strerror(code)) }
 }
 
 /// "Thư mục gốc": every folder of the device, as the original shows them.
@@ -119,7 +119,7 @@ private struct RootItem: View {
             Section {
                 if entry.link, leads(to: S_IFDIR), let t = target { NavigationLink(tr("Mở thư mục đích")) { RootBrowser(path: t) } }
                 if leads(to: S_IFREG) { Button(tr("Mở")) { view() } }                       // a device or a pipe has no end
-                Button(tr("Chép vào “Script của tôi”")) { work(tr("Đã chép.")) { RootItem.copyHome(entry.path, folder: entry.folder) } }
+                if entry.folder || leads(to: S_IFREG) { Button(tr("Chép vào “Script của tôi”")) { work(tr("Đã chép.")) { RootItem.copyHome(entry.path, folder: entry.folder) } } }          // a link to a folder is opened first; pipes and devices are never copied
                 Button(tr("Sao chép đường dẫn")) { UIPasteboard.general.string = entry.path; AppNotices.shared.say(tr("Đã sao chép.")) }
                 Button(tr("Đổi tên")) { name = entry.name; asking = true }
                 Button(tr("Xóa"), role: .destructive) { removing = true }
@@ -142,17 +142,9 @@ private struct RootItem: View {
             blocked = got.2
             target = got.0; leads = got.1
         }
-        .sheet(item: $open, onDismiss: { moc_fs_forget() }) { t in NavStack { FileViewer(viewer: t.viewer, url: t.url, expiry: Scheduler.shared.eligibleUntil, verified: true) }.showsNotices() }
-        .sheet(isPresented: $asking) {
-            NavStack {
-                Form { TextField(tr("Tên mới"), text: $name).textInputAutocapitalization(.never).mocAutocorrectionDisabled() }
-                    .navigationTitle(tr("Đổi tên")).navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarLeading) { Button(tr("Hủy")) { asking = false }.barItem() }
-                        ToolbarItem(placement: .navigationBarTrailing) { Button(tr("Đổi tên")) { rename() }.barItem().disabled(name.isEmpty || name.contains("/") || name == entry.name) }
-                    }
-            }
-        }
+        .sheet(item: $open, onDismiss: { moc_fs_forget() }) { t in NavStack { FileViewer(viewer: t.viewer, url: t.url, expiry: Scheduler.shared.eligibleUntil, verified: true)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { open = nil }.barItem() } } }.showsNotices() }
+        .namePrompt(tr("Đổi tên"), presented: $asking, name: $name, action: tr("Đổi tên"), save: rename)      // a sheet written here came up without the name the first time
         .confirmationDialog(String(format: tr("Xoá “%@”? Không khôi phục được."), entry.path), isPresented: $removing, titleVisibility: .visible) {
             Button(tr("Xóa"), role: .destructive) { work(tr("Đã xoá."), leave: true, removed: true) { moc_fs_remove(entry.path, 0, nil) } }
             Button(tr("Hủy"), role: .cancel) {}
@@ -175,7 +167,8 @@ private struct RootItem: View {
         }
     }
     @MainActor private func rename() {
-        asking = false
+        guard !name.isEmpty, name != entry.name else { return }
+        guard !name.contains("/") else { AppNotices.shared.fail(tr("Tên không hợp lệ.")); return }
         let to = (entry.path as NSString).deletingLastPathComponent + "/" + name
         let from = entry.path
         // Asked with the root helper and without following a link: a name in a folder the app cannot look into is not a free name.
@@ -236,7 +229,7 @@ struct FileRights: View {
             }
             Section(tr("Quyền dạng số")) {
                 TextField("755", text: Binding(get: { String(mode, radix: 8) }, set: { if let v = UInt32($0, radix: 8), v <= 0o7777 { mode = v } })).keyboardType(.numberPad).font(.system(.body, design: .monospaced))
-                    .focused($typing).toolbar { ToolbarItemGroup(placement: .keyboard) { if typing { Spacer(); Button(tr("Xong")) { typing = false } } } }       // the number pad has no Return key
+                    .focused($typing).modifier(KeyboardDone(typing: $typing))
             }
             Section {
                 HStack { Text(tr("Chủ sở hữu")); Spacer(); TextField("501", text: $uid).multilineTextAlignment(.trailing).textInputAutocapitalization(.never).mocAutocorrectionDisabled() }

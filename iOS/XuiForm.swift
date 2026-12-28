@@ -1039,7 +1039,7 @@ private struct XuiTextField: View {
                         .frame(maxWidth: .infinity, alignment: xuiAlignment(cell.text("alignment")).frame).contentShape(Rectangle())
                 }.buttonStyle(.plain)
             } else {
-                field($text).focused($focused).toolbar { ToolbarItemGroup(placement: .keyboard) { if focused { Spacer(); Button(tr("Xong")) { focused = false } } } }        // the number pad has no Return key
+                field($text).focused($focused).modifier(KeyboardDone(typing: $focused, needed: [.numberPad, .phonePad, .decimalPad].contains(xuiKeyboard(cell.text("keyboard")))))
                     .multilineTextAlignment(xuiAlignment(cell.text("alignment")).text).foregroundColor(theme.tint("textColor") ?? .primary)
                     .onSubmit(commit)
                 if clears { Button { text = ""; commit() } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.secondary) }.buttonStyle(.borderless).accessibilityLabel(tr("Xóa")) }
@@ -1106,7 +1106,7 @@ private struct XuiTextArea: View {
         TextEditor(text: $text).padding(.horizontal, 8).keyboardType(xuiKeyboard(cell.text("keyboard"))).textInputAutocapitalization(capital)
             .mocAutocorrectionDisabled(cell.text("autoCorrection").lowercased() == "no").foregroundColor(theme.tint("textColor") ?? .primary)
             .tint(theme.tint("caretColor", "tintColor")).modifier(XuiChrome(theme: theme))
-            .focused($typing).toolbar { ToolbarItemGroup(placement: .keyboard) { if typing { Spacer(); Button(tr("Xong")) { typing = false } } } }           // Return makes a new line
+            .focused($typing).modifier(KeyboardDone(typing: $typing, under: true))
             .disabled(cell.readonly)
             .safeAreaInset(edge: .bottom) {
                 if let p = check.problem { Text(p).font(.footnote).foregroundColor(theme.tint("dangerColor") ?? .red).padding(8) }

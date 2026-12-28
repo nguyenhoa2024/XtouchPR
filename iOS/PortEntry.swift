@@ -31,12 +31,13 @@ struct PortEntry: View {
     var live = false
     @State private var draft = PortDraft(0)
     @FocusState private var focused: Bool
+    @ScaledMetric private var digits: CGFloat = 66          // five digits
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if size.isAccessibilitySize { Text(title); HStack { field; stepper } }                 // beside the title nothing would be left for the number
-            else { HStack { Text(title).lineLimit(2).minimumScaleFactor(0.8); field.frame(minWidth: 64).layoutPriority(1); stepper } }
+            else { HStack { Text(title).lineLimit(2).minimumScaleFactor(0.8); Spacer(minLength: 0); field; if !focused { stepper } } }      // while typing "Done" takes the place of − and +: a field that grew, or all three on a narrow iPhone, pushed the title out
             if focused, draft.typed == nil { Text(tr("Cổng phải là số từ 1024 đến 65535.")).font(.footnote).foregroundColor(.red) }
         }
         .onAppear { draft = .init(value) }
@@ -47,7 +48,7 @@ struct PortEntry: View {
     }
     private var field: some View {
         TextField("1024–65535", text: $draft.text).keyboardType(.numberPad).multilineTextAlignment(.trailing).focused($focused).accessibilityLabel(title)
-            .toolbar { ToolbarItemGroup(placement: .keyboard) { if focused { Spacer(); Button(tr("Xong")) { focused = false } } } }       // the number pad has no Return key
+            .frame(width: digits).modifier(KeyboardDone(typing: $focused))
     }
     private var stepper: some View { Stepper(title, value: Binding(get: { draft.base(value) }, set: { n in draft.step(to: n); if value != n { value = n } }), in: PortDraft.range).labelsHidden() }
     private func commit() { draft.settle(); if draft.port != value { value = draft.port } }

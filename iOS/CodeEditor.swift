@@ -474,6 +474,7 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
             seeded = true
             applying = true
             textView.text = text
+            textView.selectedRange = NSRange(location: 0, length: 0)          // UITextView leaves the caret after the last character; the label, full screen and templates start from here
             applying = false
             textView.undoManager?.removeAllActions()
             refresh(NSRange(location: 0, length: storage.length))

@@ -5,6 +5,12 @@ func tr(_ key: String, bundle: Bundle = .main) -> String {
     bundle.localizedString(forKey: key, value: key, table: nil)
 }
 
+/// Searching labels as people type them on a phone: without accents, "đ" as "d", upper and lower case alike.
+func looseMatch(_ text: String, _ words: String) -> Bool {
+    func plain(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).replacingOccurrences(of: "đ", with: "d") }
+    return plain(text).contains(plain(words))
+}
+
 /// Ngôn ngữ giao diện chọn trong ứng dụng (Interface Language của bản gốc). Ghi `AppleLanguages` của riêng ứng dụng: iOS đọc khoá này lúc khởi động nên cần mở lại.
 enum AppLanguage: String, CaseIterable, Identifiable {
     case system, en, zh = "zh-Hans", zhHant = "zh-Hant", vi, ja, ko, es, ptBR = "pt-BR", ru, fr, de

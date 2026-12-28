@@ -55,8 +55,7 @@ private struct StudioSource: View {
                 }
             }
             TextEditor(text: $input).frame(minHeight: 96)
-                .focused($typing).toolbar { ToolbarItemGroup(placement: .keyboard) { if typing { Spacer(); Button(tr("Xong")) { typing = false } } } }       // Return makes a new line: nothing else hides the keyboard
-                .accessibilityLabel(tr("1 · Ảnh hoặc văn bản"))
+                .focused($typing).accessibilityLabel(tr("1 · Ảnh hoặc văn bản")).modifier(KeyboardDone(typing: $typing, under: true))
         }
     }
 }

@@ -259,4 +259,8 @@ do {
     d.text = "95"; d.follow(9000, typing: true); eq(d.text, "95", "port: its own setting does not disturb the typing"); d.follow(5000, typing: true); eq(d.text, "5000", "port: a change from elsewhere")
     eq(String(PortDraft(0).base(8080)), "8080", "port: before the field appears")
 }
+// The search of the settings and of the application list, as typed without accents.
+for (label, words, want) in [("Dịch vụ mạng", "mang", true), ("Dịch vụ mạng", "DICH VU", true), ("Tự động hóa", "dong", true), ("Tự động hóa", "động", true), ("Đặt lại", "dat", true), ("Đặt lại", "đat", true), ("Số dòng", "mang", false), ("ABC", "", false)] {
+    eq(String(looseMatch(label, words)), String(want), "search \(label) / \(words)")
+}
 if fails == 0 { print("EDITORCORE OK") } else { print("EDITORCORE FAIL (\(fails))"); exit(1) }
