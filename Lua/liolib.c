@@ -324,7 +324,7 @@ static FILE *getiofile (lua_State *L, const char *findex) {
   lua_getfield(L, LUA_REGISTRYINDEX, findex);
   p = (LStream *)lua_touserdata(L, -1);
   if (l_unlikely(isclosed(p)))
-    luaL_error(L, "default %s file is closed", findex + IOPREF_LEN);
+    luaL_error(L, "standard %s file is closed", findex + IOPREF_LEN);  /* the wording of the original */
   return p->f;
 }
 

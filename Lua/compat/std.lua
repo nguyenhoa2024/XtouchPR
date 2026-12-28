@@ -227,10 +227,11 @@ do
   end })
   file_manager, package.preload.file_manager, package.preload.file = file, function() return file end, function() return file end
   local function cfile(name, k, f) return function(...) local a, n = { ... }, select('#', ...) for i = 1, k do if type(a[i]) == 'number' then a[i] = tostring(a[i]) elseif type(a[i]) ~= 'string' then cbad(i, name, 'string', n, a[i]) end end return f(unpack(a, 1, n)) end end
-  for name, k in next, { remove = 1, is_readable = 1, is_writable = 1, is_executable = 1, is_deletable = 1, mkdir_p = 1 } do local cname, f = 'file_manager_' .. name, file[name] _G[cname] = cfile(cname, k, f) end
+  local function cpath(name, k, f) return N.textfn(f, k, name) end                                          -- C functions there: the calling line stays in front of the error
+  for name, k in next, { remove = 1, is_readable = 1, is_writable = 1, is_executable = 1, is_deletable = 1, mkdir_p = 1 } do local cname, f = 'file_manager_' .. name, file[name] _G[cname] = cpath(cname, k, f) end
   for name, f in next, { copy = copy, move = move } do local cname = 'file_manager_' .. name
-    _G[cname] = cfile(cname, 2, function(a, b, how) if type(how) == 'number' then how = tostring(how) elseif how ~= nil and type(how) ~= 'string' then cbad(3, cname, 'string', 3, how) end return f(a, b, how) end) end
-  file_manager_unzip = cfile('file_manager_unzip', 2, function(from, dir, password) return file.unzip(from, dir, password) end)
+    _G[cname] = cpath(cname, 2, function(a, b, how) if type(how) == 'number' then how = tostring(how) elseif how ~= nil and type(how) ~= 'string' then cbad(3, cname, 'string', 3, how) end return f(a, b, how) end) end
+  file_manager_unzip = cpath('file_manager_unzip', 2, function(from, dir, password) return file.unzip(from, dir, password) end)
   file_manager_zip = cfile('file_manager_zip', 1, function(...) local archive, list, password = ... if type(list) ~= 'string' and type(list) ~= 'table' then cbad(2, 'file_manager_zip', 'table', select('#', ...), list) end return file.zip(archive, list, password) end)
 end
 
