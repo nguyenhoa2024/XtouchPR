@@ -59,15 +59,7 @@ do
   string.from_hex, string.fromhex, string.to_hex, string.tohex = N.from_hex, N.from_hex, N.to_hex, N.to_hex
   string.deflate, string.inflate, string.lzma, string.unlzma, string.crc32 = N.deflate, N.inflate, N.lzma, N.unlzma, N.crc32
   -- (text[, …]) with the C wording: "bad argument #1 to 'string.md5' (string expected, got no value)"; numbers count as text
-  local function cfn(name, k, f, as)
-    name = as or 'string.' .. name
-    return function(...)
-      local a, b, c = ... local n = as == '?' and k or select('#', ...)
-      if type(a) ~= 'string' then if type(a) ~= 'number' then cbad(1, name, 'string', n, a) end a = tostring(a) end
-      if k > 1 and type(b) ~= 'string' then if type(b) ~= 'number' then cbad(2, name, 'string', n, b) end b = tostring(b) end
-      return f(a, b, c)
-    end
-  end
+  local function cfn(name, k, f, as) return N.textfn(f, k, as or 'string.' .. name) end
   local b64, unb64, unhex = string.base64_encode, string.base64_decode, utils.hex_decode
   string.base64_encode, string.base64_decode = cfn('base64_encode', 1, function(s) return b64(s) end), cfn('base64_decode', 1, function(s) return unb64(s) end)
   string.base64 = cfn('base64', 1, function(s, decode) if decode then return unb64(s) end return b64(s) end)                 -- second argument: decode

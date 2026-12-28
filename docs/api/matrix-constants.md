@@ -57,10 +57,10 @@
 | Mô-đun qua require mqtt | 39 | 39 | 0 | 0 |
 | Mô-đun qua require no_os_execute | 1 | 1 | 0 | 0 |
 | Mô-đun qua require objc | 105 | 101 | 0 | 0 |
-| Mô-đun qua require openssl | 46 | 46 | 26 | 26 |
+| Mô-đun qua require openssl | 228 | 228 | 190 | 190 |
 | Mô-đun qua require paddleocr_ncnn | 3 | 3 | 0 | 0 |
 | Mô-đun qua require paddleocr_onnx | 3 | 3 | 0 | 0 |
-| Mô-đun qua require path | 14 | 14 | 0 | 0 |
+| Mô-đun qua require path | 16 | 16 | 0 | 0 |
 | Mô-đun qua require posix | 905 | 905 | 421 | 421 |
 | Mô-đun qua require serpent | 4 | 4 | 0 | 0 |
 | Mô-đun qua require slaxdom | 2 | 2 | 0 | 0 |

@@ -97,8 +97,28 @@ static int l_luaposix(lua_State *L) {
     for (const MocLuaModule *m = MOC_LUAPOSIX_LUA; m->name; m++) if (!strcmp(m->name, n)) { if (luaL_loadbufferx(L, (const char *)m->data, m->size, m->chunk, "t")) return lua_error(L); return 1; }
     return 0;
 }
+/* textfn(f, k, name): f behind a C function whose first k arguments are texts (numbers count as text). A C function keeps the calling line in front of an error even in `return string.md5(x)`,
+   where a Lua function takes the place of its caller. name: used when the caller has none for it (pcall(string.md5)); "?": a Lua function in the original,
+   its errors name nobody and a missing argument is nil. */
+static int textfn_done(lua_State *L, int status, lua_KContext x) { (void)status; (void)x; return lua_gettop(L); }
+static int textfn_call(lua_State *L) {
+    int n = lua_gettop(L), k = (int)lua_tointeger(L, lua_upvalueindex(2)); const char *name = lua_tostring(L, lua_upvalueindex(3));
+    for (int i = 1; i <= k; i++) {
+        int t = lua_type(L, i); if (t == LUA_TSTRING) continue;
+        if (t == LUA_TNUMBER) { lua_tostring(L, i); continue; }
+        if (*name == '?') { lua_pushfstring(L, "bad argument #%d to '?' (string expected, got %s)", i, t == LUA_TNONE ? "nil" : lua_typename(L, t)); return lua_error(L); }      /* a Lua function in the original: no name, no line */
+        const char *got = t == LUA_TNONE ? "no value" : lua_typename(L, t); lua_Debug a; int arg = i;
+        if (lua_getstack(L, 0, &a) && lua_getinfo(L, "n", &a) && a.name) {
+            if (!strcmp(a.namewhat, "method") && --arg == 0) return luaL_error(L, "calling '%s' on bad self (string expected, got %s)", a.name, got);
+            name = a.name;
+        }
+        return luaL_error(L, "bad argument #%d to '%s' (string expected, got %s)", arg, name, got);
+    }
+    lua_settop(L, n < 3 ? 3 : n); lua_pushvalue(L, lua_upvalueindex(1)); lua_insert(L, 1); lua_callk(L, lua_gettop(L) - 1, LUA_MULTRET, 0, textfn_done); return lua_gettop(L);
+}
+static int l_textfn(lua_State *L) { luaL_checktype(L, 1, LUA_TFUNCTION); luaL_checkinteger(L, 2); luaL_checkstring(L, 3); lua_settop(L, 3); lua_pushcclosure(L, textfn_call, 3); return 1; }
 void moc_compat_std(lua_State *L) {
     static const luaL_Reg fns[] = {{"trim", l_trim}, {"ltrim", l_ltrim}, {"rtrim", l_rtrim}, {"atrim", l_atrim}, {"split", l_split}, {"from_hex", l_from_hex}, {"to_hex", l_to_hex}, {"mode_str", l_mode_str}, {"str_mode", l_str_mode},
-        {"shell_regex", moc_std_regex}, {"part", l_part}, {"luaposix", l_luaposix}, {NULL, NULL}};
+        {"shell_regex", moc_std_regex}, {"part", l_part}, {"luaposix", l_luaposix}, {"textfn", l_textfn}, {NULL, NULL}};
     luaL_setfuncs(L, fns, 0); moc_std_proc(L); moc_std_more(L); moc_std_libs(L); moc_std_posix(L); moc_std_rsa(L); moc_std_plist(L); moc_std_file(L); lua_pushcfunction(L, moc_rs_lua); lua_setfield(L, -2, "root");
 }

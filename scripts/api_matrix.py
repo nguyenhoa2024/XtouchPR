@@ -105,12 +105,13 @@ def collect(trace, names):
     for p in glob.glob(path("tests", "**", "*.lua"), recursive=True):
         with open(p, "rb") as f: b = f.read()
         tests[fnv(b)] = tests[fnv(b.split(b"\0")[0])] = os.path.relpath(p, ROOT)
-    known, bykey, base = {}, collections.defaultdict(set), collections.defaultdict(set)
+    want = {tuple(a[:3]): a[3] for a in rows("original-20261225.tsv", 4)}; known, bykey, base = {}, collections.defaultdict(set), collections.defaultdict(set)
     for p in names:
         for l in text(p).split("\n"):
             a = l.split("\t")
             if len(a) == 6 and not l.startswith("#"):
-                k = tuple(a[:3]); known.setdefault(k, (a[3], a[4], a[5], os.path.basename(p)))
+                k = tuple(a[:3]); v = (a[3], a[4], a[5], os.path.basename(p))
+                if k not in known or (known[k][0] != want.get(k) and a[3] == want.get(k)): known[k] = v      # small hosts have stand-ins for libraries they lack
                 if a[3] == "function": bykey[a[4]].add(k)
     tails = collections.defaultdict(list)
     for k, v in known.items():
@@ -240,7 +241,7 @@ def generate():
     def note(k, what):
         for a in notes:
             if a[0] == k[0] and re.fullmatch(a[1], k[1]) and re.fullmatch(a[2], k[2]) and a[3] == what: return a
-    funcs = [k for k in names if new.get(k, old.get(k) if old.get(k) != "?" else None) == "function" or (impl.get(k, [phone.get(k)])[0] == "function")]
+    kind = lambda k: new[k] if k in new else old[k] if old.get(k, "?") != "?" else impl.get(k, [phone.get(k)])[0]; funcs = [k for k in names if kind(k) == "function"]
     funcs += [k for k in names if k[0] == "web"]; table = {}
     js_src, web_src = js_index(), web_index()
     for k in funcs:

@@ -107,10 +107,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('alerthelper').clearRules` | có | có | có | Lua/compat/net_misc.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alerthelper').equalPattern` | có | có | có | Lua/compat/net_misc.lua:5 → Lua/compat/net_misc.lua:3 | tests/compat/observed_elert.lua:79 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('alerthelper').getRules` | có | có | có | Lua/compat/net_misc.lua:6 | tests/compat/observed_elert.lua:78 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('alerthelper').plainPattern` | có | có | có | Lua/compat/net_misc.lua:4 → Lua/compat/net_misc.lua:3 | tests/compat/observed_elert.lua:79 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('alerthelper').setRules` | có | có | có | Lua/compat/net_misc.lua:8 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('alerthelper').equalPattern` | có | có | có | Lua/compat/net_misc.lua:5 → Lua/compat/net_misc.lua:3 | tests/compat/observed_elert.lua:79; tests/compat_net/libs.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('alerthelper').getRules` | có | có | có | Lua/compat/net_misc.lua:6 | tests/compat/observed_elert.lua:78; tests/compat_net/libs.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('alerthelper').plainPattern` | có | có | có | Lua/compat/net_misc.lua:4 → Lua/compat/net_misc.lua:3 | tests/compat/observed_elert.lua:79; tests/compat_net/libs.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('alerthelper').setRules` | có | có | có | Lua/compat/net_misc.lua:8 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: alerthelper: XtouchPR không tự bấm nút của hộp thoại hệ thống | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 
 ## alien
 
@@ -118,10 +118,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 |---|---|---|---|---|---|---|---|---|---|
 | `require('alien').align` | có | có | có | Lua/compat/alien.c:635 → third_party/alien/alien.c:635 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').alignof` = `require('alien').align` | có | có | có | Lua/compat/alien.c:635 → third_party/alien/alien.c:635 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alien').array` | có | có | có | Lua/compat/ffi_alien.lua:154 → Lua/compat/ffi_alien.lua:127 | tests/device/ffi_check.lua:21 | iPhone đạt | không | UNVERIFIED |  |
+| `require('alien').array` | có | có | có | Lua/compat/ffi_alien.lua:154 → Lua/compat/ffi_alien.lua:127 | tests/ffi/blocks.lua:28; tests/device/ffi_check.lua:21 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
 | `require('alien').buffer` | có | có | có | third_party/alien/alien.c:960 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').byval` | có | có | có | Lua/compat/ffi_alien.lua:234 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alien').callback` | có | có | có | Lua/compat/ffi_alien.lua:102 → third_party/alien/alien.c:595 | tests/device/ffi_check.lua:21 | iPhone đạt | không | TEST-PASS |  |
+| `require('alien').callback` | có | có | có | Lua/compat/ffi_alien.lua:102 → third_party/alien/alien.c:595 | tests/ffi/blocks.lua:28; tests/device/ffi_check.lua:21 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('alien').defstruct` | có | có | có | Lua/compat/ffi_alien.lua:219 → Lua/compat/ffi_alien.lua:184 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').errno` | có | có | có | third_party/alien/alien.c:1221 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').funcptr` | có | có | có | third_party/alien/alien.c:502 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -137,13 +137,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('alien').table` | có | có | có | third_party/alien/alien.c:1214 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').tag` | có | có | có | third_party/alien/alien.c:900 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').toCGFloat` = `require('alien').todouble` | có | có | có | Lua/compat/alien.c:1266 → third_party/alien/alien.c:1266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alien').toNSInteger` = `require('alien').tolong` | có | có | có | Lua/compat/alien.c:1264 → third_party/alien/alien.c:1264 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('alien').toNSInteger` = `require('alien').tolong` | có | có | có | Lua/compat/alien.c:1264 → third_party/alien/alien.c:1264 | tests/ffi/blocks.lua:29 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('alien').toNSUInteger` = `require('alien').toulong` | có | có | có | Lua/compat/alien.c:1265 → third_party/alien/alien.c:1265 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').tochar` | có | có | có | third_party/alien/alien.c:1274 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').todouble` | có | có | có | Lua/compat/alien.c:1266 → third_party/alien/alien.c:1266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').tofloat` | có | có | có | third_party/alien/alien.c:1283 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alien').toint` | có | có | có | third_party/alien/alien.c:1277 | tests/device/ffi_check.lua:21 | iPhone đạt | không | TEST-PASS |  |
-| `require('alien').tolong` | có | có | có | Lua/compat/alien.c:1264 → third_party/alien/alien.c:1264 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('alien').toint` | có | có | có | third_party/alien/alien.c:1277 | tests/ffi/blocks.lua:28; tests/device/ffi_check.lua:21 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `require('alien').tolong` | có | có | có | Lua/compat/alien.c:1264 → third_party/alien/alien.c:1264 | tests/ffi/blocks.lua:29 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('alien').toptrdiff_t` | có | có | có | third_party/alien/alien.c:1281 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').toshort` | có | có | có | third_party/alien/alien.c:1275 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien').tosize_t` | có | có | có | third_party/alien/alien.c:1282 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -162,7 +162,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('alien_c').align` = `require('alien').align` | — | có NEW | có | Lua/compat/alien.c:635 → third_party/alien/alien.c:635 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').alignof` = `require('alien').align` | — | có NEW | có | Lua/compat/alien.c:635 → third_party/alien/alien.c:635 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').buffer` = `require('alien').buffer` | — | có NEW | có | third_party/alien/alien.c:960 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alien_c').callback` = `require('alien').callback` | — | có NEW | có | Lua/compat/ffi_alien.lua:102 → third_party/alien/alien.c:595 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('alien_c').callback` = `require('alien').callback` | — | có NEW | có | Lua/compat/ffi_alien.lua:102 → third_party/alien/alien.c:595 | tests/ffi/blocks.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('alien_c').errno` = `require('alien').errno` | — | có NEW | có | third_party/alien/alien.c:1221 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').funcptr` = `require('alien').funcptr` | — | có NEW | có | third_party/alien/alien.c:502 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').isnull` = `require('alien').isnull` | — | có NEW | có | third_party/alien/alien.c:1205 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -177,13 +177,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('alien_c').table` = `require('alien').table` | — | có NEW | có | third_party/alien/alien.c:1214 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').tag` = `require('alien').tag` | — | có NEW | có | third_party/alien/alien.c:900 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').toCGFloat` = `require('alien').todouble` | — | có NEW | có | Lua/compat/alien.c:1266 → third_party/alien/alien.c:1266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alien_c').toNSInteger` = `require('alien').tolong` | — | có NEW | có | Lua/compat/alien.c:1264 → third_party/alien/alien.c:1264 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('alien_c').toNSInteger` = `require('alien').tolong` | — | có NEW | có | Lua/compat/alien.c:1264 → third_party/alien/alien.c:1264 | tests/ffi/blocks.lua:29 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('alien_c').toNSUInteger` = `require('alien').toulong` | — | có NEW | có | Lua/compat/alien.c:1265 → third_party/alien/alien.c:1265 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').tochar` = `require('alien').tochar` | — | có NEW | có | third_party/alien/alien.c:1274 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').todouble` = `require('alien').todouble` | — | có NEW | có | Lua/compat/alien.c:1266 → third_party/alien/alien.c:1266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').tofloat` = `require('alien').tofloat` | — | có NEW | có | third_party/alien/alien.c:1283 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alien_c').toint` = `require('alien').toint` | — | có NEW | có | third_party/alien/alien.c:1277 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('alien_c').tolong` = `require('alien').tolong` | — | có NEW | có | Lua/compat/alien.c:1264 → third_party/alien/alien.c:1264 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('alien_c').toint` = `require('alien').toint` | — | có NEW | có | third_party/alien/alien.c:1277 | tests/ffi/blocks.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('alien_c').tolong` = `require('alien').tolong` | — | có NEW | có | Lua/compat/alien.c:1264 → third_party/alien/alien.c:1264 | tests/ffi/blocks.lua:29 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('alien_c').toptrdiff_t` = `require('alien').toptrdiff_t` | — | có NEW | có | third_party/alien/alien.c:1281 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').toshort` = `require('alien').toshort` | — | có NEW | có | third_party/alien/alien.c:1275 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('alien_c').tosize_t` = `require('alien').tosize_t` | — | có NEW | có | third_party/alien/alien.c:1282 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -199,13 +199,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('archive')._entry_ref_count` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('archive')._read_ref_count` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('archive')._write_ref_count` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('archive').entry` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('archive').read` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('archive').version` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('archive').write` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('archive')._entry_ref_count` | có | có | có | third_party/lua-archive/ar_entry.c:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('archive')._read_ref_count` | có | có | có | third_party/lua-archive/ar_read.c:32 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('archive')._write_ref_count` | có | có | có | third_party/lua-archive/ar_write.c:27 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('archive').entry` | có | có | có | third_party/lua-archive/ar_entry.c:25 | tests/compat_net/zip.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('archive').read` | có | có | có | third_party/lua-archive/ar_read.c:69 | tests/compat_net/zip.lua:16 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('archive').version` | có | có | có | third_party/lua-archive/ar.c:14 | tests/compat_net/zip.lua:13 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('archive').write` | có | có | có | third_party/lua-archive/ar_write.c:34 | tests/compat_net/zip.lua:14 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## argchecker
 
@@ -231,20 +231,20 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('cURL').easy` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:724 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cURL').easy_init` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:475 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cURL').form` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:722 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cURL').multi` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:726 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('cURL').easy` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:724 | tests/compat_net/lcurl.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('cURL').easy_init` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:475 | tests/compat_net/lcurl.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('cURL').form` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:722 | tests/compat_net/lcurl.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('cURL').multi` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:726 | tests/compat_net/lcurl.lua:58 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('cURL').multi_init` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:478 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cURL').share_init` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:481 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cURL.impl.cURL')` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:730 → third_party/lua-curl/lua/cURL/impl/cURL.lua:23 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cURL.safe').easy` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:724 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cURL.safe').easy_init` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:475 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cURL.safe').form` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:722 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cURL.safe').multi` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:726 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('cURL.safe').easy` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:724 | tests/compat_net/lcurl.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('cURL.safe').easy_init` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:475 | tests/compat_net/lcurl.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('cURL.safe').form` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:722 | tests/compat_net/lcurl.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('cURL.safe').multi` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:726 | tests/compat_net/lcurl.lua:58 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('cURL.safe').multi_init` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:478 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cURL.safe').share_init` | có | có | có | third_party/lua-curl/lua/cURL/impl/cURL.lua:481 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cURL.utils').find_ca_bundle` | có | có | có | third_party/lua-curl/lua/cURL/utils.lua:22 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('cURL.utils').find_ca_bundle` | có | có | có | third_party/lua-curl/lua/cURL/utils.lua:22 | tests/extlibs/lcurl.lua:5 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## captcha_recognizer
 
@@ -261,13 +261,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 |---|---|---|---|---|---|---|---|---|---|
 | `require('cjson').decode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/handbook/json.lua:36 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('cjson').decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cjson').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('cjson').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('cjson').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('cjson').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson').encode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('cjson').encode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/extlibs/samples.lua:235; tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('cjson').encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson').encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cjson').encode_indent` | có | có | có | Lua/compat/std.lua:128 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('cjson').encode_indent` | có | có | có | Lua/compat/std.lua:120 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('cjson').encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
@@ -275,21 +275,21 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('cjson').encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson').encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('cjson').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson').new` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/handbook/json.lua:34; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('cjson').new` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std.lua:118 | tests/compat/observed_cbase.lua:67; tests/handbook/json.lua:34; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
 
 ## cjson.safe
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('cjson.safe').decode` | có | có | có | Lua/compat/std.lua:131 → Lua/compat/std_cjson.c | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Expected value but found T_END at character 4 | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('cjson.safe').decode` | có | có | có | Lua/compat/std.lua:123 → Lua/compat/std_cjson.c | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Expected value but found T_END at character 4 | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('cjson.safe').decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cjson.safe').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('cjson.safe').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('cjson.safe').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('cjson.safe').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson.safe').encode` | có | có | có | Lua/compat/std.lua:121 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('cjson.safe').encode` | có | có | có | Lua/compat/std.lua:113 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson.safe').encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson.safe').encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('cjson.safe').encode_indent` | có | có | có | Lua/compat/std.lua:128 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('cjson.safe').encode_indent` | có | có | có | Lua/compat/std.lua:120 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson.safe').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('cjson.safe').encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson.safe').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
@@ -297,69 +297,69 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('cjson.safe').encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('cjson.safe').encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('cjson.safe').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('cjson.safe').new` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('cjson.safe').new` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std.lua:118 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 
 ## copas
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('copas').addnamedthread` | có | có | có | third_party/copas/copas.lua:1445 → third_party/copas/copas.lua:1295 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').addserver` | có | có | có | third_party/copas/copas.lua:1414 → third_party/copas/copas.lua:539 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').addthread` | có | có | có | third_party/copas/copas.lua:1467 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').cancelall` | — | có NEW | có | third_party/copas/copas.lua:1873 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').close` | có | có | có | third_party/copas/copas.lua:554 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').connect` | có | có | có | third_party/copas/copas.lua:841 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').addserver` | có | có | có | third_party/copas/copas.lua:1414 → third_party/copas/copas.lua:539 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('copas').addthread` | có | có | có | third_party/copas/copas.lua:1467 | tests/compat_net/observed_netrest.lua:25; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:52; tests/compat_net/oss.lua:38 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('copas').cancelall` | — | có NEW | có | third_party/copas/copas.lua:1873 | tests/compat_net/oss.lua:44 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').close` | có | có | có | third_party/copas/copas.lua:554 → third_party/luasec/luasec_mbedtls.c:418 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('copas').connect` | có | có | có | third_party/copas/copas.lua:841 → iOS/AutoBridge.c:7066 | tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:52; tests/compat_net/tls.lua:42 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('copas').debug.socket` | có | có | có | third_party/copas/copas.lua:2264 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').debug.start` | có | có | có | third_party/copas/copas.lua:2115 → third_party/copas/copas.lua:50 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').debug.stop` | có | có | có | third_party/copas/copas.lua:2125 → third_party/copas/copas.lua:50 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').dohandshake` | có | có | có | third_party/copas/copas.lua:980 → third_party/copas/copas.lua:886 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').exit` | — | có NEW | có | third_party/copas/copas.lua:1848 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').exiting` | — | có NEW | có | third_party/copas/copas.lua:1856 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').finished` | có | có | có | third_party/copas/copas.lua:1832 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').exit` | — | có NEW | có | third_party/copas/copas.lua:1848 | tests/compat_net/oss.lua:41 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').exiting` | — | có NEW | có | third_party/copas/copas.lua:1856 | tests/compat_net/oss.lua:41 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').finished` | có | có | có | third_party/copas/copas.lua:1832 | tests/compat_net/oss.lua:42 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').flush` | có | có | có | third_party/copas/copas.lua:1024 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').geterrorhandler` | có | có | có | third_party/copas/copas.lua:1278 → third_party/copas/copas.lua:1261 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').getsocketname` | có | có | có | third_party/copas/copas.lua:2033 → third_party/copas/copas.lua:2016 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').getthreadname` | có | có | có | third_party/copas/copas.lua:2048 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').gettime` | — | có NEW | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').getthreadname` | có | có | có | third_party/copas/copas.lua:2048 | tests/compat_net/oss.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').gettime` | — | có NEW | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/oss.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').gettimeouts` | có | có | có | third_party/copas/copas.lua:1555 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').gettraceback` | có | có | có | third_party/copas/copas.lua:1241 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').handler` | có | có | có | third_party/copas/copas.lua:1220 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').issleeping` | — | có NEW | có | third_party/copas/copas.lua:1526 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').loop` | có | có | có | third_party/copas/copas.lua:1990 → third_party/copas/copas.lua:1840 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').pause` | có | có | có | third_party/copas/copas.lua:1495 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').handler` | có | có | có | third_party/copas/copas.lua:1220 | tests/compat_net/libs.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').issleeping` | — | có NEW | có | third_party/copas/copas.lua:1526 | tests/compat_net/oss.lua:41 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas').loop` | có | có | có | third_party/copas/copas.lua:1990 → third_party/copas/copas.lua:1840 | tests/compat_net/observed_netrest.lua:25; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:52; tests/compat_net/oss.lua:21 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('copas').pause` | có | có | có | third_party/copas/copas.lua:1495 → iOS/AutoBridge.c:7066 | tests/compat_net/oss.lua:22 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').pauseforever` | có | có | có | third_party/copas/copas.lua:1507 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').receive` | có | có | có | third_party/copas/copas.lua:620 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').receive` | có | có | có | third_party/copas/copas.lua:620 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('copas').receivePartial` | có | có | có | third_party/copas/copas.lua:720 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').receivefrom` | có | có | có | third_party/copas/copas.lua:679 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').receivepartial` = `require('copas').receivePartial` | có | có | có | third_party/copas/copas.lua:720 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').removeserver` | có | có | có | third_party/copas/copas.lua:1424 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').removeserver` | có | có | có | third_party/copas/copas.lua:1424 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('copas').removethread` | có | có | có | third_party/copas/copas.lua:1472 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').send` | có | có | có | third_party/copas/copas.lua:782 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').send` | có | có | có | third_party/copas/copas.lua:782 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('copas').sendto` | có | có | có | third_party/copas/copas.lua:835 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').setErrorHandler` | có | có | có | third_party/copas/copas.lua:1266 → third_party/copas/copas.lua:1261 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').seterrorhandler` = `require('copas').setErrorHandler` | có | có | có | third_party/copas/copas.lua:1266 → third_party/copas/copas.lua:1261 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').setsocketname` | có | có | có | third_party/copas/copas.lua:2026 → third_party/copas/copas.lua:2016 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').setthreadname` | có | có | có | third_party/copas/copas.lua:2040 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').settimeout` | có | có | có | third_party/copas/copas.lua:561 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').settimeout` | có | có | có | third_party/copas/copas.lua:561 | tests/compat_net/observed_netrest.lua:24 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').settimeouts` | có | có | có | third_party/copas/copas.lua:572 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').sleep` | có | có | có | third_party/copas/copas.lua:1488 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').status` | có | có | có | third_party/copas/copas.lua:1974 → third_party/copas/copas.lua:1911 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas').step` | có | có | có | third_party/copas/copas.lua:1796 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').timeout` | có | có | có | third_party/copas/copas.lua:1563 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').timeout` | có | có | có | third_party/copas/copas.lua:1563 | tests/compat_net/observed_netgap.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').useSocketTimeoutErrors` | có | có | có | third_party/copas/copas.lua:1287 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').waitforexit` | — | có NEW | có | third_party/copas/copas.lua:1862 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').waitforexit` | — | có NEW | có | third_party/copas/copas.lua:1862 | tests/compat_net/oss.lua:41 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas').wakeup` | có | có | có | third_party/copas/copas.lua:1517 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas').wrap` | có | có | có | third_party/copas/copas.lua:1204 → third_party/copas/copas.lua:539 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas').wrap` | có | có | có | third_party/copas/copas.lua:1204 → third_party/copas/copas.lua:539 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('copas.ftp').command` | có | có | có | third_party/copas/copas/ftp.lua:90 → third_party/copas/copas/ftp.lua:12 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.ftp').get` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.ftp').parseRequest` | có | có | có | third_party/copas/copas/ftp.lua:57 → third_party/copas/copas/ftp.lua:41 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.ftp').put` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas.future').addnamedthread` | — | có NEW | có | third_party/copas/copas/future.lua:97 → third_party/copas/copas/future.lua:42 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas.future').addthread` | — | có NEW | có | third_party/copas/copas/future.lua:117 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas.future').addnamedthread` | — | có NEW | có | third_party/copas/copas/future.lua:97 → third_party/copas/copas/future.lua:42 | tests/compat_net/oss.lua:24 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas.future').addthread` | — | có NEW | có | third_party/copas/copas/future.lua:117 | tests/compat_net/oss.lua:22 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.http').getcreatefunc` | có | có | có | third_party/copas/copas/http.lua:369 → third_party/copas/copas/http.lua:360 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.http').open` | có | có | có | Lua/compat/net_sockext.lua:66 → third_party/copas/copas/http.lua:120 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.http').parseRequest` | có | có | có | third_party/copas/copas/http.lua:448 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas.http').request` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas.http').request` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 | tests/compat_net/observed_netrest.lua:25; tests/compat_net/observed_sockext.lua:26 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('copas.lock').destroy` | có | có | có | third_party/copas/copas/lock.lua:57 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.lock').get` | có | có | có | third_party/copas/copas/lock.lua:111 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.lock').new` | có | có | có | third_party/copas/copas/lock.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -374,12 +374,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('copas.queue').push` | có | có | có | third_party/copas/copas/queue.lua:41 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.queue').stop` | có | có | có | third_party/copas/copas/queue.lua:89 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.semaphore').destroy` | có | có | có | third_party/copas/copas/semaphore.lua:58 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas.semaphore').get_count` | có | có | có | third_party/copas/copas/semaphore.lua:209 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas.semaphore').get_wait` | có | có | có | third_party/copas/copas/semaphore.lua:214 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas.semaphore').get_count` | có | có | có | third_party/copas/copas/semaphore.lua:209 | tests/compat_net/oss.lua:38 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas.semaphore').get_wait` | có | có | có | third_party/copas/copas/semaphore.lua:214 | tests/compat_net/oss.lua:38 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.semaphore').give` | có | có | có | third_party/copas/copas/semaphore.lua:72 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas.semaphore').new` | có | có | có | third_party/copas/copas/semaphore.lua:22 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas.semaphore').release_all` | — | có NEW | có | third_party/copas/copas/semaphore.lua:230 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('copas.semaphore').take` | có | có | có | third_party/copas/copas/semaphore.lua:157 → third_party/copas/copas/semaphore.lua:128 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('copas.semaphore').new` | có | có | có | third_party/copas/copas/semaphore.lua:22 | tests/compat_net/oss.lua:38 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas.semaphore').release_all` | — | có NEW | có | third_party/copas/copas/semaphore.lua:230 | tests/compat_net/oss.lua:38 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('copas.semaphore').take` | có | có | có | third_party/copas/copas/semaphore.lua:157 → third_party/copas/copas/semaphore.lua:128 | tests/compat_net/oss.lua:38 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('copas.smtp').send` | có | có | có | third_party/copas/copas/smtp.lua:29 → third_party/copas/copas/smtp.lua:9 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.timer').arm` | có | có | có | third_party/copas/copas/timer.lua:77 → third_party/copas/copas/timer.lua:27 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('copas.timer').cancel` | có | có | có | third_party/copas/copas/timer.lua:97 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -389,8 +389,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('coxpcall').pcall` = `pcall` | có | có | có | Lua/lbaselib.c:485 | tests/compat/image_observed.lua:16; tests/compat/observed_behav2.lua:13; tests/compat/observed_behav3.lua; tests/compat/observed_behav3_dict.lua:13 | PC đạt (58 bài) | không | TEST-PASS |  |
-| `require('coxpcall').running` = `coroutine.running` | có | có | có | Lua/lcorolib.c:190 | tests/compat/observed_sysmods.lua:117; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('coxpcall').pcall` = `pcall` | có | có | có | Lua/lbaselib.c:485 | tests/compat/image_observed.lua:16; tests/compat/observed_behav2.lua:13; tests/compat/observed_behav3.lua; tests/compat/observed_behav3_dict.lua:13 | PC đạt (72 bài) | không | TEST-PASS |  |
+| `require('coxpcall').running` = `coroutine.running` | có | có | có | Lua/lcorolib.c:190 | tests/compat/observed_sysmods.lua:117; tests/compat_net/oss.lua:41; tests/ffi/dispatch.lua:11; tests/ffi/jscore.lua:13 | PC đạt (7 bài) | không | TEST-PASS |  |
 | `require('coxpcall').xpcall` = `xpcall` | có | có | có | iOS/AutoBridge.c:1847 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
 
 ## date
@@ -449,16 +449,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('ev').Async.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ev').Child.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ev').IO.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ev').Idle.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ev').Loop.new` | có | có | có | Lua/compat/net_ev.lua:98 → Lua/compat/net_ev.lua:12 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ev').Signal.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ev').Stat.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ev').Timer.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('ev').object_count` | có | có | có | Lua/compat/net_ev.lua:100 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ev').version` | có | có | có | Lua/compat/net_ev.lua:99 | tests/compat/observed_cbase.lua:103 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('ev').Async.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Child.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('ev').IO.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:12 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Idle.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Loop.new` | có | có | có | Lua/compat/net_ev.lua:98 → Lua/compat/net_ev.lua:12 | tests/compat_net/ev.lua:4 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Signal.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:22 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Stat.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').Timer.new` | có | có | có | Lua/compat/net_ev.lua:27 → Lua/compat/net_ev.lua:25 | tests/compat_net/ev.lua:14 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').object_count` | có | có | có | Lua/compat/net_ev.lua:100 | tests/compat_net/ev.lua:25 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('ev').version` | có | có | có | Lua/compat/net_ev.lua:99 | tests/compat/observed_cbase.lua:103; tests/compat_net/ev.lua:25 | PC đạt (2 bài) | không | TEST-PASS |  |
 
 ## ffi
 
@@ -467,106 +467,106 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('ffi').abi` = `ffi.abi` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').addressof` = `ffi.addressof` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').alignof` = `ffi.alignof` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('ffi').cast` = `ffi.cast` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('ffi').cdef` = `ffi.cdef` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
+| `require('ffi').cast` = `ffi.cast` | — | — | có |  | tests/ffi/blocks.lua:12; tests/ffi/threads.lua:12 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('ffi').cdef` = `ffi.cdef` | — | — | có |  | tests/ffi/blocks.lua:11; tests/ffi/dispatch.lua:3; tests/ffi/enums.lua:2; tests/ffi/runloop.lua:36 | PC đạt (5 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('ffi').copy` = `ffi.copy` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').errno` = `ffi.errno` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').eval` = `ffi.eval` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').fill` = `ffi.fill` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').gc` = `ffi.gc` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').istype` = `ffi.istype` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('ffi').load` = `ffi.load` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
+| `require('ffi').load` = `ffi.load` | — | — | có |  | tests/ffi/threads.lua:3 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('ffi').metatype` = `ffi.metatype` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('ffi').new` = `ffi.new` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
+| `require('ffi').new` = `ffi.new` | — | — | có |  | tests/ffi/blocks.lua:8; tests/ffi/enums.lua:4; tests/ffi/objc.lua:7; tests/ffi/threads.lua:41 | PC đạt (4 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('ffi').offsetof` = `ffi.offsetof` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').sizeof` = `ffi.sizeof` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('ffi').string` = `ffi.string` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('ffi').tonumber` = `ffi.tonumber` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
+| `require('ffi').string` = `ffi.string` | — | — | có |  | tests/ffi/blocks.lua:9; tests/ffi/dispatch.lua:9; tests/ffi/objc.lua:27 | PC đạt (3 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('ffi').tonumber` = `ffi.tonumber` | — | — | có |  | tests/ffi/blocks.lua:15; tests/ffi/enums.lua:4; tests/ffi/objc.lua:10 | PC đạt (3 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('ffi').toretval` = `ffi.toretval` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('ffi').type` = `ffi.type` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('ffi').typeof` = `ffi.typeof` | — | — | có |  |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
+| `require('ffi').typeof` = `ffi.typeof` | — | — | có |  | tests/ffi/enums.lua:5 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 
 ## file
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('file').append` = `file_manager.append` | — | — | có | iOS/AutoBridge.c:2898 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').appends` = `file.appends` | — | — | có | Lua/compat/std.lua:165 → iOS/AutoBridge.c:2898 | tests/handbook (C); tests/handbook/file.lua:7 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').attrs` = `file.attrs` | — | — | có | Lua/compat/std.lua:192 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15; tests/handbook/origpath.lua:10 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').appends` = `file.appends` | — | — | có | Lua/compat/std.lua:157 → iOS/AutoBridge.c:2898 | tests/handbook (C); tests/handbook/file.lua:7 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').attrs` = `file.attrs` | — | — | có | Lua/compat/std.lua:184 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:15; tests/handbook/origpath.lua:10 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').base` = `file_manager.base` | — | — | có | iOS/AutoBridge.c:6081 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').chdir` = `file.chdir` | — | — | có | Lua/compat/std.lua:145 → iOS/AutoBridge.c:7399 | tests/compat/observed_n4sys.lua:24; tests/handbook (C); tests/handbook/origpath.lua:17; tests/handbook/regress58.lua:9 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').copy` = `file.copy` | — | — | có | Lua/compat/std.lua:194 → Lua/compat/std.lua:43 | tests/compat/observed_files.lua:36; tests/compat/observed_n4sys.lua:12; tests/handbook (C); tests/handbook/file.lua:33 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').crc` = `file.crc32` | — | — | có | Lua/compat/std.lua:178 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').crc32` = `file.crc32` | — | — | có | Lua/compat/std.lua:176 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').currentdir` = `file.currentdir` | — | — | có | Lua/handbook/handbook.lua:229 → iOS/AutoBridge.c:7392 | tests/compat/observed_backends.lua:6; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:5; tests/compat/observed_jsnode.lua:169 | PC đạt (42 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').chdir` = `file.chdir` | — | — | có | Lua/compat/std.lua:137 → iOS/AutoBridge.c:7399 | tests/compat/observed_n4sys.lua:24; tests/handbook (C); tests/handbook/origpath.lua:17; tests/handbook/regress58.lua:9 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').copy` = `file.copy` | — | — | có | Lua/compat/std.lua:186 → Lua/compat/std.lua:43 | tests/compat/observed_files.lua:36; tests/compat/observed_n4sys.lua:12; tests/handbook (C); tests/handbook/file.lua:33 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').crc` = `file.crc32` | — | — | có | Lua/compat/std.lua:170 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').crc32` = `file.crc32` | — | — | có | Lua/compat/std.lua:168 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').currentdir` = `file.currentdir` | — | — | có | Lua/handbook/handbook.lua:229 → iOS/AutoBridge.c:7392 | tests/compat/observed_backends.lua:6; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:5; tests/compat/observed_jsnode.lua:169 | PC đạt (43 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').dir` = `file_manager.dir` | — | — | có | iOS/AutoBridge.c:6079 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').exist` = `file.exists` | — | — | có | Lua/compat/std.lua:178 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').exists` = `file.exists` | — | — | có | Lua/compat/std.lua:161 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').exist` = `file.exists` | — | — | có | Lua/compat/std.lua:170 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').exists` = `file.exists` | — | — | có | Lua/compat/std.lua:153 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_n4sys.lua:35; tests/compat/observed_spd.lua:33; tests/compat/std_new.lua:36 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').ext` = `file_manager.ext` | — | — | có | iOS/AutoBridge.c:6080 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('file').find` = `file.find` | — | — | có | Lua/handbook/handbook.lua:387 → iOS/AutoBridge.c:3022 | tests/compat/observed_cbase.lua:95; tests/compat/observed_n4sys.lua:21; tests/handbook/file.lua:53; tests/handbook/origpath.lua:9 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').find_in_dir` = `file_manager.find_in_dir` | — | — | có | iOS/AutoBridge.c:6071 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').get_line` = `file.get_line` | — | — | có | Lua/compat/std.lua:180 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').get_lines` = `file.get_lines` | — | — | có | Lua/compat/std.lua:180 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').get_line` = `file.get_line` | — | — | có | Lua/compat/std.lua:172 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').get_lines` = `file.get_lines` | — | — | có | Lua/compat/std.lua:172 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').insert_line` = `file.insert_line` | — | — | có | Lua/compat/std.lua:184 → Lua/handbook/handbook.lua:371 | tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:22 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').insert_lines` = `file.insert_lines` | — | — | có | Lua/compat/std.lua:188 → Lua/handbook/handbook.lua:375 | tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:24 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').is_deletable` = `file.is_deletable` | — | — | có | Lua/compat/std.lua:170 → Lua/compat/std_proc.c:489 | tests/compat/observed_spd.lua:33; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').is_dir` = `file.is_dir` | — | — | có | Lua/compat/std.lua:166 → Lua/compat/std.lua:43 | tests/compat/std_shell.lua:169; tests/handbook (C); tests/handbook/origpath.lua:6; tests/handbook/regress61.lua:30 | PC đạt (4 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').is_executable` = `file.is_executable` | — | — | có | Lua/compat/std.lua:170 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').is_file` = `file.is_file` | — | — | có | Lua/compat/std.lua:167 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').is_deletable` = `file.is_deletable` | — | — | có | Lua/compat/std.lua:162 → Lua/compat/std_proc.c:489 | tests/compat/observed_spd.lua:33; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').is_dir` = `file.is_dir` | — | — | có | Lua/compat/std.lua:158 → Lua/compat/std.lua:43 | tests/compat/std_shell.lua:169; tests/handbook (C); tests/handbook/origpath.lua:6; tests/handbook/regress61.lua:30 | PC đạt (4 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').is_executable` = `file.is_executable` | — | — | có | Lua/compat/std.lua:162 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').is_file` = `file.is_file` | — | — | có | Lua/compat/std.lua:159 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('file').is_link` = `file_manager.is_link` | — | — | có | iOS/AutoBridge.c:2904 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').is_readable` = `file.is_readable` | — | — | có | Lua/compat/std.lua:169 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').is_symlink` = `file.is_symlink` | — | — | có | Lua/compat/std.lua:168 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').is_writable` = `file.is_writable` | — | — | có | Lua/compat/std.lua:169 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').lattrs` = `file.lattrs` | — | — | có | Lua/compat/std.lua:192 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:39 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').line_count` = `file.line_count` | — | — | có | Lua/compat/std.lua:180 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').link` = `file.link` | — | — | có | Lua/compat/std.lua:168 → Lua/compat/std_libs.c:35 | tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:38; tests/handbook/origpath.lua:13 | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').list` = `file.list` | — | — | có | Lua/compat/std.lua:171 → iOS/AutoBridge.c:2968 | tests/compat/observed_n4sys.lua:15; tests/compat/observed_spd.lua:33; tests/handbook (C); tests/handbook/file.lua:37 | PC đạt (9 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').md` = `file.md5` | — | — | có | Lua/compat/std.lua:178 → Lua/compat/std.lua:43 | tests/compat/observed_spd.lua:29; tests/handbook (C); tests/handbook/file.lua:10; tests/handbook/origpath.lua:8 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').md5` = `file.md5` | — | — | có | Lua/compat/std.lua:83 → Lua/compat/std.lua:43 | tests/compat/observed_spd.lua:29; tests/handbook (C); tests/handbook/file.lua:10; tests/handbook/origpath.lua:8 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').is_readable` = `file.is_readable` | — | — | có | Lua/compat/std.lua:161 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').is_symlink` = `file.is_symlink` | — | — | có | Lua/compat/std.lua:160 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').is_writable` = `file.is_writable` | — | — | có | Lua/compat/std.lua:161 → Lua/compat/std.lua:43 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').lattrs` = `file.lattrs` | — | — | có | Lua/compat/std.lua:184 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:39 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').line_count` = `file.line_count` | — | — | có | Lua/compat/std.lua:172 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:17; tests/compat/observed_files.lua:11; tests/compat/observed_spd.lua:27; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').link` = `file.link` | — | — | có | Lua/compat/std.lua:160 → Lua/compat/std_libs.c:35 | tests/handbook (C); tests/handbook/device.lua:34; tests/handbook/file.lua:38; tests/handbook/origpath.lua:13 | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').list` = `file.list` | — | — | có | Lua/compat/std.lua:171 → iOS/AutoBridge.c:2968 | tests/compat/observed_n4sys.lua:15; tests/compat/observed_spd.lua:33; tests/compat_net/zip.lua:11; tests/handbook (C) | PC đạt (10 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').md` = `file.md5` | — | — | có | Lua/compat/std.lua:170 → Lua/compat/std.lua:43 | tests/compat/observed_spd.lua:29; tests/handbook (C); tests/handbook/file.lua:10; tests/handbook/origpath.lua:8 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').md5` = `file.md5` | — | — | có | Lua/compat/std.lua:75 → Lua/compat/std.lua:43 | tests/compat/observed_spd.lua:29; tests/handbook (C); tests/handbook/file.lua:10; tests/handbook/origpath.lua:8 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').mkdir` = `file_manager.mkdir` | — | — | có | iOS/AutoBridge.c:2929 | tests/compat/ts_actions.lua:113 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').mkdir_p` = `file.mkdir_p` | — | — | có | Lua/compat/std.lua:197 → Lua/compat/std.lua:43 | tests/compat/observed_backends.lua:24; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:33; tests/compat/observed_jsnode.lua:169 | PC đạt (32 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').mkdir_p` = `file.mkdir_p` | — | — | có | Lua/compat/std.lua:189 → Lua/compat/std.lua:43 | tests/compat/observed_backends.lua:24; tests/compat/observed_cx.lua:3; tests/compat/observed_files.lua:33; tests/compat/observed_jsnode.lua:169 | PC đạt (33 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').mode` = `file_manager.mode` | — | — | có | iOS/AutoBridge.c:2905 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').move` = `file.move` | — | — | có | Lua/compat/std.lua:194 → Lua/compat/std.lua:43 | tests/compat/observed_files.lua:37; tests/compat/observed_n4sys.lua:11; tests/handbook (C); tests/handbook/file.lua:34 | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').move` = `file.move` | — | — | có | Lua/compat/std.lua:186 → Lua/compat/std.lua:43 | tests/compat/observed_files.lua:37; tests/compat/observed_n4sys.lua:11; tests/handbook (C); tests/handbook/file.lua:34 | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').mtime` = `file_manager.mtime` | — | — | có | iOS/AutoBridge.c:2908 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('file').name` = `file_manager.name` | — | — | có | iOS/AutoBridge.c:6078 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').path.add_component` = `path_add_component` | — | — | có | Lua/compat/std.lua:214 → Lua/compat/std.lua:201 | tests/handbook (C); tests/handbook/file.lua:49 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.add_extension` = `path_add_extension` | — | — | có | Lua/compat/std.lua:216 → Lua/compat/std.lua:201 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.components` = `path_components` | — | — | có | Lua/compat/std.lua:207 → Lua/compat/std.lua:201 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.extension` = `path_extension` | — | — | có | Lua/compat/std.lua:212 → Lua/compat/std.lua:201 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.add_component` = `path_add_component` | — | — | có | Lua/compat/std.lua:206 → Lua/compat/std.lua:201 | tests/handbook (C); tests/handbook/file.lua:49 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.add_extension` = `path_add_extension` | — | — | có | Lua/compat/std.lua:208 → Lua/compat/std.lua:201 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.components` = `path_components` | — | — | có | Lua/compat/std.lua:199 → Lua/compat/std.lua:201 | tests/compat_net/observed_netrest.lua:68; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.extension` = `path_extension` | — | — | có | Lua/compat/std.lua:204 → Lua/compat/std.lua:201 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').path.find` = `file.path.find` | — | — | có | Lua/compat/std.lua:230 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').path.last_component` = `path_last_component` | — | — | có | Lua/compat/std.lua:208 → Lua/compat/std.lua:201 | tests/handbook (C); tests/handbook/file.lua:49 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.normalize` = `path_normalize` | — | — | có | Lua/compat/std.lua:224 → Lua/compat/std.lua:201 | tests/compat/observed_cbase.lua:84; tests/compat/observed_files.lua:69; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.remove_extension` = `path_remove_extension` | — | — | có | Lua/compat/std.lua:213 → Lua/compat/std.lua:201 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.remove_last_component` = `path_remove_last_component` | — | — | có | Lua/compat/std.lua:209 → Lua/compat/std.lua:201 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').path.resolve_symlinks` = `path_resolve_symlinks` | — | — | có | Lua/compat/std.lua:226 → iOS/AutoBridge.c:1962 | tests/compat/observed_cbase.lua:84; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').read` = `file_manager.read` | — | — | có | iOS/AutoBridge.c:2869 | tests/handbook (C); tests/handbook/regress57.lua:10; tests/handbook/regress58.lua:9; tests/handbook/regress59.lua:13 | PC đạt (5 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').path.last_component` = `path_last_component` | — | — | có | Lua/compat/std.lua:200 → Lua/compat/std.lua:201 | tests/handbook (C); tests/handbook/file.lua:49 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.normalize` = `path_normalize` | — | — | có | Lua/compat/std.lua:216 → Lua/compat/std.lua:201 | tests/compat/observed_cbase.lua:84; tests/compat/observed_files.lua:69; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.remove_extension` = `path_remove_extension` | — | — | có | Lua/compat/std.lua:205 → Lua/compat/std.lua:201 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.remove_last_component` = `path_remove_last_component` | — | — | có | Lua/compat/std.lua:201 → Lua/compat/std.lua:51 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').path.resolve_symlinks` = `path_resolve_symlinks` | — | — | có | Lua/compat/std.lua:218 → iOS/AutoBridge.c:1962 | tests/compat/observed_cbase.lua:84; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').read` = `file_manager.read` | — | — | có | iOS/AutoBridge.c:2869 | tests/compat_net/http.lua:25; tests/handbook (C); tests/handbook/regress57.lua:10; tests/handbook/regress58.lua:9 | PC đạt (6 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('file').read_lines` = `file_manager.read_lines` | — | — | có | iOS/AutoBridge.c:3061 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').reads` = `file.reads` | — | — | có | Lua/compat/std.lua:162 → iOS/AutoBridge.c:2869 | tests/compat/observed_1223.lua:14; tests/compat/observed_spd.lua:28; tests/compat/input.lua:122; tests/compat/std_more.lua:49 | PC đạt (11 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').reads` = `file.reads` | — | — | có | Lua/compat/std.lua:154 → iOS/AutoBridge.c:2869 | tests/compat/observed_1223.lua:14; tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/input.lua:122 | PC đạt (16 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').relative` = `file_manager.relative` | — | — | có | iOS/AutoBridge.c:6091 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').remove` = `file.remove` | — | — | có | Lua/compat/std.lua:197 → Lua/compat/std.lua:43 | tests/compat/observed_backends.lua:37; tests/compat/observed_files.lua:33; tests/compat/observed_n4sys.lua:49; tests/compat/input.lua:122 | PC đạt (16 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').remove_line` = `file.remove_line` | — | — | có | Lua/compat/std.lua:181 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:25 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').remove` = `file.remove` | — | — | có | Lua/compat/std.lua:189 → Lua/compat/std.lua:43 | tests/compat/observed_backends.lua:37; tests/compat/observed_files.lua:33; tests/compat/observed_n4sys.lua:49; tests/compat/input.lua:122 | PC đạt (18 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').remove_line` = `file.remove_line` | — | — | có | Lua/compat/std.lua:173 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:25 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').save` = `file_manager.save` | — | — | có | iOS/AutoBridge.c:6090 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').set_line` = `file.set_line` | — | — | có | Lua/compat/std.lua:183 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').set_line` = `file.set_line` | — | — | có | Lua/compat/std.lua:175 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:14; tests/compat/observed_files.lua:11; tests/handbook (C); tests/handbook/file.lua:21 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').set_lines` = `file.set_lines` | — | — | có | Lua/compat/std.lua:190 → Lua/handbook/handbook.lua:378 | tests/handbook (C); tests/handbook/file.lua:19 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').sha` = `file.sha1` | — | — | có | Lua/compat/std.lua:178 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:10 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').sha1` = `file.sha1` | — | — | có | Lua/compat/std.lua:83 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:10 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').sha256` = `file.sha256` | — | — | có | Lua/compat/std.lua:83 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').sha512` = `file.sha512` | — | — | có | Lua/compat/std.lua:176 → Lua/compat/std.lua:43 | tests/compat/observed_spd.lua:29 | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').size` = `file.size` | — | — | có | Lua/compat/std.lua:79 → Lua/compat/std.lua:43 | tests/compat/observed_spd.lua:28; tests/compat/std_new.lua:17; tests/handbook (C); tests/handbook/file.lua:29 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').touch` = `file.touch` | — | — | có | Lua/compat/std.lua:191 → Lua/compat/std_libs.c:23 | tests/compat/observed_files.lua:69; tests/handbook (C); tests/handbook/file.lua:15; tests/handbook/origpath.lua:10 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').sha` = `file.sha1` | — | — | có | Lua/compat/std.lua:170 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:10 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').sha1` = `file.sha1` | — | — | có | Lua/compat/std.lua:75 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:10 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').sha256` = `file.sha256` | — | — | có | Lua/compat/std.lua:75 → Lua/compat/std.lua:43 | tests/handbook (C); tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').sha512` = `file.sha512` | — | — | có | Lua/compat/std.lua:168 → Lua/compat/std.lua:43 | tests/compat/observed_spd.lua:29 | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').size` = `file.size` | — | — | có | Lua/compat/std.lua:71 → Lua/compat/std.lua:43 | tests/compat/observed_spd.lua:28; tests/compat_net/observed_n4net.lua:36; tests/compat/std_new.lua:17; tests/compat_net/download.lua:23 | PC đạt (8 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').touch` = `file.touch` | — | — | có | Lua/compat/std.lua:183 → Lua/compat/std_libs.c:23 | tests/compat/observed_files.lua:69; tests/handbook (C); tests/handbook/file.lua:15; tests/handbook/origpath.lua:10 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('file').type` = `file_manager.type` | — | — | có | iOS/AutoBridge.c:6082 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('file').unzip` = `file.unzip` | — | — | có | Lua/compat/std.lua:198 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/handbook (C); tests/handbook/file.lua:62 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').write` = `file_manager.write` | — | — | có | iOS/AutoBridge.c:2897 | tests/compat/system.lua:49; tests/compat/system_root.lua:24; tests/handbook (C); tests/handbook/regress57.lua:22 | PC đạt (6 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('file').writes` = `file.writes` | — | — | có | Lua/compat/std.lua:165 → iOS/AutoBridge.c:2897 | tests/compat/observed_1223.lua:14; tests/compat/observed_cy.lua:42; tests/compat/observed_n4net.lua:33; tests/compat/observed_names2.lua:4 | PC đạt (16 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('file').zip` = `file.zip` | — | — | có | Lua/compat/std.lua:198 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/compat/std_more.lua:48; tests/handbook (C) | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').unzip` = `file.unzip` | — | — | có | Lua/compat/std.lua:190 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/handbook (C); tests/handbook/file.lua:62 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').write` = `file_manager.write` | — | — | có | iOS/AutoBridge.c:2897 | tests/compat/system.lua:49; tests/compat/system_root.lua:24; tests/compat_net/http.lua:26; tests/compat_net/zip.lua:11 | PC đạt (10 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('file').writes` = `file.writes` | — | — | có | Lua/compat/std.lua:157 → iOS/AutoBridge.c:2897 | tests/compat/observed_1223.lua:14; tests/compat/observed_cy.lua:42; tests/compat/observed_n4net.lua:33; tests/compat/observed_names2.lua:4 | PC đạt (18 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('file').zip` = `file.zip` | — | — | có | Lua/compat/std.lua:190 → Lua/compat/std.lua:43 | tests/compat/observed_1223.lua:18; tests/compat/observed_files.lua:60; tests/compat/std_more.lua:48; tests/handbook (C) | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 
 ## iconv
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('iconv').iconv` | có | có | có | third_party/lua-iconv/luaiconv.c:118 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('iconv').new` | có | có | có | third_party/lua-iconv/luaiconv.c:96 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('iconv').open` = `require('iconv').new` | có | có | có | third_party/lua-iconv/luaiconv.c:96 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('iconv').iconv` | có | có | có | third_party/lua-iconv/luaiconv.c:118 | tests/extlibs/iconv.lua:11 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('iconv').new` | có | có | có | third_party/lua-iconv/luaiconv.c:96 | tests/extlibs/iconv.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('iconv').open` = `require('iconv').new` | có | có | có | third_party/lua-iconv/luaiconv.c:96 | tests/extlibs/iconv.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## image.cv
 
@@ -873,11 +873,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('jscore').context` | — | có NEW | có | Lua/compat/ffi_jscore.c:702 | tests/compat/observed_jscore.lua:11; tests/compat/observed_jsgap.lua:4; tests/compat/observed_jsnode.lua:105; tests/compat/observed_jsurl.lua:4; tests/device/ffi_check.lua:67 | PC đạt (17 bài); iPhone đạt | không | MISMATCH | hàm Lua đưa sang JavaScript thì chạy được, bản gốc từ chối (mở rộng); thứ tự thuộc tính trong JSON lỗi khác (docs/ORIGINAL-20261225.md “Khác bản gốc trong jscore”) |
+| `require('jscore').context` | — | có NEW | có | Lua/compat/ffi_jscore.c:702 | tests/compat/observed_jscore.lua:11; tests/compat/observed_jsgap.lua:4; tests/compat/observed_jsnode.lua:105; tests/compat/observed_jsurl.lua:4; tests/device/ffi_check.lua:67 | PC đạt (19 bài); iPhone đạt | không | MISMATCH | hàm Lua đưa sang JavaScript thì chạy được, bản gốc từ chối (mở rộng); thứ tự thuộc tính trong JSON lỗi khác (docs/ORIGINAL-20261225.md “Khác bản gốc trong jscore”) |
 | `require('jscore').is_context` | — | có NEW | có | Lua/compat/ffi_jscore.c:733 | tests/compat/observed_jscore.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('jscore').is_value` | — | có NEW | có | Lua/compat/ffi_jscore.c:734 | tests/compat/observed_jscore.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('jscore').is_value` | — | có NEW | có | Lua/compat/ffi_jscore.c:734 | tests/compat/observed_jscore.lua:10; tests/ffi/jscore.lua:11 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('jscore').preload` | — | có NEW | có | Lua/compat/ffi_jscore.c:724 | tests/compat/observed_jscore.lua:133 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('jscore').shared_context` | — | có NEW | có | Lua/compat/ffi_jscore.c:709 | tests/compat/observed_jscore.lua:11 | PC đạt (1 bài) | không | MISMATCH | hàm Lua đưa sang JavaScript thì chạy được, bản gốc từ chối (mở rộng); thứ tự thuộc tính trong JSON lỗi khác (docs/ORIGINAL-20261225.md “Khác bản gốc trong jscore”) |
+| `require('jscore').shared_context` | — | có NEW | có | Lua/compat/ffi_jscore.c:709 | tests/compat/observed_jscore.lua:11; tests/ffi/jscore.lua:12 | PC đạt (2 bài) | không | MISMATCH | hàm Lua đưa sang JavaScript thì chạy được, bản gốc từ chối (mở rộng); thứ tự thuộc tính trong JSON lỗi khác (docs/ORIGINAL-20261225.md “Khác bản gốc trong jscore”) |
 
 ## json2
 
@@ -891,53 +891,53 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('lcurl').__getregistry` | có | có | có | third_party/lua-curl/src/lcurl.c:223 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').easy` | có | có | có | third_party/lua-curl/src/lcurl.c:106 |  |  | không | INCOMPLETE | không có TLS-SRP (mbedTLS không hỗ trợ) (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
-| `require('lcurl').easy_option_by_id` | có | có | có | third_party/lua-curl/src/lcurl.c:180 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').easy_option_by_name` | có | có | có | third_party/lua-curl/src/lcurl.c:195 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').error` | có | có | có | third_party/lua-curl/src/lcerror.c:268 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').form` | có | có | có | third_party/lua-curl/src/lcurl.c:118 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').ieasy_options` | có | có | có | third_party/lua-curl/src/lcurl.c:210 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lcurl').easy` | có | có | có | third_party/lua-curl/src/lcurl.c:106 | tests/compat_net/lcurl.lua:11; tests/compat_net/lcurl_auth.lua:19; tests/compat_net/lcurl_own.lua:4; tests/compat_net/oldtls.lua:19 | PC đạt (6 bài) | không | INCOMPLETE | không có TLS-SRP (mbedTLS không hỗ trợ) (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
+| `require('lcurl').easy_option_by_id` | có | có | có | third_party/lua-curl/src/lcurl.c:180 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lcurl').easy_option_by_name` | có | có | có | third_party/lua-curl/src/lcurl.c:195 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lcurl').error` | có | có | có | third_party/lua-curl/src/lcerror.c:268 | tests/extlibs/lcurl.lua:13 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lcurl').form` | có | có | có | third_party/lua-curl/src/lcurl.c:118 | tests/compat_net/lcurl.lua:29; tests/extlibs/lcurl.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('lcurl').ieasy_options` | có | có | có | third_party/lua-curl/src/lcurl.c:210 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl').init` | có | có | có | third_party/lua-curl/src/lcurl.c:74 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').multi` | có | có | có | third_party/lua-curl/src/lcurl.c:110 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').share` | có | có | có | third_party/lua-curl/src/lcurl.c:114 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').url` | có | có | có | third_party/lua-curl/src/lcurl.c:124 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl').version` | có | có | có | third_party/lua-curl/src/lcurl.c:218 |  |  | không | MISMATCH | libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
-| `require('lcurl').version_info` | có | có | có | third_party/lua-curl/src/lcurl.c:242 |  |  | không | MISMATCH | libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
+| `require('lcurl').multi` | có | có | có | third_party/lua-curl/src/lcurl.c:110 | tests/compat_net/lcurl.lua:57; tests/compat_net/lcurl_auth.lua:55; tests/compat_net/lcurl_own.lua:7; tests/compat_net/oldtls.lua:20 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('lcurl').share` | có | có | có | third_party/lua-curl/src/lcurl.c:114 | tests/compat_net/lcurl.lua:58; tests/extlibs/lcurl.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('lcurl').url` | có | có | có | third_party/lua-curl/src/lcurl.c:124 | tests/compat_net/lcurl.lua:60; tests/extlibs/lcurl.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('lcurl').version` | có | có | có | third_party/lua-curl/src/lcurl.c:218 | tests/compat_net/lcurl_auth.lua:35; tests/extlibs/lcurl.lua:7 | PC đạt (2 bài) | không | MISMATCH | libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
+| `require('lcurl').version_info` | có | có | có | third_party/lua-curl/src/lcurl.c:242 | tests/compat_net/lcurl_auth.lua:8; tests/extlibs/lcurl.lua:7 | PC đạt (2 bài) | không | MISMATCH | libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
 
 ## lcurl.safe
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('lcurl.safe').__getregistry` | có | có | có | third_party/lua-curl/src/lcurl.c:223 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl.safe').easy` | có | có | có | third_party/lua-curl/src/lcurl.c:82 |  |  | không | INCOMPLETE | không có TLS-SRP (mbedTLS không hỗ trợ) (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
-| `require('lcurl.safe').easy_option_by_id` | có | có | có | third_party/lua-curl/src/lcurl.c:180 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl.safe').easy_option_by_name` | có | có | có | third_party/lua-curl/src/lcurl.c:195 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl.safe').error` | có | có | có | third_party/lua-curl/src/lcerror.c:268 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lcurl.safe').easy` | có | có | có | third_party/lua-curl/src/lcurl.c:82 | tests/extlibs-ssl (C); tests/extlibs/lcurl.lua:14 | PC đạt (2 bài) | không | INCOMPLETE | không có TLS-SRP (mbedTLS không hỗ trợ) (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
+| `require('lcurl.safe').easy_option_by_id` | có | có | có | third_party/lua-curl/src/lcurl.c:180 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lcurl.safe').easy_option_by_name` | có | có | có | third_party/lua-curl/src/lcurl.c:195 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lcurl.safe').error` | có | có | có | third_party/lua-curl/src/lcerror.c:268 | tests/extlibs/lcurl.lua:13 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl.safe').form` | có | có | có | third_party/lua-curl/src/lcurl.c:94 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl.safe').ieasy_options` | có | có | có | third_party/lua-curl/src/lcurl.c:210 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lcurl.safe').ieasy_options` | có | có | có | third_party/lua-curl/src/lcurl.c:210 | tests/compat_net/lcurl.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl.safe').init` | có | có | có | third_party/lua-curl/src/lcurl.c:78 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl.safe').multi` | có | có | có | third_party/lua-curl/src/lcurl.c:86 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lcurl.safe').multi` | có | có | có | third_party/lua-curl/src/lcurl.c:86 | tests/extlibs-ssl (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lcurl.safe').share` | có | có | có | third_party/lua-curl/src/lcurl.c:90 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('lcurl.safe').url` | có | có | có | third_party/lua-curl/src/lcurl.c:100 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lcurl.safe').version` | có | có | có | third_party/lua-curl/src/lcurl.c:218 |  |  | không | MISMATCH | libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
-| `require('lcurl.safe').version_info` | có | có | có | third_party/lua-curl/src/lcurl.c:242 |  |  | không | MISMATCH | libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
+| `require('lcurl.safe').version` | có | có | có | third_party/lua-curl/src/lcurl.c:218 | tests/compat_net/lcurl_auth.lua:35; tests/extlibs/lcurl.lua:7 | PC đạt (2 bài) | không | MISMATCH | libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
+| `require('lcurl.safe').version_info` | có | có | có | third_party/lua-curl/src/lcurl.c:242 | tests/compat_net/lcurl_auth.lua:8; tests/extlibs/lcurl.lua:7 | PC đạt (2 bài) | không | MISMATCH | libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”) |
 
 ## lfs
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('lfs').attributes` = `lfs.attributes` | — | — | có | Lua/compat/std.lua:147 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (7 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('lfs').chdir` = `lfs.chdir` | — | — | có | Lua/compat/std.lua:145 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C); tests/device/root_check.lua:46 | PC đạt (5 bài); iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('lfs').currentdir` = `lfs.currentdir` | — | — | có | Lua/compat/std.lua:231 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33; tests/device/root_check.lua:46 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
-| `require('lfs').dir` = `lfs.dir` | — | — | có | Lua/compat/std.lua:241 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/handbook/origpath.lua:9 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('lfs').link` = `lfs.link` | — | — | có | Lua/compat/std.lua:168 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('lfs').attributes` = `lfs.attributes` | — | — | có | Lua/compat/std.lua:139 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (8 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('lfs').chdir` = `lfs.chdir` | — | — | có | Lua/compat/std.lua:137 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C); tests/device/root_check.lua:46 | PC đạt (5 bài); iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('lfs').currentdir` = `lfs.currentdir` | — | — | có | Lua/compat/std.lua:223 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33; tests/device/root_check.lua:46 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
+| `require('lfs').dir` = `lfs.dir` | — | — | có | Lua/compat/std.lua:233 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/extlibs/samples.lua:234; tests/handbook/origpath.lua:9 | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('lfs').link` = `lfs.link` | — | — | có | Lua/compat/std.lua:160 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('lfs').lock` = `lfs.lock` | — | — | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('lfs').lock_dir` = `lfs.lock_dir` | — | — | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('lfs').mkdir` = `lfs.mkdir` | — | — | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/shell_mv_volumes.lua:8; tests/device/root_check.lua:22 | PC đạt (6 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
 | `require('lfs').rmdir` = `lfs.rmdir` | — | — | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/ts_actions.lua:113; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('lfs').setmode` = `lfs.setmode` | — | — | có | Lua/compat/std_shell.lua:17 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('lfs').symlinkattributes` = `lfs.symlinkattributes` | — | — | có | Lua/compat/std.lua:147 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6; tests/device/root_check.lua:13 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
-| `require('lfs').touch` = `lfs.touch` | — | — | có | Lua/compat/std.lua:191 → Lua/compat/std_libs.c:23 | tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('lfs').symlinkattributes` = `lfs.symlinkattributes` | — | — | có | Lua/compat/std.lua:139 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6; tests/device/root_check.lua:13 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
+| `require('lfs').touch` = `lfs.touch` | — | — | có | Lua/compat/std.lua:183 → Lua/compat/std_libs.c:23 | tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16 | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('lfs').unlock` = `lfs.unlock` | — | — | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 
 ## localization
@@ -1017,16 +1017,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('lsqlite3').__newindex` | có | có | có | third_party/lsqlite3/lsqlite3.c:2384 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lsqlite3').backup_init` | có | có | có | third_party/lsqlite3/lsqlite3.c:1713 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lsqlite3').complete` | có | có | có | third_party/lsqlite3/lsqlite3.c:2302 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lsqlite3').__newindex` | có | có | có | third_party/lsqlite3/lsqlite3.c:2384 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('lsqlite3').backup_init` | có | có | có | third_party/lsqlite3/lsqlite3.c:1713 | tests/extlibs/sqlite.lua:46 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lsqlite3').complete` | có | có | có | third_party/lsqlite3/lsqlite3.c:2302 | tests/extlibs/sqlite.lua:55 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lsqlite3').last_detail` | — | — | có | third_party/lsqlite3/lsqlite3.c:82 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('lsqlite3').lversion` | có | có | có | third_party/lsqlite3/lsqlite3.c:2397 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lsqlite3').open` | có | có | có | Lua/extlibs/extlibs.c:408 → third_party/lsqlite3/lsqlite3.c:2361 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lsqlite3').open_memory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2367 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lsqlite3').open_ptr` | có | có | có | third_party/lsqlite3/lsqlite3.c:2376 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lsqlite3').temp_directory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2309 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lsqlite3').version` | có | có | có | third_party/lsqlite3/lsqlite3.c:2297 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lsqlite3').lversion` | có | có | có | third_party/lsqlite3/lsqlite3.c:2397 | tests/extlibs/sqlite.lua:2 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lsqlite3').open` | có | có | có | Lua/extlibs/extlibs.c:408 → third_party/lsqlite3/lsqlite3.c:2361 | tests/extlibs-ssl (C); tests/extlibs/origpath.lua:3; tests/extlibs/samples.lua:172; tests/extlibs/sqlite.lua:45 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('lsqlite3').open_memory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2367 | tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:3 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('lsqlite3').open_ptr` | có | có | có | third_party/lsqlite3/lsqlite3.c:2376 | tests/extlibs/sqlite.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lsqlite3').temp_directory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2309 | tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:54 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('lsqlite3').version` | có | có | có | third_party/lsqlite3/lsqlite3.c:2297 | tests/extlibs/sqlite.lua:2 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## ltn12
 
@@ -1034,30 +1034,30 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 |---|---|---|---|---|---|---|---|---|---|
 | `require('ltn12').filter.chain` | có | có | có | third_party/luasocket/lua/ltn12.lua:46 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').filter.cycle` | có | có | có | third_party/luasocket/lua/ltn12.lua:35 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ltn12').pump.all` | có | có | có | third_party/luasocket/lua/ltn12.lua:306 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ltn12').pump.all` | có | có | có | third_party/luasocket/lua/ltn12.lua:306 | tests/extlibs/socket_off.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ltn12').pump.step` | có | có | có | third_party/luasocket/lua/ltn12.lua:298 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ltn12').sink.chain` | có | có | có | third_party/luasocket/lua/ltn12.lua:273 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ltn12').sink.chain` | có | có | có | third_party/luasocket/lua/ltn12.lua:273 | tests/extlibs/socket_off.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ltn12').sink.error` | có | có | có | third_party/luasocket/lua/ltn12.lua:266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').sink.file` | có | có | có | third_party/luasocket/lua/ltn12.lua:245 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').sink.null` | có | có | có | third_party/luasocket/lua/ltn12.lua:261 → third_party/luasocket/lua/ltn12.lua:257 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').sink.simplify` | có | có | có | third_party/luasocket/lua/ltn12.lua:234 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ltn12').sink.table` | có | có | có | third_party/luasocket/lua/ltn12.lua:224 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ltn12').source.cat` | có | có | có | third_party/luasocket/lua/ltn12.lua:207 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ltn12').sink.table` | có | có | có | third_party/luasocket/lua/ltn12.lua:224 | tests/compat_net/tls.lua:12; tests/extlibs/socket.lua:27; tests/extlibs/socket_off.lua:9 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('ltn12').source.cat` | có | có | có | third_party/luasocket/lua/ltn12.lua:207 | tests/compat_net/tls.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('ltn12').source.chain` | có | có | có | third_party/luasocket/lua/ltn12.lua:156 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').source.empty` | có | có | có | third_party/luasocket/lua/ltn12.lua:84 → third_party/luasocket/lua/ltn12.lua:80 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').source.error` | có | có | có | third_party/luasocket/lua/ltn12.lua:89 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').source.file` | có | có | có | third_party/luasocket/lua/ltn12.lua:96 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').source.rewind` | có | có | có | third_party/luasocket/lua/ltn12.lua:141 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('ltn12').source.simplify` | có | có | có | third_party/luasocket/lua/ltn12.lua:107 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ltn12').source.string` | có | có | có | third_party/luasocket/lua/ltn12.lua:118 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ltn12').source.string` | có | có | có | third_party/luasocket/lua/ltn12.lua:118 | tests/compat_net/tls.lua:12; tests/extlibs/socket.lua:27; tests/extlibs/socket_off.lua:9 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('ltn12').source.table` | có | có | có | third_party/luasocket/lua/ltn12.lua:131 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 
 ## lyaml
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('lyaml').dump` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('lyaml').load` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('lyaml').dump` | có | có | có | third_party/lyaml/lyaml/init.lua:263 → third_party/lyaml/lyaml/init.lua:238 | tests/compat_net/libs.lua:3 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('lyaml').load` | có | có | có | third_party/lyaml/lyaml/init.lua:477 → third_party/lyaml/lyaml/init.lua:454 | tests/compat_net/libs.lua:3 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('lyaml.explicit').bool` | có | có | có | third_party/lyaml/lyaml/functional.lua:60 → third_party/lyaml/lyaml/functional.lua:45 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('lyaml.explicit').float` | có | có | có | third_party/lyaml/lyaml/functional.lua:60 → third_party/lyaml/lyaml/functional.lua:45 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('lyaml.explicit').int` | có | có | có | third_party/lyaml/lyaml/functional.lua:60 → third_party/lyaml/lyaml/functional.lua:45 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1102,22 +1102,22 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('mime').b64` | có | có | có | third_party/luasocket/src/mime.c:350 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mime').decode` | có | có | có | third_party/luasocket/lua/mime.lua:24 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mime').b64` | có | có | có | third_party/luasocket/src/mime.c:350 | tests/compat_net/oldtls.lua:15; tests/extlibs/socket_off.lua:8 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('mime').decode` | có | có | có | third_party/luasocket/lua/mime.lua:24 | tests/extlibs/socket_off.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mime').decodet.base64` | có | có | có | third_party/luasocket/lua/mime.lua:46 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime').decodet.quoted-printable` | có | có | có | third_party/luasocket/lua/mime.lua:50 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime').dot` | có | có | có | third_party/luasocket/src/mime.c:832 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mime').encode` | có | có | có | third_party/luasocket/lua/mime.lua:24 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mime').encode` | có | có | có | third_party/luasocket/lua/mime.lua:24 | tests/extlibs/socket_off.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mime').encodet.base64` | có | có | có | third_party/luasocket/lua/mime.lua:36 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime').encodet.quoted-printable` | có | có | có | third_party/luasocket/lua/mime.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime').eol` | có | có | có | third_party/luasocket/src/mime.c:785 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime').normalize` | có | có | có | third_party/luasocket/lua/mime.lua:72 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mime').qp` | có | có | có | third_party/luasocket/src/mime.c:579 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mime').qp` | có | có | có | third_party/luasocket/src/mime.c:579 | tests/extlibs/socket_off.lua:8 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mime').qpwrp` | có | có | có | third_party/luasocket/src/mime.c:700 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime').stuff` | có | có | có | third_party/luasocket/lua/mime.lua:77 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mime').unb64` | có | có | có | third_party/luasocket/src/mime.c:396 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mime').unb64` | có | có | có | third_party/luasocket/src/mime.c:396 | tests/compat_net/lcurl_auth.lua:45; tests/compat_net/oldtls.lua:15; tests/extlibs/socket_off.lua:8 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('mime').unqp` | có | có | có | third_party/luasocket/src/mime.c:655 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mime').wrap` | có | có | có | third_party/luasocket/lua/mime.lua:24 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mime').wrap` | có | có | có | third_party/luasocket/lua/mime.lua:24 | tests/extlibs/socket_off.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mime').wrapt.base64` = `require('mime').wrapt.text` | có | có | có | third_party/luasocket/lua/mime.lua:55 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime').wrapt.default` = `require('mime').wrapt.text` | có | có | có | third_party/luasocket/lua/mime.lua:55 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime').wrapt.quoted-printable` | có | có | có | third_party/luasocket/lua/mime.lua:62 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1128,12 +1128,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('mime.core').b64` = `require('mime').b64` | có | có | có | third_party/luasocket/src/mime.c:350 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mime.core').b64` = `require('mime').b64` | có | có | có | third_party/luasocket/src/mime.c:350 | tests/compat_net/oldtls.lua:15; tests/extlibs/socket_off.lua:8 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('mime.core').dot` = `require('mime').dot` | có | có | có | third_party/luasocket/src/mime.c:832 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime.core').eol` = `require('mime').eol` | có | có | có | third_party/luasocket/src/mime.c:785 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mime.core').qp` = `require('mime').qp` | có | có | có | third_party/luasocket/src/mime.c:579 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mime.core').qp` = `require('mime').qp` | có | có | có | third_party/luasocket/src/mime.c:579 | tests/extlibs/socket_off.lua:8 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mime.core').qpwrp` = `require('mime').qpwrp` | có | có | có | third_party/luasocket/src/mime.c:700 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mime.core').unb64` = `require('mime').unb64` | có | có | có | third_party/luasocket/src/mime.c:396 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mime.core').unb64` = `require('mime').unb64` | có | có | có | third_party/luasocket/src/mime.c:396 | tests/compat_net/lcurl_auth.lua:45; tests/compat_net/oldtls.lua:15; tests/extlibs/socket_off.lua:8 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('mime.core').unqp` = `require('mime').unqp` | có | có | có | third_party/luasocket/src/mime.c:655 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mime.core').wrp` = `require('mime').wrp` | có | có | có | third_party/luasocket/src/mime.c:194 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 
@@ -1156,11 +1156,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('mobdebug').connect` | có | có | có | third_party/mobdebug/mobdebug.lua:1048 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').coro` | có | có | có | third_party/mobdebug/mobdebug.lua:1617 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').done` | có | có | có | third_party/mobdebug/mobdebug.lua:754 → third_party/mobdebug/mobdebug.lua:747 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mobdebug').dump` | có | có | có | third_party/mobdebug/mobdebug.lua:276 → third_party/mobdebug/mobdebug.lua:153 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mobdebug').dump` | có | có | có | third_party/mobdebug/mobdebug.lua:276 → third_party/mobdebug/mobdebug.lua:153 | tests/compat_net/oss.lua:66 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mobdebug').handle` | có | có | có | third_party/mobdebug/mobdebug.lua:1218 → iOS/AutoBridge.c:6274 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mobdebug').line` | có | có | có | third_party/mobdebug/mobdebug.lua:277 → third_party/mobdebug/mobdebug.lua:153 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mobdebug').line` | có | có | có | third_party/mobdebug/mobdebug.lua:277 → third_party/mobdebug/mobdebug.lua:153 | tests/compat_net/oss.lua:66 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mobdebug').listen` | có | có | có | third_party/mobdebug/mobdebug.lua:1579 → iOS/AutoBridge.c:6274 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mobdebug').loadstring` = `load` | có | có | có | Lua/lbaselib.c:400 | tests/compat/observed_behav2.lua:12; tests/compat/observed_behav3.lua:12; tests/compat/observed_behav3_dict.lua:12; tests/compat/observed_cs.lua:824 | PC đạt (19 bài) | không | TEST-PASS |  |
+| `require('mobdebug').loadstring` = `load` | có | có | có | Lua/lbaselib.c:400 | tests/compat/observed_behav2.lua:12; tests/compat/observed_behav3.lua:12; tests/compat/observed_behav3_dict.lua:12; tests/compat/observed_cs.lua:824 | PC đạt (21 bài) | không | TEST-PASS |  |
 | `require('mobdebug').loop` | có | có | có | third_party/mobdebug/mobdebug.lua:1169 → third_party/mobdebug/mobdebug.lua:1093 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').moai` | có | có | có | third_party/mobdebug/mobdebug.lua:1629 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mobdebug').off` | có | có | có | third_party/mobdebug/mobdebug.lua:1189 → third_party/mobdebug/mobdebug.lua:747 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1177,10 +1177,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('mqtt').client` | có | có | có | third_party/luamqtt/mqtt/init.lua:43 → third_party/luamqtt/mqtt/client.lua:1197 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('mqtt').get_ioloop` | có | có | có | third_party/luamqtt/mqtt/ioloop.lua:163 → third_party/luamqtt/mqtt/ioloop.lua:149 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mqtt').client` | có | có | có | third_party/luamqtt/mqtt/init.lua:43 → third_party/luamqtt/mqtt/client.lua:1197 | tests/compat_net/oss.lua:50 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt').get_ioloop` | có | có | có | third_party/luamqtt/mqtt/ioloop.lua:163 → third_party/luamqtt/mqtt/ioloop.lua:149 | tests/compat_net/oss.lua:57 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('mqtt').run_ioloop` | có | có | có | third_party/luamqtt/mqtt/init.lua:55 → third_party/luamqtt/mqtt/ioloop.lua:163 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mqtt').run_sync` | có | có | có | third_party/luamqtt/mqtt/init.lua:71 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mqtt').run_sync` | có | có | có | third_party/luamqtt/mqtt/init.lua:71 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: failed to open network connection: socket.connect failed: connection refused | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('mqtt.bit53').band` | có | có | có | third_party/luamqtt/mqtt/bit53.lua:13 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mqtt.bit53').bor` | có | có | có | third_party/luamqtt/mqtt/bit53.lua:10 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mqtt.bit53').lshift` | có | có | có | third_party/luamqtt/mqtt/bit53.lua:4 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1191,8 +1191,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('mqtt.bitwrap').rshift` = `require('mqtt.bit53').rshift` | có | có | có | third_party/luamqtt/mqtt/bit53.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mqtt.client').create` | có | có | có | third_party/luamqtt/mqtt/client.lua:1197 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mqtt.ioloop').create` | có | có | có | third_party/luamqtt/mqtt/ioloop.lua:149 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mqtt.ioloop').get` = `require('mqtt').get_ioloop` | có | có | có | third_party/luamqtt/mqtt/ioloop.lua:163 → third_party/luamqtt/mqtt/ioloop.lua:149 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('mqtt.luasocket').connect` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('mqtt.ioloop').get` = `require('mqtt').get_ioloop` | có | có | có | third_party/luamqtt/mqtt/ioloop.lua:163 → third_party/luamqtt/mqtt/ioloop.lua:149 | tests/compat_net/oss.lua:57 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('mqtt.luasocket').connect` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:11 → third_party/luasocket/src/tcp.c:434 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mqtt.luasocket').receive` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:33 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mqtt.luasocket').send` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:26 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('mqtt.luasocket').settimeout` | có | có | có | third_party/luamqtt/mqtt/luasocket.lua:44 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1325,41 +1325,41 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('no_os_execute').mkdir_p` | có | có | có | Lua/compat/std_extra.lua:485 → Lua/compat/std_extra.lua:472 | tests/compat/observed_noexec.lua:13 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('no_os_execute').respring` | có | có | có | Lua/compat/std_extra.lua:563 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('no_os_execute').rm_rf` | có | có | có | Lua/compat/std_extra.lua:486 → Lua/compat/std_extra.lua:472 | tests/compat/observed_noexec.lua:115; tests/compat/std_new.lua:83 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('no_os_execute').run_cmd` | có | có | có | Lua/compat/std_extra.lua:561 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('no_os_execute').system` | có | có | có | Lua/compat/std_extra.lua:562 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('no_os_execute').run_cmd` | có | có | có | Lua/compat/std_extra.lua:561 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: exit | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('no_os_execute').system` | có | có | có | Lua/compat/std_extra.lua:562 | tests/ffi/blocks.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
 
 ## objc
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('objc').SEL` | có | có | có | Lua/compat/ffi_objc.lua:32 → Lua/compat/ffi_objc.lua:31 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').addmethodimp` | có | có | có | Lua/compat/ffi_objc.lua:174 → Lua/compat/ffi_objc.lua:34 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').block` | có | có | có | Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85 | tests/device/ffi_check.lua:37 | iPhone đạt | không | UNVERIFIED |  |
-| `require('objc').class_name` = `require('objc').classname` | có | có | có | Lua/compat/ffi_objc.lua:149 → Lua/compat/ffi_objc.lua:30 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').classes` | có | có | có | Lua/compat/ffi_objc.lua:148 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').classname` | có | có | có | Lua/compat/ffi_objc.lua:149 → Lua/compat/ffi_objc.lua:30 | tests/device/ffi_check.lua:41 | iPhone đạt | không | UNVERIFIED |  |
-| `require('objc').dispatch.async` | có | có | có | Lua/compat/ffi_objc.lua:254 → Lua/compat/ffi_apple.c:365 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').dispatch.sync` | có | có | có | Lua/compat/ffi_objc.lua:254 → Lua/compat/ffi_apple.c:392 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').ipairs` | có | có | có | Lua/compat/ffi_objc.lua:189 → Lua/compat/ffi_objc.lua:127 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').isa` | có | có | có | Lua/compat/ffi_objc.lua:152 → Lua/compat/ffi_objc.lua:34 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').ivar` | có | có | có | Lua/compat/ffi_objc.lua:156 → Lua/compat/ffi_objc.lua:29 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').ivars` | có | có | có | Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').metaclass` | có | có | có | Lua/compat/ffi_objc.lua:151 → Lua/compat/ffi_objc.lua:33 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').method` | có | có | có | Lua/compat/ffi_objc.lua:155 → Lua/compat/ffi_objc.lua:29 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').methodimp` | có | có | có | Lua/compat/ffi_objc.lua:158 → Lua/compat/ffi_objc.lua:85 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').methods` | có | có | có | Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').new_block` = `require('objc').block` | có | có | có | Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').newblock` = `require('objc').block` | có | có | có | Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').newclass` | có | có | có | Lua/compat/ffi_objc.lua:176 → Lua/compat/ffi_objc.lua:29 | tests/device/ffi_check.lua:39 | iPhone đạt | không | UNVERIFIED |  |
-| `require('objc').pairs` | có | có | có | Lua/compat/ffi_objc.lua:190 → Lua/compat/ffi_objc.lua:127 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').properties` | có | có | có | Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').property` | có | có | có | Lua/compat/ffi_objc.lua:157 → Lua/compat/ffi_objc.lua:29 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').responds` | có | có | có | Lua/compat/ffi_objc.lua:153 → Lua/compat/ffi_objc.lua:31 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').setmethodimp` | có | có | có | Lua/compat/ffi_objc.lua:175 → Lua/compat/ffi_objc.lua:34 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').superclass` | có | có | có | Lua/compat/ffi_objc.lua:150 → Lua/compat/ffi_objc.lua:29 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('objc').SEL` | có | có | có | Lua/compat/ffi_objc.lua:32 → Lua/compat/ffi_objc.lua:31 | tests/ffi/objc.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').addmethodimp` | có | có | có | Lua/compat/ffi_objc.lua:174 → Lua/compat/ffi_objc.lua:34 | tests/ffi/objc.lua:25 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').block` | có | có | có | Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85 | tests/ffi/objc.lua:10; tests/device/ffi_check.lua:37 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `require('objc').class_name` = `require('objc').classname` | có | có | có | Lua/compat/ffi_objc.lua:149 → Lua/compat/ffi_objc.lua:30 | tests/ffi/objc.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').classes` | có | có | có | Lua/compat/ffi_objc.lua:148 | tests/ffi/objc.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').classname` | có | có | có | Lua/compat/ffi_objc.lua:149 → Lua/compat/ffi_objc.lua:30 | tests/ffi/objc.lua:18; tests/device/ffi_check.lua:41 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `require('objc').dispatch.async` | có | có | có | Lua/compat/ffi_objc.lua:254 → Lua/compat/ffi_apple.c:365 | tests/ffi/objc.lua:28 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').dispatch.sync` | có | có | có | Lua/compat/ffi_objc.lua:254 → Lua/compat/ffi_apple.c:392 | tests/ffi/objc.lua:28 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').ipairs` | có | có | có | Lua/compat/ffi_objc.lua:189 → Lua/compat/ffi_objc.lua:127 | tests/ffi/objc.lua:15 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').isa` | có | có | có | Lua/compat/ffi_objc.lua:152 → Lua/compat/ffi_objc.lua:34 | tests/ffi/objc.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').ivar` | có | có | có | Lua/compat/ffi_objc.lua:156 → Lua/compat/ffi_objc.lua:29 | tests/ffi/objc.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').ivars` | có | có | có | Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40 | tests/ffi/objc.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').metaclass` | có | có | có | Lua/compat/ffi_objc.lua:151 → Lua/compat/ffi_objc.lua:33 | tests/ffi/objc.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').method` | có | có | có | Lua/compat/ffi_objc.lua:155 → Lua/compat/ffi_objc.lua:29 | tests/ffi/objc.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').methodimp` | có | có | có | Lua/compat/ffi_objc.lua:158 → Lua/compat/ffi_objc.lua:85 | tests/ffi/objc.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').methods` | có | có | có | Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40 | tests/ffi/objc.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').new_block` = `require('objc').block` | có | có | có | Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85 | tests/ffi/objc.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').newblock` = `require('objc').block` | có | có | có | Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85 | tests/ffi/objc.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').newclass` | có | có | có | Lua/compat/ffi_objc.lua:176 → Lua/compat/ffi_objc.lua:29 | tests/ffi/objc.lua:23; tests/device/ffi_check.lua:39 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `require('objc').pairs` | có | có | có | Lua/compat/ffi_objc.lua:190 → Lua/compat/ffi_objc.lua:127 | tests/ffi/objc.lua:15 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').properties` | có | có | có | Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40 | tests/ffi/objc.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').property` | có | có | có | Lua/compat/ffi_objc.lua:157 → Lua/compat/ffi_objc.lua:29 | tests/ffi/objc.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').responds` | có | có | có | Lua/compat/ffi_objc.lua:153 → Lua/compat/ffi_objc.lua:31 | tests/ffi/objc.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').setmethodimp` | có | có | có | Lua/compat/ffi_objc.lua:175 → Lua/compat/ffi_objc.lua:34 | tests/ffi/objc.lua:25 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('objc').superclass` | có | có | có | Lua/compat/ffi_objc.lua:150 → Lua/compat/ffi_objc.lua:29 | tests/ffi/objc.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('objc').throw` | có | có | có | Lua/compat/ffi_objc.lua:214 → Lua/compat/ffi.c:32 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').tolua` | có | có | có | Lua/compat/ffi_objc.lua:184 → Lua/compat/ffi.c:32 | tests/device/ffi_check.lua:33 | iPhone đạt | không | UNVERIFIED |  |
-| `require('objc').toobj` | có | có | có | Lua/compat/ffi_objc.lua:183 → Lua/compat/ffi_objc.lua:99 | tests/device/ffi_check.lua:34 | iPhone đạt | không | UNVERIFIED |  |
+| `require('objc').tolua` | có | có | có | Lua/compat/ffi_objc.lua:184 → Lua/compat/ffi.c:32 | tests/ffi/objc.lua:13; tests/device/ffi_check.lua:33 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `require('objc').toobj` | có | có | có | Lua/compat/ffi_objc.lua:183 → Lua/compat/ffi_objc.lua:99 | tests/ffi/objc.lua:14; tests/device/ffi_check.lua:34 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
 | `require('objc').try` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('objc').try_catch` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('objc').trycatch` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1432,379 +1432,197 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('openssl').FIPS_mode` | có | có | có | Lua/extlibs/openssl.lua:287 → Lua/extlibs/openssl.lua:20 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.ANY` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.APPLICATION` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.APP_CHOOSE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.BIT_STRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.BMPSTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.BOOLEAN` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.CONSTRUCTED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.CONTEXT_SPECIFIC` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.ENUMERATED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.EOC` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.EXTERNAL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.GENERALIZEDTIME` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.GENERALSTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.GRAPHICSTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.IA5STRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.INTEGER` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.ISO64STRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.NEG` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.NEG_ENUMERATED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.NEG_INTEGER` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.NULL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.NUMERICSTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.OBJECT` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.OBJECT_DESCRIPTOR` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.OCTET_STRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.OTHER` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.PRIMATIVE_TAG` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.PRIMITIVE_TAG` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.PRINTABLESTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.PRIVATE` | — | có NEW | có | Lua/extlibs/openssl.lua:373 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.REAL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.SEQUENCE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.SET` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.T61STRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.TELETEXSTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.UNDEF` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.UNIVERSAL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.UNIVERSALSTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.UTCTIME` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.UTF8STRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.VIDEOTEXSTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.VISIBLESTRING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').FIPS_mode` | có | có | có | Lua/extlibs/openssl.lua:287 → Lua/extlibs/openssl.lua:20 | tests/extlibs/openssl.lua:109 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').asn1.d2i_asn1type` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.get_object` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').asn1.get_object` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').asn1.new_generalizedtime` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.new_integer` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.new_object` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.new_string` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').asn1.new_integer` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').asn1.new_object` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs-ssl (C); tests/extlibs/openssl_full.lua:30 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').asn1.new_string` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').asn1.new_type` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.new_utctime` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').asn1.new_utctime` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').asn1.put_object` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').asn1.tostring` | có | có | có | Lua/extlibs/openssl.lua:326 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').asn1.txt2nid` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').base64` | có | có | có | Lua/extlibs/openssl.lua:255 → Lua/extlibs/openssl.lua:13 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.CLOSE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.NCLOSE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.accept` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.connect` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.dgram` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').asn1.txt2nid` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').base64` | có | có | có | Lua/extlibs/openssl.lua:255 → Lua/extlibs/openssl.lua:13 | tests/extlibs/openssl.lua:107; tests/extlibs/openssl_full.lua:38 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').bio.accept` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 | tests/extlibs-ssl (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bio.connect` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/compat_net/openssl.lua:8; tests/extlibs-ssl (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').bio.dgram` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs-ssl (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bio.fd` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.file` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.filter` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.mem` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bio.file` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bio.filter` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:35 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bio.mem` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:33 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bio.null` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bio.pair` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bio.pair` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bio.socket` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.__add` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.__div` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__eq` | có | có | có | Lua/extlibs/openssl.lua:329 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.__eq` | có | có | có | Lua/extlibs/openssl.lua:329 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21; tests/extlibs/openssl_full.lua:57 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.__gc` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__index` | — | có NEW | có | Lua/extlibs/openssl.lua:28 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__lt` | có | có | có | Lua/extlibs/openssl.lua:329 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__mod` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__mul` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__name` | — | có NEW | có | Lua/extlibs/openssl.lua:28 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__pow` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__sub` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.__lt` | có | có | có | Lua/extlibs/openssl.lua:329 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.__mod` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.__mul` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.__pow` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.__sub` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.__tostring` | có | có | có | Lua/extlibs/openssl.lua:135 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.__unm` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.__unm` | có | có | có | Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.abs` | có | có | có | Lua/extlibs/openssl.lua:317 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.add` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.addmod` | có | có | có | Lua/extlibs/openssl.lua:318 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.aprime` | có | có | có | Lua/extlibs/openssl.lua:324 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.bits` | có | có | có | Lua/extlibs/openssl.lua:322 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.aprime` | có | có | có | Lua/extlibs/openssl.lua:324 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.bits` | có | có | có | Lua/extlibs/openssl.lua:322 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.compare` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.div` | có | có | có | Lua/extlibs/openssl.lua:314 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.divmod` | có | có | có | Lua/extlibs/openssl.lua:315 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.gcd` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.invmod` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.isneg` | có | có | có | Lua/extlibs/openssl.lua:323 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.divmod` | có | có | có | Lua/extlibs/openssl.lua:315 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:32 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.gcd` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.invmod` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.isneg` | có | có | có | Lua/extlibs/openssl.lua:323 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.isodd` | có | có | có | Lua/extlibs/openssl.lua:323 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.isone` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.isprime` | có | có | có | Lua/extlibs/openssl.lua:324 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.isprime` | có | có | có | Lua/extlibs/openssl.lua:324 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.iszero` | có | có | có | Lua/extlibs/openssl.lua:323 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.mod` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.mod` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.mul` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.mulmod` | có | có | có | Lua/extlibs/openssl.lua:318 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.neg` | có | có | có | Lua/extlibs/openssl.lua:317 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.number` | có | có | có | Lua/extlibs/openssl.lua:15 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.number` | có | có | có | Lua/extlibs/openssl.lua:15 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30; tests/extlibs/openssl_full.lua:67 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.pow` | có | có | có | Lua/extlibs/openssl.lua:320 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.powmod` | có | có | có | Lua/extlibs/openssl.lua:319 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.powmod` | có | có | có | Lua/extlibs/openssl.lua:319 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.random` | có | có | có | Lua/extlibs/openssl.lua:244 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.rmod` | có | có | có | Lua/extlibs/openssl.lua:316 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.rmod` | có | có | có | Lua/extlibs/openssl.lua:316 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.sqr` | có | có | có | Lua/extlibs/openssl.lua:317 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.sqrmod` | có | có | có | Lua/extlibs/openssl.lua:318 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').bn.sqrtmod` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.sub` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.sub` | có | có | có | Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.submod` | có | có | có | Lua/extlibs/openssl.lua:318 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.text` | có | có | có | Lua/extlibs/openssl.lua:312 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.tohex` | có | có | có | Lua/extlibs/openssl.lua:326 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.tonumber` | có | có | có | Lua/extlibs/openssl.lua:275 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.tostring` | có | có | có | Lua/extlibs/openssl.lua:326 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').bn.text` | có | có | có | Lua/extlibs/openssl.lua:312 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.tohex` | có | có | có | Lua/extlibs/openssl.lua:326 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.tonumber` | có | có | có | Lua/extlibs/openssl.lua:275 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:30; tests/extlibs/openssl_full.lua:30 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').bn.tostring` | có | có | có | Lua/extlibs/openssl.lua:326 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').bn.totext` | có | có | có | Lua/extlibs/openssl.lua:326 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').bn.version` | — | có NEW | có | Lua/extlibs/openssl.lua:418 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cipher.cipher` | có | có | có | Lua/extlibs/openssl.lua:108 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cipher.decrypt` | có | có | có | Lua/extlibs/openssl.lua:104 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cipher.decrypt_new` | có | có | có | Lua/extlibs/openssl.lua:118 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cipher.encrypt` | có | có | có | Lua/extlibs/openssl.lua:100 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cipher.encrypt_new` | có | có | có | Lua/extlibs/openssl.lua:118 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cipher.get` | có | có | có | Lua/extlibs/openssl.lua:99 → Lua/extlibs/openssl.lua:66 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cipher.list` | có | có | có | Lua/extlibs/openssl.lua:98 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cipher.new` | có | có | có | Lua/extlibs/openssl.lua:112 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').clear_error` | có | có | có | Lua/extlibs/openssl.lua:284 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.EncryptedData_decrypt` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.EncryptedData_encrypt` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.compress` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.compression` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').cipher.cipher` | có | có | có | Lua/extlibs/openssl.lua:108 → Lua/extlibs/openssl.lua:19 | tests/extlibs/openssl.lua:81 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cipher.decrypt` | có | có | có | Lua/extlibs/openssl.lua:104 → Lua/extlibs/openssl.lua:19 | tests/extlibs-ssl (C); tests/extlibs/openssl.lua:123; tests/extlibs/openssl_full.lua:13 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('openssl').cipher.decrypt_new` | có | có | có | Lua/extlibs/openssl.lua:118 → Lua/extlibs/openssl.lua:19 | tests/extlibs-ssl (C); tests/extlibs/openssl.lua:47 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').cipher.encrypt` | có | có | có | Lua/extlibs/openssl.lua:100 → Lua/extlibs/openssl.lua:19 | tests/extlibs-ssl (C); tests/extlibs/openssl.lua:123; tests/extlibs/openssl_full.lua:13 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('openssl').cipher.encrypt_new` | có | có | có | Lua/extlibs/openssl.lua:118 → Lua/extlibs/openssl.lua:19 | tests/extlibs-ssl (C); tests/extlibs/openssl.lua:53; tests/extlibs/openssl_full.lua:68 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('openssl').cipher.get` | có | có | có | Lua/extlibs/openssl.lua:99 → Lua/extlibs/openssl.lua:66 | tests/extlibs-ssl (C); tests/extlibs/openssl.lua:104; tests/extlibs/openssl_full.lua:13 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('openssl').cipher.list` | có | có | có | Lua/extlibs/openssl.lua:98 | tests/extlibs/openssl.lua:79; tests/extlibs/openssl_full.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').cipher.new` | có | có | có | Lua/extlibs/openssl.lua:112 → Lua/extlibs/openssl.lua:19 | tests/compat_net/keys.lua:38; tests/extlibs/openssl.lua:45; tests/extlibs/openssl_full.lua:41 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('openssl').clear_error` | có | có | có | Lua/extlibs/openssl.lua:284 | tests/compat_net/openssl.lua:10; tests/extlibs/openssl.lua:67; tests/extlibs/openssl_full.lua:37 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.EncryptedData_decrypt` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:50 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.EncryptedData_encrypt` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:50 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.compress` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:49 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').cms.data` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.decrypt` | có | có | có | Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.digest_create` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.digest_verify` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.encrypt` | có | có | có | Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.export` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.flags` | — | có NEW | có | Lua/extlibs/openssl.lua:134 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.new` | có | có | có | Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.uncompress` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').cms.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_CHECK_INVALID_J_VALUE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_CHECK_INVALID_Q_VALUE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_CHECK_PUBKEY_INVALID` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_CHECK_PUBKEY_TOO_LARGE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_CHECK_PUBKEY_TOO_SMALL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_CHECK_P_NOT_PRIME` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_CHECK_P_NOT_SAFE_PRIME` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_CHECK_Q_NOT_PRIME` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_NOT_SUITABLE_GENERATOR` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.DH_UNABLE_TO_CHECK_GENERATOR` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').dh.generate_parameters` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').cms.decrypt` | có | có | có | Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:48 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.digest_create` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:50 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.digest_verify` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:50 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.encrypt` | có | có | có | Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:47 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.export` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:48 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.new` | có | có | có | Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:38; tests/extlibs/openssl_full.lua:41 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:45 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:49 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.uncompress` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:49 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').cms.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:49 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').dh.generate_parameters` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:58 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').dh.problems` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').digest.digest` | có | có | có | Lua/extlibs/openssl.lua:186 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').digest.get` | có | có | có | Lua/extlibs/openssl.lua:184 → Lua/extlibs/openssl.lua:66 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').digest.list` | có | có | có | Lua/extlibs/openssl.lua:183 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').digest.new` | có | có | có | Lua/extlibs/openssl.lua:185 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').digest.signInit` | có | có | có | Lua/extlibs/openssl.lua:187 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').digest.verifyInit` | có | có | có | Lua/extlibs/openssl.lua:187 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').digest.digest` | có | có | có | Lua/extlibs/openssl.lua:186 → Lua/extlibs/openssl.lua:19 | tests/compat_net/keys.lua:22; tests/compat_net/oldtls.lua:15; tests/extlibs-ssl (C); tests/extlibs/openssl.lua:124 | PC đạt (5 bài) | không | UNVERIFIED |  |
+| `require('openssl').digest.get` | có | có | có | Lua/extlibs/openssl.lua:184 → Lua/extlibs/openssl.lua:66 | tests/extlibs/openssl.lua:92; tests/extlibs/openssl_full.lua:12 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').digest.list` | có | có | có | Lua/extlibs/openssl.lua:183 | tests/extlibs/openssl.lua:96; tests/extlibs/openssl_full.lua:12 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').digest.new` | có | có | có | Lua/extlibs/openssl.lua:185 → Lua/extlibs/openssl.lua:19 | tests/compat_net/keys.lua:38; tests/extlibs-ssl (C); tests/extlibs/openssl.lua:95; tests/extlibs/openssl_full.lua:41 | PC đạt (4 bài) | không | UNVERIFIED |  |
+| `require('openssl').digest.signInit` | có | có | có | Lua/extlibs/openssl.lua:187 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').digest.verifyInit` | có | có | có | Lua/extlibs/openssl.lua:187 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').dsa.generate_key` | có | có | có | Lua/extlibs/openssl.lua:394 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ec.do_sign` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ec.do_verify` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ec.group` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ec.list` | có | có | có | Lua/extlibs/openssl.lua:280 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ec.point` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ec.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').ec.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:45 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').ec.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ec.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').error` | có | có | có | Lua/extlibs/openssl.lua:282 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').errors` | có | có | có | Lua/extlibs/openssl.lua:283 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').hex` | có | có | có | Lua/extlibs/openssl.lua:250 → Lua/extlibs/openssl.lua:13 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').hmac.hmac` | có | có | có | Lua/extlibs/openssl.lua:227 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').hmac.new` | có | có | có | Lua/extlibs/openssl.lua:222 → Lua/extlibs/openssl.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').kdf.derive` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').error` | có | có | có | Lua/extlibs/openssl.lua:282 | tests/extlibs/openssl.lua:67 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').errors` | có | có | có | Lua/extlibs/openssl.lua:283 | tests/compat_net/keys.lua:11; tests/extlibs/openssl_full.lua:69 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').hex` | có | có | có | Lua/extlibs/openssl.lua:250 → Lua/extlibs/openssl.lua:13 | tests/compat_net/keys.lua:35; tests/extlibs-ssl (C); tests/extlibs/openssl.lua:104; tests/extlibs/openssl_full.lua:15 | PC đạt (4 bài) | không | UNVERIFIED |  |
+| `require('openssl').hmac.hmac` | có | có | có | Lua/extlibs/openssl.lua:227 → Lua/extlibs/openssl.lua:19 | tests/extlibs/openssl.lua:102 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').hmac.new` | có | có | có | Lua/extlibs/openssl.lua:222 → Lua/extlibs/openssl.lua:19 | tests/compat_net/keys.lua:38; tests/extlibs-ssl (C); tests/extlibs/openssl.lua:98; tests/extlibs/openssl_full.lua:41 | PC đạt (4 bài) | không | UNVERIFIED |  |
+| `require('openssl').kdf.derive` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:28 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').lhash_load` | có | có | có | Lua/extlibs/openssl.lua:288 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').lhash_read` | có | có | có | Lua/extlibs/openssl.lua:288 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').list` | có | có | có | Lua/extlibs/openssl.lua:278 → Lua/extlibs/openssl.lua:12 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.AFFILIATIONCHANGED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.CACOMPROMISE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.CERTIFICATEHOLD` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.CESSATIONOFOPERATION` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.GOOD` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.KEYCOMPROMISE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.NOSTATUS` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.REMOVEFROMCRL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.RESPONSE_STATUS_INTERNALERROR` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.RESPONSE_STATUS_MALFORMEDREQUEST` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.RESPONSE_STATUS_SIGREQUIRED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.RESPONSE_STATUS_SUCCESSFUL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.RESPONSE_STATUS_TRYLATER` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.RESPONSE_STATUS_UNAUTHORIZED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.REVOKED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.SUPERSEDED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.UNKNOWN` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.UNSPECIFIED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.basicresp_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.certid_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.hold_instruction_code` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.invalidity_date` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.request_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ocsp.request_read` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').list` | có | có | có | Lua/extlibs/openssl.lua:278 → Lua/extlibs/openssl.lua:12 | tests/extlibs/openssl.lua:109 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').ocsp.basicresp_new` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').ocsp.certid_new` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').ocsp.request_new` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').ocsp.request_read` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').ocsp.response_read` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs12.export` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs12.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.BINARY` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.CRLFEOL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.DETACHED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOATTR` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOCERTS` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOCHAIN` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOCRL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOINTERN` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOOLDMIMETYPE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOSIGS` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOSMIMECAP` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.NOVERIFY` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.PARTIAL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.REUSE_DIGEST` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.STREAM` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.TEXT` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').pkcs12.export` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:52 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkcs12.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:45 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').pkcs7.create` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.decrypt` | có | có | có | Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.encrypt` | có | có | có | Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.new` | có | có | có | Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkcs7.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.DH` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.DHX` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.DSA` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.EC` | — | có NEW | có | Lua/extlibs/openssl.lua:373 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.ED25519` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.ED448` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.RSA` | — | có NEW | có | Lua/extlibs/openssl.lua:172 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.RSA-PSS` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.SM2` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.X25519` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.X448` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.X9.42 DH` = `require('path').size` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').pkcs7.decrypt` | có | có | có | Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:51 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkcs7.encrypt` | có | có | có | Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:51 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkcs7.new` | có | có | có | Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:38; tests/extlibs/openssl_full.lua:41 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkcs7.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:45 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkcs7.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:51 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkcs7.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:51 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').pkey.as_sm2` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.bits` | có | có | có | Lua/extlibs/openssl.lua:322 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.ctx_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.decrypt` | có | có | có | Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.derive` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.encrypt` | có | có | có | Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.export` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.get_public` | có | có | có | Lua/extlibs/openssl.lua:365 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.is_private` | có | có | có | Lua/extlibs/openssl.lua:363 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.new` | có | có | có | Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.open` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').pkey.bits` | có | có | có | Lua/extlibs/openssl.lua:322 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:8 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.ctx_new` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.decrypt` | có | có | có | Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:15; tests/extlibs/openssl_full.lua:21 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.derive` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:22 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.encrypt` | có | có | có | Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:15; tests/extlibs/openssl_full.lua:21 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.export` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:10; tests/extlibs/openssl_full.lua:20 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.get_public` | có | có | có | Lua/extlibs/openssl.lua:365 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:13; tests/extlibs/openssl_full.lua:20 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.is_private` | có | có | có | Lua/extlibs/openssl.lua:363 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:8; tests/extlibs/openssl_full.lua:20 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.new` | có | có | có | Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:24; tests/extlibs/openssl_full.lua:19 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.open` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:24 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').pkey.open_final` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').pkey.open_init` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').pkey.open_update` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.parse` | có | có | có | Lua/extlibs/openssl.lua:381 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.seal` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').pkey.parse` | có | có | có | Lua/extlibs/openssl.lua:381 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:10; tests/extlibs/openssl_full.lua:20 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.seal` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:24 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').pkey.seal_final` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').pkey.seal_init` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').pkey.seal_update` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').pkey.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').pkey.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:18; tests/extlibs/openssl_full.lua:20 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('openssl').pkey.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:18; tests/extlibs/openssl_full.lua:20 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').rand_add` | có | có | có | Lua/extlibs/openssl.lua:286 → Lua/extlibs/openssl.lua:13 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').rand_load` | có | có | có | Lua/extlibs/openssl.lua:288 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rand_status` | có | có | có | Lua/extlibs/openssl.lua:285 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').rand_status` | có | có | có | Lua/extlibs/openssl.lua:285 | tests/extlibs/openssl.lua:109 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').rand_write` | có | có | có | Lua/extlibs/openssl.lua:288 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').random` | có | có | có | Lua/extlibs/openssl.lua:243 → Lua/extlibs/openssl.lua:12 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.decrypt` | có | có | có | Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.encrypt` | có | có | có | Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.export` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').random` | có | có | có | Lua/extlibs/openssl.lua:243 → Lua/extlibs/openssl.lua:12 | tests/extlibs/openssl.lua:108 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').rsa.decrypt` | có | có | có | Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:22 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').rsa.encrypt` | có | có | có | Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:22 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').rsa.export` | có | có | có | Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:22 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').rsa.generate_key` | có | có | có | Lua/extlibs/openssl.lua:394 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.isprivate` | có | có | có | Lua/extlibs/openssl.lua:395 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').rsa.isprivate` | có | có | có | Lua/extlibs/openssl.lua:395 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').rsa.padding_add` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').rsa.padding_check` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.parse` | có | có | có | Lua/extlibs/openssl.lua:381 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').rsa.parse` | có | có | có | Lua/extlibs/openssl.lua:381 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').rsa.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21; tests/extlibs/openssl_full.lua:45 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').rsa.set_engine` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.size` | có | có | có | Lua/extlibs/openssl.lua:395 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').rsa.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').rsa.sign` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:22 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').rsa.size` | có | có | có | Lua/extlibs/openssl.lua:395 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('openssl').rsa.verify` | có | có | có | Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:22 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').srp.calc_x` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').srp.get_default_gN` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.DEFAULT_CIPHER_LIST` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').srp.get_default_gN` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:57 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').ssl.alert_desc` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ssl.alert_type` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.all` | — | có NEW | có | Lua/extlibs/openssl.lua:98 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.allow_unsafe_legacy_renegotiation` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.cipher_server_preference` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.cisco_anyconnect` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.cookie_exchange` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.cryptopro_tlsext_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.ctx_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.default` | — | có NEW | có | Lua/extlibs/openssl.lua:299 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.dont_insert_empty_fragments` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.ephemeral_rsa` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.fail` | — | có NEW | có | Lua/extlibs/openssl.lua:20 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.legacy_server_connect` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.microsoft_big_sslv3_buffer` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.microsoft_sess_id_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.msie_sslv2_rsa_padding` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.netscape_ca_dn_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.netscape_challenge_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.netscape_demo_cipher_change_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.netscape_reuse_cipher_change_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_compression` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_query_mtu` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_session_resumption_on_renegotiation` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_sslv2` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_sslv3` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_ticket` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_tlsv1` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_tlsv1_1` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.no_tlsv1_2` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.none` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.once` | — | có NEW | có | Lua/extlibs/openssl.lua:87 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.peer` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.pkcs1_check_1` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.pkcs1_check_2` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').ssl.ctx_new` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/compat_net/openssl.lua:10; tests/extlibs-ssl (C); tests/extlibs/openssl_full.lua:60 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('openssl').ssl.session_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ssl.session_read` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.single_dh_use` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.single_ecdh_use` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.ssleay_080_client_dh_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.sslref2_reuse_cert_type_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.tls_block_padding_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.tls_d5_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ssl.tls_rollback_bug` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.INFO_ADD_INFO_NOT_AVAILABL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.INFO_BAD_ALG` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.INFO_BAD_DATA_FORMA` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.INFO_BAD_REQUEST` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.INFO_SYSTEM_FAILUR` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.INFO_TIME_NOT_AVAILABL` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.INFO_UNACCEPTED_EXTENSION` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.INFO_UNACCEPTED_POLICY` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.STATUS_GRANTED` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.STATUS_GRANTED_WITH_MODS` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.STATUS_REJECTION` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.STATUS_REVOCATION_NOTIFICATION` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.STATUS_REVOCATION_WARNIN` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.STATUS_WAITING` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_ALL_DATA` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_ALL_IMPRINT` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_DATA` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_IMPRINT` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_NONCE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_POLICY` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_SIGNATURE` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_SIGNER` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_TSA_NAME` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.VFY_VERSION` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.req_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').ts.req_new` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:55 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').ts.req_read` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.resp_ctx_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').ts.resp_ctx_new` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:56 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').ts.resp_read` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ts.ts_accuracy_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ts.ts_accuracy_read` = `require('path').has_dir_end` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').ts.ts_msg_imprint_new` = `require('path').isfile` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').ts.ts_msg_imprint_new` = `require('path').isfile` | có | có | có | Lua/extlibs/openssl.lua:11 | tests/extlibs/openssl_full.lua:55 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('openssl').ts.ts_msg_imprint_read` = `require('path').normalize` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('openssl').ts.verify_ctx_new` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').version` | có | có | có | Lua/extlibs/openssl.lua:268 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.algor` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.attribute` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').version` | có | có | có | Lua/extlibs/openssl.lua:268 | tests/compat_net/keys.lua:5; tests/compat_net/openssl.lua:2; tests/extlibs/openssl.lua:108; tests/extlibs/openssl_full.lua:2 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('openssl').x509.certtypes` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.check_flag` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.crl` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.extension` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.name` | — | có NEW | có | Lua/extlibs/openssl.lua:41 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.new` | có | có | có | Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').x509.new` | có | có | có | Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:38; tests/extlibs/openssl_full.lua:41 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').x509.purpose` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.req` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.store` | — | có NEW | có | Lua/extlibs/openssl.lua:427 → Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('openssl').x509.read` | có | có | có | Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11 | tests/compat_net/keys.lua:34; tests/extlibs/openssl_full.lua:44 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('openssl').x509.verify_cert_error_string` | có | có | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('openssl').x509.verify_result` | — | có NEW | có | Lua/extlibs/openssl.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 
 ## paddleocr_ncnn
 
@@ -1888,12 +1706,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path').user_home` | có | có | có | third_party/lua-path/path.lua:203 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.findfile').load` | có | có | có | third_party/lua-path/path/findfile.lua:21 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').atime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:33 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.fs').attributes` = `lfs.attributes` | có | có | có | Lua/compat/std.lua:147 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (7 bài) | không | TEST-PASS |  |
-| `require('path.fs').chdir` = `lfs.chdir` | có | có | có | Lua/compat/std.lua:145 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
+| `require('path.fs').attributes` = `lfs.attributes` | có | có | có | Lua/compat/std.lua:139 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (8 bài) | không | TEST-PASS |  |
+| `require('path.fs').chdir` = `lfs.chdir` | có | có | có | Lua/compat/std.lua:137 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
 | `require('path.fs').copy` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:57 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').ctime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:31 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.fs').currentdir` = `lfs.currentdir` | có | có | có | Lua/compat/std.lua:231 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('path.fs').dir` = `lfs.dir` | có | có | có | Lua/compat/std.lua:241 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/handbook/origpath.lua:9 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('path.fs').currentdir` = `lfs.currentdir` | có | có | có | Lua/compat/std.lua:223 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('path.fs').dir` = `lfs.dir` | có | có | có | Lua/compat/std.lua:233 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/extlibs/samples.lua:234; tests/handbook/origpath.lua:9 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('path.fs').each` | có | có | có | third_party/lua-path/path/findfile.lua:59 → third_party/lua-path/path/findfile.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').each_impl` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:277 → third_party/lua-path/path/lfs/impl/fs.lua:121 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').exists` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:39 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1901,7 +1719,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.fs').isdir` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:41 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').isfile` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:43 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').islink` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:45 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.fs').link` = `lfs.link` | có | có | có | Lua/compat/std.lua:168 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('path.fs').link` = `lfs.link` | có | có | có | Lua/compat/std.lua:160 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('path.fs').mkdir` = `lfs.mkdir` | có | có | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/shell_mv_volumes.lua:8 | PC đạt (6 bài) | không | TEST-PASS |  |
 | `require('path.fs').move` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:98 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').mtime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:35 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1909,16 +1727,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.fs').rmdir` = `lfs.rmdir` | có | có | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/ts_actions.lua:113; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('path.fs').setmode` = `lfs.setmode` | có | có | có | Lua/compat/std_shell.lua:17 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.fs').size` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:37 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.fs').symlinkattributes` = `lfs.symlinkattributes` | có | có | có | Lua/compat/std.lua:147 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('path.fs').symlinkattributes` = `lfs.symlinkattributes` | có | có | có | Lua/compat/std.lua:139 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('path.fs').tmpdir` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:123 → third_party/lua-path/path/lfs/impl/fs.lua:121 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.fs').touch` = `lfs.touch` | có | có | có | Lua/compat/std.lua:191 → Lua/compat/std_libs.c:23 | tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('path.fs').touch` = `lfs.touch` | có | có | có | Lua/compat/std.lua:183 → Lua/compat/std_libs.c:23 | tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').atime` = `require('path.fs').atime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:33 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.lfs.fs').attributes` = `lfs.attributes` | có | có | có | Lua/compat/std.lua:147 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (7 bài) | không | TEST-PASS |  |
-| `require('path.lfs.fs').chdir` = `lfs.chdir` | có | có | có | Lua/compat/std.lua:145 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
+| `require('path.lfs.fs').attributes` = `lfs.attributes` | có | có | có | Lua/compat/std.lua:139 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28 | PC đạt (8 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').chdir` = `lfs.chdir` | có | có | có | Lua/compat/std.lua:137 → iOS/AutoBridge.c:7399 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
 | `require('path.lfs.fs').copy` = `require('path.fs').copy` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:57 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.lfs.fs').ctime` = `require('path.fs').ctime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:31 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.lfs.fs').currentdir` = `lfs.currentdir` | có | có | có | Lua/compat/std.lua:231 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `require('path.lfs.fs').dir` = `lfs.dir` | có | có | có | Lua/compat/std.lua:241 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/handbook/origpath.lua:9 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').currentdir` = `lfs.currentdir` | có | có | có | Lua/compat/std.lua:223 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').dir` = `lfs.dir` | có | có | có | Lua/compat/std.lua:233 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/extlibs/samples.lua:234; tests/handbook/origpath.lua:9 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').each` = `require('path.fs').each` | có | có | có | third_party/lua-path/path/findfile.lua:59 → third_party/lua-path/path/findfile.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.lfs.fs').each_impl` = `require('path.fs').each_impl` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:277 → third_party/lua-path/path/lfs/impl/fs.lua:121 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.lfs.fs').exists` = `require('path.fs').exists` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:39 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1926,7 +1744,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.lfs.fs').isdir` = `require('path.fs').isdir` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:41 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.lfs.fs').isfile` = `require('path.fs').isfile` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:43 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.lfs.fs').islink` = `require('path.fs').islink` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:45 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.lfs.fs').link` = `lfs.link` | có | có | có | Lua/compat/std.lua:168 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').link` = `lfs.link` | có | có | có | Lua/compat/std.lua:160 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').mkdir` = `lfs.mkdir` | có | có | có | Lua/compat/std_extra.lua:526 → Lua/compat/std_libs.c | tests/compat/observed_n4net.lua:33; tests/compat/observed_n4sys.lua:7; tests/compat/observed_rights.lua:5; tests/compat/shell_mv_volumes.lua:8 | PC đạt (6 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').move` = `require('path.fs').move` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:98 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.lfs.fs').mtime` = `require('path.fs').mtime` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:35 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1934,9 +1752,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.lfs.fs').rmdir` = `lfs.rmdir` | có | có | có | Lua/compat/std_lang.lua:1842 → Lua/compat/std_libs.c | tests/compat/observed_1223.lua:18; tests/compat/observed_rights.lua:41; tests/compat/ts_actions.lua:113; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').setmode` = `lfs.setmode` | có | có | có | Lua/compat/std_shell.lua:17 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.lfs.fs').size` = `require('path.fs').size` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:37 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.lfs.fs').symlinkattributes` = `lfs.symlinkattributes` | có | có | có | Lua/compat/std.lua:147 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').symlinkattributes` = `lfs.symlinkattributes` | có | có | có | Lua/compat/std.lua:139 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:34; tests/compat/observed_n4sys.lua:5; tests/compat/observed_noexec.lua:42; tests/compat/observed_rights.lua:6 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('path.lfs.fs').tmpdir` = `require('path.fs').tmpdir` | có | có | có | third_party/lua-path/path/lfs/impl/fs.lua:123 → third_party/lua-path/path/lfs/impl/fs.lua:121 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.lfs.fs').touch` = `lfs.touch` | có | có | có | Lua/compat/std.lua:191 → Lua/compat/std_libs.c:23 | tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('path.lfs.fs').touch` = `lfs.touch` | có | có | có | Lua/compat/std.lua:183 → Lua/compat/std_libs.c:23 | tests/compat/observed_n4sys.lua:29; tests/compat/observed_noexec.lua:20; tests/handbook/file.lua:16 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('path.module').abspath` = `require('path').abspath` | có | có | có | third_party/lua-path/path.lua:531 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.module').adate` = `require('path').adate` | có | có | có | third_party/lua-path/path.lua:350 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.module').atime` = `require('path').atime` | có | có | có | third_party/lua-path/path.lua:306 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -1994,8 +1812,6 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('path.module').touch` = `require('path').touch` | có | có | có | third_party/lua-path/path.lua:311 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.module').unquote` = `require('path').unquote` | có | có | có | third_party/lua-path/path.lua:34 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('path.module').user_home` = `require('path').user_home` | có | có | có | third_party/lua-path/path.lua:203 → third_party/lua-path/path.lua:542 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.win32.fs').load` | có | có | có | third_party/lua-path/path/win32/fs.lua:839 → third_party/lua-path/path/findfile.lua:21 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('path.win32.wcs').load` | có | có | có | third_party/lua-path/path/win32/wcs.lua:23 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 
 ## posix
 
@@ -2013,7 +1829,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').abort` | có | có | có | Lua/compat/std_posix.lua:26 → iOS/AutoBridge.c:1909 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').accept` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:504 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').access` | có | có | có | third_party/luaposix/ext/posix/unistd.c:96 | tests/compat/std_new.lua:47 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').alarm` = `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:22 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix').alarm` = `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:22 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('posix').basename` | có | có | có | third_party/luaposix/ext/posix/libgen.c:36 | tests/compat/std_new.lua:45 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').bind` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:596 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').chdir` | có | có | có | Lua/compat/std_posix.lua:23 → Lua/compat/std_posix.lua:5 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2037,16 +1853,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').fdopen` | có | có | có | third_party/luaposix/ext/posix/stdio.c:110 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').fileno` | có | có | có | third_party/luaposix/ext/posix/stdio.c:52 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').files` | có | có | có | third_party/luaposix/ext/posix/dirent.c:96 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix').fork` = `require('unix').fork` | có | có | có | Lua/compat/std_proc.c:433 | tests/compat/observed_speed2.lua:31; tests/compat/std_new.lua:51; tests/device/std_check.lua:39 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `require('posix').fork` = `require('unix').fork` | có | có | có | Lua/compat/std_proc.c:433 | tests/compat/observed_speed2.lua:31; tests/compat/std_new.lua:51; tests/extlibs-ssl (C); tests/extlibs/unix.lua:44; tests/device/std_check.lua:39 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('posix').fstat` | có | có | có | third_party/luaposix/ext/posix/sys/stat.c:235 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').fsync` | có | có | có | third_party/luaposix/ext/posix/unistd.c:430 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').ftruncate` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').getaddrinfo` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:342 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').getcwd` | có | có | có | third_party/luaposix/ext/posix/unistd.c:448 | tests/compat/std_new.lua:45 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').getegid` = `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:483 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix').getegid` = `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:483 | tests/extlibs/unix.lua:32 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').getenv` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:48 | tests/compat/std_new.lua:45 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:497 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:511 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:497 | tests/extlibs/unix.lua:32 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix').getgrent` | có | có | có | third_party/luaposix/ext/posix/grp.c:91 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').getgrgid` | có | có | có | third_party/luaposix/ext/posix/grp.c:116 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').getgrnam` | có | có | có | third_party/luaposix/ext/posix/grp.c:144 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2067,7 +1883,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').getsockname` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:917 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').getsockopt` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:820 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').gettimeofday` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:761 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18; tests/extlibs/unix_lib.lua:76 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('posix').gmtime` | có | có | có | third_party/luaposix/lib/posix/deprecated.lua:773 → third_party/luaposix/ext/posix/time.c:192 | tests/compat/std_new.lua:48 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').grantpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:94 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2117,7 +1933,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix').send` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:622 | tests/compat/std_new.lua:50 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('posix').sendto` | có | có | có | third_party/luaposix/ext/posix/sys/socket.c:646 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').set_errno` | có | có | có | third_party/luaposix/ext/posix/errno.c:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix').setenv` | có | có | có | Lua/compat/std_posix.lua:27 → Lua/compat/std_posix.lua:5 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_n4sys.lua:47; tests/compat/system_root.lua:30 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('posix').setenv` | có | có | có | Lua/compat/std_posix.lua:27 → Lua/compat/std_posix.lua:5 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_n4sys.lua:47; tests/compat/system_root.lua:30; tests/compat_net/lcurl_own.lua:8 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('posix').setgrent` | có | có | có | third_party/luaposix/ext/posix/grp.c:165 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').setlogmask` | có | có | có | third_party/luaposix/lib/posix/compat.lua:256 → third_party/luaposix/ext/posix/syslog.c:115 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix').setpid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1036 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2229,7 +2045,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.signal').kill` = `require('posix').kill` | có | có | có | Lua/compat/std_posix.lua:30 → Lua/compat/std_posix.lua:4 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.signal').killpg` = `require('posix').killpg` | có | có | có | Lua/compat/std_posix.lua:31 → Lua/compat/std_posix.lua:6 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.signal').raise` = `require('posix').raise` | có | có | có | Lua/compat/std_posix.lua:32 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('posix.signal').signal` | có | có | có | Lua/compat/std_proc.c:349 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix.signal').signal` | có | có | có | Lua/compat/std_proc.c:349 | tests/extlibs/unix_lib.lua:81 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('posix.stdio').ctermid` = `require('posix').ctermid` | có | có | có | third_party/luaposix/ext/posix/stdio.c:29 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.stdio').fdopen` = `require('posix').fdopen` | có | có | có | third_party/luaposix/ext/posix/stdio.c:110 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.stdio').fileno` = `require('posix').fileno` | có | có | có | third_party/luaposix/ext/posix/stdio.c:52 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2242,7 +2058,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.stdlib').openpt` = `require('posix').openpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:195 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.stdlib').ptsname` = `require('posix').ptsname` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:217 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.stdlib').realpath` = `require('posix').realpath` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:240 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.stdlib').setenv` = `require('posix').setenv` | có | có | có | Lua/compat/std_posix.lua:27 → Lua/compat/std_posix.lua:5 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_n4sys.lua:47; tests/compat/system_root.lua:30 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('posix.stdlib').setenv` = `require('posix').setenv` | có | có | có | Lua/compat/std_posix.lua:27 → Lua/compat/std_posix.lua:5 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_n4sys.lua:47; tests/compat/system_root.lua:30; tests/compat_net/lcurl_own.lua:8 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('posix.stdlib').unlockpt` = `require('posix').unlockpt` | có | có | có | third_party/luaposix/ext/posix/stdlib.c:298 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.sys').euidaccess` = `require('posix').euidaccess` | có | có | có | third_party/luaposix/lib/posix/init.lua:75 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.sys').spawn` = `require('posix').spawn` | có | có | có | Lua/compat/std_posix.lua:55 → Lua/compat/std_proc.c:433 | tests/compat/std_new.lua:49 | PC đạt (1 bài) | không | UNVERIFIED |  |
@@ -2313,7 +2129,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.time').time` | có | có | có | third_party/luaposix/ext/posix/time.c:343 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd')._exit` = `require('posix')._exit` | có | có | có | Lua/compat/std_posix.lua:20 → iOS/AutoBridge.c:1909 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').access` = `require('posix').access` | có | có | có | third_party/luaposix/ext/posix/unistd.c:96 | tests/compat/std_new.lua:47 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').alarm` = `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:22 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('posix.unistd').alarm` = `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:22 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('posix.unistd').chdir` = `require('posix').chdir` | có | có | có | Lua/compat/std_posix.lua:23 → Lua/compat/std_posix.lua:5 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').chown` = `require('posix').chown` | có | có | có | third_party/luaposix/ext/posix/unistd.c:172 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').close` = `require('posix').close` | có | có | có | third_party/luaposix/ext/posix/unistd.c:197 | tests/compat/std_new.lua:46 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2321,13 +2137,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.unistd').dup2` = `require('posix').dup2` | có | có | có | third_party/luaposix/ext/posix/unistd.c:279 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').exec` | có | có | có | Lua/compat/std_posix.lua:8 → third_party/luaposix/ext/posix/unistd.c:337 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').execp` | có | có | có | Lua/compat/std_posix.lua:8 → third_party/luaposix/ext/posix/unistd.c:354 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.unistd').fork` = `require('unix').fork` | có | có | có | Lua/compat/std_proc.c:433 | tests/compat/observed_speed2.lua:31; tests/compat/std_new.lua:51 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').fork` = `require('unix').fork` | có | có | có | Lua/compat/std_proc.c:433 | tests/compat/observed_speed2.lua:31; tests/compat/std_new.lua:51; tests/extlibs-ssl (C); tests/extlibs/unix.lua:44 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').fsync` = `require('posix').fsync` | có | có | có | third_party/luaposix/ext/posix/unistd.c:430 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').ftruncate` = `require('posix').ftruncate` | có | có | có | third_party/luaposix/ext/posix/unistd.c:1266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').getcwd` = `require('posix').getcwd` | có | có | có | third_party/luaposix/ext/posix/unistd.c:448 | tests/compat/std_new.lua:45 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('posix.unistd').getegid` = `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:483 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.unistd').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:497 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.unistd').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:511 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('posix.unistd').getegid` = `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:483 | tests/extlibs/unix.lua:32 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').geteuid` = `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:497 | tests/extlibs/unix.lua:32 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').getgid` = `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').getgroups` = `require('posix').getgroups` | có | có | có | third_party/luaposix/ext/posix/unistd.c:529 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').gethostid` = `require('posix').hostid` | có | có | có | Lua/compat/unistd.c:714 → third_party/luaposix/ext/posix/unistd.c:714 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').getlogin` = `require('posix').getlogin` | có | có | có | third_party/luaposix/ext/posix/unistd.c:570 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2335,7 +2151,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('posix.unistd').getpgrp` = `require('posix').getpgrp` | có | có | có | third_party/luaposix/ext/posix/unistd.c:657 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').getpid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:670 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').getppid` = `require('posix').getppid` | có | có | có | third_party/luaposix/ext/posix/unistd.c:684 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('posix.unistd').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('posix.unistd').getuid` = `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18; tests/extlibs/unix_lib.lua:76 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('posix.unistd').isatty` = `require('posix').isatty` | có | có | có | third_party/luaposix/ext/posix/unistd.c:738 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').lchown` = `require('posix').lchown` | có | có | có | third_party/luaposix/ext/posix/unistd.c:766 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('posix.unistd').link` = `require('posix').link` | có | có | có | third_party/luaposix/ext/posix/unistd.c:791 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2450,62 +2266,62 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('socket').__unload` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').bind` | có | có | có | third_party/luasocket/lua/socket.lua:27 | tests/device/net_check.lua:6 | iPhone đạt | không | TEST-PASS |  |
+| `require('socket').bind` | có | có | có | third_party/luasocket/lua/socket.lua:27 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_asyncreq.lua:19; tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netrest.lua:23; tests/compat_net/observed_sockext.lua:47; tests/device/net_check.lua:6 | PC đạt (12 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('socket').choose` | có | có | có | third_party/luasocket/lua/socket.lua:58 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').connect` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:434 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket').connect` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:434 | tests/compat_net/observed_sockext.lua:47; tests/extlibs-ssl (C); tests/extlibs/socket.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('socket').connect4` | có | có | có | third_party/luasocket/lua/socket.lua:19 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').connect6` | có | có | có | third_party/luasocket/lua/socket.lua:23 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').dns.getaddrinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:165 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket').dns.getaddrinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:165 | tests/extlibs/socket.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket').dns.gethostname` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:228 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').dns.getnameinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:80 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket').dns.getnameinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:80 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: temporary failure in name resolution | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('socket').dns.tohostname` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:66 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').dns.toip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:134 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').gettime` = `require('copas').gettime` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket').dns.toip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:134 | tests/extlibs/socket.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket').gettime` = `require('copas').gettime` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/oss.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket').newtry` | có | có | có | third_party/copas/copas.lua:98 → third_party/copas/copas.lua:50 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').protect` | có | có | có | third_party/copas/copas.lua:92 → third_party/copas/copas.lua:82 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').select` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/select.c:52 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket').select` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/select.c:52 | tests/compat_net/oldtls.lua:43; tests/extlibs/socket.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('socket').sink` | có | có | có | third_party/luasocket/lua/socket.lua:59 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sinkt.close-when-done` | có | có | có | third_party/luasocket/lua/socket.lua:79 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sinkt.default` | có | có | có | third_party/luasocket/lua/socket.lua:93 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sinkt.http-chunked` | — | có NEW | có | third_party/copas/copas/http.lua:102 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sinkt.keep-open` = `require('socket').sinkt.default` | có | có | có | third_party/luasocket/lua/socket.lua:93 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').skip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:56 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').sleep` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:201 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket').skip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:56 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket').sleep` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:201 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('socket').source` | có | có | có | third_party/luasocket/lua/socket.lua:59 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sourcet.by-length` | có | có | có | third_party/luasocket/lua/socket.lua:109 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sourcet.default` | có | có | có | third_party/luasocket/lua/socket.lua:125 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sourcet.http-chunked` | — | có NEW | có | third_party/copas/copas/http.lua:76 → third_party/copas/copas/http.lua:45 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').sourcet.until-closed` = `require('socket').sourcet.default` | có | có | có | third_party/luasocket/lua/socket.lua:125 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').tcp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:422 | tests/device/net_check.lua:42 | iPhone đạt | không | TEST-PASS |  |
+| `require('socket').tcp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:422 | tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netgap.lua:15; tests/compat_net/observed_netrest.lua:60; tests/compat_net/observed_sockext.lua:96; tests/device/net_check.lua:42 | PC đạt (9 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `require('socket').tcp4` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:426 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').tcp6` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:430 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').try` | có | có | có | third_party/copas/copas.lua:99 → third_party/copas/copas.lua:50 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket').udp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:485 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket').udp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:485 | tests/compat_net/observed_netgap.lua:16; tests/extlibs-ssl (C); tests/extlibs/socket.lua:12 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('socket').udp4` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:489 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket').udp6` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:493 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.core').__unload` = `require('socket').__unload` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').connect` = `require('socket').connect` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:434 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').dns.getaddrinfo` = `require('socket').dns.getaddrinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:165 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.core').connect` = `require('socket').connect` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:434 | tests/compat_net/observed_sockext.lua:47; tests/extlibs-ssl (C); tests/extlibs/socket.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('socket.core').dns.getaddrinfo` = `require('socket').dns.getaddrinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:165 | tests/extlibs/socket.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.core').dns.gethostname` = `require('socket').dns.gethostname` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:228 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').dns.getnameinfo` = `require('socket').dns.getnameinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:80 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.core').dns.getnameinfo` = `require('socket').dns.getnameinfo` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:80 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: temporary failure in name resolution | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('socket.core').dns.tohostname` = `require('socket').dns.tohostname` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:66 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').dns.toip` = `require('socket').dns.toip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:134 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').gettime` = `require('copas').gettime` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.core').dns.toip` = `require('socket').dns.toip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/inet.c:134 | tests/extlibs/socket.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.core').gettime` = `require('copas').gettime` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:191 | tests/compat_net/oss.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.core').newtry` = `require('socket').newtry` | có | có | có | third_party/copas/copas.lua:98 → third_party/copas/copas.lua:50 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.core').protect` = `require('socket').protect` | có | có | có | third_party/copas/copas.lua:92 → third_party/copas/copas.lua:82 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').select` = `require('socket').select` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/select.c:52 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').skip` = `require('socket').skip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:56 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').sleep` = `require('socket').sleep` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:201 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').tcp` = `require('socket').tcp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:422 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.core').select` = `require('socket').select` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/select.c:52 | tests/compat_net/oldtls.lua:43; tests/extlibs/socket.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('socket.core').skip` = `require('socket').skip` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/luasocket.c:56 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket.core').sleep` = `require('socket').sleep` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/timeout.c:201 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('socket.core').tcp` = `require('socket').tcp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:422 | tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_netgap.lua:15; tests/compat_net/observed_netrest.lua:60; tests/compat_net/observed_sockext.lua:96 | PC đạt (9 bài) | không | TEST-PASS |  |
 | `require('socket.core').tcp4` = `require('socket').tcp4` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:426 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.core').tcp6` = `require('socket').tcp6` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/tcp.c:430 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.core').udp` = `require('socket').udp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:485 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.core').udp` = `require('socket').udp` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:485 | tests/compat_net/observed_netgap.lua:16; tests/extlibs-ssl (C); tests/extlibs/socket.lua:12 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('socket.core').udp4` = `require('socket').udp4` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:489 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.core').udp6` = `require('socket').udp6` | có | có | có | Lua/compat/AutoBridge.c:7066 → third_party/luasocket/src/udp.c:493 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.ftp').command` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.ftp').genericform` | có | có | có | third_party/luasocket/lua/ftp.lua:255 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.ftp').genericform` | có | có | có | third_party/luasocket/lua/ftp.lua:255 → third_party/luasocket/src/except.c:45 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.ftp').get` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.ftp').open` | có | có | có | third_party/luasocket/lua/ftp.lua:37 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.ftp').open` | có | có | có | third_party/luasocket/lua/ftp.lua:37 → third_party/luasocket/src/except.c:61 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.ftp').put` | có | có | có | third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.http').genericform` | có | có | có | third_party/luasocket/lua/http.lua:392 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.http').open` | có | có | có | Lua/compat/net_sockext.lua:66 → third_party/luasocket/lua/http.lua:122 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2513,19 +2329,19 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('socket.serial')` | có | có | có | third_party/luasocket/src/serial.c:144 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.smtp').message` | có | có | có | third_party/luasocket/lua/smtp.lua:233 → third_party/luasocket/lua/smtp.lua:223 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.smtp').open` | có | có | có | third_party/luasocket/lua/smtp.lua:116 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.smtp').send` | có | có | có | third_party/copas/copas.lua:590 → third_party/copas/copas.lua:93 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.tp').connect` | có | có | có | third_party/luasocket/lua/tp.lua:129 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.smtp').send` | có | có | có | third_party/copas/copas.lua:590 → third_party/copas/copas.lua:93 | tests/compat_net/observed_netrest.lua:24; tests/compat_net/libs.lua:12; tests/compat_net/oldtls.lua:51; tests/compat_net/tls.lua:41 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('socket.tp').connect` | có | có | có | third_party/luasocket/lua/tp.lua:129 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_sockext.lua:63 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.unix').__call` | có | có | có | third_party/luasocket/src/unix.c:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.unix').dgram` = `require('socket.unix').udp` | có | có | có | third_party/luasocket/src/unixdgram.c:382 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.unix').stream` = `require('socket.unix').tcp` | có | có | có | third_party/luasocket/src/unixstream.c:333 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.unix').tcp` | có | có | có | third_party/luasocket/src/unixstream.c:333 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.unix').stream` = `require('socket.unix').tcp` | có | có | có | third_party/luasocket/src/unixstream.c:333 | tests/compat_net/libs.lua:7 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.unix').tcp` | có | có | có | third_party/luasocket/src/unixstream.c:333 | tests/compat_net/libs.lua:7 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('socket.unix').udp` | có | có | có | third_party/luasocket/src/unixdgram.c:382 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.url').absolute` | có | có | có | third_party/luasocket/lua/url.lua:239 → third_party/luasocket/lua/url.lua:115 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.url').build` | có | có | có | Lua/compat/net_sockext.lua:21 → third_party/luasocket/lua/url.lua:202 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.url').absolute` | có | có | có | third_party/luasocket/lua/url.lua:239 → third_party/luasocket/lua/url.lua:115 | tests/compat_net/observed_netgap.lua:10; tests/extlibs/socket_off.lua:11 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('socket.url').build` | có | có | có | Lua/compat/net_sockext.lua:21 → third_party/luasocket/lua/url.lua:202 | tests/compat_net/observed_netgap.lua:10; tests/compat_net/observed_netrest.lua:35 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('socket.url').build_path` | có | có | có | third_party/luasocket/lua/url.lua:305 → third_party/luasocket/lua/url.lua:59 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.url').classify_host` | — | có NEW | có | Lua/compat/net_sockext.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.url').escape` | có | có | có | third_party/luasocket/lua/url.lua:30 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('socket.url').parse` | có | có | có | Lua/compat/net_sockext.lua:15 → third_party/luasocket/lua/url.lua:143 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('socket.url').classify_host` | — | có NEW | có | Lua/compat/net_sockext.lua:7 | tests/compat_net/observed_sockext.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.url').escape` | có | có | có | third_party/luasocket/lua/url.lua:30 | tests/extlibs/socket_off.lua:11 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('socket.url').parse` | có | có | có | Lua/compat/net_sockext.lua:15 → third_party/luasocket/lua/url.lua:143 | tests/compat_net/observed_netgap.lua:10; tests/compat_net/observed_netrest.lua:34; tests/extlibs/socket_off.lua:10 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('socket.url').parse_path` | có | có | có | third_party/luasocket/lua/url.lua:284 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('socket.url').unescape` | có | có | có | third_party/luasocket/lua/url.lua:73 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 
@@ -2533,62 +2349,62 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('spawn').run` | có | có | có | Lua/compat/ffi_spawn.lua:20 | tests/device/ffi_check.lua:68 | iPhone đạt | không | TEST-PASS |  |
+| `require('spawn').run` | có | có | có | Lua/compat/ffi_spawn.lua:20 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/ffi_check.lua:68 | PC: từ chối: signal; iPhone đạt | không | TEST-PASS |  |
 | `require('spawn').start` | có | có | có | Lua/compat/ffi_spawn.lua:16 → Lua/compat/ffi.c:72 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('spawn').system` | có | có | có | Lua/compat/ffi_spawn.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('spawn').system` | có | có | có | Lua/compat/ffi_spawn.lua:25 | tests/ffi/blocks.lua:33 | PC đạt (1 bài) | không | UNVERIFIED |  |
 
 ## spawn.posix
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `require('spawn.posix').new_attr` | có | có | có | third_party/lua-spawn/spawn_posix.c:84 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('spawn.posix').new_file_actions` | có | có | có | third_party/lua-spawn/spawn_posix.c:323 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('spawn.posix').new_file_actions` | có | có | có | third_party/lua-spawn/spawn_posix.c:323 | tests/ffi/blocks.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('spawn.posix').spawn` | có | có | có | third_party/lua-spawn/spawn_posix.c:43 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('spawn.posix').spawnp` | có | có | có | third_party/lua-spawn/spawn_posix.c:64 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('spawn.posix').spawnp` | có | có | có | third_party/lua-spawn/spawn_posix.c:64 | tests/ffi/blocks.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## spawn.wait
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('spawn.wait').waitpid` | có | có | có | Lua/compat/ffi_spawn.lua:5 → Lua/compat/ffi.c:55 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('spawn.wait').waitpid` | có | có | có | Lua/compat/ffi_spawn.lua:5 → Lua/compat/ffi.c:55 | tests/ffi/blocks.lua:35 | PC đạt (1 bài) | không | UNVERIFIED |  |
 
 ## ssl
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('ssl').loadcertificate` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl').newcontext` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl').wrap` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl').loadcertificate` = `require('ssl.x509').load` | có | có | có | third_party/luasec/luasec_mbedtls.c:636 | tests/compat_net/observed_certhost.lua:80; tests/compat_net/observed_sockext.lua:89; tests/compat_net/oldtls.lua:15; tests/compat_net/tls.lua:34 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('ssl').newcontext` | có | có | có | third_party/luasec/ssl.lua:69 → third_party/luasec/ssl.lua:22 | tests/compat_net/oldtls.lua:55; tests/compat_net/tls.lua:37 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('ssl').wrap` | có | có | có | third_party/luasec/ssl.lua:245 → third_party/luasec/ssl.lua:69 | tests/compat_net/observed_certhost.lua:86; tests/compat_net/observed_sockext.lua:97; tests/compat_net/download.lua:26; tests/compat_net/oldtls.lua:29 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `require('ssl.clientparams')` | — | có NEW | có | Lua/compat/image_ncnn.lua:163 | tests/compat/observed_ncnn.lua:75 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('ssl.context').checkkey` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').create` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').loadcert` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').loadkey` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').locations` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setalpn` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setalpncb` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setcipher` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setciphersuites` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setclientpskcb` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setcurve` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setcurveslist` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setdane` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setdepth` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setdhparam` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setmode` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setoptions` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setpskhint` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setserverpskcb` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.context').setverify` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').compression` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').copyright` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').create` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').info` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').setfd` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.core').setmethod` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.https').request` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.https').tcp` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('ssl.x509').load` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').checkkey` | có | có | có | third_party/luasec/luasec_mbedtls.c:198 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').create` | có | có | có | third_party/luasec/luasec_mbedtls.c:167 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').loadcert` | có | có | có | third_party/luasec/luasec_mbedtls.c:187 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').loadkey` | có | có | có | third_party/luasec/luasec_mbedtls.c:191 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').locations` | có | có | có | third_party/luasec/luasec_mbedtls.c:202 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setalpn` | có | có | có | third_party/luasec/luasec_mbedtls.c:257 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setalpncb` | có | có | có | third_party/luasec/luasec_mbedtls.c:258 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setcipher` | có | có | có | third_party/luasec/luasec_mbedtls.c:219 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setciphersuites` | có | có | có | third_party/luasec/luasec_mbedtls.c:220 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setclientpskcb` | có | có | có | third_party/luasec/luasec_mbedtls.c:263 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setcurve` | có | có | có | third_party/luasec/luasec_mbedtls.c:245 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setcurveslist` = `require('ssl.context').setcurve` | có | có | có | third_party/luasec/luasec_mbedtls.c:245 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setdane` | có | có | có | third_party/luasec/luasec_mbedtls.c:267 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setdepth` | có | có | có | third_party/luasec/luasec_mbedtls.c:221 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setdhparam` | có | có | có | third_party/luasec/luasec_mbedtls.c:266 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setmode` | có | có | có | third_party/luasec/luasec_mbedtls.c:178 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setoptions` | có | có | có | third_party/luasec/luasec_mbedtls.c:236 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setpskhint` | có | có | có | third_party/luasec/luasec_mbedtls.c:265 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setserverpskcb` | có | có | có | third_party/luasec/luasec_mbedtls.c:264 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.context').setverify` | có | có | có | third_party/luasec/luasec_mbedtls.c:222 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.core').compression` | có | có | có | third_party/luasec/luasec_mbedtls.c:537 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.core').copyright` | có | có | có | third_party/luasec/luasec_mbedtls.c:547 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.core').create` | có | có | có | third_party/luasec/luasec_mbedtls.c:409 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.core').info` | có | có | có | third_party/luasec/luasec_mbedtls.c:538 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.core').setfd` | có | có | có | third_party/luasec/luasec_mbedtls.c:526 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.core').setmethod` | có | có | có | third_party/luasec/luasec_mbedtls.c:546 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.https').request` | có | có | có | third_party/luasec/https.lua:116 → third_party/luasec/https.lua:45 | tests/compat_net/download.lua:25; tests/compat_net/oldtls.lua:45; tests/compat_net/tls.lua:11 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('ssl.https').tcp` | có | có | có | third_party/luasec/https.lua:74 → third_party/copas/copas.lua:99 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('ssl.x509').load` | có | có | có | third_party/luasec/luasec_mbedtls.c:636 | tests/compat_net/observed_certhost.lua:80; tests/compat_net/observed_sockext.lua:89; tests/compat_net/oldtls.lua:15; tests/compat_net/tls.lua:34 | PC đạt (4 bài) | không | TEST-PASS |  |
 
 ## sz
 
@@ -2596,13 +2412,13 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 |---|---|---|---|---|---|---|---|---|---|
 | `require('sz').cjson.decode` = `require('cjson').decode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/handbook/json.lua:36 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.decode_allow_comment` = `require('cjson').decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').cjson.decode_array_with_array_mt` = `require('cjson').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('sz').cjson.decode_array_with_array_mt` = `require('cjson').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.decode_invalid_numbers` = `require('cjson').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').cjson.decode_max_depth` = `require('cjson').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson.encode` = `require('cjson').encode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').cjson.encode` = `require('cjson').encode` | có | có | có | Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/extlibs/samples.lua:235; tests/handbook/json.lua:33; tests/handbook/regress61.lua:17 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').cjson.encode_empty_table_as_object` = `require('cjson').encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson.encode_escape_forward_slash` = `require('cjson').encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').cjson.encode_indent` = `require('cjson').encode_indent` | có | có | có | Lua/compat/std.lua:128 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').cjson.encode_indent` = `require('cjson').encode_indent` | có | có | có | Lua/compat/std.lua:120 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson.encode_invalid_numbers` = `require('cjson').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').cjson.encode_keep_buffer` = `require('cjson').encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson.encode_max_depth` = `require('cjson').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
@@ -2610,16 +2426,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').cjson.encode_skip_unsupported_value_types` = `require('cjson').encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson.encode_sort_keys` = `require('cjson').encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').cjson.encode_sparse_array` = `require('cjson').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson.new` = `require('cjson').new` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67; tests/handbook/json.lua:34; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('sz').cjson_safe.decode` = `require('cjson.safe').decode` | có | có | có | Lua/compat/std.lua:131 → Lua/compat/std_cjson.c | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Expected value but found T_END at character 4 | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('sz').cjson.new` = `require('cjson').new` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std.lua:118 | tests/compat/observed_cbase.lua:67; tests/handbook/json.lua:34; tests/handbook/regress61.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').cjson_safe.decode` = `require('cjson.safe').decode` | có | có | có | Lua/compat/std.lua:123 → Lua/compat/std_cjson.c | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Expected value but found T_END at character 4 | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('sz').cjson_safe.decode_allow_comment` = `require('cjson.safe').decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').cjson_safe.decode_array_with_array_mt` = `require('cjson.safe').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('sz').cjson_safe.decode_array_with_array_mt` = `require('cjson.safe').decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').cjson_safe.decode_invalid_numbers` = `require('cjson.safe').decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').cjson_safe.decode_max_depth` = `require('cjson.safe').decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson_safe.encode` = `require('cjson.safe').encode` | có | có | có | Lua/compat/std.lua:121 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').cjson_safe.encode` = `require('cjson.safe').encode` | có | có | có | Lua/compat/std.lua:113 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson_safe.encode_empty_table_as_object` = `require('cjson.safe').encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson_safe.encode_escape_forward_slash` = `require('cjson.safe').encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').cjson_safe.encode_indent` = `require('cjson.safe').encode_indent` | có | có | có | Lua/compat/std.lua:128 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').cjson_safe.encode_indent` = `require('cjson.safe').encode_indent` | có | có | có | Lua/compat/std.lua:120 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson_safe.encode_invalid_numbers` = `require('cjson.safe').encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').cjson_safe.encode_keep_buffer` = `require('cjson.safe').encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson_safe.encode_max_depth` = `require('cjson.safe').encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
@@ -2627,7 +2443,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').cjson_safe.encode_skip_unsupported_value_types` = `require('cjson.safe').encode_skip_unsupported_value_types` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').cjson_safe.encode_sort_keys` = `require('cjson.safe').encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').cjson_safe.encode_sparse_array` = `require('cjson.safe').encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').cjson_safe.new` = `require('cjson.safe').new` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').cjson_safe.new` = `require('cjson.safe').new` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std.lua:118 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').color.blue` = `color.blue` | — | — | có | iOS/AutoBridge.c:5220 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').color.distance` = `color.distance` | — | — | có | iOS/AutoBridge.c:5200 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').color.explode` = `color.explode` | — | — | có | iOS/AutoBridge.c:5193 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -2640,22 +2456,22 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').color.red` = `color.red` | — | — | có | iOS/AutoBridge.c:5218 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').color.rgb` = `color.rgb` | — | — | có | iOS/AutoBridge.c:5186 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').color.similar` = `color.similar` | — | — | có | iOS/AutoBridge.c:5209 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('sz').ftp.cmd` = `ftp.cmd` | có | có | có | Lua/compat/net.lua:72 → Lua/compat/net.lua:65 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ftp.cmd: URL phải bắt đầu bằng ftp:// | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `require('sz').ftp.download` = `ftp.download` | có | có | có | Lua/compat/net.lua:72 → Lua/compat/net.lua:65 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('sz').ftp.cmd` = `ftp.cmd` | có | có | có | Lua/compat/net.lua:72 → Lua/compat/net.lua:65 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Quote command returned error | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('sz').ftp.download` = `ftp.download` | có | có | có | Lua/compat/net.lua:72 → Lua/compat/net.lua:65 | tests/compat_net/observed_n4net.lua:36; tests/compat_net/ftp.lua:14 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('sz').ftp.try_connect` | có | có | có | Lua/compat/net_sz.lua:20 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').ftp.upload` = `ftp.upload` | có | có | có | Lua/compat/net.lua:72 → Lua/compat/net.lua:65 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').http.get` = `http.get` | có | có | có | Lua/handbook/handbook.lua:939 → Lua/handbook/handbook.lua:911 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').http.post` = `http.post` | có | có | có | Lua/handbook/handbook.lua:942 → Lua/handbook/handbook.lua:911 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').json.decode` = `json.decode` | có | có | có | Lua/compat/std.lua:130 → iOS/AutoBridge.c:2495 | tests/compat/observed_dc.lua:19; tests/compat/observed_spd.lua:6; tests/compat/input.lua:122; tests/compat/jsproc.lua:104 | PC đạt (7 bài) | không | TEST-PASS |  |
+| `require('sz').ftp.upload` = `ftp.upload` | có | có | có | Lua/compat/net.lua:72 → Lua/compat/net.lua:65 | tests/compat_net/observed_n4net.lua:34 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('sz').http.get` = `http.get` | có | có | có | Lua/handbook/handbook.lua:939 → Lua/handbook/handbook.lua:911 | tests/compat_net/observed_n4net.lua:10; tests/compat_net/http.lua:10; tests/compat_net/many.lua:10; tests/compat_net/stream.lua:38 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('sz').http.post` = `http.post` | có | có | có | Lua/handbook/handbook.lua:942 → Lua/handbook/handbook.lua:911 | tests/compat_net/observed_n4net.lua:18; tests/compat_net/observed_netrest.lua:9; tests/compat_net/http.lua:13; tests/compat_net/many.lua:15 | PC đạt (6 bài) | không | TEST-PASS |  |
+| `require('sz').json.decode` = `json.decode` | có | có | có | Lua/compat/std.lua:130 → iOS/AutoBridge.c:2495 | tests/compat/observed_dc.lua:19; tests/compat/observed_spd.lua:6; tests/compat_net/observed_asyncreq.lua:12; tests/compat_net/observed_n4net.lua:10 | PC đạt (14 bài) | không | TEST-PASS |  |
 | `require('sz').json.decode_allow_comment` = `json.decode_allow_comment` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').json.decode_array_with_array_mt` = `json.decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('sz').json.decode_array_with_array_mt` = `json.decode_array_with_array_mt` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std_cjson.c | tests/compat/observed_cbase.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').json.decode_invalid_numbers` = `json.decode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:38 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').json.decode_max_depth` = `json.decode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').json.dump` = `json.dump` | — | — | có | iOS/AutoBridge.c:6101 → iOS/AutoBridge.c:2897 | tests/handbook/json.lua:39; tests/handbook/origpath.lua:16 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('sz').json.encode` = `json.encode` | có | có | có | Lua/compat/std.lua:124 → third_party/lua-cjson/lua_cjson.c:2124 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_dc.lua; tests/compat/observed_uielem.lua:8; tests/compat/system_root.lua:6 | PC đạt (10 bài) | không | TEST-PASS |  |
+| `require('sz').json.encode` = `json.encode` | có | có | có | Lua/compat/std.lua:124 → third_party/lua-cjson/lua_cjson.c:2124 | tests/compat/observed_behav3.lua:2655; tests/compat/observed_dc.lua; tests/compat/observed_uielem.lua:8; tests/compat/system_root.lua:6 | PC đạt (12 bài) | không | TEST-PASS |  |
 | `require('sz').json.encode_empty_table_as_object` = `json.encode_empty_table_as_object` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').json.encode_escape_forward_slash` = `json.encode_escape_forward_slash` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').json.encode_indent` = `json.encode_indent` | có | có | có | Lua/compat/std.lua:128 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').json.encode_indent` = `json.encode_indent` | có | có | có | Lua/compat/std.lua:120 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').json.encode_invalid_numbers` = `json.encode_invalid_numbers` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').json.encode_keep_buffer` = `json.encode_keep_buffer` | có | có | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').json.encode_max_depth` = `json.encode_max_depth` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
@@ -2664,18 +2480,18 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').json.encode_sort_keys` = `json.encode_sort_keys` | — | — | có | Lua/compat/std_cjson.c |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').json.encode_sparse_array` = `json.encode_sparse_array` | có | có | có | Lua/compat/std_cjson.c | tests/handbook/json.lua:34 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').json.load` = `json.load` | — | — | có | iOS/AutoBridge.c:6099 → iOS/AutoBridge.c:2869 | tests/handbook/json.lua:39; tests/handbook/origpath.lua:16 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('sz').json.new` = `json.new` | có | có | có | Lua/compat/std.lua:118 → Lua/compat/std_cjson.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').json.new` = `json.new` | có | có | có | Lua/compat/std.lua:110 → Lua/compat/std.lua:118 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').plist.data` = `plist.data` | — | — | có | iOS/AutoBridge.c:5505 → iOS/AutoBridge.c:5504 | tests/compat/observed_spd.lua; tests/compat/observed_uin.lua; tests/handbook (C); tests/handbook/file.lua | PC đạt (4 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('sz').plist.data_convert` = `plist.data_convert` | có | có | có | Lua/compat/std.lua:433 → Lua/compat/std.lua:423 | tests/compat/observed_spd.lua:22; tests/handbook (C); tests/handbook/file.lua:64 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').plist.data_convert` = `plist.data_convert` | có | có | có | Lua/compat/std.lua:425 → Lua/compat/std.lua:423 | tests/compat/observed_spd.lua:22; tests/handbook (C); tests/handbook/file.lua:64 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').plist.date` = `plist.date` | — | — | có | iOS/AutoBridge.c:5506 → iOS/AutoBridge.c:5504 | tests/compat/observed_spd.lua; tests/handbook (C); tests/handbook/file.lua | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `require('sz').plist.decode` = `plist.decode` | — | — | có | iOS/AutoBridge.c:5750 → iOS/AutoBridge.c:5539 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').plist.decode_binary` = `plist.decode_binary` | — | — | có | iOS/AutoBridge.c:5693 | tests/compat/observed_spd.lua; tests/handbook (C); tests/handbook/file.lua | PC đạt (3 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `require('sz').plist.dump` = `plist.dump` | có | có | có | Lua/compat/std.lua:433 → Lua/compat/std.lua:423 | tests/compat/observed_cbase.lua:70; tests/compat/observed_n4sys.lua:43; tests/compat/observed_spd.lua:10; tests/handbook (C) | PC đạt (7 bài) | không | TEST-PASS |  |
+| `require('sz').plist.dump` = `plist.dump` | có | có | có | Lua/compat/std.lua:425 → Lua/compat/std.lua:423 | tests/compat/observed_cbase.lua:70; tests/compat/observed_n4sys.lua:43; tests/compat/observed_spd.lua:10; tests/handbook (C) | PC đạt (7 bài) | không | TEST-PASS |  |
 | `require('sz').plist.encode` = `plist.encode` | — | — | có | iOS/AutoBridge.c:5589 → iOS/AutoBridge.c:5548 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').plist.encode_binary` = `plist.encode_binary` | — | — | có | iOS/AutoBridge.c:5601 → iOS/AutoBridge.c:5533 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').plist.is_wrapped` = `plist.is_wrapped` | — | — | có | iOS/AutoBridge.c:5511 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('sz').plist.load` = `plist.load` | có | có | có | Lua/compat/std.lua:433 → Lua/compat/std.lua:423 | tests/compat/observed_cbase.lua:73; tests/compat/observed_n4sys.lua:43; tests/compat/observed_spd.lua:15; tests/compat/system_sysmisc.lua:6 | PC đạt (10 bài) | không | TEST-PASS |  |
-| `require('sz').plist.read` = `plist.read` | có | có | có | Lua/compat/std.lua:433 → Lua/compat/std.lua:423 | tests/compat/observed_1223.lua:7; tests/handbook/file.lua:64; tests/handbook/origpath.lua:16 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('sz').plist.load` = `plist.load` | có | có | có | Lua/compat/std.lua:425 → Lua/compat/std.lua:423 | tests/compat/observed_cbase.lua:73; tests/compat/observed_n4sys.lua:43; tests/compat/observed_spd.lua:15; tests/compat/system_sysmisc.lua:6 | PC đạt (10 bài) | không | TEST-PASS |  |
+| `require('sz').plist.read` = `plist.read` | có | có | có | Lua/compat/std.lua:425 → Lua/compat/std.lua:423 | tests/compat/observed_1223.lua:7; tests/handbook/file.lua:64; tests/handbook/origpath.lua:16 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').plist.uid` = `plist.uid` | — | — | có | iOS/AutoBridge.c:5510 → iOS/AutoBridge.c:5504 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').plist.wrap_tag` = `plist.wrap_tag` | — | — | có | iOS/AutoBridge.c:5512 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').plist.write` = `plist.write` | có | có | có | Lua/compat/std.lua:23 → iOS/AutoBridge.c:5863 | tests/compat/observed_files.lua:70; tests/compat/system_root.lua:17; tests/handbook (C); tests/handbook/file.lua:65 | PC đạt (5 bài) | không | TEST-PASS |  |
@@ -2700,16 +2516,16 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').pos.touchMoveTo` = `pos.touchMoveTo` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:246 | tests/compat/ts_actions.lua:42 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').pos.touch_move_to` = `pos.touch_move_to` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:246 | tests/compat/observed_n4touch.lua:178; tests/compat/ts_actions.lua:41 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('sz').pos.unpack` = `pos.unpack` | có | có | có | Lua/compat/ts.c:62 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').sqlite3.__newindex` = `require('lsqlite3').__newindex` | có | có | có | third_party/lsqlite3/lsqlite3.c:2384 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').sqlite3.backup_init` = `require('lsqlite3').backup_init` | có | có | có | third_party/lsqlite3/lsqlite3.c:1713 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').sqlite3.complete` = `require('lsqlite3').complete` | có | có | có | third_party/lsqlite3/lsqlite3.c:2302 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').sqlite3.__newindex` = `require('lsqlite3').__newindex` | có | có | có | third_party/lsqlite3/lsqlite3.c:2384 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('sz').sqlite3.backup_init` = `require('lsqlite3').backup_init` | có | có | có | third_party/lsqlite3/lsqlite3.c:1713 | tests/extlibs/sqlite.lua:46 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('sz').sqlite3.complete` = `require('lsqlite3').complete` | có | có | có | third_party/lsqlite3/lsqlite3.c:2302 | tests/extlibs/sqlite.lua:55 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').sqlite3.last_detail` = `require('lsqlite3').last_detail` | — | — | có | third_party/lsqlite3/lsqlite3.c:82 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('sz').sqlite3.lversion` = `require('lsqlite3').lversion` | có | có | có | third_party/lsqlite3/lsqlite3.c:2397 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').sqlite3.open` = `require('lsqlite3').open` | có | có | có | Lua/extlibs/extlibs.c:408 → third_party/lsqlite3/lsqlite3.c:2361 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').sqlite3.open_memory` = `require('lsqlite3').open_memory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2367 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').sqlite3.open_ptr` = `require('lsqlite3').open_ptr` | có | có | có | third_party/lsqlite3/lsqlite3.c:2376 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').sqlite3.temp_directory` = `require('lsqlite3').temp_directory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2309 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').sqlite3.version` = `require('lsqlite3').version` | có | có | có | third_party/lsqlite3/lsqlite3.c:2297 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').sqlite3.lversion` = `require('lsqlite3').lversion` | có | có | có | third_party/lsqlite3/lsqlite3.c:2397 | tests/extlibs/sqlite.lua:2 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('sz').sqlite3.open` = `require('lsqlite3').open` | có | có | có | Lua/extlibs/extlibs.c:408 → third_party/lsqlite3/lsqlite3.c:2361 | tests/extlibs-ssl (C); tests/extlibs/origpath.lua:3; tests/extlibs/samples.lua:172; tests/extlibs/sqlite.lua:45 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('sz').sqlite3.open_memory` = `require('lsqlite3').open_memory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2367 | tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:3 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('sz').sqlite3.open_ptr` = `require('lsqlite3').open_ptr` | có | có | có | third_party/lsqlite3/lsqlite3.c:2376 | tests/extlibs/sqlite.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('sz').sqlite3.temp_directory` = `require('lsqlite3').temp_directory` | có | có | có | third_party/lsqlite3/lsqlite3.c:2309 | tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:54 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('sz').sqlite3.version` = `require('lsqlite3').version` | có | có | có | third_party/lsqlite3/lsqlite3.c:2297 | tests/extlibs/sqlite.lua:2 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').system.MGCopyAnswer` = `sys.MGCopyAnswer` | có | có | có | Lua/compat/system.lua:284 → Lua/compat/system.lua:17 | tests/compat/input.lua:80; tests/compat/system.lua:35; tests/compat/system_hb.lua:16; tests/handbook/system.lua:10 | PC đạt (4 bài) | không | UNVERIFIED |  |
 | `require('sz').system.alert` = `sys.alert` | có | có | có | Lua/compat/system.lua:461 → Lua/handbook/handbook.lua:12 | tests/compat/observed_n6page.lua:4; tests/handbook (C); tests/handbook/device.lua:19 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `require('sz').system.assistive_touch` = `sys.assistive_touch` | — | có NEW | có | Lua/compat/system.lua:207 → Lua/compat/system.lua:209 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
@@ -2725,11 +2541,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').system.dismiss_alerts` = `sys.dismiss_alerts` | có | có | có | Lua/compat/system.lua:309 → iOS/AutoBridge.c:1251 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.dismiss_alerts: chỉ có trên iOS, hoặc hệ thống từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('sz').system.dlopen` = `sys.dlopen` | có | có | có | Lua/compat/system.lua:479 → Lua/compat/std_proc.c:554 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.free_disk_space` = `sys.free_disk_space` | có | có | có | Lua/compat/system.lua:289 → Lua/compat/system.lua:13 | tests/compat/system.lua:35; tests/handbook/device.lua:14 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `require('sz').system.getegid` = `sys.getegid` | có | có | có | Lua/compat/std.lua:311 → Lua/compat/std_proc.c:448 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').system.getegid` = `sys.getegid` | có | có | có | Lua/compat/std.lua:303 → Lua/compat/std_proc.c:448 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').system.geteuid` = `sys.geteuid` | có | có | có | Lua/compat/std_proc.c:445 | tests/compat/observed_1223.lua:8; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('sz').system.getgid` = `sys.getgid` | có | có | có | Lua/compat/std.lua:311 → Lua/compat/std_proc.c:447 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('sz').system.getgid` = `sys.getgid` | có | có | có | Lua/compat/std.lua:303 → Lua/compat/std_proc.c:447 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').system.getpgid` = `sys.getpgid` | có | có | có | Lua/compat/std_proc.c:449 | tests/compat/observed_n4sys.lua:39; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
-| `require('sz').system.getpid` = `sys.getpid` | có | có | có | iOS/AutoBridge.c:1960 | tests/compat/shell_mv_volumes.lua:5; tests/compat/std_new.lua:74; tests/compat/ts_actions.lua:128; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
+| `require('sz').system.getpid` = `sys.getpid` | có | có | có | iOS/AutoBridge.c:1960 | tests/compat/shell_mv_volumes.lua:5; tests/compat/std_new.lua:74; tests/compat/ts_actions.lua:128; tests/extlibs/unix.lua:32 | PC đạt (6 bài) | không | UNVERIFIED |  |
 | `require('sz').system.getppid` = `sys.getppid` | có | có | có | iOS/AutoBridge.c:1961 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').system.getuid` = `sys.getuid` | có | có | có | Lua/compat/std_proc.c:446 | tests/compat/observed_1223.lua:8; tests/compat/observed_cbase.lua:103; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').system.halt` = `sys.halt` | có | có | có | Lua/compat/system.lua:295 → Lua/compat/system.lua:294 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.halt: reboot3: no | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
@@ -2749,14 +2565,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').system.local_ip` = `sys.local_ip` | — | — | có | iOS/AutoBridge.c:2078 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').system.localwifiaddr` = `device.ifaddrs` | có | có | có | Lua/compat/system.lua:183 → Lua/compat/system.lua:13 | tests/compat/hb_device.lua:16; tests/compat/system.lua:36; tests/handbook/device.lua:28 | PC đạt (3 bài) | không | UNVERIFIED |  |
 | `require('sz').system.location_services` = `sys.location_services` | — | có NEW | có | Lua/handbook/handbook.lua:733 → iOS/AutoBridge.c:7463 | tests/handbook/device.lua:16 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('sz').system.log` = `sys.log` | có | có | có | Lua/handbook/handbook.lua:134 → iOS/AutoBridge.c:1273 | tests/compat/observed_files.lua:76; tests/compat/observed_jsgap.lua:54; tests/compat/observed_line_errors.lua:7; tests/compat/observed_n4sys.lua:49 | PC đạt (11 bài) | không | TEST-PASS |  |
+| `require('sz').system.log` = `sys.log` | có | có | có | Lua/handbook/handbook.lua:134 → iOS/AutoBridge.c:1273 | tests/compat/observed_files.lua:76; tests/compat/observed_jsgap.lua:54; tests/compat/observed_line_errors.lua:7; tests/compat/observed_n4sys.lua:49 | PC đạt (31 bài) | không | TEST-PASS |  |
 | `require('sz').system.lstat` = `sys.lstat` | — | — | có | iOS/AutoBridge.c:2001 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').system.memory_info` = `sys.memory_info` | có | có | có | Lua/compat/system.lua:288 | tests/handbook/device.lua:14 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.mgcopyanswer` = `sys.MGCopyAnswer` | có | có | có | Lua/compat/system.lua:285 → Lua/compat/system.lua:284 | tests/compat/input.lua:80; tests/compat/system.lua:35; tests/compat/system_hb.lua:16; tests/handbook/system.lua:10 | PC đạt (4 bài) | không | UNVERIFIED |  |
 | `require('sz').system.mkdir_p` = `sys.mkdir_p` | có | có | có | Lua/handbook/handbook.lua:244 → Lua/handbook/handbook.lua:12 | tests/compat/observed_spd.lua:24; tests/handbook (C); tests/handbook/origpath.lua:6; tests/handbook/regress61.lua:29 | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').system.mode_to_permstr` = `sys.mode_to_permstr` | có | có | có | Lua/compat/std.c:54 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('sz').system.msleep` = `sys.msleep` | có | có | có | Lua/handbook/handbook.lua:516 → iOS/AutoBridge.c:1251 | tests/compat/observed_jsgap.lua:51; tests/compat/observed_jsnode.lua:111; tests/compat/observed_jsurl.lua:146; tests/compat/observed_n4touch.lua:170 | PC đạt (29 bài) | không | TEST-PASS |  |
-| `require('sz').system.mtime` = `sys.mtime` | có | có | có | iOS/AutoBridge.c:1927 | tests/compat/observed_n4touch.lua:163; tests/compat/observed_n6page.lua:4; tests/compat/input.lua:6; tests/compat/jsnet_formdata.lua:11 | PC đạt (18 bài) | không | TEST-PASS |  |
+| `require('sz').system.msleep` = `sys.msleep` | có | có | có | Lua/handbook/handbook.lua:516 → iOS/AutoBridge.c:1251 | tests/compat/observed_jsgap.lua:51; tests/compat/observed_jsnode.lua:111; tests/compat/observed_jsurl.lua:146; tests/compat/observed_n4touch.lua:170 | PC đạt (37 bài) | không | TEST-PASS |  |
+| `require('sz').system.mtime` = `sys.mtime` | có | có | có | iOS/AutoBridge.c:1927 | tests/compat/observed_n4touch.lua:163; tests/compat/observed_n6page.lua:4; tests/compat/input.lua:6; tests/compat/jsnet_formdata.lua:11 | PC đạt (20 bài) | không | TEST-PASS |  |
 | `require('sz').system.net_time` = `sys.net_time` | có | có | có | Lua/handbook/handbook.lua:684 → Lua/handbook/handbook.lua:12 | tests/handbook/device.lua:16 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.nohup` = `sys.nohup` | có | có | có | Lua/compat/std.lua:316 → Lua/compat/std_proc.c:349 | tests/compat/std_new.lua:41; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('sz').system.osversion` = `sys.version` | có | có | có | Lua/compat/std.lua:415 → iOS/AutoBridge.c:3803 | tests/compat/observed_spd.lua:37 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -2791,9 +2607,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').system.sleep` = `sys.sleep` | có | có | có | Lua/handbook/handbook.lua:643 → Lua/handbook/handbook.lua:468 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.stat` = `sys.stat` | — | — | có | iOS/AutoBridge.c:2000 | tests/handbook/origpath.lua:10 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('sz').system.statvfs` = `sys.statvfs` | — | — | có | iOS/AutoBridge.c:2003 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('sz').system.task` = `sys.task` | có | có | có | Lua/compat/std.lua:397 → Lua/compat/std.lua:51 | tests/compat/std_new.lua:25; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `require('sz').system.task0` = `sys.task0` | có | có | có | Lua/compat/std.lua:397 → Lua/compat/std.lua:51 | tests/compat/std_new.lua:80; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `require('sz').system.tick` = `sys.tick` | — | — | có | iOS/AutoBridge.c:1295 | tests/compat/std_new.lua:42; tests/handbook (C); tests/handbook/findimage.lua:31; tests/handbook/regress61.lua:50 | PC đạt (4 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('sz').system.task` = `sys.task` | có | có | có | Lua/compat/std.lua:389 → Lua/compat/std.lua:397 | tests/compat/std_new.lua:25; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').system.task0` = `sys.task0` | có | có | có | Lua/compat/std.lua:389 → Lua/compat/std.lua:397 | tests/compat/std_new.lua:80; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('sz').system.tick` = `sys.tick` | — | — | có | iOS/AutoBridge.c:1295 | tests/compat/std_new.lua:42; tests/compat_net/lcurl_own.lua:7; tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:51 | PC đạt (8 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `require('sz').system.time` = `sys.time` | có | có | có | Lua/compat/std.lua:314 → Lua/compat/std_proc.c:543 | tests/compat/observed_behav2.lua:13; tests/compat/observed_behav3.lua:13; tests/compat/observed_behav3_dict.lua:13; tests/compat/observed_dc.lua | PC đạt (7 bài) | không | TEST-PASS |  |
 | `require('sz').system.time_of_day` = `sys.time_of_day` | có | có | có | Lua/compat/std_proc.c:543 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('sz').system.times` = `sys.times` | — | — | có | iOS/AutoBridge.c:2060 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -2801,7 +2617,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('sz').system.total_memory` = `sys.total_memory` | — | — | có | Lua/handbook/handbook.lua:678 → iOS/AutoBridge.c:1946 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `require('sz').system.user_tracking` = `sys.user_tracking` | — | có NEW | có | Lua/compat/system.lua:300 → Lua/compat/system.lua:302 | tests/compat/system_hb.lua:5 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `require('sz').system.utsname` = `sys.utsname` | — | — | có | iOS/AutoBridge.c:1968 | tests/compat/std_more.lua:54; tests/compat/std_new.lua:50 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
-| `require('sz').system.version` = `sys.version` | có | có | có | Lua/compat/std.lua:371 → iOS/AutoBridge.c:3803 | tests/compat/observed_spd.lua:37 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('sz').system.version` = `sys.version` | có | có | có | Lua/compat/std.lua:363 → iOS/AutoBridge.c:3803 | tests/compat/observed_spd.lua:37 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('sz').system.xtversion` = `sys.xtversion` | có | có | có | Lua/compat/system.lua:463 | tests/compat/observed_1223.lua:8; tests/compat/observed_sysmods.lua:10; tests/compat/system_hb.lua:14; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `require('sz').system.zeversion` = `sys.xtversion` | có | có | có | Lua/compat/system.lua:463 | tests/compat/observed_1223.lua:8; tests/compat/observed_sysmods.lua:10; tests/compat/system_hb.lua:14; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 
@@ -2819,7 +2635,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('timerwheel').new` | có | có | có | Lua/compat/net.lua:18 → iOS/AutoBridge.c:1847 | tests/compat/observed_oss.lua:113; tests/compat/net_modules.lua:6 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('timerwheel').new` | có | có | có | Lua/compat/net.lua:18 → iOS/AutoBridge.c:1847 | tests/compat/observed_oss.lua:113; tests/compat/net_modules.lua:6; tests/compat_net/oss.lua:17 | PC đạt (3 bài) | không | TEST-PASS |  |
 
 ## ui_element
 
@@ -2872,193 +2688,193 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('unix').LOG_MASK` | có | có | có | third_party/lunix/src/unix.c:7954 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').LOG_UPTO` | có | có | có | third_party/lunix/src/unix.c:7961 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').LOG_MASK` | có | có | có | third_party/lunix/src/unix.c:7954 | tests/extlibs/unix_lib.lua:74 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').LOG_UPTO` | có | có | có | third_party/lunix/src/unix.c:7961 | tests/extlibs/unix_lib.lua:92 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').S_ISBLK` | có | có | có | third_party/lunix/src/unix.c:9440 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('unix').S_ISCHR` | có | có | có | third_party/lunix/src/unix.c:9445 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').S_ISDIR` | có | có | có | third_party/lunix/src/unix.c:9450 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').S_ISFIFO` | có | có | có | third_party/lunix/src/unix.c:9455 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').S_ISLNK` | có | có | có | third_party/lunix/src/unix.c:9465 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').S_ISREG` | có | có | có | third_party/lunix/src/unix.c:9460 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').S_ISDIR` | có | có | có | third_party/lunix/src/unix.c:9450 | tests/extlibs/unix.lua:27; tests/extlibs/unix_lib.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').S_ISFIFO` | có | có | có | third_party/lunix/src/unix.c:9455 | tests/extlibs/unix_lib.lua:38 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').S_ISLNK` | có | có | có | third_party/lunix/src/unix.c:9465 | tests/extlibs/unix.lua:21; tests/extlibs/unix_lib.lua:20 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').S_ISREG` | có | có | có | third_party/lunix/src/unix.c:9460 | tests/extlibs/unix.lua:21; tests/extlibs/unix_lib.lua:24 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').S_ISSOCK` | có | có | có | third_party/lunix/src/unix.c:9470 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix')._exit` = `require('unix').exit` | có | có | có | Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').accept` | có | có | có | third_party/lunix/src/unix.c:5297 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').access` | có | có | có | third_party/lunix/src/unix.c:5338 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:22 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('unix').arc4random` | có | có | có | third_party/lunix/src/unix.c:5360 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').arc4random_buf` | có | có | có | Lua/extlibs/unix.lua:15 → Lua/extlibs/unix.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').arc4random_stir` | có | có | có | third_party/lunix/src/unix.c:5395 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').arc4random_uniform` | có | có | có | Lua/extlibs/unix.lua:21 → third_party/lunix/src/unix.c:5418 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').bind` | có | có | có | third_party/lunix/src/unix.c:5443 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').bitand` | có | có | có | third_party/lunix/src/unix.c:5457 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').bitor` | có | có | có | third_party/lunix/src/unix.c:5464 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').chdir` | có | có | có | third_party/lunix/src/unix.c:5484 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').chmod` | có | có | có | third_party/lunix/src/unix.c:5503 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').chown` | có | có | có | third_party/lunix/src/unix.c:5548 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').chroot` | có | có | có | third_party/lunix/src/unix.c:5569 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').clearerr` | có | có | có | third_party/lunix/src/unix.c:5581 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').clock_gettime` | có | có | có | third_party/lunix/src/unix.c:5590 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').close` | có | có | có | third_party/lunix/src/unix.c:5706 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').closedir` | có | có | có | third_party/lunix/src/unix.c:5742 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix')._exit` = `require('unix').exit` | có | có | có | Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').accept` | có | có | có | third_party/lunix/src/unix.c:5297 | tests/extlibs/unix_lib.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').access` | có | có | có | third_party/lunix/src/unix.c:5338 | tests/extlibs/unix.lua:25; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').alarm` | có | có | có | Lua/compat/std_posix.lua:22 → Lua/compat/std_posix.lua:6 | tests/compat/std_new.lua:42; tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:84 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('unix').arc4random` | có | có | có | third_party/lunix/src/unix.c:5360 | tests/extlibs/unix.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').arc4random_buf` | có | có | có | Lua/extlibs/unix.lua:15 → Lua/extlibs/unix.lua:7 | tests/extlibs/unix.lua:40; tests/extlibs/unix_lib.lua:74 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('unix').arc4random_stir` | có | có | có | third_party/lunix/src/unix.c:5395 | tests/extlibs/unix_lib.lua:74 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').arc4random_uniform` | có | có | có | Lua/extlibs/unix.lua:21 → third_party/lunix/src/unix.c:5418 | tests/extlibs/unix.lua:40; tests/extlibs/unix_lib.lua:74 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').bind` | có | có | có | third_party/lunix/src/unix.c:5443 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:42 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').bitand` | có | có | có | third_party/lunix/src/unix.c:5457 | tests/extlibs/unix.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').bitor` | có | có | có | third_party/lunix/src/unix.c:5464 | tests/extlibs/unix.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').chdir` | có | có | có | third_party/lunix/src/unix.c:5484 | tests/extlibs/unix.lua:28; tests/extlibs/unix_lib.lua:26 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').chmod` | có | có | có | third_party/lunix/src/unix.c:5503 | tests/extlibs/unix.lua:11; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').chown` | có | có | có | third_party/lunix/src/unix.c:5548 | tests/extlibs/unix.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').chroot` | có | có | có | third_party/lunix/src/unix.c:5569 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Operation not permitted | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').clearerr` | có | có | có | third_party/lunix/src/unix.c:5581 | tests/extlibs/unix_lib.lua:14 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').clock_gettime` | có | có | có | third_party/lunix/src/unix.c:5590 | tests/extlibs/unix.lua:34; tests/extlibs/unix_lib.lua:36 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').close` | có | có | có | third_party/lunix/src/unix.c:5706 | tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:11 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').closedir` | có | có | có | third_party/lunix/src/unix.c:5742 | tests/extlibs/unix_lib.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').closelog` | có | có | có | third_party/lunix/src/unix.c:5747 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').compl` | có | có | có | third_party/lunix/src/unix.c:5685 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').connect` | có | có | có | third_party/lunix/src/unix.c:5692 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').dup` | có | có | có | third_party/lunix/src/unix.c:5754 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').dup2` | có | có | có | third_party/lunix/src/unix.c:5768 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').execl` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').compl` | có | có | có | third_party/lunix/src/unix.c:5685 | tests/extlibs/unix.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').connect` | có | có | có | third_party/lunix/src/unix.c:5692 | tests/extlibs/unix_lib.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').dup` | có | có | có | third_party/lunix/src/unix.c:5754 | tests/extlibs/unix_lib.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').dup2` | có | có | có | third_party/lunix/src/unix.c:5768 | tests/extlibs/unix_lib.lua:11 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').execl` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: No such file or directory | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('unix').execlp` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').execve` | có | có | có | Lua/extlibs/unix.lua:42 → Lua/extlibs/lunix.c:294 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').execvp` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').exit` | có | có | có | Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').faccessat` | có | có | có | third_party/lunix/src/unix.c:5966 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fchmod` | có | có | có | third_party/lunix/src/unix.c:5503 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').fchown` | có | có | có | third_party/lunix/src/unix.c:5548 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fcntl` | có | có | có | Lua/extlibs/lunix.c:265 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fdopen` | có | có | có | third_party/lunix/src/unix.c:6236 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fdopendir` | có | có | có | third_party/lunix/src/unix.c:6257 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fdup` | có | có | có | third_party/lunix/src/unix.c:6277 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').feof` | có | có | có | third_party/lunix/src/unix.c:6303 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').ferror` | có | có | có | third_party/lunix/src/unix.c:6309 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fgetc` | có | có | có | Lua/extlibs/lunix.c:276 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fileno` | có | có | có | third_party/lunix/src/unix.c:6332 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').flockfile` | có | có | có | third_party/lunix/src/unix.c:6341 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fnmatch` | có | có | có | third_party/lunix/src/unix.c:6366 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fopen` | có | có | có | Lua/extlibs/lunix.c:300 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fopenat` | — | — | có | Lua/extlibs/lunix.c:300 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('unix').fork` | có | có | có | Lua/compat/std_proc.c:433 | tests/compat/observed_speed2.lua:31; tests/compat/std_new.lua:51 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('unix').fpathconf` | có | có | có | third_party/lunix/src/unix.c:8547 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fpipe` | có | có | có | third_party/lunix/src/unix.c:6513 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').fstat` | có | có | có | third_party/lunix/src/unix.c:10170 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').fstatat` | — | — | có | third_party/lunix/src/unix.c:6395 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('unix').fsync` | có | có | có | third_party/lunix/src/unix.c:6409 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').ftrylockfile` | có | có | có | third_party/lunix/src/unix.c:6421 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').funlockfile` | có | có | có | third_party/lunix/src/unix.c:6428 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').gai_strerror` | có | có | có | third_party/lunix/src/unix.c:6557 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getaddrinfo` | có | có | có | third_party/lunix/src/unix.c:6701 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getc` | có | có | có | Lua/extlibs/lunix.c:276 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getcwd` | có | có | có | third_party/lunix/src/unix.c:6758 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:483 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getenv` | có | có | có | Lua/extlibs/unix.lua:12 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:497 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:511 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getgrgid` | có | có | có | third_party/lunix/src/unix.c:6843 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getgrnam` | có | có | có | third_party/lunix/src/unix.c:6843 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getgroups` | có | có | có | third_party/lunix/src/unix.c:6924 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').gethostname` | có | có | có | third_party/lunix/src/unix.c:6955 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getifaddrs` | có | có | có | third_party/lunix/src/unix.c:7118 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getmode` | có | có | có | third_party/lunix/src/unix.c:6802 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getnameinfo` | có | có | có | third_party/lunix/src/unix.c:7163 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getopt` | có | có | có | third_party/lunix/src/unix.c:7259 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getpeername` | có | có | có | third_party/lunix/src/unix.c:7287 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getpgid` | có | có | có | third_party/lunix/src/unix.c:7298 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getpgrp` | có | có | có | third_party/lunix/src/unix.c:7311 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getpid` | có | có | có | third_party/lunix/src/unix.c:7318 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getppid` | có | có | có | third_party/lunix/src/unix.c:7325 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').execve` | có | có | có | Lua/extlibs/unix.lua:42 → Lua/extlibs/lunix.c:294 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').execvp` | có | có | có | Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: No such file or directory | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').exit` | có | có | có | Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').faccessat` | có | có | có | third_party/lunix/src/unix.c:5966 | tests/extlibs/unix_lib.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').fchmod` | có | có | có | third_party/lunix/src/unix.c:5503 | tests/extlibs/unix.lua:11; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').fchown` | có | có | có | third_party/lunix/src/unix.c:5548 | tests/extlibs/unix.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').fcntl` | có | có | có | Lua/extlibs/lunix.c:265 | tests/extlibs/unix_lib.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').fdopen` | có | có | có | third_party/lunix/src/unix.c:6236 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:17 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').fdopendir` | có | có | có | third_party/lunix/src/unix.c:6257 | tests/extlibs/unix_lib.lua:26 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').fdup` | có | có | có | third_party/lunix/src/unix.c:6277 | tests/extlibs/unix_lib.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').feof` | có | có | có | third_party/lunix/src/unix.c:6303 | tests/extlibs/unix_lib.lua:14 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').ferror` | có | có | có | third_party/lunix/src/unix.c:6309 | tests/extlibs/unix_lib.lua:14 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').fgetc` | có | có | có | Lua/extlibs/lunix.c:276 | tests/extlibs/unix_lib.lua:14 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').fileno` | có | có | có | third_party/lunix/src/unix.c:6332 | tests/extlibs/unix_lib.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').flockfile` | có | có | có | third_party/lunix/src/unix.c:6341 | tests/extlibs/unix_lib.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').fnmatch` | có | có | có | third_party/lunix/src/unix.c:6366 | tests/extlibs/unix_lib.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').fopen` | có | có | có | Lua/extlibs/lunix.c:300 | tests/extlibs/unix_lib.lua:14 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').fopenat` | — | — | có | Lua/extlibs/lunix.c:300 | tests/extlibs/unix_lib.lua:21 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('unix').fork` | có | có | có | Lua/compat/std_proc.c:433 | tests/compat/observed_speed2.lua:31; tests/compat/std_new.lua:51; tests/extlibs-ssl (C); tests/extlibs/unix.lua:44 | PC đạt (5 bài) | không | TEST-PASS |  |
+| `require('unix').fpathconf` | có | có | có | third_party/lunix/src/unix.c:8547 | tests/extlibs/unix_lib.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').fpipe` | có | có | có | third_party/lunix/src/unix.c:6513 | tests/extlibs/unix_lib.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').fstat` | có | có | có | third_party/lunix/src/unix.c:10170 | tests/extlibs/samples.lua:231; tests/extlibs/unix.lua:11; tests/extlibs/unix_lib.lua:11; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('unix').fstatat` | — | — | có | third_party/lunix/src/unix.c:6395 | tests/extlibs/unix_lib.lua:19 | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('unix').fsync` | có | có | có | third_party/lunix/src/unix.c:6409 | tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:9 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').ftrylockfile` | có | có | có | third_party/lunix/src/unix.c:6421 | tests/extlibs/unix_lib.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').funlockfile` | có | có | có | third_party/lunix/src/unix.c:6428 | tests/extlibs/unix_lib.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').gai_strerror` | có | có | có | third_party/lunix/src/unix.c:6557 | tests/extlibs/unix_lib.lua:60 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getaddrinfo` | có | có | có | third_party/lunix/src/unix.c:6701 | tests/extlibs/unix_lib.lua:58 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getc` | có | có | có | Lua/extlibs/lunix.c:276 | tests/extlibs/unix_lib.lua:14 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').getcwd` | có | có | có | third_party/lunix/src/unix.c:6758 | tests/extlibs/unix.lua:28; tests/extlibs/unix_lib.lua:26 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').getegid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:483 | tests/extlibs/unix.lua:32 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getenv` | có | có | có | Lua/extlibs/unix.lua:12 | tests/extlibs/unix.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').geteuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:497 | tests/extlibs/unix.lua:32 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getgid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:511 | tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').getgrgid` | có | có | có | third_party/lunix/src/unix.c:6843 | tests/extlibs/unix_lib.lua:71 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getgrnam` | có | có | có | third_party/lunix/src/unix.c:6843 | tests/extlibs/unix_lib.lua:71 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getgroups` | có | có | có | third_party/lunix/src/unix.c:6924 | tests/extlibs/unix_lib.lua:72 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').gethostname` | có | có | có | third_party/lunix/src/unix.c:6955 | tests/extlibs/unix.lua:36 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getifaddrs` | có | có | có | third_party/lunix/src/unix.c:7118 | tests/extlibs/unix.lua:38 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getmode` | có | có | có | third_party/lunix/src/unix.c:6802 | tests/extlibs/unix.lua:16 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getnameinfo` | có | có | có | third_party/lunix/src/unix.c:7163 | tests/extlibs/unix_lib.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getopt` | có | có | có | third_party/lunix/src/unix.c:7259 | tests/extlibs/unix_lib.lua:68 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getpeername` | có | có | có | third_party/lunix/src/unix.c:7287 | tests/extlibs/unix_lib.lua:43 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getpgid` | có | có | có | third_party/lunix/src/unix.c:7298 | tests/extlibs/unix.lua:46 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getpgrp` | có | có | có | third_party/lunix/src/unix.c:7311 | tests/extlibs/unix.lua:46 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getpid` | có | có | có | third_party/lunix/src/unix.c:7318 | tests/extlibs-ssl (C); tests/extlibs/unix.lua:32; tests/extlibs/unix_lib.lua:80 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('unix').getppid` | có | có | có | third_party/lunix/src/unix.c:7325 | tests/extlibs/unix.lua:32 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').getprogname` | có | có | có | Lua/extlibs/unix.lua:11 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getpwnam` | có | có | có | third_party/lunix/src/unix.c:7380 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getpwuid` | có | có | có | third_party/lunix/src/unix.c:7380 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getrlimit` | có | có | có | third_party/lunix/src/unix.c:7599 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getrusage` | có | có | có | third_party/lunix/src/unix.c:7628 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getsockname` | có | có | có | third_party/lunix/src/unix.c:7663 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').gettimeofday` | có | có | có | third_party/lunix/src/unix.c:7644 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').grantpt` | có | có | có | third_party/lunix/src/unix.c:7710 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').getpwnam` | có | có | có | third_party/lunix/src/unix.c:7380 | tests/extlibs/unix.lua:46; tests/extlibs/unix_lib.lua:71 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').getpwuid` | có | có | có | third_party/lunix/src/unix.c:7380 | tests/extlibs/unix.lua:46; tests/extlibs/unix_lib.lua:71 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').getrlimit` | có | có | có | third_party/lunix/src/unix.c:7599 | tests/extlibs/unix.lua:46; tests/extlibs/unix_lib.lua:92 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').getrusage` | có | có | có | third_party/lunix/src/unix.c:7628 | tests/extlibs/unix_lib.lua:72 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getsockname` | có | có | có | third_party/lunix/src/unix.c:7663 | tests/extlibs/unix_lib.lua:42 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').gettimeofday` | có | có | có | third_party/lunix/src/unix.c:7644 | tests/extlibs/unix.lua:33 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').getuid` | có | có | có | Lua/compat/std_posix.lua:19 → third_party/luaposix/ext/posix/unistd.c:698 | tests/compat/observed_cbase.lua:103; tests/extlibs/samples.lua:230; tests/extlibs/unix.lua:18; tests/extlibs/unix_lib.lua:76 | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('unix').grantpt` | có | có | có | third_party/lunix/src/unix.c:7710 | tests/extlibs/unix_lib.lua:75 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').ioctl` | có | có | có | third_party/lunix/src/unix.c:7722 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').isatty` | có | có | có | third_party/lunix/src/unix.c:7822 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').isatty` | có | có | có | third_party/lunix/src/unix.c:7822 | tests/extlibs/unix_lib.lua:72 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').issetugid` | có | có | có | third_party/lunix/src/unix.c:7872 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').kill` | có | có | có | Lua/extlibs/unix.lua:27 → Lua/extlibs/unix.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').lchown` | có | có | có | third_party/lunix/src/unix.c:7895 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').link` | có | có | có | third_party/lunix/src/unix.c:7908 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').listen` | có | có | có | third_party/lunix/src/unix.c:7927 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').lockf` | có | có | có | third_party/lunix/src/unix.c:7940 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').lseek` | có | có | có | third_party/lunix/src/unix.c:7968 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').lstat` | có | có | có | third_party/lunix/src/unix.c:7985 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').mkdir` | có | có | có | third_party/lunix/src/unix.c:8046 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').mkdirat` | — | — | có | third_party/lunix/src/unix.c:8069 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('unix').mkfifo` | có | có | có | third_party/lunix/src/unix.c:8084 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').mkpath` | có | có | có | Lua/extlibs/lunix.c:272 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('unix').open` | có | có | có | Lua/extlibs/lunix.c:300 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').openat` | — | — | có | Lua/extlibs/lunix.c:300 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('unix').opendir` | có | có | có | third_party/lunix/src/unix.c:8477 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').openlog` | có | có | có | third_party/lunix/src/unix.c:8517 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').pathconf` | có | có | có | third_party/lunix/src/unix.c:8547 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').pipe` | có | có | có | third_party/lunix/src/unix.c:8571 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').poll` | có | có | có | third_party/lunix/src/unix.c:8615 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').kill` | có | có | có | Lua/extlibs/unix.lua:27 → Lua/extlibs/unix.lua:7 | tests/extlibs/unix_lib.lua:80 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').lchown` | có | có | có | third_party/lunix/src/unix.c:7895 | tests/extlibs/unix.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').link` | có | có | có | third_party/lunix/src/unix.c:7908 | tests/extlibs/unix.lua:22 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').listen` | có | có | có | third_party/lunix/src/unix.c:7927 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:42 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').lockf` | có | có | có | third_party/lunix/src/unix.c:7940 | tests/extlibs/unix_lib.lua:30 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').lseek` | có | có | có | third_party/lunix/src/unix.c:7968 | tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:12 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').lstat` | có | có | có | third_party/lunix/src/unix.c:7985 | tests/extlibs/unix.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').mkdir` | có | có | có | third_party/lunix/src/unix.c:8046 | tests/extlibs/unix.lua:30; tests/extlibs/unix_lib.lua:5 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').mkdirat` | — | — | có | third_party/lunix/src/unix.c:8069 | tests/extlibs/unix_lib.lua:19 | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('unix').mkfifo` | có | có | có | third_party/lunix/src/unix.c:8084 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:38 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').mkpath` | có | có | có | Lua/extlibs/lunix.c:272 | tests/extlibs/unix.lua:27; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('unix').open` | có | có | có | Lua/extlibs/lunix.c:300 | tests/extlibs-ssl (C); tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:12 | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `require('unix').openat` | — | — | có | Lua/extlibs/lunix.c:300 | tests/extlibs/unix_lib.lua:19 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
+| `require('unix').opendir` | có | có | có | third_party/lunix/src/unix.c:8477 | tests/extlibs/unix_lib.lua:24 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').openlog` | có | có | có | third_party/lunix/src/unix.c:8517 | tests/extlibs/unix_lib.lua:92 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').pathconf` | có | có | có | third_party/lunix/src/unix.c:8547 | tests/extlibs/unix_lib.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').pipe` | có | có | có | third_party/lunix/src/unix.c:8571 | tests/extlibs-ssl (C); tests/extlibs/unix.lua:44; tests/extlibs/unix_lib.lua:33 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('unix').poll` | có | có | có | third_party/lunix/src/unix.c:8615 | tests/extlibs/unix_lib.lua:33 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').posix_fopenpt` | có | có | có | third_party/lunix/src/unix.c:8703 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').posix_openpt` | có | có | có | third_party/lunix/src/unix.c:8691 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').pread` | có | có | có | third_party/lunix/src/unix.c:8726 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').ptsname` | có | có | có | third_party/lunix/src/unix.c:8746 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').pwrite` | có | có | có | third_party/lunix/src/unix.c:8762 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').raise` | có | có | có | Lua/extlibs/unix.lua:28 → Lua/extlibs/unix.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').posix_openpt` | có | có | có | third_party/lunix/src/unix.c:8691 | tests/extlibs/unix_lib.lua:75 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').pread` | có | có | có | third_party/lunix/src/unix.c:8726 | tests/extlibs/unix_lib.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').ptsname` | có | có | có | third_party/lunix/src/unix.c:8746 | tests/extlibs/unix_lib.lua:75 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').pwrite` | có | có | có | third_party/lunix/src/unix.c:8762 | tests/extlibs/unix_lib.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').raise` | có | có | có | Lua/extlibs/unix.lua:28 → Lua/extlibs/unix.lua:7 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:80 | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `require('unix').raw_readlink` | — | có NEW | có | Lua/extlibs/unix.lua:48 → third_party/lunix/src/unix.c:8812 | tests/compat/observed_new1225.lua:36 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').raw_symlink` | — | có NEW | có | Lua/extlibs/unix.lua:49 → third_party/lunix/src/unix.c:10214 | tests/compat/observed_new1225.lua:36 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').read` | có | có | có | third_party/lunix/src/unix.c:8788 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').readdir` | có | có | có | third_party/lunix/src/unix.c:8807 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').readlink` | có | có | có | third_party/lunix/src/unix.c:8812 | tests/compat/observed_new1225.lua:36 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').readlinkat` | — | — | có | third_party/lunix/src/unix.c:8833 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('unix').realpath` | có | có | có | third_party/lunix/src/unix.c:8885 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').recv` | có | có | có | third_party/lunix/src/unix.c:8905 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').recvfrom` | có | có | có | third_party/lunix/src/unix.c:8925 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').recvfromto` | có | có | có | Lua/extlibs/lunix.c:275 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').regcomp` | có | có | có | third_party/lunix/src/unix.c:9276 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').regerror` | có | có | có | third_party/lunix/src/unix.c:9303 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').regexec` | có | có | có | third_party/lunix/src/unix.c:9312 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').regfree` | có | có | có | third_party/lunix/src/unix.c:9389 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').rename` | có | có | có | third_party/lunix/src/unix.c:9399 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').renameat` | — | — | có | third_party/lunix/src/unix.c:9413 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('unix').rewinddir` | có | có | có | third_party/lunix/src/unix.c:9429 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').rmdir` | có | có | có | third_party/lunix/src/unix.c:9475 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').send` | có | có | có | third_party/lunix/src/unix.c:9500 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sendto` | có | có | có | third_party/lunix/src/unix.c:9516 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sendtofrom` | có | có | có | third_party/lunix/src/unix.c:9534 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').read` | có | có | có | third_party/lunix/src/unix.c:8788 | tests/extlibs-ssl (C); tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:12 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('unix').readdir` | có | có | có | third_party/lunix/src/unix.c:8807 | tests/extlibs/unix_lib.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').readlink` | có | có | có | third_party/lunix/src/unix.c:8812 | tests/compat/observed_new1225.lua:36; tests/extlibs/unix.lua:21 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').readlinkat` | — | — | có | third_party/lunix/src/unix.c:8833 | tests/extlibs/unix_lib.lua:20 | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('unix').realpath` | có | có | có | third_party/lunix/src/unix.c:8885 | tests/extlibs/unix.lua:22; tests/extlibs/unix_lib.lua:26 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').recv` | có | có | có | third_party/lunix/src/unix.c:8905 | tests/extlibs/unix_lib.lua:44 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').recvfrom` | có | có | có | third_party/lunix/src/unix.c:8925 | tests/extlibs/unix_lib.lua:53 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').recvfromto` | có | có | có | Lua/extlibs/lunix.c:275 | tests/extlibs/unix_lib.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').regcomp` | có | có | có | third_party/lunix/src/unix.c:9276 | tests/extlibs/unix_lib.lua:65 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').regerror` | có | có | có | third_party/lunix/src/unix.c:9303 | tests/extlibs/unix_lib.lua:67 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').regexec` | có | có | có | third_party/lunix/src/unix.c:9312 | tests/extlibs/unix_lib.lua:65 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').regfree` | có | có | có | third_party/lunix/src/unix.c:9389 | tests/extlibs/unix_lib.lua:66 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').rename` | có | có | có | third_party/lunix/src/unix.c:9399 | tests/extlibs/unix.lua:23; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').renameat` | — | — | có | third_party/lunix/src/unix.c:9413 | tests/extlibs/unix_lib.lua:20 | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('unix').rewinddir` | có | có | có | third_party/lunix/src/unix.c:9429 | tests/extlibs/unix_lib.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').rmdir` | có | có | có | third_party/lunix/src/unix.c:9475 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: No such file or directory | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').send` | có | có | có | third_party/lunix/src/unix.c:9500 | tests/extlibs/unix_lib.lua:44 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sendto` | có | có | có | third_party/lunix/src/unix.c:9516 | tests/extlibs/unix_lib.lua:53 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sendtofrom` | có | có | có | third_party/lunix/src/unix.c:9534 | tests/extlibs/unix_lib.lua:55 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').setegid` | có | có | có | third_party/lunix/src/unix.c:9555 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').setenv` | có | có | có | third_party/lunix/src/unix.c:9567 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').setenv` | có | có | có | third_party/lunix/src/unix.c:9567 | tests/extlibs/unix.lua:45; tests/extlibs/unix_lib.lua:92 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('unix').seteuid` | có | có | có | third_party/lunix/src/unix.c:9572 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('unix').setgid` | có | có | có | third_party/lunix/src/unix.c:9584 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').setgroups` | có | có | có | third_party/lunix/src/unix.c:9596 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').setlocale` | có | có | có | third_party/lunix/src/unix.c:9623 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').setlogmask` | có | có | có | third_party/lunix/src/unix.c:9635 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').setgroups` | có | có | có | third_party/lunix/src/unix.c:9596 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Operation not permitted | không | SOURCE-READY | cần bài kiểm gọi đúng |
+| `require('unix').setlocale` | có | có | có | third_party/lunix/src/unix.c:9623 | tests/extlibs/unix_lib.lua:92 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').setlogmask` | có | có | có | third_party/lunix/src/unix.c:9635 | tests/extlibs/unix_lib.lua:92 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').setpgid` | có | có | có | third_party/lunix/src/unix.c:9644 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').setrlimit` | có | có | có | third_party/lunix/src/unix.c:9657 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').setrlimit` | có | có | có | third_party/lunix/src/unix.c:9657 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Operation not permitted | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `require('unix').setsid` | có | có | có | third_party/lunix/src/unix.c:9762 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').setsockopt` | có | có | có | third_party/lunix/src/unix.c:9678 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').setsockopt` | có | có | có | third_party/lunix/src/unix.c:9678 | tests/extlibs/unix_lib.lua:54 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').setuid` | có | có | có | third_party/lunix/src/unix.c:9774 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').shutdown` | có | có | có | third_party/lunix/src/unix.c:9487 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigaction` | có | có | có | third_party/lunix/src/unix.c:9786 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigaddset` | có | có | có | third_party/lunix/src/unix.c:9858 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigdelset` | có | có | có | third_party/lunix/src/unix.c:9871 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigemptyset` | có | có | có | third_party/lunix/src/unix.c:9849 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigfillset` | có | có | có | third_party/lunix/src/unix.c:9840 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigismember` | có | có | có | third_party/lunix/src/unix.c:9884 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigprocmask` | có | có | có | third_party/lunix/src/unix.c:9893 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigtimedwait` | có | có | có | Lua/extlibs/lunix.c:286 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sigwait` | có | có | có | Lua/extlibs/lunix.c:286 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').sleep` | có | có | có | Lua/extlibs/unix.lua:10 → iOS/AutoBridge.c:1251 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').socket` | có | có | có | third_party/lunix/src/unix.c:9976 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').socketpair` | có | có | có | third_party/lunix/src/unix.c:9991 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').stat` | có | có | có | third_party/lunix/src/unix.c:10170 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').strerror` | có | có | có | third_party/lunix/src/unix.c:10188 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').strsignal` | có | có | có | third_party/lunix/src/unix.c:10207 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').symlink` | có | có | có | third_party/lunix/src/unix.c:10214 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').symlinkat` | — | — | có | third_party/lunix/src/unix.c:10228 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('unix').sysconf` | có | có | có | third_party/lunix/src/unix.c:10243 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').shutdown` | có | có | có | third_party/lunix/src/unix.c:9487 | tests/extlibs/unix_lib.lua:44 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sigaction` | có | có | có | third_party/lunix/src/unix.c:9786 | tests/extlibs/unix_lib.lua:79 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sigaddset` | có | có | có | third_party/lunix/src/unix.c:9858 | tests/extlibs/unix_lib.lua:82 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sigdelset` | có | có | có | third_party/lunix/src/unix.c:9871 | tests/extlibs/unix_lib.lua:82 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sigemptyset` | có | có | có | third_party/lunix/src/unix.c:9849 | tests/extlibs/unix_lib.lua:82 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sigfillset` | có | có | có | third_party/lunix/src/unix.c:9840 | tests/extlibs/unix_lib.lua:82 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sigismember` | có | có | có | third_party/lunix/src/unix.c:9884 | tests/extlibs/unix_lib.lua:82 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').sigprocmask` | có | có | có | third_party/lunix/src/unix.c:9893 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:83 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').sigtimedwait` | có | có | có | Lua/extlibs/lunix.c:286 | tests/extlibs/unix_lib.lua:83 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').sigwait` | có | có | có | Lua/extlibs/lunix.c:286 | tests/extlibs/unix_lib.lua:83 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('unix').sleep` | có | có | có | Lua/extlibs/unix.lua:10 → iOS/AutoBridge.c:1251 | tests/extlibs/unix.lua:35; tests/extlibs/unix_lib.lua:86 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('unix').socket` | có | có | có | third_party/lunix/src/unix.c:9976 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:41 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').socketpair` | có | có | có | third_party/lunix/src/unix.c:9991 | tests/extlibs-ssl (C); tests/extlibs/unix_lib.lua:47 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').stat` | có | có | có | third_party/lunix/src/unix.c:10170 | tests/extlibs/samples.lua:231; tests/extlibs/unix.lua:11; tests/extlibs/unix_lib.lua:11; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
+| `require('unix').strerror` | có | có | có | third_party/lunix/src/unix.c:10188 | tests/extlibs/unix.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').strsignal` | có | có | có | third_party/lunix/src/unix.c:10207 | tests/extlibs/unix_lib.lua:72 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').symlink` | có | có | có | third_party/lunix/src/unix.c:10214 | tests/extlibs/unix.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').symlinkat` | — | — | có | third_party/lunix/src/unix.c:10228 | tests/extlibs/unix_lib.lua:19 | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('unix').sysconf` | có | có | có | third_party/lunix/src/unix.c:10243 | tests/extlibs/unix_lib.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('unix').syslog` | có | có | có | third_party/lunix/src/unix.c:10257 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('unix').tcgetpgrp` | có | có | có | third_party/lunix/src/unix.c:10276 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('unix').tcgetsid` | có | có | có | third_party/lunix/src/unix.c:10289 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('unix').tcsetpgrp` | có | có | có | third_party/lunix/src/unix.c:10302 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').timegm` | có | có | có | third_party/lunix/src/unix.c:10359 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').truncate` | có | có | có | third_party/lunix/src/unix.c:10370 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `require('unix').tzset` | có | có | có | third_party/lunix/src/unix.c:10394 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').umask` | có | có | có | third_party/lunix/src/unix.c:10403 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').uname` | có | có | có | third_party/lunix/src/unix.c:10416 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').unlink` | có | có | có | third_party/lunix/src/unix.c:10482 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').unlinkat` | — | — | có | third_party/lunix/src/unix.c:10495 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `require('unix').unlockpt` | có | có | có | third_party/lunix/src/unix.c:10510 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').unsetenv` | có | có | có | third_party/lunix/src/unix.c:10522 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').wait` | có | có | có | third_party/lunix/src/unix.c:10559 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').waitpid` | có | có | có | third_party/lunix/src/unix.c:10564 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').write` | có | có | có | third_party/lunix/src/unix.c:10569 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('unix').xor` | có | có | có | third_party/lunix/src/unix.c:10584 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('unix').timegm` | có | có | có | third_party/lunix/src/unix.c:10359 | tests/extlibs/unix_lib.lua:73 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').truncate` | có | có | có | third_party/lunix/src/unix.c:10370 | tests/extlibs/unix.lua:8; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').tzset` | có | có | có | third_party/lunix/src/unix.c:10394 | tests/extlibs/unix_lib.lua:73 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').umask` | có | có | có | third_party/lunix/src/unix.c:10403 | tests/extlibs/unix.lua:13; tests/extlibs/unix_lib.lua:8 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').uname` | có | có | có | third_party/lunix/src/unix.c:10416 | tests/extlibs/unix.lua:36; tests/extlibs/unix_lib.lua:72 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').unlink` | có | có | có | third_party/lunix/src/unix.c:10482 | tests/extlibs-ssl (C); tests/extlibs/unix.lua:23; tests/extlibs/unix_lib.lua:26 | PC đạt (3 bài) | không | TEST-PASS |  |
+| `require('unix').unlinkat` | — | — | có | third_party/lunix/src/unix.c:10495 | tests/extlibs/unix_lib.lua:21 | PC đạt (1 bài) | không | TEST-PASS (riêng XtouchPR) |  |
+| `require('unix').unlockpt` | có | có | có | third_party/lunix/src/unix.c:10510 | tests/extlibs/unix_lib.lua:75 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').unsetenv` | có | có | có | third_party/lunix/src/unix.c:10522 | tests/extlibs/unix.lua:45; tests/extlibs/unix_lib.lua:92 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').wait` | có | có | có | third_party/lunix/src/unix.c:10559 | tests/extlibs/unix_lib.lua:88 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('unix').waitpid` | có | có | có | third_party/lunix/src/unix.c:10564 | tests/extlibs/unix.lua:44; tests/extlibs/unix_lib.lua:49 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').write` | có | có | có | third_party/lunix/src/unix.c:10569 | tests/extlibs/unix.lua:43; tests/extlibs/unix_lib.lua:12 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `require('unix').xor` | có | có | có | third_party/lunix/src/unix.c:10584 | tests/extlibs/unix.lua:40; tests/extlibs/unix_lib.lua:74 | PC đạt (2 bài) | không | TEST-PASS |  |
 
 ## websocket
 
@@ -3071,47 +2887,47 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('websocket.bit').btest` = `bit32.btest` | có | có | có | Lua/compat/std_libs.c:35 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.bit').bxor` = `bit32.bxor` | có | có | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.bit').extract` = `bit32.extract` | có | có | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.bit').lrotate` = `bit32.rol` | có | có | có | Lua/compat/std.lua:246 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.bit').lrotate` = `bit32.rol` | có | có | có | Lua/compat/std.lua:238 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.bit').lshift` = `bit32.lshift` | có | có | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.bit').replace` = `bit32.replace` | có | có | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.bit').rol` = `bit32.rol` | có | có | có | Lua/compat/std.lua:246 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.bit').ror` = `bit32.ror` | có | có | có | Lua/compat/std.lua:246 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.bit').rrotate` = `bit32.ror` | có | có | có | Lua/compat/std.lua:246 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.bit').rol` = `bit32.rol` | có | có | có | Lua/compat/std.lua:238 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.bit').ror` = `bit32.ror` | có | có | có | Lua/compat/std.lua:238 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.bit').rrotate` = `bit32.ror` | có | có | có | Lua/compat/std.lua:238 → Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.bit').rshift` = `bit32.rshift` | có | có | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.client_copas')` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.client_ev')` | có | có | có | third_party/lua-websockets/websocket/client_ev.lua:10 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.client_gcd')` | có | có | có | Lua/compat/net_wsgcd.lua:109 → Lua/compat/net_wsgcd.lua:55 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.client_sync')` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.client_copas')` | có | có | có | third_party/lua-websockets/websocket/client_copas.lua:5 | tests/compat_net/observed_netrest.lua:45 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('websocket.client_ev')` | có | có | có | third_party/lua-websockets/websocket/client_ev.lua:10 | tests/compat_net/ev.lua:24 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('websocket.client_gcd')` | có | có | có | Lua/compat/net_wsgcd.lua:109 → Lua/compat/net_wsgcd.lua:55 | tests/compat_net/observed_wsgcd.lua:22 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('websocket.client_sync')` | có | có | có | third_party/lua-websockets/websocket/client_sync.lua:5 | tests/compat_net/tls.lua:47 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.ev_common').async_send` | có | có | có | third_party/lua-websockets/websocket/ev_common.lua:21 → third_party/lua-websockets/websocket/ev_common.lua:7 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.ev_common').message_io` | có | có | có | third_party/lua-websockets/websocket/ev_common.lua:99 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.frame').decode` | có | có | có | third_party/lua-websockets/websocket/frame.lua:107 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.ev_common').message_io` | có | có | có | third_party/lua-websockets/websocket/ev_common.lua:99 → iOS/AutoBridge.c:7066 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.frame').decode` | có | có | có | third_party/lua-websockets/websocket/frame.lua:107 → Lua/compat/std_libs.c:2 | tests/compat_net/tls.lua:47 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.frame').decode_close` | có | có | có | third_party/lua-websockets/websocket/frame.lua:187 → third_party/lua-websockets/websocket/tools.lua:27 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.frame').encode` | có | có | có | third_party/lua-websockets/websocket/frame.lua:70 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.frame').encode` | có | có | có | third_party/lua-websockets/websocket/frame.lua:70 → Lua/compat/std_libs.c:2 | tests/compat_net/observed_wsgcd.lua:12; tests/compat_net/tls.lua:47 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('websocket.frame').encode_close` | có | có | có | third_party/lua-websockets/websocket/frame.lua:176 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.frame').encode_header_big` | có | có | có | third_party/lua-websockets/websocket/frame.lua:66 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.frame').encode_header_medium` | có | có | có | third_party/lua-websockets/websocket/frame.lua:62 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.frame').encode_header_small` | có | có | có | third_party/lua-websockets/websocket/frame.lua:58 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.frame').new_decoder` | — | có NEW | có | Lua/compat/net_wsgcd.lua:8 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.frame').new_decoder` | — | có NEW | có | Lua/compat/net_wsgcd.lua:8 | tests/compat_net/observed_wsgcd.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.handshake').accept_upgrade` | có | có | có | third_party/lua-websockets/websocket/handshake.lua:70 → third_party/lua-websockets/websocket/handshake.lua:14 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.handshake').http_headers` | có | có | có | third_party/lua-websockets/websocket/handshake.lua:14 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.handshake').sec_websocket_accept` | có | có | có | third_party/lua-websockets/websocket/handshake.lua:7 → Lua/compat/net_wsgcd.lua:21 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.handshake').upgrade_request` | có | có | có | third_party/lua-websockets/websocket/handshake.lua:42 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.server_copas').listen` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.server_copas').listen` | có | có | có | third_party/lua-websockets/websocket/server_copas.lua:52 → third_party/lua-websockets/websocket/server_copas.lua:13 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.server_ev').listen` | có | có | có | third_party/lua-websockets/websocket/server_ev.lua:142 → third_party/lua-websockets/websocket/server_ev.lua:14 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.server_gcd').listen` | có | có | có | Lua/compat/net_wsgcd.lua:164 → Lua/compat/net_wsgcd.lua:51 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.sync').extend` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.tools').base64.encode` | có | có | có | third_party/lua-websockets/websocket/tools.lua:161 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.tools').create_tcp_for_family` | — | có NEW | có | Lua/compat/net_wsgcd.lua:29 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.server_gcd').listen` | có | có | có | Lua/compat/net_wsgcd.lua:164 → Lua/compat/net_wsgcd.lua:51 | tests/compat_net/observed_wsgcd.lua:26 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('websocket.sync').extend` | có | có | có | third_party/lua-websockets/websocket/sync.lua:192 → third_party/lua-websockets/websocket/sync.lua:8 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.tools').base64.encode` | có | có | có | third_party/lua-websockets/websocket/tools.lua:161 → third_party/luasocket/src/mime.c:350 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.tools').create_tcp_for_family` | — | có NEW | có | Lua/compat/net_wsgcd.lua:29 → iOS/AutoBridge.c:7066 | tests/compat_net/observed_wsgcd.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.tools').generate_key` | có | có | có | third_party/lua-websockets/websocket/tools.lua:185 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.tools').parse_url` | có | có | có | third_party/lua-websockets/websocket/tools.lua:167 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.tools').parse_url` | có | có | có | third_party/lua-websockets/websocket/tools.lua:167 | tests/compat_net/observed_netrest.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.tools').read_int16` | có | có | có | third_party/lua-websockets/websocket/tools.lua:27 → third_party/lua-websockets/websocket/tools.lua:18 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.tools').read_int32` | có | có | có | third_party/lua-websockets/websocket/tools.lua:32 → third_party/lua-websockets/websocket/tools.lua:18 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.tools').read_int8` | có | có | có | third_party/lua-websockets/websocket/tools.lua:23 → third_party/lua-websockets/websocket/tools.lua:18 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.tools').resolve_tcp_addresses` | — | có NEW | có | Lua/compat/net_wsgcd.lua:25 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.tools').sha1` | có | có | có | Lua/compat/net_wsgcd.lua:21 → third_party/lua-websockets/websocket/tools.lua:71 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('websocket.tools').resolve_tcp_addresses` | — | có NEW | có | Lua/compat/net_wsgcd.lua:25 → third_party/luasocket/src/inet.c:165 | tests/compat_net/observed_wsgcd.lua:7 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('websocket.tools').sha1` | có | có | có | Lua/compat/net_wsgcd.lua:21 → third_party/lua-websockets/websocket/tools.lua:71 | tests/compat_net/observed_netgap.lua:19 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('websocket.tools').write_int16` | có | có | có | third_party/lua-websockets/websocket/tools.lua:45 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `require('websocket.tools').write_int32` | có | có | có | third_party/lua-websockets/websocket/tools.lua:49 → Lua/compat/std_libs.c:2 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('websocket.tools').write_int8` = `string.char` | có | có | có | Lua/lstrlib.c:195 | tests/compat/observed_cbase.lua:56; tests/compat/observed_cs.lua:401; tests/compat/observed_cv_hog.lua:7; tests/compat/observed_cv_obj.lua:108 | PC đạt (17 bài) | không | TEST-PASS |  |
+| `require('websocket.tools').write_int8` = `string.char` | có | có | có | Lua/lstrlib.c:195 | tests/compat/observed_cbase.lua:56; tests/compat/observed_cs.lua:401; tests/compat/observed_cv_hog.lua:7; tests/compat/observed_cv_obj.lua:108 | PC đạt (18 bài) | không | TEST-PASS |  |
 
 ## xui_dialog
 
@@ -3132,9 +2948,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('yaml').emitter` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('yaml').parser` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('yaml').scanner` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('yaml').emitter` | có | có | có | third_party/lyaml/lyaml_emitter.c:414 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('yaml').parser` | có | có | có | third_party/lyaml/lyaml_parser.c:383 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('yaml').scanner` | có | có | có | third_party/lyaml/lyaml_scanner.c:313 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 
 ## yolo_backend_common
 
@@ -3254,15 +3070,15 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('zip').OR` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('zip').open` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
+| `require('zip').OR` | có | có | có | third_party/lua-zip/lua_zip.c:783 | tests/compat_net/zip.lua:11 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `require('zip').open` | có | có | có | third_party/lua-zip/lua_zip.c:91 | tests/compat_net/zip.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## zlib
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('zlib').adler32` | có | có | có | Lua/compat/std_libs.c:50 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('zlib').crc32` | có | có | có | Lua/compat/std_libs.c:51 | tests/compat/std_new.lua:11 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `require('zlib').deflate` | có | có | có | Lua/compat/std_libs.c | tests/compat/std_new.lua:11; tests/device/net_check.lua:40 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `require('zlib').inflate` | có | có | có | Lua/compat/std_libs.c | tests/compat/std_new.lua:11; tests/device/net_check.lua:40 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `require('zlib').adler32` | có | có | có | Lua/compat/std_libs.c:50 | tests/compat_net/libs.lua:5 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `require('zlib').crc32` | có | có | có | Lua/compat/std_libs.c:51 | tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `require('zlib').deflate` | có | có | có | Lua/compat/std_libs.c | tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5; tests/device/net_check.lua:40 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `require('zlib').inflate` | có | có | có | Lua/compat/std_libs.c | tests/compat/std_new.lua:11; tests/compat_net/libs.lua:5; tests/device/net_check.lua:40 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
 | `require('zlib').version` | có | có | có | Lua/compat/std_libs.c |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
