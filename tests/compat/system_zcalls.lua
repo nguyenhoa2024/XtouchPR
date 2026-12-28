@@ -18,8 +18,9 @@ end
 -- programs: tests/compat/calls_programs.lua
 -- Wi-Fi: "home" is there, other names are not found
 do
-  eq(device.start_join_wifi('home', 'secret12', 5000), true, 'start_join_wifi') eq(device.wifi_operation_info().operating, true, 'it is going on') local ok, e = device.start_join_wifi 'home' eq(ok, false, 'a second one') assert(e:find 'Wi%-Fi', e) while device.wifi_operation_info().operating do sys.msleep(5) end eq(device.wifi_operation_info().operationError, '', 'joined')
-  eq(device.start_join_wifi 'elsewhere', true, 'start_join_wifi, unknown name') while device.wifi_operation_info().operating do sys.msleep(5) end eq(device.wifi_operation_info().operationError, 'Wi-Fi: network not found', 'told afterwards')
+  local function joined() local t = os.time() while device.wifi_operation_info().operating do assert(os.time() - t < 20, 'the join never ends') sys.msleep(5) end end
+  eq(device.start_join_wifi('home', 'secret12', 5000), true, 'start_join_wifi') eq(device.wifi_operation_info().operating, true, 'it is going on') local ok, e = device.start_join_wifi 'home' eq(ok, false, 'a second one') assert(e:find 'Wi%-Fi', e) joined() eq(device.wifi_operation_info().operationError, '', 'joined')
+  eq(device.start_join_wifi 'elsewhere', true, 'start_join_wifi, unknown name') joined() eq(device.wifi_operation_info().operationError, 'Wi-Fi: network not found', 'told afterwards')
   for n, f in pairs { ['device.join_wifi_unsafe'] = device.join_wifi_unsafe, ['device.start_join_wifi'] = device.start_join_wifi } do ok, e = f '' eq(ok, false, n .. ' empty') eq(e, 'SSID must be a non-empty string', n) ok, e = f('home', nil, 0) eq(ok, false, n .. ', no time') ok = f('home', nil, 600001) eq(ok, false, n .. ', too long') err('string expected', f) err('string expected', f, {}) end
   eq(device.join_wifi_unsafe('home', 'secret12', 5000), true, 'join_wifi_unsafe') ok, e = device.join_wifi_unsafe 'elsewhere' eq(ok, false, 'join_wifi_unsafe, unknown name') eq(e, 'Wi-Fi: network not found', 'its reason') eq(connectToWifi 'home', true, 'connectToWifi') err('expected', connectToWifi) eq(connectToWifi '', false, 'connectToWifi empty')
 end
@@ -37,6 +38,37 @@ end
 -- applications
 do
   local function package(id, version) local p = dir .. '/' .. id .. version .. '.ipa' os.remove(p) local z = assert(zip.open(p, zip.CREATE)) assert(z:add('Payload/A.app/Info.plist', plist.dump { CFBundleIdentifier = id, CFBundleShortVersionString = version })) z:close() return p end
+  local path = dir .. '/双.ipa'
+  local z = assert(zip.open(path, zip.CREATE))
+  assert(z:add('other/Info.plist', 'ignored'))
+  z:close()
+  answers {}
+  eq(app.install(path), false, 'no Payload')
+  eq((_test_root()), '', 'no install request')
+  os.remove(path)
+  z = assert(zip.open(path, zip.CREATE))
+  for _, name in ipairs { '一', '二' } do
+    local id = name == '一' and 'com.tencent.mqq' or 'com.example.new'
+    assert(z:add('Payload/' .. name .. '.app/Info.plist', plist.dump { CFBundleIdentifier = id, CFBundleVersion = '1' }))
+  end
+  z:close()
+  local installed, reason = app.install(path)
+  eq(installed, false, 'first app is older')
+  assert(reason:find('already installed', 1, true), reason)
+  eq(app.install(path, true), true, 'Unicode app')
+  asked 'package'
+  local open = zip.open
+  for _, method in ipairs { 'count', 'name', 'read' } do
+    local closed = 0
+    local broken = { count = function() return 1 end, name = function() return 'Payload/A.app/Info.plist' end,
+      close = function() closed = closed + 1 end }
+    broken[method] = function() error(method) end
+    zip.open = function() return broken end
+    local ok, result = pcall(app.install, path)
+    zip.open = open
+    assert(ok and result == false, method)
+    eq(closed, 1, 'close after ' .. method)
+  end
   local fresh = package('com.example.new', '1.0') answers {} eq(app.install(fresh), true, 'app.install') local a = asked 'package' eq(a['do'], 'install', 'app.install') assert(a.path:find('com.example.new1.0.ipa', 1, true), a.path) eq(a.force, false, 'force') answers {} eq(app.install(fresh, true), true, 'app.install, forced') eq(asked 'package'.force, true, 'forced')
   answers {} local ok, e = app.install(package('com.tencent.mqq', '2.9')) eq(ok, false, 'an older one') assert(e:find 'already installed', e) eq((_test_root()), '', 'nothing asked') eq(app.install(package('com.tencent.mqq', '2.11')), true, '2.11 is newer than 2.10') answers {} eq(app.install(package('com.tencent.mqq', '2.9'), true), true, 'an older one, forced')
   answers {} ok, e = app.install(dir .. '/none.ipa') eq(ok, false, 'no file') assert(e:find 'No such file', e) ok = app.install(put('text.ipa', 'no package')) eq(ok, false, 'no package') err('string expected', app.install) err('string expected', app.install, {}) eq(app.install '', false, 'empty path') eq((_test_root()), '', 'nothing asked')

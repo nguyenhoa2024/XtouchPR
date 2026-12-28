@@ -23,8 +23,12 @@ end
 -- groups of processes
 do
   local unix = require 'unix' local child = assert(posix.fork()) if child == 0 then posix.sleep(30) posix._exit(0) end
-  for n, f in pairs { ['sys.setpgid'] = sys.setpgid, ['sz'] = require 'sz'.system.setpgid } do local r, e = f(child, child) assert(r == 0 or r == true or r == nil and e == nil, n .. ': ' .. tostring(e)) eq(posix.getpgid and posix.getpgid(child) or child, child, n) local r2, e2 = f(999999, 0) assert(r2 ~= 0 and r2 ~= true, n .. ', no such process') err('expected', f) err('expected', f, 'x', 0) end
-  assert(unix.setpgid(child, child), 'unix.setpgid') eq(select(3, unix.setpgid(999999, 0)), 3, 'unix.setpgid, no such process: ESRCH') posix.kill(child, 9) posix.wait(child)
+  for n, f in pairs { ['sys.setpgid'] = sys.setpgid, ['sz'] = require 'sz'.system.setpgid } do
+    eq(sys.getpgid(child), sys.getpgid(0), 'inherited group')
+    local r, e = f(child, child) assert(r == 0 or r == true or r == nil and e == nil, n .. ': ' .. tostring(e)) eq(sys.getpgid(child), child, n)
+    assert(unix.setpgid(child, sys.getpgid(0)), 'restore group')
+    local r2, e2 = f(999999, 0) assert(r2 ~= 0 and r2 ~= true, n .. ', no such process') err('expected', f) err('expected', f, 'x', 0) end
+  assert(unix.setpgid(child, child), 'unix.setpgid') eq(sys.getpgid(child), child, 'unix group') eq(select(3, unix.setpgid(999999, 0)), 3, 'unix.setpgid, no such process: ESRCH') posix.kill(child, 9) posix.wait(child)
 end
 -- package.loadlib: C modules are not taken; the three answers of the Lua manual
 do local f, e, where = package.loadlib('/none/x.so', 'luaopen_x') eq(f, nil, 'loadlib') eq(where, 'open', 'loadlib, no file') file.writes(dir .. '/x.so', 'text') f, e, where = package.loadlib(dir .. '/x.so', '*') eq(f, nil, 'loadlib, a file') eq(where, 'absent', 'loadlib, a file') err("to 'loadlib' (string expected, got no value)", package.loadlib) err('got table', package.loadlib, {}, 'x') err("#2 to 'loadlib'", package.loadlib, 'x') end

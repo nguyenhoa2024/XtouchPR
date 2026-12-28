@@ -108,10 +108,19 @@ do
   -- The version inside the package, to skip what is not newer. nil, reason = no application package.
   local function package_info(path)
     local z, e = zip.open(path) if not z then return nil, tostring(e) end
-    for i = 1, z:count() do local n = z:name(i) if n and n:match('^Payload/[^/]+%.app/Info%.plist$') then
-      local raw, why = z:read(i) z:close() local t = raw and plist.load(raw) if type(t) ~= 'table' then return nil, tostring(why or 'Info.plist') end return t
-    end end
-    z:close() return nil, 'no Payload/*.app/Info.plist'
+    local function read_info()
+      for i = 1, z:count() do
+        local name = z:name(i)
+        if name and name:match('^Payload/[^/]+%.app/Info%.plist$') then return z:read(i) end
+      end
+      return nil, 'no Payload/*.app/Info.plist'
+    end
+    local ok, raw, why = pcall(read_info)
+    z:close()
+    if not ok then return nil, tostring(raw) end
+    local t = raw and plist.load(raw)
+    if type(t) ~= 'table' then return nil, tostring(why or 'Info.plist') end
+    return t
   end
   local function newer(a, b)
     a, b = tostring(a or ''):gmatch('%d+'), tostring(b or ''):gmatch('%d+')

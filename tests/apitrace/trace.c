@@ -30,7 +30,7 @@ typedef struct TraceNode { struct TraceNode *next; Rec *rec; } TraceNode;
 typedef struct { const void *f, *up, *caller, *pc, *via; unsigned epoch; const char *tag; Rec *rec; } Slot;
 #define BUCKETS 262144
 #define SLOTS 16384
-static Rec *table[BUCKETS]; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static atomic_uint epoch = 1; static __thread Slot *slots; static __thread const char *tag; static const char *dir; static int off = -1;
+static Rec *table[BUCKETS]; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static atomic_uint epoch = 1; static __thread Slot *slots; static __thread const char *tag; static const char *newest; static const char *dir; static int off = -1;
 void moc_trace_forget(void) { atomic_fetch_add_explicit(&epoch, 1, memory_order_relaxed); }
 
 /* names of static functions: the symbol table of the program itself */
@@ -96,8 +96,9 @@ void moc_trace_script(const char *s, size_t n, const char *name) {
   if (off == -1) start();
   if (off || (name && *name && *name != '@')) return;
   unsigned long long h = 1469598103934665603ull; for (size_t i = n > 400 ? n - 400 : 0; i < n; i++) h = (h ^ (unsigned char)s[i]) * 1099511628211ull;
-  char b[60]; snprintf(b, sizeof b, "h%016llx", h); tag = strdup(b);
+  char b[60]; snprintf(b, sizeof b, "h%016llx", h); newest = tag = strdup(b);
 }
+const char *moc_trace_tag(void) { return tag ? tag : newest; }      /* JavaScript may run on a thread that loaded no script */
 static Rec *find(const char *fn, const char *site, const char *from) {
   unsigned h = 5381; for (const char *p = fn; *p; p++) h = h * 33 ^ (unsigned char)*p; for (const char *p = site; *p; p++) h = h * 33 ^ (unsigned char)*p; for (const char *p = from; *p; p++) h = h * 33 ^ (unsigned char)*p;
   pthread_mutex_lock(&mu); Rec *r = table[h % BUCKETS]; while (r && (strcmp(r->fn, fn) || strcmp(r->site, site) || strcmp(r->from, from))) r = r->next;

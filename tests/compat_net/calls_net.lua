@@ -6,6 +6,26 @@ local function eq(a, b, n) if a ~= b then error(('%s: %q, expected %q'):format(n
 local function err(part, f, ...) local ok, e = pcall(f, ...) if ok or not tostring(e):find(part, 1, true) then error(('want error %q, got %s %s'):format(part, tostring(ok), tostring(e)), 2) end end
 local function pair() local l = assert(socket.bind(host, 0)) l:settimeout(3) local c = assert(socket.connect(host, (select(2, l:getsockname())))) local s = assert(l:accept()) l:close() c:settimeout(3) s:settimeout(3) return c, s end
 local base = 'ftp://' .. host .. ':' .. FTP
+T('ftpPut argument order', function()
+  local upload = ftp.upload
+  ftp.upload = table.pack
+  local ok, why = pcall(function()
+    local remote = 'FTP://host/file'
+    for _, path in ipairs { 'missing', 'http://local' } do
+      local args = ftpPut(remote, path, nil, false)
+      eq(args[1], path, 'local path')
+      eq(args[2], remote, 'remote URL')
+      eq(args.n, 4, 'argument count')
+      eq(args[4], false, 'resume')
+      eq(ftpPut(path, remote)[1], path, 'file first')
+    end
+    eq(ftpPut('ftp://local', remote)[1], 'ftp://local', 'ambiguous URLs')
+    eq(ftpPut('abc://local', 'host')[1], 'abc://local', 'other scheme')
+    eq(ftpPut(1, remote)[1], 1, 'delegate type checks')
+  end)
+  ftp.upload = upload
+  assert(ok, why)
+end)
 T('ftp commands', function()
   local tmp = os.getenv 'FTP_TMP' .. '/calls' eq((ftpGet(base .. '/a.txt', tmp)), true, 'ftpGet') eq(file.reads(tmp), 'hello', 'ftpGet') file.writes(tmp, 'gửi lên') do local ok, e = ftpPut(base .. '/calls.txt', tmp) eq(ok, true, 'ftpPut ' .. tostring(e)) end eq(ftp.size(base .. '/calls.txt'), #'gửi lên', 'ftpPut') file.writes(tmp, 'ngắn') eq((ftpPut(tmp, base .. '/calls.txt')), true, 'ftpPut, the file first') eq(ftp.size(base .. '/calls.txt'), #'ngắn', 'ftpPut, the file first') err('string expected', ftpGet) err('string expected', ftpPut, base)
   eq((ftpGet(base .. '/none', tmp)), false, 'ftpGet none') eq((ftpPut(base .. '/x', '/none/file')), false, 'ftpPut none')

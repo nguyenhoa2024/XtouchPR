@@ -22,6 +22,9 @@ edit("Lua/ldo.c", ("  lua_assert(ci->top.p <= L->stack_last.p);\n  if (l_unlikel
      ("  /* move results to proper place */\n  moveresults(L, ci->func.p, nres, wanted);\n  /* function", "  moc_trace_leave(L, ci, nres);\n  moveresults(L, ci->func.p, nres, wanted);\n  /* function", 1))
 edit("Lua/lauxlib.c", ("                                 const char *name, const char *mode) {\n  LoadS ls;", "                                 const char *name, const char *mode) {\n  extern void moc_trace_script(const char *, size_t, const char *); moc_trace_script(buff, size, name);\n  LoadS ls;", 1))
 edit("Lua/lbaselib.c", ("  luaL_setfuncs(L, base_funcs, 0);\n", "  luaL_setfuncs(L, base_funcs, 0); { extern void moc_trace_open(lua_State *); moc_trace_open(L); }\n", 1))
+# JavaScript names (js.js), with MOC_TRACE_JS set
+shutil.copy(os.path.join(here, "js.inc"), os.path.join(root, "Lua", "compat", "trace_js.inc"))
+edit("Lua/compat/ffi_jscore.c", ("static void create(lua_State *L) {", '#include "trace_js.inc"\nstatic void create(lua_State *L) {', 1), ("  int top = lua_gettop(L);\n  if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_preload)", "  trace_js(s->ctx);\n  int top = lua_gettop(L);\n  if (lua_rawgetp(L, LUA_REGISTRYINDEX, &k_preload)", 1))
 # the boxes of the tests let the recorder write
 edit("tests/box.sh", ('--bind "$D" "$D"', '--bind "$D" "$D" ${MOC_TRACE_DIR:+--bind "$MOC_TRACE_DIR" "$MOC_TRACE_DIR"}', 1))
 edit("tests/parallel.py", ('"--bind", tree, tree,', '"--bind", tree, tree, "--bind", os.environ["MOC_TRACE_DIR"], os.environ["MOC_TRACE_DIR"],', 1))

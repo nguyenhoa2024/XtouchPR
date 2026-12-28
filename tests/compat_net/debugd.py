@@ -15,7 +15,10 @@ def play(c, steps):
             else:
                 want, end = s[1].encode(), time.monotonic() + 10
                 while want not in buf:
-                    c.settimeout(max(0.01, end - time.monotonic())); d = c.recv(65536)
+                    remaining = end - time.monotonic()
+                    if remaining <= 0: raise TimeoutError("deadline expired")
+                    c.settimeout(remaining)
+                    d = c.recv(65536)
                     if not d: raise OSError("closed before " + s[1])
                     buf += d
                 n = buf.index(want) + len(want); got.append(buf[:n].decode("utf-8", "replace")); buf = buf[n:]

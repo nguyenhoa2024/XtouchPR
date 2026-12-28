@@ -7,6 +7,17 @@ local function plan(t) local c = assert(socket.connect('127.0.0.1', P)) c:settim
   return function() local s = assert(c:receive()) c:close() local r = json.decode(s) for i, v in ipairs(r) do if type(v) == 'table' then error('peer, wait ' .. i .. ': ' .. v.error, 2) end end return r end end
 local LP = require 'LuaPanda' eq(LP, LuaPanda, 'the module is the global too') eq(debug.getinfo(coroutine.create, 'S').source, '@LuaPanda.lua', 'coroutines are made through it, so that it can stop in them')
 
+do
+  local env = { value = 7 }
+  local script = assert(load('value = value + 1', '@LuaPanda.lua', 't', env))
+  assert(coroutine.resume(coroutine.create(script)))
+  eq(env.value, 8, 'named script environment')
+  local co = coroutine.create(function() panda_shared_test = 9 end)
+  assert(coroutine.resume(co))
+  eq(panda_shared_test, 9, 'shared globals')
+  panda_shared_test = nil
+end
+
 -- texts and paths
 eq(LP.trim '  a b\t\n', 'a b', 'trim') eq(LP.trim '', '', 'trim empty') eq(pcall(LP.trim), false, 'trim nil')
 eq(table.concat(LP.stringSplit('a/b//c', '/'), '|'), 'a|b|c', 'stringSplit') eq(#LP.stringSplit('', '/'), 0, 'stringSplit empty')
@@ -20,7 +31,7 @@ local tmp = os.tmpname() eq(LP.fileExists(tmp), true, 'fileExists') os.remove(tm
 eq(LP.getTableMemberNum { 1, 2, a = 3 }, 3, 'getTableMemberNum') eq(LP.getTableMemberNum {}, 0, 'getTableMemberNum empty') eq(LP.getTableMemberNum(nil), 0, 'getTableMemberNum nil')
 local m = LP.getMsgTable('continue', '7') eq(m.cmd .. m.callbackId .. type(m.info), 'continue7table', 'getMsgTable') eq(LP.getMsgTable('x').callbackId, 0, 'getMsgTable, no id')
 LP.setCallbackId(12) eq(LP.getCallbackId(), '12', 'getCallbackId') eq(LP.getCallbackId(), '0', 'getCallbackId, taken') LP.setCallbackId('0') LP.setCallbackId(nil) eq(LP.getCallbackId(), '0', 'setCallbackId ignores 0 and nil')
-eq(LP.serializeTable({ 5 }, 't'), 't = {\n [5] = 5;\n};\n' and LP.tools.show({ 5 }, 't'), 'serializeTable') eq(assert(load(LP.serializeTable({ a = { 1, 'x' } }, 'got') .. ' return got'))().a[2], 'x', 'serializeTable gives Lua') eq(LP.serializeTable(3, 'n'), 'n = 3', 'serializeTable of a number') has(LP.tools.serializeTable({}), 'PRINT_Table = {};', 'tools.serializeTable')
+eq(LP.serializeTable({ 5 }, 't'), 't = {\n   [1] = 5;\n};\n', 'serializeTable') eq(assert(load(LP.serializeTable({ a = { 1, 'x' } }, 'got') .. ' return got'))().a[2], 'x', 'serializeTable gives Lua') eq(LP.serializeTable(3, 'n'), 'n = 3', 'serializeTable of a number') has(LP.tools.serializeTable({}), 'PRINT_Table = {};', 'tools.serializeTable')
 local loop = {} loop.me = loop has(LP.tools.show(loop, 'l'), 'self reference', 'show of a table in itself') has(LP.tools.show(next, 'f'), ', C function', 'show of a C function')
 do local old, seen = print, {} print = function(s) seen[#seen + 1] = s end LP.tools.printTable({ 1 }, 'q') LP.printToConsole('quiet', 0) LP.printToConsole('loud', 2) print = old has(seen[1], 'q = {', 'printTable') eq(seen[#seen], '[LuaPanda] loud', 'printToConsole') eq(#seen, 2, 'printToConsole below the level') end
 for _, s in ipairs { '', 'a', 'ab', 'abc', 'xin chào\0\255' } do local b = LP.tools.base64encode(s) eq(b, s:base64_encode(), 'base64encode') eq((LP.tools.base64decode(b)), s, 'base64decode') end
