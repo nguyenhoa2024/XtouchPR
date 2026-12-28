@@ -118,7 +118,7 @@ local function cache_dir() return XXT_HOME_PATH .. '/caches/yolo_coreml' end
 local function exists(p) return type(p) == 'string' and file.exists(p) ~= false and file.exists(p) ~= nil end
 -- (path of a .mlmodel or .mlpackage) -> path of its compiled form (.mlmodelc), compiled once for each state of the file. Checks and their words: the original's, 26 Dec 2026 (a table, a number and '' are no path).
 function YC.compile_model_cached(path)
-  if type(path) ~= 'string' or path == '' then fail('model_path is required') end if not path:find('%.mlpackage/?$') and not path:find('%.mlmodel$') then fail('model_path must be .mlpackage or .mlmodel when compiling cache') end
+  if type(path) ~= 'string' or path == '' then fail('model_path is required') end if not path:find('%.mlpackage/?$') and not path:find('%.mlmodel$') then fail('model_path must end with .mlpackage or .mlmodel') end
   if not exists(path) then fail('model file not found: ' .. path) end
   local st = file.exists(path) == 'file' and lfs and lfs.attributes and lfs.attributes(path) or nil
   local key = string.sha256 and string.sha256(path .. '|' .. tostring(st and st.size) .. '|' .. tostring(st and st.modification)):sub(1, 24) or (path:gsub('[^%w]', '_'))

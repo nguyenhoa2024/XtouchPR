@@ -130,11 +130,12 @@ function R.attach_pose_keypoints(ops, state, profile, meta, build_transform_opti
   local records = assert(ops.points_to_records(points)) for i = 1, #state.detections do state.detections[i].keypoints = records[i] or {} end return state.detections
 end
 -- (ops, resolve_output_spec, names of the outputs, state, outputs, profile, meta, build_transform_options, select_feature_columns): every detection gets its mask
+-- The masks have the size of the network's input and use its boxes, not those of the picture (original, 28 Dec 2026).
 function R.attach_segmentation_masks(ops, resolve_output_spec, output_names, state, outputs, profile, meta, build_transform_options, select_feature_columns)
   if #state.detections == 0 then return state.detections end local seg = profile.seg or {} local proto = assert(resolve_output_spec(outputs, output_names, (profile.outputs or {}).proto, 2))
   local start, dim = tonumber(seg.coeff_start), tonumber(seg.coeff_dim) if not start or not dim then error('seg profile requires seg.coeff_start and seg.coeff_dim') end
-  local columns = assert(select_feature_columns(state.bundle.selected_rows, start, start + dim)) if state.scaled_boxes == nil then state.scaled_boxes = assert(ops.scale_boxes(state.bundle.boxes, build_transform_options(meta))) end
-  local masks = assert(ops.project_masks(proto, columns, state.scaled_boxes, meta.src_width, meta.src_height, { threshold = tonumber(seg.threshold) or 0.0 })) for i = 1, #state.detections do state.detections[i].mask = masks[i] end return state.detections
+  local columns = assert(select_feature_columns(state.bundle.selected_rows, start, start + dim))
+  local masks = assert(ops.project_masks(proto, columns, state.bundle.boxes, meta.dst_width, meta.dst_height, { threshold = tonumber(seg.threshold) or 0.0 })) for i = 1, #state.detections do state.detections[i].mask = masks[i] end return state.detections
 end
 
 -- ---------- decoding ----------

@@ -1,5 +1,6 @@
 -- yolo_profile_runtime: the 30 helpers, and the argument checks of yolo_coreml. The original 1.3.8-20261225 was asked on 26 Dec 2026 with tables that note what is read of them (docs/ORIGINAL-20261225.md);
--- the numbers and words below are its answers to questions of the same shape.
+-- the numbers and words below are its answers to questions of the same shape. On 28 Dec 2026 the original (1.3.8-20261225111225) ran this whole file: two lines differed and were corrected
+-- (the masks of attach_segmentation_masks, the word about the ending of model_path), every other one held.
 local R = require 'yolo_profile_runtime'
 local function show(v) if type(v) ~= 'table' then return type(v) == 'number' and ('%.6g'):format(v) or tostring(v) end local h, n = {}, #v for i = 1, n do h[i] = show(v[i]) end local k = {} for a, x in next, v do if not (math.type(a) == 'integer' and a >= 1 and a <= n) then k[#k + 1] = tostring(a) .. '=' .. show(x) end end table.sort(k) table.move(k, 1, #k, #h + 1, h) return '{' .. table.concat(h, ', ') .. '}' end
 local function eq(a, b, w) if show(a) ~= show(b) then error((w or '') .. ': got ' .. show(a) .. ', want ' .. show(b), 2) end end
@@ -40,7 +41,7 @@ eq(R.materialize_obb_detections(ops, nil, {}, meta, {}, same), { { class_id = 1,
 local function columns(rows, a, b) return ('%s[%d-%d]'):format(rows, a, b) end local function state() return { detections = { { n = 1 }, { n = 2 } }, bundle = { selected_rows = 'R', boxes = 'B' } } end local function word() return 'T' end
 eq(R.attach_pose_keypoints(ops, state(), { pose = { keypoint_start = 5, keypoint_count = 2 } }, meta, word, columns), { { n = 1, keypoints = 'K' }, { n = 2, keypoints = {} } })
 eq(raised(R.attach_pose_keypoints, ops, state(), {}, meta, word, columns), 'pose profile requires pose.keypoint_start and pose.keypoint_count')
-eq(R.attach_segmentation_masks(ops, R.resolve_output_spec, nil, state(), { 'det', 'proto' }, { seg = { coeff_start = 6, coeff_dim = 32 } }, meta, word, columns)[1].mask, 'proto R[6-38] BT 50 60 0')
+eq(R.attach_segmentation_masks(ops, R.resolve_output_spec, nil, state(), { 'det', 'proto' }, { seg = { coeff_start = 6, coeff_dim = 32 } }, meta, word, columns)[1].mask, 'proto R[6-38] B 16 16 0')      -- masks of the network's input size, boxes as they come out of it
 eq(raised(R.attach_segmentation_masks, ops, R.resolve_output_spec, nil, state(), { 'det', 'proto' }, {}, meta, word, columns), 'seg profile requires seg.coeff_start and seg.coeff_dim')
 -- decoding
 local dec = { decode = function(_, out, k) k.out = out return { k } end } eq(R.decode_with_decoder(dec, 'O', { confidence = 0.5, iou = 0.6, other = 1 }, nil, nil, same), { { confidence = 0.5, iou = 0.6, out = 'O' } })
@@ -66,4 +67,4 @@ eq(R.run_backend_profile_task({}, 'p', { timestamp = 7, tracker = 't' }, nil, ba
 local C = require 'yolo_coreml' local none = file.currentdir() .. '/cb_none.'
 eq(raised(C.new, 5), "attempt to index a number value (local 'options')") eq(raised(C.new, { model_path = none .. 'mlmodel' }), 'compiled_model_path is required') eq(raised(C.new, { compiled_model_path = '' }), 'compiled_model_path is required')
 eq(raised(C.new, { compiled_model_path = none .. 'mlmodelc' }), 'compiled model not found: ' .. none .. 'mlmodelc') eq(raised(C.new, { task = 'bad' }), 'unsupported profile task: bad')
-eq(raised(C.compile_model_cached, { model_path = none .. 'mlmodel' }), 'model_path is required') eq(raised(C.compile_model_cached, ''), 'model_path is required') eq(raised(C.compile_model_cached, none .. 'txt'), 'model_path must be .mlpackage or .mlmodel when compiling cache') eq(raised(C.compile_model_cached, none .. 'mlmodel'), 'model file not found: ' .. none .. 'mlmodel')
+eq(raised(C.compile_model_cached, { model_path = none .. 'mlmodel' }), 'model_path is required') eq(raised(C.compile_model_cached, ''), 'model_path is required') eq(raised(C.compile_model_cached, none .. 'txt'), 'model_path must end with .mlpackage or .mlmodel') eq(raised(C.compile_model_cached, none .. 'mlmodel'), 'model file not found: ' .. none .. 'mlmodel')
