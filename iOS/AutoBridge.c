@@ -5018,7 +5018,7 @@ static int l_cv_median_blur(lua_State *L){ /* cv.median_blur(img,ksize=3) (ksize
     unsigned char *dst=img_create(L,w,h);
     if(!dst){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"cv.median_blur: hết bộ nhớ"); return 2; }
     const unsigned char *src=im->rgba; unsigned char win[225];
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ if(!x) CVX_TICK(L,y); for(int c=0;c<4;c++){ int n=0;
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ if(!(x&1023) && stop_now()) return stop_error(L); for(int c=0;c<4;c++){ int n=0;
         for(int dy=-r;dy<=r;dy++){ int yy=cvx_clampi(y+dy,0,h-1); for(int dx=-r;dx<=r;dx++){ int xx=cvx_clampi(x+dx,0,w-1); win[n++]=src[((size_t)yy*w+xx)*4+c]; } }
         for(int i=1;i<n;i++){ unsigned char v=win[i]; int j=i-1; while(j>=0&&win[j]>v){win[j+1]=win[j];j--;} win[j+1]=v; }
         dst[((size_t)y*w+x)*4+c]=win[n/2]; } }
@@ -5071,8 +5071,9 @@ static int l_cv_hough_lines(lua_State *L){ /* cv.hough_lines(img,threshold[,rho=
     int ntheta=(int)nt, nrho=(int)nr; double *cs=(double*)lua_newuserdatauv(L,sizeof(double)*2*(size_t)ntheta,0), *sn=cs+ntheta;
     int *acc=(int*)lua_newuserdatauv(L,sizeof(int)*(size_t)ntheta*(size_t)nrho,0); memset(acc,0,sizeof(int)*(size_t)ntheta*(size_t)nrho);
     for(int t=0;t<ntheta;t++){ double th=t*theta_res; cs[t]=cos(th); sn[t]=sin(th); }
-    const unsigned char *s=im->rgba;
+    const unsigned char *s=im->rgba; size_t work=0;
     for(int y=0;y<h;y++) for(int x=0;x<w;x++){ if(!x) CVX_TICK(L,y); const unsigned char *p=s+((size_t)y*w+x)*4; if(CVX_LUM1000(p)<128000) continue;
+        if((work+=(size_t)ntheta)>1u<<24){ work=0; if(stop_now()) return stop_error(L); }
         for(int t=0;t<ntheta;t++){ double rr=x*cs[t]+y*sn[t]; int ri=(int)((rr+diag)/rho_res+0.5); if(ri<0||ri>=nrho)continue; acc[(size_t)t*nrho+ri]++; } }
     lua_newtable(L); lua_Integer found=0;
     for(int t=0;t<ntheta;t++) for(int ri=0;ri<nrho;ri++){ int v=acc[(size_t)t*nrho+ri]; if(v>=thresh){ if(!(found&4095) && stop_now()) return stop_error(L); lua_newtable(L);
@@ -5176,7 +5177,7 @@ static int l_cv_hough_circles(lua_State *L){ /* cv.hough_circles(img,min_r,max_r
         int lum=(s[((size_t)y*w+x)*4]*299+s[((size_t)y*w+x)*4+1]*587+s[((size_t)y*w+x)*4+2]*114)/1000;
         if(lum<128) continue;
         for(int ri=0;ri<nr;ri++){ int r=min_r+ri*r_step; int steps=(int)(2*M_PI*r); if(steps<8)steps=8;
-            for(int t=0;t<steps;t++){ double th=(2*M_PI*t)/steps; int a=(int)(x-r*cos(th)+0.5), b=(int)(y-r*sin(th)+0.5);
+            for(int t=0;t<steps;t++){ if((t&0xFFFFF)==0xFFFFF && stop_now()) return stop_error(L); double th=(2*M_PI*t)/steps; int a=(int)(x-r*cos(th)+0.5), b=(int)(y-r*sin(th)+0.5);
                 if(a<0||a>=w||b<0||b>=h) continue;
                 acc[((size_t)b*w+a)*nr+ri]++; } }
     }
