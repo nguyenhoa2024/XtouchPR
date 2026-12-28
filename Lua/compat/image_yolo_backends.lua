@@ -43,7 +43,7 @@ local function forward_ncnn(net, input, names)
   end
 end
 local function open_ncnn(param, model, o, input, output)
-  local net, e = ncnn().net { param_path = param, model_path = model, num_threads = o.num_threads or o.threads, light_mode = o.light_mode } if not net then return nil, e end
+  local net, e = ncnn().net { param_path = param, model_path = model, num_threads = o.num_threads, threads = o.threads, use_vulkan_compute = o.use_vulkan_compute, fallback_to_cpu = o.fallback_to_cpu, light_mode = o.light_mode } if not net then return nil, e end
   input = input or net:input_names()[1] or 'in0' output = output or net:output_names()[1] or 'out0' return net, input, output
 end
 -- The two files of a model in a folder: <name>.param and <name>.bin for the first name that is there.
