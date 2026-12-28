@@ -176,7 +176,7 @@ int main(int argc, char **argv){
     if(chdir(argv[1])) return 2;
     char pre[1024]; snprintf(pre,sizeof pre,"%s",argv[1]); setenv("HB_DIR",pre,1);
     { char home[1100]; snprintf(home,sizeof home,"%s/home",argv[1]); mkdir(home,0755); setenv("MOC_STUB_DATA",home,1); }
-#ifndef HB_ORT                                                              /* tests/ort-real.sh: chỉ chạy các tệp được đưa vào */
+#if !defined HB_ORT && !defined HB_FILES                                    /* HB_FILES: only the files given (tests/cvoracle/engine.sh); tests/ort-real.sh: chỉ chạy các tệp được đưa vào */
     /* HTTP. Results as the original engine 1.3.8 gave them (2026-12-23), where they differ from the handbook: a failure is -1, "", text; head has a third value "";
        httpGet/httpPost give "" on failure; a missing upload_file is an argument error. */
     OK("local u='test://echo' local f='test://fail'\n"
@@ -390,7 +390,7 @@ int main(int argc, char **argv){
         for(int i=0;i<3;i++) OK("local o = require('onnxruntime') assert(o.configure({ use_global_thread_pools = true, global_intra_op_num_threads = 2 })) local s = assert(o.session(file.currentdir() .. '/onnx/add.onnx')) assert(s:run({ o.tensor('float32', { 1, 2 }, 1), o.tensor('float32', { 1, 2 }, 2) }).y:get(1, 1) == 3)");
     }
 #endif
-#ifndef HB_ORT
+#if !defined HB_ORT && !defined HB_FILES
     {   /* mọi thứ script bật đều tắt khi xong, kể cả khi bật trong __gc lúc đóng máy ảo hoặc khi lần tắt đầu bị từ chối */
         OK("assert(device.flash(true))"); quiet(__LINE__); OK("assert(device.flash_on()) device.play_sound('/a.mp3', -1) assert(thread.unregister_event('x', 1) == nil)"); quiet(__LINE__);
         torch_stuck = 1; OK("assert(device.flash_on()) assert(device.flash_off() == false)"); quiet(__LINE__);
