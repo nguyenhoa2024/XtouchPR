@@ -9,7 +9,7 @@
 
 | Mục | Số | Cách đếm |
 |---|---:|---|
-| Điều khiển trong ứng dụng | 564 | `tests/ui_matrix.py` |
+| Điều khiển trong ứng dụng | 572 | `tests/ui_matrix.py` |
 | Trong đó là ô cài đặt | 39 | như trên |
 | Hành động rỗng | 0 | như trên, báo lỗi nếu có |
 | Nhãn chưa qua bảng dịch | 0 | như trên |
@@ -17,7 +17,7 @@
 | Ô cài đặt không tìm được trong ô tìm của Cài đặt | 0 | như trên |
 | Ngôn ngữ ứng dụng | 11 | `tests/l10n_check.py` |
 
-Giới hạn của phép đếm: đếm chỗ viết điều khiển trong mã, một chỗ có thể hiện nhiều lần (ví dụ mỗi dòng của danh sách). Script chứng minh có gọi mã, không chứng minh mã đó cho kết quả đúng trên máy. Trang web và widget không nằm trong 564.
+Giới hạn của phép đếm: đếm chỗ viết điều khiển trong mã, một chỗ có thể hiện nhiều lần (ví dụ mỗi dòng của danh sách). Script chứng minh có gọi mã, không chứng minh mã đó cho kết quả đúng trên máy. Trang web và widget không nằm trong 572.
 
 ## 2. Từng màn
 
@@ -45,13 +45,13 @@ Cột “Trạng thái hiện” ghi màn có gì khi đang tải / trống / l�
 | Điều khiển máy khác | `iOS/RemoteControl.swift` | có / có / có | `xxtclient` | TEST-PASS |
 | Khác, giới thiệu | `iOS/MoreScreen.swift` | — / — / có | chưa có bài cho màn | TEST-SKIP |
 | Truy cập từ xa, dịch vụ mạng | `iOS/WebControlPanel.swift`, `NetServices.swift` | có / có / có | `webserver`, `netcore` | TEST-PASS |
-| Danh sách ứng dụng, phím âm lượng, lối tắt | `iOS/SystemScreens.swift` | có / có / có | `volumegesture` | TEST-PASS |
+| Danh sách ứng dụng, phím âm lượng, lối tắt | `iOS/SystemScreens.swift` | có / có / có | `volumegesture` (chỉ phím âm lượng) | TEST-PASS |
 | Quyền | `iOS/PermissionManager.swift` | có / — / có | chưa có bài cho màn | TEST-SKIP |
 | Biểu mẫu XUI, gói XPP | `iOS/XuiForm.swift`, `XuiModel.swift` | có / có / có | `xui` (engine thật) | TEST-PASS |
 | Đoạn mã .snippet | `iOS/SnippetView.swift` | có / có / có | `xui` | TEST-PASS |
 | Hộp thoại của script | `iOS/ScriptAlert.swift`, `Dialog.swift`, `CompatInput.swift` | — | `scriptui`, `dialogwait` | TEST-PASS |
 | Widget | `MocWidget/` | — / có / — | `widget` | TEST-PASS |
-| Trang web `/panel.html`, `/cc`, `/upgrade`, `/matrix_dict` | `iOS/Web*Page.swift` | theo từng trang | `webpage/webkit.py`, `webpage/console.py`, `web_l10n_check.py` | TEST-PASS |
+| Trang web `/panel.html`, `/cc`, `/upgrade`, `/matrix_dict` | `iOS/Web*Page.swift` | theo từng trang | `webpage/webkit.py`, `webpage/console.py`, `web_l10n_check.py` | do nhánh `task/50-webfix` kết luận |
 
 “TEST-PASS” ở bảng này là phần logic của bài kiểm nêu tên, không phải cả màn. Các bài tôi tự chạy trong đợt này: xem mục 3. Bài còn lại là bài có sẵn, cần lượt chạy toàn bộ của nhánh chính xác nhận.
 
@@ -70,6 +70,27 @@ Cột “Trạng thái hiện” ghi màn có gì khi đang tải / trống / l�
 | 9 | Bàn phím số và hai ô nhập nhiều dòng không có cách đóng: thêm nút “Xong” | `RootBrowser.swift`, `Studio.swift`, `XuiForm.swift` | chỉ kiểm kiểu |
 | 10 | Nhãn “Khe ≥” của trang `/matrix_dict` hiện tiếng Việt ở mọi ngôn ngữ | `WebTheme.swift`, `WebLang.swift` | WEB L10N đạt |
 
+### Theo bản soát độc lập (`REVIEW-CODEX-UI.txt`)
+
+Mã M/L là số của bản soát. Đã đối chiếu từng mục với mã nguồn trước khi sửa.
+
+| Mã | Kết luận | Đã làm | Kiểm |
+|---|---|---|---|
+| M1 | Đúng: gõ 70000 thì 7000 được đặt | `PortEntry.swift`: số sai trả về cổng cũ; dịch vụ mạng chỉ đổi cổng khi gõ xong. Ô cổng của màn Web Control còn dùng `PortField` cũ (tệp thuộc nhánh khác) | EDITORCORE đạt |
+| M2 | Đúng: không đọc được danh sách thì coi như không có script nào | `Daemons.swift`: hiện đang làm, lý do lỗi và nút Thử lại | chỉ kiểm kiểu |
+| M3 | Đúng: lỗi ghi bị nuốt, lỗi đọc hiện thành “chưa có” | `ScriptLog.swift`, `LogViewer.swift`; tiến trình nền báo lỗi ghi cho ứng dụng | SCRIPTLOG đạt |
+| M4 | Phần đọc đã sửa ở mục 2; còn tra tên tài khoản trên luồng chính | `RootBrowser.swift` | chỉ kiểm kiểu |
+| M5 | Đúng | `PermissionManager.swift`: chụp thử và đọc trạng thái ngoài luồng chính | chỉ kiểm kiểu |
+| M6 | Đúng | `XuiForm.swift`: kiểm thư mục đầu và thư mục cha trong lượt tải | chỉ kiểm kiểu |
+| M7 | Đúng: 3–4 nút cần khoảng 180–220 pt | `ScriptAlert.swift`: nút cuộn khi thiếu chỗ, chữ theo cỡ hệ thống | chỉ kiểm kiểu |
+| M18 | Đúng (tệp 331 KB) | `LibraryCredits.swift` | chỉ kiểm kiểu |
+| M19 | Đúng | `Explorer.swift`: báo lý do, cho mở dạng văn bản | chỉ kiểm kiểu |
+| L2 | Đúng | `RootBrowser.swift`: lý do và Thử lại | chỉ kiểm kiểu |
+| L3 | Đúng một phần: lời giải thích đã có, thiếu tiêu đề và Thử lại | `SnippetView.swift` | chỉ kiểm kiểu |
+| L4, L5 | Đúng | `HtmlViewer.swift`, `PermissionManager.swift`, `ObjectViewer.swift`, `SQLiteViewer.swift` | chỉ kiểm kiểu |
+| L8 | Đúng | `PortEntry.swift`: tiêu đề nằm trên ở cỡ chữ trợ năng; màn Web Control như M1 | chỉ kiểm kiểu |
+| — | Tự tìm thấy: lời báo trong sheet bị sheet che, nên lỗi đổi tên/xoá khi duyệt `/` không ai thấy | `AppNotices.swift`, `RootBrowser.swift`, `SQLiteViewer.swift` | chỉ kiểm kiểu |
+
 ## 4. Còn thiếu so với giao diện bản gốc
 
 Theo những gì đã ghi trong `docs/`; bản gốc không được mở lại trong đợt này. Các mục này cần dữ liệu của chủ dự án, không phải thiếu mã:
@@ -77,7 +98,7 @@ Theo những gì đã ghi trong `docs/`; bản gốc không được mở lại 
 1. Màn đồng ý điều khoản lần mở đầu: cần văn bản.
 2. Địa chỉ trang chủ, tài liệu trực tuyến, nhóm cộng đồng, thư góp ý.
 
-Còn lại, nhỏ: mẫu mặc định trong ô mã của `/matrix_dict` giữ tiếng Việt ở ngôn ngữ khác; màn Quyền đọc lại trạng thái trên luồng chính; dòng lỗi của Bảng tự động hoá chỉ mất ở lần chạy sau.
+Còn lại, nhỏ: mẫu mặc định trong ô mã của `/matrix_dict` giữ tiếng Việt ở ngôn ngữ khác; dòng lỗi của Bảng tự động hoá chỉ mất ở lần chạy sau.
 
 ## 5. Danh sách kiểm tay
 
@@ -99,11 +120,17 @@ Chỉ gồm việc PC không chứng minh được. Dùng tệp tự tạo, khô
 14. Cỡ chữ hệ thống lớn nhất, sáng và tối: tab Script của tôi, Cài đặt, Khác, hộp thoại không mất nút.
 15. Widget cỡ nhỏ và vừa: trạng thái đổi khi chạy và dừng script.
 16. Trang `/matrix_dict` trên Safari của iPhone: menu chạm giữ, kéo xếp thứ tự.
+17. Dịch vụ mạng, máy thử: bật Cổng nhật ký, gõ 70000 rồi “Xong”: ô trở về cổng cũ, dịch vụ không mở lại ở 7000. Gõ một cổng hợp lệ rồi rời màn ngay (không bấm “Xong”): dịch vụ mở ở cổng mới.
+18. Script tự viết hiện hộp bốn nút kèm ô nhập, máy nằm ngang, bàn phím đang mở: cuộn tới được cả bốn nút. Máy dọc: hộp trông như trước.
+19. Duyệt `/`: đổi tên một tệp tự tạo thành tên đã có: thấy lý do ngay trên màn chi tiết.
+20. Khác → Quyền truy cập: màn mở ngay, các dòng hiện sau; bấm “Làm mới” không đứng.
+21. Bật rồi tắt “Chạy script nền” với thư mục `daemons` chỉ có script tự tạo: không báo lỗi giả; script dừng thật.
+22. Tệp `.snippet` hỏng trong `lua/scripts`: thấy lý do và nút “Mở dạng văn bản”.
 
 ## 6. Mọi điều khiển
 
 <!-- tests/ui_matrix.py: bắt đầu -->
-Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 308, Toggle 61, NavigationLink 37, MenuEntry 23, TextField 21, Picker 16, UIAction 16, UIAlertAction 13, Menu 11, .searchable 9, SecureField 7, Stepper 7, RowAction 4, .onDrop 3, .onDelete 3, .onMove 3, CodeEditor 2, .onDrag 2, pasteTextButton 2, .refreshable 2, PhotoButton 2, ShareTextButton 2, TextEditor 2, UIKeyCommand 1, .onTapGesture 1, .fileImporter 1, .gesture 1, .onOpenURL 1, DatePicker 1, EditButton 1, Slider 1.
+Tổng: **572** điều khiển trong 103 kiểu, 38 tệp. Theo loại: Button 314, Toggle 61, NavigationLink 37, MenuEntry 23, TextField 22, Picker 16, UIAction 16, UIAlertAction 13, Menu 11, .searchable 9, Stepper 8, SecureField 7, RowAction 4, .onDrop 3, .onDelete 3, .onMove 3, CodeEditor 2, .onDrag 2, pasteTextButton 2, .refreshable 2, PhotoButton 2, ShareTextButton 2, TextEditor 2, UIKeyCommand 1, .onTapGesture 1, .fileImporter 1, .gesture 1, .onOpenURL 1, DatePicker 1, EditButton 1, Slider 1.
 
 | Màn (kiểu trong mã) | Loại | Nhãn | Tác động | Tệp:dòng |
 |---|---|---|---|---|
@@ -113,7 +140,7 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | FilesTab | Button | Bỏ thay đổi | `router.confirmDiscard(asked)` | `iOS/AdaptiveShell.swift:259` |
 | FilesTab | Button | Hủy | `router.state.cancel()` | `iOS/AdaptiveShell.swift:260` |
 | FilesTab | Button | Đóng | `router.close()` | `iOS/AdaptiveShell.swift:277` |
-| NoticeStack | Button | xmark | `notices.dismiss(n.id)` | `iOS/AppNotices.swift:83` |
+| NoticeStack | Button | xmark | `notices.dismiss(n.id)` | `iOS/AppNotices.swift:88` |
 | UpdateSection | Button | Chép liên kết và mở TrollStore | `UIPasteboard.general.string = r.url DispatchQueue.global(qos: .userInitiated).async { if moc_sy…` | `iOS/AppUpdate.swift:50` |
 | UpdateSection | Button | Kiểm tra cập nhật | `Task { await update.check() }` | `iOS/AppUpdate.swift:58` |
 | ArchivePanel | SecureField | Mật khẩu (nếu có) | `$password` | `iOS/ArchivePanel.swift:57` |
@@ -190,7 +217,8 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | ScriptForm | UIAction | — | `[weak self] _ in guard let self else { return }; if self.open.remove(i) == nil { self.open.inse…` | `iOS/CompatInput.swift:829` |
 | ScriptForm | UIAction | time | `[weak line, weak p] _ in guard let line, let p else { return } for (k, b) in line.arrangedSubvi…` | `iOS/CompatInput.swift:835` |
 | ScriptSwitch | UIAction | — | `[weak self] _ in self?.flip()` | `iOS/CompatInput.swift:889` |
-| DaemonsOption | Toggle | Chạy script nền trong thư mục daemons | `$on` | `iOS/Daemons.swift:92` |
+| DaemonsOption | Toggle | Chạy script nền trong thư mục daemons | `$on` | `iOS/Daemons.swift:117` |
+| DaemonsOption | Button | Thử lại | `Daemons.changed()` | `iOS/Daemons.swift:121` |
 | runAlert | UIAlertAction | — | `_ in collect(); picked = i + 1; sem.signal()` | `iOS/Dialog.swift:153` |
 | UnsavedNavigation | Button | Quay lại | `confirm = true` | `iOS/DocumentView.swift:19` |
 | UnsavedNavigation | Button | Bỏ thay đổi | `if let file { DraftStore.shared.discard(file) }; dismiss()` | `iOS/DocumentView.swift:23` |
@@ -245,117 +273,119 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | Preferences | Button | Khôi phục cài đặt mặc định | `confirmReset = true` | `iOS/Explorer.swift:136` |
 | Preferences | Button | Khôi phục cài đặt mặc định | `CodeSettings.reset() sort = Sample.sort; desc = Sample.descending dots = Sample.hideDots; ext =…` | `iOS/Explorer.swift:138` |
 | Preferences | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:154` |
-| Explorer | Menu | Nén thành ZIP | `mở menu` | `iOS/Explorer.swift:626` |
-| Explorer | Button | Nén thành ZIP | `archive(chosen)` | `iOS/Explorer.swift:627` |
-| Explorer | Button | Nén có mật khẩu… | `locking = Placement(mode: .copy, items: chosen)` | `iOS/Explorer.swift:628` |
-| Explorer | Button | — | `action` | `iOS/Explorer.swift:645` |
-| Explorer | Menu | Sắp xếp | `mở menu` | `iOS/Explorer.swift:648` |
-| Explorer | Picker | Sắp xếp | `$sort` | `iOS/Explorer.swift:649` |
-| Explorer | Picker | Thứ tự | `$desc` | `iOS/Explorer.swift:650` |
-| Explorer | Menu | %ld mục đang chờ dán | `mở menu` | `iOS/Explorer.swift:656` |
-| Explorer | Button | Chuyển tới đây | `place(held, in: directory)` | `iOS/Explorer.swift:659` |
-| Explorer | Button | Tạo liên kết tại đây | `place(Placement(mode: .link, items: held.items), in: directory)` | `iOS/Explorer.swift:660` |
-| Explorer | Button | Bỏ các mục đang chờ | `clipboard.held = nil` | `iOS/Explorer.swift:661` |
-| Explorer | Menu | Sao chép | `mở menu` | `iOS/Explorer.swift:667` |
-| Explorer | Button | Sao chép | `hold(.copy, chosen)` | `iOS/Explorer.swift:668` |
-| Explorer | Button | Cắt | `hold(.move, chosen)` | `iOS/Explorer.swift:669` |
-| Explorer | Button | Di chuyển… | `placing = Placement(mode: .move, items: chosen)` | `iOS/Explorer.swift:670` |
-| Explorer | Button | Sao chép tới… | `placing = Placement(mode: .copy, items: chosen)` | `iOS/Explorer.swift:671` |
-| Explorer | Menu | Thư mục chính | `mở menu` | `iOS/Explorer.swift:688` |
-| Explorer | Button | Thư mục chính | `jump([])` | `iOS/Explorer.swift:689` |
-| Explorer | Button | folder | `jump(Array(parts[0 ... i]))` | `iOS/Explorer.swift:690` |
-| Explorer | Button | Script của tôi | `goHome` | `iOS/Explorer.swift:691` |
-| Explorer | .onDrop | /.. | `parts.isEmpty ? false : accept($0, into: Array(parts.dropLast()))` | `iOS/Explorer.swift:697` |
-| Explorer | RowAction | Chạy | `if item.package { openPackage(target, run: true) } else { runScript(target) }` | `iOS/Explorer.swift:755` |
-| Explorer | RowAction | Cấu hình | `openPackage(target)` | `iOS/Explorer.swift:756` |
-| Explorer | RowAction | Sửa | `openFile(target)` | `iOS/Explorer.swift:757` |
-| Explorer | RowAction | Chi tiết | `details = item` | `iOS/Explorer.swift:759` |
-| Explorer | Button | — | `if revealed != nil { withAnimation { revealed = nil } } else { activate(item) }` | `iOS/Explorer.swift:782` |
-| Explorer | Button | info.circle | `withAnimation(.easeOut(duration: 0.22)) { revealed = open ? nil : item.id }` | `iOS/Explorer.swift:783` |
-| Explorer | Button | — | `revealed = nil; a.run()` | `iOS/Explorer.swift:793` |
-| Explorer | .onDrag | — | `dragProvider(item)` | `iOS/Explorer.swift:813` |
-| Explorer | .onDrop | — | `accept($0, into: dir)` | `iOS/Explorer.swift:814` |
-| Explorer | .onDrag | — | `dragProvider(item)` | `iOS/Explorer.swift:817` |
-| Explorer | Button | — | `a.run` | `iOS/Explorer.swift:826` |
-| Explorer | Button | Xóa | `removal = item` | `iOS/Explorer.swift:827` |
-| Explorer | MenuEntry | Chi tiết mục | `details = item` | `iOS/Explorer.swift:832` |
-| Explorer | MenuEntry | Nén thành ZIP | `archive([item])` | `iOS/Explorer.swift:834` |
-| Explorer | MenuEntry | Nén có mật khẩu… | `locking = Placement(mode: .copy, items: [item])` | `iOS/Explorer.swift:835` |
-| Explorer | MenuEntry | Đổi tên | `ask(item.folder, item)` | `iOS/Explorer.swift:837` |
-| Explorer | MenuEntry | Sao chép | `hold(.copy, [item])` | `iOS/Explorer.swift:838` |
-| Explorer | MenuEntry | Cắt | `hold(.move, [item])` | `iOS/Explorer.swift:839` |
-| Explorer | MenuEntry | Di chuyển… | `placing = Placement(mode: .move, items: [item])` | `iOS/Explorer.swift:840` |
-| Explorer | MenuEntry | Sao chép tới… | `placing = Placement(mode: .copy, items: [item])` | `iOS/Explorer.swift:841` |
-| Explorer | MenuEntry | Tạo liên kết… | `placing = Placement(mode: .link, items: [item])` | `iOS/Explorer.swift:842` |
-| Explorer | MenuEntry | Xem nội dung gói | `browsing = target` | `iOS/Explorer.swift:844` |
-| Explorer | MenuEntry | Thông tin gói | `aboutPackage = item` | `iOS/Explorer.swift:845` |
-| Explorer | MenuEntry | Cài gói vào thư mục này | `installPackage(target)` | `iOS/Explorer.swift:848` |
-| Explorer | MenuEntry | Chạy bằng engine | `if item.package { openPackage(target, run: true) } else { runScript(target) }` | `iOS/Explorer.swift:851` |
-| Explorer | MenuEntry | Bỏ chọn script | `AutomationHost.shared.selectScript(nil); selectedScript = ""` | `iOS/Explorer.swift:853` |
-| Explorer | MenuEntry | Chọn làm script chạy | `AutomationHost.shared.selectScript(target); selectedScript = relativePath(target)` | `iOS/Explorer.swift:855` |
-| Explorer | MenuEntry | mặc định | `if let openInDetail { openInDetail(target, v) } else { openWith = OpenWithTarget(url: target, v…` | `iOS/Explorer.swift:861` |
-| Explorer | MenuEntry | Mở bằng… | `mở menu con` | `iOS/Explorer.swift:866` |
-| Explorer | MenuEntry | Nhân bản | `duplicate(item)` | `iOS/Explorer.swift:867` |
-| Explorer | MenuEntry | Chia sẻ | `sharedFile = item` | `iOS/Explorer.swift:868` |
-| Explorer | MenuEntry | Xóa | `removal = item` | `iOS/Explorer.swift:870` |
-| Explorer | MenuEntry | — | `OpenWith.remember(v, for: ext)` | `iOS/Explorer.swift:883` |
-| Explorer | MenuEntry | Mặc định của ứng dụng | `OpenWith.remember(nil, for: ext)` | `iOS/Explorer.swift:884` |
-| Explorer | MenuEntry | Luôn mở .%@ bằng… | `mở menu con` | `iOS/Explorer.swift:885` |
-| Explorer | pasteTextButton | URL không hợp lệ (cần http/https). | `strings in offerURL = false if let text = strings.first, FileDownload.validURL(text) != nil { u…` | `iOS/Explorer.swift:931` |
-| Explorer | Button | Thư mục chính | `jump([])` | `iOS/Explorer.swift:1038` |
-| Explorer | Button | exclamationmark.triangle | `refresh()` | `iOS/Explorer.swift:1045` |
-| Explorer | Button |  } label: {                 HStack(alignment: .firstTextBaseline) {                     Label(error, systemImage:  | `error = ""` | `iOS/Explorer.swift:1071` |
-| Explorer | Button | Hủy | `job.cancel()` | `iOS/Explorer.swift:1088` |
-| Explorer | .onDrop | — | `accept($0, into: dirComps)` | `iOS/Explorer.swift:1125` |
-| Explorer | .searchable | Tìm theo tên | `text: $query, prompt: tr("Tìm theo tên")` | `iOS/Explorer.swift:1132` |
-| Explorer | .refreshable | — | `await model.reloaded(directory)` | `iOS/Explorer.swift:1135` |
-| Explorer | Button | Bỏ chọn tất cả | `picked = all ? [] : model.shown.ids` | `iOS/Explorer.swift:1145` |
-| Explorer | Button | Xong | `revealed = nil selecting.toggle() picked.removeAll()` | `iOS/Explorer.swift:1149` |
-| Explorer | Button | Mục mới… | `DispatchQueue.main.async { makingItem = true }` | `iOS/Explorer.swift:1163` |
-| Explorer | Button | Thư viện ảnh | `photoTools = true` | `iOS/Explorer.swift:1164` |
-| Explorer | Button | Xem lịch sử | `showJournal = true` | `iOS/Explorer.swift:1165` |
-| Explorer | Button | Duyệt… | `importing = true` | `iOS/Explorer.swift:1166` |
-| Explorer | Button | Tải tệp từ URL | `urlPrompt = true` | `iOS/Explorer.swift:1167` |
-| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1168` |
-| Explorer | Button | Script Lua mới | `ask(false)` | `iOS/Explorer.swift:1171` |
-| Explorer | Button | Văn bản mới | `ask(false, suffix: "txt")` | `iOS/Explorer.swift:1172` |
-| Explorer | Button | Tệp JSON mới | `ask(false, suffix: "json")` | `iOS/Explorer.swift:1173` |
-| Explorer | Button | Tệp trống (tên tuỳ ý) | `ask(false, suffix: "")` | `iOS/Explorer.swift:1174` |
-| Explorer | Button | Thư mục mới | `ask(true)` | `iOS/Explorer.swift:1175` |
-| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1176` |
-| Explorer | Button | Dùng .%@ | `commitName(c.changed, c.old)` | `iOS/Explorer.swift:1221` |
-| Explorer | Button | Giữ .%@ | `commitName(c.kept, c.old)` | `iOS/Explorer.swift:1222` |
-| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1223` |
-| Explorer | Button | Xóa %@ | `remove(item)` | `iOS/Explorer.swift:1227` |
-| Explorer | Button | Xóa | `removePicked()` | `iOS/Explorer.swift:1238` |
-| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1239` |
-| Explorer | .fileImporter | — | `result in switch result { case .success(let url): importFile(url) case .failure(let failure): e…` | `iOS/Explorer.swift:1241` |
-| Explorer | Button | Đóng | `details = nil` | `iOS/Explorer.swift:1257` |
-| Explorer | Button | Đóng | `aboutPackage = nil` | `iOS/Explorer.swift:1264` |
-| Explorer | Button | Thay gói cũ | `installPackage(c.file, replacing: c.found)` | `iOS/Explorer.swift:1271` |
-| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1272` |
-| Explorer | Button | Sao chép | `UIPasteboard.general.string = text` | `iOS/Explorer.swift:1283` |
-| Explorer | Button | Đóng | `đóng hộp hỏi` | `iOS/Explorer.swift:1285` |
-| ZipPasswordSheet | SecureField | Mật khẩu | `$first` | `iOS/Explorer.swift:1369` |
-| ZipPasswordSheet | SecureField | Nhập lại mật khẩu | `$second` | `iOS/Explorer.swift:1370` |
-| ZipPasswordSheet | Button | Hủy | `dismiss()` | `iOS/Explorer.swift:1376` |
-| ZipPasswordSheet | Button | Nén | `dismiss(); done(first)` | `iOS/Explorer.swift:1377` |
-| MovePicker | Button | Hủy | `onCancel` | `iOS/Explorer.swift:1391` |
-| FolderBrowser | Button | — | `onPick(directory)` | `iOS/Explorer.swift:1423` |
-| FolderBrowser | Button | Thử lại | `round += 1` | `iOS/Explorer.swift:1427` |
-| FolderBrowser | NavigationLink | folder.fill | `FolderBrowser(directory: sub, placement: placement, onPick: onPick)` | `iOS/Explorer.swift:1434` |
-| OpenWithSheet | Button | Đóng | `if dirty { confirm = true } else { close() }` | `iOS/Explorer.swift:1461` |
-| OpenWithSheet | Button | Bỏ thay đổi | `DraftStore.shared.discard(file); close()` | `iOS/Explorer.swift:1467` |
-| OpenWithSheet | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1468` |
-| ItemDetails | NavigationLink | Quyền và chủ sở hữu | `FileRights(path: item.id.path, folder: item.folder)` | `iOS/Explorer.swift:1495` |
-| ItemDetails | Button | Đã sao chép. | `UIPasteboard.general.string = item.id.path; copied = true` | `iOS/Explorer.swift:1498` |
-| NamePrompt | TextField | Tên | `$name` | `iOS/Explorer.swift:1539` |
-| NamePrompt | Button | — | `save` | `iOS/Explorer.swift:1540` |
-| NamePrompt | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1541` |
-| NameSheet | TextField | Tên | `$name` | `iOS/Explorer.swift:1565` |
-| NameSheet | Button | Hủy | `close` | `iOS/Explorer.swift:1571` |
-| NameSheet | Button | — | `accept` | `iOS/Explorer.swift:1572` |
-| JournalSheet | Button | Đóng | `dismiss()` | `iOS/Explorer.swift:1598` |
+| Explorer | Menu | Nén thành ZIP | `mở menu` | `iOS/Explorer.swift:631` |
+| Explorer | Button | Nén thành ZIP | `archive(chosen)` | `iOS/Explorer.swift:632` |
+| Explorer | Button | Nén có mật khẩu… | `locking = Placement(mode: .copy, items: chosen)` | `iOS/Explorer.swift:633` |
+| Explorer | Button | — | `action` | `iOS/Explorer.swift:650` |
+| Explorer | Menu | Sắp xếp | `mở menu` | `iOS/Explorer.swift:653` |
+| Explorer | Picker | Sắp xếp | `$sort` | `iOS/Explorer.swift:654` |
+| Explorer | Picker | Thứ tự | `$desc` | `iOS/Explorer.swift:655` |
+| Explorer | Menu | %ld mục đang chờ dán | `mở menu` | `iOS/Explorer.swift:661` |
+| Explorer | Button | Chuyển tới đây | `place(held, in: directory)` | `iOS/Explorer.swift:664` |
+| Explorer | Button | Tạo liên kết tại đây | `place(Placement(mode: .link, items: held.items), in: directory)` | `iOS/Explorer.swift:665` |
+| Explorer | Button | Bỏ các mục đang chờ | `clipboard.held = nil` | `iOS/Explorer.swift:666` |
+| Explorer | Menu | Sao chép | `mở menu` | `iOS/Explorer.swift:672` |
+| Explorer | Button | Sao chép | `hold(.copy, chosen)` | `iOS/Explorer.swift:673` |
+| Explorer | Button | Cắt | `hold(.move, chosen)` | `iOS/Explorer.swift:674` |
+| Explorer | Button | Di chuyển… | `placing = Placement(mode: .move, items: chosen)` | `iOS/Explorer.swift:675` |
+| Explorer | Button | Sao chép tới… | `placing = Placement(mode: .copy, items: chosen)` | `iOS/Explorer.swift:676` |
+| Explorer | Menu | Thư mục chính | `mở menu` | `iOS/Explorer.swift:693` |
+| Explorer | Button | Thư mục chính | `jump([])` | `iOS/Explorer.swift:694` |
+| Explorer | Button | folder | `jump(Array(parts[0 ... i]))` | `iOS/Explorer.swift:695` |
+| Explorer | Button | Script của tôi | `goHome` | `iOS/Explorer.swift:696` |
+| Explorer | .onDrop | /.. | `parts.isEmpty ? false : accept($0, into: Array(parts.dropLast()))` | `iOS/Explorer.swift:702` |
+| Explorer | RowAction | Chạy | `if item.package { openPackage(target, run: true) } else { runScript(target) }` | `iOS/Explorer.swift:760` |
+| Explorer | RowAction | Cấu hình | `openPackage(target)` | `iOS/Explorer.swift:761` |
+| Explorer | RowAction | Sửa | `openFile(target)` | `iOS/Explorer.swift:762` |
+| Explorer | RowAction | Chi tiết | `details = item` | `iOS/Explorer.swift:764` |
+| Explorer | Button | — | `if revealed != nil { withAnimation { revealed = nil } } else { activate(item) }` | `iOS/Explorer.swift:787` |
+| Explorer | Button | info.circle | `withAnimation(.easeOut(duration: 0.22)) { revealed = open ? nil : item.id }` | `iOS/Explorer.swift:788` |
+| Explorer | Button | — | `revealed = nil; a.run()` | `iOS/Explorer.swift:798` |
+| Explorer | .onDrag | — | `dragProvider(item)` | `iOS/Explorer.swift:818` |
+| Explorer | .onDrop | — | `accept($0, into: dir)` | `iOS/Explorer.swift:819` |
+| Explorer | .onDrag | — | `dragProvider(item)` | `iOS/Explorer.swift:822` |
+| Explorer | Button | — | `a.run` | `iOS/Explorer.swift:831` |
+| Explorer | Button | Xóa | `removal = item` | `iOS/Explorer.swift:832` |
+| Explorer | MenuEntry | Chi tiết mục | `details = item` | `iOS/Explorer.swift:837` |
+| Explorer | MenuEntry | Nén thành ZIP | `archive([item])` | `iOS/Explorer.swift:839` |
+| Explorer | MenuEntry | Nén có mật khẩu… | `locking = Placement(mode: .copy, items: [item])` | `iOS/Explorer.swift:840` |
+| Explorer | MenuEntry | Đổi tên | `ask(item.folder, item)` | `iOS/Explorer.swift:842` |
+| Explorer | MenuEntry | Sao chép | `hold(.copy, [item])` | `iOS/Explorer.swift:843` |
+| Explorer | MenuEntry | Cắt | `hold(.move, [item])` | `iOS/Explorer.swift:844` |
+| Explorer | MenuEntry | Di chuyển… | `placing = Placement(mode: .move, items: [item])` | `iOS/Explorer.swift:845` |
+| Explorer | MenuEntry | Sao chép tới… | `placing = Placement(mode: .copy, items: [item])` | `iOS/Explorer.swift:846` |
+| Explorer | MenuEntry | Tạo liên kết… | `placing = Placement(mode: .link, items: [item])` | `iOS/Explorer.swift:847` |
+| Explorer | MenuEntry | Xem nội dung gói | `browsing = target` | `iOS/Explorer.swift:849` |
+| Explorer | MenuEntry | Thông tin gói | `aboutPackage = item` | `iOS/Explorer.swift:850` |
+| Explorer | MenuEntry | Cài gói vào thư mục này | `installPackage(target)` | `iOS/Explorer.swift:853` |
+| Explorer | MenuEntry | Chạy bằng engine | `if item.package { openPackage(target, run: true) } else { runScript(target) }` | `iOS/Explorer.swift:856` |
+| Explorer | MenuEntry | Bỏ chọn script | `AutomationHost.shared.selectScript(nil); selectedScript = ""` | `iOS/Explorer.swift:858` |
+| Explorer | MenuEntry | Chọn làm script chạy | `AutomationHost.shared.selectScript(target); selectedScript = relativePath(target)` | `iOS/Explorer.swift:860` |
+| Explorer | MenuEntry | mặc định | `if let openInDetail { openInDetail(target, v) } else { openWith = OpenWithTarget(url: target, v…` | `iOS/Explorer.swift:866` |
+| Explorer | MenuEntry | Mở bằng… | `mở menu con` | `iOS/Explorer.swift:871` |
+| Explorer | MenuEntry | Nhân bản | `duplicate(item)` | `iOS/Explorer.swift:872` |
+| Explorer | MenuEntry | Chia sẻ | `sharedFile = item` | `iOS/Explorer.swift:873` |
+| Explorer | MenuEntry | Xóa | `removal = item` | `iOS/Explorer.swift:875` |
+| Explorer | MenuEntry | — | `OpenWith.remember(v, for: ext)` | `iOS/Explorer.swift:888` |
+| Explorer | MenuEntry | Mặc định của ứng dụng | `OpenWith.remember(nil, for: ext)` | `iOS/Explorer.swift:889` |
+| Explorer | MenuEntry | Luôn mở .%@ bằng… | `mở menu con` | `iOS/Explorer.swift:890` |
+| Explorer | pasteTextButton | URL không hợp lệ (cần http/https). | `strings in offerURL = false if let text = strings.first, FileDownload.validURL(text) != nil { u…` | `iOS/Explorer.swift:936` |
+| Explorer | Button | Thư mục chính | `jump([])` | `iOS/Explorer.swift:1043` |
+| Explorer | Button | exclamationmark.triangle | `refresh()` | `iOS/Explorer.swift:1050` |
+| Explorer | Button |  } label: {                 HStack(alignment: .firstTextBaseline) {                     Label(error, systemImage:  | `error = ""` | `iOS/Explorer.swift:1076` |
+| Explorer | Button | Hủy | `job.cancel()` | `iOS/Explorer.swift:1093` |
+| Explorer | .onDrop | — | `accept($0, into: dirComps)` | `iOS/Explorer.swift:1130` |
+| Explorer | .searchable | Tìm theo tên | `text: $query, prompt: tr("Tìm theo tên")` | `iOS/Explorer.swift:1137` |
+| Explorer | .refreshable | — | `await model.reloaded(directory)` | `iOS/Explorer.swift:1140` |
+| Explorer | Button | Bỏ chọn tất cả | `picked = all ? [] : model.shown.ids` | `iOS/Explorer.swift:1150` |
+| Explorer | Button | Xong | `revealed = nil selecting.toggle() picked.removeAll()` | `iOS/Explorer.swift:1154` |
+| Explorer | Button | Mục mới… | `DispatchQueue.main.async { makingItem = true }` | `iOS/Explorer.swift:1168` |
+| Explorer | Button | Thư viện ảnh | `photoTools = true` | `iOS/Explorer.swift:1169` |
+| Explorer | Button | Xem lịch sử | `showJournal = true` | `iOS/Explorer.swift:1170` |
+| Explorer | Button | Duyệt… | `importing = true` | `iOS/Explorer.swift:1171` |
+| Explorer | Button | Tải tệp từ URL | `urlPrompt = true` | `iOS/Explorer.swift:1172` |
+| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1173` |
+| Explorer | Button | Script Lua mới | `ask(false)` | `iOS/Explorer.swift:1176` |
+| Explorer | Button | Văn bản mới | `ask(false, suffix: "txt")` | `iOS/Explorer.swift:1177` |
+| Explorer | Button | Tệp JSON mới | `ask(false, suffix: "json")` | `iOS/Explorer.swift:1178` |
+| Explorer | Button | Tệp trống (tên tuỳ ý) | `ask(false, suffix: "")` | `iOS/Explorer.swift:1179` |
+| Explorer | Button | Thư mục mới | `ask(true)` | `iOS/Explorer.swift:1180` |
+| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1181` |
+| Explorer | Button | Dùng .%@ | `commitName(c.changed, c.old)` | `iOS/Explorer.swift:1226` |
+| Explorer | Button | Giữ .%@ | `commitName(c.kept, c.old)` | `iOS/Explorer.swift:1227` |
+| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1228` |
+| Explorer | Button | Xóa %@ | `remove(item)` | `iOS/Explorer.swift:1232` |
+| Explorer | Button | Xóa | `removePicked()` | `iOS/Explorer.swift:1243` |
+| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1244` |
+| Explorer | .fileImporter | — | `result in switch result { case .success(let url): importFile(url) case .failure(let failure): e…` | `iOS/Explorer.swift:1246` |
+| Explorer | Button | Đóng | `details = nil` | `iOS/Explorer.swift:1262` |
+| Explorer | Button | Mở dạng văn bản | `openFile(b.url)` | `iOS/Explorer.swift:1269` |
+| Explorer | Button | Đóng | `đóng hộp hỏi` | `iOS/Explorer.swift:1270` |
+| Explorer | Button | Đóng | `aboutPackage = nil` | `iOS/Explorer.swift:1273` |
+| Explorer | Button | Thay gói cũ | `installPackage(c.file, replacing: c.found)` | `iOS/Explorer.swift:1280` |
+| Explorer | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1281` |
+| Explorer | Button | Sao chép | `UIPasteboard.general.string = text` | `iOS/Explorer.swift:1292` |
+| Explorer | Button | Đóng | `đóng hộp hỏi` | `iOS/Explorer.swift:1294` |
+| ZipPasswordSheet | SecureField | Mật khẩu | `$first` | `iOS/Explorer.swift:1378` |
+| ZipPasswordSheet | SecureField | Nhập lại mật khẩu | `$second` | `iOS/Explorer.swift:1379` |
+| ZipPasswordSheet | Button | Hủy | `dismiss()` | `iOS/Explorer.swift:1385` |
+| ZipPasswordSheet | Button | Nén | `dismiss(); done(first)` | `iOS/Explorer.swift:1386` |
+| MovePicker | Button | Hủy | `onCancel` | `iOS/Explorer.swift:1400` |
+| FolderBrowser | Button | — | `onPick(directory)` | `iOS/Explorer.swift:1432` |
+| FolderBrowser | Button | Thử lại | `round += 1` | `iOS/Explorer.swift:1436` |
+| FolderBrowser | NavigationLink | folder.fill | `FolderBrowser(directory: sub, placement: placement, onPick: onPick)` | `iOS/Explorer.swift:1443` |
+| OpenWithSheet | Button | Đóng | `if dirty { confirm = true } else { close() }` | `iOS/Explorer.swift:1470` |
+| OpenWithSheet | Button | Bỏ thay đổi | `DraftStore.shared.discard(file); close()` | `iOS/Explorer.swift:1476` |
+| OpenWithSheet | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1477` |
+| ItemDetails | NavigationLink | Quyền và chủ sở hữu | `FileRights(path: item.id.path, folder: item.folder)` | `iOS/Explorer.swift:1504` |
+| ItemDetails | Button | Đã sao chép. | `UIPasteboard.general.string = item.id.path; copied = true` | `iOS/Explorer.swift:1507` |
+| NamePrompt | TextField | Tên | `$name` | `iOS/Explorer.swift:1548` |
+| NamePrompt | Button | — | `save` | `iOS/Explorer.swift:1549` |
+| NamePrompt | Button | Hủy | `đóng hộp hỏi` | `iOS/Explorer.swift:1550` |
+| NameSheet | TextField | Tên | `$name` | `iOS/Explorer.swift:1574` |
+| NameSheet | Button | Hủy | `close` | `iOS/Explorer.swift:1580` |
+| NameSheet | Button | — | `accept` | `iOS/Explorer.swift:1581` |
+| JournalSheet | Button | Đóng | `dismiss()` | `iOS/Explorer.swift:1607` |
 | HtmlViewer | Button | Thử lại | `round += 1` | `iOS/HtmlViewer.swift:22` |
 | PageDialogs | UIAlertAction | Chặn hộp thoại của trang | `[weak self] _ in self?.muted = true` | `iOS/HtmlViewer.swift:117` |
 | PageDialogs | UIAlertAction | OK | `_ in answer.send(())` | `iOS/HtmlViewer.swift:124` |
@@ -398,14 +428,14 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | LogViewer | Toggle | Chỉ hiện lỗi | `$onlyErrors` | `iOS/LogViewer.swift:21` |
 | LogViewer | .searchable | Tìm trong nhật ký | `text: $query, prompt: tr("Tìm trong nhật ký")` | `iOS/LogViewer.swift:30` |
 | LogViewer | Button | arrow.clockwise | `round += 1` | `iOS/LogViewer.swift:46` |
-| LogScreen | Button | trash | `confirm = true` | `iOS/LogViewer.swift:94` |
-| LogScreen | Button | Xóa | `Task { if let bad = await ScriptLog.shared.clear([name]).failed.first { AppNotices.shared.fail(…` | `iOS/LogViewer.swift:98` |
-| LogScreen | Button | Hủy | `đóng hộp hỏi` | `iOS/LogViewer.swift:101` |
-| ScriptLogRows | Toggle | Ghi nhật ký ra tệp | `$enabled` | `iOS/LogViewer.swift:116` |
-| ScriptLogRows | NavigationLink | Nhật ký script | `LogViewer(url: u)` | `iOS/LogViewer.swift:120` |
-| ScriptLogRows | Button | Xoá tệp nhật ký | `confirm = true` | `iOS/LogViewer.swift:124` |
-| ScriptLogRows | Button | Xóa | `clear()` | `iOS/LogViewer.swift:127` |
-| ScriptLogRows | Button | Hủy | `đóng hộp hỏi` | `iOS/LogViewer.swift:128` |
+| LogScreen | Button | trash | `confirm = true` | `iOS/LogViewer.swift:96` |
+| LogScreen | Button | Xóa | `Task { if let bad = await ScriptLog.shared.clear([name]).failed.first { AppNotices.shared.fail(…` | `iOS/LogViewer.swift:100` |
+| LogScreen | Button | Hủy | `đóng hộp hỏi` | `iOS/LogViewer.swift:103` |
+| ScriptLogRows | Toggle | Ghi nhật ký ra tệp | `$enabled` | `iOS/LogViewer.swift:120` |
+| ScriptLogRows | NavigationLink | Nhật ký script | `LogViewer(url: u)` | `iOS/LogViewer.swift:124` |
+| ScriptLogRows | Button | Xoá tệp nhật ký | `confirm = true` | `iOS/LogViewer.swift:130` |
+| ScriptLogRows | Button | Xóa | `clear()` | `iOS/LogViewer.swift:133` |
+| ScriptLogRows | Button | Hủy | `đóng hộp hỏi` | `iOS/LogViewer.swift:134` |
 | MocApp | .onOpenURL | — | `url in AppNotices.shared.receive(url)` | `iOS/Moc.swift:146` |
 | JournalScreen | ShareTextButton | Chia sẻ nhật ký | `Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")` | `iOS/Moc.swift:186` |
 | JournalScreen | Button | Xóa nhật ký | `clearHistory = true` | `iOS/Moc.swift:190` |
@@ -463,16 +493,19 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | ObjectNodeView | Button | Hiện thêm kết quả | `limit = found.hits.count + Self.page` | `iOS/ObjectViewer.swift:59` |
 | ObjectNodeView | .searchable | Tìm khoá hoặc giá trị | `text: $query, prompt: tr("Tìm khoá hoặc giá trị")` | `iOS/ObjectViewer.swift:64` |
 | ObjectNodeView | NavigationLink | — | `if n.isContainer { ObjectNodeView(root: root, node: n, title: n.key.isEmpty ? title : n.key) } …` | `iOS/ObjectViewer.swift:78` |
-| ObjectNodeView | Button | Sao chép giá trị | `UIPasteboard.general.string = n.text` | `iOS/ObjectViewer.swift:87` |
-| ObjectNodeView | Button | Sao chép đường dẫn | `UIPasteboard.general.string = root.fullPath(to: n.id) ?? label` | `iOS/ObjectViewer.swift:88` |
-| ObjectValueView | Button | Sao chép | `UIPasteboard.general.string = node.text` | `iOS/ObjectViewer.swift:102` |
+| ObjectNodeView | Button | Sao chép giá trị | `UIPasteboard.general.string = n.text; AppNotices.shared.say(tr("Đã sao chép."))` | `iOS/ObjectViewer.swift:87` |
+| ObjectNodeView | Button | Sao chép đường dẫn | `UIPasteboard.general.string = root.fullPath(to: n.id) ?? label; AppNotices.shared.say(tr("Đã sa…` | `iOS/ObjectViewer.swift:88` |
+| ObjectValueView | Button | Sao chép | `UIPasteboard.general.string = node.text; AppNotices.shared.say(tr("Đã sao chép."))` | `iOS/ObjectViewer.swift:102` |
 | PackageInstaller | Button | Cài ứng dụng | `asking = true` | `iOS/PackageInstaller.swift:29` |
 | PackageInstaller | Button | Mở bằng ứng dụng khác… | `sharing = true` | `iOS/PackageInstaller.swift:31` |
 | PackageInstaller | Button | Cài đặt | `install()` | `iOS/PackageInstaller.swift:47` |
 | PackageInstaller | Button | Hủy | `đóng hộp hỏi` | `iOS/PackageInstaller.swift:48` |
-| PermissionsView | Button | Xin quyền | `request(r.cap)` | `iOS/PermissionManager.swift:263` |
-| PermissionsView | Button | Mở Cài đặt iOS | `if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }` | `iOS/PermissionManager.swift:274` |
-| PermissionsView | Button | Làm mới | `reload()` | `iOS/PermissionManager.swift:277` |
+| PermissionsView | Button | Xin quyền | `request(r.cap)` | `iOS/PermissionManager.swift:274` |
+| PermissionsView | Button | Mở Cài đặt iOS | `if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) { ok…` | `iOS/PermissionManager.swift:285` |
+| PermissionsView | Button | Làm mới | `round += 1` | `iOS/PermissionManager.swift:288` |
+| PortEntry | TextField | 1024–65535 | `$draft.text` | `iOS/PortEntry.swift:43` |
+| PortEntry | Button | Xong | `focused = false` | `iOS/PortEntry.swift:44` |
+| PortEntry | Stepper | — | `$value` | `iOS/PortEntry.swift:46` |
 | RecorderScreen | Button | Dừng và lưu | `toggle()` | `iOS/RecorderScreen.swift:14` |
 | RecorderScreen | Toggle | Ghi cả phím âm lượng + | `$up` | `iOS/RecorderScreen.swift:21` |
 | RecorderScreen | Toggle | Ghi cả phím âm lượng − | `$down` | `iOS/RecorderScreen.swift:22` |
@@ -494,28 +527,29 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | RootBrowser | Button | Đã sao chép. | `UIPasteboard.general.string = e.path; AppNotices.shared.say(tr("Đã sao chép."))` | `iOS/RootBrowser.swift:45` |
 | RootBrowser | .searchable | Tìm trong thư mục này | `text: $query, prompt: tr("Tìm trong thư mục này")` | `iOS/RootBrowser.swift:51` |
 | RootBrowser | .refreshable | — | `await load()` | `iOS/RootBrowser.swift:53` |
-| RootItem | NavigationLink | Quyền và chủ sở hữu | `FileRights(path: entry.path, folder: entry.folder)` | `iOS/RootBrowser.swift:111` |
-| RootItem | NavigationLink | Mở thư mục đích | `RootBrowser(path: t)` | `iOS/RootBrowser.swift:114` |
-| RootItem | Button | Mở | `view()` | `iOS/RootBrowser.swift:115` |
-| RootItem | Button | Chép vào “Script của tôi” | `work(tr("Đã chép.")) { RootItem.copyHome(entry.path, folder: entry.folder) }` | `iOS/RootBrowser.swift:116` |
-| RootItem | Button | Sao chép đường dẫn | `UIPasteboard.general.string = entry.path; AppNotices.shared.say(tr("Đã sao chép."))` | `iOS/RootBrowser.swift:117` |
-| RootItem | Button | Đổi tên | `name = entry.name; asking = true` | `iOS/RootBrowser.swift:118` |
-| RootItem | Button | Xóa | `removing = true` | `iOS/RootBrowser.swift:119` |
-| RootItem | Button | Xong | `dismiss()` | `iOS/RootBrowser.swift:125` |
-| RootItem | TextField | Tên mới | `$name` | `iOS/RootBrowser.swift:137` |
-| RootItem | Button | Hủy | `asking = false` | `iOS/RootBrowser.swift:140` |
-| RootItem | Button | Đổi tên | `rename()` | `iOS/RootBrowser.swift:141` |
-| RootItem | Button | Xóa | `work(tr("Đã xoá."), leave: true, removed: true) { moc_fs_remove(entry.path, 0, nil) }` | `iOS/RootBrowser.swift:146` |
-| RootItem | Button | Hủy | `đóng hộp hỏi` | `iOS/RootBrowser.swift:147` |
-| FileRights | Toggle | — | `bit(UInt32(r.1) << UInt32(w.1))` | `iOS/RootBrowser.swift:225` |
-| FileRights | TextField | 755 | `Binding(get: { String(mode, radix: 8) }, set: { if let v = UInt32($0, radix: 8), v <= 0o7777 { …` | `iOS/RootBrowser.swift:228` |
-| FileRights | Button | Xong | `typing = false` | `iOS/RootBrowser.swift:229` |
-| FileRights | TextField | 501 | `$uid` | `iOS/RootBrowser.swift:232` |
-| FileRights | TextField | 501 | `$gid` | `iOS/RootBrowser.swift:233` |
-| FileRights | Button | mobile | `uid = "mobile"; gid = "mobile"` | `iOS/RootBrowser.swift:234` |
-| FileRights | Button | root | `uid = "root"; gid = "wheel"` | `iOS/RootBrowser.swift:234` |
-| FileRights | Toggle | Áp dụng cho mọi thứ bên trong | `$inside` | `iOS/RootBrowser.swift:236` |
-| FileRights | Button | Áp dụng | `apply()` | `iOS/RootBrowser.swift:237` |
+| RootItem | Button | Thử lại | `leads = nil; round += 1` | `iOS/RootBrowser.swift:110` |
+| RootItem | NavigationLink | Quyền và chủ sở hữu | `FileRights(path: entry.path, folder: entry.folder)` | `iOS/RootBrowser.swift:117` |
+| RootItem | NavigationLink | Mở thư mục đích | `RootBrowser(path: t)` | `iOS/RootBrowser.swift:120` |
+| RootItem | Button | Mở | `view()` | `iOS/RootBrowser.swift:121` |
+| RootItem | Button | Chép vào “Script của tôi” | `work(tr("Đã chép.")) { RootItem.copyHome(entry.path, folder: entry.folder) }` | `iOS/RootBrowser.swift:122` |
+| RootItem | Button | Sao chép đường dẫn | `UIPasteboard.general.string = entry.path; AppNotices.shared.say(tr("Đã sao chép."))` | `iOS/RootBrowser.swift:123` |
+| RootItem | Button | Đổi tên | `name = entry.name; asking = true` | `iOS/RootBrowser.swift:124` |
+| RootItem | Button | Xóa | `removing = true` | `iOS/RootBrowser.swift:125` |
+| RootItem | Button | Xong | `dismiss()` | `iOS/RootBrowser.swift:131` |
+| RootItem | TextField | Tên mới | `$name` | `iOS/RootBrowser.swift:146` |
+| RootItem | Button | Hủy | `asking = false` | `iOS/RootBrowser.swift:149` |
+| RootItem | Button | Đổi tên | `rename()` | `iOS/RootBrowser.swift:150` |
+| RootItem | Button | Xóa | `work(tr("Đã xoá."), leave: true, removed: true) { moc_fs_remove(entry.path, 0, nil) }` | `iOS/RootBrowser.swift:155` |
+| RootItem | Button | Hủy | `đóng hộp hỏi` | `iOS/RootBrowser.swift:156` |
+| FileRights | Toggle | — | `bit(UInt32(r.1) << UInt32(w.1))` | `iOS/RootBrowser.swift:234` |
+| FileRights | TextField | 755 | `Binding(get: { String(mode, radix: 8) }, set: { if let v = UInt32($0, radix: 8), v <= 0o7777 { …` | `iOS/RootBrowser.swift:237` |
+| FileRights | Button | Xong | `typing = false` | `iOS/RootBrowser.swift:238` |
+| FileRights | TextField | 501 | `$uid` | `iOS/RootBrowser.swift:241` |
+| FileRights | TextField | 501 | `$gid` | `iOS/RootBrowser.swift:242` |
+| FileRights | Button | mobile | `uid = "mobile"; gid = "mobile"` | `iOS/RootBrowser.swift:243` |
+| FileRights | Button | root | `uid = "root"; gid = "wheel"` | `iOS/RootBrowser.swift:243` |
+| FileRights | Toggle | Áp dụng cho mọi thứ bên trong | `$inside` | `iOS/RootBrowser.swift:245` |
+| FileRights | Button | Áp dụng | `apply()` | `iOS/RootBrowser.swift:246` |
 | SQLiteViewer | NavigationLink | Đang đếm số dòng | `SQLiteTableView(url: url, table: t)` | `iOS/SQLiteViewer.swift:33` |
 | SQLiteViewer | Button | arrow.clockwise | `reload += 1` | `iOS/SQLiteViewer.swift:50` |
 | SQLiteFailure | Button | Làm mới | `retry` | `iOS/SQLiteViewer.swift:126` |
@@ -524,7 +558,7 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | SQLiteTableView | Button | chevron.left | `offset = history.popLast() ?? 0` | `iOS/SQLiteViewer.swift:260` |
 | SQLiteTableView | Button | chevron.right | `guard let page, page.offset == offset, page.more, !page.rows.isEmpty else { return } history.ap…` | `iOS/SQLiteViewer.swift:265` |
 | SQLiteCellDetail | Button | Đóng | `dismiss()` | `iOS/SQLiteViewer.swift:339` |
-| SQLiteCellDetail | Button | Sao chép | `if let copyable { UIPasteboard.general.string = copyable }` | `iOS/SQLiteViewer.swift:341` |
+| SQLiteCellDetail | Button | Sao chép | `if let copyable { UIPasteboard.general.string = copyable; AppNotices.shared.say(tr("Đã sao chép…` | `iOS/SQLiteViewer.swift:341` |
 | SchedulerPanel | Toggle | Chạy script khi mở XtouchPR | `$startupRun` | `iOS/SchedulerPanel.swift:19` |
 | SchedulerPanel | Picker | Script | `$startupScript` | `iOS/SchedulerPanel.swift:29` |
 | SchedulerPanel | Button | Cất riêng tệp lịch bị hỏng và bắt đầu lại | `confirmAside = true` | `iOS/SchedulerPanel.swift:54` |
@@ -551,25 +585,26 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | TaskEditor | Button | Tiếp tục sửa | `đóng hộp hỏi` | `iOS/SchedulerPanel.swift:332` |
 | TaskEditor | Button | Vẫn lưu | `save()` | `iOS/SchedulerPanel.swift:335` |
 | TaskEditor | Button | Tiếp tục sửa | `đóng hộp hỏi` | `iOS/SchedulerPanel.swift:336` |
-| ScriptAlert | UIAction | — | `[weak f] _ in f?.resignFirstResponder()` | `iOS/ScriptAlert.swift:60` |
-| ScriptAlert | UIAction | — | `[weak self] _ in self?.view.endEditing(true); self?.finish?(i + 1)` | `iOS/ScriptAlert.swift:82` |
+| ScriptAlert | UIAction | — | `[weak f] _ in f?.resignFirstResponder()` | `iOS/ScriptAlert.swift:62` |
+| ScriptAlert | UIAction | — | `[weak self] _ in self?.view.endEditing(true); self?.finish?(i + 1)` | `iOS/ScriptAlert.swift:84` |
 | WebStop | UIAction | — | `_ in ScriptWeb.stopPressed()` | `iOS/ScriptWeb.swift:185` |
 | SnippetScreen | Button | Thử lại | `self.failure = nil; if spec == nil { Task { await load() } } else { finish() }` | `iOS/SnippetView.swift:25` |
 | SnippetScreen | Button | Hủy | `run += 1; dismiss()` | `iOS/SnippetView.swift:38` |
 | SnippetScreen | Button | Quay lại | `failure = nil; values.removeLast()` | `iOS/SnippetView.swift:40` |
 | SnippetStep | Button | checkmark | `pick(.string(k))` | `iOS/SnippetView.swift:96` |
-| SnippetApps | TextField | com.example.app | `$text` | `iOS/SnippetView.swift:133` |
-| SnippetApps | Button | Thêm | `use(text)` | `iOS/SnippetView.swift:134` |
-| SnippetApps | .onMove | — | `chosen.move(fromOffsets: $0, toOffset: $1)` | `iOS/SnippetView.swift:139` |
-| SnippetApps | .onDelete | — | `chosen.remove(atOffsets: $0)` | `iOS/SnippetView.swift:139` |
-| SnippetApps | Button | Dùng danh sách này | `pick(.array(chosen.map { .string($0) }))` | `iOS/SnippetView.swift:140` |
-| SnippetApps | Button | — | `use(id)` | `iOS/SnippetView.swift:144` |
-| SnippetApps | Button | — | `use(app.id)` | `iOS/SnippetView.swift:149` |
-| SnippetMap | Button | Chọn | `if let s = spot { pick(.dict(["latitude": .double(s.latitude), "longitude": .double(s.longitude…` | `iOS/SnippetView.swift:183` |
-| SnippetImage | Button | Chọn ảnh trong Tệp | `browsing = true` | `iOS/SnippetView.swift:233` |
-| SnippetMenu | Button | star | `files = nil; problem = nil; open = true` | `iOS/SnippetView.swift:249` |
-| SnippetMenu | Button | — | `running = f` | `iOS/SnippetView.swift:256` |
-| SnippetMenu | Button | Đóng | `open = false` | `iOS/SnippetView.swift:263` |
+| SnippetApps | TextField | com.example.app | `$text` | `iOS/SnippetView.swift:134` |
+| SnippetApps | Button | Thêm | `use(text)` | `iOS/SnippetView.swift:135` |
+| SnippetApps | .onMove | — | `chosen.move(fromOffsets: $0, toOffset: $1)` | `iOS/SnippetView.swift:140` |
+| SnippetApps | .onDelete | — | `chosen.remove(atOffsets: $0)` | `iOS/SnippetView.swift:140` |
+| SnippetApps | Button | Dùng danh sách này | `pick(.array(chosen.map { .string($0) }))` | `iOS/SnippetView.swift:141` |
+| SnippetApps | Button | Thử lại | `installed = nil; round += 1` | `iOS/SnippetView.swift:145` |
+| SnippetApps | Button | — | `use(id)` | `iOS/SnippetView.swift:145` |
+| SnippetApps | Button | — | `use(app.id)` | `iOS/SnippetView.swift:150` |
+| SnippetMap | Button | Chọn | `if let s = spot { pick(.dict(["latitude": .double(s.latitude), "longitude": .double(s.longitude…` | `iOS/SnippetView.swift:184` |
+| SnippetImage | Button | Chọn ảnh trong Tệp | `browsing = true` | `iOS/SnippetView.swift:234` |
+| SnippetMenu | Button | star | `files = nil; problem = nil; open = true` | `iOS/SnippetView.swift:250` |
+| SnippetMenu | Button | — | `running = f` | `iOS/SnippetView.swift:257` |
+| SnippetMenu | Button | Đóng | `open = false` | `iOS/SnippetView.swift:264` |
 | StudioSource | PhotoButton | Chọn ảnh để đọc chữ | `$photos` | `iOS/Studio.swift:44` |
 | StudioSource | Toggle | Tự chạy Lua sau khi đọc ảnh | `$autoRun` | `iOS/Studio.swift:47` |
 | StudioSource | Toggle | Gợi ý dán khi mở ứng dụng | `$pasteDetect` | `iOS/Studio.swift:49` |
@@ -667,8 +702,8 @@ Tổng: **564** điều khiển trong 102 kiểu, 37 tệp. Theo loại: Button 
 | XuiTextArea | TextEditor | — | `$text` | `iOS/XuiForm.swift:1106` |
 | XuiTextArea | Button | Xong | `typing = false` | `iOS/XuiForm.swift:1109` |
 | XuiFileRow | Button | Chưa chọn | `picking = true` | `iOS/XuiForm.swift:1216` |
-| XuiFilePicker | Button | Thư mục cha | `start = start.deletingLastPathComponent()` | `iOS/XuiForm.swift:1256` |
-| XuiFilePicker | Button | folder.fill | `if i.dir { start = i.url } else { pick(i.url) }` | `iOS/XuiForm.swift:1261` |
-| XuiFilePicker | Button | Hủy | `cancel` | `iOS/XuiForm.swift:1266` |
-| XuiFilePicker | Button | Chọn thư mục này | `pick(start)` | `iOS/XuiForm.swift:1267` |
+| XuiFilePicker | Button | Thư mục cha | `start = start.deletingLastPathComponent()` | `iOS/XuiForm.swift:1255` |
+| XuiFilePicker | Button | folder.fill | `if i.dir { start = i.url } else { pick(i.url) }` | `iOS/XuiForm.swift:1260` |
+| XuiFilePicker | Button | Hủy | `cancel` | `iOS/XuiForm.swift:1265` |
+| XuiFilePicker | Button | Chọn thư mục này | `pick(start)` | `iOS/XuiForm.swift:1266` |
 <!-- tests/ui_matrix.py: kết thúc -->

@@ -249,6 +249,6 @@ if doc:
 elif mode == "--list":
     print("\n".join(table))
 print("\n".join(problems))
-print(f"{len(rows)} controls, {len(settings)} of them settings, {len(problems)} problems")
+print(f"{len(rows)} controls, {sum(n != 'Thử lại' for _, n in settings)} of them settings, {len(problems)} problems")
 print("UIMATRIX OK" if not problems else "UIMATRIX FAIL")
 sys.exit(bool(problems))
