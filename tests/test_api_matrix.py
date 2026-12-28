@@ -23,9 +23,21 @@ x.e('x.f()') => true
     def test_source_only(self):
         table = matrix["generate"]()[0]
         self.assertFalse(any(row[7] == "FULL-VERIFIED" for row in table.values()))
+        calls = {tuple(a[:3]): a[3:] for a in matrix["rows"]("pc-calls.tsv", 9)}
         for k, row in table.items():
-            if k[0] in ("web", "js"):
-                self.assertNotIn(row[7], ("TEST-PASS", "FULL-VERIFIED"), k)
+            if k[0] in ("web", "js") and row[7] == "TEST-PASS":      # only a recorded call that answered; for JavaScript in a test that holds answers of the original
+                self.assertGreater(int(calls[k][0]), 0, k)
+                if k[0] == "js":
+                    self.assertIn("observed", calls[k][4], k)
+
+    def test_recorded_javascript(self):
+        want, calls = {("js", "", "a.b"): "function"}, matrix["collections"].defaultdict(lambda: [0, 0, 0, matrix["collections"].Counter(), matrix["collections"].Counter()])
+        lines = ["h1\ta.b\treturned\tcase.js:1:2\t", "h1\ta.b\tthrew\tcase.js:1:9\tbad", "h1\ta.c\treturned\tcase.js:1:2\t", "h2\ta.b\treturned\t\t", "h1\ta.b\treturned\tduplex basic.js:1:1\t"]
+        with patch("glob.glob", return_value=["js-1.txt"]), patch.dict(matrix["collect_js"].__globals__, text=lambda p: "\n".join(lines) if p == "js-1.txt" else "x\nT('case', 1)"):
+            matrix["collect_js"]("", {"h1": "tests/compat/observed_x.lua"}, want, calls)
+        self.assertEqual(list(calls), [("js", "", "a.b")])
+        self.assertEqual(calls["js", "", "a.b"][:3], [1, 0, 1])
+        self.assertEqual(dict(calls["js", "", "a.b"][3]), {"tests/compat/observed_x.lua:2": 1})
 
 
 if __name__ == "__main__":

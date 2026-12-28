@@ -11,4 +11,6 @@ A round, from the repository (T = a folder outside it):
   3. in T/tr, with MOC_TRACE_DIR=T/calls, run the tests as always: python3 -I tests/parallel.py, tests/handbook.c with tests/handbook/*.lua tests/compat/*.lua, tests/compat-net.sh, tests/ffi.sh, tests/extlibs.c
   4. in the repository:   python3 -I scripts/api_matrix.py collect T/calls T/u.handbook T/u.net T/u.ext T/u.ffi   and   python3 -I scripts/api_matrix.py
 
-The key of a function contains its file and line: steps 2 and 3 need the same copy. JavaScript functions are not Lua functions: for them the table goes by the text of the tests and by the phone.
+The key of a function contains its file and line: steps 2 and 3 need the same copy.
+JavaScript: js.js puts a recorder in front of every function of the jscore runtime (MOC_TRACE_JS = a folder with js.js and names.txt, one name a line); the calls go to T/calls/js-<pid>.txt. Two cases that compare classes by identity fail under it (jsnet_stream.lua) and one that prints a function (String(loadCanvas)).
+Web: MOC_TRACE_WEB=T/calls/web.txt python3 -I tests/webserver/client.py <server>.
