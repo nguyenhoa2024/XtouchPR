@@ -199,7 +199,7 @@ openssl_ts_accuracy_new(lua_State *L)
   ASN1_INTEGER *mil = NULL;
   ASN1_INTEGER *mic = NULL;
 
-  seconds = luaL_checkinteger(L, 1);
+  seconds = luaL_optinteger(L, 1, 0);
   millis = luaL_optinteger(L, 2, millis);
   micros = luaL_optinteger(L, 3, micros);
 
@@ -630,7 +630,7 @@ static int openssl_ts_req_read(lua_State *L)
     PUSH_OBJECT(ts_req, "openssl.ts_req");
     return 1;
   }
-  return 0;
+  lua_pushnil(L); return 1;
 }
 
 /***
