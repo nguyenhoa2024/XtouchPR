@@ -25,8 +25,8 @@ do
 end
 -- the size the display draws at
 do
-  answers {} _test_respring(true) none('setScreenResolution', setScreenResolution(750, 1334)) local a = asked 'canvas' eq(a['do'] .. a.width .. 'x' .. a.height, 'set750x1334', 'setScreenResolution') eq(_test_respring(), 1, 'one respring') answers {} setScreenResolution '640 x 1136' a = asked 'canvas' eq(a.width .. 'x' .. a.height, '640x1136', 'a text with both') answers {} setScreenResolution('640', '1136') a = asked 'canvas' eq(a.width .. 'x' .. a.height, '640x1136', 'two texts')
-  answers { width = 0 } setScreenResolution 'default' eq(asked 'canvas'['do'], 'read', 'default, nothing was changed') answers {} for _, v in ipairs { { 750 }, {}, { 'x', 'y' }, { {}, 1 } } do err('expected', setScreenResolution, table.unpack(v)) end eq((_test_root()), '', 'wrong arguments ask nothing') _test_respring(true)
+  answers {} local springs = _test_respring() none('setScreenResolution', setScreenResolution(750, 1334)) local a = asked 'canvas' eq(a['do'] .. a.width .. 'x' .. a.height, 'set750x1334', 'setScreenResolution') eq(_test_respring(), springs + 1, 'one respring') answers {} setScreenResolution '640 x 1136' a = asked 'canvas' eq(a.width .. 'x' .. a.height, '640x1136', 'a text with both') answers {} setScreenResolution('640', '1136') a = asked 'canvas' eq(a.width .. 'x' .. a.height, '640x1136', 'two texts')
+  answers { width = 0 } setScreenResolution 'default' eq(asked 'canvas'['do'], 'read', 'default, nothing was changed') answers {} for _, v in ipairs { { 750 }, {}, { 'x', 'y' }, { {}, 1 } } do err('expected', setScreenResolution, table.unpack(v)) end eq((_test_root()), '', 'wrong arguments ask nothing')
 end
 -- identifiers and the keychain, asked of root
 do
@@ -57,5 +57,5 @@ end
 none('notifyMessage', notifyMessage('hi', 100)) none('notifyMessage, a number', notifyMessage(5)) err('expected', notifyMessage) none('toast_service_start', toast_service_start 'x') none('toast_service_start, a number', toast_service_start(5)) err('string expected', toast_service_start) err('string expected', toast_service_start, {})
 none('notifyVoice', notifyVoice('hi', 100, dir .. '/none.mp3')) err('expected', notifyVoice) NSLog('a %@ of %d', 'text', 5) NSLog 'plain' NSLog(nil)
 do local ok, e = touch.show_pose(true) eq(ok, false, 'show_pose, no display') assert(type(e) == 'string', 'its reason') end
-os.execute('rm -rf ' .. dir)
+_test_root(-1) os.execute('rm -rf ' .. dir)      -- the scripts after this one share the stubs
 sys.log('CALLS OK')
