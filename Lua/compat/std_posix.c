@@ -159,6 +159,20 @@ static int px_lock(lua_State *L) {                           /* fcntl(fd, F_SETL
     k.l_start = (off_t)optintegerfield(L, 3, "l_start", 0); k.l_len = (off_t)optintegerfield(L, 3, "l_len", 0);
     return pushresult(L, px_fcntl_lock(L, fd, cmd, &k), "fcntl");
 }
+/* checked(kinds, function) -> the function std_posix.lua puts in the place of one of luaposix, reading its arguments as luaposix does. i: integer, o: integer or nil, h: handler of signal(). */
+static int px_back(lua_State *L, int status, lua_KContext base) { (void)status; return lua_gettop(L) - (int)base; }
+static int px_checked_(lua_State *L) {
+    static const char *const words[] = {"SIG_DFL", "SIG_IGN", NULL}; const char *kind = lua_tostring(L, lua_upvalueindex(1)); int n = (int)strlen(kind), late = strchr(kind, 'h') != NULL;
+    if (late) { checkinteger(L, 1); checknargs(L, n); }        /* signal() counts its arguments first */
+    for (int i = 1; i <= n; i++) {
+        if (kind[i - 1] == 'i') checkinteger(L, i);
+        else if (kind[i - 1] == 'o') optint(L, i, 0);
+        else switch (lua_type(L, i)) { case LUA_TNIL: case LUA_TSTRING: luaL_checkoption(L, i, "SIG_DFL", words); break; case LUA_TFUNCTION: break; default: argtypeerror(L, i, "function, nil or string"); }
+    }
+    if (!late) checknargs(L, n);
+    lua_pushvalue(L, lua_upvalueindex(2)); lua_insert(L, 1); lua_callk(L, lua_gettop(L) - 1, LUA_MULTRET, 0, px_back); return px_back(L, LUA_OK, 0);
+}
+static int px_checked(lua_State *L) { luaL_checkstring(L, 1); luaL_checktype(L, 2, LUA_TFUNCTION); lua_settop(L, 2); lua_pushcclosure(L, px_checked_, 2); return 1; }
 void moc_std_posix(lua_State *L) {
     static const luaL_Reg fns[] = {
         {"posix.ctype", luaopen_posix_ctype}, {"posix.dirent", luaopen_posix_dirent}, {"posix.errno", luaopen_posix_errno}, {"posix.fcntl", luaopen_posix_fcntl}, {"posix.fnmatch", luaopen_posix_fnmatch},
@@ -167,6 +181,6 @@ void moc_std_posix(lua_State *L) {
         {"posix.sys.resource", luaopen_posix_sys_resource}, {"posix.sys.socket", luaopen_posix_sys_socket}, {"posix.sys.stat", luaopen_posix_sys_stat}, {"posix.sys.statvfs", luaopen_posix_sys_statvfs},
         {"posix.sys.time", luaopen_posix_sys_time}, {"posix.sys.times", luaopen_posix_sys_times}, {"posix.sys.utsname", luaopen_posix_sys_utsname}, {"posix.sys.wait", luaopen_posix_sys_wait},
         {"posix.syslog", luaopen_posix_syslog}, {"posix.termio", luaopen_posix_termio}, {"posix.time", luaopen_posix_time}, {"posix.unistd", luaopen_posix_unistd}, {"posix.utime", luaopen_posix_utime},
-        {"posix_lock", px_lock}, {NULL, NULL}};
+        {"posix_lock", px_lock}, {"checked", px_checked}, {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 }

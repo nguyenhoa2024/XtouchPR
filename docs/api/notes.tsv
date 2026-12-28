@@ -1,4 +1,4 @@
-# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT ERROR-ONLY REFERENCE APPLE-SOURCE MODEL-SOURCE), text, place
+# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT ERROR-ONLY APPLE-SOURCE MODEL-SOURCE REFERENCE = the test holding the answers of the original or of the upstream library), text, place
 global		xxt_encript4|xxt_inspect4	MISSING	phần bảo vệ script của bản gốc: để yên, không tìm hiểu, không làm lại	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
 global		XXT_RUNTIME_.*	MISSING	hàm C nội bộ của bản gốc, không có tài liệu, lời gọi nào cũng là lời gọi thật nên không hỏi được	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
 global		ts_refresh_if_needed|new_owned_block|release_owned_block	MISSING	hàm nội bộ, không biết nghĩa đối số bằng quan sát an toàn	docs/ORIGINAL-20261225.md “Không làm và lý do”
@@ -72,3 +72,31 @@ global		luaExitIfCall	REFERENCE	trả lời ngày 23/12/2026	tests/compat/ts_val
 global		screen\.capture3	REFERENCE	trả lời ngày 24/12 và 28/12/2026	docs/ORIGINAL-COMPARISON.md:412
 global		sys\.dismiss_alerts	REFERENCE	trả lời ngày 24/12/2026: đóng hộp thoại của chính script	docs/ORIGINAL-COMPARISON.md:49
 global		snapshotScreen	REFERENCE	bản gốc luôn báo hỏng, bản của ta ghi được ảnh (giữ, có chủ ý)	docs/ORIGINAL-COMPARISON.md:480
+module	openssl(\..*)?	.*	REFERENCE	lua-openssl 0.11.1-1 nguyên bản với OpenSSL 1.1.1w trả lời cùng câu hỏi trên PC	tests/extlibs/upstream_openssl.lua
+module	unix	_exit|exit|alarm|arc4random_buf|execl|execlp|execve|execvp|fcntl|fgetc|fopen|getc|getenv|getprogname|kill|mkpath|open|raise|recvfromto|sigtimedwait|sigwait|sleep	REFERENCE	lunix rel-20230807 nguyên bản; lỗi đối số hỏi thêm bản gốc	tests/extlibs/upstream_unix.lua, tests/compat/observed_unixargs.lua
+module	posix(\.unistd|\.signal|\.sys)?	_exit|alarm|raise|killpg|signal|spawn	REFERENCE	luaposix 36.3 nguyên bản; lỗi đối số hỏi thêm bản gốc	tests/extlibs/upstream_posix.lua, tests/compat/observed_posixargs.lua
+module	posix(\.stdlib)?	abort	UNVERIFIED	kết thúc tiến trình của script nên không hỏi được bản gốc; ở đây chỉ kết thúc script, trong tiến trình con thì mã 134	Lua/compat/std_posix.lua
+module	spawn(\.wait)?	start|system|waitpid	REFERENCE	lua-spawn b2f16297 nguyên bản; lỗi đối số hỏi thêm bản gốc	tests/ffi/upstream_spawn.lua
+module	re|relabel	.*	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026; re.lua, relabel.lua giống nguyên bản LPeg 1.1.0, LPegLabel 1.6.1	tests/compat/matrix_modules.lua
+module	minirsa	.*	REFERENCE	câu trả lời của bản gốc	tests/compat/std_rsa.lua, tests/compat/observed_cx.lua
+module	argchecker	bad_arg|check_value|check_value_ex|opt_value|opt_value_ex	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_cx.lua, tests/compat/matrix_values.lua
+module	make_print	\(call\)	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_cx.lua
+module	table_deep	deep_print|dump_t	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_tabledeep.lua, tests/compat/matrix_values.lua
+module	alien|alien_c	load	REFERENCE	câu trả lời của bản gốc (hai tên là một hàm)	tests/ffi/matrix_alien.lua
+module	ddddocr	version	REFERENCE	câu trả lời của bản gốc	tests/compat/matrix_values.lua
+module	ev	Signal\.new	REFERENCE	câu trả lời của bản gốc	tests/compat_net/matrix_ev.lua
+module	image\.cv	new_paddle_ocr	REFERENCE	câu trả lời của bản gốc	tests/compat/observed_paddle.lua
+module	image\.cv	stitch_long	MISMATCH	ghép khác bản gốc: hai trang 110 và 130 dòng chung 40 dòng, bản gốc ra 190 dòng, ở đây đúng 200; hai trang y hệt: 214 và 200; khác bề rộng: bản gốc vẫn ghép, ở đây nil và lý do	tests/compat/observed_stitchlong.lua
+module	no_os_execute	run_cmd|system	REFERENCE	quan sát bản gốc ngày 25/12/2026	tests/compat/observed_noexec.lua
+module	path(\.lfs)?\.fs	chdir	REFERENCE	câu trả lời của bản gốc	tests/compat/matrix_values.lua, tests/compat/observed_oss.lua
+module	yolo_backend_common	load_.*_from_file	REFERENCE	câu trả lời của bản gốc	tests/compat/matrix_yolocommon.lua
+module	CPDMsgCenter	\(call\)	REFERENCE	quan sát bản gốc; không gọi lại vì nằm trong danh sách không gọi	docs/ORIGINAL-20261225.md dòng 1289
+module	ui_element	expand|set_auto_restart_call_count_threshold	REFERENCE	quan sát bản gốc	tests/compat/observed_uielem.lua
+module	objc	dispatch\.(async|sync)	UNVERIFIED	chỉ hỏi được là có bảng dispatch: gọi thẳng vào libdispatch, sai đối số là chết tiến trình bản gốc	tests/ffi/dispatch.lua
+module	objc	.*	REFERENCE	câu trả lời của bản gốc ngày 28/12/2026	tests/ffi/observed_objc.lua, docs/ORIGINAL-20261225.md “objc”
+module	sz	pos\.(dbclick|double_click|touchMoveTo)	UNVERIFIED	cùng một hàm với pos.*; chạm màn hình thật nên không gọi trên bản gốc	tests/compat/observed_szsame.lua
+module	sz	system\.(set_location_services|set_user_tracking|set_personalized_advertising|set_language|hide_keyboard)	UNVERIFIED	cùng một hàm với sys.*; đổi cài đặt hoặc giao diện máy nên không gọi trên bản gốc	tests/compat/observed_szsame.lua
+module	sz	pos\..*	REFERENCE	cùng một hàm với pos.* của bản gốc, đã đối chiếu ở đó	tests/compat/observed_szsame.lua, tests/compat/matrix_pos.lua
+module	sz	system\..*	REFERENCE	cùng một hàm với sys.* của bản gốc, đã đối chiếu ở đó	tests/compat/observed_szsame.lua
+module	objc	tolua	MISMATCH	đổi được cả NSDate, NSData và giữ chữ có byte 0; bản gốc từ chối NSDate, cắt chữ ở byte 0 (cố ý)	docs/ORIGINAL-20261225.md “objc”
+module	objc	ivars	MISMATCH	tên lớp dạng chữ: ở đây nhận, bản gốc từ chối (mở rộng)	docs/ORIGINAL-20261225.md “objc”

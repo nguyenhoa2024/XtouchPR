@@ -26,6 +26,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `hid_event_register_callback` và `cpdistributed_messaging_center_register_callback` trả về một đối tượng; phải giữ nó trong biến, nếu không hàm sẽ thôi được gọi. Bản gốc cũng vậy.
 - `path.scripts`, `path.images`, `path.logs` là `lua/scripts`, `res`, `log`; thư mục cũ đã có thì vẫn dùng.
 - `dilate` với nhân không đối xứng cho kết quả khác bản 0.49.
+- `screen.surfbytes()` trả một chuỗi điểm ảnh; bản 0.49 trả thêm rộng, cao và cỡ hàng. Cỡ hàng tính bằng `#s // cao`.
+- `objc`: lớp không có tên trả `(null)` thay vì `nil`; `objc.tolua` của giá trị đúng trả 1. Cú pháp `s.length()` của bản gốc chạy được, `obj:ten_ham()` vẫn dùng như cũ.
+- `objc_retain`, `objc_autorelease` không trả gì, như bản gốc.
 - `profile.list()` trả danh sách bảng thay vì danh sách mã hồ sơ; lấy mã bằng `.PayloadIdentifier`.
 
 ## 0.49 (build 53) — 2026-12-28

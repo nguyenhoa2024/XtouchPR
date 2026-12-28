@@ -1,10 +1,10 @@
 -- lua-spawn (Daurnimator, MIT, third_party/lua-spawn/LICENSE): spawn and spawn.wait. The wait goes through the engine, so Stop works.
-local posix, waitpid_, as_root = ...
+local posix, waitpid, as_root = ...
 local names = { exited = 'exit', killed = 'signal', stopped = 'stop' }
 local wait = {}
 function wait.waitpid(pid, options)
   local nohang = type(options) == 'table' and options.nohang or type(options) == 'number' and options % 2 == 1
-  local which, what, code = waitpid_(pid, nohang)
+  local which, what, code = waitpid(pid == nil and -1 or pid, nohang)
   if which == nil then return nil, what, code end
   if which == 0 then return false end
   what = names[what] or what

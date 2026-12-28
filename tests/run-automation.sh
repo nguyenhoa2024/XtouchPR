@@ -520,7 +520,7 @@ if [ ${#SQLITE_CC[@]} -gt 0 ]; then
     cc -std=c11 -O1 -DMOC_OSSL -I "$MOC_OPENSSL_PREFIX/include" -I Lua -I iOS tests/extlibs.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" "$dir"/luasocket/*.o "$dir/lsqlite3.o" "$dir/luaiconv.o" "$dir"/curl/*.o \
       "${SSLA[@]}" "${SQLITE_CC[@]}" ${EXTICONV[@]+"${EXTICONV[@]}"} -lz -lm -lpthread -ldl -o "$dir/extlibs-ssl"
     mkdir -p "$dir/exts"
-    HB_DIR="$dir/exts" OSSL_NAMES="$PWD/tests/ossl/names.txt" "$dir/extlibs-ssl" "$dir/exts" tests/extlibs/openssl.lua tests/extlibs/openssl_full.lua tests/extlibs/matrix_openssl.lua tests/extlibs/matrix_ready.lua tests/extlibs/samples.lua "$dir/doi-chieu.lua" tests/compat/std_more.lua > "$dir/extlibs-ssl.log" || { cat "$dir/extlibs-ssl.log"; exit 1; }
+    HB_DIR="$dir/exts" OSSL_NAMES="$PWD/tests/ossl/names.txt" "$dir/extlibs-ssl" "$dir/exts" tests/extlibs/openssl.lua tests/extlibs/openssl_full.lua tests/extlibs/matrix_openssl.lua tests/extlibs/upstream_openssl.lua tests/extlibs/matrix_ready.lua tests/extlibs/samples.lua "$dir/doi-chieu.lua" tests/compat/std_more.lua > "$dir/extlibs-ssl.log" || { cat "$dir/extlibs-ssl.log"; exit 1; }
     tail -1 "$dir/extlibs-ssl.log" | grep -q "EXTLIBS OK"
     echo "PASS: lua-openssl 0.11.1 on OpenSSL 1.1.1w in the engine (191 functions of the original, $(grep -c 'Dừng:' "$dir/extlibs-ssl.log") times Stop), openssl command of the shell"
   else echo "SKIP: lua-openssl (MOC_OPENSSL_PREFIX=<folder>, made by: bash scripts/build-openssl.sh host <folder>)"; fi

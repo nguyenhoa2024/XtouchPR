@@ -1,5 +1,8 @@
 -- require 'objc': the Objective-C runtime through ffi. Called with (ffi, natives); `natives.object(value)` -> object and `natives.value(object)` -> value for strings, numbers, data, dates, lists and dictionaries.
--- The names are those of the original's module. How its functions take arguments is not documented; here they follow luapower/objc (https://luapower.com/objc, public domain), whose names they share:
+-- The names, the answers to wrong arguments and the first way to send a message are those of the original's module (1.3.8-20261225, asked on 28 Dec 2026, docs/ORIGINAL-20261225.md "objc"):
+--   obj.length()   a.stringByPaddingToLength(5).withString('-').startingAtIndex(0)()      the parts of the selector with a dot, the arguments after each part, () at the end sends; BOOL is 1 or 0, nil objects are NULL
+--   f.dateFormat = 'yyyy'                                                                  setDateFormat:
+-- and, only here, the way of luapower/objc (https://luapower.com/objc, public domain):
 --   objc.NSString:stringWithUTF8String('x')     a class is a field of the module; ':' in a selector is '_', the last one may be left out
 --   obj:setObject_forKey(v, k)                  Lua strings, numbers, booleans and tables become objects where a method wants an object, a string becomes a selector where it wants one, a function a block
 -- Results are not converted (objc.tolua does that) and nothing is retained or released for the script; autoreleasepool and objc_release are there for long loops.
@@ -10,7 +13,7 @@ local type, tostring, select, pcall, error, next, setmetatable, rawset, ipairs, 
 
 for _, d in ipairs {
   'typedef signed char BOOL;', 'typedef struct objc_class *Class;', 'typedef struct objc_object *id;', 'typedef struct objc_selector *SEL;', 'typedef struct objc_method *Method;', 'typedef struct objc_ivar *Ivar;',
-  'typedef struct objc_property *objc_property_t;', 'typedef void (*IMP)(void);', 'struct objc_class { Class isa; };', 'struct objc_object { Class isa; };', 'struct objc_method { void *opaque; };', 'struct objc_ivar { void *opaque; };', 'struct objc_property { void *opaque; };',
+  'typedef struct objc_property *objc_property_t;', 'typedef void (*IMP)(void);', 'struct objc_class { Class isa; };', 'struct objc_object { Class isa; };', 'struct objc_method { void *opaque; };', 'struct objc_selector { void *opaque; };', 'struct objc_ivar { void *opaque; };', 'struct objc_property { void *opaque; };',
   'typedef double CGFloat;', 'typedef long NSInteger;', 'typedef unsigned long NSUInteger;', 'struct CGPoint { double x, y; };', 'struct CGSize { double width, height; };', 'struct CGVector { double dx, dy; };',
   'struct CGRect { struct CGPoint origin; struct CGSize size; };', 'struct _NSRange { unsigned long location, length; };', 'struct UIEdgeInsets { double top, left, bottom, right; };', 'struct UIOffset { double horizontal, vertical; };',
   'struct CGAffineTransform { double a, b, c, d, tx, ty; };', 'struct NSDirectionalEdgeInsets { double top, leading, bottom, trailing; };',
@@ -29,16 +32,18 @@ local function light(p) return int_to_pointer(address(p)) end
 local function present(p) if p ~= nil and address(p) ~= 0 then return p end end                     -- NULL -> nil
 local function text(p) p = present(p) return p and ffi.string(p) end
 local function is(ct, v) return type(v) == 'userdata' and istype(ct, v) end
-local function selector(s) if is(sel_t, s) then return s end if type(s) ~= 'string' then error('selector expected, got ' .. type(s), 3) end return C.sel_registerName(s) end
+local function selector(s) if type(s) == 'string' then return C.sel_registerName(s) end return s end      -- anything else as it is: ffi says what is wrong with it
 local function class_of(o) return C.object_getClass(cast(id_t, o)) end
-local function to_class(v)                                                                           -- class name, Class or object
-  if type(v) == 'string' then return present(C.objc_getClass(v)) or error('no class ' .. v, 3) end
+local function kind_of(v) return type(v) == 'userdata' and ffi.type(v) == 'cdata' and 'cdata' or type(v) end
+local function to_class(v, n, level)                                                                 -- class name, Class or object; an unknown name is the NULL class
+  if type(v) == 'string' then return C.objc_getClass(v) end
   if is(class_t, v) then return v end
   if is(id_t, v) then local c = class_of(v) return C.class_isMetaClass(c) ~= 0 and cast(class_t, v) or c end
-  error('class or object expected, got ' .. type(v), 3)
+  error(("bad argument #%d to 'objc.class' (object, class or class name expected, got %s)"):format(n or 1, kind_of(v)), (level or 1) + 2)
 end
 local function lister(copy)                                                                          -- iterator over a copied C list
   return function(c, wrap)
+    if c == nil or address(c) == 0 then return function() end end
     local n = new(uint_t) local list, t, i = copy(c, n), {}, 0
     for k = 0, ffi.tonumber(n[0]) - 1 do t[k + 1] = list[k] end if present(list) then C.free(list) end
     return function() i = i + 1 return t[i] end
@@ -134,9 +139,45 @@ local function send(self, name, ...)
   local a = { ... } for i = 1, want do a[i] = argument(a[i], sig.kinds[i + 2]) end
   return result(m.call(cast(id_t, self), m.sel, unpack(a, 1, want)), sig.retkind)
 end
-local callers = setmetatable({}, { __index = function(t, name) local f = function(self, ...) if not present(self) then return nil end return send(self, name, ...) end t[name] = f return f end })
-local meta = { __index = function(_, name) if type(name) ~= 'string' then return nil end return callers[name] end, __tostring = function(o) o = cast(id_t, o) return present(o) and objc_description and objc_description(light(o)) or ('id: 0x%x'):format(address(o)) end }
-pcall(ffi.metatype, 'struct objc_object', meta) pcall(ffi.metatype, 'struct objc_class', { __index = meta.__index, __tostring = function(c) return text(C.class_getName(cast(class_t, c))) or 'nil' end })
+-- obj.name is a message not sent yet: the receiver, the parts of the selector ("name:" once it has its argument) and the arguments. Called with the receiver first (obj:name(...)) it is a whole message.
+local INTEGER = { ['signed char'] = true, short = true, int = true, ['long long'] = true, ['unsigned char'] = true, ['unsigned int'] = true, ['unsigned short'] = true, ['unsigned long long'] = true }
+local function begins(c, part)                                                                       -- does a longer selector of the class start with this part?
+  while present(c) do for m in lister(C.class_copyMethodList)(c) do if text(C.sel_getName(C.method_getName(m))):sub(1, #part) == part then return true end end c = C.class_getSuperclass(c) end return false
+end
+local function deliver(m)                                                                            -- result as the original gives it: numbers of Lua, text, NULL objects stay
+  local self, sels, argv, n = m._______pointer, m._______sels, m._______argv or {}, m._______argc or 0 local name, c = concat(sels), class_of(self) local s = C.sel_registerName(name)
+  local method = present(C.class_getInstanceMethod(c, s)) local e = method and text(C.method_getTypeEncoding(method))
+  if not e then
+    if C.class_respondsToSelector(c, s) == 0 then error(('class_getInstanceMethod(0x%x<%s>, %s<0x%x>) == NULL'):format(address(c), text(C.class_getName(c)), name, address(s)), 3) end e = '@@:' .. ('@'):rep(n)
+  end
+  local sig = signature(e) local want, call, a = sig.n - 2, nil, {}
+  if n > want then call = cast(('%s (*)(%s, ...)'):format(sig.ret, concat(sig.args, ', ')), sent) else call = cast(sig.pointer, sent) end      -- more than the method names: stringWithFormat:
+  for i = 1, want do a[i] = argument(argv[i], sig.kinds[i + 2]) end for i = want + 1, n do local v = argv[i] if type(v) == 'string' or type(v) == 'number' or type(v) == 'boolean' then v = object_from(v) end a[i] = v end
+  local v = call(cast(id_t, self), s, unpack(a, 1, n > want and n or want)) local ret = sig.ret
+  if ret == 'bool' then return v and v ~= 0 and 1 or 0 elseif ret == 'const char *' then return text(v) elseif INTEGER[ret] and type(v) == 'userdata' then return ffi.tonumber(v) end return v
+end
+local message = { __tostring = function(m) return ('objc_object_msgstack: %p (%s)'):format(m, concat(m._______sels)) end }
+function message.__index(m, name) if type(name) ~= 'string' or name:find('^_______') then return nil end local sels = m._______sels sels[#sels + 1] = name return m end
+function message.__call(m, ...)
+  local n, self, sels = select('#', ...), m._______pointer, m._______sels local name = sels[#sels]
+  if n == 0 then return deliver(m) end
+  if #sels == 1 and not m._______argv then
+    local first = ... if type(first) == 'userdata' and (is(id_t, first) or is(class_t, first)) and address(first) == address(self) then      -- obj:name(...); obj.isEqual(obj)() looks the same and is told by the methods there are
+      local c = class_of(self) if n > 1 or find(c, name, 0) or not begins(c, name .. ':') then return send(self, name, select(2, ...)) end
+    end
+  end
+  local argv, at = m._______argv or {}, m._______argc or 0 rawset(m, '_______argv', argv) for i = 1, n do argv[at + i] = (select(i, ...)) end rawset(m, '_______argc', at + n) sels[#sels] = name .. ':'
+  return m
+end
+function message.__newindex(m, name) error('a message has no field ' .. tostring(name), 2) end
+local function start(self, name) if type(name) ~= 'string' or not present(self) then return nil end return setmetatable({ _______pointer = self, _______sels = { name } }, message) end
+local function put(self, name, v)                                                                    -- obj.name = v
+  if type(name) ~= 'string' or not present(self) then error('no property ' .. tostring(name), 2) end local m = start(self, 'set' .. name:sub(1, 1):upper() .. name:sub(2)) m = message.__call(m, v) deliver(m)
+end
+local function show(o) return pcall(address, o) and (present(o) and text(C.class_getName(o)) or '(null)') or nil end
+local meta = { __index = start, __newindex = put, __tostring = function(o) if not pcall(address, o) then return 'struct objc_object *' end o = cast(id_t, o) return not present(o) and '(null)' or objc_description and objc_description(light(o)) or ('id: 0x%x'):format(address(o)) end }
+pcall(ffi.metatype, 'struct objc_object', meta) pcall(ffi.metatype, 'struct objc_class', { __index = start, __newindex = put, __tostring = function(c) return show(c) or 'struct objc_class *' end })
+pcall(ffi.metatype, 'struct objc_selector', { __tostring = function(s) return pcall(address, s) and text(C.sel_getName(s)) or 'struct objc_selector *' end })
 local function described(ct, fields) pcall(ffi.metatype, ct, { __index = fields, __tostring = function(m) return fields.name(m) end }) end
 described('struct objc_method', { name = function(m) return text(C.sel_getName(C.method_getName(m))) end, selector = function(m) return C.method_getName(m) end, types = function(m) return text(C.method_getTypeEncoding(m)) end, imp = function(m) return C.method_getImplementation(m) end })
 described('struct objc_ivar', { name = function(v) return text(C.ivar_getName(v)) end, types = function(v) return text(C.ivar_getTypeEncoding(v)) end, offset = function(v) return ffi.tonumber(C.ivar_getOffset(v)) end })
@@ -147,14 +188,14 @@ objc.SEL = selector
 objc.classof = C.object_getClass
 function objc.classes() local n = new(uint_t) local list, i = C.objc_copyClassList(n), -1 local count = ffi.tonumber(n[0]) return function() i = i + 1 if i < count then return list[i] end if list then C.free(list) list = nil end end end
 function objc.classname(c) return text(C.class_getName(to_class(c))) end objc.class_name = objc.classname
-function objc.superclass(c) return present(C.class_getSuperclass(to_class(c))) end
-function objc.metaclass(c) return class_of(to_class(c)) end
-function objc.isa(o, what) local c, w = to_class(o), address(to_class(what)) while present(c) do if address(c) == w then return true end c = C.class_getSuperclass(c) end return false end
+function objc.superclass(c) return present(C.class_getSuperclass(to_class(c))) or nil end
+function objc.metaclass(c) return present(class_of(to_class(c))) or nil end
+function objc.isa(o, what) local w = address(to_class(what, 2)) local c = to_class(o) while present(c) do if address(c) == w then return true end c = C.class_getSuperclass(c) end return w == 0 end      -- an unknown name is above every root, as in the original
 function objc.responds(o, sel) return C.class_respondsToSelector(is(class_t, o) and class_of(o) or to_class(o), selector(sel)) ~= 0 end
-objc.methods = function(c) return lister(C.class_copyMethodList)(to_class(c)) end objc.ivars = function(c) return lister(C.class_copyIvarList)(to_class(c)) end objc.properties = function(c) return lister(C.class_copyPropertyList)(to_class(c)) end
-function objc.method(c, sel) return present(C.class_getInstanceMethod(to_class(c), selector(sel))) end
-function objc.ivar(c, name) return present(C.class_getInstanceVariable(to_class(c), name)) end
-function objc.property(c, name) return present(C.class_getProperty(to_class(c), name)) end
+objc.methods = function(c) return lister(C.class_copyMethodList)(to_class(c)) end objc.ivars = function(c) return lister(C.class_copyIvarList)(c ~= nil and to_class(c) or nil) end objc.properties = function(c) return lister(C.class_copyPropertyList)(c ~= nil and to_class(c) or nil) end
+function objc.method(c, sel) return present(C.class_getInstanceMethod(to_class(c), selector(sel))) or nil end
+function objc.ivar(c, name) c = to_class(c) return name ~= nil and present(C.class_getInstanceVariable(c, name)) or nil end
+function objc.property(c, name) c = to_class(c) return name ~= nil and present(C.class_getProperty(c, name)) or nil end
 function objc.methodimp(c, sel) local m = objc.method(c, sel) return m and cast(signature(text(C.method_getTypeEncoding(m))).pointer, C.method_getImplementation(m)) end      -- callable: imp(self, selector, ...)
 local kept = {}                                                                                      -- callbacks the runtime points at
 local function callback(f, sig, declaration, first)                                                  -- C function pointer that calls f; NULL objects arrive as nil, results become what the type wants
@@ -171,30 +212,39 @@ local function implementation(c, sel, f, types)
   if type(f) == 'function' then f = callback(f, signature(types), signature(types).pointer, 0) end
   return cast('IMP', f), types
 end
-function objc.addmethodimp(c, sel, f, types) c, sel = to_class(c), selector(sel) local imp, t = implementation(c, sel, f, types) methods = {} return C.class_addMethod(c, sel, imp, t) ~= 0 end
-function objc.setmethodimp(c, sel, f, types) c, sel = to_class(c), selector(sel) local imp, t = implementation(c, sel, f, types) methods = {} local old = present(C.class_replaceMethod(c, sel, imp, t)) return old and cast(signature(t).pointer, old) end      -- -> the previous one
+function objc.addmethodimp(c, sel, f, types) c, sel = to_class(c), selector(sel) if sel == nil or f == nil then return false end local imp, t = implementation(c, sel, f, types) methods = {} return C.class_addMethod(c, sel, imp, t) ~= 0 end
+function objc.setmethodimp(c, sel, f, types) c, sel = to_class(c), selector(sel) if sel == nil or f == nil then return nil end local imp, t = implementation(c, sel, f, types) methods = {} local old = present(C.class_replaceMethod(c, sel, imp, t)) return old and cast(signature(t).pointer, old) end      -- -> the previous one
 function objc.newclass(name, super, list)                                                            -- list: { ['selector:'] = function | { function, 'types' } }
-  local c = present(C.objc_allocateClassPair(to_class(super or 'NSObject'), name, 0)) if not c then return nil, 'class ' .. tostring(name) .. ' exists already' end
+  if type(name) ~= 'string' then error("bad argument #1 to 'objc.newclass' (string expected, got " .. (name == nil and 'no value' or kind_of(name)) .. ')', 2) end
+  local over = to_class(super or 'NSObject', 2) if not present(over) then error('no class ' .. tostring(super), 2) end
+  local c = present(C.objc_allocateClassPair(over, name, 0)) if not c then return nil, 'class ' .. tostring(name) .. ' exists already' end
   if type(list) == 'function' then list(c) else for sel, f in next, list or {} do if type(f) == 'table' then objc.addmethodimp(c, sel, f[1], f[2]) else objc.addmethodimp(c, sel, f) end end end
   C.objc_registerClassPair(c) return c
 end
 
 -- ---------- conversions ----------
-function toobj(...) if select('#', ...) == 0 then return nil end return object_from((...)) end objc.toobj = toobj
-function objc.tolua(...)
-  local v = ... if not (type(v) == 'userdata' and (is(id_t, v) or is(class_t, v))) then return ... end
-  if is(class_t, v) then return v end if not present(v) then return nil end
-  local r = N.value(light(v)) if type(r) == 'userdata' then return v end return r
+local TOOBJ, TOLUA = "bad argument #1 to 'objc.toobj' (number/string/boolean/table/objc object expected, got %s)", "bad argument #1 to 'objc.tolua' (objc object expected, got %s)"
+function toobj(...)
+  local v = ... local t = type(v) if select('#', ...) == 0 then error(TOOBJ:format 'no value', 2) end
+  if not (t == 'number' or t == 'string' or t == 'boolean' or t == 'table' or is(id_t, v) or is(class_t, v)) then error(TOOBJ:format(kind_of(v)), 2) end return object_from(v)
 end
-function objc.ipairs(a) local n, i = ffi.tonumber(send(a, 'count')), 0 return function() if i < n then i = i + 1 return i, (send(a, 'objectAtIndex', i - 1)) end end end
-function objc.pairs(d) local e = send(d, 'keyEnumerator') return function() local k = send(e, 'nextObject') if k ~= nil then return k, (send(d, 'objectForKey', k)) end end end
+objc.toobj = toobj
+local function numbers(v) if type(v) == 'boolean' then return v and 1 or 0 end if type(v) == 'table' then for k, x in next, v do if type(x) == 'boolean' or type(x) == 'table' then v[k] = numbers(x) end end end return v end      -- NSNumber has no truth values
+function objc.tolua(...)                                                                             -- also dates and data, which the original refuses
+  local v = ... if not is(id_t, v) or not present(v) then error(TOLUA:format(select('#', ...) == 0 and 'no value' or kind_of(v)), 2) end
+  local r = N.value(light(v)) if type(r) == 'userdata' then error(TOLUA:format 'cdata', 2) end return numbers(r)
+end
+local function collection(v, name) local c = to_class(v, 1, 2) if not (objc.isa(c, 'NSArray') or objc.isa(c, 'NSDictionary')) then error(("bad argument #1 to 'objc.%s' (NSArray or NSDictionary object expected, got %s)"):format(name, kind_of(v)), 3) end end
+function objc.ipairs(a) collection(a, 'ipairs') local n = ffi.tonumber(send(a, 'count')) return function(a, i) if i < n then i = i + 1 return i, (send(a, 'objectAtIndex', i - 1)) end end, a, 0 end
+function objc.pairs(d) collection(d, 'pairs') local e = objc.isa(d, 'NSDictionary') and send(d, 'keyEnumerator') or nil if not e then return objc.ipairs(d) end return function() local k = send(e, 'nextObject') if k ~= nil then return k, (send(d, 'objectForKey', k)) end end, {}, nil end
 
 -- ---------- blocks ----------
 pcall(ffi.cdef, 'struct _objc_block_info { unsigned long reserved, size; };') pcall(ffi.cdef, 'struct _objc_block { void *isa; int flags, reserved; void *invoke; struct _objc_block_info *info; };') pcall(ffi.cdef, 'void *_NSConcreteGlobalBlock[32];')
 local info
 -- A block that calls f. types: encoding of the result and the arguments ("v@q"), a C declaration ("void (*)(id, long)") or nil: no result, up to four objects. It stays for the whole script.
 function new_block(f, types)
-  if type(f) ~= 'function' then error('function expected, got ' .. type(f), 2) end
+  local own = type(f) == 'table' and getmetatable(f) if own and type(own) == 'table' and own.__call then local object = f f = function(...) return object(...) end end
+  if type(f) ~= 'function' then error(("bad argument #1(callback) to 'objc.newblock' (function or callable object expected, got %s)"):format(kind_of(f)), 2) end
   local fn
   if types and types:find('%(') then
     local r, a = types:match('^%s*(.-)%s*%(%s*[%*%^]?[^()]*%)%s*%((.*)%)%s*$') if not r then error('bad block type ' .. types, 2) end
@@ -258,10 +308,10 @@ end
 
 return setmetatable(objc, {
   __index = function(t, k)                                                                           -- a class, else a declared C function or variable
-    if k == 'dispatch' then local d = dispatch() rawset(t, k, d) return d end if type(k) ~= 'string' then return nil end
-    local c = present(C.objc_getClass(k)) if c then return c end
+    if k == 'dispatch' then local d = dispatch() rawset(t, k, d) return d end if type(k) ~= 'string' then return k end
+    local c = C.objc_getClass(k) if present(c) then return c end
     local ok, v = pcall(function() return C[k] end) if ok then return v end
-    return nil
+    return c                                                                                         -- the NULL class, "(null)"
   end,
   __newindex = function(t, k, v) rawset(t, k, v) end,
   __pairs = function(t) local _ = t.dispatch return next, t end,

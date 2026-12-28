@@ -272,7 +272,12 @@ UX_OPENS(open) UX_OPENS(fopen) UX_OPENS(openat) UX_OPENS(fopenat)
 static int ux_mkpath(lua_State *L) {                         /* the whole path is mapped first: its beginning may be a folder that must not be made */
     char b[MOC_PATH_MAX]; const char *p = ux_text(L, 1), *q = moc_path_map(p, b); if (q != p) { lua_pushstring(L, q); lua_replace(L, 1); } return unix_mkpath(L);
 }
-static int ux_recvfromto(lua_State *L) { moc_std_wait_fd(L, unixL_checkfileno(L, 1), POLLIN); return unix_recvfromto(L); }
+static int ux_recvfromto(lua_State *L) {                     /* wrong arguments and sockets it refuses are told at once, as upstream does, not after a wait for data */
+    int fd = unixL_checkfileno(L, 1); unixL_checksize(L, 2); int flags = unixL_optinteger(L, 3, 0, 0, INT_MAX);
+    struct sockaddr_storage a; socklen_t n = sizeof a;
+    if (!(flags & MSG_DONTWAIT) && getsockname(fd, (struct sockaddr *)&a, &n) == 0 && (a.ss_family == AF_INET || a.ss_family == AF_INET6)) moc_std_wait_fd(L, fd, POLLIN);
+    return unix_recvfromto(L);
+}
 static int ux_fgetc(lua_State *L) {
     FILE *f = unixL_checkfile(L, 1);
 #ifdef __APPLE__
@@ -291,9 +296,32 @@ static int ux_sigwait(lua_State *L) {                        /* upvalue 2: sigti
     lua_pushinteger(L, s); if (!timed) return 1;
     lua_createtable(L, 0, 1); lua_pushinteger(L, s); lua_setfield(L, -2, "signo"); return 2;
 }
+/* The functions unix.lua replaces check their arguments here, so that the errors are the ones of upstream. upvalues: 2 the kinds of the arguments, 3 the function. i: int, u: unsigned, s: text, x: nothing, a boolean
+   or an int (exit), t: nil or a list of texts, *: texts to the end. */
+static int ux_back(lua_State *L, int status, lua_KContext base) { (void)status; return lua_gettop(L) - (int)base; }
+static int ux_checked(lua_State *L) {
+    const char *kind = lua_tostring(L, lua_upvalueindex(2)); int i = 1;
+    for (; *kind; kind++, i++) switch (*kind) {
+        case 'i': luaL_checkinteger(L, i); break;
+        case 'u': { lua_Integer n = (lua_Integer)unixL_checkunsigned(L, i, 0, U_TMAX(unsigned)); lua_pushinteger(L, n); lua_replace(L, i); break; }
+        case 's': luaL_checkstring(L, i); break;
+        case 'x': if (!lua_isnoneornil(L, i) && !lua_isboolean(L, i)) luaL_checkinteger(L, i); break;
+        case 't':
+            if (lua_isnoneornil(L, i)) break;
+            if (!lua_istable(L, i)) { lua_pushfstring(L, "bad argument #1 to '?' (table expected, got %s)", luaL_typename(L, i)); return lua_error(L); }
+            lua_newtable(L);
+            for (lua_Integer k = 1; lua_geti(L, i, k) != LUA_TNIL; k++) { luaL_checkstring(L, -1); lua_rawseti(L, -2, k); }
+            lua_pop(L, 1); lua_replace(L, i); break;
+        case '*': for (int n = lua_gettop(L); i <= n; i++) luaL_checkstring(L, i); break;
+    }
+    lua_pushvalue(L, lua_upvalueindex(3)); lua_insert(L, 1); lua_callk(L, lua_gettop(L) - 1, LUA_MULTRET, 0, ux_back); return ux_back(L, LUA_OK, 0);
+}
+static int ux_check(lua_State *L) {                          /* (kinds, function) -> the function that checks first */
+    luaL_checkstring(L, 1); luaL_checktype(L, 2, LUA_TFUNCTION); lua_settop(L, 2); lua_pushvalue(L, lua_upvalueindex(1)); lua_insert(L, 1); lua_pushcclosure(L, ux_checked, 3); return 1;
+}
 static int ux_forked(lua_State *L) { lua_pushboolean(L, moc_std_forked); return 1; }
 int moc_unix_open(lua_State *L, const MocExtHost *host);
-int moc_unix_open(lua_State *L, const MocExtHost *host) {   /* -> the module, a function that tells whether this is a child of fork */
+int moc_unix_open(lua_State *L, const MocExtHost *host) {   /* -> the module, a function that tells whether this is a child of fork, ux_check */
     static const struct { const char *n; lua_Integer v; } more[] = {{"S_IFMT", S_IFMT}, {"S_IFREG", S_IFREG}, {"S_IFDIR", S_IFDIR}, {"S_IFLNK", S_IFLNK}, {"S_IFIFO", S_IFIFO}, {"S_IFSOCK", S_IFSOCK}, {"S_IFCHR", S_IFCHR}, {"S_IFBLK", S_IFBLK},
         {"S_ISUID", S_ISUID}, {"S_ISGID", S_ISGID}, {"S_ISVTX", S_ISVTX}, {"S_IRWXU", S_IRWXU}, {"S_IRUSR", S_IRUSR}, {"S_IWUSR", S_IWUSR}, {"S_IXUSR", S_IXUSR}, {"S_IRWXG", S_IRWXG}, {"S_IRGRP", S_IRGRP}, {"S_IWGRP", S_IWGRP},
         {"S_IXGRP", S_IXGRP}, {"S_IRWXO", S_IRWXO}, {"S_IROTH", S_IROTH}, {"S_IWOTH", S_IWOTH}, {"S_IXOTH", S_IXOTH}};
@@ -303,5 +331,5 @@ int moc_unix_open(lua_State *L, const MocExtHost *host) {   /* -> the module, a 
     lua_pushvalue(L, 1); luaL_setfuncs(L, own, 1);
     for (int timed = 0; timed < 2; timed++) { lua_pushvalue(L, 1); lua_pushboolean(L, timed); lua_pushcclosure(L, ux_sigwait, 2); lua_setfield(L, 2, timed ? "sigtimedwait" : "sigwait"); }
     for (size_t i = 0; i < sizeof more / sizeof *more; i++) { lua_pushinteger(L, more[i].v); lua_setfield(L, 2, more[i].n); }
-    lua_pushcfunction(L, ux_forked); return 2;
+    lua_pushcfunction(L, ux_forked); lua_pushvalue(L, 1); lua_pushcclosure(L, ux_check, 1); return 3;
 }

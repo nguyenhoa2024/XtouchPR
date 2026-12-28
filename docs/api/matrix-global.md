@@ -8,74 +8,74 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `Block_release` | có | có | có | Lua/compat/ffi_system.c:182 | tests/ffi/blocks.lua:15 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFAbsoluteTimeGetCurrent` | có | có | có | Lua/compat/ffi_apple.c:280 | tests/ffi/runloop.lua:10; tests/ffi/stop_loop.lua:2; tests/device/ffi_check.lua:29 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `CFRelease` | có | có | có | Lua/compat/ffi_apple.c:281 | tests/ffi/runloop.lua:48; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `CFRunLoopAddCommonMode` | có | có | có | Lua/compat/ffi_apple.c:207 | tests/ffi/runloop.lua:8 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopAddObserver` | có | có | có | Lua/compat/ffi_apple.c:212 | tests/ffi/runloop.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopAddSource` | có | có | có | Lua/compat/ffi_apple.c:212 | tests/ffi/runloop.lua:35 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopAddTimer` | có | có | có | Lua/compat/ffi_apple.c:212 | tests/ffi/runloop.lua:13; tests/ffi/stop_loop.lua:2; tests/device/ffi_check.lua:29 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `CFRunLoopContainsObserver` | có | có | có | Lua/compat/ffi_apple.c:214 | tests/ffi/runloop.lua:21 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopContainsSource` | có | có | có | Lua/compat/ffi_apple.c:214 | tests/ffi/runloop.lua:35 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopContainsTimer` | có | có | có | Lua/compat/ffi_apple.c:214 | tests/ffi/runloop.lua:13 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopGetCurrent` | có | có | có | Lua/compat/ffi_apple.c:202 | tests/ffi/runloop.lua:4 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopGetMain` | có | có | có | Lua/compat/ffi_apple.c:203 | tests/ffi/runloop.lua:33 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopGetNextTimerFireDate` | có | có | có | Lua/compat/ffi_apple.c:208 | tests/ffi/runloop.lua:15 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopIsWaiting` | có | có | có | Lua/compat/ffi_apple.c:206 | tests/ffi/runloop.lua:6 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopObserverCreateWithHandler` | có | có | có | Lua/compat/ffi_apple.c:230 | tests/ffi/runloop.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopObserverDoesRepeat` | có | có | có | Lua/compat/ffi_apple.c:275 | tests/ffi/runloop.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopObserverGetActivities` | có | có | có | Lua/compat/ffi_apple.c:277 | tests/ffi/runloop.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopObserverGetOrder` | có | có | có | Lua/compat/ffi_apple.c:278 | tests/ffi/runloop.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopObserverInvalidate` | có | có | có | Lua/compat/ffi_apple.c:279 | tests/ffi/runloop.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopObserverIsValid` | có | có | có | Lua/compat/ffi_apple.c:276 | tests/ffi/runloop.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopPerformBlock` | có | có | có | Lua/compat/ffi_apple.c:259 | tests/ffi/runloop.lua:25; tests/device/ffi_check.lua:30 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `CFRunLoopRemoveObserver` | có | có | có | Lua/compat/ffi_apple.c:213 | tests/ffi/runloop.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopRemoveSource` | có | có | có | Lua/compat/ffi_apple.c:213 | tests/ffi/runloop.lua:36 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopRemoveTimer` | có | có | có | Lua/compat/ffi_apple.c:213 | tests/ffi/runloop.lua:17 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopRun` | có | có | có | Lua/compat/ffi_apple.c:177 | tests/ffi/runloop.lua:29 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopRunInMode` | có | có | có | Lua/compat/ffi_apple.c:178 | tests/ffi/runloop.lua:16; tests/device/ffi_check.lua:29 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `CFRunLoopRunWithAutoreleasePool` | có | có | có | Lua/compat/ffi_apple.c:194 | tests/ffi/runloop.lua:29 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopSourceCreate` | có | có | có | Lua/compat/ffi_apple.c:246 | tests/ffi/runloop.lua:35 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopStop` | có | có | có | Lua/compat/ffi_apple.c:204 | tests/ffi/runloop.lua:25; tests/device/ffi_check.lua:30 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `CFRunLoopTimerCreateWithHandler` | có | có | có | Lua/compat/ffi_apple.c:217 | tests/ffi/runloop.lua:11; tests/ffi/stop_loop.lua:2; tests/device/ffi_check.lua:29 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `CFRunLoopTimerDoesRepeat` | có | có | có | Lua/compat/ffi_apple.c:268 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopTimerGetInterval` | có | có | có | Lua/compat/ffi_apple.c:270 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopTimerGetNextFireDate` | có | có | có | Lua/compat/ffi_apple.c:271 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopTimerGetOrder` | có | có | có | Lua/compat/ffi_apple.c:273 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopTimerInvalidate` | có | có | có | Lua/compat/ffi_apple.c:274 | tests/ffi/runloop.lua:17; tests/device/ffi_check.lua:29 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `CFRunLoopTimerIsValid` | có | có | có | Lua/compat/ffi_apple.c:269 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopTimerSetNextFireDate` | có | có | có | Lua/compat/ffi_apple.c:272 | tests/ffi/runloop.lua:17 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `CFRunLoopWakeUp` | có | có | có | Lua/compat/ffi_apple.c:205 | tests/ffi/runloop.lua:33 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `Block_release` | có | có | có | Lua/compat/ffi_system.c:182 | tests/ffi/blocks.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFAbsoluteTimeGetCurrent` | có | có | có | Lua/compat/ffi_apple.c:280 | tests/ffi/runloop.lua:10; tests/ffi/stop_loop.lua:2; tests/device/ffi_check.lua:29 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `CFRelease` | có | có | có | Lua/compat/ffi_apple.c:281 | tests/ffi/runloop.lua:48; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `CFRunLoopAddCommonMode` | có | có | có | Lua/compat/ffi_apple.c:207 | tests/ffi/runloop.lua:8 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopAddObserver` | có | có | có | Lua/compat/ffi_apple.c:212 | tests/ffi/runloop.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopAddSource` | có | có | có | Lua/compat/ffi_apple.c:212 | tests/ffi/runloop.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopAddTimer` | có | có | có | Lua/compat/ffi_apple.c:212 | tests/ffi/runloop.lua:13; tests/ffi/stop_loop.lua:2; tests/device/ffi_check.lua:29 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `CFRunLoopContainsObserver` | có | có | có | Lua/compat/ffi_apple.c:214 | tests/ffi/runloop.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopContainsSource` | có | có | có | Lua/compat/ffi_apple.c:214 | tests/ffi/runloop.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopContainsTimer` | có | có | có | Lua/compat/ffi_apple.c:214 | tests/ffi/runloop.lua:13 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopGetCurrent` | có | có | có | Lua/compat/ffi_apple.c:202 | tests/ffi/runloop.lua:4 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopGetMain` | có | có | có | Lua/compat/ffi_apple.c:203 | tests/ffi/runloop.lua:33 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopGetNextTimerFireDate` | có | có | có | Lua/compat/ffi_apple.c:208 | tests/ffi/runloop.lua:15 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopIsWaiting` | có | có | có | Lua/compat/ffi_apple.c:206 | tests/ffi/runloop.lua:6 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopObserverCreateWithHandler` | có | có | có | Lua/compat/ffi_apple.c:230 | tests/ffi/runloop.lua:19 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopObserverDoesRepeat` | có | có | có | Lua/compat/ffi_apple.c:275 | tests/ffi/runloop.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopObserverGetActivities` | có | có | có | Lua/compat/ffi_apple.c:277 | tests/ffi/runloop.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopObserverGetOrder` | có | có | có | Lua/compat/ffi_apple.c:278 | tests/ffi/runloop.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopObserverInvalidate` | có | có | có | Lua/compat/ffi_apple.c:279 | tests/ffi/runloop.lua:23 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopObserverIsValid` | có | có | có | Lua/compat/ffi_apple.c:276 | tests/ffi/runloop.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopPerformBlock` | có | có | có | Lua/compat/ffi_apple.c:259 | tests/ffi/runloop.lua:25; tests/device/ffi_check.lua:30 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `CFRunLoopRemoveObserver` | có | có | có | Lua/compat/ffi_apple.c:213 | tests/ffi/runloop.lua:23 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopRemoveSource` | có | có | có | Lua/compat/ffi_apple.c:213 | tests/ffi/runloop.lua:36 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopRemoveTimer` | có | có | có | Lua/compat/ffi_apple.c:213 | tests/ffi/runloop.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopRun` | có | có | có | Lua/compat/ffi_apple.c:177 | tests/ffi/runloop.lua:29 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopRunInMode` | có | có | có | Lua/compat/ffi_apple.c:178 | tests/ffi/runloop.lua:16; tests/device/ffi_check.lua:29 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `CFRunLoopRunWithAutoreleasePool` | có | có | có | Lua/compat/ffi_apple.c:194 | tests/ffi/runloop.lua:29 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopSourceCreate` | có | có | có | Lua/compat/ffi_apple.c:246 | tests/ffi/runloop.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopStop` | có | có | có | Lua/compat/ffi_apple.c:204 | tests/ffi/runloop.lua:25; tests/device/ffi_check.lua:30 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `CFRunLoopTimerCreateWithHandler` | có | có | có | Lua/compat/ffi_apple.c:217 | tests/ffi/runloop.lua:11; tests/ffi/stop_loop.lua:2; tests/device/ffi_check.lua:29 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `CFRunLoopTimerDoesRepeat` | có | có | có | Lua/compat/ffi_apple.c:268 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopTimerGetInterval` | có | có | có | Lua/compat/ffi_apple.c:270 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopTimerGetNextFireDate` | có | có | có | Lua/compat/ffi_apple.c:271 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopTimerGetOrder` | có | có | có | Lua/compat/ffi_apple.c:273 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopTimerInvalidate` | có | có | có | Lua/compat/ffi_apple.c:274 | tests/ffi/runloop.lua:17; tests/device/ffi_check.lua:29 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `CFRunLoopTimerIsValid` | có | có | có | Lua/compat/ffi_apple.c:269 | tests/ffi/runloop.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopTimerSetNextFireDate` | có | có | có | Lua/compat/ffi_apple.c:272 | tests/ffi/runloop.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `CFRunLoopWakeUp` | có | có | có | Lua/compat/ffi_apple.c:205 | tests/ffi/runloop.lua:33 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `DelAllPhoto` | có | có | có | Lua/compat/system.lua:444 → iOS/AutoBridge.c:3240 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: clear.all_photos: quyền 'photos' denied — chưa được cho phép (không tự nâng quyền) | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
-| `IOHIDEventAppendEvent` | có | có | có | Lua/compat/ffi_system.c:375 | tests/ffi/hid.lua:18; tests/device/ffi_check.lua:52 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventCreateDigitizerEvent` | có | có | có | Lua/compat/ffi_system.c:354 | tests/ffi/hid.lua:12; tests/device/ffi_check.lua:52 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventCreateDigitizerFingerEventWithQuality` | có | có | có | Lua/compat/ffi_system.c:361 | tests/ffi/hid.lua:14; tests/device/ffi_check.lua:52 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventCreateKeyboardEvent` | có | có | có | Lua/compat/ffi_system.c:369 | tests/ffi/hid.lua:7; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventGetAttributeData` | có | có | có | Lua/compat/ffi_system.c:403 | tests/ffi/hid.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventGetAttributeDataLength` | có | có | có | Lua/compat/ffi_system.c:401 | tests/ffi/hid.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventGetAttributeDataPtr` | có | có | có | Lua/compat/ffi_system.c:402 | tests/ffi/hid.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventGetChildren` | có | có | có | Lua/compat/ffi_system.c:393 | tests/ffi/hid.lua:18; tests/device/ffi_check.lua:53 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventGetEventFlags` | có | có | có | Lua/compat/ffi_system.c:379 | tests/ffi/hid.lua:28 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventGetFloatValue` | có | có | có | Lua/compat/ffi_system.c:387 | tests/ffi/hid.lua:13; tests/device/ffi_check.lua:53 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventGetFloatValueWithOptions` | có | có | có | Lua/compat/ffi_system.c:388 | tests/ffi/hid.lua:24 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventGetIntegerValue` | có | có | có | Lua/compat/ffi_system.c:385 | tests/ffi/hid.lua:10; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventGetIntegerValueWithOptions` | có | có | có | Lua/compat/ffi_system.c:386 | tests/ffi/hid.lua:26 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventGetParent` | có | có | có | Lua/compat/ffi_system.c:378 | tests/ffi/hid.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventGetSenderID` | có | có | có | Lua/compat/ffi_system.c:381 | tests/ffi/hid.lua:28; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventGetTimeStamp` | có | có | có | Lua/compat/ffi_system.c:383 | tests/ffi/hid.lua:28; tests/device/ffi_check.lua:53 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventGetType` | có | có | có | Lua/compat/ffi_system.c:377 | tests/ffi/hid.lua:8; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventRemoveEvent` | có | có | có | Lua/compat/ffi_system.c:376 | tests/ffi/hid.lua:20 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventSetAttributeData` | có | có | có | Lua/compat/ffi_system.c:411 | tests/ffi/hid.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventSetEventFlags` | có | có | có | Lua/compat/ffi_system.c:380 | tests/ffi/hid.lua:28 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventSetFloatValue` | có | có | có | Lua/compat/ffi_system.c:391 | tests/ffi/hid.lua:24 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventSetFloatValueWithOptions` | có | có | có | Lua/compat/ffi_system.c:392 | tests/ffi/hid.lua:25 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventSetIntegerValue` | có | có | có | Lua/compat/ffi_system.c:389 | tests/ffi/hid.lua:26; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventSetIntegerValueWithOptions` | có | có | có | Lua/compat/ffi_system.c:390 | tests/ffi/hid.lua:27 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventSetSenderID` | có | có | có | Lua/compat/ffi_system.c:382 | tests/ffi/hid.lua:28; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventSetTimeStamp` | có | có | có | Lua/compat/ffi_system.c:384 | tests/ffi/hid.lua:28; tests/device/ffi_check.lua:53 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `IOHIDEventSystemClientCreate` | có | có | có | Lua/compat/ffi_system.c:419 | tests/ffi/hid.lua:35 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `IOHIDEventSystemClientDispatchEvent` | có | có | có | Lua/compat/ffi_system.c:420 | tests/ffi/hid.lua:35 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `NSLog` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/device/ffi_check.lua:74 | iPhone đạt | không | TEST-PASS |  |
+| `IOHIDEventAppendEvent` | có | có | có | Lua/compat/ffi_system.c:375 | tests/ffi/hid.lua:18; tests/device/ffi_check.lua:52 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventCreateDigitizerEvent` | có | có | có | Lua/compat/ffi_system.c:354 | tests/ffi/hid.lua:12; tests/device/ffi_check.lua:52 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventCreateDigitizerFingerEventWithQuality` | có | có | có | Lua/compat/ffi_system.c:361 | tests/ffi/hid.lua:14; tests/device/ffi_check.lua:52 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventCreateKeyboardEvent` | có | có | có | Lua/compat/ffi_system.c:369 | tests/ffi/hid.lua:7; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventGetAttributeData` | có | có | có | Lua/compat/ffi_system.c:403 | tests/ffi/hid.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventGetAttributeDataLength` | có | có | có | Lua/compat/ffi_system.c:401 | tests/ffi/hid.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventGetAttributeDataPtr` | có | có | có | Lua/compat/ffi_system.c:402 | tests/ffi/hid.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventGetChildren` | có | có | có | Lua/compat/ffi_system.c:393 | tests/ffi/hid.lua:18; tests/device/ffi_check.lua:54 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventGetEventFlags` | có | có | có | Lua/compat/ffi_system.c:379 | tests/ffi/hid.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventGetFloatValue` | có | có | có | Lua/compat/ffi_system.c:387 | tests/ffi/hid.lua:13; tests/device/ffi_check.lua:54 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventGetFloatValueWithOptions` | có | có | có | Lua/compat/ffi_system.c:388 | tests/ffi/hid.lua:24 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventGetIntegerValue` | có | có | có | Lua/compat/ffi_system.c:385 | tests/ffi/hid.lua:10; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventGetIntegerValueWithOptions` | có | có | có | Lua/compat/ffi_system.c:386 | tests/ffi/hid.lua:26 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventGetParent` | có | có | có | Lua/compat/ffi_system.c:378 | tests/ffi/hid.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventGetSenderID` | có | có | có | Lua/compat/ffi_system.c:381 | tests/ffi/hid.lua:28; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventGetTimeStamp` | có | có | có | Lua/compat/ffi_system.c:383 | tests/ffi/hid.lua:28; tests/device/ffi_check.lua:54 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventGetType` | có | có | có | Lua/compat/ffi_system.c:377 | tests/ffi/hid.lua:8; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventRemoveEvent` | có | có | có | Lua/compat/ffi_system.c:376 | tests/ffi/hid.lua:20 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventSetAttributeData` | có | có | có | Lua/compat/ffi_system.c:411 | tests/ffi/hid.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventSetEventFlags` | có | có | có | Lua/compat/ffi_system.c:380 | tests/ffi/hid.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventSetFloatValue` | có | có | có | Lua/compat/ffi_system.c:391 | tests/ffi/hid.lua:24 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventSetFloatValueWithOptions` | có | có | có | Lua/compat/ffi_system.c:392 | tests/ffi/hid.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventSetIntegerValue` | có | có | có | Lua/compat/ffi_system.c:389 | tests/ffi/hid.lua:26; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventSetIntegerValueWithOptions` | có | có | có | Lua/compat/ffi_system.c:390 | tests/ffi/hid.lua:27 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventSetSenderID` | có | có | có | Lua/compat/ffi_system.c:382 | tests/ffi/hid.lua:28; tests/device/ffi_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventSetTimeStamp` | có | có | có | Lua/compat/ffi_system.c:384 | tests/ffi/hid.lua:28; tests/device/ffi_check.lua:54 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `IOHIDEventSystemClientCreate` | có | có | có | Lua/compat/ffi_system.c:419 | tests/ffi/hid.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `IOHIDEventSystemClientDispatchEvent` | có | có | có | Lua/compat/ffi_system.c:420 | tests/ffi/hid.lua:35 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `NSLog` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/device/ffi_check.lua:75 | iPhone đạt | không | TEST-PASS |  |
 | `XXTHomeDirectory` = `userPath` | có | có | có | Lua/compat/std.lua:459 | tests/compat/matrix_ts.lua; tests/compat/std_new.lua:74; tests/compat/system.lua:39; tests/handbook (C); tests/device/ts_check.lua:8 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `XXT_RUNTIME_PREFERENCES_LOCK` | — | có NEW | — |  |  |  | không | MISSING | hàm C nội bộ của bản gốc, không có tài liệu, lời gọi nào cũng là lời gọi thật nên không hỏi được (docs/ORIGINAL-20261225.md “16 hàm nội bộ”) |
 | `XXT_RUNTIME_PREFERENCES_UNLOCK` | — | có NEW | — |  |  |  | không | MISSING | hàm C nội bộ của bản gốc, không có tài liệu, lời gọi nào cũng là lời gọi thật nên không hỏi được (docs/ORIGINAL-20261225.md “16 hàm nội bộ”) |
@@ -87,64 +87,64 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `addDmOcrDictEx` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `addTSOcrDict` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `addTSOcrDictEx` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:117; tests/device/ts_check.lua:48 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `answer_call` | có | có | có | Lua/compat/system.lua:435 → Lua/compat/system.lua:433 | tests/compat/system.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `answer_call` | có | có | có | Lua/compat/system.lua:435 → Lua/compat/system.lua:433 | tests/compat/system.lua:40 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `appBundlePath` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/device/ts_check.lua:19 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `appDataPath` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `appIsRunning` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:92; tests/device/ts_check.lua:65 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `appKill` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:93 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `appKill` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:93 | PC đạt (1 bài) | không | UNVERIFIED | mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `appRun` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `appRunning` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:92 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `assert` | có | có | có | Lua/lbaselib.c:438 | tests/compat/image_observed.lua:716; tests/compat/observed_1223.lua:12; tests/compat/observed_backends.lua:22; tests/compat/observed_behav1225.lua:37; tests/device/ax_check.lua:20 | PC đạt (196 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `autoreleasepool` | có | có | có | Lua/compat/ffi_apple.c:463 | tests/ffi/blocks.lua:23; tests/device/ffi_check.lua:47 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `autoreleasewrap` | có | có | có | Lua/compat/ffi_apple.c:471 | tests/ffi/blocks.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `autoreleasepool` | có | có | có | Lua/compat/ffi_apple.c:463 | tests/ffi/blocks.lua:23; tests/device/ffi_check.lua:47 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `autoreleasewrap` | có | có | có | Lua/compat/ffi_apple.c:471 | tests/ffi/blocks.lua:23 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `batteryStatus` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:103; tests/device/ts_check.lua:15 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `bypass_jetsam` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: bypass_jetsam: the system keeps the limit of this process | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `catchTouchPoint` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/ts_check.lua:58 | PC: từ chối: catchTouchPoint: touches of the user cannot be read; iPhone đạt | không | UNVERIFIED |  |
-| `changeSpeed` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
+| `changeSpeed` | có | có | có | Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
 | `checkScriptAuth` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `checkTable` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:130; tests/compat/ts_values.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `clearAllPhotos` = `DelAllPhoto` | có | có | có | Lua/compat/system.lua:444 → iOS/AutoBridge.c:3240 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: clear.all_photos: quyền 'photos' denied — chưa được cho phép (không tự nâng quyền) | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
-| `clearCookies` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `clearCookies` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `clearIDFAV` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: clear.idfav: không có tiến trình root: posix_spawn as root: Operation not permitted | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `clearKeyChain` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `clearPasteboard` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `clipText` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `closeApp` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:93 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `clearPasteboard` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88 | PC đạt (1 bài) | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `clipText` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `closeApp` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:93 | PC đạt (1 bài) | không | UNVERIFIED | mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `closeLog` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:111 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `cloudOcrInit` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: the cloud recognition of TouchSprite is not available; use cloud_ocr or ocrText | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `cloudOcrText` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: the cloud recognition of TouchSprite is not available; use cloud_ocr or ocrText | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `cloudOcrTextEx` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: the cloud recognition of TouchSprite is not available; use cloud_ocr or ocrText | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `collectgarbage` | có | có | có | Lua/lbaselib.c:201 | tests/compat/observed_cv_h264.lua:61; tests/compat/observed_dc.lua:20; tests/compat/observed_jscore.lua:146; tests/compat/observed_known28.lua:14; tests/device/ffi_check.lua:71 | PC đạt (32 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `collectgarbage` | có | có | có | Lua/lbaselib.c:201 | tests/compat/observed_cv_h264.lua:61; tests/compat/observed_dc.lua:20; tests/compat/observed_jscore.lua:146; tests/compat/observed_known28.lua:14; tests/device/ffi_check.lua:72 | PC đạt (32 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `connectToWifi` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: SSID must be a non-empty string | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `copyText` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `copyText` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88 | PC đạt (1 bài) | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `cpdistributed_messaging_center_register_callback` | có | có | có | tests/ffi/messages.c:47 | tests/ffi/messages.lua:12; tests/device/ax_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `cpdistributed_messaging_center_run_server` | có | có | có | tests/ffi/messages.c:47 | tests/device/ax_check.lua:51 | iPhone đạt | không | TEST-PASS |  |
 | `cpdistributed_messaging_center_run_server_on_current_thread` | có | có | có | tests/ffi/messages.c:47 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `cpdistributed_messaging_center_send_message` | có | có | có | tests/ffi/messages.c:48 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `cpdistributed_messaging_center_send_message_and_receive_reply` | có | có | có | tests/ffi/messages.c:48 | tests/ffi/messages.lua:4; tests/device/ax_check.lua:52 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `cpdistributed_messaging_center_stop_server` | có | có | có | tests/ffi/messages.c:48 | tests/device/ax_check.lua:52 | iPhone đạt | không | UNVERIFIED |  |
+| `cpdistributed_messaging_center_send_message_and_receive_reply` | có | có | có | tests/ffi/messages.c:48 | tests/ffi/messages.lua:4; tests/device/ax_check.lua:52 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `cpdistributed_messaging_center_stop_server` | có | có | có | tests/ffi/messages.c:48 | tests/device/ax_check.lua:52 | iPhone đạt | không | TEST-PASS |  |
 | `crc32File` | có | có | có | Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua; tests/device/ts_check.lua:25 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `deepCopyTable` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `delFile` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:112; tests/compat/ts_values.lua; tests/device/ts_check.lua:25 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `deviceIsAuth` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `deviceIsLock` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:102 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `dialogInput` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:87 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dialogRet` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:87 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dispatch_after` | có | có | có | Lua/compat/ffi_apple.c:370 | tests/ffi/dispatch.lua:32; tests/ffi/runloop.lua:31; tests/device/ffi_check.lua:27 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `dispatch_async` | có | có | có | Lua/compat/ffi_apple.c:368 | tests/ffi/dispatch.lua:21; tests/ffi/matrix_ready.lua:8; tests/ffi/stop_loop.lua:3; tests/device/ffi_check.lua:26 | PC đạt (3 bài); iPhone đạt | không | UNVERIFIED |  |
-| `dispatch_barrier_async` | có | có | có | Lua/compat/ffi_apple.c:369 | tests/ffi/matrix_ready.lua:8 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dispatch_barrier_sync` | có | có | có | Lua/compat/ffi_apple.c:396 | tests/ffi/dispatch.lua:56 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dispatch_get_current_queue` | có | có | có | Lua/compat/ffi_apple.c:305 | tests/ffi/dispatch.lua:13 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dispatch_get_global_queue` | có | có | có | Lua/compat/ffi_apple.c:304 | tests/ffi/dispatch.lua:7; tests/ffi/runloop.lua:31; tests/ffi/stop_loop.lua:3; tests/device/ffi_check.lua:19 | PC đạt (3 bài); iPhone đạt | không | UNVERIFIED |  |
-| `dispatch_get_main_queue` | có | có | có | Lua/compat/ffi_apple.c:303 | tests/ffi/dispatch.lua:7; tests/ffi/stop_loop.lua:4; tests/run (C); tests/device/ffi_check.lua:19 | PC đạt (3 bài); iPhone đạt | không | UNVERIFIED |  |
-| `dispatch_get_work_queue` | có | có | có | Lua/compat/ffi_apple.c:307 | tests/ffi/dispatch.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dispatch_queue_attr_make_initially_inactive` | có | có | có | Lua/compat/ffi_apple.c:330 | tests/ffi/matrix_ready.lua:6 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dispatch_queue_attr_make_with_autorelease_frequency` | có | có | có | Lua/compat/ffi_apple.c:331 | tests/ffi/dispatch.lua:61 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dispatch_queue_attr_make_with_qos_class` | có | có | có | Lua/compat/ffi_apple.c:336 | tests/ffi/dispatch.lua:60 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `dispatch_queue_create` | có | có | có | Lua/compat/ffi_apple.c:316 | tests/ffi/dispatch.lua:55; tests/ffi/matrix_ready.lua:7 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `dispatch_queue_create_with_target` | có | có | có | Lua/compat/ffi_apple.c:321 | tests/ffi/dispatch.lua:59 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `dialogInput` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:87 | PC đạt (1 bài) | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `dialogRet` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:87 | PC đạt (1 bài) | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `dispatch_after` | có | có | có | Lua/compat/ffi_apple.c:370 | tests/ffi/dispatch.lua:32; tests/ffi/runloop.lua:31; tests/device/ffi_check.lua:27 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `dispatch_async` | có | có | có | Lua/compat/ffi_apple.c:368 | tests/ffi/dispatch.lua:21; tests/ffi/matrix_ready.lua:8; tests/ffi/stop_loop.lua:3; tests/device/ffi_check.lua:26 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `dispatch_barrier_async` | có | có | có | Lua/compat/ffi_apple.c:369 | tests/ffi/matrix_ready.lua:8 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `dispatch_barrier_sync` | có | có | có | Lua/compat/ffi_apple.c:396 | tests/ffi/dispatch.lua:56 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `dispatch_get_current_queue` | có | có | có | Lua/compat/ffi_apple.c:305 | tests/ffi/dispatch.lua:13 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `dispatch_get_global_queue` | có | có | có | Lua/compat/ffi_apple.c:304 | tests/ffi/dispatch.lua:7; tests/ffi/runloop.lua:31; tests/ffi/stop_loop.lua:3; tests/device/ffi_check.lua:19 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `dispatch_get_main_queue` | có | có | có | Lua/compat/ffi_apple.c:303 | tests/ffi/dispatch.lua:7; tests/ffi/stop_loop.lua:4; tests/run (C); tests/device/ffi_check.lua:19 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `dispatch_get_work_queue` | có | có | có | Lua/compat/ffi_apple.c:307 | tests/ffi/dispatch.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `dispatch_queue_attr_make_initially_inactive` | có | có | có | Lua/compat/ffi_apple.c:330 | tests/ffi/matrix_ready.lua:6 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `dispatch_queue_attr_make_with_autorelease_frequency` | có | có | có | Lua/compat/ffi_apple.c:331 | tests/ffi/dispatch.lua:61 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `dispatch_queue_attr_make_with_qos_class` | có | có | có | Lua/compat/ffi_apple.c:336 | tests/ffi/dispatch.lua:60 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `dispatch_queue_create` | có | có | có | Lua/compat/ffi_apple.c:316 | tests/ffi/dispatch.lua:55; tests/ffi/matrix_ready.lua:7 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `dispatch_queue_create_with_target` | có | có | có | Lua/compat/ffi_apple.c:321 | tests/ffi/dispatch.lua:59 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `dispatch_source_register_callback` | có | có | có | Lua/compat/ffi_apple.c:430 | tests/ffi/dispatch.lua:66; tests/device/sysmisc_check.lua:29 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `dispatch_sync` | có | có | có | Lua/compat/ffi_apple.c:395 | tests/ffi/dispatch.lua:13; tests/device/ffi_check.lua:25 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `dispatch_sync` | có | có | có | Lua/compat/ffi_apple.c:395 | tests/ffi/dispatch.lua:13; tests/device/ffi_check.lua:25 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `dmFindText` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:118 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `dmOcrText` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `dofile` | có | có | có | Lua/lbaselib.c:428 | tests/compat/observed_cy.lua:42; tests/compat/lua53_chunks.lua:6; tests/handbook (C); tests/handbook/origpath.lua:8 | PC đạt (4 bài) | không | TEST-PASS |  |
@@ -153,45 +153,45 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `f___check_script_bundle` | — | có NEW | có | Lua/compat/std.lua:445 → Lua/compat/std.lua:444 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `f___get_script_bundle_info` | — | có NEW | có | Lua/compat/std.lua:449 → Lua/compat/std.lua:444 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `f___is_can_run` | — | có NEW | có | Lua/compat/std.lua:455 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `fakeGPS` | có | có | có | Lua/compat/system.lua:163 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
+| `fakeGPS` | có | có | có | Lua/compat/system.lua:163 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
 | `file_manager_copy` | có | có | có | Lua/compat/std.lua:234 → Lua/compat/std.c:105 | tests/compat/observed_files.lua:55 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `file_manager_is_deletable` | có | có | có | Lua/compat/std.c:105 → Lua/compat/std_proc.c:511 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `file_manager_is_executable` | có | có | có | Lua/compat/std.lua:43 → Lua/compat/std.c:105 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `file_manager_is_readable` | có | có | có | Lua/compat/std.lua:43 → Lua/compat/std.c:105 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `file_manager_is_writable` | có | có | có | Lua/compat/std.lua:43 → Lua/compat/std.c:105 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `file_manager_mkdir_p` | có | có | có | Lua/compat/std.lua:43 → Lua/compat/std.c:105 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `file_manager_move` | có | có | có | Lua/compat/std.lua:234 → Lua/compat/std.c:105 | tests/compat/matrix_ready.lua:27 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `file_manager_move` | có | có | có | Lua/compat/std.lua:234 → Lua/compat/std.c:105 | tests/compat/matrix_ready.lua:27 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `file_manager_remove` | có | có | có | Lua/compat/std.lua:43 → Lua/compat/std.c:105 | tests/compat_net/matrix_files.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `file_manager_unzip` | có | có | có | Lua/compat/std.lua:235 → Lua/compat/std.c:105 | tests/compat/observed_files.lua:64 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `file_manager_zip` | có | có | có | Lua/compat/std.lua:230 → Lua/compat/std.lua:51 | tests/compat/observed_files.lua:64 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `findColor` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `findColorFuzzy` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `findColorInRegion` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `findColorInRegionFuzzy` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua; tests/device/ts_check.lua:41 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `findColorFuzzy` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `findColorInRegion` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `findColorInRegionFuzzy` | có | có | có | Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua; tests/device/ts_check.lua:41 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `findImage` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:194; tests/compat/ts_actions.lua:78 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `findImageFuzzy` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:194; tests/compat/ts_actions.lua:78 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `findImageInRegion` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:194; tests/compat/ts_actions.lua:78 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `findImageInRegionFuzzy` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:194; tests/compat/ts_actions.lua:78; tests/device/ts_check.lua:47 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `findMultiColorInRegionFuzzy` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:67; tests/compat/ts_screen.lua; tests/device/ts_check.lua:42 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `findMultiColorInRegionFuzzyByTable` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:63; tests/compat/ts_screen.lua | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `findMultiColorInRegionFuzzyExt` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:69; tests/compat/ts_screen.lua; tests/device/ts_check.lua:43 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `fix_xxt_dirs_permissions` | có | có | có | Lua/compat/std.lua:374 → Lua/compat/std.lua:380 | tests/compat/std_new.lua:74 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `findMultiColorInRegionFuzzy` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:67; tests/compat/ts_screen.lua; tests/device/ts_check.lua:42 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `findMultiColorInRegionFuzzyByTable` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:63; tests/compat/ts_screen.lua | PC đạt (2 bài) | không | TEST-PASS |  |
+| `findMultiColorInRegionFuzzyExt` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:69; tests/compat/ts_screen.lua; tests/device/ts_check.lua:43 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `fix_xxt_dirs_permissions` | có | có | có | Lua/compat/std.lua:374 → Lua/compat/std.lua:380 | tests/compat/std_new.lua:74 | PC đạt (1 bài) | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `fork_dostring` | có | có | có | Lua/compat/std.lua:383 → Lua/compat/std.lua:380 | tests/compat/std_new.lua:51; tests/device/rootsys_check.lua:39 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `frontAppBid` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:92; tests/device/ts_check.lua:65 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `ftpFileSize` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `ftpGet` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ftp: tham số sai hoặc thiếu backend | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `ftpPut` | có | có | có | Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ftp: URL không hợp lệ | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `getAppName` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/ts_check.lua:19 | PC: từ chối: Failed to get App's localized name; iPhone đạt | không | UNVERIFIED |  |
+| `getAppName` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/ts_check.lua:19 | PC: từ chối: Failed to get App's localized name; iPhone đạt | không | TEST-PASS |  |
 | `getBacklightLevel` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/device/ts_check.lua:26 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `getColor` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:133; tests/compat/ts_screen.lua; tests/device/ts_check.lua:37 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `getColorRGB` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua; tests/device/ts_check.lua:39 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `getDeviceID` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:106; tests/device/ts_check.lua:14 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `getColor` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:133; tests/compat/ts_screen.lua; tests/device/ts_check.lua:37 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `getColorRGB` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua; tests/device/ts_check.lua:39 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `getDeviceID` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:106; tests/device/ts_check.lua:14 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `getDeviceOrient` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua:19; tests/compat/matrix_global.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `getDeviceType` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:104; tests/device/ts_check.lua:13 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `getInstalledApps` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:95; tests/device/ts_check.lua:19 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `getMemoryInfo` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/device/ts_check.lua:16 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `getNetIP` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/device/ts_check.lua:22 | iPhone đạt | không | UNVERIFIED |  |
-| `getNetTime` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/device/ts_check.lua:21 | iPhone đạt | không | UNVERIFIED |  |
+| `getNetIP` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/device/ts_check.lua:22 | iPhone đạt | không | UNVERIFIED | hỏi một máy chủ bên ngoài: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `getNetTime` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/device/ts_check.lua:21 | iPhone đạt | không | UNVERIFIED | hỏi một máy chủ bên ngoài: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `getOSType` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:106; tests/compat/ts_values.lua | PC đạt (3 bài) | không | TEST-PASS |  |
 | `getOSVer` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/device/ts_check.lua:13 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `getProccess` | có | có | có | Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:96 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -205,15 +205,15 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `getUserApp` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:95; tests/device/ts_check.lua:19 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `getVPNStatus` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:64; tests/device/ts_check.lua:17 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
 | `getVersion` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:106 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `get_call_address` | có | có | có | Lua/compat/system.lua:436 → Lua/compat/system.lua:433 | tests/compat/system.lua:40; tests/handbook (C); tests/device/system_check.lua:52 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `get_call_address` | có | có | có | Lua/compat/system.lua:436 → Lua/compat/system.lua:433 | tests/compat/system.lua:40; tests/handbook (C); tests/device/system_check.lua:52 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `get_elapsed_ms` | có | có | có | iOS/AutoBridge.c:7468 | tests/handbook (C); tests/handbook/thread.lua:18; tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `get_environ` | có | có | có | Lua/compat/std_proc.c:485 | tests/compat/matrix_ts.lua; tests/compat/std_new.lua:74; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `get_exe_dir` | có | có | có | Lua/compat/std.lua:435 → Lua/compat/std_proc.c:567 | tests/compat/matrix_ts.lua; tests/compat/std_new.lua:74; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `get_exe_environ` = `get_environ` | có | có | có | Lua/compat/std_proc.c:485 | tests/compat/matrix_ts.lua; tests/compat/std_new.lua:74; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `get_exe_path` | có | có | có | Lua/compat/std_proc.c:567 | tests/compat/matrix_ts.lua; tests/compat/std_new.lua:74; tests/handbook (C); tests/device/root_check.lua:62 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `getmetatable` | có | có | có | Lua/lbaselib.c:126 | tests/compat/observed_backends.lua:17; tests/compat/observed_behav1225.lua:20; tests/compat/observed_behav2.lua; tests/compat/observed_behav3.lua; tests/device/ffi_check.lua:54 | PC đạt (77 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `hid_event_register_callback` | có | có | có | Lua/compat/ffi_system.c:459 | tests/ffi/hid.lua:41; tests/device/ffi_check.lua:54 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `hid_recording` | có | có | có | Lua/compat/input.lua:312 → Lua/compat/input.c:113 | tests/compat/input.lua:76 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `getmetatable` | có | có | có | Lua/lbaselib.c:126 | tests/compat/observed_backends.lua:17; tests/compat/observed_behav1225.lua:20; tests/compat/observed_behav2.lua; tests/compat/observed_behav3.lua; tests/device/ffi_check.lua:55 | PC đạt (77 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `hid_event_register_callback` | có | có | có | Lua/compat/ffi_system.c:459 | tests/ffi/hid.lua:41; tests/device/ffi_check.lua:55 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `hid_recording` | có | có | có | Lua/compat/input.lua:312 → Lua/compat/input.c:113 | tests/compat/input.lua:76 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `hid_start_record` | có | có | có | Lua/compat/input.lua:311 → Lua/compat/input.c:113 | tests/compat/observed_n4touch.lua:170; tests/compat/hb_input.lua:4; tests/compat/input.lua:5; tests/compat/matrix_act.lua:6; tests/device/input_check.lua:94 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `hid_stop_record` | có | có | có | Lua/compat/input.lua:313 → Lua/compat/input.c:114 | tests/compat/observed_n4touch.lua:170; tests/compat/hb_input.lua:4; tests/compat/input.lua:5; tests/compat/matrix_act.lua:6; tests/device/input_check.lua:94 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `httpGet` | có | có | có | Lua/compat/net.lua:72 → Lua/compat/net.lua:69 | tests/compat_net/observed_n4net.lua:10; tests/compat/codex_http.lua:3; tests/compat_net/http.lua:23; tests/extlibs/samples.lua:123; tests/device/net_check.lua:29 | PC đạt (6 bài); iPhone đạt | không | FULL-VERIFIED |  |
@@ -225,11 +225,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `inputText` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:84 | PC đạt (1 bài) | không | UNVERIFIED |  |
 | `intToRgb` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `int_to_pointer` | có | có | có | Lua/compat/ffi.c:32 | tests/compat/ffi.lua:4; tests/compat/matrix_ts.lua; tests/ffi/blocks.lua:13; tests/ffi/dispatch.lua:54; tests/device/ffi_check.lua:40 | PC đạt (7 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `ipaInstall` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:93 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `ipaInstall` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:93 | PC đạt (1 bài) | không | UNVERIFIED | mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `ipaUninstall` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `ipairs` | có | có | có | Lua/lbaselib.c:322 | tests/compat/image_observed.lua:108; tests/compat/observed_1223.lua:15; tests/compat/observed_audit1225.lua:10; tests/compat/observed_behav1225.lua:12; tests/device/api_check.lua:11 | PC đạt (169 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `isColor` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:62; tests/compat/ts_screen.lua; tests/device/ts_check.lua:37 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
-| `isDay` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `isColor` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:62; tests/compat/ts_screen.lua; tests/device/ts_check.lua:37 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `isDay` | có | có | có | Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `isFileExist` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:112; tests/compat/ts_values.lua; tests/device/ts_check.lua:25 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `isFrontApp` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:92; tests/handbook (C); tests/device/ts_check.lua:65 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `jbroot` | có | có | có | Lua/handbook/handbook.lua:746 → Lua/handbook/handbook.lua:12 | tests/compat/std_new.lua:25; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
@@ -247,64 +247,64 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `localOcrText` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `local_pose` | có | có | có | Lua/compat/input.lua:434 → Lua/compat/input.lua:22 | tests/compat/input.lua:141; tests/device/input_check.lua:89 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
 | `local_toast` | có | có | có | Lua/compat/input.lua:428 → Lua/compat/input.lua:17 | tests/compat/input.lua:141 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `lockDevice` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `lockDevice` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `log` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:110; tests/device/ffi_check.lua:28 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `logDebug` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `logDebug` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `luaExit` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `luaExitIfCall` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `luaExitIfCall` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `lua_closure_dump` | có | có | có | Lua/compat/std.lua:339 → Lua/compat/std.lua:30 | tests/compat/std_new.lua:60; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `lua_exit` | có | có | có | Lua/compat/std.lua:298 → iOS/AutoBridge.c:1917 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `lua_restart` = `os.restart` | có | có | có | iOS/AutoBridge.c:1895 | tests/run-automation.sh | PC đạt: không quay về: bài kiểm xem điều xảy ra sau đó | không | UNVERIFIED |  |
+| `lua_restart` = `os.restart` | có | có | có | iOS/AutoBridge.c:1895 | tests/run-automation.sh | PC đạt: không quay về: bài kiểm xem điều xảy ra sau đó | không | UNVERIFIED | khởi động lại script: không ghi được câu trả lời trong một lượt hỏi (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `mSleep` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua; tests/device/ts_check.lua:26 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `mTime` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `mach_absolute_ms` | có | có | có | Lua/compat/std_proc.c:563 | tests/compat/matrix_ts.lua; tests/handbook (C); tests/device/root_check.lua:75 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `mach_absolute_nano` | có | có | có | Lua/compat/std_proc.c:564 | tests/compat/matrix_ts.lua; tests/handbook (C); tests/device/std_check.lua:32 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `mach_absolute_time` | có | có | có | Lua/compat/std_proc.c:562 | tests/compat/matrix_ts.lua; tests/compat/std_new.lua:74; tests/handbook (C); tests/device/ffi_check.lua:51 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `make_ptr_callable` | có | có | có | Lua/compat/ffi_system.c:185 | tests/ffi/blocks.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `make_ptr_readable` = `make_ptr_callable` | có | có | có | Lua/compat/ffi_system.c:185 | tests/ffi/blocks.lua:19 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `make_ptr_callable` | có | có | có | Lua/compat/ffi_system.c:185 | tests/ffi/blocks.lua:19 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `make_ptr_readable` = `make_ptr_callable` | có | có | có | Lua/compat/ffi_system.c:185 | tests/ffi/blocks.lua:19 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `maxline_pcall` | có | có | có | Lua/compat/std.lua:384 → Lua/compat/std.lua:380 | tests/compat/std_new.lua:58; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `md5File` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua; tests/device/ts_check.lua:25 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `md5String` | có | có | có | Lua/compat/std.lua:77 → iOS/AutoBridge.c:2667 | tests/compat/observed_cvn.lua:9; tests/compat/observed_spd.lua:29; tests/compat/codex_file.lua:71; tests/compat/codex_string.lua:3 | PC đạt (10 bài) | không | TEST-PASS |  |
-| `memoryRead` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `memorySearch` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `memoryWrite` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `memory_read_str` | có | có | có | Lua/compat/ffi.c:35 | tests/ffi/blocks.lua:9 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `memory_write_str` | có | có | có | Lua/compat/ffi.c:43 | tests/ffi/blocks.lua:9 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `memoryRead` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
+| `memorySearch` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
+| `memoryWrite` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
+| `memory_read_str` | có | có | có | Lua/compat/ffi.c:35 | tests/ffi/blocks.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `memory_write_str` | có | có | có | Lua/compat/ffi.c:43 | tests/ffi/blocks.lua:9 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `moveTo` | có | có | có | Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:178; tests/compat/ts_actions.lua:31; tests/handbook (C); tests/device/ts_check.lua:53 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `moveTowards` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:167; tests/compat/ts_actions.lua:32; tests/device/ts_check.lua:54 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `moveZoomIn` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:33 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `moveZoomOut` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:37; tests/device/ts_check.lua:55 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `moveZoomIn` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:33 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `moveZoomOut` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:37; tests/device/ts_check.lua:55 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `msgtest` | có | có | có | Lua/compat/ffi_system.c:704 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: need more arg | không | INCOMPLETE | lời gọi đúng trả nil và lý do; bản gốc trả true mà không có tài liệu nói nó làm gì (tests/compat/matrix_more.lua) |
 | `multiColTap` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:186; tests/compat/ts_actions.lua:61 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `multiColor` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:62; tests/compat/ts_screen.lua; tests/device/ts_check.lua:40 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `multiColor` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:62; tests/compat/ts_screen.lua; tests/device/ts_check.lua:40 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `nLog` | có | có | có | iOS/AutoBridge.c:5979 | tests/compat/observed_1223.lua:3; tests/handbook (C); tests/handbook/regress61.lua:35 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `new_block_to_wrap_funcptr` | có | có | có | Lua/compat/ffi_system.c:176 | tests/ffi/blocks.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `new_fixed_block_8` | có | có | có | Lua/compat/ffi_system.c:159 | tests/ffi/blocks.lua:14; tests/device/ffi_check.lua:38 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `new_fixed_block_x` | có | có | có | Lua/compat/ffi_system.c:160 | tests/ffi/blocks.lua:16 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `new_fixed_block_x_stret` | có | có | có | Lua/compat/ffi_system.c:168 | tests/ffi/blocks.lua:17 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `new_block_to_wrap_funcptr` | có | có | có | Lua/compat/ffi_system.c:176 | tests/ffi/blocks.lua:18 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `new_fixed_block_8` | có | có | có | Lua/compat/ffi_system.c:159 | tests/ffi/blocks.lua:14; tests/device/ffi_check.lua:38 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `new_fixed_block_x` | có | có | có | Lua/compat/ffi_system.c:160 | tests/ffi/blocks.lua:16 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `new_fixed_block_x_stret` | có | có | có | Lua/compat/ffi_system.c:168 | tests/ffi/blocks.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `new_owned_block` | — | có NEW | — |  |  |  | không | MISSING | hàm nội bộ, không biết nghĩa đối số bằng quan sát an toàn (docs/ORIGINAL-20261225.md “Không làm và lý do”) |
 | `next` | có | có | có | Lua/lbaselib.c:275 | tests/compat/image_observed.lua:13; tests/compat/observed_audit1225.lua:14; tests/compat/observed_backends.lua:14; tests/compat/observed_behav1225.lua:13 | PC đạt (122 bài) | không | TEST-PASS |  |
-| `notification_center_post` | có | có | có |  | tests/device/ffi_check.lua:58 | iPhone đạt | không | UNVERIFIED |  |
-| `notification_center_register_callback` | có | có | có |  | tests/device/ffi_check.lua:58 | iPhone đạt | không | TEST-PASS |  |
+| `notification_center_post` | có | có | có |  | tests/device/ffi_check.lua:59 | iPhone đạt | không | TEST-PASS |  |
+| `notification_center_register_callback` | có | có | có |  | tests/device/ffi_check.lua:59 | iPhone đạt | không | TEST-PASS |  |
 | `notifyMessage` | có | có | có | Lua/compat/system.lua:448 → Lua/compat/system.lua:18 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `notifyVibrate` | có | có | có | Lua/compat/system.lua:449 → Lua/compat/system.lua:18 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `notifyVibrate` | có | có | có | Lua/compat/system.lua:449 → Lua/compat/system.lua:18 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `notifyVoice` | có | có | có | Lua/compat/system.lua:450 → Lua/compat/system.lua:18 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `notify_post` | có | có | có |  | tests/device/ffi_check.lua:59 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_autorelease` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_autoreleasePoolPop` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_autoreleasePoolPush` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_choose` | có | có | có |  | tests/device/ax_check.lua:50 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_description` | có | có | có |  | tests/device/ffi_check.lua:40 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_getAssociatedObject` | có | có | có |  | tests/device/ffi_check.lua:46 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_release` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_removeAssociatedObjects` | có | có | có |  | tests/device/ffi_check.lua:46 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_retain` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_setAssociatedObject` | có | có | có |  | tests/device/ffi_check.lua:46 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_throw` | có | có | có |  | tests/device/ffi_check.lua:45 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_try_catch` | có | có | có |  | tests/device/ffi_check.lua:44 | iPhone đạt | không | UNVERIFIED |  |
-| `objc_try_only` | có | có | có |  | tests/device/ffi_check.lua:45 | iPhone đạt | không | UNVERIFIED |  |
+| `notify_post` | có | có | có |  | tests/device/ffi_check.lua:60 | iPhone đạt | không | TEST-PASS |  |
+| `objc_autorelease` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | TEST-PASS |  |
+| `objc_autoreleasePoolPop` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | TEST-PASS |  |
+| `objc_autoreleasePoolPush` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | TEST-PASS |  |
+| `objc_choose` | có | có | có |  | tests/device/ax_check.lua:50 | iPhone đạt | không | TEST-PASS |  |
+| `objc_description` | có | có | có |  | tests/device/ffi_check.lua:40 | iPhone đạt | không | TEST-PASS |  |
+| `objc_getAssociatedObject` | có | có | có |  | tests/device/ffi_check.lua:46 | iPhone đạt | không | TEST-PASS |  |
+| `objc_release` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | TEST-PASS |  |
+| `objc_removeAssociatedObjects` | có | có | có |  | tests/device/ffi_check.lua:46 | iPhone đạt | không | TEST-PASS |  |
+| `objc_retain` | có | có | có |  | tests/device/ffi_check.lua:47 | iPhone đạt | không | TEST-PASS |  |
+| `objc_setAssociatedObject` | có | có | có |  | tests/device/ffi_check.lua:46 | iPhone đạt | không | TEST-PASS |  |
+| `objc_throw` | có | có | có |  | tests/device/ffi_check.lua:45 | iPhone đạt | không | TEST-PASS |  |
+| `objc_try_catch` | có | có | có |  | tests/device/ffi_check.lua:44 | iPhone đạt | không | TEST-PASS |  |
+| `objc_try_only` | có | có | có |  | tests/device/ffi_check.lua:45 | iPhone đạt | không | TEST-PASS |  |
 | `ocrText` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:123 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `openURL` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/system_cy.lua:4; tests/compat/ts_actions.lua:93 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `openURL` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/system_cy.lua:4; tests/compat/ts_actions.lua:93 | PC đạt (2 bài) | không | UNVERIFIED | mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `pairs` | có | có | có | Lua/lbaselib.c:292 | tests/compat/image_observed.lua:141; tests/compat/observed_audit1225.lua:14; tests/compat/observed_backends.lua:14; tests/compat/observed_behav1225.lua:13; tests/device/api_check.lua:4 | PC đạt (115 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `path_add_component` | có | có | có | Lua/compat/std.lua:207 → Lua/compat/std.lua:194 | tests/compat/matrix_ts.lua; tests/handbook (C); tests/handbook/file.lua:49; tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `path_add_extension` | có | có | có | Lua/compat/std.lua:209 → Lua/compat/std.lua:194 | tests/compat/matrix_ts.lua; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
@@ -318,11 +318,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `path_remove_last_component` | có | có | có | Lua/compat/std.lua:202 → Lua/compat/std.lua:194 | tests/compat/codex_file.lua:7; tests/compat/matrix_ts.lua; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `path_resolve_symlinks` | có | có | có | Lua/compat/std.lua:219 → iOS/AutoBridge.c:1971 | tests/compat/observed_cbase.lua:84; tests/compat/codex_file.lua:7; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `pcall` | có | có | có | Lua/lbaselib.c:485 | tests/compat/image_observed.lua:16; tests/compat/observed_behav2.lua:13; tests/compat/observed_behav3.lua; tests/compat/observed_behav3_dict.lua:13; tests/device/api_check.lua:6 | PC đạt (124 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `playAudio` | có | có | có | Lua/compat/system.lua:451 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `playAudio` | có | có | có | Lua/compat/system.lua:451 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `plistRead` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `plistWrite` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `pointer_to_int` | có | có | có | Lua/compat/ffi.c:33 | tests/compat/ffi.lua:4; tests/compat/matrix_ts.lua; tests/ffi/blocks.lua:5; tests/ffi/runloop.lua:19 | PC đạt (5 bài) | không | TEST-PASS |  |
-| `post_distributed_notification` | có | có | có |  | tests/device/ffi_check.lua:60 | iPhone đạt | không | UNVERIFIED |  |
+| `post_distributed_notification` | có | có | có |  | tests/device/ffi_check.lua:61 | iPhone đạt | không | TEST-PASS |  |
 | `pressHomeKey` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:183; tests/compat/ts_actions.lua:85; tests/device/ts_check.lua:65 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `print` | có | có | có |  | tests/compat/observed_behav2.lua:771; tests/compat/observed_cv_akaze.lua:98; tests/compat/observed_cv_brisk.lua:113; tests/compat/observed_cv_feat.lua:133; tests/device/api_check.lua:7 | PC đạt (32 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `proc_dict_run` | có | có | có | iOS/AutoBridge.c:5922 → iOS/AutoBridge.c:1733 | tests/handbook/thread.lua:39; tests/procapi (C) | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -347,53 +347,53 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `rawset` | có | có | có | Lua/lbaselib.c:174 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `readFile` | có | có | có | Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:110; tests/compat/ts_values.lua; tests/handbook (C); tests/device/ts_check.lua:25 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `readFileString` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_actions.lua:110; tests/compat/ts_values.lua | PC đạt (3 bài) | không | TEST-PASS |  |
-| `readPasteboard` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88; tests/device/ts_check.lua:23 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `readPasteboard` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88; tests/device/ts_check.lua:23 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `register_atexit` | có | có | có | Lua/handbook/handbook.lua:756 → Lua/handbook/handbook.lua:755 | tests/handbook (C); tests/hb (C); tests/procapi (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `register_record_notification` | có | có | có | Lua/compat/input.lua:395 | tests/compat/observed_uin.lua:26; tests/compat/input.lua:123 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `reject_call` | có | có | có | Lua/compat/system.lua:435 → Lua/compat/system.lua:433 | tests/compat/system.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `release_fixed_block` = `Block_release` | có | có | có | Lua/compat/ffi_system.c:182 | tests/ffi/blocks.lua:15; tests/device/ffi_check.lua:38 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `reject_call` | có | có | có | Lua/compat/system.lua:435 → Lua/compat/system.lua:433 | tests/compat/system.lua:40 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `release_fixed_block` = `Block_release` | có | có | có | Lua/compat/ffi_system.c:182 | tests/ffi/blocks.lua:15; tests/device/ffi_check.lua:38 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `release_owned_block` | — | có NEW | — |  |  |  | không | MISSING | hàm nội bộ, không biết nghĩa đối số bằng quan sát an toàn (docs/ORIGINAL-20261225.md “Không làm và lý do”) |
 | `removeAllContactsFromAB` | có | có | có | Lua/compat/system.lua:446 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require` | có | có | có | iOS/AutoBridge.c:6284 → iOS/AutoBridge.c:6272 | tests/compat/observed_audit1225.lua:11; tests/compat/observed_backends.lua:12; tests/compat/observed_behav3.lua:2654; tests/compat/observed_cbase.lua:103; tests/device/api_check.lua:45 | PC đạt (170 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `resetIDLETimer` | có | có | có | Lua/compat/std.lua:439 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `resetIDLETimer` | có | có | có | Lua/compat/std.lua:439 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `rgbToInt` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `root_start` | có | có | có | Lua/compat/std.lua:373 → Lua/compat/std.lua:380 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: no program given | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `root_state` | — | — | có | Lua/compat/std.lua:373 → Lua/compat/std.lua:380 | tests/device/root_check.lua:17 | iPhone đạt | không | TEST-PASS (riêng XtouchPR) |  |
 | `root_system` | — | — | có | Lua/compat/std.lua:393 → Lua/compat/std.lua:358 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/rootsys_check.lua:15 | PC: chỉ kiểm lỗi; iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
 | `rootfs` | có | có | có | Lua/handbook/handbook.lua:747 → Lua/handbook/handbook.lua:12 | tests/handbook (C); tests/hb (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `rotateScreen` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:191; tests/compat/ts_actions.lua:57 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `runApp` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:92; tests/device/ts_check.lua:65 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `runApp` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:92; tests/device/ts_check.lua:65 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED | mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `run_with_mobile_sync` | có | có | có | Lua/compat/std.lua:373 → Lua/compat/std.lua:380 | tests/compat/std_new.lua:74; tests/handbook (C); tests/device/root_check.lua:33 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `saveImageToAlbum` | có | có | có | Lua/compat/system.lua:439 → Lua/compat/system.lua:18 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `saveVideoToAlbum` | có | có | có | Lua/compat/system.lua:443 → Lua/compat/system.lua:18 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `sb_ping` | có | có | có |  | tests/device/ffi_check.lua:73 | iPhone đạt | không | UNVERIFIED |  |
+| `sb_ping` | có | có | có |  | tests/device/ffi_check.lua:74 | iPhone đạt | không | TEST-PASS |  |
 | `sb_ping_json` | — | có NEW | có | Lua/compat/std.lua:457 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `select` | có | có | có | Lua/lbaselib.c:451 | tests/compat/observed_1223.lua:2; tests/compat/observed_behav2.lua; tests/compat/observed_cbase.lua:101; tests/compat/observed_cs.lua:1045; tests/device/ffi_check.lua:44 | PC đạt (133 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `setAirplaneMode` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:101 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `setAutoLockTime` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `setBTEnable` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `setBacklightLevel` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:105; tests/device/ts_check.lua:26 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `setCellularDataEnable` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `setDeviceOrient` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `setRotationLockEnable` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:101 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `setAirplaneMode` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:101 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `setAutoLockTime` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `setBTEnable` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `setBacklightLevel` | có | có | có | Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:105; tests/device/ts_check.lua:26 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `setCellularDataEnable` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `setDeviceOrient` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
+| `setRotationLockEnable` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:101 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `setScreenResolution` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: device.change_resolution: không có tiến trình root: posix_spawn as root: Operation not permitted | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `setScreenScale` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/observed_n4touch.lua:178; tests/compat/ts_actions.lua:60; tests/device/ts_check.lua:46 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `setVPNEnable` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `setVolumeLevel` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `setWifiEnable` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:100 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `setVPNEnable` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `setVolumeLevel` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `setWifiEnable` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:100 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `setmetatable` | có | có | có | Lua/lbaselib.c:137 | tests/compat/observed_behav2.lua; tests/compat/observed_behav3.lua; tests/compat/observed_cbase.lua; tests/compat/observed_cv_akaze.lua:97; tests/device/ax_check.lua:51 | PC đạt (40 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `sha1File` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sha256File` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sha512File` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua; tests/device/ts_check.lua:25 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `shakeDevice` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `showFloatButton` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `shakeDevice` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `showFloatButton` | có | có | có | Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `sign_block_copy_helper` = `sign_block_invoke` | có | có | có | Lua/compat/ffi_system.c:184 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `sign_block_dispose_helper` = `sign_block_invoke` | có | có | có | Lua/compat/ffi_system.c:184 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `sign_block_invoke` | có | có | có | Lua/compat/ffi_system.c:184 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `snapAndSave` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:74 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `snapAndSave` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:74 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `snapshot` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:74; tests/device/ts_check.lua:47 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `snapshotRegion` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:74 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `snapshotScreen` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:74 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `snapshotScreen` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:74 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `spin_lock` | có | có | có | Lua/compat/std_proc.c:584 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `spin_trylock` | có | có | có | Lua/compat/std_proc.c:585 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `spin_unlock` | có | có | có | Lua/compat/std_proc.c:586 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
@@ -401,7 +401,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `start_daemon` | có | có | có | Lua/compat/std.lua:373 → Lua/compat/std.lua:380 | tests/compat/std_new.lua:20; tests/device/root_check.lua:62 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `start_daemon_write` | có | có | có | Lua/compat/std.lua:373 → Lua/compat/std.lua:380 | tests/compat/std_new.lua:21; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `strSplit` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `sysLog` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `sysLog` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `tap` | có | có | có | Lua/compat/input.lua:148 → Lua/compat/input.lua:52 | tests/compat/observed_n4touch.lua:170; tests/compat/observed_uin.lua:33; tests/compat/hb_input.lua:12; tests/compat/input.lua:45; tests/device/ts_check.lua:50 | PC đạt (6 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `toast` | có | có | có | Lua/compat/input.lua:427 | tests/compat/input.lua:141; tests/device/ts_check.lua:27 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `toast_service_start` | có | có | có | Lua/compat/input.lua:429 → Lua/compat/input.lua:17 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
@@ -414,21 +414,21 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `tsOcrText` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:118; tests/device/ts_check.lua:48 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `ts_refresh_if_needed` | — | có NEW | — |  |  |  | không | MISSING | hàm nội bộ, không biết nghĩa đối số bằng quan sát an toàn (docs/ORIGINAL-20261225.md “Không làm và lý do”) |
 | `type` | có | có | có | Lua/lbaselib.c:267 | tests/compat/image_observed.lua:10; tests/compat/observed_1223.lua:8; tests/compat/observed_audit1225.lua:10; tests/compat/observed_backends.lua:14; tests/device/api_check.lua:4 | PC đạt (162 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `unlockDevice` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `unlockDevice` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua:18 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `unpack` | — | — | có | Lua/ltablib.c:194 | tests/compat/image_observed.lua:90; tests/compat/observed_cs.lua:254; tests/compat/observed_cvn.lua:1197; tests/compat/observed_cy.lua:33 | PC đạt (29 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `unregister_record_notification` | có | có | có | Lua/compat/input.lua:396 | tests/compat/observed_uin.lua:26; tests/compat/input.lua:123 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `userPath` | có | có | có | Lua/compat/std.lua:459 | tests/compat/matrix_ts.lua; tests/compat/std_new.lua:74; tests/compat/system.lua:39; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
-| `vibrator` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `wLog` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:111 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `vibrator` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `wLog` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:111 | PC đạt (1 bài) | không | UNVERIFIED | chưa hỏi bản gốc: không rõ có ghi hồ sơ hay tệp nhật ký của nó không (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `warn` | — | — | có | Lua/lbaselib.c:45 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `whoAmI` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `whoAmI` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/ts_values.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `writeFile` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `writeFileString` | có | có | có | Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10 | tests/compat/matrix_ts.lua; tests/compat/ts_values.lua; tests/device/ts_check.lua:25 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `writePasteboard` | có | có | có | Lua/compat/ts.lua:29 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `writePasteboard` | có | có | có | Lua/compat/ts.lua:29 → Lua/compat/ts.lua:10 | tests/compat/ts_actions.lua:88 | PC đạt (1 bài) | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `x509_verify` | có | có | có | Lua/compat/net.lua:44 | tests/compat_net/libs.lua:9; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
 | `xpcall` | có | có | có | iOS/AutoBridge.c:1855 | tests/compat/matrix_pos.lua; tests/handbook (C); tests/luadebug (C) | PC đạt (3 bài) | không | TEST-PASS |  |
-| `xui_dialog_dismiss` | có | có | có | Lua/compat/input.lua:400 → Lua/compat/input.lua:27 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `xui_dialog_show` | có | có | có | Lua/compat/input.lua:399 → Lua/compat/input.lua:17 | tests/compat/input.lua:123 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `xui_dialog_dismiss` | có | có | có | Lua/compat/input.lua:400 → Lua/compat/input.lua:27 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `xui_dialog_show` | có | có | có | Lua/compat/input.lua:399 → Lua/compat/input.lua:17 | tests/compat/input.lua:123 | PC đạt (1 bài) | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `xxt_encript4` | — | có NEW | — |  |  |  | không | MISSING | phần bảo vệ script của bản gốc: để yên, không tìm hiểu, không làm lại (docs/ORIGINAL-20261225.md “16 hàm nội bộ”) |
 | `xxt_inspect4` | — | có NEW | — |  |  |  | không | MISSING | phần bảo vệ script của bản gốc: để yên, không tìm hiểu, không làm lại (docs/ORIGINAL-20261225.md “16 hàm nội bộ”) |
 | `xxtouch_ping` | có | có | có | Lua/compat/std.lua:374 → Lua/compat/std.lua:380 | tests/compat/std_new.lua:74; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
@@ -439,11 +439,11 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `accelerometer.rotate_home_on_bottom` | có | có | có | Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
-| `accelerometer.rotate_home_on_left` | có | có | có | Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
-| `accelerometer.rotate_home_on_right` | có | có | có | Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
-| `accelerometer.rotate_home_on_top` | có | có | có | Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
-| `accelerometer.shake` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
+| `accelerometer.rotate_home_on_bottom` | có | có | có | Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
+| `accelerometer.rotate_home_on_left` | có | có | có | Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
+| `accelerometer.rotate_home_on_right` | có | có | có | Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
+| `accelerometer.rotate_home_on_top` | có | có | có | Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
+| `accelerometer.shake` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/system.lua:427 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398) |
 | `accelerometer.simulate` | có | có | có | Lua/compat/system.lua:426 → Lua/compat/system.lua:22 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 
 ## app
@@ -453,7 +453,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `app.all_procs` | có | có | có | Lua/handbook/handbook.lua:1705 → Lua/handbook/handbook.lua:1675 | tests/handbook/system.lua:8; tests/device/api_check.lua:12 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.bid` | — | — | có | iOS/AutoBridge.c:3807 | tests/compat/system.lua:34; tests/handbook (C); tests/handbook/system.lua:11; tests/device/api_check.lua:15 | PC đạt (3 bài); iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
 | `app.bid_for_pid` | có | có | có | Lua/compat/net_appobj.lua:21 → Lua/compat/net_appobj.lua:7 | tests/compat/plain_system.lua:4; tests/compat/system.lua:28; tests/compat/system_appobj.lua:17; tests/device/system_check.lua:18 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `app.bids_for_pid` | có | có | có | Lua/compat/system.lua:132 → Lua/compat/system.lua:26 | tests/compat/system.lua:28; tests/handbook (C); tests/device/system_check.lua:19 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `app.bids_for_pid` | có | có | có | Lua/compat/system.lua:132 → Lua/compat/system.lua:26 | tests/compat/system.lua:28; tests/handbook (C); tests/device/system_check.lua:19 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.build` | — | — | có | iOS/AutoBridge.c:3803 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `app.bundle_id` | — | — | có | iOS/AutoBridge.c:3801 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `app.bundle_path` | có | có | có | Lua/compat/net_appobj.lua:16 → Lua/compat/net_appobj.lua:14 | tests/compat/system_appobj.lua:17; tests/compat/system_cy.lua:3; tests/handbook/system.lua:6; tests/device/api_check.lua:13 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
@@ -461,30 +461,30 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `app.can_open` | — | — | có | iOS/AutoBridge.c:3835 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `app.close` = `app.kill` | có | có | có | Lua/compat/net_appobj.lua:27 → Lua/compat/net_appobj.lua:14 | tests/compat_net/observed_asyncreq.lua:17; tests/compat_net/observed_n4net.lua:10; tests/compat_net/observed_wsgcd.lua:23; tests/compat_net/many.lua:9; tests/device/api_check.lua:37 | PC đạt (7 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.data_path` | có | có | có | Lua/compat/net_appobj.lua:16 → Lua/compat/net_appobj.lua:14 | tests/compat/system_appobj.lua:17; tests/handbook/system.lua:6; tests/device/api_check.lua:13 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `app.entitlements` | có | có | có | Lua/compat/system.lua:135 → Lua/compat/system.lua:137 | tests/compat/system.lua:29; tests/device/system_check.lua:20 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `app.eval` | có | có | có | Lua/compat/system.lua:160 → Lua/compat/system.lua:14 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
+| `app.entitlements` | có | có | có | Lua/compat/system.lua:135 → Lua/compat/system.lua:137 | tests/compat/system.lua:29; tests/device/system_check.lua:20 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `app.eval` | có | có | có | Lua/compat/system.lua:160 → Lua/compat/system.lua:14 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
 | `app.front_bid` | có | có | có | Lua/handbook/handbook.lua:1680 → Lua/handbook/handbook.lua:1675 | tests/handbook/system.lua:4; tests/device/api_check.lua:15 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.front_pid` | có | có | có | Lua/handbook/handbook.lua:1686 | tests/handbook/system.lua:4; tests/device/ax_check.lua:20 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.group_info` | có | có | có | Lua/compat/system.lua:80 → Lua/compat/system.lua:18 | tests/compat/system_cy.lua:4; tests/handbook/system.lua:6; tests/device/api_check.lua:13 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `app.idfv` | có | có | có | Lua/compat/system.lua:135 → Lua/compat/system.lua:137 | tests/compat/system.lua:29; tests/device/ax_check.lua:47 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `app.info_for_pid` | có | có | có | Lua/compat/system.lua:133 → Lua/compat/system.lua:26 | tests/compat/plain_system.lua:4; tests/compat/system.lua:28; tests/handbook (C); tests/device/system_check.lua:18 | PC đạt (3 bài); iPhone đạt | không | UNVERIFIED |  |
-| `app.inject` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
+| `app.idfv` | có | có | có | Lua/compat/system.lua:135 → Lua/compat/system.lua:137 | tests/compat/system.lua:29; tests/device/ax_check.lua:47 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `app.info_for_pid` | có | có | có | Lua/compat/system.lua:133 → Lua/compat/system.lua:26 | tests/compat/plain_system.lua:4; tests/compat/system.lua:28; tests/handbook (C); tests/device/system_check.lua:18 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `app.inject` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
 | `app.input_text` = `key.send_text` | có | có | có | Lua/compat/input.lua:273 → iOS/AutoBridge.c:770 | tests/compat/observed_n6page.lua:5; tests/compat/hb_input.lua:32; tests/compat/input.lua:5 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `app.install` | có | có | có | Lua/compat/system.lua:120 → Lua/compat/system.lua:18 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: //none.ipa: No such file or directory | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `app.is_front` | — | — | có | iOS/AutoBridge.c:3819 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `app.is_running` | có | có | có | Lua/compat/net_appobj.lua:16 → Lua/compat/net_appobj.lua:14 | tests/compat/system.lua:34; tests/compat/system_appobj.lua:17; tests/handbook (C); tests/handbook/system.lua:4; tests/device/api_check.lua:21 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `app.kill` | có | có | có | Lua/compat/net_appobj.lua:27 → Lua/compat/net_appobj.lua:14 | tests/handbook/system.lua:9 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `app.launch` | có | có | có | Lua/compat/system.lua:98 → Lua/compat/system.lua:93 | tests/compat/system.lua:31 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `app.kill` | có | có | có | Lua/compat/net_appobj.lua:27 → Lua/compat/net_appobj.lua:14 | tests/handbook/system.lua:9 | PC đạt (1 bài) | không | UNVERIFIED | mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `app.launch` | có | có | có | Lua/compat/system.lua:98 → Lua/compat/system.lua:93 | tests/compat/system.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `app.local_network_permissions` | — | có NEW | có | Lua/compat/system_net.lua:197 → Lua/compat/system.lua:18 | tests/compat/observed_sysmods.lua:52 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `app.localized_name` | có | có | có | Lua/compat/system.lua:76 → Lua/compat/system.lua:18 | tests/compat/system_cy.lua:3; tests/handbook/system.lua:6; tests/device/api_check.lua:13 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.lsof` | có | có | có | Lua/compat/system.lua:146 → Lua/compat/system.lua:26 | tests/compat/system.lua:33; tests/device/system_check.lua:26 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.mem_base_address` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `app.mem_find` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `app.mem_read` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `app.mem_write` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
+| `app.mem_find` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
+| `app.mem_read` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
+| `app.mem_write` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
 | `app.name` | — | — | có | iOS/AutoBridge.c:3804 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `app.notification_permissions` | có | có | có | Lua/compat/system.lua:140 → Lua/compat/system.lua:18 | tests/compat/system.lua:30; tests/device/system_check.lua:23 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `app.now_playing_bid` | có | có | có | Lua/compat/system.lua:141 | tests/compat/plain_system.lua:4; tests/compat/system.lua:30; tests/device/system_check.lua:23 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `app.now_playing_bid` | có | có | có | Lua/compat/system.lua:141 | tests/compat/plain_system.lua:4; tests/compat/system.lua:30; tests/device/system_check.lua:23 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.open_url` | có | có | có | Lua/compat/system.lua:92 → Lua/compat/system.lua:18 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/api_check.lua:40 | PC: chỉ kiểm lỗi; iPhone đạt | không | TEST-PASS |  |
 | `app.pid_for_bid` | có | có | có | Lua/compat/net_appobj.lua:20 → Lua/compat/net_appobj.lua:7 | tests/compat/system.lua:34; tests/compat/system_appobj.lua:11; tests/handbook (C); tests/handbook/system.lua:4; tests/device/api_check.lua:21 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.plugin_info` | có | có | có | Lua/compat/system.lua:139 → Lua/compat/system.lua:9 | tests/compat/plain_system.lua:4; tests/compat/system.lua:30; tests/device/system_check.lua:22 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
@@ -493,14 +493,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `app.quit` | có | có | có | Lua/compat/system.lua:90 → Lua/compat/system.lua:18 | tests/handbook/system.lua:9; tests/device/api_check.lua:39 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.reinstall` | có | có | có | Lua/compat/system.lua:105 → Lua/compat/system.lua:99 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: Invalid bundle identifier | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `app.run` | có | có | có | Lua/compat/net_appobj.lua:16 → Lua/compat/net_appobj.lua:14 | tests/compat/system.lua:31; tests/compat/system_appobj.lua:51; tests/handbook (C); tests/handbook/system.lua:5; tests/device/api_check.lua:20 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `app.set_badge` | có | có | có | Lua/compat/system.lua:142 → Lua/compat/system.lua:18 | tests/compat/system.lua:42 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `app.set_orien` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `app.set_speed_add` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
+| `app.set_badge` | có | có | có | Lua/compat/system.lua:142 → Lua/compat/system.lua:18 | tests/compat/system.lua:42 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `app.set_orien` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
+| `app.set_speed_add` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
 | `app.set_tcc` | có | có | có | Lua/compat/system.lua:161 → Lua/compat/system.lua:18 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: app.set_tcc: XtouchPR không đổi quyền riêng tư của ứng dụng; hãy đổi trong Cài đặt | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
-| `app.shake` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | UNVERIFIED |  |
-| `app.state_for_pid` | có | có | có | Lua/compat/system.lua:134 → Lua/compat/system.lua:26 | tests/compat/plain_system.lua:4; tests/compat/system.lua:28; tests/handbook (C); tests/device/system_check.lua:18 | PC đạt (3 bài); iPhone đạt | không | UNVERIFIED |  |
-| `app.team_id` | có | có | có | Lua/compat/system.lua:135 → Lua/compat/system.lua:137 | tests/compat/system.lua:29; tests/device/system_check.lua:21 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `app.type` | có | có | có | Lua/compat/system.lua:135 → Lua/compat/system.lua:137 | tests/compat/system.lua:29; tests/device/system_check.lua:21 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `app.shake` | có | có | có | Lua/compat/system.lua:159 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | không | TEST-PASS |  |
+| `app.state_for_pid` | có | có | có | Lua/compat/system.lua:134 → Lua/compat/system.lua:26 | tests/compat/plain_system.lua:4; tests/compat/system.lua:28; tests/handbook (C); tests/device/system_check.lua:18 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `app.team_id` | có | có | có | Lua/compat/system.lua:135 → Lua/compat/system.lua:137 | tests/compat/system.lua:29; tests/device/system_check.lua:21 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `app.type` | có | có | có | Lua/compat/system.lua:135 → Lua/compat/system.lua:137 | tests/compat/system.lua:29; tests/device/system_check.lua:21 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.uninstall` | có | có | có | Lua/compat/net_appobj.lua:27 → Lua/compat/net_appobj.lua:14 | tests/handbook/system.lua:11 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `app.used_memory` | có | có | có | Lua/compat/net_appobj.lua:23 → Lua/compat/net_appobj.lua:7 | tests/compat/system_appobj.lua:18; tests/compat/system_cy.lua:4; tests/handbook/device.lua:28; tests/handbook/system.lua:6; tests/device/api_check.lua:22 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `app.version` | — | — | có | iOS/AutoBridge.c:3802 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -510,7 +510,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `async_alert.new` | có | có | có | Lua/compat/input.lua:401 → Lua/compat/input.lua:39 | tests/compat/input.lua:127; tests/compat/objs_census.lua:221; tests/device/input_check.lua:96 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `async_alert.new` | có | có | có | Lua/compat/input.lua:401 → Lua/compat/input.lua:39 | tests/compat/input.lua:127; tests/compat/objs_census.lua:221; tests/device/input_check.lua:96 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
 
 ## base64
 
@@ -549,8 +549,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `clear.cookies` | có | có | có | Lua/compat/system.lua:332 → iOS/AutoBridge.c:3233 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
 | `clear.idfav` | có | có | có | Lua/compat/system.lua:341 → Lua/compat/system.lua:14 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/rootsys_check.lua:44 | PC: từ chối: clear.idfav: không có tiến trình root: posix_spawn as root: Operation not permitted; iPhone đạt | không | TEST-PASS |  |
 | `clear.keychain` | có | có | có | Lua/compat/system.lua:327 → iOS/AutoBridge.c:3235 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/rootsys_check.lua:48 | PC: chỉ kiểm lỗi; iPhone đạt | không | TEST-PASS |  |
-| `clear.memory` | có | có | có | Lua/compat/system.lua:322 → iOS/AutoBridge.c:3337 | tests/compat/plain_system.lua:7 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `clear.pasteboard` | có | có | có | Lua/compat/system.lua:486 → iOS/AutoBridge.c:3117 | tests/compat/matrix_act.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `clear.memory` | có | có | có | Lua/compat/system.lua:322 → iOS/AutoBridge.c:3337 | tests/compat/plain_system.lua:7 | PC đạt (1 bài) | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `clear.pasteboard` | có | có | có | Lua/compat/system.lua:486 → iOS/AutoBridge.c:3117 | tests/compat/matrix_act.lua:18 | PC đạt (1 bài) | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 
 ## clipboard
 
@@ -746,17 +746,17 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `debug.debug` | có | có | có | Lua/compat/std.lua:335 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `debug.gethook` | có | có | có | iOS/AutoBridge.c:7122 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `debug.gethook` | có | có | có | iOS/AutoBridge.c:7122 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `debug.getinfo` | có | có | có | Lua/ldblib.c:149 | tests/compat/lua53_chunks.lua:38; tests/compat/matrix_yolocommon.lua; tests/compat/system_sysmisc.lua:61; tests/compat/ts_values.lua | PC đạt (6 bài) | không | TEST-PASS |  |
-| `debug.getlocal` | có | có | có | iOS/AutoBridge.c:6922 | tests/compat/std_new.lua:56; tests/handbook (C); tests/luadebug (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `debug.getlocal` | có | có | có | iOS/AutoBridge.c:6922 | tests/compat/std_new.lua:56; tests/handbook (C); tests/luadebug (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `debug.getmetatable` | có | có | có | Lua/compat/std.lua:329 | tests/compat/observed_jscore.lua:12; tests/compat/observed_objs.lua:27; tests/compat_net/observed_asyncreq.lua:7; tests/compat/image.lua:41 | PC đạt (9 bài) | không | TEST-PASS |  |
 | `debug.getregistry` | có | có | có | Lua/compat/std.lua:334 | tests/compat/observed_names1226.lua:19; tests/compat/objs_census.lua:206; tests/compat/std_new.lua:57; tests/ffi/dispatch.lua:70 | PC đạt (4 bài) | không | TEST-PASS |  |
-| `debug.getupvalue` | có | có | có | iOS/AutoBridge.c:6960 | tests/compat/std_new.lua:56; tests/handbook (C); tests/luadebug (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `debug.getupvalue` | có | có | có | iOS/AutoBridge.c:6960 | tests/compat/std_new.lua:56; tests/handbook (C); tests/luadebug (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `debug.getuservalue` | có | có | có | Lua/ldblib.c:65 | tests/compat/observed_cbase.lua:101 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `debug.sethook` | có | có | có | iOS/AutoBridge.c:7035 | tests/compat/std_new.lua:55; tests/handbook (C); tests/luadebug (C); tests/device/std_check.lua:34 | PC đạt (3 bài); iPhone đạt | không | UNVERIFIED |  |
+| `debug.sethook` | có | có | có | iOS/AutoBridge.c:7035 | tests/compat/std_new.lua:55; tests/handbook (C); tests/luadebug (C); tests/device/std_check.lua:34 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `debug.setlocal` | có | có | có | iOS/AutoBridge.c:6942 | tests/compat/matrix_global.lua; tests/compat/matrix_std.lua; tests/luadebug (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `debug.setmetatable` | có | có | có | Lua/ldblib.c:56 | tests/compat/std_new.lua:57 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `debug.setupvalue` | có | có | có | iOS/AutoBridge.c:6969 | tests/compat/std_new.lua:56; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `debug.setupvalue` | có | có | có | iOS/AutoBridge.c:6969 | tests/compat/std_new.lua:56; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `debug.setuservalue` | có | có | có | Lua/ldblib.c:77 | tests/compat/observed_cbase.lua:101 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `debug.traceback` | có | có | có | Lua/ldblib.c:432 | tests/handbook/shapes.lua:21 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `debug.upvalueid` | có | có | có | Lua/ldblib.c:298 | tests/compat/std_new.lua:57 | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -766,63 +766,63 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `device.airplane_mode_off` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `device.airplane_mode_on` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.airplane_mode_off` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.airplane_mode_on` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.assistive_touch_off` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13; tests/device/api_check.lua:47 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `device.assistive_touch_on` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13; tests/device/api_check.lua:47 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `device.auto_brightness_off` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: device.auto_brightness_off: chỉ có trên iOS, hoặc hệ thống từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `device.auto_brightness_on` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: device.auto_brightness_on: chỉ có trên iOS, hoặc hệ thống từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `device.battery_level` | có | có | có | Lua/handbook/handbook.lua:736 → iOS/AutoBridge.c:3166 | tests/device/api_check.lua:46 | iPhone đạt | không | TEST-PASS |  |
 | `device.battery_state` | có | có | có | Lua/handbook/handbook.lua:735 → iOS/AutoBridge.c:3164 | tests/handbook/device.lua:27 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `device.bluetooth_off` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `device.bluetooth_on` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.bluetooth_off` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.bluetooth_on` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.brightness` | có | có | có | iOS/AutoBridge.c:3169 | tests/device/system_check.lua:37 | iPhone đạt | không | TEST-PASS |  |
-| `device.change_resolution` | có | có | có | Lua/compat/system.lua:239 → Lua/compat/system.lua:14 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/rootsys_check.lua:48 | PC: từ chối: device.change_resolution: không có tiến trình root: chỉ có trên iOS; iPhone đạt | không | UNVERIFIED |  |
-| `device.data_off` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `device.data_on` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.change_resolution` | có | có | có | Lua/compat/system.lua:239 → Lua/compat/system.lua:14 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/rootsys_check.lua:48 | PC: từ chối: device.change_resolution: không có tiến trình root: chỉ có trên iOS; iPhone đạt | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.data_off` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.data_on` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.disconnect_wifi` | có | có | có | Lua/compat/system.lua:272 → Lua/compat/system.lua:45 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: device.disconnect_wifi: chỉ có trên iOS, hoặc hệ thống từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `device.flash` | — | — | có | iOS/AutoBridge.c:3259 | tests/handbook (C); tests/hb (C) | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `device.flash_off` | có | có | có | Lua/handbook/handbook.lua:740 → iOS/AutoBridge.c:3259 | tests/handbook/device.lua:28 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `device.flash_on` | có | có | có | Lua/handbook/handbook.lua:739 → iOS/AutoBridge.c:3259 | tests/handbook (C); tests/handbook/device.lua:28; tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `device.forget_wifi` | có | có | có | Lua/compat/system.lua:233 → Lua/compat/system.lua:18 | tests/compat/hb_device.lua:14; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | com.apple.developer.networking.HotspotConfiguration | TEST-PASS |  |
 | `device.front_orien` | có | có | có | Lua/compat/system.lua:183 | tests/compat/hb_device.lua:7; tests/handbook/device.lua:27; tests/device/api_check.lua:46 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `device.home_double_tap` | có | có | có | Lua/compat/system.lua:191 → iOS/AutoBridge.c:1259 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `device.home_tap` | có | có | có | Lua/compat/system.lua:190 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `device.home_double_tap` | có | có | có | Lua/compat/system.lua:191 → iOS/AutoBridge.c:1259 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.home_tap` | có | có | có | Lua/compat/system.lua:190 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.idiom` | — | — | có | iOS/AutoBridge.c:3165 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `device.ifaddrs` | có | có | có | Lua/compat/system.lua:184 → Lua/compat/system.lua:14 | tests/compat/hb_device.lua:16; tests/compat/system.lua:36; tests/handbook/device.lua:28; tests/device/system_check.lua:31 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `device.is_airplane_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_act.lua; tests/compat/system.lua:45 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.is_airplane_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_act.lua; tests/compat/system.lua:45 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `device.is_assistive_touch_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `device.is_auto_brightness_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `device.is_bluetooth_on` | có | có | có | Lua/compat/system.lua:176 → Lua/compat/system.lua:37 | tests/compat/matrix_act.lua; tests/compat/system.lua:45 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.is_bluetooth_on` | có | có | có | Lua/compat/system.lua:176 → Lua/compat/system.lua:37 | tests/compat/matrix_act.lua; tests/compat/system.lua:45 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `device.is_data_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `device.is_mute_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_act.lua; tests/compat/system.lua:43 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.is_mute_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_act.lua; tests/compat/system.lua:43 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `device.is_orien_locked` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/hb_device.lua:8; tests/compat/plain_system.lua:7; tests/compat/system.lua:44 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `device.is_reduce_motion_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `device.is_reduce_motion_slide_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_act.lua; tests/compat/system.lua:43 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.is_reduce_motion_slide_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/matrix_act.lua; tests/compat/system.lua:43 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `device.is_screen_locked` | có | có | có | Lua/handbook/handbook.lua:1735 → Lua/handbook/handbook.lua:1675 | tests/compat/hb_device.lua:8; tests/handbook (C); tests/handbook/system.lua:10; tests/device/api_check.lua:17 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `device.is_vpn_on` | có | có | có | Lua/handbook/handbook.lua:1652 → iOS/AutoBridge.c:3192 | tests/compat/vpn.lua:14; tests/device/api_check.lua:46 | PC đạt (1 bài); iPhone đạt | com.apple.private.networkextension.configuration (super) | FULL-VERIFIED |  |
-| `device.is_wifi_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/plain_system.lua:7 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `device.is_wifi_on` | có | có | có | Lua/compat/system.lua:175 → Lua/compat/system.lua:171 | tests/compat/plain_system.lua:7 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `device.join_wifi` | có | có | có | Lua/compat/system.lua:266 → Lua/compat/system.lua:249 | tests/compat/hb_device.lua:13; tests/compat/plain_system.lua:7; tests/compat/system.lua:46; tests/handbook (C) | PC đạt (5 bài) | com.apple.developer.networking.HotspotConfiguration | TEST-PASS |  |
-| `device.join_wifi_safe` = `device.join_wifi` | có | có | có | Lua/compat/system.lua:266 → Lua/compat/system.lua:249 | tests/compat/hb_device.lua:13; tests/compat/plain_system.lua:7; tests/compat/system.lua:46; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED |  |
+| `device.join_wifi_safe` = `device.join_wifi` | có | có | có | Lua/compat/system.lua:266 → Lua/compat/system.lua:249 | tests/compat/hb_device.lua:13; tests/compat/plain_system.lua:7; tests/compat/system.lua:46; tests/handbook (C) | PC đạt (5 bài) | không | UNVERIFIED | quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.join_wifi_unsafe` | có | có | có | Lua/compat/system.lua:266 → Lua/compat/system.lua:249 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: SSID must be a non-empty string | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `device.list_scanned_wifi` | có | có | có | Lua/compat/system.lua:255 → Lua/compat/system.lua:9 | tests/compat/plain_system.lua:7; tests/compat/system.lua:46 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.list_scanned_wifi` | có | có | có | Lua/compat/system.lua:255 → Lua/compat/system.lua:9 | tests/compat/plain_system.lua:7; tests/compat/system.lua:46 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `device.lock_orien` | có | có | có | Lua/compat/system.lua:182 → Lua/compat/system.lua:177 | tests/compat/system.lua:44 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `device.lock_screen` | có | có | có | Lua/compat/system.lua:226 → iOS/AutoBridge.c:6117 | tests/device/api_check.lua:50 | iPhone đạt | không | TEST-PASS |  |
 | `device.model` | — | — | có | iOS/AutoBridge.c:3162 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `device.mute_off` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | tests/compat/system.lua:43 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `device.mute_on` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | tests/compat/system.lua:43 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `device.mute_off` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | tests/compat/system.lua:43 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.mute_on` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | tests/compat/system.lua:43 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.name` | có | có | có | iOS/AutoBridge.c:3161 | tests/device/api_check.lua:49 | iPhone đạt | không | TEST-PASS |  |
 | `device.orientation` | — | — | có | iOS/AutoBridge.c:3170 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `device.play_sound` | có | có | có | Lua/compat/system.lua:224 → Lua/compat/system.lua:18 | tests/handbook (C); tests/hb (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `device.reduce_motion_off` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13; tests/device/api_check.lua:48 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `device.reduce_motion_on` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13; tests/device/api_check.lua:48 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `device.reduce_motion_slide_off` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | tests/compat/system.lua:43 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `device.reduce_motion_slide_on` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | tests/compat/system.lua:43 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `device.reduce_motion_slide_off` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | tests/compat/system.lua:43 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.reduce_motion_slide_on` | có | có | có | Lua/compat/system.lua:177 → Lua/compat/system.lua:45 | tests/compat/system.lua:43 | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.reset_idle` | có | có | có | Lua/compat/system.lua:226 → iOS/AutoBridge.c:3266 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `device.reset_resolution` | có | có | có | Lua/compat/system.lua:243 → Lua/compat/system.lua:235 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: device.reset_resolution: không có tiến trình root: chỉ có trên iOS | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
-| `device.scan_wifi` | có | có | có | Lua/compat/system.lua:263 → Lua/compat/system.lua:256 | tests/compat/system.lua:46; tests/device/system_check.lua:50 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
-| `device.scan_wifi_safe` = `device.scan_wifi` | có | có | có | Lua/compat/system.lua:263 → Lua/compat/system.lua:256 | tests/compat/system.lua:46 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `device.scan_wifi_unsafe` = `device.scan_wifi` | có | có | có | Lua/compat/system.lua:263 → Lua/compat/system.lua:256 | tests/compat/system.lua:46 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `device.scan_wifi` | có | có | có | Lua/compat/system.lua:263 → Lua/compat/system.lua:256 | tests/compat/system.lua:46; tests/device/system_check.lua:50 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED | quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.scan_wifi_safe` = `device.scan_wifi` | có | có | có | Lua/compat/system.lua:263 → Lua/compat/system.lua:256 | tests/compat/system.lua:46 | PC đạt (1 bài) | không | UNVERIFIED | quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.scan_wifi_unsafe` = `device.scan_wifi` | có | có | có | Lua/compat/system.lua:263 → Lua/compat/system.lua:256 | tests/compat/system.lua:46 | PC đạt (1 bài) | không | UNVERIFIED | quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.screen_scale` | — | — | có | iOS/AutoBridge.c:3167 | tests/device/ts_check.lua:30 | iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
 | `device.screen_size` | — | — | có | iOS/AutoBridge.c:3297 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `device.serial_number` | có | có | có | Lua/handbook/handbook.lua:1731 | tests/compat/hb_device.lua:11; tests/handbook/system.lua:10; tests/device/api_check.lua:16 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
@@ -831,8 +831,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `device.set_name` | có | có | có | Lua/compat/system.lua:204 → Lua/compat/system.lua:18 | tests/handbook/system.lua:14; tests/device/api_check.lua:49 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `device.set_volume` | có | có | có | Lua/compat/system.lua:202 → Lua/compat/system.lua:196 | tests/compat/matrix_act.lua:17; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `device.start_join_wifi` | có | có | có | Lua/compat/system.lua:262 → Lua/compat/system.lua:249 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: SSID must be a non-empty string | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `device.start_scan_wifi` | có | có | có | Lua/compat/system.lua:261 → Lua/compat/system.lua:256 | tests/compat/system.lua:47 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `device.stop_sound` | có | có | có | Lua/compat/system.lua:226 → iOS/AutoBridge.c:3293 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `device.start_scan_wifi` | có | có | có | Lua/compat/system.lua:261 → Lua/compat/system.lua:256 | tests/compat/system.lua:47 | PC đạt (1 bài) | không | UNVERIFIED | quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.stop_sound` | có | có | có | Lua/compat/system.lua:226 → iOS/AutoBridge.c:3293 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.system_version` | — | — | có | iOS/AutoBridge.c:3163 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `device.turn_off_airplane` = `device.airplane_mode_off` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `device.turn_off_bluetooth` = `device.bluetooth_off` | có | có | có | Lua/compat/system.lua:226 → Lua/compat/system.lua:227 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -851,14 +851,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `device.vendor_id` | — | — | có | iOS/AutoBridge.c:3171 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `device.vibrate` | — | — | có | Lua/compat/system.lua:226 → iOS/AutoBridge.c:3263 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `device.vibrator` = `device.vibrate` | có | có | có | Lua/compat/system.lua:226 → iOS/AutoBridge.c:3263 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `device.volume` | có | có | có | Lua/compat/system.lua:203 → Lua/compat/system.lua:18 | tests/compat/matrix_act.lua:17 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `device.vpn_off` | có | có | có | Lua/handbook/handbook.lua:1767 → Lua/handbook/handbook.lua:1675 | tests/compat/vpn.lua:16; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `device.vpn_on` | có | có | có | Lua/handbook/handbook.lua:1766 | tests/compat/vpn.lua:14; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `device.volume` | có | có | có | Lua/compat/system.lua:203 → Lua/compat/system.lua:18 | tests/compat/matrix_act.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `device.vpn_off` | có | có | có | Lua/handbook/handbook.lua:1767 → Lua/handbook/handbook.lua:1675 | tests/compat/vpn.lua:16; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.vpn_on` | có | có | có | Lua/handbook/handbook.lua:1766 | tests/compat/vpn.lua:14; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `device.wifi_info` | có | có | có | Lua/handbook/handbook.lua:1746 → Lua/handbook/handbook.lua:1675 | tests/compat/hb_device.lua:15; tests/handbook (C); tests/handbook/system.lua:14; tests/hb (C); tests/device/api_check.lua:46 | PC đạt (4 bài); iPhone đạt | com.apple.developer.networking.wifi-info + quyền Vị trí | FULL-VERIFIED |  |
 | `device.wifi_mac` | có | có | có | Lua/handbook/handbook.lua:1731 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/matrix_check.lua:12 | PC: từ chối: device.wifi_mac: hệ thống không trả lời; iPhone đạt | không | TEST-PASS |  |
-| `device.wifi_off` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `device.wifi_on` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `device.wifi_operation_info` | có | có | có | Lua/compat/system.lua:254 | tests/compat/plain_system.lua:7; tests/compat/system.lua:47; tests/device/system_check.lua:50 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `device.wifi_off` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.wifi_on` | có | có | có | Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739 | tests/compat/hb_device.lua:5; tests/handbook/system.lua:13 | PC đạt (2 bài) | không | UNVERIFIED | lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `device.wifi_operation_info` | có | có | có | Lua/compat/system.lua:254 | tests/compat/plain_system.lua:7; tests/compat/system.lua:47; tests/device/system_check.lua:50 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 
 ## dialog
 
@@ -880,14 +880,14 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `dpopen.async_run_write` | có | có | có | Lua/compat/std_extra.lua:305 → Lua/compat/std.lua:51 |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `dpopen.close` | có | có | có | Lua/compat/std_proc.c:340 | tests/compat/std_new.lua:19; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `dpopen.close` | có | có | có | Lua/compat/std_proc.c:340 | tests/compat/std_new.lua:19; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `dpopen.getfd` | có | có | có | Lua/compat/std_proc.c:329 | tests/compat/observed_cbase.lua:66; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `dpopen.getpid` | có | có | có | Lua/compat/std_proc.c:330 | tests/compat/observed_cbase.lua:66; tests/compat/popen_full.lua:26; tests/compat/std_new.lua:19; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
-| `dpopen.isdpopen` | có | có | có | Lua/compat/std_proc.c:331 | tests/compat/std_new.lua:19; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `dpopen.isdpopen` | có | có | có | Lua/compat/std_proc.c:331 | tests/compat/std_new.lua:19; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `dpopen.open` | có | có | có | Lua/compat/std_extra.lua:299 → Lua/compat/std.lua:51 | tests/compat/popen_full.lua:26; tests/compat/std_new.lua:19 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `dpopen.setnonblock` | có | có | có | Lua/compat/std_proc.c:332 | tests/compat/observed_cbase.lua:66; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `dpopen.start` | có | có | có | Lua/compat/std_extra.lua:300 → Lua/compat/std.lua:51 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
-| `dpopen.wclose` | có | có | có | Lua/compat/std_proc.c:335 | tests/compat/std_new.lua:19; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `dpopen.wclose` | có | có | có | Lua/compat/std_proc.c:335 | tests/compat/std_new.lua:19; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 
 ## ethconf
 
@@ -912,7 +912,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `ffi.fill` | có | có | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `ffi.gc` | có | có | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `ffi.istype` | có | có | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `ffi.load` | có | có | có |  | tests/ffi/matrix_ready.lua:19; tests/ffi/threads.lua:3 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `ffi.load` | có | có | có |  | tests/ffi/matrix_ready.lua:19; tests/ffi/threads.lua:3 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `ffi.metatype` | có | có | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `ffi.new` | có | có | có |  | tests/ffi/blocks.lua:8; tests/ffi/enums.lua:4; tests/ffi/matrix_alien.lua; tests/ffi/matrix_cffi.lua; tests/device/ffi_check.lua:15 | PC đạt (7 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `ffi.offsetof` | có | có | có |  | tests/ffi/matrix_alien.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1072,53 +1072,53 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `gps.clear` | có | có | có | Lua/compat/system.lua:162 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | com.apple.locationd.simulation | UNVERIFIED |  |
-| `gps.fake` = `fakeGPS` | có | có | có | Lua/compat/system.lua:162 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | com.apple.locationd.simulation | UNVERIFIED |  |
+| `gps.clear` | có | có | có | Lua/compat/system.lua:162 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | com.apple.locationd.simulation | TEST-PASS |  |
+| `gps.fake` = `fakeGPS` | có | có | có | Lua/compat/system.lua:162 → Lua/compat/std.c:105 | docs/ORIGINAL-20261225.md | PC đạt: luôn báo lỗi, bản gốc cũng vậy (đã bị bỏ vì chính sách) | com.apple.locationd.simulation | TEST-PASS |  |
 
 ## http
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `http.cookies_for_url` | có | có | có | Lua/compat/net.lua:79 → Lua/compat/net.lua:77 | tests/compat_net/observed_n4net.lua:6; tests/compat_net/http.lua:37; tests/compat_net/stream.lua:39; tests/device/net_check.lua:23 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `http.copy` | có | có | có | Lua/handbook/handbook.lua:334 → Lua/handbook/handbook.lua:911 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.copy_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `http.copy` | có | có | có | Lua/handbook/handbook.lua:334 → Lua/handbook/handbook.lua:911 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.copy_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `http.delete` | có | có | có | Lua/handbook/handbook.lua:1665 → Lua/handbook/handbook.lua:911 | tests/compat/codex_http.lua:3; tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
-| `http.delete_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `http.delete_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `http.download` | có | có | có | Lua/handbook/handbook.lua:945 → Lua/handbook/handbook.lua:12 | tests/compat_net/download.lua:4; tests/compat_net/oldtls.lua:57; tests/handbook (C); tests/handbook/origpath.lua:16; tests/device/net_check.lua:36 | PC đạt (7 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `http.escape` | có | có | có | Lua/compat/net.lua:79 → Lua/compat/net.lua:77 | tests/compat_net/http.lua:31 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `http.form_urlencoded_to_table` | có | có | có | Lua/compat/net.lua:79 → Lua/compat/net.lua:77 | tests/compat_net/http.lua:32; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `http.get` | có | có | có | Lua/handbook/handbook.lua:939 → Lua/handbook/handbook.lua:911 | tests/compat_net/observed_n4net.lua:10; tests/compat/codex_http.lua:3; tests/compat_net/http.lua:10; tests/compat_net/many.lua:10; tests/device/api_check.lua:44 | PC đạt (7 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `http.get_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/observed_asyncreq.lua:20; tests/compat_net/observed_n4net.lua:10; tests/compat/objs_census.lua:222; tests/compat_net/many.lua:9; tests/device/net_check.lua:27 | PC đạt (6 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `http.head` | có | có | có | Lua/handbook/handbook.lua:15 → Lua/handbook/handbook.lua:911 | tests/compat/codex_http.lua:3; tests/compat_net/http.lua:16; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
-| `http.head_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/stream.lua:17 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `http.lock` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.lock_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `http.mkcol` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.mkcol_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `http.move` | có | có | có | Lua/handbook/handbook.lua:335 → Lua/handbook/handbook.lua:911 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.move_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `http.head_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/stream.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `http.lock` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.lock_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `http.mkcol` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.mkcol_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `http.move` | có | có | có | Lua/handbook/handbook.lua:335 → Lua/handbook/handbook.lua:911 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.move_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `http.new_proxy_session` | có | có | có | Lua/compat/net.lua:79 → Lua/compat/net.lua:77 | tests/compat_net/observed_n4net.lua:10; tests/compat_net/http.lua:38; tests/compat_net/matrix_streams.lua:3; tests/compat_net/stream.lua:36; tests/device/net_check.lua:27 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `http.options` | có | có | có | Lua/handbook/handbook.lua:114 → Lua/handbook/handbook.lua:911 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.options_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `http.patch` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.patch_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `http.options` | có | có | có | Lua/handbook/handbook.lua:114 → Lua/handbook/handbook.lua:911 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.options_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `http.patch` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.patch_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `http.post` | có | có | có | Lua/handbook/handbook.lua:942 → Lua/handbook/handbook.lua:911 | tests/compat_net/observed_n4net.lua:18; tests/compat_net/observed_netrest.lua:9; tests/compat/codex_http.lua:3; tests/compat_net/http.lua:13; tests/device/net_check.lua:50 | PC đạt (8 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `http.post_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10; tests/compat_net/stream.lua:17 | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `http.propfind` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.propfind_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `http.proppatch` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.proppatch_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `http.post_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10; tests/compat_net/stream.lua:17 | PC đạt (2 bài) | không | TEST-PASS |  |
+| `http.propfind` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.propfind_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `http.proppatch` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.proppatch_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `http.put` | có | có | có | Lua/handbook/handbook.lua:120 → Lua/handbook/handbook.lua:911 | tests/compat/codex_http.lua:3; tests/compat_net/http.lua:15; tests/compat_net/many.lua:16; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS |  |
-| `http.put_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `http.put_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `http.request` | có | có | có | Lua/compat/net.lua:80 → iOS/AutoBridge.c:3672 | tests/compat_net/http.lua:28; tests/compat_net/stream.lua:38 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `http.request_stream` | có | có | có | Lua/compat/net.lua:87 → Lua/compat/net.lua:77 | tests/compat_net/stream.lua:17 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `http.sse` | có | có | có | Lua/compat/net.lua:79 → Lua/compat/net.lua:77 | tests/compat_net/stream.lua:27; tests/device/net_check.lua:35 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `http.request_stream` | có | có | có | Lua/compat/net.lua:87 → Lua/compat/net.lua:77 | tests/compat_net/stream.lua:17 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `http.sse` | có | có | có | Lua/compat/net.lua:79 → Lua/compat/net.lua:77 | tests/compat_net/stream.lua:27; tests/device/net_check.lua:35 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `http.table_to_form_urlencoded` | có | có | có | Lua/handbook/handbook.lua:1004 → Lua/handbook/handbook.lua:12 | tests/compat/codex_http.lua:3; tests/compat_net/http.lua:34; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
-| `http.trace` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.trace_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `http.trace` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.trace_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `http.unescape` | có | có | có | Lua/compat/net.lua:79 → Lua/compat/net.lua:77 | tests/compat_net/http.lua:31; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
-| `http.unlock` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
-| `http.unlock_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `http.unlock` | có | có | có | Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12 | tests/compat_net/http.lua:15; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
+| `http.unlock_stream` | có | có | có | Lua/compat/net.lua:85 → Lua/compat/net.lua:77 | tests/compat_net/matrix_streams.lua:10 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## image
 
@@ -1127,18 +1127,18 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `image.compare` | — | — | có | iOS/AutoBridge.c:4124 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `image.is` | có | có | có | iOS/AutoBridge.c:4078 | tests/compat/image_observed.lua:120; tests/compat/observed_cs.lua:431; tests/compat/observed_cvn.lua:10; tests/compat/observed_mask.lua:7 | PC đạt (8 bài) | không | TEST-PASS |  |
 | `image.is_two_color_in_offset` | có | có | có | Lua/compat/image.c:25 | tests/compat/image_observed.lua:22; tests/compat/image.lua:13 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `image.load_cgimage` | có | có | có | Lua/compat/image.c:320 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:44 | PC: từ chối: image.load_cgimage: invalid CGImageRef.; iPhone đạt | không | UNVERIFIED |  |
+| `image.load_cgimage` | có | có | có | Lua/compat/image.c:320 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:44 | PC: từ chối: image.load_cgimage: invalid CGImageRef.; iPhone đạt | không | TEST-PASS |  |
 | `image.load_data` | có | có | có | iOS/AutoBridge.c:3967 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:13 | PC: từ chối: image.load_data: invalid image data.; iPhone đạt | không | TEST-PASS |  |
 | `image.load_file` | có | có | có | iOS/AutoBridge.c:3939 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:12 | PC: từ chối: image.load_file: no such file or directory.; iPhone đạt | không | TEST-PASS |  |
-| `image.load_matrix` | có | có | có | Lua/compat/image.c:121 | tests/compat/image.lua:16 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `image.load_matrix` | có | có | có | Lua/compat/image.c:121 | tests/compat/image.lua:16 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `image.load_pixels_data` | có | có | có | Lua/compat/image.c:31 | tests/compat/observed_cvn.lua:1348; tests/paddle/real.lua:11 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `image.load_uiimage` | có | có | có | Lua/compat/image.c:321 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:45 | PC: từ chối: image.load_uiimage: invalid UIImage.; iPhone đạt | không | UNVERIFIED |  |
+| `image.load_uiimage` | có | có | có | Lua/compat/image.c:321 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:45 | PC: từ chối: image.load_uiimage: invalid UIImage.; iPhone đạt | không | TEST-PASS |  |
 | `image.merge` | — | — | có | iOS/AutoBridge.c:4183 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `image.new` | có | có | có | iOS/AutoBridge.c:3918 | tests/compat/image_observed.lua:104; tests/compat/observed_backends.lua:28; tests/compat/observed_behav3.lua:2655; tests/compat/observed_cs.lua:10; tests/device/image_check.lua:12 | PC đạt (49 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `image.new_text_image` | có | có | có | iOS/AutoBridge.c:3994 | tests/compat/observed_pix2.lua:35; tests/device/image_check.lua:19 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `image.oper_merge` | có | có | có | Lua/handbook/handbook.lua:1360 → Lua/handbook/handbook.lua:12 | tests/handbook (C); tests/hb (C) | PC đạt (2 bài) | không | TEST-PASS |  |
-| `image.release_cgimage` | có | có | có | Lua/compat/image.c:322 | tests/device/image_check.lua:44 | iPhone đạt | không | UNVERIFIED |  |
-| `image.release_uiimage` = `image.release_cgimage` | có | có | có | Lua/compat/image.c:322 | tests/device/image_check.lua:45 | iPhone đạt | không | UNVERIFIED |  |
+| `image.release_cgimage` | có | có | có | Lua/compat/image.c:322 | tests/device/image_check.lua:44 | iPhone đạt | không | TEST-PASS |  |
+| `image.release_uiimage` = `image.release_cgimage` | có | có | có | Lua/compat/image.c:322 | tests/device/image_check.lua:45 | iPhone đạt | không | TEST-PASS |  |
 | `image.type` | có | có | có | Lua/compat/image.lua:12 → iOS/AutoBridge.c:4078 | tests/compat/image_observed.lua:120; tests/compat/observed_cvn.lua:10; tests/compat/image.lua:10 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `image.vision_supported_recognition_languages` | có | có | có | Lua/handbook/handbook.lua:1405 → iOS/AutoBridge.c:7489 | tests/handbook/regress61.lua:31; tests/device/image_check.lua:39 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 
@@ -1201,7 +1201,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `lfs.attributes` | có | có | có | Lua/compat/std.lua:140 → Lua/compat/std_libs.c | tests/compat/observed_elert.lua:40; tests/compat/observed_files.lua:59; tests/compat/observed_n4sys.lua:30; tests/compat/observed_rights.lua:28; tests/device/std_check.lua:22 | PC đạt (10 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `lfs.chdir` | có | có | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7415 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (6 bài) | không | UNVERIFIED |  |
+| `lfs.chdir` | có | có | có | Lua/compat/std.lua:138 → iOS/AutoBridge.c:7415 | tests/compat/shell_mv_volumes.lua:24; tests/compat/std_more.lua:5; tests/compat/std_shell.lua:165; tests/handbook (C) | PC đạt (6 bài) | không | TEST-PASS |  |
 | `lfs.currentdir` | có | có | có | Lua/compat/std.lua:224 → Lua/compat/std_libs.c | tests/compat/observed_cv_hog.lua:16; tests/compat/observed_cv_more.lua:4; tests/compat/observed_cv_obj.lua:100; tests/compat/observed_new1225.lua:33 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `lfs.dir` | có | có | có | Lua/compat/std.lua:235 → Lua/compat/std_libs.c | tests/compat/observed_files.lua:59; tests/compat/observed_noexec.lua:7; tests/compat/csafe.lua:36; tests/compat/matrix_ts.lua | PC đạt (8 bài) | không | TEST-PASS |  |
 | `lfs.link` | có | có | có | Lua/compat/std.lua:161 → Lua/compat/std_libs.c:35 | tests/compat/observed_files.lua:58; tests/compat/observed_n4sys.lua:11; tests/compat/observed_noexec.lua:15 | PC đạt (3 bài) | không | TEST-PASS |  |
@@ -1218,7 +1218,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `math.abs` | có | có | có | Lua/lmathlib.c:29 | tests/compat/observed_cv_feat.lua:194; tests/compat/observed_cv_more.lua:9; tests/compat/observed_cv_video.lua:8; tests/compat/observed_known28.lua:40; tests/device/ffi_check.lua:53 | PC đạt (22 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `math.abs` | có | có | có | Lua/lmathlib.c:29 | tests/compat/observed_cv_feat.lua:194; tests/compat/observed_cv_more.lua:9; tests/compat/observed_cv_video.lua:8; tests/compat/observed_known28.lua:40; tests/device/ffi_check.lua:54 | PC đạt (22 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `math.acos` | có | có | có | Lua/lmathlib.c:60 | tests/compat/matrix_std.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `math.asin` | có | có | có | Lua/lmathlib.c:55 | tests/compat/matrix_std.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `math.atan` | có | có | có | Lua/lmathlib.c:65 | tests/compat/matrix_std.lua | PC đạt (1 bài) | không | TEST-PASS |  |
@@ -1279,7 +1279,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `os.restart` | có | có | có | iOS/AutoBridge.c:1895 | tests/run-automation.sh | PC đạt: không quay về: bài kiểm xem điều xảy ra sau đó | không | TEST-PASS |  |
 | `os.run` | có | có | có | Lua/compat/std.lua:279 → Lua/compat/std.lua:30 | tests/compat/csafe.lua:30; tests/compat/shell_mv_volumes.lua:6; tests/compat/std_more.lua:20; tests/compat/std_new.lua:16; tests/device/root_check.lua:47 | PC đạt (7 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `os.setenv` | có | có | có | Lua/compat/std.lua:297 → Lua/compat/std.lua:51 | tests/compat/observed_cbase.lua:101; tests/compat/observed_n4sys.lua:47; tests/compat/csafe.lua:29; tests/compat/popen_full.lua:2 | PC đạt (8 bài) | không | TEST-PASS |  |
-| `os.setlocale` | có | có | có | Lua/compat/std_proc.c:488 | tests/compat/matrix_pos.lua; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (3 bài) | không | UNVERIFIED |  |
+| `os.setlocale` | có | có | có | Lua/compat/std_proc.c:488 | tests/compat/matrix_pos.lua; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `os.time` | có | có | có | Lua/loslib.c:340 | tests/compat/observed_cbase.lua:100; tests/compat/observed_cy.lua:23; tests/compat_net/observed_sockext.lua:91; tests/compat/csafe.lua:43; tests/device/ts_check.lua:21 | PC đạt (19 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `os.tmpname` | có | có | có | Lua/compat/std_proc.c:540 | tests/compat/observed_jscore.lua:121; tests/compat/observed_line_errors.lua:2; tests/compat/csafe.lua:30; tests/compat/matrix_ready.lua:4; tests/device/std_check.lua:23 | PC đạt (7 bài); iPhone đạt | không | FULL-VERIFIED |  |
 
@@ -1295,7 +1295,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `pasteboard.clear` | có | có | có | Lua/handbook/handbook.lua:1329 → iOS/AutoBridge.c:2124 | tests/handbook (C); tests/hb (C) | PC đạt (2 bài) | không | TEST-PASS |  |
-| `pasteboard.dump` | có | có | có | Lua/compat/system.lua:356 → Lua/compat/system.lua:354 | tests/device/system_check.lua:53 | iPhone đạt | không | UNVERIFIED |  |
+| `pasteboard.dump` | có | có | có | Lua/compat/system.lua:356 → Lua/compat/system.lua:354 | tests/device/system_check.lua:53 | iPhone đạt | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `pasteboard.read` | có | có | có | Lua/handbook/handbook.lua:1594 → iOS/AutoBridge.c:3133 | tests/handbook/device.lua:30; tests/device/api_check.lua:43 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `pasteboard.types` | có | có | có | Lua/compat/system.lua:355 → Lua/compat/system.lua:354 | tests/device/ax_check.lua:37 | iPhone đạt | không | TEST-PASS |  |
 | `pasteboard.write` | có | có | có | Lua/handbook/handbook.lua:1593 → iOS/AutoBridge.c:3144 | tests/handbook/device.lua:30; tests/device/api_check.lua:43 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
@@ -1352,22 +1352,22 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `pos.angleBetween` | có | có | có | Lua/compat/ts.c:67 | tests/compat/matrix_pos.lua; tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `pos.angle_between` = `pos.angleBetween` | có | có | có | Lua/compat/ts.c:67 | tests/compat/matrix_pos.lua; tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `pos.click` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:247 | tests/compat/observed_n4touch.lua:178; tests/compat/ts_actions.lua:40 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `pos.cmpMultiPosColor` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `pos.cmp_color` = `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `pos.compare_color` = `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `pos.dbclick` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:247 | tests/compat/ts_actions.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `pos.cmpMultiPosColor` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `pos.cmp_color` = `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `pos.compare_color` = `pos.cmpColor` | có | có | có | Lua/compat/ts.c:74 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `pos.dbclick` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:247 | tests/compat/ts_actions.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `pos.distanceBetween` | có | có | có | Lua/compat/ts.c:68 | tests/compat/matrix_pos.lua; tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `pos.distance_between` = `pos.distanceBetween` | có | có | có | Lua/compat/ts.c:68 | tests/compat/matrix_pos.lua; tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
-| `pos.double_click` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:247 | tests/compat/ts_actions.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `pos.gmatchUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `pos.double_click` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:247 | tests/compat/ts_actions.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `pos.gmatchUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `pos.is` | có | có | có | Lua/compat/ts.c:61 | tests/compat/matrix_pos.lua; tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
-| `pos.isNotUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `pos.isUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua; tests/device/ts_check.lua:44 | PC đạt (1 bài); iPhone đạt | không | UNVERIFIED |  |
+| `pos.isNotUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua | PC đạt (1 bài) | không | TEST-PASS |  |
+| `pos.isUI` | có | có | có | Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10 | tests/compat/ts_screen.lua; tests/device/ts_check.lua:44 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `pos.new` | có | có | có | Lua/compat/ts.c:51 | tests/compat/observed_cvn.lua:1061; tests/compat/ts_screen.lua; tests/compat/ts_values.lua; tests/device/ts_check.lua:44 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `pos.polarProjection` | có | có | có | Lua/compat/ts.c:70 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `pos.polar_projection` = `pos.polarProjection` | có | có | có | Lua/compat/ts.c:70 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
-| `pos.touchMoveTo` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:247 | tests/compat/ts_actions.lua:42 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `pos.polarProjection` | có | có | có | Lua/compat/ts.c:70 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `pos.polar_projection` = `pos.polarProjection` | có | có | có | Lua/compat/ts.c:70 | tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
+| `pos.touchMoveTo` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:247 | tests/compat/ts_actions.lua:42 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `pos.touch_move_to` | có | có | có | Lua/compat/ts.lua:13 → Lua/compat/ts.c:247 | tests/compat/observed_n4touch.lua:178; tests/compat/ts_actions.lua:41 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `pos.unpack` | có | có | có | Lua/compat/ts.c:62 | tests/compat/matrix_pos.lua; tests/compat/ts_values.lua; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 
@@ -1375,20 +1375,20 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `profile.clear` | có | có | có | Lua/compat/system.lua:414 | tests/compat/system.lua:50 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `profile.clear` | có | có | có | Lua/compat/system.lua:414 | tests/compat/system.lua:50 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `profile.fetch` | có | có | có | Lua/compat/system.lua:406 → Lua/compat/system.lua:386 | tests/compat/system.lua:37; tests/device/system_check.lua:51 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `profile.filter` = `profile.list` | có | có | có | Lua/compat/system.lua:401 → Lua/compat/system.lua:22 | tests/compat/plain_system.lua:7; tests/compat/system.lua:49 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `profile.filter` = `profile.list` | có | có | có | Lua/compat/system.lua:401 → Lua/compat/system.lua:22 | tests/compat/plain_system.lua:7; tests/compat/system.lua:49 | PC đạt (2 bài) | không | UNVERIFIED | chưa hỏi bản gốc: không rõ có ghi hồ sơ hay tệp nhật ký của nó không (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `profile.import` | có | có | có | Lua/compat/system.lua:407 → Lua/compat/system.lua:18 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: The file “none.mobileconfig” couldn’t be opened because there is no such file. | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `profile.install` | có | có | có | Lua/compat/system.lua:407 → Lua/compat/system.lua:18 | tests/compat/system.lua:49 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `profile.install` | có | có | có | Lua/compat/system.lua:407 → Lua/compat/system.lua:18 | tests/compat/system.lua:49 | PC đạt (1 bài) | không | UNVERIFIED | mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `profile.list` | có | có | có | Lua/compat/system.lua:401 → Lua/compat/system.lua:22 | tests/compat/plain_system.lua:7; tests/compat/system.lua:49; tests/device/system_check.lua:51 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
-| `profile.remove` | có | có | có | Lua/compat/system.lua:413 → Lua/compat/system.lua:18 | tests/compat/system.lua:37 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `profile.remove` | có | có | có | Lua/compat/system.lua:413 → Lua/compat/system.lua:18 | tests/compat/system.lua:37 | PC đạt (1 bài) | không | UNVERIFIED | mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
 
 ## screen
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `screen.capture2` = `screen.image` | có | có | có | iOS/AutoBridge.c:3892 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:59 | PC: chỉ kiểm lỗi; iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
-| `screen.capture3` | có | có | có | Lua/compat/image.lua:346 → Lua/compat/image.lua:345 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:59 | PC: chỉ kiểm lỗi; iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | UNVERIFIED |  |
+| `screen.capture3` | có | có | có | Lua/compat/image.lua:346 → Lua/compat/image.lua:345 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:59 | PC: chỉ kiểm lỗi; iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
 | `screen.color` | — | — | có | iOS/AutoBridge.c:935 |  |  | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `screen.compile` | có | có | có | Lua/compat/image.lua:366 → Lua/handbook/handbook.lua:12 | tests/compat/observed_n4screen.lua:41; tests/compat/objs_census.lua:232; tests/device/screen_check.lua:23 | PC đạt (2 bài); iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | FULL-VERIFIED |  |
 | `screen.current_init_orien` = `screen.orientation` | có | có | có | iOS/AutoBridge.c:879 | tests/compat/matrix_act.lua:35; tests/compat/matrix_global.lua | PC đạt (2 bài) | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
@@ -1406,7 +1406,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `screen.is_color` | có | có | có | iOS/AutoBridge.c:1224 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | SOURCE-READY | cần bài kiểm gọi đúng |
 | `screen.is_colors` = `screen.is_color` | có | có | có | iOS/AutoBridge.c:1224 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:49 | PC: chỉ kiểm lỗi; iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
 | `screen.is_keeped` = `screen.is_kept` | có | có | có | iOS/AutoBridge.c:894 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
-| `screen.is_kept` | có | có | có | iOS/AutoBridge.c:894 | tests/compat/matrix_global.lua; tests/handbook (C); tests/device/image_check.lua:49 | PC đạt (2 bài); iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | UNVERIFIED |  |
+| `screen.is_kept` | có | có | có | iOS/AutoBridge.c:894 | tests/compat/matrix_global.lua; tests/handbook (C); tests/device/image_check.lua:49 | PC đạt (2 bài); iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | FULL-VERIFIED |  |
 | `screen.is_window_surface_fallback` | có | có | có | Lua/compat/image.lua:347 | tests/compat/matrix_global.lua | PC đạt (1 bài) | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
 | `screen.keep` | có | có | có | iOS/AutoBridge.c:872 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:48 | PC: từ chối: screen.keep: chụp màn hình chưa khả dụng (cần quyền); iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
 | `screen.logical` | — | — | có | iOS/AutoBridge.c:926 |  |  | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -1421,7 +1421,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `screen.set_scale` | có | có | có | iOS/AutoBridge.c:881 | tests/compat/observed_n4screen.lua:84; tests/compat/observed_n4touch.lua:174; tests/device/screen_check.lua:19 | PC đạt (2 bài); iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | FULL-VERIFIED |  |
 | `screen.size` | có | có | có | iOS/AutoBridge.c:916 | tests/compat/matrix_global.lua; tests/handbook/regress61.lua:20; tests/device/api_check.lua:18 | PC đạt (2 bài); iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | FULL-VERIFIED |  |
 | `screen.snapshot` | — | — | có | iOS/AutoBridge.c:930 |  |  | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `screen.surfbytes` | có | có | có | Lua/compat/image.lua:348 → Lua/compat/image.lua:345 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:53 | PC: chỉ kiểm lỗi; iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | UNVERIFIED |  |
+| `screen.surfbytes` | có | có | có | Lua/compat/image.lua:348 → Lua/compat/image.lua:345 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/image_check.lua:53 | PC: chỉ kiểm lỗi; iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
 | `screen.tap_color` | — | — | có | iOS/AutoBridge.c:5960 → iOS/AutoBridge.c:5955 |  |  | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `screen.unkeep` | có | có | có | iOS/AutoBridge.c:871 | tests/compat/matrix_global.lua; tests/device/api_check.lua:29 | PC đạt (1 bài); iPhone đạt | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | FULL-VERIFIED |  |
 | `screen.unrotate_xy` | có | có | có | Lua/compat/image.lua:359 → Lua/compat/image.lua:8 | tests/compat/matrix_screen.lua; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit | TEST-PASS |  |
@@ -1432,8 +1432,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `simple_http.get` | có | có | có | Lua/compat/net.lua:90 → Lua/compat/net.lua:77 | tests/compat_net/http.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `simple_http.post` | có | có | có | Lua/compat/net.lua:90 → Lua/compat/net.lua:77 | tests/compat_net/http.lua:40 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `simple_http.get` | có | có | có | Lua/compat/net.lua:90 → Lua/compat/net.lua:77 | tests/compat_net/http.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `simple_http.post` | có | có | có | Lua/compat/net.lua:90 → Lua/compat/net.lua:77 | tests/compat_net/http.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
 
 ## string
 
@@ -1452,7 +1452,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `string.compare_version` | có | có | có | Lua/compat/std.lua:75 → iOS/AutoBridge.c:5881 | tests/compat/codex_string.lua:48; tests/handbook/text.lua:12 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `string.contains` | — | — | có | Lua/compat/AutoBridge.c:6054 → iOS/AutoBridge.c:6013 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `string.count` | — | — | có | Lua/compat/AutoBridge.c:6054 → iOS/AutoBridge.c:6029 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `string.crc32` | có | có | có | Lua/compat/std_libs.c:126 | tests/compat/std_new.lua:10; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `string.crc32` | có | có | có | Lua/compat/std_libs.c:126 | tests/compat/std_new.lua:10; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `string.decode_uri` | có | có | có | Lua/compat/std.lua:96 → Lua/compat/std.lua:43 | tests/compat/codex_string.lua:3; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `string.decode_uri_component` | có | có | có | Lua/compat/std.lua:96 → Lua/compat/std.lua:43 | tests/compat/codex_string.lua:3; tests/handbook (C); tests/hb (C) | PC đạt (3 bài) | không | TEST-PASS |  |
 | `string.deflate` | có | có | có | Lua/compat/std_libs.c:87 | tests/compat/observed_cbase.lua:55; tests/compat/std_new.lua:9; tests/device/std_check.lua:18 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
@@ -1481,17 +1481,17 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `string.lower` | có | có | có | Lua/lstrlib.c:124 | tests/compat/observed_spd.lua; tests/compat/observed_uin.lua; tests/compat/popen_full.lua:16; tests/compat/vpn.lua:19 | PC đạt (13 bài) | không | TEST-PASS |  |
 | `string.lpad` | có | có | có | Lua/compat/std.lua:90 → Lua/compat/std.lua:43 | tests/compat/codex_string.lua:50; tests/compat/pad_length.lua:5; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `string.ltrim` | có | có | có | Lua/compat/std.c:19 | tests/compat/observed_cbase.lua:49; tests/compat/codex_string.lua:3 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `string.lzma` | có | có | có | Lua/compat/std_libs.c:184 | tests/compat/std_new.lua:10; tests/handbook (C); tests/device/std_check.lua:18 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `string.lzma` | có | có | có | Lua/compat/std_libs.c:184 | tests/compat/std_new.lua:10; tests/handbook (C); tests/device/std_check.lua:18 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `string.match` | có | có | có | Lua/lstrlib.c:750 | tests/compat/observed_1223.lua:8; tests/compat/observed_behav1225.lua:7; tests/compat/observed_behav2.lua:20; tests/compat/observed_behav3.lua | PC đạt (91 bài) | không | TEST-PASS |  |
 | `string.md5` = `md5String` | có | có | có | Lua/compat/std.lua:76 → iOS/AutoBridge.c:2667 | tests/compat/observed_cvn.lua:9; tests/compat/observed_spd.lua:29; tests/compat/codex_file.lua:71; tests/compat/codex_string.lua:3 | PC đạt (10 bài) | không | TEST-PASS |  |
 | `string.md5b` | có | có | có | Lua/compat/std.c:105 → iOS/AutoBridge.c:2569 | tests/compat/matrix_std.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `string.pack` | có | có | có | Lua/lstrlib.c:1447 | tests/compat/observed_cv_brisk.lua:14; tests/compat/observed_cv_feat.lua:102; tests/compat/observed_cv_feat2.lua:98; tests/compat/observed_cv_more.lua:36 | PC đạt (19 bài) | không | TEST-PASS |  |
 | `string.packsize` | có | có | có | Lua/lstrlib.c:1546 | tests/compat/matrix_std.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `string.pad_end` = `string.rpad` | có | có | có | Lua/compat/std.lua:90 → Lua/compat/std.lua:43 | tests/compat/codex_string.lua:50; tests/compat/pad_length.lua:5; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | UNVERIFIED |  |
+| `string.pad_end` = `string.rpad` | có | có | có | Lua/compat/std.lua:90 → Lua/compat/std.lua:43 | tests/compat/codex_string.lua:50; tests/compat/pad_length.lua:5; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `string.pad_left` | — | — | có | Lua/compat/AutoBridge.c:6054 → iOS/AutoBridge.c:6040 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `string.pad_right` | — | — | có | Lua/compat/AutoBridge.c:6054 → iOS/AutoBridge.c:6043 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
-| `string.pad_start` = `string.lpad` | có | có | có | Lua/compat/std.lua:90 → Lua/compat/std.lua:43 | tests/compat/codex_string.lua:50; tests/compat/pad_length.lua:5; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | UNVERIFIED |  |
-| `string.qr_encode` = `utils.qr_encode` | có | có | có | Lua/compat/std.lua:69 → iOS/AutoBridge.c:5316 | tests/compat/codex_utils.lua:3; tests/handbook (C); tests/handbook/regress60.lua:8; tests/hb (C); tests/device/std_check.lua:17 | PC đạt (4 bài); iPhone đạt | không | UNVERIFIED |  |
+| `string.pad_start` = `string.lpad` | có | có | có | Lua/compat/std.lua:90 → Lua/compat/std.lua:43 | tests/compat/codex_string.lua:50; tests/compat/pad_length.lua:5; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
+| `string.qr_encode` = `utils.qr_encode` | có | có | có | Lua/compat/std.lua:69 → iOS/AutoBridge.c:5316 | tests/compat/codex_utils.lua:3; tests/handbook (C); tests/handbook/regress60.lua:8; tests/hb (C); tests/device/std_check.lua:17 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `string.random` | có | có | có | Lua/compat/std.lua:98 → Lua/compat/std.lua:43 | tests/compat/observed_cbase.lua:10; tests/compat/codex_string.lua:3; tests/handbook/text.lua:8 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `string.rep` | có | có | có | Lua/lstrlib.c:150 | tests/compat/image_observed.lua:118; tests/compat/observed_behav3.lua; tests/compat/observed_cbase.lua; tests/compat/observed_cs.lua:594 | PC đạt (54 bài) | không | TEST-PASS |  |
 | `string.replace` | — | — | có | Lua/compat/AutoBridge.c:6054 → iOS/AutoBridge.c:6032 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -1511,7 +1511,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `string.to_hex` = `string.tohex` | có | có | có | Lua/compat/std.c:46 | tests/compat/observed_cbase.lua:102; tests/compat/observed_spd.lua:13; tests/compat/codex_string.lua:3; tests/compat/std_rsa.lua:19 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `string.tohex` | có | có | có | Lua/compat/std.c:46 | tests/compat/observed_cbase.lua:102; tests/compat/observed_spd.lua:13; tests/compat/codex_string.lua:3; tests/compat/std_rsa.lua:19; tests/device/std_check.lua:16 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `string.trim` | có | có | có | Lua/compat/std.c:18 | tests/compat/observed_cbase.lua:49; tests/compat/codex_string.lua:3; tests/handbook/regress61.lua:34 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `string.unlzma` | có | có | có | Lua/compat/std_libs.c:185 | tests/compat/std_new.lua:9; tests/handbook (C); tests/device/std_check.lua:18 | PC đạt (2 bài); iPhone đạt | không | UNVERIFIED |  |
+| `string.unlzma` | có | có | có | Lua/compat/std_libs.c:185 | tests/compat/std_new.lua:9; tests/handbook (C); tests/device/std_check.lua:18 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `string.unpack` | có | có | có | Lua/lstrlib.c:1600 | tests/compat/observed_cv_brisk.lua:14; tests/compat/observed_cv_feat.lua:102; tests/compat/observed_cv_feat2.lua:98; tests/compat/observed_cv_hog.lua:12 | PC đạt (11 bài) | không | TEST-PASS |  |
 | `string.upper` | có | có | có | Lua/lstrlib.c:137 | tests/compat/observed_cbase.lua:81; tests/compat/observed_uielem.lua:121; tests/compat/matrix_modules.lua; tests/compat_net/http.lua:15 | PC đạt (9 bài) | không | TEST-PASS |  |
 
@@ -1530,18 +1530,18 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `sys.clear_dir` | có | có | có | Lua/handbook/handbook.lua:341 → iOS/AutoBridge.c:6234 | tests/handbook (C); tests/handbook/file.lua:66 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sys.clock` | — | — | có | iOS/AutoBridge.c:1315 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `sys.ctlbyname` | có | có | có | iOS/AutoBridge.c:7500 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/matrix_check.lua:11 | PC: từ chối: sys.ctlbyname(hw.machine): chỉ có trên iOS; iPhone đạt | không | MISMATCH | tên không có: bản gốc ném “not enough memory”, ở đây nil và lý do (cố ý) (docs/ORIGINAL-20261225.md dòng 1385) |
-| `sys.dismiss_alerts` | có | có | có | Lua/compat/system.lua:310 → iOS/AutoBridge.c:1259 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/input_check.lua:68 | PC: từ chối: sys.dismiss_alerts: chỉ có trên iOS, hoặc hệ thống từ chối; iPhone đạt | không | UNVERIFIED |  |
+| `sys.dismiss_alerts` | có | có | có | Lua/compat/system.lua:310 → iOS/AutoBridge.c:1259 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/input_check.lua:68 | PC: từ chối: sys.dismiss_alerts: chỉ có trên iOS, hoặc hệ thống từ chối; iPhone đạt | không | TEST-PASS |  |
 | `sys.dlopen` | có | có | có | Lua/compat/system.lua:501 → Lua/compat/std_proc.c:576 | tests/compat/codex_sys.lua:7; tests/handbook (C); tests/device/std_check.lua:32 | PC đạt (2 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `sys.free_disk_space` | có | có | có | Lua/compat/system.lua:290 → Lua/compat/system.lua:14 | tests/compat/codex_sys.lua:7; tests/compat/system.lua:35; tests/handbook/device.lua:14 | PC đạt (3 bài) | không | TEST-PASS |  |
-| `sys.getegid` | có | có | có | Lua/compat/std.lua:305 → Lua/compat/std_proc.c:470 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `sys.getegid` | có | có | có | Lua/compat/std.lua:305 → Lua/compat/std_proc.c:470 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sys.geteuid` | có | có | có | Lua/compat/std_proc.c:467 | tests/compat/observed_1223.lua:8; tests/compat/codex_sys.lua:7; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
-| `sys.getgid` | có | có | có | Lua/compat/std.lua:305 → Lua/compat/std_proc.c:469 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `sys.getgid` | có | có | có | Lua/compat/std.lua:305 → Lua/compat/std_proc.c:469 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sys.getpgid` | có | có | có | Lua/compat/std_proc.c:471 | tests/compat/observed_n4sys.lua:39; tests/compat/std_new.lua:36; tests/handbook (C) | PC đạt (3 bài) | không | TEST-PASS |  |
-| `sys.getpid` | có | có | có | iOS/AutoBridge.c:1969 | tests/compat/shell_mv_volumes.lua:5; tests/compat/std_new.lua:74; tests/compat/ts_actions.lua:128; tests/extlibs/unix.lua:32; tests/device/ax_check.lua:59 | PC đạt (6 bài); iPhone đạt | không | UNVERIFIED |  |
-| `sys.getppid` | có | có | có | iOS/AutoBridge.c:1970 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `sys.getpid` | có | có | có | iOS/AutoBridge.c:1969 | tests/compat/shell_mv_volumes.lua:5; tests/compat/std_new.lua:74; tests/compat/ts_actions.lua:128; tests/extlibs/unix.lua:32; tests/device/ax_check.lua:59 | PC đạt (6 bài); iPhone đạt | không | FULL-VERIFIED |  |
+| `sys.getppid` | có | có | có | iOS/AutoBridge.c:1970 | tests/compat/matrix_global.lua; tests/handbook (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sys.getuid` | có | có | có | Lua/compat/std_proc.c:468 | tests/compat/observed_1223.lua:8; tests/compat/observed_cbase.lua:103; tests/compat/codex_sys.lua:7; tests/compat/std_new.lua:36; tests/device/root_check.lua:17 | PC đạt (5 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `sys.halt` | có | có | có | Lua/compat/system.lua:296 → Lua/compat/system.lua:295 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.halt: không có tiến trình root: posix_spawn as root: Operation not permitted | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `sys.hide_keyboard` | có | có | có | Lua/compat/system.lua:317 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `sys.hide_keyboard` | có | có | có | Lua/compat/system.lua:317 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `sys.input_box` | có | có | có | Lua/handbook/handbook.lua:1576 → Lua/handbook/handbook.lua:1536 | tests/compat/observed_n6page.lua:4; tests/compat/codex_sys.lua:7; tests/handbook (C); tests/handbook/device.lua:20; tests/device/input_check.lua:137 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `sys.input_text` | có | có | có | Lua/compat/system.lua:481 → Lua/handbook/handbook.lua:12 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/ax_check.lua:39 | PC: từ chối: sys.input_text (dán Cmd+V): cần quyền Apple/entitlement được hỗ trợ (chưa khả dụng — READY-PENDING-; iPhone đạt | không | TEST-PASS |  |
 | `sys.interface_language` | — | có NEW | có | Lua/compat/system_net.lua:350 | tests/compat/observed_netobj.lua:10; tests/compat/observed_new1225.lua:21; tests/compat/observed_sysmods.lua:92; tests/compat/codex_sys.lua:7 | PC đạt (5 bài) | không | TEST-PASS |  |
@@ -1575,32 +1575,32 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `sys.reboot` | có | có | có | Lua/compat/system.lua:297 → Lua/compat/system.lua:14 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.reboot: không có tiến trình root: posix_spawn as root: Operation not permitted | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `sys.reduce_motion` | — | có NEW | có | Lua/compat/system.lua:208 → Lua/compat/system.lua:210 | tests/compat/codex_sys.lua:7; tests/compat/matrix_global.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sys.reduce_motion_slide` | — | có NEW | có | Lua/compat/system.lua:181 → Lua/compat/system.lua:210 | tests/compat/codex_sys.lua:7; tests/compat/matrix_global.lua | PC đạt (2 bài) | không | TEST-PASS |  |
-| `sys.remove_all_xattrs` | có | có | có | Lua/compat/system.lua:500 → Lua/compat/std_proc.c:519 | tests/compat/codex_sys.lua:7; tests/compat/std_new.lua:37; tests/handbook (C); tests/device/std_check.lua:23 | PC đạt (3 bài); iPhone đạt | không | UNVERIFIED |  |
+| `sys.remove_all_xattrs` | có | có | có | Lua/compat/system.lua:500 → Lua/compat/std_proc.c:519 | tests/compat/codex_sys.lua:7; tests/compat/std_new.lua:37; tests/handbook (C); tests/device/std_check.lua:23 | PC đạt (3 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `sys.respring` | — | có NEW | có | Lua/compat/system_net.lua:209 | tests/compat/system_sysmods.lua:3 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `sys.rm_rf` | có | có | có | Lua/compat/std.lua:313 → Lua/compat/std.lua:30 | tests/compat/codex_sys.lua:7; tests/compat/std_new.lua:37 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sys.rnd` | có | có | có | Lua/handbook/handbook.lua:683 → iOS/AutoBridge.c:7469 | tests/compat/codex_sys.lua:7; tests/handbook/device.lua:15; tests/handbook/shapes.lua:20 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `sys.runtime_ports` | — | có NEW | có | Lua/compat/system.lua:457 → Lua/compat/system.lua:456 | tests/compat/observed_new1225.lua:18; tests/compat/codex_sys.lua:7 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `sys.set_assistive_touch` | — | có NEW | có | Lua/compat/system.lua:211 → Lua/compat/system.lua:14 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `sys.set_autolock_time` | — | có NEW | có | Lua/compat/system.lua:219 → Lua/compat/system.lua:14 | tests/compat/codex_sys.lua:7 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `sys.set_language` | có | có | có | Lua/compat/system.lua:308 → Lua/compat/system.lua:307 | tests/compat/system.lua:48 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `sys.set_language` | có | có | có | Lua/compat/system.lua:308 → Lua/compat/system.lua:307 | tests/compat/system.lua:48 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `sys.set_locale` | có | có | có | Lua/compat/system.lua:308 → Lua/compat/system.lua:307 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: sys.set_locale: chỉ có trên iOS, hoặc hệ thống từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `sys.set_location_services` | — | có NEW | có | Lua/compat/system.lua:298 → Lua/compat/system.lua:14 | tests/compat/system.lua:48; tests/handbook/device.lua:16 | PC đạt (2 bài) | không | UNVERIFIED | câu lỗi đối số chưa hỏi (docs/ORIGINAL-20261225.md dòng 398) |
 | `sys.set_personalized_advertising` | — | có NEW | có | Lua/compat/system.lua:304 → Lua/compat/system.lua:14 | tests/compat/system_hb.lua:7 | PC đạt (1 bài) | không | UNVERIFIED | câu lỗi đối số chưa hỏi (docs/ORIGINAL-20261225.md dòng 398) |
 | `sys.set_reduce_motion` | — | có NEW | có | Lua/compat/system.lua:211 → Lua/compat/system.lua:14 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `sys.set_reduce_motion_slide` | — | có NEW | có | Lua/compat/system.lua:211 → Lua/compat/system.lua:14 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `sys.set_user_tracking` | — | có NEW | có | Lua/compat/system.lua:304 → Lua/compat/system.lua:14 | tests/compat/system_hb.lua:6 | PC đạt (1 bài) | không | UNVERIFIED | câu lỗi đối số chưa hỏi (docs/ORIGINAL-20261225.md dòng 398) |
-| `sys.setegid` | có | có | có | Lua/compat/std_proc.c:475 | tests/compat/matrix_ready.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `sys.seteuid` | có | có | có | Lua/compat/std_proc.c:473 | tests/compat/matrix_ready.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `sys.setgid` | có | có | có | Lua/compat/std_proc.c:474 | tests/compat/matrix_ready.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `sys.setegid` | có | có | có | Lua/compat/std_proc.c:475 | tests/compat/matrix_ready.lua:54 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `sys.seteuid` | có | có | có | Lua/compat/std_proc.c:473 | tests/compat/matrix_ready.lua:54 | PC đạt (1 bài) | không | TEST-PASS |  |
+| `sys.setgid` | có | có | có | Lua/compat/std_proc.c:474 | tests/compat/matrix_ready.lua:54 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `sys.setpgid` | có | có | có | Lua/compat/std_proc.c:476 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `sys.setuid` | có | có | có | Lua/compat/std_proc.c:472 | tests/compat/matrix_ready.lua:54 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `sys.setuid` | có | có | có | Lua/compat/std_proc.c:472 | tests/compat/matrix_ready.lua:54 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `sys.signal` | có | có | có | Lua/compat/std.lua:309 → Lua/compat/std.lua:51 | tests/compat/std_new.lua:40 | PC đạt (1 bài) | không | TEST-PASS |  |
-| `sys.sleep` | có | có | có | Lua/handbook/handbook.lua:643 → Lua/handbook/handbook.lua:468 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `sys.sleep` | có | có | có | Lua/handbook/handbook.lua:643 → Lua/handbook/handbook.lua:468 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `sys.stat` | — | — | có | iOS/AutoBridge.c:2009 | tests/compat/codex_sys.lua:7; tests/handbook/origpath.lua:10 | PC đạt (2 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `sys.statvfs` | — | — | có | iOS/AutoBridge.c:2012 | tests/compat/codex_sys.lua:7 | PC đạt (1 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `sys.task` | có | có | có | Lua/compat/std.lua:394 → Lua/compat/std.lua:51 | tests/compat/codex_sys.lua:7; tests/compat/objs_census.lua:212; tests/compat/std_new.lua:25; tests/handbook (C); tests/device/std_check.lua:29 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `sys.task0` | có | có | có | Lua/compat/std.lua:394 → Lua/compat/std.lua:51 | tests/compat/matrix_pos.lua; tests/compat/objs_census.lua:212; tests/compat/std_new.lua:80; tests/handbook (C) | PC đạt (4 bài) | không | TEST-PASS |  |
-| `sys.tick` | — | — | có | iOS/AutoBridge.c:1303 | tests/compat/std_new.lua:42; tests/compat_net/lcurl_own.lua:7; tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:51; tests/device/ax_check.lua:50 | PC đạt (9 bài); iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
+| `sys.tick` | — | — | có | iOS/AutoBridge.c:1303 | tests/compat/std_new.lua:42; tests/compat_net/lcurl_own.lua:7; tests/extlibs-ssl (C); tests/extlibs/sqlite.lua:51; tests/device/ax_check.lua:50 | PC đạt (9 bài); iPhone đạt | không | FULL-VERIFIED (riêng XtouchPR) |  |
 | `sys.time` | có | có | có | Lua/compat/std.lua:308 → Lua/compat/std_proc.c:565 | tests/compat/observed_behav2.lua:13; tests/compat/observed_behav3.lua:13; tests/compat/observed_behav3_dict.lua:13; tests/compat/observed_dc.lua; tests/device/std_check.lua:34 | PC đạt (7 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `sys.time_of_day` | có | có | có | Lua/compat/std_proc.c:565 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `sys.times` | — | — | có | iOS/AutoBridge.c:2069 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -1621,7 +1621,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `table.contains` | — | — | có | iOS/AutoBridge.c:5986 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `table.deep_copy` | có | có | có | Lua/handbook/handbook.lua:47 → Lua/handbook/handbook.lua:12 | tests/compat/observed_dc.lua:17; tests/compat/codex_table.lua:25; tests/handbook (C); tests/handbook/regress60.lua:33 | PC đạt (5 bài) | không | TEST-PASS |  |
 | `table.deep_dump` | có | có | có | Lua/handbook/handbook.lua:113 → Lua/handbook/handbook.lua:109 | tests/compat/observed_1223.lua:11; tests/compat/observed_cbase.lua:62; tests/compat/codex_table.lua:27; tests/handbook (C) | PC đạt (5 bài) | không | TEST-PASS |  |
-| `table.deep_print` | có | có | có | Lua/handbook/handbook.lua:132 → Lua/handbook/handbook.lua:109 | tests/handbook (C) | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `table.deep_print` | có | có | có | Lua/handbook/handbook.lua:132 → Lua/handbook/handbook.lua:109 | tests/handbook (C) | PC đạt (1 bài) | không | TEST-PASS |  |
 | `table.insert` | có | có | có | Lua/ltablib.c:61 | tests/compat/observed_n4screen.lua:20; tests/compat/std_new.lua:63; tests/handbook (C); tests/luadebug (C) | PC đạt (4 bài) | không | TEST-PASS |  |
 | `table.is_empty` | — | — | có | iOS/AutoBridge.c:5985 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `table.keys` | — | — | có | iOS/AutoBridge.c:5981 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -1640,7 +1640,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `thread.center_loop_set` | có | có | có | Lua/handbook/handbook.lua:628 → Lua/handbook/handbook.lua:615 | tests/compat/matrix_ready.lua:12 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `thread.center_loop_set` | có | có | có | Lua/handbook/handbook.lua:628 → Lua/handbook/handbook.lua:615 | tests/compat/matrix_ready.lua:12 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `thread.close` | — | — | có | Lua/compat/AutoBridge.c:6095 → iOS/AutoBridge.c:6095 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `thread.create` | — | — | có | Lua/compat/AutoBridge.c:6095 → iOS/AutoBridge.c:6095 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
 | `thread.current_id` | có | có | có | Lua/handbook/handbook.lua:535 | tests/compat/observed_1223.lua:3; tests/compat/observed_uin.lua:50; tests/compat/codex_thread.lua:3; tests/compat/matrix_ready.lua:10 | PC đạt (6 bài) | không | TEST-PASS |  |
@@ -1748,9 +1748,9 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `ui_element_builtin.__list_text_elements_for_service` | — | có NEW | có | Lua/compat/input.lua:444 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:177 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `ui_element_builtin.__retain` | — | có NEW | có | Lua/compat/input.lua:444 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:173 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `ui_element_builtin.clear_text` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `ui_element_builtin.click` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/hb_input.lua:41; tests/compat/input.lua:149 | PC đạt (2 bài) | không | UNVERIFIED |  |
+| `ui_element_builtin.click` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/hb_input.lua:41; tests/compat/input.lua:149 | PC đạt (2 bài) | không | UNVERIFIED | lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `ui_element_builtin.decrease` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `ui_element_builtin.expand` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/uielem_observe.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `ui_element_builtin.expand` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/uielem_observe.lua:23 | PC đạt (1 bài) | không | UNVERIFIED | lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `ui_element_builtin.find` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:38; tests/compat/input.lua:148 | PC đạt (3 bài) | không | INCOMPLETE | chưa trả minValue, maxValue của thanh trượt (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `ui_element_builtin.find_all` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:103; tests/compat/hb_input.lua:39; tests/compat/input.lua:147 | PC đạt (3 bài) | không | INCOMPLETE | chưa trả minValue, maxValue của thanh trượt (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `ui_element_builtin.get_auto_restart_call_count` | có | có | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:16; tests/compat/input.lua:144 | PC đạt (2 bài) | không | TEST-PASS |  |
@@ -1763,8 +1763,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `ui_element_builtin.release` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:106; tests/compat/uielem_observe.lua:23 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `ui_element_builtin.release_handle` | — | có NEW | có | Lua/compat/input.lua:442 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:108 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `ui_element_builtin.scroll` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: target not found | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `ui_element_builtin.set_auto_restart_call_count_threshold` | có | có | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `ui_element_builtin.set_checked` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/input.lua:150 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `ui_element_builtin.set_auto_restart_call_count_threshold` | có | có | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED | lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
+| `ui_element_builtin.set_checked` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/input.lua:150 | PC đạt (1 bài) | không | UNVERIFIED | lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
 | `ui_element_builtin.set_text` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: ambiguous target | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `ui_element_builtin.set_value` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: target not found | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `ui_element_builtin.snapshot` | — | có NEW | có | Lua/compat/input.lua:443 → Lua/compat/input.lua:40 | tests/compat/observed_uielem.lua:116; tests/compat/hb_input.lua:37; tests/compat/input.lua:147; tests/compat/objs_census.lua:217 | PC đạt (4 bài) | không | INCOMPLETE | chưa trả minValue, maxValue của thanh trượt (docs/ORIGINAL-20261225.md “ui_element 0.6.6”) |
@@ -1792,8 +1792,8 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `utils.base64_decode` = `base64.decode` | — | — | có | iOS/AutoBridge.c:2151 | tests/compat/observed_spd.lua; tests/compat/observed_uin.lua; tests/handbook (C); tests/handbook/file.lua | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `utils.base64_encode` = `base64.encode` | — | — | có | iOS/AutoBridge.c:2143 | tests/compat/observed_spd.lua; tests/compat/observed_uin.lua; tests/handbook (C); tests/handbook/file.lua | PC đạt (6 bài) | không | TEST-PASS (riêng XtouchPR) |  |
 | `utils.clear_contacts` | có | có | có | Lua/handbook/handbook.lua:1634 → iOS/AutoBridge.c:5366 | chỉ gọi sai đối số hoặc bị từ chối | PC: từ chối: từ chối | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
-| `utils.clear_contacts_start` | có | có | có | Lua/compat/system.lua:367 | tests/compat/matrix_act.lua:18 | PC đạt (1 bài) | không | UNVERIFIED |  |
-| `utils.close_code_scanner` | có | có | có | iOS/AutoBridge.c:5381 | tests/compat/matrix_act.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `utils.clear_contacts_start` | có | có | có | Lua/compat/system.lua:367 | tests/compat/matrix_act.lua:18 | PC đạt (1 bài) | không | UNVERIFIED | xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”) |
+| `utils.close_code_scanner` | có | có | có | iOS/AutoBridge.c:5381 | tests/compat/matrix_act.lua:23 | PC đạt (1 bài) | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `utils.crc32` | — | — | có | iOS/AutoBridge.c:2822 | tests/compat/std_new.lua:10; tests/handbook/file.lua:11 | PC đạt (2 bài) | không | UNVERIFIED (riêng XtouchPR) |  |
 | `utils.date_from_format` | có | có | có | Lua/compat/std.lua:429 → Lua/compat/std.lua:420 | tests/compat/observed_cbase.lua:100 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `utils.date_from_rfc1123` | có | có | có | Lua/compat/std.lua:429 → Lua/compat/std.lua:420 | tests/compat/observed_cbase.lua:96; tests/compat/codex_utils.lua:38; tests/handbook (C); tests/hb (C) | PC đạt (4 bài) | không | TEST-PASS |  |
@@ -1809,7 +1809,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `utils.is_launch_via_app` | có | có | có | iOS/AutoBridge.c:6216 | tests/compat/codex_utils.lua:3; tests/compat/matrix_global.lua | PC đạt (2 bài) | không | TEST-PASS |  |
 | `utils.launch_args` | có | có | có | Lua/compat/system.lua:369 → iOS/AutoBridge.c:6213 | tests/compat/codex_utils.lua:3; tests/compat/system.lua:38 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `utils.md5` | — | — | có | iOS/AutoBridge.c:2667 | tests/compat/observed_files.lua:20; tests/compat/std_more.lua:20; tests/compat/std_rsa.lua:14; tests/compat/std_shell.lua:26 | PC đạt (5 bài) | không | TEST-PASS (riêng XtouchPR) |  |
-| `utils.net_ip` | có | có | có | Lua/compat/system.lua:371 | tests/compat/matrix_act.lua:23 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `utils.net_ip` | có | có | có | Lua/compat/system.lua:371 | tests/compat/matrix_act.lua:23 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `utils.open_code_scanner` | có | có | có | Lua/compat/system.lua:366 → iOS/AutoBridge.c:5373 | tests/compat/codex_utils.lua:3 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `utils.qr_encode` | có | có | có | Lua/compat/std.lua:69 → iOS/AutoBridge.c:5316 | tests/compat/codex_utils.lua:3; tests/handbook (C); tests/handbook/regress60.lua:8; tests/hb (C); tests/device/image_check.lua:40 | PC đạt (4 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `utils.random_bytes` | — | — | có | iOS/AutoBridge.c:5261 |  |  | không | TEST-SKIP (riêng XtouchPR) | chưa có bài kiểm gọi tới |
@@ -1852,7 +1852,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `webview.eval` | có | có | có | Lua/compat/input.lua:366 → iOS/AutoBridge.c:5429 | chỉ gọi sai đối số hoặc bị từ chối; tests/device/input_check.lua:11 | PC: chỉ kiểm lỗi; iPhone đạt | không | TEST-PASS |  |
 | `webview.frame` | có | có | có | Lua/compat/input.lua:351 → iOS/AutoBridge.c:5491 | tests/compat/input.lua:131; tests/device/input_check.lua:31 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 | `webview.hide` | có | có | có | Lua/compat/input.lua:361 → iOS/AutoBridge.c:5492 | tests/device/ts_check.lua:61 | iPhone đạt | không | TEST-PASS |  |
-| `webview.rect` | có | có | có | Lua/compat/input.lua:358 | tests/compat/input.lua:131 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `webview.rect` | có | có | có | Lua/compat/input.lua:358 | tests/compat/input.lua:131 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `webview.service_state` | — | — | có | Lua/compat/input.lua:364 → Lua/compat/input.lua:27 | tests/device/input_check.lua:15 | iPhone đạt | không | UNVERIFIED (riêng XtouchPR) |  |
 | `webview.show` | có | có | có | Lua/compat/input.lua:334 → iOS/AutoBridge.c:5429 | tests/compat/input.lua:122; tests/device/input_check.lua:29 | PC đạt (1 bài); iPhone đạt | không | FULL-VERIFIED |  |
 
@@ -1869,24 +1869,24 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
 | `xpp.bundle_path` | có | có | có | Lua/xui/xui.lua:117 | tests/compat/matrix_global.lua | PC đạt (1 bài) | không | TEST-PASS |  |
-| `xpp.dismiss_ui` = `xui.dismiss` | có | có | có | Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `xpp.dismiss_ui` = `xui.dismiss` | có | có | có | Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `xpp.info` | có | có | có | Lua/xui/xui.lua:110 → Lua/xui/xui.lua:81 | tests/compat/input.lua:136 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `xpp.reload_ui` = `xui.reload` | có | có | có | Lua/compat/input.lua:419 → Lua/compat/input.lua:418 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `xpp.resource_path` | có | có | có | Lua/compat/input.lua:421 → Lua/xui/xui.lua:120 | tests/compat/input.lua:136 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `xpp.setup_ui` = `xui.setup` | có | có | có | Lua/compat/input.lua:419 → Lua/compat/input.lua:416 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `xpp.show_ui` = `xui.show` | có | có | có | Lua/compat/input.lua:419 → Lua/compat/input.lua:417 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `xpp.ui_dismiss` = `xui.dismiss` | có | có | có | Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `xpp.ui_dismiss` = `xui.dismiss` | có | có | có | Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `xpp.ui_reload` = `xui.reload` | có | có | có | Lua/compat/input.lua:419 → Lua/compat/input.lua:418 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `xpp.ui_setup` = `xui.setup` | có | có | có | Lua/compat/input.lua:419 → Lua/compat/input.lua:416 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `xpp.ui_show` = `xui.show` | có | có | có | Lua/compat/input.lua:419 → Lua/compat/input.lua:417 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
 | `xpp.xui.clear` = `xui.clear` | — | có NEW | có | Lua/compat/input.lua:415 → Lua/compat/input.lua:24 | tests/compat/observed_uin.lua:42; tests/compat/input.lua:139 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `xpp.xui.dismiss` = `xui.dismiss` | — | có NEW | có | Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `xpp.xui.dismiss` = `xui.dismiss` | — | có NEW | có | Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333 | tests/compat/matrix_act.lua | PC đạt (1 bài) | không | TEST-PASS |  |
 | `xpp.xui.get` = `xui.get` | — | có NEW | có | Lua/compat/input.lua:408 → Lua/compat/input.lua:24 | tests/compat/observed_uigap.lua:5; tests/compat/observed_uin.lua:10; tests/compat/input.lua:139 | PC đạt (3 bài) | không | TEST-PASS |  |
 | `xpp.xui.read` = `xui.read` | — | có NEW | có | Lua/compat/input.lua:413 → Lua/compat/input.lua:24 | tests/compat/observed_uin.lua:44; tests/compat/input.lua:139 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `xpp.xui.reload` = `xui.reload` | — | có NEW | có | Lua/compat/input.lua:406 → Lua/compat/input.lua:418 | tests/compat/input.lua:111 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `xpp.xui.reload` = `xui.reload` | — | có NEW | có | Lua/compat/input.lua:406 → Lua/compat/input.lua:418 | tests/compat/input.lua:111 | PC đạt (1 bài) | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `xpp.xui.set` = `xui.set` | — | có NEW | có | Lua/compat/input.lua:409 → Lua/compat/input.lua:24 | tests/compat/observed_uin.lua:12; tests/compat/input.lua:139 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `xpp.xui.setup` = `xui.setup` | — | có NEW | có | Lua/compat/input.lua:406 → Lua/compat/input.lua:416 | chỉ gọi sai đối số hoặc bị từ chối | PC: chỉ kiểm lỗi | không | SOURCE-READY | cần bài kiểm gọi đúng |
-| `xpp.xui.show` = `xui.show` | — | có NEW | có | Lua/compat/input.lua:340 → Lua/compat/input.lua:417 | tests/compat/input.lua:122 | PC đạt (1 bài) | không | UNVERIFIED |  |
+| `xpp.xui.show` = `xui.show` | — | có NEW | có | Lua/compat/input.lua:340 → Lua/compat/input.lua:417 | tests/compat/input.lua:122 | PC đạt (1 bài) | không | UNVERIFIED | hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”) |
 | `xpp.xui.write` = `xui.write` | — | có NEW | có | Lua/compat/input.lua:414 → Lua/compat/input.lua:24 | tests/compat/observed_uin.lua:44; tests/compat/input.lua:139 | PC đạt (2 bài) | không | TEST-PASS |  |
 
 ## xui

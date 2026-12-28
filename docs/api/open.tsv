@@ -42,12 +42,15 @@ INCOMPLETE	require('ui_element').snapshot	Lua/compat/input.lua:443 → Lua/compa
 MISMATCH	file.insert_lines	Lua/compat/std.lua:181 → Lua/handbook/handbook.lua:375	đối số sai: bản gốc báo lỗi sau khi đã làm hỏng tệp, ở đây báo trước (cố ý) (docs/ORIGINAL-20261225.md “Khác và để nguyên”)
 MISMATCH	file.unzip	Lua/compat/std.lua:191 → Lua/compat/std.lua:43	tên có dấu giữ dạng trong tệp zip, bản gốc ghi dạng tách NFD (cố ý) (docs/ORIGINAL-20261225.md “Mạng và tệp”)
 MISMATCH	sys.ctlbyname	iOS/AutoBridge.c:7500	tên không có: bản gốc ném “not enough memory”, ở đây nil và lý do (cố ý) (docs/ORIGINAL-20261225.md dòng 1385)
+MISMATCH	require('image.cv').stitch_long	Lua/compat/image_cv.lua:358 → Lua/compat/image_cv.c:106	ghép khác bản gốc: hai trang 110 và 130 dòng chung 40 dòng, bản gốc ra 190 dòng, ở đây đúng 200; hai trang y hệt: 214 và 200; khác bề rộng: bản gốc vẫn ghép, ở đây nil và lý do (tests/compat/observed_stitchlong.lua)
 MISMATCH	require('jscore').context	Lua/compat/ffi_jscore.c:753	hàm Lua đưa sang JavaScript thì chạy được, bản gốc từ chối (mở rộng); thứ tự thuộc tính trong JSON lỗi khác (docs/ORIGINAL-20261225.md “Khác bản gốc trong jscore”)
 MISMATCH	require('jscore').shared_context	Lua/compat/ffi_jscore.c:760	hàm Lua đưa sang JavaScript thì chạy được, bản gốc từ chối (mở rộng); thứ tự thuộc tính trong JSON lỗi khác (docs/ORIGINAL-20261225.md “Khác bản gốc trong jscore”)
 MISMATCH	require('lcurl').version	third_party/lua-curl/src/lcurl.c:218	libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”)
 MISMATCH	require('lcurl').version_info	third_party/lua-curl/src/lcurl.c:242	libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”)
 MISMATCH	require('lcurl.safe').version	third_party/lua-curl/src/lcurl.c:218	libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”)
 MISMATCH	require('lcurl.safe').version_info	third_party/lua-curl/src/lcurl.c:242	libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL (docs/ORIGINAL-20261225.md “Mạng và tệp”)
+MISMATCH	require('objc').ivars	Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40	tên lớp dạng chữ: ở đây nhận, bản gốc từ chối (mở rộng) (docs/ORIGINAL-20261225.md “objc”)
+MISMATCH	require('objc').tolua	Lua/compat/ffi_objc.lua:184 → Lua/compat/ffi.c:32	đổi được cả NSDate, NSData và giữ chữ có byte 0; bản gốc từ chối NSDate, cắt chữ ở byte 0 (cố ý) (docs/ORIGINAL-20261225.md “objc”)
 MISMATCH	require('onnxruntime').load_custom_op_library	Lua/handbook/coreml.lua:996 → Lua/handbook/coreml.lua:998	iOS chỉ nạp mã ký cùng ứng dụng: từ chối với câu lỗi khác bản gốc (docs/ORIGINAL-20261225.md dòng 911)
 MISMATCH	require('socket.http').request	third_party/copas/copas.lua:93 → third_party/copas/copas.lua:82	Content-Length không nguyên: bản gốc đọc mãi, ở đây đọc tới khi đóng kết nối (cố ý) (docs/ORIGINAL-20261225.md “Mạng và tệp”)
 MISMATCH	require('ui_element').scroll	Lua/compat/input.lua:443 → Lua/compat/input.lua:40	bộ chọn không khớp: bản gốc treo, ở đây nil và lý do (cố ý) (docs/ORIGINAL-20261225.md “ui_element 0.6.6”)
@@ -612,717 +615,143 @@ TEST-SKIP	uimatcher:__tostring		chưa có bài kiểm gọi tới
 TEST-SKIP	POST /close_remote_access	iOS/WebConsoleApi.swift:11	chưa có bài kiểm gọi tới
 TEST-SKIP	POST /restart	iOS/WebConsoleApi.swift:10	chưa có bài kiểm gọi tới
 TEST-SKIP	UDP broadcast-to-port-46953	iOS/NetCore.swift:131	chưa có bài kiểm gọi tới
-UNVERIFIED	Block_release	Lua/compat/ffi_system.c:182	
-UNVERIFIED	CFAbsoluteTimeGetCurrent	Lua/compat/ffi_apple.c:280	
-UNVERIFIED	CFRelease	Lua/compat/ffi_apple.c:281	
-UNVERIFIED	CFRunLoopAddCommonMode	Lua/compat/ffi_apple.c:207	
-UNVERIFIED	CFRunLoopAddObserver	Lua/compat/ffi_apple.c:212	
-UNVERIFIED	CFRunLoopAddSource	Lua/compat/ffi_apple.c:212	
-UNVERIFIED	CFRunLoopAddTimer	Lua/compat/ffi_apple.c:212	
-UNVERIFIED	CFRunLoopContainsObserver	Lua/compat/ffi_apple.c:214	
-UNVERIFIED	CFRunLoopContainsSource	Lua/compat/ffi_apple.c:214	
-UNVERIFIED	CFRunLoopContainsTimer	Lua/compat/ffi_apple.c:214	
-UNVERIFIED	CFRunLoopGetCurrent	Lua/compat/ffi_apple.c:202	
-UNVERIFIED	CFRunLoopGetMain	Lua/compat/ffi_apple.c:203	
-UNVERIFIED	CFRunLoopGetNextTimerFireDate	Lua/compat/ffi_apple.c:208	
-UNVERIFIED	CFRunLoopIsWaiting	Lua/compat/ffi_apple.c:206	
-UNVERIFIED	CFRunLoopObserverCreateWithHandler	Lua/compat/ffi_apple.c:230	
-UNVERIFIED	CFRunLoopObserverDoesRepeat	Lua/compat/ffi_apple.c:275	
-UNVERIFIED	CFRunLoopObserverGetActivities	Lua/compat/ffi_apple.c:277	
-UNVERIFIED	CFRunLoopObserverGetOrder	Lua/compat/ffi_apple.c:278	
-UNVERIFIED	CFRunLoopObserverInvalidate	Lua/compat/ffi_apple.c:279	
-UNVERIFIED	CFRunLoopObserverIsValid	Lua/compat/ffi_apple.c:276	
-UNVERIFIED	CFRunLoopPerformBlock	Lua/compat/ffi_apple.c:259	
-UNVERIFIED	CFRunLoopRemoveObserver	Lua/compat/ffi_apple.c:213	
-UNVERIFIED	CFRunLoopRemoveSource	Lua/compat/ffi_apple.c:213	
-UNVERIFIED	CFRunLoopRemoveTimer	Lua/compat/ffi_apple.c:213	
-UNVERIFIED	CFRunLoopRun	Lua/compat/ffi_apple.c:177	
-UNVERIFIED	CFRunLoopRunInMode	Lua/compat/ffi_apple.c:178	
-UNVERIFIED	CFRunLoopRunWithAutoreleasePool	Lua/compat/ffi_apple.c:194	
-UNVERIFIED	CFRunLoopSourceCreate	Lua/compat/ffi_apple.c:246	
-UNVERIFIED	CFRunLoopStop	Lua/compat/ffi_apple.c:204	
-UNVERIFIED	CFRunLoopTimerCreateWithHandler	Lua/compat/ffi_apple.c:217	
-UNVERIFIED	CFRunLoopTimerDoesRepeat	Lua/compat/ffi_apple.c:268	
-UNVERIFIED	CFRunLoopTimerGetInterval	Lua/compat/ffi_apple.c:270	
-UNVERIFIED	CFRunLoopTimerGetNextFireDate	Lua/compat/ffi_apple.c:271	
-UNVERIFIED	CFRunLoopTimerGetOrder	Lua/compat/ffi_apple.c:273	
-UNVERIFIED	CFRunLoopTimerInvalidate	Lua/compat/ffi_apple.c:274	
-UNVERIFIED	CFRunLoopTimerIsValid	Lua/compat/ffi_apple.c:269	
-UNVERIFIED	CFRunLoopTimerSetNextFireDate	Lua/compat/ffi_apple.c:272	
-UNVERIFIED	CFRunLoopWakeUp	Lua/compat/ffi_apple.c:205	
-UNVERIFIED	IOHIDEventAppendEvent	Lua/compat/ffi_system.c:375	
-UNVERIFIED	IOHIDEventCreateDigitizerEvent	Lua/compat/ffi_system.c:354	
-UNVERIFIED	IOHIDEventCreateDigitizerFingerEventWithQuality	Lua/compat/ffi_system.c:361	
-UNVERIFIED	IOHIDEventCreateKeyboardEvent	Lua/compat/ffi_system.c:369	
-UNVERIFIED	IOHIDEventGetAttributeData	Lua/compat/ffi_system.c:403	
-UNVERIFIED	IOHIDEventGetAttributeDataLength	Lua/compat/ffi_system.c:401	
-UNVERIFIED	IOHIDEventGetAttributeDataPtr	Lua/compat/ffi_system.c:402	
-UNVERIFIED	IOHIDEventGetChildren	Lua/compat/ffi_system.c:393	
-UNVERIFIED	IOHIDEventGetEventFlags	Lua/compat/ffi_system.c:379	
-UNVERIFIED	IOHIDEventGetFloatValue	Lua/compat/ffi_system.c:387	
-UNVERIFIED	IOHIDEventGetFloatValueWithOptions	Lua/compat/ffi_system.c:388	
-UNVERIFIED	IOHIDEventGetIntegerValue	Lua/compat/ffi_system.c:385	
-UNVERIFIED	IOHIDEventGetIntegerValueWithOptions	Lua/compat/ffi_system.c:386	
-UNVERIFIED	IOHIDEventGetParent	Lua/compat/ffi_system.c:378	
-UNVERIFIED	IOHIDEventGetSenderID	Lua/compat/ffi_system.c:381	
-UNVERIFIED	IOHIDEventGetTimeStamp	Lua/compat/ffi_system.c:383	
-UNVERIFIED	IOHIDEventGetType	Lua/compat/ffi_system.c:377	
-UNVERIFIED	IOHIDEventRemoveEvent	Lua/compat/ffi_system.c:376	
-UNVERIFIED	IOHIDEventSetAttributeData	Lua/compat/ffi_system.c:411	
-UNVERIFIED	IOHIDEventSetEventFlags	Lua/compat/ffi_system.c:380	
-UNVERIFIED	IOHIDEventSetFloatValue	Lua/compat/ffi_system.c:391	
-UNVERIFIED	IOHIDEventSetFloatValueWithOptions	Lua/compat/ffi_system.c:392	
-UNVERIFIED	IOHIDEventSetIntegerValue	Lua/compat/ffi_system.c:389	
-UNVERIFIED	IOHIDEventSetIntegerValueWithOptions	Lua/compat/ffi_system.c:390	
-UNVERIFIED	IOHIDEventSetSenderID	Lua/compat/ffi_system.c:382	
-UNVERIFIED	IOHIDEventSetTimeStamp	Lua/compat/ffi_system.c:384	
-UNVERIFIED	IOHIDEventSystemClientCreate	Lua/compat/ffi_system.c:419	
-UNVERIFIED	IOHIDEventSystemClientDispatchEvent	Lua/compat/ffi_system.c:420	
-UNVERIFIED	accelerometer.rotate_home_on_bottom	Lua/compat/system.lua:427	chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
-UNVERIFIED	accelerometer.rotate_home_on_left	Lua/compat/system.lua:427	chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
-UNVERIFIED	accelerometer.rotate_home_on_right	Lua/compat/system.lua:427	chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
-UNVERIFIED	accelerometer.rotate_home_on_top	Lua/compat/system.lua:427	chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
-UNVERIFIED	accelerometer.shake	Lua/compat/system.lua:159 → Lua/compat/system.lua:427	chưa gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
+UNVERIFIED	accelerometer.rotate_home_on_bottom	Lua/compat/system.lua:427	lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
+UNVERIFIED	accelerometer.rotate_home_on_left	Lua/compat/system.lua:427	lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
+UNVERIFIED	accelerometer.rotate_home_on_right	Lua/compat/system.lua:427	lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
+UNVERIFIED	accelerometer.rotate_home_on_top	Lua/compat/system.lua:427	lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
+UNVERIFIED	accelerometer.shake	Lua/compat/system.lua:159 → Lua/compat/system.lua:427	lời gọi nào cũng lắc hoặc xoay máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md dòng 398)
 UNVERIFIED	addTSOcrDictEx	Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10	
-UNVERIFIED	answer_call	Lua/compat/system.lua:435 → Lua/compat/system.lua:433	
-UNVERIFIED	app.bids_for_pid	Lua/compat/system.lua:132 → Lua/compat/system.lua:26	
-UNVERIFIED	app.entitlements	Lua/compat/system.lua:135 → Lua/compat/system.lua:137	
-UNVERIFIED	app.eval	Lua/compat/system.lua:160 → Lua/compat/system.lua:14	
-UNVERIFIED	app.idfv	Lua/compat/system.lua:135 → Lua/compat/system.lua:137	
-UNVERIFIED	app.info_for_pid	Lua/compat/system.lua:133 → Lua/compat/system.lua:26	
-UNVERIFIED	app.inject	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	app.kill	Lua/compat/net_appobj.lua:27 → Lua/compat/net_appobj.lua:14	
-UNVERIFIED	app.launch	Lua/compat/system.lua:98 → Lua/compat/system.lua:93	
+UNVERIFIED	answer_call	Lua/compat/system.lua:435 → Lua/compat/system.lua:433	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	app.kill	Lua/compat/net_appobj.lua:27 → Lua/compat/net_appobj.lua:14	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	app.mem_base_address	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	app.mem_find	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	app.mem_read	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	app.mem_write	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	app.now_playing_bid	Lua/compat/system.lua:141	
-UNVERIFIED	app.set_badge	Lua/compat/system.lua:142 → Lua/compat/system.lua:18	
-UNVERIFIED	app.set_orien	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	app.set_speed_add	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	app.shake	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	app.state_for_pid	Lua/compat/system.lua:134 → Lua/compat/system.lua:26	
-UNVERIFIED	app.team_id	Lua/compat/system.lua:135 → Lua/compat/system.lua:137	
-UNVERIFIED	app.type	Lua/compat/system.lua:135 → Lua/compat/system.lua:137	
 UNVERIFIED	app.views_info	Lua/compat/system.lua:159 → Lua/compat/std.c:105	
-UNVERIFIED	appKill	Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10	
-UNVERIFIED	async_alert.new	Lua/compat/input.lua:401 → Lua/compat/input.lua:39	
-UNVERIFIED	autoreleasepool	Lua/compat/ffi_apple.c:463	
-UNVERIFIED	autoreleasewrap	Lua/compat/ffi_apple.c:471	
+UNVERIFIED	appKill	Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	async_alert.new	Lua/compat/input.lua:401 → Lua/compat/input.lua:39	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	catchTouchPoint	Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10	
-UNVERIFIED	changeSpeed	Lua/compat/ts.lua:18 → Lua/compat/ts.lua:10	
 UNVERIFIED	checkScriptAuth	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	
-UNVERIFIED	clear.memory	Lua/compat/system.lua:322 → iOS/AutoBridge.c:3337	
-UNVERIFIED	clear.pasteboard	Lua/compat/system.lua:486 → iOS/AutoBridge.c:3117	
-UNVERIFIED	clearCookies	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	
-UNVERIFIED	clearPasteboard	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	
-UNVERIFIED	clipText	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	
-UNVERIFIED	closeApp	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	
+UNVERIFIED	clear.memory	Lua/compat/system.lua:322 → iOS/AutoBridge.c:3337	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	clear.pasteboard	Lua/compat/system.lua:486 → iOS/AutoBridge.c:3117	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	clearCookies	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	clearPasteboard	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	closeApp	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	closeLog	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	
-UNVERIFIED	copyText	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	
+UNVERIFIED	copyText	Lua/compat/ts.lua:19 → Lua/compat/ts.lua:10	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	coreml.is_vision_request	Lua/handbook/coreml.lua:849	
-UNVERIFIED	cpdistributed_messaging_center_send_message_and_receive_reply	tests/ffi/messages.c:48	
-UNVERIFIED	cpdistributed_messaging_center_stop_server	tests/ffi/messages.c:48	
-UNVERIFIED	debug.gethook	iOS/AutoBridge.c:7122	
-UNVERIFIED	debug.getlocal	iOS/AutoBridge.c:6922	
-UNVERIFIED	debug.getupvalue	iOS/AutoBridge.c:6960	
-UNVERIFIED	debug.sethook	iOS/AutoBridge.c:7035	
-UNVERIFIED	debug.setupvalue	iOS/AutoBridge.c:6969	
-UNVERIFIED	device.airplane_mode_off	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	
-UNVERIFIED	device.airplane_mode_on	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	
-UNVERIFIED	device.bluetooth_off	Lua/compat/system.lua:226 → Lua/compat/system.lua:227	
-UNVERIFIED	device.bluetooth_on	Lua/compat/system.lua:226 → Lua/compat/system.lua:227	
-UNVERIFIED	device.change_resolution	Lua/compat/system.lua:239 → Lua/compat/system.lua:14	
-UNVERIFIED	device.data_off	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	
-UNVERIFIED	device.data_on	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	
-UNVERIFIED	device.home_double_tap	Lua/compat/system.lua:191 → iOS/AutoBridge.c:1259	
-UNVERIFIED	device.home_tap	Lua/compat/system.lua:190	
-UNVERIFIED	device.is_airplane_on	Lua/compat/system.lua:175 → Lua/compat/system.lua:171	
-UNVERIFIED	device.is_bluetooth_on	Lua/compat/system.lua:176 → Lua/compat/system.lua:37	
-UNVERIFIED	device.is_mute_on	Lua/compat/system.lua:175 → Lua/compat/system.lua:171	
-UNVERIFIED	device.is_reduce_motion_slide_on	Lua/compat/system.lua:175 → Lua/compat/system.lua:171	
-UNVERIFIED	device.is_wifi_on	Lua/compat/system.lua:175 → Lua/compat/system.lua:171	
-UNVERIFIED	device.join_wifi_safe	Lua/compat/system.lua:266 → Lua/compat/system.lua:249	
-UNVERIFIED	device.list_scanned_wifi	Lua/compat/system.lua:255 → Lua/compat/system.lua:9	
-UNVERIFIED	device.mute_off	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	
-UNVERIFIED	device.mute_on	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	
-UNVERIFIED	device.reduce_motion_slide_off	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	
-UNVERIFIED	device.reduce_motion_slide_on	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	
-UNVERIFIED	device.scan_wifi	Lua/compat/system.lua:263 → Lua/compat/system.lua:256	
-UNVERIFIED	device.scan_wifi_safe	Lua/compat/system.lua:263 → Lua/compat/system.lua:256	
-UNVERIFIED	device.scan_wifi_unsafe	Lua/compat/system.lua:263 → Lua/compat/system.lua:256	
-UNVERIFIED	device.start_scan_wifi	Lua/compat/system.lua:261 → Lua/compat/system.lua:256	
-UNVERIFIED	device.stop_sound	Lua/compat/system.lua:226 → iOS/AutoBridge.c:3293	
-UNVERIFIED	device.volume	Lua/compat/system.lua:203 → Lua/compat/system.lua:18	
-UNVERIFIED	device.vpn_off	Lua/handbook/handbook.lua:1767 → Lua/handbook/handbook.lua:1675	
-UNVERIFIED	device.vpn_on	Lua/handbook/handbook.lua:1766	
-UNVERIFIED	device.wifi_off	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	
-UNVERIFIED	device.wifi_on	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	
-UNVERIFIED	device.wifi_operation_info	Lua/compat/system.lua:254	
+UNVERIFIED	device.airplane_mode_off	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.airplane_mode_on	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.bluetooth_off	Lua/compat/system.lua:226 → Lua/compat/system.lua:227	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.bluetooth_on	Lua/compat/system.lua:226 → Lua/compat/system.lua:227	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.change_resolution	Lua/compat/system.lua:239 → Lua/compat/system.lua:14	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.data_off	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.data_on	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.home_double_tap	Lua/compat/system.lua:191 → iOS/AutoBridge.c:1259	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.home_tap	Lua/compat/system.lua:190	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.join_wifi_safe	Lua/compat/system.lua:266 → Lua/compat/system.lua:249	quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.mute_off	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.mute_on	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.reduce_motion_slide_off	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.reduce_motion_slide_on	Lua/compat/system.lua:177 → Lua/compat/system.lua:45	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.scan_wifi	Lua/compat/system.lua:263 → Lua/compat/system.lua:256	quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.scan_wifi_safe	Lua/compat/system.lua:263 → Lua/compat/system.lua:256	quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.scan_wifi_unsafe	Lua/compat/system.lua:263 → Lua/compat/system.lua:256	quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.start_scan_wifi	Lua/compat/system.lua:261 → Lua/compat/system.lua:256	quét hoặc nối Wi-Fi: đổi trạng thái mạng và trả tên mạng riêng, không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.stop_sound	Lua/compat/system.lua:226 → iOS/AutoBridge.c:3293	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.vpn_off	Lua/handbook/handbook.lua:1767 → Lua/handbook/handbook.lua:1675	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.vpn_on	Lua/handbook/handbook.lua:1766	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.wifi_off	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	device.wifi_on	Lua/compat/system.lua:199 → Lua/handbook/handbook.lua:1739	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	deviceIsAuth	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	
-UNVERIFIED	dialogInput	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	
-UNVERIFIED	dialogRet	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	
-UNVERIFIED	dispatch_after	Lua/compat/ffi_apple.c:370	
-UNVERIFIED	dispatch_async	Lua/compat/ffi_apple.c:368	
-UNVERIFIED	dispatch_barrier_async	Lua/compat/ffi_apple.c:369	
-UNVERIFIED	dispatch_barrier_sync	Lua/compat/ffi_apple.c:396	
-UNVERIFIED	dispatch_get_current_queue	Lua/compat/ffi_apple.c:305	
-UNVERIFIED	dispatch_get_global_queue	Lua/compat/ffi_apple.c:304	
-UNVERIFIED	dispatch_get_main_queue	Lua/compat/ffi_apple.c:303	
-UNVERIFIED	dispatch_get_work_queue	Lua/compat/ffi_apple.c:307	
-UNVERIFIED	dispatch_queue_attr_make_initially_inactive	Lua/compat/ffi_apple.c:330	
-UNVERIFIED	dispatch_queue_attr_make_with_autorelease_frequency	Lua/compat/ffi_apple.c:331	
-UNVERIFIED	dispatch_queue_attr_make_with_qos_class	Lua/compat/ffi_apple.c:336	
-UNVERIFIED	dispatch_queue_create	Lua/compat/ffi_apple.c:316	
-UNVERIFIED	dispatch_queue_create_with_target	Lua/compat/ffi_apple.c:321	
-UNVERIFIED	dispatch_sync	Lua/compat/ffi_apple.c:395	
-UNVERIFIED	dpopen.close	Lua/compat/std_proc.c:340	
-UNVERIFIED	dpopen.isdpopen	Lua/compat/std_proc.c:331	
-UNVERIFIED	dpopen.wclose	Lua/compat/std_proc.c:335	
+UNVERIFIED	dialogInput	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	dialogRet	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	ethconf.set_config	Lua/compat/system_net.lua:179 → Lua/compat/system_net.lua:20	đường ghi mới chạy với bản giả trên PC (docs/ORIGINAL-20261225.md “set_config”)
-UNVERIFIED	fakeGPS	Lua/compat/system.lua:163 → Lua/compat/std.c:105	
-UNVERIFIED	ffi.load		
-UNVERIFIED	file_manager_move	Lua/compat/std.lua:234 → Lua/compat/std.c:105	
-UNVERIFIED	findColorFuzzy	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	
-UNVERIFIED	findColorInRegion	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	
-UNVERIFIED	findColorInRegionFuzzy	Lua/compat/ts.lua:20 → Lua/compat/ts.lua:10	
-UNVERIFIED	findMultiColorInRegionFuzzy	Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10	
-UNVERIFIED	findMultiColorInRegionFuzzyByTable	Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10	
-UNVERIFIED	findMultiColorInRegionFuzzyExt	Lua/compat/ts.lua:21 → Lua/compat/ts.lua:10	
-UNVERIFIED	fix_xxt_dirs_permissions	Lua/compat/std.lua:374 → Lua/compat/std.lua:380	
-UNVERIFIED	getAppName	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	
-UNVERIFIED	getColor	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	
-UNVERIFIED	getColorRGB	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	
-UNVERIFIED	getDeviceID	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	
-UNVERIFIED	getNetIP	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	
-UNVERIFIED	getNetTime	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	
+UNVERIFIED	fix_xxt_dirs_permissions	Lua/compat/std.lua:374 → Lua/compat/std.lua:380	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	getNetIP	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	hỏi một máy chủ bên ngoài: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	getNetTime	Lua/compat/ts.lua:22 → Lua/compat/ts.lua:10	hỏi một máy chủ bên ngoài: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	getScreenResolution	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	
 UNVERIFIED	getVPNStatus	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	
-UNVERIFIED	get_call_address	Lua/compat/system.lua:436 → Lua/compat/system.lua:433	
-UNVERIFIED	gps.clear	Lua/compat/system.lua:162 → Lua/compat/std.c:105	
-UNVERIFIED	gps.fake	Lua/compat/system.lua:162 → Lua/compat/std.c:105	
-UNVERIFIED	hid_recording	Lua/compat/input.lua:312 → Lua/compat/input.c:113	
-UNVERIFIED	http.copy	Lua/handbook/handbook.lua:334 → Lua/handbook/handbook.lua:911	
-UNVERIFIED	http.copy_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.delete_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.head_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.lock	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	http.lock_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.mkcol	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	http.mkcol_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.move	Lua/handbook/handbook.lua:335 → Lua/handbook/handbook.lua:911	
-UNVERIFIED	http.move_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.options	Lua/handbook/handbook.lua:114 → Lua/handbook/handbook.lua:911	
-UNVERIFIED	http.options_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.patch	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	http.patch_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.post_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.propfind	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	http.propfind_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.proppatch	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	http.proppatch_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.put_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.request_stream	Lua/compat/net.lua:87 → Lua/compat/net.lua:77	
-UNVERIFIED	http.sse	Lua/compat/net.lua:79 → Lua/compat/net.lua:77	
-UNVERIFIED	http.trace	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	http.trace_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	http.unlock	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	http.unlock_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	image.load_cgimage	Lua/compat/image.c:320	
-UNVERIFIED	image.load_matrix	Lua/compat/image.c:121	
-UNVERIFIED	image.load_uiimage	Lua/compat/image.c:321	
-UNVERIFIED	image.release_cgimage	Lua/compat/image.c:322	
-UNVERIFIED	image.release_uiimage	Lua/compat/image.c:322	
 UNVERIFIED	initLog	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	
 UNVERIFIED	inputStr	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	
 UNVERIFIED	inputText	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	
-UNVERIFIED	ipaInstall	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	
-UNVERIFIED	isColor	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	
-UNVERIFIED	isDay	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	
+UNVERIFIED	ipaInstall	Lua/compat/ts.lua:23 → Lua/compat/ts.lua:10	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	keepScreen	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	
-UNVERIFIED	lfs.chdir	Lua/compat/std.lua:138 → iOS/AutoBridge.c:7415	
 UNVERIFIED	local_pose	Lua/compat/input.lua:434 → Lua/compat/input.lua:22	
 UNVERIFIED	local_toast	Lua/compat/input.lua:428 → Lua/compat/input.lua:17	
-UNVERIFIED	lockDevice	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	
-UNVERIFIED	logDebug	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	
-UNVERIFIED	luaExitIfCall	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	
-UNVERIFIED	lua_restart	iOS/AutoBridge.c:1895	
-UNVERIFIED	make_ptr_callable	Lua/compat/ffi_system.c:185	
-UNVERIFIED	make_ptr_readable	Lua/compat/ffi_system.c:185	
-UNVERIFIED	memoryRead	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	
-UNVERIFIED	memorySearch	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	
-UNVERIFIED	memoryWrite	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	
-UNVERIFIED	memory_read_str	Lua/compat/ffi.c:35	
-UNVERIFIED	memory_write_str	Lua/compat/ffi.c:43	
-UNVERIFIED	moveZoomIn	Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10	
-UNVERIFIED	moveZoomOut	Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10	
-UNVERIFIED	multiColor	Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10	
-UNVERIFIED	new_block_to_wrap_funcptr	Lua/compat/ffi_system.c:176	
-UNVERIFIED	new_fixed_block_8	Lua/compat/ffi_system.c:159	
-UNVERIFIED	new_fixed_block_x	Lua/compat/ffi_system.c:160	
-UNVERIFIED	new_fixed_block_x_stret	Lua/compat/ffi_system.c:168	
-UNVERIFIED	notification_center_post		
-UNVERIFIED	notifyVibrate	Lua/compat/system.lua:449 → Lua/compat/system.lua:18	
-UNVERIFIED	notify_post		
-UNVERIFIED	objc_autorelease		
-UNVERIFIED	objc_autoreleasePoolPop		
-UNVERIFIED	objc_autoreleasePoolPush		
-UNVERIFIED	objc_choose		
-UNVERIFIED	objc_description		
-UNVERIFIED	objc_getAssociatedObject		
-UNVERIFIED	objc_release		
-UNVERIFIED	objc_removeAssociatedObjects		
-UNVERIFIED	objc_retain		
-UNVERIFIED	objc_setAssociatedObject		
-UNVERIFIED	objc_throw		
-UNVERIFIED	objc_try_catch		
-UNVERIFIED	objc_try_only		
-UNVERIFIED	openURL	Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10	
-UNVERIFIED	os.setlocale	Lua/compat/std_proc.c:488	
-UNVERIFIED	pasteboard.dump	Lua/compat/system.lua:356 → Lua/compat/system.lua:354	
-UNVERIFIED	playAudio	Lua/compat/system.lua:451	
-UNVERIFIED	pos.cmpColor	Lua/compat/ts.c:74	
-UNVERIFIED	pos.cmpMultiPosColor	Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10	
-UNVERIFIED	pos.cmp_color	Lua/compat/ts.c:74	
-UNVERIFIED	pos.compare_color	Lua/compat/ts.c:74	
-UNVERIFIED	pos.dbclick	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	
-UNVERIFIED	pos.double_click	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	
-UNVERIFIED	pos.gmatchUI	Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10	
-UNVERIFIED	pos.isNotUI	Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10	
-UNVERIFIED	pos.isUI	Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10	
-UNVERIFIED	pos.polarProjection	Lua/compat/ts.c:70	
-UNVERIFIED	pos.polar_projection	Lua/compat/ts.c:70	
-UNVERIFIED	pos.touchMoveTo	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	
-UNVERIFIED	post_distributed_notification		
-UNVERIFIED	profile.clear	Lua/compat/system.lua:414	
-UNVERIFIED	profile.filter	Lua/compat/system.lua:401 → Lua/compat/system.lua:22	
-UNVERIFIED	profile.install	Lua/compat/system.lua:407 → Lua/compat/system.lua:18	
-UNVERIFIED	profile.remove	Lua/compat/system.lua:413 → Lua/compat/system.lua:18	
+UNVERIFIED	lockDevice	Lua/compat/ts.lua:24 → Lua/compat/ts.lua:10	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	lua_restart	iOS/AutoBridge.c:1895	khởi động lại script: không ghi được câu trả lời trong một lượt hỏi (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	notifyVibrate	Lua/compat/system.lua:449 → Lua/compat/system.lua:18	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	openURL	Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	pasteboard.dump	Lua/compat/system.lua:356 → Lua/compat/system.lua:354	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	playAudio	Lua/compat/system.lua:451	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	profile.filter	Lua/compat/system.lua:401 → Lua/compat/system.lua:22	chưa hỏi bản gốc: không rõ có ghi hồ sơ hay tệp nhật ký của nó không (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	profile.install	Lua/compat/system.lua:407 → Lua/compat/system.lua:18	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	profile.remove	Lua/compat/system.lua:413 → Lua/compat/system.lua:18	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	randomTap	Lua/compat/ts.lua:25 → Lua/compat/ts.lua:10	
-UNVERIFIED	readPasteboard	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	
-UNVERIFIED	reject_call	Lua/compat/system.lua:435 → Lua/compat/system.lua:433	
-UNVERIFIED	release_fixed_block	Lua/compat/ffi_system.c:182	
-UNVERIFIED	resetIDLETimer	Lua/compat/std.lua:439	
-UNVERIFIED	runApp	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	
-UNVERIFIED	sb_ping		
-UNVERIFIED	screen.capture3	Lua/compat/image.lua:346 → Lua/compat/image.lua:345	
-UNVERIFIED	screen.is_kept	iOS/AutoBridge.c:894	
+UNVERIFIED	readPasteboard	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	reject_call	Lua/compat/system.lua:435 → Lua/compat/system.lua:433	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	resetIDLETimer	Lua/compat/std.lua:439	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	runApp	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	mở, đóng, cài hoặc gỡ thứ trên máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	screen.set_dev_size	iOS/AutoBridge.c:887	
-UNVERIFIED	screen.surfbytes	Lua/compat/image.lua:348 → Lua/compat/image.lua:345	
-UNVERIFIED	setAirplaneMode	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	
-UNVERIFIED	setAutoLockTime	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	
-UNVERIFIED	setBTEnable	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	
-UNVERIFIED	setBacklightLevel	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	
-UNVERIFIED	setCellularDataEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	
-UNVERIFIED	setDeviceOrient	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	
-UNVERIFIED	setRotationLockEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	
-UNVERIFIED	setVPNEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	
-UNVERIFIED	setVolumeLevel	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	
-UNVERIFIED	setWifiEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	
-UNVERIFIED	shakeDevice	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	
-UNVERIFIED	showFloatButton	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	
-UNVERIFIED	simple_http.get	Lua/compat/net.lua:90 → Lua/compat/net.lua:77	
-UNVERIFIED	simple_http.post	Lua/compat/net.lua:90 → Lua/compat/net.lua:77	
-UNVERIFIED	snapAndSave	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	
+UNVERIFIED	setAirplaneMode	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	setAutoLockTime	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	setBTEnable	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	setBacklightLevel	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	setCellularDataEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	setRotationLockEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	setVPNEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	setVolumeLevel	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	setWifiEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	shakeDevice	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	showFloatButton	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	snapAndSave	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	snapshotRegion	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	
-UNVERIFIED	snapshotScreen	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	
-UNVERIFIED	string.crc32	Lua/compat/std_libs.c:126	
 UNVERIFIED	string.fromgbk	iOS/AutoBridge.c:1798	
-UNVERIFIED	string.lzma	Lua/compat/std_libs.c:184	
-UNVERIFIED	string.pad_end	Lua/compat/std.lua:90 → Lua/compat/std.lua:43	
-UNVERIFIED	string.pad_start	Lua/compat/std.lua:90 → Lua/compat/std.lua:43	
-UNVERIFIED	string.qr_encode	Lua/compat/std.lua:69 → iOS/AutoBridge.c:5316	
-UNVERIFIED	string.unlzma	Lua/compat/std_libs.c:185	
-UNVERIFIED	sys.dismiss_alerts	Lua/compat/system.lua:310 → iOS/AutoBridge.c:1259	
-UNVERIFIED	sys.getegid	Lua/compat/std.lua:305 → Lua/compat/std_proc.c:470	
-UNVERIFIED	sys.getgid	Lua/compat/std.lua:305 → Lua/compat/std_proc.c:469	
-UNVERIFIED	sys.getpid	iOS/AutoBridge.c:1969	
-UNVERIFIED	sys.getppid	iOS/AutoBridge.c:1970	
-UNVERIFIED	sys.hide_keyboard	Lua/compat/system.lua:317	
-UNVERIFIED	sys.remove_all_xattrs	Lua/compat/system.lua:500 → Lua/compat/std_proc.c:519	
-UNVERIFIED	sys.set_language	Lua/compat/system.lua:308 → Lua/compat/system.lua:307	
 UNVERIFIED	sys.set_location_services	Lua/compat/system.lua:298 → Lua/compat/system.lua:14	câu lỗi đối số chưa hỏi (docs/ORIGINAL-20261225.md dòng 398)
 UNVERIFIED	sys.set_personalized_advertising	Lua/compat/system.lua:304 → Lua/compat/system.lua:14	câu lỗi đối số chưa hỏi (docs/ORIGINAL-20261225.md dòng 398)
 UNVERIFIED	sys.set_user_tracking	Lua/compat/system.lua:304 → Lua/compat/system.lua:14	câu lỗi đối số chưa hỏi (docs/ORIGINAL-20261225.md dòng 398)
-UNVERIFIED	sys.setegid	Lua/compat/std_proc.c:475	
-UNVERIFIED	sys.seteuid	Lua/compat/std_proc.c:473	
-UNVERIFIED	sys.setgid	Lua/compat/std_proc.c:474	
-UNVERIFIED	sys.setuid	Lua/compat/std_proc.c:472	
-UNVERIFIED	sys.sleep	Lua/handbook/handbook.lua:643 → Lua/handbook/handbook.lua:468	
-UNVERIFIED	sysLog	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	
-UNVERIFIED	table.deep_print	Lua/handbook/handbook.lua:132 → Lua/handbook/handbook.lua:109	
-UNVERIFIED	thread.center_loop_set	Lua/handbook/handbook.lua:628 → Lua/handbook/handbook.lua:615	
 UNVERIFIED	thread.exit	Lua/handbook/handbook.lua:554 → Lua/handbook/handbook.lua:541	
 UNVERIFIED	thread.set_block	Lua/handbook/handbook.lua:621 → Lua/handbook/handbook.lua:541	
 UNVERIFIED	touch.init	Lua/compat/input.lua:178 → Lua/compat/input.lua:22	
 UNVERIFIED	touch.set_accuracy	Lua/compat/input.lua:179 → Lua/compat/input.lua:22	
 UNVERIFIED	touch.set_mode	Lua/compat/input.lua:181 → Lua/compat/input.lua:22	
-UNVERIFIED	ui_element_builtin.click	Lua/compat/input.lua:442 → Lua/compat/input.lua:40	
-UNVERIFIED	ui_element_builtin.expand	Lua/compat/input.lua:442 → Lua/compat/input.lua:40	
-UNVERIFIED	ui_element_builtin.set_auto_restart_call_count_threshold	Lua/compat/input.lua:443 → Lua/compat/input.lua:40	
-UNVERIFIED	ui_element_builtin.set_checked	Lua/compat/input.lua:443 → Lua/compat/input.lua:40	
-UNVERIFIED	unlockDevice	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	
-UNVERIFIED	utils.clear_contacts_start	Lua/compat/system.lua:367	
-UNVERIFIED	utils.close_code_scanner	iOS/AutoBridge.c:5381	
-UNVERIFIED	utils.net_ip	Lua/compat/system.lua:371	
-UNVERIFIED	vibrator	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	
-UNVERIFIED	wLog	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	
-UNVERIFIED	webview.rect	Lua/compat/input.lua:358	
-UNVERIFIED	whoAmI	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	
+UNVERIFIED	ui_element_builtin.click	Lua/compat/input.lua:442 → Lua/compat/input.lua:40	lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc (docs/ORIGINAL-20261225.md “ui_element 0.6.6”)
+UNVERIFIED	ui_element_builtin.expand	Lua/compat/input.lua:442 → Lua/compat/input.lua:40	lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc (docs/ORIGINAL-20261225.md “ui_element 0.6.6”)
+UNVERIFIED	ui_element_builtin.set_auto_restart_call_count_threshold	Lua/compat/input.lua:443 → Lua/compat/input.lua:40	lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc (docs/ORIGINAL-20261225.md “ui_element 0.6.6”)
+UNVERIFIED	ui_element_builtin.set_checked	Lua/compat/input.lua:443 → Lua/compat/input.lua:40	lỗi đối số đã đối chiếu; lượt chạy thật bấm hoặc đổi dịch vụ nên không gọi trên bản gốc (docs/ORIGINAL-20261225.md “ui_element 0.6.6”)
+UNVERIFIED	unlockDevice	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	utils.clear_contacts_start	Lua/compat/system.lua:367	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	utils.close_code_scanner	iOS/AutoBridge.c:5381	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	vibrator	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	lời gọi nào cũng bấm, lắc, rung, phát tiếng, khoá máy, nghe máy hoặc thêm ảnh: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	wLog	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	chưa hỏi bản gốc: không rõ có ghi hồ sơ hay tệp nhật ký của nó không (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	wificonf.set_config	Lua/compat/system_net.lua:136 → Lua/compat/system_net.lua:47	đường ghi mới chạy với bản giả trên PC (docs/ORIGINAL-20261225.md “set_config”)
-UNVERIFIED	writePasteboard	Lua/compat/ts.lua:29 → Lua/compat/ts.lua:10	
+UNVERIFIED	writePasteboard	Lua/compat/ts.lua:29 → Lua/compat/ts.lua:10	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	x509_verify	Lua/compat/net.lua:44	
-UNVERIFIED	xpp.dismiss_ui	Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333	
-UNVERIFIED	xpp.ui_dismiss	Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333	
-UNVERIFIED	xpp.xui.dismiss	Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333	
-UNVERIFIED	xpp.xui.reload	Lua/compat/input.lua:406 → Lua/compat/input.lua:418	
-UNVERIFIED	xpp.xui.show	Lua/compat/input.lua:340 → Lua/compat/input.lua:417	
-UNVERIFIED	xui_dialog_dismiss	Lua/compat/input.lua:400 → Lua/compat/input.lua:27	
-UNVERIFIED	xui_dialog_show	Lua/compat/input.lua:399 → Lua/compat/input.lua:17	
+UNVERIFIED	xpp.xui.reload	Lua/compat/input.lua:406 → Lua/compat/input.lua:418	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	xpp.xui.show	Lua/compat/input.lua:340 → Lua/compat/input.lua:417	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	xui_dialog_dismiss	Lua/compat/input.lua:400 → Lua/compat/input.lua:27	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	xui_dialog_show	Lua/compat/input.lua:399 → Lua/compat/input.lua:17	hiện hoặc đóng cửa sổ trên máy; xui_dialog_dismiss() không đối số làm tiến trình script của bản gốc kết thúc: không gọi (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	xxtouch_ping	Lua/compat/std.lua:374 → Lua/compat/std.lua:380	
-UNVERIFIED	require('CPDMsgCenter')	Lua/compat/system_net.lua:368 → Lua/compat/system_net.lua:366	
-UNVERIFIED	require('alien').load	Lua/compat/ffi_alien.lua:98	
-UNVERIFIED	require('alien_c').load	Lua/compat/ffi_alien.lua:98	
-UNVERIFIED	require('argchecker').bad_arg	Lua/compat/std_extra.lua:25 → Lua/compat/std_extra.lua:12	
-UNVERIFIED	require('argchecker').check_value	Lua/compat/std_extra.lua:26 → Lua/compat/std_extra.lua:16	
-UNVERIFIED	require('argchecker').check_value_ex	Lua/compat/std_extra.lua:30 → Lua/compat/std_extra.lua:16	
-UNVERIFIED	require('argchecker').opt_value	Lua/compat/std_extra.lua:34 → Lua/compat/std_extra.lua:16	
-UNVERIFIED	require('argchecker').opt_value_ex	Lua/compat/std_extra.lua:38 → Lua/compat/std_extra.lua:16	
-UNVERIFIED	require('ddddocr').version	Lua/compat/image_models.lua:98	
-UNVERIFIED	require('ev').Signal.new	Lua/compat/net_ev.lua:65 → Lua/compat/net_ev.lua:78	
-UNVERIFIED	require('image.cv').new_paddle_ocr	Lua/compat/image_paddle.lua:115 → Lua/compat/image_cv.c:106	
-UNVERIFIED	require('image.cv').stitch_long	Lua/compat/image_cv.lua:358 → Lua/compat/image_cv.c:106	
 UNVERIFIED	require('localization').pin_current	Lua/compat/system_net.lua:319 → Lua/compat/system_net.lua:313	chưa gọi trên bản gốc, hành vi là của XtouchPR (docs/ORIGINAL-20261225.md “Phần chưa làm của nhóm này”)
 UNVERIFIED	require('localization').pin_script_current	Lua/compat/system_net.lua:320 → Lua/compat/system_net.lua:313	chưa gọi trên bản gốc, hành vi là của XtouchPR (docs/ORIGINAL-20261225.md “Phần chưa làm của nhóm này”)
 UNVERIFIED	require('localization').set_configured_language	Lua/compat/system_net.lua:304 → Lua/compat/system_net.lua:219	chưa gọi trên bản gốc, hành vi là của XtouchPR (docs/ORIGINAL-20261225.md “Phần chưa làm của nhóm này”)
-UNVERIFIED	require('make_print')	Lua/compat/std.lua:360 → iOS/AutoBridge.c:5967	
-UNVERIFIED	require('minirsa').private_decrypt	Lua/compat/std_extra.lua:442 → Lua/compat/std_extra.lua:444	
-UNVERIFIED	require('minirsa').private_encrypt	Lua/compat/std_extra.lua:442 → Lua/compat/std_extra.lua:444	
-UNVERIFIED	require('minirsa').private_sign	Lua/compat/std_extra.lua:453 → Lua/compat/std.lua:51	
-UNVERIFIED	require('minirsa').public_decrypt	Lua/compat/std_extra.lua:442 → Lua/compat/std_extra.lua:444	
-UNVERIFIED	require('minirsa').public_encrypt	Lua/compat/std_extra.lua:442 → Lua/compat/std_extra.lua:444	
-UNVERIFIED	require('minirsa').public_verify	Lua/compat/std_extra.lua:458 → Lua/compat/std.lua:51	
-UNVERIFIED	require('no_os_execute').run_cmd	Lua/compat/std_extra.lua:561	
-UNVERIFIED	require('no_os_execute').system	Lua/compat/std_extra.lua:562	
-UNVERIFIED	require('objc').SEL	Lua/compat/ffi_objc.lua:32 → Lua/compat/ffi_objc.lua:31	
-UNVERIFIED	require('objc').addmethodimp	Lua/compat/ffi_objc.lua:174 → Lua/compat/ffi_objc.lua:34	
-UNVERIFIED	require('objc').block	Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85	
-UNVERIFIED	require('objc').class_name	Lua/compat/ffi_objc.lua:149 → Lua/compat/ffi_objc.lua:30	
-UNVERIFIED	require('objc').classes	Lua/compat/ffi_objc.lua:148	
-UNVERIFIED	require('objc').classname	Lua/compat/ffi_objc.lua:149 → Lua/compat/ffi_objc.lua:30	
-UNVERIFIED	require('objc').dispatch.async	Lua/compat/ffi_objc.lua:254 → Lua/compat/ffi_apple.c:368	
-UNVERIFIED	require('objc').dispatch.sync	Lua/compat/ffi_objc.lua:254 → Lua/compat/ffi_apple.c:395	
-UNVERIFIED	require('objc').ipairs	Lua/compat/ffi_objc.lua:189 → Lua/compat/ffi_objc.lua:127	
-UNVERIFIED	require('objc').isa	Lua/compat/ffi_objc.lua:152 → Lua/compat/ffi_objc.lua:34	
-UNVERIFIED	require('objc').ivar	Lua/compat/ffi_objc.lua:156 → Lua/compat/ffi_objc.lua:29	
-UNVERIFIED	require('objc').ivars	Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40	
-UNVERIFIED	require('objc').metaclass	Lua/compat/ffi_objc.lua:151 → Lua/compat/ffi_objc.lua:33	
-UNVERIFIED	require('objc').method	Lua/compat/ffi_objc.lua:155 → Lua/compat/ffi_objc.lua:29	
-UNVERIFIED	require('objc').methodimp	Lua/compat/ffi_objc.lua:158 → Lua/compat/ffi_objc.lua:85	
-UNVERIFIED	require('objc').methods	Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40	
-UNVERIFIED	require('objc').new_block	Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85	
-UNVERIFIED	require('objc').newblock	Lua/compat/ffi_objc.lua:196 → Lua/compat/ffi_objc.lua:85	
-UNVERIFIED	require('objc').newclass	Lua/compat/ffi_objc.lua:176 → Lua/compat/ffi_objc.lua:29	
-UNVERIFIED	require('objc').pairs	Lua/compat/ffi_objc.lua:190 → Lua/compat/ffi_objc.lua:127	
-UNVERIFIED	require('objc').properties	Lua/compat/ffi_objc.lua:154 → Lua/compat/ffi_objc.lua:40	
-UNVERIFIED	require('objc').property	Lua/compat/ffi_objc.lua:157 → Lua/compat/ffi_objc.lua:29	
-UNVERIFIED	require('objc').responds	Lua/compat/ffi_objc.lua:153 → Lua/compat/ffi_objc.lua:31	
-UNVERIFIED	require('objc').setmethodimp	Lua/compat/ffi_objc.lua:175 → Lua/compat/ffi_objc.lua:34	
-UNVERIFIED	require('objc').superclass	Lua/compat/ffi_objc.lua:150 → Lua/compat/ffi_objc.lua:29	
-UNVERIFIED	require('objc').tolua	Lua/compat/ffi_objc.lua:184 → Lua/compat/ffi.c:32	
-UNVERIFIED	require('objc').toobj	Lua/compat/ffi_objc.lua:183 → Lua/compat/ffi_objc.lua:99	
-UNVERIFIED	require('openssl').FIPS_mode	Lua/extlibs/openssl.lua:287 → Lua/extlibs/openssl.lua:20	
-UNVERIFIED	require('openssl').asn1.get_object	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').asn1.new_object	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').asn1.new_string	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').asn1.new_utctime	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').asn1.txt2nid	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').base64	Lua/extlibs/openssl.lua:255 → Lua/extlibs/openssl.lua:13	
-UNVERIFIED	require('openssl').bio.accept	Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bio.connect	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bio.dgram	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bio.fd	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bio.file	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bio.filter	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bio.pair	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__add	Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__div	Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__eq	Lua/extlibs/openssl.lua:329 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__lt	Lua/extlibs/openssl.lua:329 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__mod	Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__mul	Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__pow	Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__sub	Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.__unm	Lua/extlibs/openssl.lua:328 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.aprime	Lua/extlibs/openssl.lua:324 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.bits	Lua/extlibs/openssl.lua:322 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.divmod	Lua/extlibs/openssl.lua:315 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.gcd	Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.invmod	Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.isneg	Lua/extlibs/openssl.lua:323 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.isprime	Lua/extlibs/openssl.lua:324 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.mod	Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.powmod	Lua/extlibs/openssl.lua:319 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.rmod	Lua/extlibs/openssl.lua:316 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.sub	Lua/extlibs/openssl.lua:313 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').bn.tonumber	Lua/extlibs/openssl.lua:275 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cipher.cipher	Lua/extlibs/openssl.lua:108 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').cipher.decrypt	Lua/extlibs/openssl.lua:104 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').cipher.decrypt_new	Lua/extlibs/openssl.lua:118 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').cipher.encrypt	Lua/extlibs/openssl.lua:100 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').cipher.encrypt_new	Lua/extlibs/openssl.lua:118 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').cipher.get	Lua/extlibs/openssl.lua:99 → Lua/extlibs/openssl.lua:66	
-UNVERIFIED	require('openssl').cipher.list	Lua/extlibs/openssl.lua:98	
-UNVERIFIED	require('openssl').cipher.new	Lua/extlibs/openssl.lua:112 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').clear_error	Lua/extlibs/openssl.lua:284	
-UNVERIFIED	require('openssl').cms.EncryptedData_decrypt	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.EncryptedData_encrypt	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.compress	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.decrypt	Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.digest_create	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.digest_verify	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.encrypt	Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.export	Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.new	Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.read	Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.sign	Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.uncompress	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').cms.verify	Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').dh.generate_parameters	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').digest.get	Lua/extlibs/openssl.lua:184 → Lua/extlibs/openssl.lua:66	
-UNVERIFIED	require('openssl').digest.list	Lua/extlibs/openssl.lua:183	
-UNVERIFIED	require('openssl').digest.new	Lua/extlibs/openssl.lua:185 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').digest.signInit	Lua/extlibs/openssl.lua:187 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').digest.verifyInit	Lua/extlibs/openssl.lua:187 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').ec.read	Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').error	Lua/extlibs/openssl.lua:282	
-UNVERIFIED	require('openssl').errors	Lua/extlibs/openssl.lua:283	
-UNVERIFIED	require('openssl').hmac.hmac	Lua/extlibs/openssl.lua:227 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').hmac.new	Lua/extlibs/openssl.lua:222 → Lua/extlibs/openssl.lua:19	
-UNVERIFIED	require('openssl').kdf.derive	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').lhash_read	Lua/extlibs/openssl.lua:288 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').list	Lua/extlibs/openssl.lua:278 → Lua/extlibs/openssl.lua:12	
-UNVERIFIED	require('openssl').ocsp.basicresp_new	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').ocsp.certid_new	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').ocsp.request_new	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').ocsp.request_read	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkcs12.export	Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkcs12.read	Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkcs7.decrypt	Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkcs7.encrypt	Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkcs7.new	Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkcs7.read	Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkcs7.sign	Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkcs7.verify	Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.bits	Lua/extlibs/openssl.lua:322 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.ctx_new	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.decrypt	Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.derive	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.encrypt	Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.export	Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.get_public	Lua/extlibs/openssl.lua:365 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.is_private	Lua/extlibs/openssl.lua:363 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.new	Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.open	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.read	Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.seal	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.sign	Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').pkey.verify	Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').rand_status	Lua/extlibs/openssl.lua:285	
-UNVERIFIED	require('openssl').rand_write	Lua/extlibs/openssl.lua:288 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').random	Lua/extlibs/openssl.lua:243 → Lua/extlibs/openssl.lua:12	
-UNVERIFIED	require('openssl').rsa.decrypt	Lua/extlibs/openssl.lua:105 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').rsa.encrypt	Lua/extlibs/openssl.lua:101 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').rsa.export	Lua/extlibs/openssl.lua:367 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').rsa.parse	Lua/extlibs/openssl.lua:381 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').rsa.read	Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').rsa.sign	Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').rsa.verify	Lua/extlibs/openssl.lua:199 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').srp.get_default_gN	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').ssl.ctx_new	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').ts.req_new	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').ts.resp_ctx_new	Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').x509.new	Lua/extlibs/openssl.lua:113 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('openssl').x509.read	Lua/extlibs/openssl.lua:348 → Lua/extlibs/openssl.lua:11	
-UNVERIFIED	require('path.fs').chdir	Lua/compat/std.lua:138 → iOS/AutoBridge.c:7415	
-UNVERIFIED	require('path.lfs.fs').chdir	Lua/compat/std.lua:138 → iOS/AutoBridge.c:7415	
-UNVERIFIED	require('posix').abort	Lua/compat/std_posix.lua:29 → iOS/AutoBridge.c:1917	
-UNVERIFIED	require('posix').alarm	Lua/compat/std_posix.lua:25 → Lua/compat/std_posix.lua:6	
-UNVERIFIED	require('posix').killpg	Lua/compat/std_posix.lua:34 → Lua/compat/std_posix.lua:6	
-UNVERIFIED	require('posix').raise	Lua/compat/std_posix.lua:35 → Lua/compat/std_posix.lua:6	
-UNVERIFIED	require('posix.signal').killpg	Lua/compat/std_posix.lua:34 → Lua/compat/std_posix.lua:6	
-UNVERIFIED	require('posix.signal').raise	Lua/compat/std_posix.lua:35 → Lua/compat/std_posix.lua:6	
-UNVERIFIED	require('posix.signal').signal	Lua/compat/std_proc.c:371	
-UNVERIFIED	require('posix.stdlib').abort	Lua/compat/std_posix.lua:29 → iOS/AutoBridge.c:1917	
-UNVERIFIED	require('posix.sys').spawn	Lua/compat/std_posix.lua:58 → Lua/compat/std_proc.c:455	
-UNVERIFIED	require('posix.unistd')._exit	Lua/compat/std_posix.lua:23 → iOS/AutoBridge.c:1917	
-UNVERIFIED	require('posix.unistd').alarm	Lua/compat/std_posix.lua:25 → Lua/compat/std_posix.lua:6	
-UNVERIFIED	require('re').compile	iOS/AutoBridge.c:5736	
-UNVERIFIED	require('re').find	iOS/AutoBridge.c:5752 → iOS/AutoBridge.c:5736	
-UNVERIFIED	require('re').gsub	iOS/AutoBridge.c:5765 → iOS/AutoBridge.c:5736	
-UNVERIFIED	require('re').match	iOS/AutoBridge.c:5743 → iOS/AutoBridge.c:5736	
-UNVERIFIED	require('re').updatelocale	iOS/AutoBridge.c:5550	
-UNVERIFIED	require('relabel').calcline	iOS/AutoBridge.c:5802	
-UNVERIFIED	require('relabel').compile	iOS/AutoBridge.c:5816 → iOS/AutoBridge.c:5809	
-UNVERIFIED	require('relabel').find	iOS/AutoBridge.c:5847 → iOS/AutoBridge.c:5816	
-UNVERIFIED	require('relabel').gsub	iOS/AutoBridge.c:5860 → iOS/AutoBridge.c:5816	
-UNVERIFIED	require('relabel').match	iOS/AutoBridge.c:5838 → iOS/AutoBridge.c:5816	
-UNVERIFIED	require('relabel').updatelocale	iOS/AutoBridge.c:5600	
-UNVERIFIED	require('spawn').start	Lua/compat/ffi_spawn.lua:16 → Lua/compat/ffi.c:77	
-UNVERIFIED	require('spawn').system	Lua/compat/ffi_spawn.lua:25	
-UNVERIFIED	require('spawn.wait').waitpid	Lua/compat/ffi_spawn.lua:5 → Lua/compat/ffi.c:55	
-UNVERIFIED	require('sz').pos.cmpColor	Lua/compat/ts.c:74	
-UNVERIFIED	require('sz').pos.cmpMultiPosColor	Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10	
-UNVERIFIED	require('sz').pos.cmp_color	Lua/compat/ts.c:74	
-UNVERIFIED	require('sz').pos.compare_color	Lua/compat/ts.c:74	
-UNVERIFIED	require('sz').pos.dbclick	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	
-UNVERIFIED	require('sz').pos.double_click	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	
-UNVERIFIED	require('sz').pos.gmatchUI	Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10	
-UNVERIFIED	require('sz').pos.isNotUI	Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10	
-UNVERIFIED	require('sz').pos.isUI	Lua/compat/ts.lua:14 → Lua/compat/ts.lua:10	
-UNVERIFIED	require('sz').pos.polarProjection	Lua/compat/ts.c:70	
-UNVERIFIED	require('sz').pos.polar_projection	Lua/compat/ts.c:70	
-UNVERIFIED	require('sz').pos.touchMoveTo	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	
-UNVERIFIED	require('sz').system.MGCopyAnswer	Lua/compat/system.lua:285 → Lua/compat/system.lua:18	
-UNVERIFIED	require('sz').system.available_memory	Lua/handbook/handbook.lua:677 → iOS/AutoBridge.c:1950	
-UNVERIFIED	require('sz').system.clear_dir	Lua/handbook/handbook.lua:341 → iOS/AutoBridge.c:6234	
-UNVERIFIED	require('sz').system.dlopen	Lua/compat/system.lua:501 → Lua/compat/std_proc.c:576	
-UNVERIFIED	require('sz').system.free_disk_space	Lua/compat/system.lua:290 → Lua/compat/system.lua:14	
-UNVERIFIED	require('sz').system.getegid	Lua/compat/std.lua:305 → Lua/compat/std_proc.c:470	
-UNVERIFIED	require('sz').system.getgid	Lua/compat/std.lua:305 → Lua/compat/std_proc.c:469	
-UNVERIFIED	require('sz').system.getpid	iOS/AutoBridge.c:1969	
-UNVERIFIED	require('sz').system.getppid	iOS/AutoBridge.c:1970	
-UNVERIFIED	require('sz').system.hide_keyboard	Lua/compat/system.lua:317	
-UNVERIFIED	require('sz').system.kill	Lua/compat/system.lua:498 → Lua/compat/system.lua:495	
-UNVERIFIED	require('sz').system.killall	Lua/compat/system.lua:501 → Lua/compat/system.lua:495	
-UNVERIFIED	require('sz').system.localwifiaddr	Lua/compat/system.lua:184 → Lua/compat/system.lua:14	
-UNVERIFIED	require('sz').system.location_services	Lua/handbook/handbook.lua:733 → iOS/AutoBridge.c:7479	
-UNVERIFIED	require('sz').system.memory_info	Lua/compat/system.lua:289	
-UNVERIFIED	require('sz').system.mgcopyanswer	Lua/compat/system.lua:286 → Lua/compat/system.lua:285	
-UNVERIFIED	require('sz').system.net_time	Lua/handbook/handbook.lua:684 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	require('sz').system.nohup	Lua/compat/std.lua:310 → Lua/compat/std_proc.c:371	
-UNVERIFIED	require('sz').system.personalized_advertising	Lua/compat/system.lua:301 → Lua/compat/system.lua:303	
-UNVERIFIED	require('sz').system.port	Lua/compat/std.lua:320	
-UNVERIFIED	require('sz').system.reduce_motion	Lua/compat/system.lua:208 → Lua/compat/system.lua:210	
-UNVERIFIED	require('sz').system.reduce_motion_slide	Lua/compat/system.lua:181 → Lua/compat/system.lua:210	
-UNVERIFIED	require('sz').system.remove_all_xattrs	Lua/compat/system.lua:500 → Lua/compat/std_proc.c:519	
-UNVERIFIED	require('sz').system.respring	Lua/compat/system_net.lua:209	
-UNVERIFIED	require('sz').system.rm_rf	Lua/compat/std.lua:313 → Lua/compat/std.lua:30	
-UNVERIFIED	require('sz').system.rnd	Lua/handbook/handbook.lua:683 → iOS/AutoBridge.c:7469	
-UNVERIFIED	require('sz').system.set_autolock_time	Lua/compat/system.lua:219 → Lua/compat/system.lua:14	
-UNVERIFIED	require('sz').system.set_language	Lua/compat/system.lua:308 → Lua/compat/system.lua:307	
-UNVERIFIED	require('sz').system.set_location_services	Lua/compat/system.lua:298 → Lua/compat/system.lua:14	
-UNVERIFIED	require('sz').system.set_personalized_advertising	Lua/compat/system.lua:304 → Lua/compat/system.lua:14	
-UNVERIFIED	require('sz').system.set_user_tracking	Lua/compat/system.lua:304 → Lua/compat/system.lua:14	
-UNVERIFIED	require('sz').system.setegid	Lua/compat/std_proc.c:475	
-UNVERIFIED	require('sz').system.seteuid	Lua/compat/std_proc.c:473	
-UNVERIFIED	require('sz').system.setgid	Lua/compat/std_proc.c:474	
-UNVERIFIED	require('sz').system.setuid	Lua/compat/std_proc.c:472	
-UNVERIFIED	require('sz').system.signal	Lua/compat/std.lua:309 → Lua/compat/std.lua:51	
-UNVERIFIED	require('sz').system.sleep	Lua/handbook/handbook.lua:643 → Lua/handbook/handbook.lua:468	
-UNVERIFIED	require('sz').system.task	Lua/compat/std.lua:394 → Lua/compat/std.lua:51	
-UNVERIFIED	require('sz').system.toast	Lua/compat/system.lua:482 → iOS/AutoBridge.c:1288	
-UNVERIFIED	require('sz').system.user_tracking	Lua/compat/system.lua:301 → Lua/compat/system.lua:303	
-UNVERIFIED	require('table_deep').deep_print	Lua/handbook/handbook.lua:132 → Lua/handbook/handbook.lua:109	
-UNVERIFIED	require('table_deep').dump_t	Lua/compat/std_extra.lua:157	
-UNVERIFIED	require('ui_element').expand	Lua/compat/input.lua:442 → Lua/compat/input.lua:40	
+UNVERIFIED	require('objc').dispatch.async	Lua/compat/ffi_objc.lua:254 → Lua/compat/ffi_apple.c:368	chỉ hỏi được là có bảng dispatch: gọi thẳng vào libdispatch, sai đối số là chết tiến trình bản gốc (tests/ffi/dispatch.lua)
+UNVERIFIED	require('objc').dispatch.sync	Lua/compat/ffi_objc.lua:254 → Lua/compat/ffi_apple.c:395	chỉ hỏi được là có bảng dispatch: gọi thẳng vào libdispatch, sai đối số là chết tiến trình bản gốc (tests/ffi/dispatch.lua)
+UNVERIFIED	require('posix').abort	Lua/compat/std_posix.lua:29 → iOS/AutoBridge.c:1917	kết thúc tiến trình của script nên không hỏi được bản gốc; ở đây chỉ kết thúc script, trong tiến trình con thì mã 134 (Lua/compat/std_posix.lua)
+UNVERIFIED	require('posix.stdlib').abort	Lua/compat/std_posix.lua:29 → iOS/AutoBridge.c:1917	kết thúc tiến trình của script nên không hỏi được bản gốc; ở đây chỉ kết thúc script, trong tiến trình con thì mã 134 (Lua/compat/std_posix.lua)
+UNVERIFIED	require('sz').pos.dbclick	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	cùng một hàm với pos.*; chạm màn hình thật nên không gọi trên bản gốc (tests/compat/observed_szsame.lua)
+UNVERIFIED	require('sz').pos.double_click	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	cùng một hàm với pos.*; chạm màn hình thật nên không gọi trên bản gốc (tests/compat/observed_szsame.lua)
+UNVERIFIED	require('sz').pos.touchMoveTo	Lua/compat/ts.lua:13 → Lua/compat/ts.c:247	cùng một hàm với pos.*; chạm màn hình thật nên không gọi trên bản gốc (tests/compat/observed_szsame.lua)
+UNVERIFIED	require('sz').system.hide_keyboard	Lua/compat/system.lua:317	cùng một hàm với sys.*; đổi cài đặt hoặc giao diện máy nên không gọi trên bản gốc (tests/compat/observed_szsame.lua)
+UNVERIFIED	require('sz').system.set_language	Lua/compat/system.lua:308 → Lua/compat/system.lua:307	cùng một hàm với sys.*; đổi cài đặt hoặc giao diện máy nên không gọi trên bản gốc (tests/compat/observed_szsame.lua)
+UNVERIFIED	require('sz').system.set_location_services	Lua/compat/system.lua:298 → Lua/compat/system.lua:14	cùng một hàm với sys.*; đổi cài đặt hoặc giao diện máy nên không gọi trên bản gốc (tests/compat/observed_szsame.lua)
+UNVERIFIED	require('sz').system.set_personalized_advertising	Lua/compat/system.lua:304 → Lua/compat/system.lua:14	cùng một hàm với sys.*; đổi cài đặt hoặc giao diện máy nên không gọi trên bản gốc (tests/compat/observed_szsame.lua)
+UNVERIFIED	require('sz').system.set_user_tracking	Lua/compat/system.lua:304 → Lua/compat/system.lua:14	cùng một hàm với sys.*; đổi cài đặt hoặc giao diện máy nên không gọi trên bản gốc (tests/compat/observed_szsame.lua)
 UNVERIFIED	require('ui_element').observe	Lua/compat/input.lua:442 → Lua/compat/input.lua:40	hàm gọi lại nhận gì ở bản gốc chưa biết (docs/ORIGINAL-20261225.md “ui_element 0.6.6”)
-UNVERIFIED	require('ui_element').set_auto_restart_call_count_threshold	Lua/compat/input.lua:443 → Lua/compat/input.lua:40	
 UNVERIFIED	require('ui_elerthelper').disable	Lua/compat/input_elert.lua:164 → Lua/compat/input_elert.lua:40	lượt bật thành công và các khoá tuỳ chọn chưa quan sát (docs/ORIGINAL-20261225.md “ui_elerthelper”)
 UNVERIFIED	require('ui_elerthelper').enable	Lua/compat/input_elert.lua:158 → Lua/compat/input_elert.lua:111	lượt bật thành công và các khoá tuỳ chọn chưa quan sát (docs/ORIGINAL-20261225.md “ui_elerthelper”)
-UNVERIFIED	require('unix')._exit	Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7	
-UNVERIFIED	require('unix').alarm	Lua/compat/std_posix.lua:25 → Lua/compat/std_posix.lua:6	
-UNVERIFIED	require('unix').arc4random_buf	Lua/extlibs/unix.lua:15 → Lua/extlibs/unix.lua:7	
-UNVERIFIED	require('unix').execl	Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294	
-UNVERIFIED	require('unix').execlp	Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294	
-UNVERIFIED	require('unix').execve	Lua/extlibs/unix.lua:42 → Lua/extlibs/lunix.c:294	
-UNVERIFIED	require('unix').execvp	Lua/extlibs/unix.lua:41 → Lua/extlibs/lunix.c:294	
-UNVERIFIED	require('unix').exit	Lua/extlibs/unix.lua:25 → Lua/extlibs/unix.lua:7	
-UNVERIFIED	require('unix').fcntl	Lua/extlibs/lunix.c:265	
-UNVERIFIED	require('unix').fgetc	Lua/extlibs/lunix.c:276	
-UNVERIFIED	require('unix').fopen	Lua/extlibs/lunix.c:300	
-UNVERIFIED	require('unix').getc	Lua/extlibs/lunix.c:276	
-UNVERIFIED	require('unix').getenv	Lua/extlibs/unix.lua:12	
-UNVERIFIED	require('unix').getprogname	Lua/extlibs/unix.lua:11	
-UNVERIFIED	require('unix').kill	Lua/extlibs/unix.lua:27 → Lua/extlibs/unix.lua:7	
-UNVERIFIED	require('unix').mkpath	Lua/extlibs/lunix.c:272	
-UNVERIFIED	require('unix').open	Lua/extlibs/lunix.c:300	
-UNVERIFIED	require('unix').raise	Lua/extlibs/unix.lua:28 → Lua/extlibs/unix.lua:7	
-UNVERIFIED	require('unix').recvfromto	Lua/extlibs/lunix.c:275	
-UNVERIFIED	require('unix').sigtimedwait	Lua/extlibs/lunix.c:286	
-UNVERIFIED	require('unix').sigwait	Lua/extlibs/lunix.c:286	
-UNVERIFIED	require('unix').sleep	Lua/extlibs/unix.lua:10 → iOS/AutoBridge.c:1259	
-UNVERIFIED	require('yolo_backend_common').load_class_names_from_file	Lua/compat/image_models.lua:24	
-UNVERIFIED	require('yolo_backend_common').load_nonempty_lines_from_file	Lua/compat/image_models.lua:20	
 UNVERIFIED	require('yolo_coreml').create	Lua/compat/image_yolo_backends.lua:131 → Lua/compat/image_yolo_backends.lua:9	đối tượng đang mở chưa đối chiếu: cần mô hình trên máy (docs/ORIGINAL-20261225.md dòng 980)
 UNVERIFIED	require('yolo_coreml').new	Lua/compat/image_yolo_backends.lua:131 → Lua/compat/image_yolo_backends.lua:9	đối tượng đang mở chưa đối chiếu: cần mô hình trên máy (docs/ORIGINAL-20261225.md dòng 980)
 UNVERIFIED	require('yolo_coreml').open	Lua/compat/image_yolo_backends.lua:131 → Lua/compat/image_yolo_backends.lua:9	đối tượng đang mở chưa đối chiếu: cần mô hình trên máy (docs/ORIGINAL-20261225.md dòng 980)
-UNVERIFIED	XXTNSPipePtrMeta:get_rfd	Lua/compat/std_extra.lua:322 → Lua/compat/std_extra.lua:316	
-UNVERIFIED	XXTNSPipePtrMeta:get_wfd	Lua/compat/std_extra.lua:322 → Lua/compat/std_extra.lua:316	
-UNVERIFIED	XXTNSPipePtrMeta:rclose	Lua/compat/std_extra.lua:321 → Lua/compat/std_extra.lua:320	
-UNVERIFIED	XXTNSTaskPtrMeta:interrupt	Lua/compat/std_extra.lua:397 → Lua/compat/std_extra.lua:316	
-UNVERIFIED	XXTNSTaskPtrMeta:set_qos	Lua/compat/std_extra.lua:353 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTNSTaskPtrMeta:set_stderr	Lua/compat/std_extra.lua:342 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTNSTaskPtrMeta:set_stdin	Lua/compat/std_extra.lua:342 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTNSTaskPtrMeta:set_stdout	Lua/compat/std_extra.lua:342 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTNSTaskPtrMeta:termination_reason	Lua/compat/std_extra.lua:401 → Lua/compat/std_extra.lua:316	
-UNVERIFIED	XXTNSTaskPtrMeta:termination_status	Lua/compat/std_extra.lua:400 → Lua/compat/std_extra.lua:316	
-UNVERIFIED	XXTTask2PtrMeta:interrupt	Lua/compat/std_extra.lua:397 → Lua/compat/std_extra.lua:316	
-UNVERIFIED	XXTTask2PtrMeta:set_gid	Lua/compat/std_extra.lua:353 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTTask2PtrMeta:set_pgid	Lua/compat/std_extra.lua:353 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTTask2PtrMeta:set_qos	Lua/compat/std_extra.lua:353 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTTask2PtrMeta:set_stderr	Lua/compat/std_extra.lua:342 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTTask2PtrMeta:set_stdin	Lua/compat/std_extra.lua:342 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTTask2PtrMeta:set_stdout	Lua/compat/std_extra.lua:342 → Lua/compat/std_extra.lua:339	
-UNVERIFIED	XXTTask2PtrMeta:termination_reason	Lua/compat/std_extra.lua:401 → Lua/compat/std_extra.lua:316	
-UNVERIFIED	XXTTask2PtrMeta:termination_status	Lua/compat/std_extra.lua:400 → Lua/compat/std_extra.lua:316	
-UNVERIFIED	async_alert{object}:dismiss	Lua/compat/input_dialog.lua:204 → Lua/compat/input.c:180	
-UNVERIFIED	cffi_cdata_handle:__band		
-UNVERIFIED	cffi_cdata_handle:__bnot		
-UNVERIFIED	cffi_cdata_handle:__bor		
-UNVERIFIED	cffi_cdata_handle:__bxor		
-UNVERIFIED	cffi_cdata_handle:__div		
-UNVERIFIED	cffi_cdata_handle:__eq		
-UNVERIFIED	cffi_cdata_handle:__idiv		
-UNVERIFIED	cffi_cdata_handle:__le		
-UNVERIFIED	cffi_cdata_handle:__mod		
-UNVERIFIED	cffi_cdata_handle:__mul		
-UNVERIFIED	cffi_cdata_handle:__pow		
-UNVERIFIED	cffi_cdata_handle:__shl		
-UNVERIFIED	cffi_cdata_handle:__shr		
-UNVERIFIED	cffi_cdata_handle:__sub		
-UNVERIFIED	cffi_cdata_handle:__unm		
-UNVERIFIED	image_object:apple_register_translation	Lua/compat/image.lua:163 → iOS/AutoBridge.c:4078	
-UNVERIFIED	image_object:new_cgimage	Lua/compat/image.c:315	
-UNVERIFIED	image_object:new_uiimage	Lua/compat/image.c:315	
-UNVERIFIED	image_object:paddle_ocr	Lua/compat/image.lua:234 → iOS/AutoBridge.c:4078	
-UNVERIFIED	image_object:tess_ocr	Lua/compat/image.lua:110 → Lua/compat/image.lua:108	
-UNVERIFIED	pos{method}:__add	Lua/compat/ts.c:103	
-UNVERIFIED	pos{method}:__concat	Lua/compat/ts.c:120	
-UNVERIFIED	pos{method}:__len	Lua/compat/ts.c:123	
-UNVERIFIED	pos{method}:__mod	Lua/compat/ts.c:114	
-UNVERIFIED	pos{method}:__pow	Lua/compat/ts.c:119	
-UNVERIFIED	proxy_session_object:copy_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:delete_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:form_urlencoded_to_table	Lua/compat/net.lua:79 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:head_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:lock	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	proxy_session_object:lock_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:mkcol	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	proxy_session_object:mkcol_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:move_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:options_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:patch	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	proxy_session_object:patch_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:post_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:propfind	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	proxy_session_object:propfind_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:proppatch	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	proxy_session_object:proppatch_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:put_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:request_stream	Lua/compat/net.lua:87 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:table_to_form_urlencoded	Lua/handbook/handbook.lua:1004 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	proxy_session_object:trace_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
-UNVERIFIED	proxy_session_object:unlock	Lua/handbook/handbook.lua:911 → Lua/handbook/handbook.lua:12	
-UNVERIFIED	proxy_session_object:unlock_stream	Lua/compat/net.lua:85 → Lua/compat/net.lua:77	
+UNVERIFIED	XXTNSTaskPtrMeta:interrupt	Lua/compat/std_extra.lua:397 → Lua/compat/std_extra.lua:316	cần một chương trình đang chạy hoặc đã chạy bằng sys.task0: lượt này chỉ hỏi đối tượng chưa chạy; sys.task đã đối chiếu (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	XXTNSTaskPtrMeta:termination_reason	Lua/compat/std_extra.lua:401 → Lua/compat/std_extra.lua:316	cần một chương trình đang chạy hoặc đã chạy bằng sys.task0: lượt này chỉ hỏi đối tượng chưa chạy; sys.task đã đối chiếu (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	XXTNSTaskPtrMeta:termination_status	Lua/compat/std_extra.lua:400 → Lua/compat/std_extra.lua:316	cần một chương trình đang chạy hoặc đã chạy bằng sys.task0: lượt này chỉ hỏi đối tượng chưa chạy; sys.task đã đối chiếu (docs/ORIGINAL-20261225.md “Lượt ask”)
+UNVERIFIED	async_alert{object}:dismiss	Lua/compat/input_dialog.lua:204 → Lua/compat/input.c:180	cần một hộp thoại đang hiện: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
