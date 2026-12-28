@@ -42,3 +42,4 @@ global		vpnconf.*|device.(is_vpn_on|turn_on_vpn|turn_off_vpn)	RIGHT	com.apple.pr
 module	simulated_location	.*	RIGHT	com.apple.locationd.simulation	docs/ENTITLEMENT-MATRIX.md
 global		gps.*	RIGHT	com.apple.locationd.simulation	docs/ENTITLEMENT-MATRIX.md
 global		screen.*	RIGHT	ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit	docs/APPLE-PERMISSION-MATRIX.md
+module	ssl.context	setdane	INCOMPLETE	báo “DANE is not supported”: mbedTLS không có DANE, bản gốc (OpenSSL) nhận	tests/compat_net/matrix_ssl.lua

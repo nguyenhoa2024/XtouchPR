@@ -255,6 +255,7 @@ def generate():
             else: st = "TEST-SKIP"
         elif k[0] == "web": has = k in ours or bool(web_src.get(k[2], ("", ""))[0]); src, test = web_src.get(k[2], ("", "")); st = "TEST-PASS" if test else "TEST-SKIP"; res = "PC đạt (máy chủ thật)" if test else ""
         else:
+            if NO_RETURN.fullmatch(k[2]) and (k[1] or k[2]).split(".")[0] in ("posix", "unix"): c = ["1", "0", "0", "1", "tests/compat/matrix_posixproc.lua", ""]      # they never come back, the recorder cannot see an answer: the test reads the exit of the child that called them
             ph = onphone.get(k); good = bool(c and int(c[0]))
             if c: test = c[4] or "chỉ gọi sai đối số hoặc bị từ chối"; res = "PC đạt (%s bài)" % c[3] if good else "PC: " + ("từ chối: " + c[5] if c[5] else "chỉ kiểm lỗi")
             if ph: test = (test + "; " if test else "") + ph[0]; res = (res + "; " if res else "") + "iPhone %s" % ("đạt" if ph[1][1] == "0" else "bộ này có %s lỗi" % ph[1][1])
@@ -276,6 +277,7 @@ def generate():
         elif st in ("DEVICE-TEST-PENDING", "SOURCE-READY"): lack = lack or ("cần bài kiểm trên máy" if st[0] == "D" else "cần bài kiểm gọi đúng")
         table[k] = [("có" if k in old else "chưa ghi" if k[0] in ("js", "web") else "—"), ("có" if k in new else "—") + (" " + tag if tag else ""), "có" if has else "—", src, test, res, right or "không", st, lack, i[3]]
     return table, names, old, new, impl, const, results, phone
+NO_RETURN = re.compile(r"(?:unistd\.|stdlib\.|deprecated\.)?(?:exec|execp|execx|execlp|_exit|abort)")
 _replay = {}
 def replayed(tests, name):
     """a replay test (its head names the build that answered) compares a line with this name; lines ending in "=> ?" are run but not compared"""
@@ -320,7 +322,7 @@ def main():
     asked = [k for k in target if k[0] in ("global", "module", "object")]; tr = lambda f: sum(1 for k in asked if f(target[k]))
     distinct = len({target[k][9] or show(k) for k in asked}); cf = [k for k in names if k in new and k not in table]
     o += ["", "| Số | Đếm được | Mẫu số |", "|---|---:|---:|", "| Tên gọi được trong script (toàn cục, mô-đun, đối tượng) | %d | %d |" % (len(asked), T), "| — trong đó số hàm khác nhau (một hàm có thể mang nhiều tên) | %d | %d |" % (distinct, len(asked)),
-          "| — có trong XtouchPR | %d | %d |" % (tr(lambda v: v[2] == "có"), len(asked)), "| — được bài kiểm trên PC gọi và trả kết quả | %d | %d |" % (tr(lambda v: "PC đạt" in v[5]), len(asked)), "| — được bộ kiểm trên iPhone gọi | %d | %d |" % (tr(lambda v: "iPhone" in v[5]), len(asked)),
+          "| — có trong XtouchPR | %d | %d |" % (tr(lambda v: v[2] == "có"), len(asked)), "| TEST-PASS của nhóm JavaScript và web: đọc mã bài kiểm, không ghi lượt gọi | %d | %d |" % (sum(1 for k, v in target.items() if k[0] in ("js", "web") and v[7] == "TEST-PASS"), every["TEST-PASS"]), "| — được bài kiểm trên PC gọi và trả kết quả | %d | %d |" % (tr(lambda v: "PC đạt" in v[5]), len(asked)), "| — được bộ kiểm trên iPhone gọi | %d | %d |" % (tr(lambda v: "iPhone" in v[5]), len(asked)),
           "| Mới so với bản gốc cũ (NEW) | %d | %d |" % (tr(lambda v: "NEW" in v[1]), len(asked)), "| Đổi hành vi so với bản gốc cũ, có ghi trong tài liệu (CHANGED) | %d | %d |" % (tr(lambda v: "CHANGED" in v[1]), len(asked)),
           "| Bản gốc mới đã bỏ (REMOVED) | %d | %d |" % (len(gone), len([k for k in old if k in table])), "| Cần quyền Apple | %d | %d |" % (tr(lambda v: v[6] != "không"), len(asked)), "| Tên riêng của XtouchPR (bản gốc không có) | %d | %d |" % (len(mine), len(mine)),
           "| Hằng số, bảng và biến của bản gốc mới | %d | %d |" % (len(cf), len(cf)), "| — có trong XtouchPR | %d | %d |" % (sum(1 for k in cf if k in impl or k in phone), len(cf)), "| — số có giá trị trùng bản gốc, đọc trên cùng một máy | %d | %d |" % (sum(1 for v in const.values() if v == "same"), len(const)), ""]

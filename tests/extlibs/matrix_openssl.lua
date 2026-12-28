@@ -134,6 +134,7 @@ o.lhash_load('/none/none') => openssl.lhash: PTR
 o.lhash_read('/none/none') => ERR "[string \"return o.lhash_read('/none/none')\"]:1: bad argument #1 to 'lhash_read' (ERROR at LINE 1)"
 o.lhash_load() => ERR "[string \"return o.lhash_load()\"]:1: bad argument #1 to 'lhash_load' (string expected, got no value)"
 o.lhash_read() => ERR "[string \"return o.lhash_read()\"]:1: bad argument #1 to 'lhash_read' (only support string or openssl.bio)"
+tostring(require('openssl').bn.number(255)), require('openssl').bn.number(255):__tostring() => "255" , "255"
 ]=]
 if #wrong > 0 then error(#wrong .. ' of ' .. n .. ' answers differ from the original:\n' .. table.concat(wrong, '\n'), 0) end
 sys.log('MATRIX OK')
