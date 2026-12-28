@@ -2207,7 +2207,9 @@ extension WebControlServer {
             guard !AutomationHost.shared.occupied else { compatReply(conn, Code.running, Say.running); return }
             if body["filename"] != nil {                                        // documented: this file, the selection stays
                 guard let name = body["filename"] as? String, !name.isEmpty else { refuse(); return }
-                named = WebControlServer.scriptFile(name)
+                // "reported" (own pages): the name is one that /get_selected_script_file gave. While that script is still the chosen one it is meant, also when it lies outside of lua/scripts, where a file there may bear the same name.
+                let chosen = body["reported"] as? Bool == true ? AutomationHost.shared.selectedScriptURL.flatMap { WebControlServer.selectedName($0) == name ? $0 : nil } : nil
+                named = chosen ?? WebControlServer.scriptFile(name)
             } else { named = AutomationHost.shared.selectedScriptURL }
             guard let url = named else { compatReply(conn, Code.missing, body["filename"] == nil ? tr("Chưa chọn script") : Say.unreadable); return }
             let p: AutomationHost.Program

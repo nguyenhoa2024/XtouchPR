@@ -7,7 +7,7 @@ for f in sys.argv[2:]:
     s = re.sub(r"(?m)^\s*import (Combine|Network|Security|CommonCrypto|Photos|UIKit|Darwin|SwiftUI|CryptoKit)$", "", s)
     s = re.sub(r"\bNSObjectProtocol\b", "AnyObject", s)
     if os.path.basename(f) == "WebControlPanel.swift":         # only the address of the device is needed, not the screen
-        s = "import Glibc\nenum WebControlPanel {\n" + s[s.index("    nonisolated static func wifiIPv4"):s.index("    #endif\n}\n\n/// Port field")] + "}\n"
+        s = "import Glibc\nenum WebControlPanel {\n" + s[s.index("    nonisolated static func wifiIPv4"):s.index("    #endif\n}\n", s.index("func wifiIPv4"))] + "}\n"
         s = re.sub(r"\b(IFF_[A-Z]+)\b", r"Int32(\1)", s)
     if os.path.basename(f) == "DraftStore.swift": s = s.replace("AppScope.documents", "Explorer.home").replace('AppScope.support?.appendingPathComponent("Drafts", isDirectory: true)', "nil")
     if os.path.basename(f) == "TcpLink.swift":                 # the tests break the port of the last server and make it wait

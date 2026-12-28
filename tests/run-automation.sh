@@ -680,6 +680,7 @@ if command -v swiftc >/dev/null 2>&1; then
     MOC_CONSOLE_PART=languages python3 -I tests/webpage/console.py iOS/WebConsolePage.swift > "$dir/languages" 2>/dev/null & languages=$!
     MOC_CONSOLE_PART=pages python3 -I tests/webpage/console.py iOS/WebConsolePage.swift 2>/dev/null | tail -1 | grep -q "CONSOLE OK"
     wait $languages; tail -1 "$dir/languages" | grep -q "CONSOLE OK"
+    python3 -I tests/webpage/console_faults.py iOS/WebConsolePage.swift "$dir/pages" > "$dir/faults" 2>/dev/null || true; tail -1 "$dir/faults" | grep -q "CONSOLE FAULTS OK" || { tail -20 "$dir/faults"; exit 1; }
     echo "PASS: trang web trong WebKitGTK (console 12 pages x 3 sizes; control/matrix_dict/cc/upgrade × 5 cỡ: không tràn, menu, kéo thả, tương tác)"
   else
     echo "SKIP: trang web trong WebKitGTK (không có DISPLAY hoặc WebKit2 4.0)"

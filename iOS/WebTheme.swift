@@ -426,7 +426,7 @@ if(l!=="vi"&&l!=="en")document.write('<script src="/moc_lang/'+l+'.js"><\/script
           .then(function () { return new Promise(function (r) { setTimeout(r, 250); }); }).then(function () { return state(); }).then(function () { acting[id] = false; show(); });
       });
     }
-    order("mocRun", function () { return "/launch_script_file"; }, function () { return picked ? { filename: picked } : {}; }); order("mocStop", function () { return "/stop_script"; });
+    order("mocRun", function () { return "/launch_script_file"; }, function () { return picked ? { filename: picked, reported: true } : {}; }); order("mocStop", function () { return "/stop_script"; });
     order("mocPause", function () { return paused ? "/resume_script" : "/pause_script"; });
     $("mocMenu").addEventListener("click", function (e) { nav.classList.toggle("open"); e.stopPropagation(); });
     document.addEventListener("click", function (e) { if (!nav.contains(e.target)) { nav.classList.remove("open"); } }); document.addEventListener("keydown", function (e) { if (e.key === "Escape") { nav.classList.remove("open"); } });

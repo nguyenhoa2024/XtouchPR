@@ -80,7 +80,7 @@ Mã M/L là số của bản soát. Đã đối chiếu từng mục với mã n
 
 | Mã | Kết luận | Đã làm | Kiểm |
 |---|---|---|---|
-| M1 | Đúng: gõ 70000 thì 7000 được đặt | `PortEntry.swift`: số sai trả về cổng cũ; dịch vụ mạng chỉ đổi cổng khi gõ xong. Ô cổng của màn Web Control còn dùng `PortField` cũ (tệp thuộc nhánh khác) | EDITORCORE đạt |
+| M1 | Đúng: gõ 70000 thì 7000 được đặt | `PortEntry.swift`: số sai trả về cổng cũ; dịch vụ mạng chỉ đổi cổng khi gõ xong. Màn Web Control cũng dùng `PortEntry` | EDITORCORE đạt |
 | M2 | Đúng: không đọc được danh sách thì coi như không có script nào | `Daemons.swift`: hiện đang làm, lý do lỗi và nút Thử lại | chỉ kiểm kiểu |
 | M3 | Đúng: lỗi ghi bị nuốt, lỗi đọc hiện thành “chưa có” | `ScriptLog.swift`, `LogViewer.swift`; tiến trình nền báo lỗi ghi cho ứng dụng | SCRIPTLOG đạt |
 | M4 | Phần đọc đã sửa ở mục 2; còn tra tên tài khoản trên luồng chính | `RootBrowser.swift` | chỉ kiểm kiểu |
@@ -662,9 +662,6 @@ Tổng: **572** điều khiển trong 103 kiểu, 38 tệp. Theo loại: Button 
 | WebControlPanel | Button | Huỷ | `server.turnOff()` | `iOS/WebControlPanel.swift:115` |
 | WebControlPanel | Button | Dừng máy chủ | `server.turnOff()` | `iOS/WebControlPanel.swift:124` |
 | WebControlPanel | Button | Bật máy chủ | `guard let port = UInt16(exactly: webPort), port >= 1024 else { webPort = 46980 return } server.…` | `iOS/WebControlPanel.swift:126` |
-| PortField | TextField | 1024–65535 | `$text` | `iOS/WebControlPanel.swift:224` |
-| PortField | Button | Xong | `focused = false` | `iOS/WebControlPanel.swift:225` |
-| PortField | Stepper | — | `$value` | `iOS/WebControlPanel.swift:226` |
 | XuiPresenter | UIAlertAction | Đóng | `đóng hộp hỏi` | `iOS/XuiForm.swift:52` |
 | xuiAsk | UIAlertAction | Hủy | `đóng hộp hỏi` | `iOS/XuiForm.swift:259` |
 | xuiAsk | UIAlertAction | Lưu | `[weak a] _ in done(a?.textFields?.first?.text ?? "")` | `iOS/XuiForm.swift:260` |
