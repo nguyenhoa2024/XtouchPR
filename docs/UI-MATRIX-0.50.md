@@ -25,35 +25,39 @@ Cột “Trạng thái hiện” ghi màn có gì khi đang tải / trống / l�
 
 | Màn | Tệp | Đang tải / trống / lỗi | Bài kiểm Linux | Logic |
 |---|---|---|---|---|
-| Mở ứng dụng, giấy phép, nhật ký | `iOS/Moc.swift` | có / có / có | `licensepolicy`, `journal` | TEST-PASS |
+| Mở ứng dụng, giấy phép, nhật ký | `iOS/Moc.swift` | có / có / có | `licensepolicy`, `journal` | TEST-PASS một phần |
 | Khung tab, hai cột iPad | `iOS/AdaptiveShell.swift` | — | `splitlayout` | TEST-PASS |
 | Script của tôi (Explorer), kéo thả, chọn nhiều | `iOS/Explorer.swift` | có / có / có | `explorermodel`, `explorerlisting`, `fileops` | TEST-PASS |
 | Cài đặt | `iOS/Explorer.swift` (`Preferences`) | — / có / — | `ui_matrix.py` | TEST-PASS |
 | Duyệt từ gốc `/`, quyền tệp | `iOS/RootBrowser.swift` | có / có / có | `rootentry` | TEST-PASS |
-| ZIP | `iOS/ArchivePanel.swift` | có / có / có | `zipfiles`, `rootentry` | TEST-PASS |
+| ZIP | `iOS/ArchivePanel.swift` | có / có / có | `zipfiles`, `rootentry` | TEST-PASS một phần |
 | Cài gói .ipa/.deb/.mobileconfig | `iOS/PackageInstaller.swift` | có / — / có | chưa có bài cho màn | TEST-SKIP |
 | Trình soạn Lua | `iOS/CodeEditor.swift`, `EditorPanel.swift`, `EditorFind.swift` | có / có / có | `editorcore`, `codeeditor`, `codetheme` | TEST-PASS |
 | Trình xem văn bản, JSON, plist | `iOS/DocumentView.swift`, `ObjectViewer.swift` | có / có / có | `textdocument`, `doctools`, `objecttree` | TEST-PASS |
-| Trình xem SQLite | `iOS/SQLiteViewer.swift` | có / có / có | `sqlitebrowser` | TEST-PASS |
+| Trình xem SQLite | `iOS/SQLiteViewer.swift` | có / có / có | `sqlitebrowser` | TEST-SKIP |
 | Trình xem HTML | `iOS/HtmlViewer.swift` | có / — / có | chưa có bài cho màn | TEST-SKIP |
 | Lua Studio | `iOS/Studio.swift` | có / có / có | chưa có bài cho màn | TEST-SKIP |
 | Studio ảnh / OCR | `iOS/ImageLab.swift` | có / có / có | `labimage`, `canvaszoom`, `pickercode` | TEST-PASS |
 | Nhật ký script | `iOS/LogViewer.swift` | có / có / có | `scriptlog`, `logbuffer` | TEST-PASS |
-| Bảng tự động hoá | `iOS/AutomationPanel.swift` | có / có / có | `autosample` | TEST-PASS |
+| Bảng tự động hoá | `iOS/AutomationPanel.swift` | có / có / có | `autosample` | TEST-SKIP |
 | Lịch chạy | `iOS/SchedulerPanel.swift` | có / có / có | chưa có bài cho màn | TEST-SKIP |
 | Ghi thao tác | `iOS/RecorderScreen.swift` | — / — / có | `recording` | TEST-PASS |
 | Điều khiển máy khác | `iOS/RemoteControl.swift` | có / có / có | `xxtclient` | TEST-PASS |
 | Khác, giới thiệu | `iOS/MoreScreen.swift` | — / — / có | chưa có bài cho màn | TEST-SKIP |
-| Truy cập từ xa, dịch vụ mạng | `iOS/WebControlPanel.swift`, `NetServices.swift` | có / có / có | `webserver`, `netcore` | TEST-PASS |
+| Truy cập từ xa, dịch vụ mạng | `iOS/WebControlPanel.swift`, `NetServices.swift` | có / có / có | `webserver`, `netcore` | TEST-PASS một phần |
 | Danh sách ứng dụng, phím âm lượng, lối tắt | `iOS/SystemScreens.swift` | có / có / có | `volumegesture` (chỉ phím âm lượng) | TEST-PASS |
 | Quyền | `iOS/PermissionManager.swift` | có / — / có | chưa có bài cho màn | TEST-SKIP |
 | Biểu mẫu XUI, gói XPP | `iOS/XuiForm.swift`, `XuiModel.swift` | có / có / có | `xui` (engine thật) | TEST-PASS |
 | Đoạn mã .snippet | `iOS/SnippetView.swift` | có / có / có | `xui` | TEST-PASS |
-| Hộp thoại của script | `iOS/ScriptAlert.swift`, `Dialog.swift`, `CompatInput.swift` | — | `scriptui`, `dialogwait` | TEST-PASS |
-| Widget | `MocWidget/` | — / có / — | `widget` | TEST-PASS |
+| Hộp thoại của script | `iOS/ScriptAlert.swift`, `Dialog.swift`, `CompatInput.swift` | — | `scriptui`, `dialogwait` | TEST-PASS một phần |
+| Widget | `MocWidget/` | — / có / — | `widget` | TEST-SKIP |
 | Trang web `/panel.html`, `/cc`, `/upgrade`, `/matrix_dict` | `iOS/Web*Page.swift` | theo từng trang | `webpage/webkit.py`, `webpage/console.py`, `web_l10n_check.py` | do nhánh `task/50-webfix` kết luận |
 
-“TEST-PASS” ở bảng này là phần logic của bài kiểm nêu tên, không phải cả màn. Các bài tôi tự chạy trong đợt này: xem mục 3. Bài còn lại là bài có sẵn, cần lượt chạy toàn bộ của nhánh chính xác nhận.
+“TEST-PASS” ở bảng này là phần logic của bài kiểm nêu tên, không phải cả màn.
+
+Bài đã chạy đạt trên mã cuối của nhánh này (2026-12-28): `licensepolicy`, `splitlayout`, `rootentry`, `explorerlisting`, `explorermodel`, `fileops`, `labimage`, `canvaszoom`, `pickercode`, `logbuffer`, `scriptlog`, `editorcore`, `codeeditor`, `codetheme`, `doctools`, `textdocument`, `objecttree`, `recording`, `xxtclient`, `volumegesture`, `dialogwait`, `xui`, `webserver`, `webpage` (WEBKIT, CONSOLE), kiểm kiểu hai chế độ, các bài dịch.
+
+Bài **chưa chạy lại** trong đợt này nên hiện là TEST-SKIP cho tới lượt chạy toàn bộ: `journal`, `autosample`, `widget`, `zipfiles`, `sqlitebrowser`, `scriptui`, `netcore`.
 
 ## 3. Đã sửa trong đợt này
 
