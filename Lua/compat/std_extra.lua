@@ -144,7 +144,7 @@ do
     local ok, v, i = pcall(value, s, 1, 0) if ok then i = s:find('[^ \t\r\n]', i) if not i then return v end v = { 'Garbage at end', i - 1 } elseif type(v) ~= 'table' or not v[2] then error(v, 0) end
     local head = s:sub(1, v[2]) local _, lines = head:gsub('\n', '') return no(('%s around line %d, column %d.'):format(v[1], lines + 1, #head:match('[^\n]*$')), v[2])
   end
-  X.json2 = { _VERSION = '0.4', null = null, decode = function(...) local s = check(1, nil, 'json2.decode', 'string', ...) return decode(s) end,
+  X.json2 = { _VERSION = '0.4', null = null, decode = function(...) local s = ... if type(s) == 'number' then s = tostring(s) elseif type(s) ~= 'string' then cbad(1, 'json2.decode', 'string', select('#', ...), s) end return decode(s) end,
     encode = function(v)
       local t = type(v) if v == nil or t == 'function' or t == 'thread' or t == 'userdata' and v ~= null then return nil, 'Error Domain=NSJSONSerializationErrorDomain Code=8 "unsupported lua types" UserInfo={NSLocalizedFailureReason=unsupported lua types}' end
       if t ~= 'table' then return nil, '*** +[NSJSONSerialization dataWithJSONObject:options:error:]: Invalid top-level type in JSON write' end
@@ -313,18 +313,26 @@ end
 
 -- ---------- sys.task, as observed ----------
 do
-  local TASK, PIPE = 'XXTTask2PtrMeta', 'XXTNSPipePtrMeta'
+  local PIPE = 'XXTNSPipePtrMeta'
   local data = setmetatable({}, { __mode = 'k' })                        -- object -> its fields
-  local function own(v, what, set) local d = data[v] if d and d.kind == what then return d end local at = getinfo(2, 'n') error(("bad argument #1 to '%s' (%s expected, got %s)"):format(at and at.name or '?', what, v == nil and 'no value' or type(v)), 3) end
-  local Pipe, T = { __name = PIPE }, {} Pipe.__index = Pipe local TM = { __name = TASK, __index = T }      -- the methods alone, as the original's table: scripts list them
+  local function own(v, what) local d = data[v] if d and d.kind == what then if d.dead then local at = getinfo(2, 'n') error((at and at.namewhat == 'method' and "calling '%s' on bad self (task is destroyed)" or "bad argument #1 to '%s' (task is destroyed)"):format(at and at.name or '?'), 3) end return d end local at = getinfo(2, 'n') error(("bad argument #1 to '%s' (%s expected, got %s)"):format(at and at.name or '?', what, v == nil and 'no value' or type(v)), 3) end
+  local Pipe = { __name = PIPE } Pipe.__index = Pipe
   local function new(mt, kind, d) local o = N.userdata(mt) d.kind = kind data[o] = d return o end
   local function pipe() local r, w = N.pipe() if not r then error(w, 3) end return new(Pipe, PIPE, { r = r, w = w }) end
   local function shut(p, k) local fd = p[k] p[k] = nil if fd then N.close(fd) end return true end
   function Pipe.wclose(p) return shut(own(p, PIPE), 'w') end function Pipe.rclose(p) return shut(own(p, PIPE), 'r') end function Pipe.close(p) p = own(p, PIPE) shut(p, 'r') return shut(p, 'w') end
   function Pipe.get_rfd(p) return own(p, PIPE).r or -1 end function Pipe.get_wfd(p) return own(p, PIPE).w or -1 end
   local EMPTY = 'Bad file descriptor'
-  function Pipe.read(p, how)                                             -- waits until there is something, "" = end of the data; ("nb"): what is ready now
-    p = own(p, PIPE) if how ~= nil and how ~= 'nb' then error("bad argument #1 to 'read' (invalid option)", 2) end
+  function Pipe.read(p, how)                                             -- waits until there is something, "" = end of the data; ("nb"): what is ready now; (n): n bytes, less only at the end of the data
+    p = own(p, PIPE) if type(how) == 'string' and how ~= 'nb' then error("bad argument #1 to 'read' (invalid option)", 2) end
+    if type(how) == 'number' then
+      how = math.tointeger(how) if not how then error("bad argument #1 to 'read' (number has no integer representation)", 2) end
+      if how >= 0 and p.r then
+        local s = table.concat(p.kept or {}) while #s < how do local more = N.read(p.r, p.w and 0 or -1) if not more or more == '' then break end s = s .. more end
+        p.kept = #s > how and { s:sub(how + 1) } or nil return s:sub(1, how)
+      end
+    end
+    if how ~= 'nb' then how = nil end
     local t = p.kept or {} p.kept = nil if not p.r then if #t > 0 then return table.concat(t) end if p.ended then return '' end return nil, '*** -[NSConcreteFileHandle availableData]: ' .. EMPTY end
     if #t == 0 and how == nil and not p.w then local s, e = N.read(p.r, -1) if not s then return nil, '*** -[NSConcreteFileHandle availableData]: ' .. e end t[1] = s end      -- while our own end for writing is open no program has it: nothing to wait for
     while true do local s = N.read(p.r, 0) if not s or s == '' then break end t[#t + 1] = s end return table.concat(t)
@@ -334,10 +342,11 @@ do
     local ok, e if p.w then ok, e = N.write(p.w, tostring(s)) else e = EMPTY end if not ok then return false, '*** -[NSConcreteFileHandle writeData:]: ' .. tostring(e) end return true
   end
   function Pipe.__gc(o) local p = data[o] if p then shut(p, 'r') shut(p, 'w') end end
-  local function make(path, argv) return new(TM, TASK, { path = path, argv = argv, io = {}, uid = 0, gid = 0, pgid = 0, qos = 0 }) end
+  local function kind(TASK, ns)                                          -- ns: sys.task0, which is an NSTask in the original: other error texts, another default of qos
+  local T = {} local TM = { __name = TASK, __index = T }                  -- the methods alone, as the original's table: scripts list them
   local function words(...) local t = { ... } for i = 1, #t do t[i] = tostring(t[i]) end return t end
-  function X.task(...) local argv = words(...) return make(argv[1], argv) end
-  function X.task0(...) local path = ... local argv = words(select(2, ...)) if path then path = tostring(path) end if #argv == 0 then argv[1] = path end local o = make(path, argv) data[o].zero = true return o end      -- as sys.task, the second argument is the name the program sees as argv[0]
+  local function full(p) if not ns and p:sub(1, 1) ~= '/' then p = (lfs.currentdir() .. '/' .. p):gsub('^//', '/') end return p end
+  local function make(...) local argv = words(...) if argv[1] then argv[1] = full(argv[1]) end return new(TM, TASK, { path = argv[1], argv = argv, io = {}, uid = 0, gid = 0, pgid = 0, qos = ns and 33 or 0 }) end      -- (program, argument, …): the program sees its path as argv[0]
   local function idle(t) if not t.started then return t end local at = getinfo(2, 'n') error((at and at.namewhat == 'method' and "calling '%s' on bad self (task is launched)" or "bad argument #1 to '%s' (task is launched)"):format(at and at.name or '?'), 3) end
   local function stream(t, s) local v = t.io[s] if v == nil then v = pipe() t.io[s] = v end return v end                    -- a stream nobody has set is a pipe
   for _, s in ipairs { 'stdin', 'stdout', 'stderr' } do
@@ -348,32 +357,35 @@ do
   end
   function T.set_work_dir(t, d) t = idle(own(t, TASK)) if type(d) ~= 'string' then cbad(2, 'set_work_dir', 'string', d == nil and 1 or 2, d) end t.cwd = d return true end
   function T.work_dir(t) return own(t, TASK).cwd or lfs.currentdir() end
-  function T.set_env(t, e) t = idle(own(t, TASK)) if type(e) ~= 'table' then cbad(2, 'set_env', 'table', e == nil and 1 or 2, e) end t.envs = {} for k, v in next, e do t.envs[tostring(k)] = tostring(v) end return true end      -- the program gets these variables only
+  function T.set_env(t, e) t = idle(own(t, TASK)) if type(e) ~= 'table' then cbad(2, 'set_env', 'table', e == nil and 1 or 2, e) end t.envs = {} for k, v in next, e do t.envs[k] = v end return true end      -- the program gets these variables only
   function T.env(t) local o = {} for k, v in next, own(t, TASK).envs or {} do o[k] = v end return o end                    -- {} = those of the script
   for _, n in ipairs { 'uid', 'gid', 'pgid', 'qos' } do                  -- kept and given back; a task runs as root in the original too, whatever was set
     T[n] = function(t) return own(t, TASK)[n] end
     T['set_' .. n] = function(t, v) t = idle(own(t, TASK)) local x = tonumber(v) and math.tointeger(tonumber(v)) if not x then cbad(2, 'set_' .. n, 'number', v == nil and 1 or 2, v) end t[n] = x return true end
   end
-  function T.args(t) t = own(t, TASK) local o = {} for i = t.zero and 1 or 2, #t.argv do o[#o + 1] = t.argv[i] end return o end
+  function T.args(t) t = own(t, TASK) local o = {} for i = 2, #t.argv do o[#o + 1] = t.argv[i] end return setmetatable(o, json.array_mt) end
   function T.exe_path(t) return own(t, TASK).path end
-  function T.set_exe_path(t, ...)                                        -- a relative path counts from the working directory
+  function T.set_exe_path(t, ...)                                        -- sys.task: a relative path counts from the folder of the script, not from work_dir; sys.task0 keeps it as it is
     t = idle(own(t, TASK)) local p = ... if type(p) ~= 'string' and type(p) ~= 'number' then cbad(2, 'set_exe_path', 'string', select('#', ...) + 1, p) end
-    p = tostring(p) if p:sub(1, 1) ~= '/' then p = ((t.cwd or lfs.currentdir()) .. '/' .. p):gsub('^//', '/') end t.path = p if not t.zero then t.argv[1] = p end return true
+    p = full(tostring(p)) t.path = p t.argv[1] = p return true
   end
-  function T.set_args(t, ...)                                            -- sys.task0: the first one is the name the program sees
+  function T.set_args(t, ...)
     t = idle(own(t, TASK)) local a = ... if type(a) ~= 'table' then cbad(2, 'set_args', 'table', select('#', ...) + 1, a) end
-    local v = {} if not t.zero then v[1] = t.path or '' end for i = 1, #a do v[#v + 1] = tostring(a[i]) end t.argv = v return true
+    local v = { t.path or '' } for i = 1, #a do v[#v + 1] = tostring(a[i]) end t.argv = v return true
   end
-  local function why(path, e, c) if c == 2 then return ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('([^/]*)/*$')) end return path .. ': ' .. tostring(e) end
+  local function why(path, e, c)
+    local folder = lfs.attributes(path, 'mode') == 'directory' if ns then return folder and 'The operation couldn’t be completed. Permission denied' or ('The file “%s” doesn’t exist.'):format(path:match('([^/]*)/*$')) end
+    if folder then return 'The launch path does not exist.' end if c == 2 then return ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('([^/]*)/*$')) end return path .. ': ' .. tostring(e) end
   function T.launch(t)                                                   -- true | false, reason
-    t = idle(own(t, TASK)) if not t.path then return false, 'The launch path is not set.' end local fds, tmp = {}, {}
+    t = idle(own(t, TASK)) if not t.path then return false, ns and 'The file doesn’t exist.' or 'The launch path is not set.' end local fds, tmp = {}, {}
     local function undo(...) for _, f in ipairs(tmp) do N.close(f) end return ... end
     for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do
       local v = stream(t, s) local p = data[v]
       if v == 'std' or v == false then fds[s] = i - 1 elseif p then fds[s] = i == 1 and p.r or i > 1 and p.w or nil if not fds[s] then return undo(false, s .. ': the pipe is closed') end
       elseif v ~= '/dev/null' then local fd, e = N.open(v, i == 1 and 'r' or 'w') if not fd then return undo(false, v .. ': ' .. e) end fds[s] = fd tmp[#tmp + 1] = fd end
     end
-    local pid, e, c = N.spawn(t.path, t.argv, { stdin = fds.stdin, stdout = fds.stdout, stderr = fds.stderr, cwd = t.cwd, env = t.envs }) undo()
+    local env if t.envs then env = {} for k, v in next, t.envs do env[tostring(k)] = tostring(v) end end
+    local pid, e, c = N.spawn(t.path, t.argv, { stdin = fds.stdin, stdout = fds.stdout, stderr = fds.stderr, cwd = t.cwd, env = env }) undo()
     if not pid then return false, why(t.path, e, c) end
     t.started, t.id = true, pid
     -- The child has its own ends now: ours are closed so that the reader sees the end of the data.
@@ -394,14 +406,17 @@ do
   function T.pid(t) return own(t, TASK).id or 0 end
   T.getpid = T.pid
   function T.is_running(t) t = own(t, TASK) poll(t, true) return t.started == true and t.how == nil end
-  local IDLE, BUSY = 'XXTTask: task not launched', 'XXTTask: task still running'
+  local function off(t, selector) return (ns and '*** -[NSConcreteTask ' .. selector .. ']: ' or 'XXTTask: ') .. (t.started and 'task still running' or 'task not launched') end
   local function signal(t, s, group) poll(t, true) if t.how then return true end return N.kill_group(t.id, s, group) == true end
-  for n, s in next, { interrupt = 2, terminate = 15 } do T[n] = function(t) t = own(t, TASK) if not t.started then return false, IDLE end return signal(t, s) end end
-  for n, s in next, { kill = 9, suspend = N.SIGSTOP, resume = N.SIGCONT } do T[n] = function(t) t = own(t, TASK) if not t.started then return false end return signal(t, s, true) end end
-  function T.release(t) own(t, TASK).free = true end                     -- the program goes on when the object is gone
-  function T.termination_status(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, t.started and BUSY or IDLE end return t.code end
-  function T.termination_reason(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, t.started and BUSY or IDLE end return t.how end      -- "exit", "signal"
+  for n, s in next, { interrupt = 2, terminate = 15 } do T[n] = function(t) t = own(t, TASK) if not t.started then return false, off(t, n) end return signal(t, s) end end
+  for n, s in next, { kill = 9, suspend = N.SIGSTOP, resume = N.SIGCONT } do T[n] = function(t) t = own(t, TASK) if not t.started then return false end if ns and n ~= 'kill' then poll(t, true) if t.how then return false end end return signal(t, s, true) end end
+  function T.release(t) local d = data[t] if d and d.kind == TASK and d.dead then return end d = own(t, TASK) d.free, d.dead = true, true end                     -- the program goes on when the object is gone
+  function T.termination_status(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, off(t, 'terminationStatus') end return t.code end
+  function T.termination_reason(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, off(t, 'terminationReason') end return t.how end      -- "exit", "signal"
   function TM.__gc(o) local t = data[o] if t and t.started and not t.how and not t.free then pcall(N.kill_group, t.id, 9, true) end end
+  return make
+  end
+  X.task, X.task0 = kind('XXTTask2PtrMeta'), kind('XXTNSTaskPtrMeta', true)
 end
 
 -- ---------- minirsa: RSA with PKCS#1 v1.5 padding, errors in the words of OpenSSL 1.1.1 ----------
@@ -471,9 +486,15 @@ end
 -- level; the original went on until the path was too long.
 do
   local lfs, M = require 'lfs', { _VERSION = '0.4.3' }
-  local function text(i, n, v)                                           -- a number is its digits; anything else is refused the way a C function called through pcall words it
+  -- The function of the module is named as the line that called it names it, and that line stands in front; '?' and no line through pcall. `bare`: without "field", "local".
+  local own = {}
+  local function blame(i, what, bare)
+    local level, at = 2, nil repeat level = level + 1 at = getinfo(level, 'nf') until not at or own[at.func]
+    local name = at and at.name and at.namewhat ~= '' and (bare and '' or at.namewhat .. ' ') .. "'" .. at.name .. "'" or "'?'" error(("bad argument #%d to %s (%s)"):format(i, name, what), at and level + 1 or 0)
+  end
+  local function text(i, n, v)                                           -- a number is its digits
     local t = type(v) if t == 'string' then return v end if t == 'number' then return tostring(math.type(v) == 'float' and v == math.floor(v) and math.tointeger(v) or v) end
-    error(("bad argument #%d to '?' (string expected, got %s)"):format(i, i > n and 'no value' or t), 0)
+    blame(i, 'string expected, got ' .. (i > n and 'no value' or t))
   end
   local function quiet(fn, ...)                                          -- the function of `sys` under its own rules; its complaint without the name, its answer dropped
     local r = table.pack(pcall(fn, ...)) if not r[1] then if P.is_ctl and P.is_ctl(r[2]) then error(r[2], 0) end error((tostring(r[2]):gsub("^[^\n]-bad argument (#%d+) to '[^']*'", "bad argument %1 to '?'")), 0) end
@@ -487,7 +508,7 @@ do
   function M.mkdir_p(...) local n = select('#', ...) for i = 1, n do sys.mkdir_p(text(i, n, (select(i, ...)))) end end
   function M.rm_rf(...)
     local n, errs = select('#', ...), {}
-    for i = 1, n do local path = text(i, n, (select(i, ...))) if #path < 2 then error(("bad argument #%d to '?' (path too short)"):format(i), 0) end gone(path, errs) end
+    for i = 1, n do local path = text(i, n, (select(i, ...))) if #path < 2 then blame(i, 'path too short', true) end gone(path, errs) end
     return errs
   end
   function M.clear_dirs(...)
@@ -548,11 +569,11 @@ do
   -- Rights and owner are checked by the module itself: whole numbers only (also as text), and the rights are read as their decimal digits (755 = rwxr-xr-x), unlike `sys.lchmod_r`.
   local function whole(i, n, v)
     local t = type(v) local k = (t == 'number' or t == 'string') and math.tointeger(tonumber(v)) if k then return k end
-    error(("bad argument #%d to '?' (integer expected, got %s)"):format(i, i > n and 'no value' or t == 'number' and 'float' or t), 0)
+    blame(i, 'integer expected, got ' .. (i > n and 'no value' or t == 'number' and 'float' or t))
   end
   local function rights(i, n, v)
-    local k = whole(i, n, v) if k < 0 or k > 7777 then error(("bad argument #%d to '?' (mode value range 0000 ~ 7777, got %d)"):format(i, k), 0) end
-    local digits = ('%04d'):format(k) if digits:find('[89]') then error(("bad argument #%d to '?' (mode value range 0000 ~ 7777, field range 0 ~ 7, got %s)"):format(i, digits), 0) end
+    local k = whole(i, n, v) if k < 0 or k > 7777 then blame(i, ('mode value range 0000 ~ 7777, got %d'):format(k), true) end
+    local digits = ('%04d'):format(k) if digits:find('[89]') then blame(i, 'mode value range 0000 ~ 7777, field range 0 ~ 7, got ' .. digits, true) end
     return tonumber(digits, 8)
   end
   local function owner(i, n, v) local k = whole(i, n, v) return k < 0 and 0 or k end      -- -1 made root the owner there (seen for the user only)
@@ -563,6 +584,7 @@ do
   function M.run_cmd(...) return require('spawn').run(...) end
   function M.system(line) return require('spawn').system(line) end
   function M.respring() if not (N.respring and N.respring()) then P.root('power', { how = 'respring' }) end end
+  for _, f in next, M do if type(f) == 'function' then own[f] = true end end
   X.no_os_execute = M
 end
 
