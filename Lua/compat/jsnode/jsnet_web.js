@@ -638,7 +638,7 @@ function XMLHttpRequest() {
     if ((st.readyState !== 0 && st.readyState !== 1) || st.sendFlag) throw new events.DOMException("Failed to set the 'withCredentials' property on 'XMLHttpRequest': The value may only be set if the object's state is UNSENT or OPENED.", 'InvalidStateError');
     st.withCredentials = !!v;
   });
-  getter('cookieJar', function () { return st.jar !== undefined ? st.jar : defaultJar; }, function (v) { st.jar = v; });
+  getter('cookieJar', function () { return st.jar !== undefined ? st.jar : defaultJar === null ? undefined : defaultJar; }, function (v) { st.jar = v; });
   getter('responseText', function () {
     if (st.responseType !== '' && st.responseType !== 'text') throw new events.DOMException("Failed to read the 'responseText' property from 'XMLHttpRequest': The value is only accessible if the object's 'responseType' is '' or 'text' (was '" + st.responseType + "').", 'InvalidStateError');
     return st.readyState < 3 || st.error ? '' : decoded();

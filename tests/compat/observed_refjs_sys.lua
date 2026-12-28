@@ -304,6 +304,11 @@ A(app,['bundles','all_procs','allProcs'])
 ~ ? names of Darwin, not answered by the PC
 [T(bun_ffi.errno()),T(__jsc_native_bun_ffi.errno())]
 => ["number","number"]
+(async function(){return [T(await app.type('com.apple.Preferences')),T(await device.type())]})()
+=> ["string","string"]
+~ ? the PC engine has no apps and no device answers: to be checked on the phone
+(async function(){return [T(await app.type('cb.refjs.none')),T(await app.isRunning('cb.refjs.none'))]})()
+=> ["null","boolean"]
 ]=====])
 section("crypto", [=====[var C=crypto;var K16=Buffer.alloc(16,7),IV=Buffer.alloc(16,9),K32=Buffer.alloc(32,5);var RP=C.generateKeyPairSync("rsa",{modulusLength:1024});]=====], [=====[
 [C.createHash('sha256').update('abc').digest('hex'),C.createHash('md5').update('a').update(Buffer.from('bc')).digest('base64'),C.createHash('sha1').update('616263','hex').digest('hex'),C.createHash('SHA512').update('').digest('hex'),C.createHash('sha384').digest('latin1').length,Buffer.isBuffer(C.createHash('md5').digest()),C.createHash('ripemd160').update('a').digest('hex')]
@@ -672,7 +677,6 @@ X(function(){return C.execFileSync('/nope/x')})
 => [{"status":-1,"signal":null,"error":"THROW Error: spawnSync: command required"},"THROW Error: execSync: command required","THROW Error: execFileSync: file required"]
 [X(function(){return C.spawn()}),X(function(){return C.exec()})]
 => ["THROW TypeError: spawn: command required","THROW TypeError: exec: command required"]
-~ 1 "THROW Error: exec: command required" | Node's code, same text
 X(function(){return C.execFile()})
 => "THROW TypeError: spawn: command required"
 CB(function(cb){C.execFile(DF,['/'],function(e,o,r){cb(e,typeof o,o.length>20,r)})})
@@ -1024,6 +1028,8 @@ P.open(no,'r')
 ~ 1 "object" | a missing file is reported as in Node.js
 [X(function(){return n.readFile(D+'/a')}),X(function(){return n.stat(D+'/a')}),X(function(){return n.writeFile(D+'/a','b')}),X(function(){return n.mkdir(D+'/zz1')}),X(function(){return n.unlink(D+'/zz9')})]
 => ["THROW TypeError: fs.readFile: callback must be a function [ERR_INVALID_ARG_TYPE]","THROW TypeError: fs.stat: callback must be a function [ERR_INVALID_ARG_TYPE]","THROW TypeError: fs.writeFile: callback must be a function [ERR_INVALID_ARG_TYPE]","THROW TypeError: fs.mkdir: callback must be a function [ERR_INVALID_ARG_TYPE]","THROW TypeError: fs.unlink: callback must be a function [ERR_INVALID_ARG_TYPE]"]
+CB(function(cb){__jsc_native_fs.rm(W('nrm'),{force:true},function(e){cb(e,fs.existsSync(D+'/nrm'))})})
+=> ?  the original never calls the callback of this native function
 ]=====])
 sys.log(('refjs: %d equal, %d different on purpose, %d not compared'):format(count.equal, count.purpose, count.open))
 if #bad > 0 then error(#bad .. ' answers changed\n' .. table.concat(bad, '\n'), 0) end

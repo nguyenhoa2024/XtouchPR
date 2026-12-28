@@ -8,12 +8,12 @@ function AssertionError(options) {
   Object.setPrototypeOf(e, AssertionError.prototype);
   Object.defineProperties(e, { message: { value: message, enumerable: true, writable: true, configurable: true }, name: { value: 'AssertionError', enumerable: true, writable: true, configurable: true } });
   e.generatedMessage = options.message === undefined; e.code = 'ERR_ASSERTION'; e.actual = options.actual; e.expected = options.expected; e.operator = options.operator;
-  Object.defineProperty(e, 'toString', { value: function () { return 'AssertionError [ERR_ASSERTION]: ' + this.message; }, writable: true, configurable: true });
   return e;
 }
 AssertionError.prototype = Object.create(Error.prototype, { constructor: { value: AssertionError, writable: true, configurable: true }, name: { value: 'AssertionError', writable: true, configurable: true } });
 AssertionError.prototype.toJSON = function toJSON() { return { name: this.name, code: this.code, actual: this.actual, expected: this.expected, operator: this.operator, message: this.message, generatedMessage: this.generatedMessage, stack: undefined }; };
 Object.defineProperty(AssertionError.prototype, 'toJSON', { enumerable: false });
+Object.defineProperty(AssertionError.prototype, 'toString', { value: function () { return 'AssertionError [ERR_ASSERTION]: ' + this.message; }, writable: true, configurable: true });
 function show(v) { var s = util.inspect(v, { depth: 3, breakLength: Infinity }); return s.length > 128 ? s.slice(0, 125) + '...' : s; }
 function fail(actual, expected, message, operator, text) {
   if (message instanceof Error) throw message;

@@ -210,7 +210,6 @@ new Response('a').bytes()
 => [0,"undefined","undef","undef"]
 (function(){var o={getCookieStringSync:function(){return ''},setCookieSync:function(){}},a=XMLHttpRequest.getDefaultCookieJar(),r=XMLHttpRequest.setDefaultCookieJar(o),b=XMLHttpRequest.getDefaultCookieJar()===o;XMLHttpRequest.setDefaultCookieJar(a);return [r,b,XMLHttpRequest.getDefaultCookieJar()===a,new XMLHttpRequest().cookieJar===a]})()
 => ["undef",true,true,true]
-~ 3 false | a request has the built-in cookie jar when no other is set
 [ReadableStreamDefaultReader,ReadableStreamBYOBReader,ReadableStreamDefaultController,ReadableByteStreamController,ReadableStreamBYOBRequest,WritableStreamDefaultWriter,WritableStreamDefaultController,TransformStreamDefaultController].map(function(f){return typeof f})
 => ["function","function","function","function","function","function","function","function"]
 (function(){var R=new ReadableStreamDefaultReader(new ReadableStream()),W=new WritableStreamDefaultWriter(new WritableStream()),B=new ReadableStreamBYOBReader(new ReadableStream({type:'bytes'}));return [typeof R.read,typeof W.write,typeof B.read]})()
@@ -224,6 +223,13 @@ new Response('a').bytes()
 => THROW Error: URL.createObjectURL is not supported
 [String(new AbortController().signal),new AbortController().signal instanceof AbortSignal,X(function(){return new AbortSignal()})]
 => ["[object AbortSignal]",true,"THROW TypeError: Illegal constructor [ERR_ILLEGAL_CONSTRUCTOR]"]
+['ReadableStreamDefaultController','ReadableByteStreamController','ReadableStreamBYOBRequest','WritableStreamDefaultController','TransformStreamDefaultController'].map(function(n){return n+' '+typeof globalThis[n]+' '+X(function(){return typeof new globalThis[n]()})})
+=> ["ReadableStreamDefaultController function object","ReadableByteStreamController function THROW TypeError: ReadableByteStreamController is not supported in this environment","ReadableStreamBYOBRequest function THROW TypeError: ReadableStreamBYOBRequest is not supported in this environment","WritableStreamDefaultController function THROW TypeError: WritableStreamDefaultController is not supported in this environment","TransformStreamDefaultController function THROW TypeError: TransformStreamDefaultController is not supported in this environment"]
+~ 0 "ReadableStreamDefaultController function THROW TypeError: Illegal constructor" | the controllers belong to their streams and cannot be made by a script, as the standard says
+~ 1 "ReadableByteStreamController function THROW TypeError: Illegal constructor" | the controllers belong to their streams and cannot be made by a script, as the standard says
+~ 2 "ReadableStreamBYOBRequest function THROW TypeError: Illegal constructor" | the controllers belong to their streams and cannot be made by a script, as the standard says
+~ 3 "WritableStreamDefaultController function THROW TypeError: Illegal constructor" | the controllers belong to their streams and cannot be made by a script, as the standard says
+~ 4 "TransformStreamDefaultController function THROW TypeError: Illegal constructor" | the controllers belong to their streams and cannot be made by a script, as the standard says
 ]=====])
 section("help", [=====[]=====], [=====[
 [_arrayLikeToArray([1,2,3],2),_arrayLikeToArray('abc'),_arrayLikeToArray([1],5),_unsupportedIterableToArray('ab'),_unsupportedIterableToArray(new Set([1,2])),_unsupportedIterableToArray(new Map([[1,2]])),_unsupportedIterableToArray({}),_unsupportedIterableToArray(),_unsupportedIterableToArray(new Uint8Array([4,5])),_unsupportedIterableToArray([1,2,3],2)]

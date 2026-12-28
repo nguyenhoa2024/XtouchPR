@@ -227,7 +227,7 @@ function execFileSync(file, args, options) {
   return checkSync(spawnSync(file, args, options), n, n.args.join(' '), wantsText(n.options));
 }
 function execOptions(name, command, options) {
-  if (command === undefined || command === null) throw new Error(name + ': command required');
+  if (command === undefined || command === null) throw new (name === 'exec' ? TypeError : Error)(name + ': command required');
   if (options !== undefined && options !== null && typeof options !== 'object') throw invalidType('options', 'of type object', options);
   var o = Object.assign({}, options);
   o.shell = typeof o.shell === 'string' ? o.shell : true;

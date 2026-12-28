@@ -634,6 +634,8 @@ X(function(){return assert.AssertionError({message:'m'})})
 ~ * [true,true,true,true,true] | node:assert and assert/strict exist here as in Node.js; the original has neither
 [require('assert')(5),assert.strict(1),assert.ifError(undefined),X(function(){return require('assert')(0,'m')})]
 => ["undef","undef","undef","THROW AssertionError: m [ERR_ASSERTION]"]
+(function(){try{assert.fail('a')}catch(e){return [e.toString(),assert.AssertionError.prototype.toString.call(e)]}})()
+=> ["AssertionError [ERR_ASSERTION]: a","AssertionError [ERR_ASSERTION]: a"]
 ]=====])
 section("events", [=====[]=====], [=====[
 (function(){var e=new EventEmitter(),l=[];e.on('a',function(x){l.push('1'+x)});e.once('a',function(x){l.push('2'+x)});e.prependListener('a',function(){l.push('0')});return [e.emit('a','p'),e.emit('a','q'),e.emit('z'),l,e.listenerCount('a'),e.eventNames(),e.getMaxListeners(),e.setMaxListeners(3)===e,e.getMaxListeners()]})()
