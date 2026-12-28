@@ -16,30 +16,40 @@ static unsigned rng_next(Rng *r){ r->s=(uint64_t)(uint32_t)r->s*4164903690u+(uin
 static int rng_uniform(Rng *r, int a, int b){ return a==b?a:(int)(rng_next(r)%(unsigned)(b-a))+a; }
 
 /* ---------- small symmetric matrices ---------- */
-/* a: n x n symmetric, destroyed; w: eigenvalues, largest first; v: one eigenvector in each row */
+/* Eigenvalues (largest first) and eigenvectors (rows of v) of a symmetric matrix; `a` is overwritten. Jacobi rotations about the largest element outside the diagonal, step for step as cv::eigen of 3.4.20
+   takes them (core/src/lapack.cpp), because another order of the same rotations gives other last digits. */
+static double hyp(double a, double b){ a=fabs(a); b=fabs(b); if(a>b){ b/=a; return a*sqrt(1+b*b); } if(b>0){ a/=b; return b*sqrt(1+a*a); } return 0; }
+static int far_right(const double *a, int n, int k){ int m=k+1; double top=fabs(a[k*n+m]); for(int i=k+2;i<n;i++){ double z=fabs(a[k*n+i]); if(top<z){ top=z; m=i; } } return m; }
+static int far_up(const double *a, int n, int k){ int m=0; double top=fabs(a[k]); for(int i=1;i<k;i++){ double z=fabs(a[i*n+k]); if(top<z){ top=z; m=i; } } return m; }
 static void sym_eigen(double *a, int n, double *w, double *v){
+    int right[9], up[9];
     for(int i=0;i<n;i++) for(int j=0;j<n;j++) v[i*n+j]=i==j;
-    for(int sweep=0;sweep<100;sweep++){
-        double off=0, all=0; for(int p=0;p<n;p++) for(int q=0;q<n;q++){ double z=a[p*n+q]*a[p*n+q]; all+=z; if(p!=q) off+=z; }
-        if(!(off>all*1e-32)) break;
-        for(int p=0;p<n-1;p++) for(int q=p+1;q<n;q++){
-            double apq=a[p*n+q]; if(apq==0) continue;
-            double theta=(a[q*n+q]-a[p*n+p])/(2*apq), t=(theta>=0?1:-1)/(fabs(theta)+sqrt(theta*theta+1)), c=1/sqrt(t*t+1), s=t*c;
-            for(int k=0;k<n;k++){ double x=a[k*n+p], y=a[k*n+q]; a[k*n+p]=c*x-s*y; a[k*n+q]=s*x+c*y; }
-            for(int k=0;k<n;k++){ double x=a[p*n+k], y=a[q*n+k]; a[p*n+k]=c*x-s*y; a[q*n+k]=s*x+c*y; }
-            for(int k=0;k<n;k++){ double x=v[p*n+k], y=v[q*n+k]; v[p*n+k]=c*x-s*y; v[q*n+k]=s*x+c*y; }
-        }
+    for(int k=0;k<n;k++){ w[k]=a[k*n+k]; if(k<n-1) right[k]=far_right(a,n,k); if(k>0) up[k]=far_up(a,n,k); }
+    for(int turn=0;turn<n*n*30;turn++){
+        int k=0; double top=fabs(a[right[0]]);
+        for(int i=1;i<n-1;i++){ double z=fabs(a[i*n+right[i]]); if(top<z){ top=z; k=i; } }
+        int l=right[k]; for(int i=1;i<n;i++){ double z=fabs(a[up[i]*n+i]); if(top<z){ top=z; k=up[i]; l=i; } }
+        double p=a[k*n+l]; if(fabs(p)<=DBL_EPSILON) break;
+        double y=(w[l]-w[k])*0.5, t=fabs(y)+hyp(p,y), s=hyp(p,t), c=t/s; s=p/s; t=(p/t)*p; if(y<0){ s=-s; t=-t; }
+        a[k*n+l]=0; w[k]-=t; w[l]+=t;
+#define TURN(P,Q) do { double a0=(P), b0=(Q); (P)=a0*c-b0*s; (Q)=a0*s+b0*c; } while(0)
+        for(int i=0;i<k;i++) TURN(a[i*n+k],a[i*n+l]);
+        for(int i=k+1;i<l;i++) TURN(a[k*n+i],a[i*n+l]);
+        for(int i=l+1;i<n;i++) TURN(a[k*n+i],a[l*n+i]);
+        for(int i=0;i<n;i++) TURN(v[k*n+i],v[l*n+i]);
+#undef TURN
+        if(k<n-1) right[k]=far_right(a,n,k); if(k>0) up[k]=far_up(a,n,k);
+        if(l<n-1) right[l]=far_right(a,n,l); if(l>0) up[l]=far_up(a,n,l);
     }
-    for(int i=0;i<n;i++) w[i]=a[i*n+i];
-    for(int i=0;i<n-1;i++){ int m=i; for(int j=i+1;j<n;j++) if(w[j]>w[m]) m=j; if(m!=i){ double t=w[i]; w[i]=w[m]; w[m]=t; for(int k=0;k<n;k++){ t=v[i*n+k]; v[i*n+k]=v[m*n+k]; v[m*n+k]=t; } } }
+    for(int i=0;i<n-1;i++){ int m=i; for(int j=i+1;j<n;j++) if(w[m]<w[j]) m=j; if(m!=i){ double t=w[i]; w[i]=w[m]; w[m]=t; for(int k=0;k<n;k++){ t=v[i*n+k]; v[i*n+k]=v[m*n+k]; v[m*n+k]=t; } } }
 }
 /* x = pinv(a) * b for symmetric a (cv::solve with DECOMP_EIG): eigenvalues not above 2 * DBL_EPSILON * their sum count as zero. With b = NULL: x = pinv(a), n x n. */
 static void sym_solve(const double *a, const double *b, double *x, int n){
     double t[64], w[8], v[64], limit=0; memcpy(t,a,sizeof(double)*(size_t)(n*n)); sym_eigen(t,n,w,v);
     for(int i=0;i<n;i++) limit+=w[i]; limit*=DBL_EPSILON*2; memset(x,0,sizeof(double)*(size_t)(b?n:n*n));
-    for(int i=0;i<n;i++){ if(fabs(w[i])<=limit) continue; const double *e=v+i*n;
-        if(b){ double s=0; for(int k=0;k<n;k++) s+=e[k]*b[k]; s/=w[i]; for(int k=0;k<n;k++) x[k]+=s*e[k]; }
-        else for(int p=0;p<n;p++) for(int q=0;q<n;q++) x[p*n+q]+=e[p]*e[q]/w[i]; }
+    for(int i=0;i<n;i++){ if(fabs(w[i])<=limit) continue; const double *e=v+i*n, wi=1/w[i];
+        if(b){ double s=0; for(int k=0;k<n;k++) s+=e[k]*b[k]; s*=wi; for(int k=0;k<n;k++) x[k]=x[k]+s*e[k]; }
+        else for(int p=0;p<n;p++) for(int q=0;q<n;q++){ double z=e[q]*wi; x[p*n+q]=x[p*n+q]+e[p]*z; } }
 }
 
 /* ---------- models through pairs of points ---------- */
@@ -77,8 +87,8 @@ static int kernel(int kind, const float *f, const float *t, int count, double *M
     for(int j=0;j<9;j++) for(int k=0;k<j;k++) L[j*9+k]=L[k*9+j];
     sym_eigen(L,9,W,V);
     const double *h=V+72, inv[9]={1./smx,0,cmx,0,1./smy,cmy,0,0,1}, norm2[9]={sMx,0,-cMx*sMx,0,sMy,-cMy*sMy,0,0,1}; double a[9], b[9];
-    for(int i=0;i<3;i++) for(int j=0;j<3;j++){ double s=0; for(int k=0;k<3;k++) s+=inv[i*3+k]*h[k*3+j]; a[i*3+j]=s; }
-    for(int i=0;i<3;i++) for(int j=0;j<3;j++){ double s=0; for(int k=0;k<3;k++) s+=a[i*3+k]*norm2[k*3+j]; b[i*3+j]=s; }
+    for(int i=0;i<3;i++) for(int j=0;j<3;j++){ a[i*3+j]=inv[i*3]*h[j]+inv[i*3+1]*h[3+j]+inv[i*3+2]*h[6+j]; }
+    for(int i=0;i<3;i++) for(int j=0;j<3;j++){ b[i*3+j]=a[i*3]*norm2[j]+a[i*3+1]*norm2[3+j]+a[i*3+2]*norm2[6+j]; }
     double scale=1./b[8]; for(int i=0;i<9;i++) M[i]=b[i]*scale;
     return 1;
 }
@@ -177,24 +187,40 @@ static void residuals(int kind, const float *src, const float *dst, int count, c
         }
     }
 }
+/* The sums below keep the order and the rounding of the library's loops (the last digits of a refined model depend on them): */
+static double dot4(const double *a, size_t step, const double *b, int n){       /* one product of cv::gemm: four sums, joined at the end */
+    double s0=0, s1=0, s2=0, s3=0; int k=0;
+    for(;k<=n-4;k+=4){ const double *p=a+(size_t)k*step; s0+=p[0]*b[k]; s1+=p[step]*b[k+1]; s2+=p[2*step]*b[k+2]; s3+=p[3*step]*b[k+3]; }
+    for(;k<n;k++) s0+=a[(size_t)k*step]*b[k];
+    return s0+s1+s2+s3;
+}
+static double dot1(const double *a, const double *b, int n){                    /* cv::Mat::dot; with b = a the norm L2SQR */
+    double s=0; int i=0; for(;i<=n-4;i+=4) s+=a[i]*b[i]+a[i+1]*b[i+1]+a[i+2]*b[i+2]+a[i+3]*b[i+3];
+    for(;i<n;i++) s+=a[i]*b[i]; return s;
+}
+/* A = Jt * J as cv::mulTransposed forms it (four columns at a time with product and sum rounded apart, the last ones of a row in one step), v = Jt * r */
 static void normal(const double *J, const double *r, int rows, int lx, double *A, double *v){
-    for(int p=0;p<lx;p++){ for(int q=p;q<lx;q++){ double s=0; for(int i=0;i<rows;i++) s+=J[i*lx+p]*J[i*lx+q]; A[p*lx+q]=A[q*lx+p]=s; } double s=0; for(int i=0;i<rows;i++) s+=J[i*lx+p]*r[i]; v[p]=s; }
+    for(int p=0;p<lx;p++){ int q=p;
+        for(;q<=lx-4;q+=4) for(int c=q;c<q+4;c++){ double s=0; for(int i=0;i<rows;i++){ double z=J[i*lx+p]*J[i*lx+c]; s+=z; } A[p*lx+c]=A[c*lx+p]=s; }
+        for(;q<lx;q++){ double s=0; for(int i=0;i<rows;i++) s+=J[i*lx+p]*J[i*lx+q]; A[p*lx+q]=A[q*lx+p]=s; }
+        v[p]=dot4(J+p,(size_t)lx,r,rows); }
 }
 /* -> 0, or -1 without memory */
 static int refine(int kind, const float *src, const float *dst, int count, double *x, int max_iters){
     int lx=kind==HOMOGRAPHY?8:kind==AFFINE?6:4, rows=2*count; double *r=(double*)malloc(sizeof(double)*(size_t)rows*(size_t)(lx+2)); if(!r) return -1;
-    double *rd=r+rows, *J=rd+rows, A[64], Ap[64], v[8], d[8], xd[8], D[8], S=0, lambda=1, lc=0.75; const double Rlo=0.25, Rhi=0.75; int iter=0;
-    residuals(kind,src,dst,count,x,r,J); for(int i=0;i<rows;i++) S+=r[i]*r[i];
+    double *rd=r+rows, *J=rd+rows, A[64], Ap[64], v[8], d[8], xd[8], D[8], S, lambda=1, lc=0.75; const double Rlo=0.25, Rhi=0.75; int iter=0;
+    residuals(kind,src,dst,count,x,r,J); S=dot1(r,r,rows);
     normal(J,r,rows,lx,A,v); for(int i=0;i<lx;i++) D[i]=A[i*lx+i];
     for(;;){
         memcpy(Ap,A,sizeof(double)*(size_t)(lx*lx)); for(int i=0;i<lx;i++) Ap[i*lx+i]+=lambda*D[i];
         sym_solve(Ap,v,d,lx); for(int i=0;i<lx;i++) xd[i]=x[i]-d[i];
-        residuals(kind,src,dst,count,xd,rd,NULL); double Sd=0, dS=0; for(int i=0;i<rows;i++) Sd+=rd[i]*rd[i];
-        for(int p=0;p<lx;p++){ double s=2*v[p]; for(int q=0;q<lx;q++) s-=A[p*lx+q]*d[q]; dS+=d[p]*s; }
+        residuals(kind,src,dst,count,xd,rd,NULL); double Sd=dot1(rd,rd,rows), td[8], dS;
+        for(int p=0;p<lx;p++){ const double *e=A+p*lx; double s=lx==4 ? e[0]*d[0]+e[1]*d[1]+e[2]*d[2]+e[3]*d[3] : dot4(e,1,d,lx); td[p]=v[p]*2-s; }
+        dS=dot1(d,td,lx);
         double R=(S-Sd)/(fabs(dS)>DBL_EPSILON?dS:1);
         if(R>Rhi){ lambda*=0.5; if(lambda<lc) lambda=0; }
         else if(R<Rlo){
-            double t=0; for(int i=0;i<lx;i++) t+=d[i]*v[i]; double nu=(Sd-S)/(fabs(t)>DBL_EPSILON?t:1)+2; nu=nu>2.?nu:2.; nu=nu<10.?nu:10.;
+            double t=dot1(d,v,lx), nu=(Sd-S)/(fabs(t)>DBL_EPSILON?t:1)+2; nu=nu>2.?nu:2.; nu=nu<10.?nu:10.;
             if(lambda==0){ sym_solve(A,NULL,Ap,lx); double top=DBL_EPSILON; for(int i=0;i<lx;i++) if(fabs(Ap[i*lx+i])>top) top=fabs(Ap[i*lx+i]); lambda=lc=1./top; nu*=0.5; }
             lambda*=nu;
         }
