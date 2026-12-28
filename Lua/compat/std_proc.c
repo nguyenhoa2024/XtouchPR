@@ -330,7 +330,7 @@ static int f_getfd(lua_State *L) { lua_pushinteger(L, file_fd(L)); return 1; }
 static int f_getpid(lua_State *L) { luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); if (p->closef == popen_close) lua_getiuservalue(L, 1, 1); else lua_pushinteger(L, 0); return 1; }
 static int f_isdpopen(lua_State *L) { luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); lua_pushboolean(L, p->closef == popen_close || p->closef == duo_close); return 1; }
 static int f_setnonblock(lua_State *L) {
-    int fd = file_fd(L); luaL_checktype(L, 2, LUA_TBOOLEAN); int fl = fcntl(fd, F_GETFL); lua_pushinteger(L, fl < 0 ? -1 : fcntl(fd, F_SETFL, lua_toboolean(L, 2) ? fl | O_NONBLOCK : fl & ~O_NONBLOCK)); return 1;
+    int fd = file_fd(L); luaL_checktype(L, 2, LUA_TBOOLEAN); int fl = fcntl(fd, F_GETFL); lua_pushinteger(L, fl < 0 || fcntl(fd, F_SETFL, lua_toboolean(L, 2) ? fl | O_NONBLOCK : fl & ~O_NONBLOCK) ? -1 : (fl & O_NONBLOCK) != 0);      /* the state before, as the original */ return 1;
 }
 static int f_wclose(lua_State *L) {
     luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); if (p->closef == duo_close) { duo_run(L, 1); return luaL_execresult(L, 0); }

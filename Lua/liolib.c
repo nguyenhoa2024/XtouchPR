@@ -806,7 +806,7 @@ static int f_setnonblock (lua_State *L) {
   int fd = fileno(tofile(L)), fl;
   luaL_checktype(L, 2, LUA_TBOOLEAN);
   fl = fcntl(fd, F_GETFL);
-  lua_pushinteger(L, fl < 0 ? -1 : fcntl(fd, F_SETFL, lua_toboolean(L, 2) ? fl | O_NONBLOCK : fl & ~O_NONBLOCK));
+  lua_pushinteger(L, fl < 0 || fcntl(fd, F_SETFL, lua_toboolean(L, 2) ? fl | O_NONBLOCK : fl & ~O_NONBLOCK) ? -1 : (fl & O_NONBLOCK) != 0);      /* the state before, as the original */
   return 1;
 }
 
