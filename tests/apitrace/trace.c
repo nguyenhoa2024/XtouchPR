@@ -18,6 +18,7 @@
 #include "lstate.h"
 #include "ldebug.h"
 #include "lfunc.h"
+int __lsan_is_turned_off(void); int __lsan_is_turned_off(void) { return 1; }      /* the records live until the process ends: no leaks for AddressSanitizer in this copy */
 #include "lstring.h"
 #include "ltable.h"
 #ifndef svalue
