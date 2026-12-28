@@ -1,0 +1,15 @@
+# Last run of tests/device/*_check.lua with XtouchPR 0.49 (53), 28 Dec 2026, both test phones; a suite with a failure on one phone counts as failed
+# suite	pass	fail	skip	build	phone
+api	43	0	0	0.49 (53)	cả hai máy
+ax	29	0	0	0.49 (53)	cả hai máy
+ffi	32	0	0	0.49 (53)	cả hai máy
+image	26	0	0	0.49 (53)	cả hai máy
+input	45	0	0	0.49 (53)	cả hai máy
+net	28	0	0	0.49 (53)	cả hai máy
+root	93	0	0	0.49 (53)	cả hai máy
+rootsys	27	0	0	0.49 (53)	cả hai máy
+screen	34	0	0	0.49 (53)	cả hai máy
+std	39	0	0	0.49 (53)	cả hai máy
+sysmisc	10	0	0	0.49 (53)	cả hai máy
+system	57	0	0	0.49 (53)	cả hai máy
+ts	35	0	0	0.49 (53)	cả hai máy

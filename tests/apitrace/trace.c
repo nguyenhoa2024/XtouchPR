@@ -57,14 +57,17 @@ static void c_name(char *b, size_t n, const void *f) {
 }
 static void clean(char *s) { for (; *s; s++) if ((unsigned char)*s < 32) *s = ' '; }
 static void lua_name(char *b, size_t n, const Proto *p) { char s[90]; snprintf(s, sizeof s, "%s", p->source ? getstr(p->source) : "?"); clean(s); snprintf(b, n, "L:%s:%d", s, p->linedefined); }
-static void fn_name(char *b, size_t n, const TValue *o) {
-  if (ttislcf(o)) c_name(b, n, (const void *)fvalue(o));
-  else if (ttisCclosure(o)) {
-    const CClosure *c = clCvalue(o); c_name(b, n, (const void *)c->f); size_t k = strlen(b);
-    for (int i = 0; i < c->nupvalues && i < 3; i++) { const TValue *u = &c->upvalue[i]; if (ttisstring(u)) { snprintf(b + k, n - k, "|%.40s", svalue(u)); clean(b); break; } if (ttisinteger(u)) { snprintf(b + k, n - k, "|%lld", (long long)ivalue(u)); break; } }
-  } else if (ttisLclosure(o)) lua_name(b, n, clLvalue(o)->p); else snprintf(b, n, "?");
+/* Many functions are made by one wrapper: its string upvalues that look like names, and the functions it holds, tell them apart. */
+static void fn_name(char *b, size_t n, const TValue *o, int depth) {
+  if (ttislcf(o)) { c_name(b, n, (const void *)fvalue(o)); return; }
+  int ups; if (ttisCclosure(o)) { c_name(b, n, (const void *)clCvalue(o)->f); ups = clCvalue(o)->nupvalues; } else if (ttisLclosure(o)) { lua_name(b, n, clLvalue(o)->p); ups = clLvalue(o)->nupvalues; } else { snprintf(b, n, "?"); return; }
+  for (int i = 0, had = 0; i < ups && i < 24 && had < 5; i++) {
+    const TValue *u = ttisCclosure(o) ? &clCvalue(o)->upvalue[i] : clLvalue(o)->upvals[i] ? clLvalue(o)->upvals[i]->v.p : NULL; size_t k = strlen(b); if (!u || k + 8 > n) continue;
+    if (ttisstring(u)) { const char *s = svalue(u); size_t l = strlen(s); if (l && l < 60 && strspn(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:") == l) { snprintf(b + k, n - k, "|%s", s); had++; } }
+    else if (ttisinteger(u) && ttisCclosure(o)) { snprintf(b + k, n - k, "|%lld", (long long)ivalue(u)); had++; }
+    else if (ttisfunction(u) && depth < 2) { char q[240]; fn_name(q, sizeof q, u, depth + 1); if (!strncmp(q, "C:l", 3) && strstr(q, "lib.c:")) continue; snprintf(b + k, n - k, "|(%s)", q); had++; }
+  }
 }
-
 /* a method call: the __name of the object it is called on */
 static const char *object_kind(const TValue *o, lua_State *L) {
   const TValue *self = s2v((StkId)o + 1); if ((StkId)o + 1 >= L->top.p && !isLua(L->ci)) return "";
@@ -87,11 +90,11 @@ static void dump(void) {
 void moc_trace_closed(void) { static atomic_long last; struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); long was = atomic_load(&last); if (off == 0 && t.tv_sec > was + 1 && atomic_compare_exchange_strong(&last, &was, t.tv_sec)) dump(); }
 static void start(void) { dir = getenv("MOC_TRACE_DIR"); if (dir) { dir = strdup(dir); atexit(dump); } off = dir == NULL; }
 
-/* The text of the script tells which test file is running: FNV-1a of what the engine loads under an empty chunk name. */
+/* The text of the script tells which test file is running: FNV-1a of the last 400 bytes (some runners put a line in front) of what the engine loads under an empty chunk name. */
 void moc_trace_script(const char *s, size_t n, const char *name) {
   if (off == -1) start();
   if (off || (name && *name && *name != '@')) return;
-  unsigned long long h = 1469598103934665603ull; for (size_t i = 0; i < n; i++) h = (h ^ (unsigned char)s[i]) * 1099511628211ull;
+  unsigned long long h = 1469598103934665603ull; for (size_t i = n > 400 ? n - 400 : 0; i < n; i++) h = (h ^ (unsigned char)s[i]) * 1099511628211ull;
   char b[60]; snprintf(b, sizeof b, "h%016llx", h); tag = strdup(b);
 }
 static Rec *find(const char *fn, const char *site, const char *from) {
@@ -107,18 +110,18 @@ void moc_trace_enter(lua_State *L, const TValue *o, CallInfo *from, CallInfo *in
   if (!tail) { for (TraceNode *n = into->cov, *x; n; n = x) { x = n->next; free(n); } into->cov = NULL; }
   const void *via = NULL; CallInfo *c = from;
   while (c && !isLua(c)) { const TValue *fo = s2v(c->func.p); if (c->previous == NULL) { via = via ? via : (void *)1; c = NULL; break; } if (!via) via = ttislcf(fo) ? (const void *)fvalue(fo) : ttisCclosure(fo) ? (const void *)clCvalue(fo)->f : (void *)1; c = c->previous; }
-  const void *f = ttislcf(o) ? (const void *)fvalue(o) : ttisCclosure(o) ? (const void *)clCvalue(o)->f : (const void *)clLvalue(o)->p, *up = ttisCclosure(o) ? (const void *)clCvalue(o) : NULL;
+  const void *f = ttislcf(o) ? (const void *)fvalue(o) : ttisCclosure(o) ? (const void *)clCvalue(o)->f : (const void *)clLvalue(o)->p, *up = ttislcf(o) ? NULL : (const void *)gcvalue(o);
   const Proto *cp = c ? ci_func(c)->p : NULL; const void *pc = c ? (const void *)c->u.l.savedpc : NULL; if (!slots) slots = calloc(SLOTS, sizeof *slots);
-  unsigned e = atomic_load_explicit(&epoch, memory_order_relaxed); Slot *s = &slots[(((size_t)f >> 4) ^ ((size_t)pc >> 2) * 31 ^ ((size_t)cp >> 5)) % SLOTS]; Rec *r;
-  if (!up && s->f == f && s->up == up && s->caller == cp && s->pc == pc && s->via == via && s->epoch == e && s->tag == tag) r = s->rec;
+  unsigned e = atomic_load_explicit(&epoch, memory_order_relaxed); Slot *s = &slots[(((size_t)f >> 4) ^ ((size_t)pc >> 2) * 31 ^ ((size_t)cp >> 5) ^ ((size_t)up >> 4) * 7) % SLOTS]; Rec *r;
+  if (s->f == f && s->up == up && s->caller == cp && s->pc == pc && s->via == via && s->epoch == e && s->tag == tag) r = s->rec;
   else {
-    char fn[200], site[150] = "", who[300], v[120] = ""; const char *name = NULL; fn_name(fn, sizeof fn, o);
+    char fn[600], site[150] = "", who[300], v[120] = ""; const char *name = NULL; fn_name(fn, sizeof fn, o, 0);
     if (via == (void *)1) strcpy(v, "base"); else if (via) c_name(v, sizeof v, via);
     if (c && !via) { const char *kind = moc_trace_called(L, c, &name); if (kind && name) { snprintf(site, sizeof site, "%s %.60s%s%.40s", kind, name, *kind == 'm' ? "@" : "", *kind == 'm' ? object_kind(o, L) : ""); clean(site); } }
     if (!cp) snprintf(who, sizeof who, "%s\t-\t%s", tag ? tag : "", v);
     else if (cp->source && *getstr(cp->source) == '=') { char q[120]; lua_name(q, sizeof q, cp); snprintf(who, sizeof who, "\t%s\t%s", q, v); }
     else { char q[60]; snprintf(q, sizeof q, "%s", cp->source ? getstr(cp->source) : "?"); clean(q); snprintf(who, sizeof who, "%s\t%s:%d\t%s", tag ? tag : "", *q ? "S" : "", luaG_getfuncline(cp, pcRel(c->u.l.savedpc, cp)), v); }
-    r = find(fn, site, who); if (!up) *s = (Slot){f, up, cp, pc, via, e, tag, r};
+    r = find(fn, site, who); *s = (Slot){f, up, cp, pc, via, e, tag, r};
   }
   atomic_fetch_add_explicit(&r->in, 1, memory_order_relaxed); TraceNode *n = malloc(sizeof *n); n->rec = r; n->next = into->cov; into->cov = n;
 }
@@ -133,5 +136,5 @@ void moc_trace_leave(lua_State *L, CallInfo *ci, int nres) {
   ci->cov = NULL;
 }
 /* __moc_key(f): the key used above, for tests/apitrace/names.lua; only with MOC_TRACE_NAMES set */
-static int key(lua_State *L) { char b[200]; fn_name(b, sizeof b, s2v(L->ci->func.p + 1)); lua_pushstring(L, b); return 1; }
+static int key(lua_State *L) { char b[600]; fn_name(b, sizeof b, s2v(L->ci->func.p + 1), 0); lua_pushstring(L, b); return 1; }
 void moc_trace_open(lua_State *L) { if (getenv("MOC_TRACE_NAMES")) { lua_pushcfunction(L, key); lua_setglobal(L, "__moc_key"); } }

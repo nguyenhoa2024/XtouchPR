@@ -2515,670 +2515,6 @@ js		_extends	function
 js		_httpLookupUtils	object
 js		_lookupUtils	object
 js		_modules	object
-js		_modules.app	object
-js		_modules.app.allProcs	function
-js		_modules.app.all_procs	function
-js		_modules.app.bidForPid	function
-js		_modules.app.bid_for_pid	function
-js		_modules.app.bundlePath	function
-js		_modules.app.bundle_path	function
-js		_modules.app.bundles	function
-js		_modules.app.close	function
-js		_modules.app.dataPath	function
-js		_modules.app.data_path	function
-js		_modules.app.entitlements	function
-js		_modules.app.frontBid	function
-js		_modules.app.frontPid	function
-js		_modules.app.front_bid	function
-js		_modules.app.front_pid	function
-js		_modules.app.groupInfo	function
-js		_modules.app.group_info	function
-js		_modules.app.iconData	function
-js		_modules.app.icon_data	function
-js		_modules.app.idfv	function
-js		_modules.app.infoForPid	function
-js		_modules.app.info_for_pid	function
-js		_modules.app.isRunning	function
-js		_modules.app.is_running	function
-js		_modules.app.kill	function
-js		_modules.app.launch	function
-js		_modules.app.localizedName	function
-js		_modules.app.localized_name	function
-js		_modules.app.lsof	function
-js		_modules.app.nowPlayingBid	function
-js		_modules.app.now_playing_bid	function
-js		_modules.app.openUrl	function
-js		_modules.app.open_url	function
-js		_modules.app.pidForBid	function
-js		_modules.app.pid_for_bid	function
-js		_modules.app.pluginInfo	function
-js		_modules.app.plugin_info	function
-js		_modules.app.popBanner	function
-js		_modules.app.pop_banner	function
-js		_modules.app.quit	function
-js		_modules.app.run	function
-js		_modules.app.setBadge	function
-js		_modules.app.set_badge	function
-js		_modules.app.stateForPid	function
-js		_modules.app.state_for_pid	function
-js		_modules.app.teamId	function
-js		_modules.app.team_id	function
-js		_modules.app.type	function
-js		_modules.app.usedMemory	function
-js		_modules.app.used_memory	function
-js		_modules.canvas	object
-js		_modules.canvas.Canvas	function
-js		_modules.canvas.CanvasGradient	function
-js		_modules.canvas.CanvasPattern	function
-js		_modules.canvas.CanvasRenderingContext2D	function
-js		_modules.canvas.DOMMatrix	undefined
-js		_modules.canvas.Image	function
-js		_modules.canvas.Image.MODE_IMAGE	number
-js		_modules.canvas.Image.MODE_MIME	number
-js		_modules.canvas.ImageData	function
-js		_modules.canvas.Path2D	function
-js		_modules.canvas.createCanvas	function
-js		_modules.canvas.createImageData	function
-js		_modules.canvas.deregisterAllFonts	function
-js		_modules.canvas.loadImage	function
-js		_modules.canvas.registerFont	function
-js		_modules.child_process	object
-js		_modules.child_process.ChildProcess	function
-js		_modules.child_process._wrapped	boolean
-js		_modules.child_process.exec	function
-js		_modules.child_process.execFile	function
-js		_modules.child_process.execFileSync	function
-js		_modules.child_process.execSync	function
-js		_modules.child_process.spawn	function
-js		_modules.child_process.spawnSync	function
-js		_modules.crypto	object
-js		_modules.crypto.Cipher	function
-js		_modules.crypto.Decipher	function
-js		_modules.crypto.DiffieHellman	function
-js		_modules.crypto.ECDH	function
-js		_modules.crypto.ECDH.convertKey	function
-js		_modules.crypto.Hash	function
-js		_modules.crypto.Hmac	function
-js		_modules.crypto.KeyObject	function
-js		_modules.crypto.Sign	function
-js		_modules.crypto.Verify	function
-js		_modules.crypto.X509Certificate	function
-js		_modules.crypto.checkPrime	function
-js		_modules.crypto.checkPrimeSync	function
-js		_modules.crypto.cipher	function
-js		_modules.crypto.constants	object
-js		_modules.crypto.constants.DH_CHECK_P_NOT_PRIME	number
-js		_modules.crypto.constants.DH_CHECK_P_NOT_SAFE_PRIME	number
-js		_modules.crypto.constants.DH_NOT_SUITABLE_GENERATOR	number
-js		_modules.crypto.constants.DH_UNABLE_TO_CHECK_GENERATOR	number
-js		_modules.crypto.constants.ENGINE_METHOD_ALL	number
-js		_modules.crypto.constants.ENGINE_METHOD_CIPHERS	number
-js		_modules.crypto.constants.ENGINE_METHOD_DH	number
-js		_modules.crypto.constants.ENGINE_METHOD_DIGESTS	number
-js		_modules.crypto.constants.ENGINE_METHOD_DSA	number
-js		_modules.crypto.constants.ENGINE_METHOD_EC	number
-js		_modules.crypto.constants.ENGINE_METHOD_NONE	number
-js		_modules.crypto.constants.ENGINE_METHOD_PKEY_ASN1_METHS	number
-js		_modules.crypto.constants.ENGINE_METHOD_PKEY_METHS	number
-js		_modules.crypto.constants.ENGINE_METHOD_RAND	number
-js		_modules.crypto.constants.ENGINE_METHOD_RSA	number
-js		_modules.crypto.constants.POINT_CONVERSION_COMPRESSED	number
-js		_modules.crypto.constants.POINT_CONVERSION_HYBRID	number
-js		_modules.crypto.constants.POINT_CONVERSION_UNCOMPRESSED	number
-js		_modules.crypto.constants.RSA_NO_PADDING	number
-js		_modules.crypto.constants.RSA_PKCS1_OAEP_PADDING	number
-js		_modules.crypto.constants.RSA_PKCS1_PADDING	number
-js		_modules.crypto.constants.RSA_PKCS1_PSS_PADDING	number
-js		_modules.crypto.constants.RSA_PSS_SALTLEN_AUTO	number
-js		_modules.crypto.constants.RSA_PSS_SALTLEN_DIGEST	number
-js		_modules.crypto.constants.RSA_PSS_SALTLEN_MAX_SIGN	number
-js		_modules.crypto.constants.RSA_SSLV23_PADDING	number
-js		_modules.crypto.constants.RSA_X931_PADDING	number
-js		_modules.crypto.constants.SSL_OP_ALL	number
-js		_modules.crypto.constants.SSL_OP_ALLOW_NO_DHE_KEX	number
-js		_modules.crypto.constants.SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION	number
-js		_modules.crypto.constants.SSL_OP_CIPHER_SERVER_PREFERENCE	number
-js		_modules.crypto.constants.SSL_OP_CISCO_ANYCONNECT	number
-js		_modules.crypto.constants.SSL_OP_COOKIE_EXCHANGE	number
-js		_modules.crypto.constants.SSL_OP_CRYPTOPRO_TLSEXT_BUG	number
-js		_modules.crypto.constants.SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS	number
-js		_modules.crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT	number
-js		_modules.crypto.constants.SSL_OP_NO_COMPRESSION	number
-js		_modules.crypto.constants.SSL_OP_NO_ENCRYPT_THEN_MAC	number
-js		_modules.crypto.constants.SSL_OP_NO_QUERY_MTU	number
-js		_modules.crypto.constants.SSL_OP_NO_RENEGOTIATION	number
-js		_modules.crypto.constants.SSL_OP_NO_SESSION_RESUMPTION_ON_RENEGOTIATION	number
-js		_modules.crypto.constants.SSL_OP_NO_SSLv2	number
-js		_modules.crypto.constants.SSL_OP_NO_SSLv3	number
-js		_modules.crypto.constants.SSL_OP_NO_TICKET	number
-js		_modules.crypto.constants.SSL_OP_NO_TLSv1	number
-js		_modules.crypto.constants.SSL_OP_NO_TLSv1_1	number
-js		_modules.crypto.constants.SSL_OP_NO_TLSv1_2	number
-js		_modules.crypto.constants.SSL_OP_NO_TLSv1_3	number
-js		_modules.crypto.constants.SSL_OP_PRIORITIZE_CHACHA	number
-js		_modules.crypto.constants.SSL_OP_TLS_ROLLBACK_BUG	number
-js		_modules.crypto.constants.defaultCipherList	string
-js		_modules.crypto.constants.defaultCoreCipherList	string
-js		_modules.crypto.createCipheriv	function
-js		_modules.crypto.createDecipheriv	function
-js		_modules.crypto.createDiffieHellman	function
-js		_modules.crypto.createECDH	function
-js		_modules.crypto.createHash	function
-js		_modules.crypto.createHmac	function
-js		_modules.crypto.createPrivateKey	function
-js		_modules.crypto.createPublicKey	function
-js		_modules.crypto.createSecretKey	function
-js		_modules.crypto.createSign	function
-js		_modules.crypto.createVerify	function
-js		_modules.crypto.dhDestroy	function
-js		_modules.crypto.diffieHellman	function
-js		_modules.crypto.fips	getter
-js		_modules.crypto.generateKey	function
-js		_modules.crypto.generateKeyPair	function
-js		_modules.crypto.generateKeyPairSync	function
-js		_modules.crypto.generateKeySync	function
-js		_modules.crypto.generatePrime	function
-js		_modules.crypto.generatePrimeSync	function
-js		_modules.crypto.getCiphers	function
-js		_modules.crypto.getCurves	function
-js		_modules.crypto.getDiffieHellman	function
-js		_modules.crypto.getFips	function
-js		_modules.crypto.getHashes	function
-js		_modules.crypto.getRandomValues	function
-js		_modules.crypto.hash	function
-js		_modules.crypto.hkdf	function
-js		_modules.crypto.hkdfSync	function
-js		_modules.crypto.pbkdf2	function
-js		_modules.crypto.pbkdf2Sync	function
-js		_modules.crypto.privateDecrypt	function
-js		_modules.crypto.privateEncrypt	function
-js		_modules.crypto.publicDecrypt	function
-js		_modules.crypto.publicEncrypt	function
-js		_modules.crypto.randomBytes	function
-js		_modules.crypto.randomFill	function
-js		_modules.crypto.randomFillSync	function
-js		_modules.crypto.randomInt	function
-js		_modules.crypto.randomUUID	function
-js		_modules.crypto.scrypt	function
-js		_modules.crypto.scryptSync	function
-js		_modules.crypto.setFips	function
-js		_modules.crypto.sign	function
-js		_modules.crypto.subtle	object
-js		_modules.crypto.timingSafeEqual	function
-js		_modules.crypto.verify	function
-js		_modules.crypto.x509Free	function
-js		_modules.device	object
-js		_modules.device.airplaneModeOff	function
-js		_modules.device.airplaneModeOn	function
-js		_modules.device.airplane_mode_off	function
-js		_modules.device.airplane_mode_on	function
-js		_modules.device.assistiveTouchOff	function
-js		_modules.device.assistiveTouchOn	function
-js		_modules.device.assistive_touch_off	function
-js		_modules.device.assistive_touch_on	function
-js		_modules.device.auto_brightness_off	function
-js		_modules.device.auto_brightness_on	function
-js		_modules.device.batteryLevel	function
-js		_modules.device.batteryState	function
-js		_modules.device.battery_level	function
-js		_modules.device.battery_state	function
-js		_modules.device.bluetoothMac	function
-js		_modules.device.bluetoothOff	function
-js		_modules.device.bluetoothOn	function
-js		_modules.device.bluetooth_mac	function
-js		_modules.device.bluetooth_off	function
-js		_modules.device.bluetooth_on	function
-js		_modules.device.brightness	function
-js		_modules.device.changeResolution	function
-js		_modules.device.change_resolution	function
-js		_modules.device.chipid	function
-js		_modules.device.dataOff	function
-js		_modules.device.dataOn	function
-js		_modules.device.data_off	function
-js		_modules.device.data_on	function
-js		_modules.device.disconnectWifi	function
-js		_modules.device.disconnect_wifi	function
-js		_modules.device.doublePressHome	function
-js		_modules.device.double_press_home	function
-js		_modules.device.ecid	function
-js		_modules.device.forgetWifi	function
-js		_modules.device.forget_wifi	function
-js		_modules.device.frontOrientation	function
-js		_modules.device.front_orien	function
-js		_modules.device.getBrightness	function
-js		_modules.device.getVolume	function
-js		_modules.device.homeDoubleTap	function
-js		_modules.device.homeTap	function
-js		_modules.device.home_double_tap	function
-js		_modules.device.home_tap	function
-js		_modules.device.ifaddrs	function
-js		_modules.device.imei	function
-js		_modules.device.isAirplaneModeOn	function
-js		_modules.device.isAssistiveTouchOn	function
-js		_modules.device.isAutoBrightnessEnabled	function
-js		_modules.device.isBluetoothOn	function
-js		_modules.device.isDataOn	function
-js		_modules.device.isMuteOn	function
-js		_modules.device.isOrientationLocked	function
-js		_modules.device.isReduceMotionOn	function
-js		_modules.device.isReduceMotionSlideOn	function
-js		_modules.device.isScreenLocked	function
-js		_modules.device.isVpnOn	function
-js		_modules.device.isWifiOn	function
-js		_modules.device.is_airplane_mode_on	function
-js		_modules.device.is_assistive_touch_on	function
-js		_modules.device.is_auto_brightness_on	function
-js		_modules.device.is_bluetooth_on	function
-js		_modules.device.is_data_on	function
-js		_modules.device.is_mute_on	function
-js		_modules.device.is_orien_locked	function
-js		_modules.device.is_reduce_motion_on	function
-js		_modules.device.is_reduce_motion_slide_on	function
-js		_modules.device.is_screen_locked	function
-js		_modules.device.is_vpn_on	function
-js		_modules.device.is_wifi_on	function
-js		_modules.device.joinWifi	function
-js		_modules.device.join_wifi	function
-js		_modules.device.listScannedWifi	function
-js		_modules.device.list_scanned_wifi	function
-js		_modules.device.lockOrientation	function
-js		_modules.device.lockScreen	function
-js		_modules.device.lock_orien	function
-js		_modules.device.lock_screen	function
-js		_modules.device.muteOff	function
-js		_modules.device.muteOn	function
-js		_modules.device.mute_off	function
-js		_modules.device.mute_on	function
-js		_modules.device.playSound	function
-js		_modules.device.play_sound	function
-js		_modules.device.pressHome	function
-js		_modules.device.press_home	function
-js		_modules.device.reduceMotionOff	function
-js		_modules.device.reduceMotionOn	function
-js		_modules.device.reduceMotionSlideOff	function
-js		_modules.device.reduceMotionSlideOn	function
-js		_modules.device.reduce_motion_off	function
-js		_modules.device.reduce_motion_on	function
-js		_modules.device.reduce_motion_slide_off	function
-js		_modules.device.reduce_motion_slide_on	function
-js		_modules.device.resetIdle	function
-js		_modules.device.resetResolution	function
-js		_modules.device.reset_idle	function
-js		_modules.device.reset_resolution	function
-js		_modules.device.scanWifi	function
-js		_modules.device.scan_wifi	function
-js		_modules.device.serialNumber	function
-js		_modules.device.serial_number	function
-js		_modules.device.setAutoBrightnessEnabled	function
-js		_modules.device.setAutolockTime	function
-js		_modules.device.setBrightness	function
-js		_modules.device.setName	function
-js		_modules.device.setVolume	function
-js		_modules.device.set_autolock_time	function
-js		_modules.device.set_brightness	function
-js		_modules.device.set_name	function
-js		_modules.device.set_volume	function
-js		_modules.device.startJoinWifi	function
-js		_modules.device.startScanWifi	function
-js		_modules.device.start_join_wifi	function
-js		_modules.device.start_scan_wifi	function
-js		_modules.device.stopSound	function
-js		_modules.device.stop_sound	function
-js		_modules.device.type	function
-js		_modules.device.udid	function
-js		_modules.device.unlockOrientation	function
-js		_modules.device.unlockScreen	function
-js		_modules.device.unlock_orien	function
-js		_modules.device.unlock_screen	function
-js		_modules.device.vibrate	function
-js		_modules.device.volume	function
-js		_modules.device.vpnOff	function
-js		_modules.device.vpnOn	function
-js		_modules.device.vpnStatus	function
-js		_modules.device.vpn_off	function
-js		_modules.device.vpn_on	function
-js		_modules.device.vpn_status	function
-js		_modules.device.wifiInfo	function
-js		_modules.device.wifiMac	function
-js		_modules.device.wifiOff	function
-js		_modules.device.wifiOn	function
-js		_modules.device.wifiOperationInfo	function
-js		_modules.device.wifi_info	function
-js		_modules.device.wifi_mac	function
-js		_modules.device.wifi_off	function
-js		_modules.device.wifi_on	function
-js		_modules.device.wifi_operation_info	function
-js		_modules.dgram	object
-js		_modules.dgram.Socket	function
-js		_modules.dgram.createSocket	function
-js		_modules.dns	object
-js		_modules.dns/promises	object
-js		_modules.form-data	function
-js		_modules.form-data.DEFAULT_CONTENT_TYPE	string
-js		_modules.form-data.LINE_BREAK	string
-js		_modules.form-data.prototype._ensureStarted	function
-js		_modules.form-data.prototype._error	function
-js		_modules.form-data.prototype._generateBoundary	function
-js		_modules.form-data.prototype._getContentDisposition	function
-js		_modules.form-data.prototype._getContentType	function
-js		_modules.form-data.prototype._lastBoundary	function
-js		_modules.form-data.prototype._lengthRetriever	function
-js		_modules.form-data.prototype._multiPartHeader	function
-js		_modules.form-data.prototype._pumpQueue	function
-js		_modules.form-data.prototype._pumpStream	function
-js		_modules.form-data.prototype._read	function
-js		_modules.form-data.prototype._trackLength	function
-js		_modules.form-data.prototype.append	function
-js		_modules.form-data.prototype.getBoundary	function
-js		_modules.form-data.prototype.getBuffer	function
-js		_modules.form-data.prototype.getHeaders	function
-js		_modules.form-data.prototype.getLength	function
-js		_modules.form-data.prototype.getLengthSync	function
-js		_modules.form-data.prototype.hasKnownLength	function
-js		_modules.form-data.prototype.pause	function
-js		_modules.form-data.prototype.pipe	function
-js		_modules.form-data.prototype.resume	function
-js		_modules.form-data.prototype.setBoundary	function
-js		_modules.form-data.prototype.submit	function
-js		_modules.form-data.prototype.toString	function
-js		_modules.fs	object
-js		_modules.fs/promises	object
-js		_modules.http	object
-js		_modules.https	object
-js		_modules.https.createServer	function
-js		_modules.https.get	function
-js		_modules.https.request	function
-js		_modules.image	object
-js		_modules.image.load_data	function
-js		_modules.image.load_file	function
-js		_modules.internal/http_lookup	object
-js		_modules.internal/http_lookup.getHostname	function
-js		_modules.internal/http_lookup.replaceHostInOptions	function
-js		_modules.internal/http_lookup.replaceHostInUrl	function
-js		_modules.internal/http_lookup.wrapRequest	function
-js		_modules.internal/lookup	object
-js		_modules.internal/lookup.defaultLookup	function
-js		_modules.internal/lookup.isIP	function
-js		_modules.internal/lookup.lookupSymbol	symbol
-js		_modules.internal/lookup.resolveHost	function
-js		_modules.internal/lookup.wrapConnect	function
-js		_modules.internal/lookup.wrapSend	function
-js		_modules.internal/net_utils	object
-js		_modules.internal/net_utils.badPort	function
-js		_modules.internal/net_utils.copyOwn	function
-js		_modules.internal/net_utils.invalidArgType	function
-js		_modules.internal/net_utils.makeRangeError	function
-js		_modules.internal/net_utils.makeTypeError	function
-js		_modules.internal/net_utils.missingArgs	function
-js		_modules.internal/net_utils.normalizeFamily	function
-js		_modules.internal/net_utils.normalizePort	function
-js		_modules.internal/net_utils.setErrorCode	function
-js		_modules.internal/net_utils.typeName	function
-js		_modules.internal/net_utils.validateFunction	function
-js		_modules.key	object
-js		_modules.key.down	function
-js		_modules.key.press	function
-js		_modules.key.up	function
-js		_modules.net	object
-js		_modules.node:canvas	object
-js		_modules.node:child_process	object
-js		_modules.node:crypto	object
-js		_modules.node:dgram	object
-js		_modules.node:dns	object
-js		_modules.node:dns/promises	object
-js		_modules.node:form-data	function
-js		_modules.node:fs	object
-js		_modules.node:fs/promises	object
-js		_modules.node:http	object
-js		_modules.node:https	object
-js		_modules.node:net	object
-js		_modules.node:os	object
-js		_modules.node:path	object
-js		_modules.node:path/posix	object
-js		_modules.node:punycode	object
-js		_modules.node:stream	object
-js		_modules.node:stream/promises	object
-js		_modules.node:string_decoder	object
-js		_modules.node:tls	object
-js		_modules.node:zlib	object
-js		_modules.os	object
-js		_modules.os.EOL	string
-js		_modules.os.arch	function
-js		_modules.os.availableParallelism	function
-js		_modules.os.constants	object
-js		_modules.os.constants.errno	object
-js		_modules.os.constants.priority	object
-js		_modules.os.constants.signals	object
-js		_modules.os.cpus	function
-js		_modules.os.devNull	string
-js		_modules.os.endianness	function
-js		_modules.os.freemem	function
-js		_modules.os.getPriority	function
-js		_modules.os.homedir	function
-js		_modules.os.hostname	function
-js		_modules.os.loadavg	function
-js		_modules.os.machine	function
-js		_modules.os.networkInterfaces	function
-js		_modules.os.platform	function
-js		_modules.os.release	function
-js		_modules.os.setPriority	function
-js		_modules.os.tmpdir	function
-js		_modules.os.totalmem	function
-js		_modules.os.type	function
-js		_modules.os.uptime	function
-js		_modules.os.userInfo	function
-js		_modules.os.version	function
-js		_modules.pasteboard	object
-js		_modules.pasteboard.clear	function
-js		_modules.pasteboard.dump	function
-js		_modules.pasteboard.read	function
-js		_modules.pasteboard.types	function
-js		_modules.pasteboard.write	function
-js		_modules.pasteboard.writeItems	function
-js		_modules.pasteboard.write_items	function
-js		_modules.path	object
-js		_modules.path/posix	object
-js		_modules.plist	object
-js		_modules.plist.dataConvert	function
-js		_modules.plist.dataConvertSync	function
-js		_modules.plist.dump	function
-js		_modules.plist.dumpSync	function
-js		_modules.plist.load	function
-js		_modules.plist.loadSync	function
-js		_modules.plist.read	function
-js		_modules.plist.readSync	function
-js		_modules.plist.write	function
-js		_modules.plist.writeSync	function
-js		_modules.punycode	object
-js		_modules.screen	object
-js		_modules.screen.ORIENTATION_HOME_ON_BOTTOM	number
-js		_modules.screen.ORIENTATION_HOME_ON_LEFT	number
-js		_modules.screen.ORIENTATION_HOME_ON_RIGHT	number
-js		_modules.screen.ORIENTATION_HOME_ON_TOP	number
-js		_modules.screen.captureCanvas	function
-js		_modules.screen.captureCanvasSync	function
-js		_modules.screen.find_color	function
-js		_modules.screen.find_image	function
-js		_modules.screen.image	function
-js		_modules.screen.init	function
-js		_modules.screen.init_home_on_bottom	function
-js		_modules.screen.init_home_on_left	function
-js		_modules.screen.init_home_on_right	function
-js		_modules.screen.init_home_on_top	function
-js		_modules.screen.is_color	function
-js		_modules.screen.is_colors	function
-js		_modules.screen.keep	function
-js		_modules.screen.ocr_text	function
-js		_modules.screen.orient	getter
-js		_modules.screen.orientation	function
-js		_modules.screen.size	function
-js		_modules.screen.unkeep	function
-js		_modules.stream	object
-js		_modules.stream.Duplex	function
-js		_modules.stream.PassThrough	function
-js		_modules.stream.Readable	function
-js		_modules.stream.Readable.fromWeb	function
-js		_modules.stream.Readable.toWeb	function
-js		_modules.stream.Stream	function
-js		_modules.stream.Stream.captureRejectionSymbol	symbol
-js		_modules.stream.Stream.captureRejections	boolean
-js		_modules.stream.Stream.defaultMaxListeners	number
-js		_modules.stream.Stream.getEventListeners	function
-js		_modules.stream.Stream.listenerCount	function
-js		_modules.stream.Stream.once	function
-js		_modules.stream.Stream.setMaxListeners	function
-js		_modules.stream.Transform	function
-js		_modules.stream.Writable	function
-js		_modules.stream.Writable.toWeb	function
-js		_modules.stream.addAbortSignal	function
-js		_modules.stream.destroy	function
-js		_modules.stream.finished	function
-js		_modules.stream.getDefaultHighWaterMark	function
-js		_modules.stream.isDestroyed	function
-js		_modules.stream.isDisturbed	function
-js		_modules.stream.isErrored	function
-js		_modules.stream.isReadable	function
-js		_modules.stream.isWritable	function
-js		_modules.stream.pipeline	function
-js		_modules.stream.promises	object
-js		_modules.stream.promises.finished	function
-js		_modules.stream.promises.pipeline	function
-js		_modules.stream.setDefaultHighWaterMark	function
-js		_modules.stream/promises	object
-js		_modules.string_decoder	object
-js		_modules.string_decoder.StringDecoder	function
-js		_modules.sys	object
-js		_modules.tls	object
-js		_modules.tls.DEFAULT_CIPHERS	string
-js		_modules.tls.DEFAULT_ECDH_CURVE	string
-js		_modules.tls.DEFAULT_MAX_VERSION	string
-js		_modules.tls.DEFAULT_MIN_VERSION	string
-js		_modules.tls.Server	function
-js		_modules.tls.TLSSocket	function
-js		_modules.tls.connect	function
-js		_modules.tls.createSecureContext	function
-js		_modules.tls.createServer	function
-js		_modules.tls.getCiphers	function
-js		_modules.tls.rootCertificates	object
-js		_modules.touch	object
-js		_modules.touch.down	function
-js		_modules.touch.move	function
-js		_modules.touch.sendMulti	function
-js		_modules.touch.setAccuracy	function
-js		_modules.touch.setMode	function
-js		_modules.touch.tap	function
-js		_modules.touch.up	function
-js		_modules.xxt:app	object
-js		_modules.xxt:device	object
-js		_modules.xxt:image	object
-js		_modules.xxt:key	object
-js		_modules.xxt:pasteboard	object
-js		_modules.xxt:plist	object
-js		_modules.xxt:screen	object
-js		_modules.xxt:sys	object
-js		_modules.xxt:touch	object
-js		_modules.zlib	object
-js		_modules.zlib.BROTLI_DECODER_RESULT_ERROR	number
-js		_modules.zlib.BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT	number
-js		_modules.zlib.BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT	number
-js		_modules.zlib.BROTLI_DECODER_RESULT_SUCCESS	number
-js		_modules.zlib.BROTLI_DEFAULT_QUALITY	number
-js		_modules.zlib.BROTLI_DEFAULT_WINDOW	number
-js		_modules.zlib.BROTLI_LARGE_MAX_WINDOW_BITS	number
-js		_modules.zlib.BROTLI_MAX_INPUT_BLOCK_BITS	number
-js		_modules.zlib.BROTLI_MAX_QUALITY	number
-js		_modules.zlib.BROTLI_MAX_WINDOW_BITS	number
-js		_modules.zlib.BROTLI_MIN_INPUT_BLOCK_BITS	number
-js		_modules.zlib.BROTLI_MIN_QUALITY	number
-js		_modules.zlib.BROTLI_MIN_WINDOW_BITS	number
-js		_modules.zlib.BROTLI_MODE_FONT	number
-js		_modules.zlib.BROTLI_MODE_GENERIC	number
-js		_modules.zlib.BROTLI_MODE_TEXT	number
-js		_modules.zlib.BROTLI_OPERATION_EMIT_METADATA	number
-js		_modules.zlib.BROTLI_OPERATION_FINISH	number
-js		_modules.zlib.BROTLI_OPERATION_FLUSH	number
-js		_modules.zlib.BROTLI_OPERATION_PROCESS	number
-js		_modules.zlib.BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING	number
-js		_modules.zlib.BROTLI_PARAM_LGBLOCK	number
-js		_modules.zlib.BROTLI_PARAM_LGWIN	number
-js		_modules.zlib.BROTLI_PARAM_MODE	number
-js		_modules.zlib.BROTLI_PARAM_NDIRECT	number
-js		_modules.zlib.BROTLI_PARAM_NPOSTFIX	number
-js		_modules.zlib.BROTLI_PARAM_QUALITY	number
-js		_modules.zlib.BROTLI_PARAM_SIZE_HINT	number
-js		_modules.zlib.BrotliCompress	function
-js		_modules.zlib.BrotliDecompress	function
-js		_modules.zlib.Deflate	function
-js		_modules.zlib.DeflateRaw	function
-js		_modules.zlib.Gunzip	function
-js		_modules.zlib.Gzip	function
-js		_modules.zlib.Inflate	function
-js		_modules.zlib.InflateRaw	function
-js		_modules.zlib.Unzip	function
-js		_modules.zlib.Z_BEST_COMPRESSION	number
-js		_modules.zlib.Z_BEST_SPEED	number
-js		_modules.zlib.Z_BLOCK	number
-js		_modules.zlib.Z_BUF_ERROR	number
-js		_modules.zlib.Z_DATA_ERROR	number
-js		_modules.zlib.Z_DEFAULT_COMPRESSION	number
-js		_modules.zlib.Z_DEFAULT_MEMLEVEL	number
-js		_modules.zlib.Z_DEFAULT_STRATEGY	number
-js		_modules.zlib.Z_DEFAULT_WINDOWBITS	number
-js		_modules.zlib.Z_ERRNO	number
-js		_modules.zlib.Z_FILTERED	number
-js		_modules.zlib.Z_FINISH	number
-js		_modules.zlib.Z_FIXED	number
-js		_modules.zlib.Z_FULL_FLUSH	number
-js		_modules.zlib.Z_HUFFMAN_ONLY	number
-js		_modules.zlib.Z_MAX_CHUNK	number
-js		_modules.zlib.Z_MAX_LEVEL	number
-js		_modules.zlib.Z_MAX_MEMLEVEL	number
-js		_modules.zlib.Z_MAX_WINDOWBITS	number
-js		_modules.zlib.Z_MEM_ERROR	number
-js		_modules.zlib.Z_MIN_CHUNK	number
-js		_modules.zlib.Z_MIN_LEVEL	number
-js		_modules.zlib.Z_MIN_MEMLEVEL	number
-js		_modules.zlib.Z_MIN_WINDOWBITS	number
-js		_modules.zlib.Z_NEED_DICT	number
-js		_modules.zlib.Z_NO_COMPRESSION	number
-js		_modules.zlib.Z_NO_FLUSH	number
-js		_modules.zlib.Z_OK	number
-js		_modules.zlib.Z_PARTIAL_FLUSH	number
-js		_modules.zlib.Z_RLE	number
-js		_modules.zlib.Z_STREAM_END	number
-js		_modules.zlib.Z_STREAM_ERROR	number
-js		_modules.zlib.Z_SYNC_FLUSH	number
-js		_modules.zlib.Z_TREES	number
-js		_modules.zlib.Z_VERSION_ERROR	number
-js		_modules.zlib.brotliCompress	function
-js		_modules.zlib.brotliCompressSync	function
-js		_modules.zlib.brotliDecompress	function
-js		_modules.zlib.brotliDecompressSync	function
-js		_modules.zlib.constants	object
-js		_modules.zlib.crc32	function
-js		_modules.zlib.createBrotliCompress	function
-js		_modules.zlib.createBrotliDecompress	function
-js		_modules.zlib.createDeflate	function
-js		_modules.zlib.createDeflateRaw	function
-js		_modules.zlib.createGunzip	function
-js		_modules.zlib.createGzip	function
-js		_modules.zlib.createInflate	function
-js		_modules.zlib.createInflateRaw	function
-js		_modules.zlib.createUnzip	function
-js		_modules.zlib.deflate	function
-js		_modules.zlib.deflateRaw	function
-js		_modules.zlib.deflateRawSync	function
-js		_modules.zlib.deflateSync	function
-js		_modules.zlib.gunzip	function
-js		_modules.zlib.gunzipSync	function
-js		_modules.zlib.gzip	function
-js		_modules.zlib.gzipSync	function
-js		_modules.zlib.inflate	function
-js		_modules.zlib.inflateRaw	function
-js		_modules.zlib.inflateRawSync	function
-js		_modules.zlib.inflateSync	function
-js		_modules.zlib.unzip	function
-js		_modules.zlib.unzipSync	function
 js		_netUtils	object
 js		_readOnlyError	function
 js		_regenerator	function
@@ -3363,9 +2699,33 @@ js		module fs/promises	object
 js		module http	object
 js		module https	object
 js		module image	object
+js		module internal/http_lookup	object
+js		module internal/lookup	object
+js		module internal/net_utils	object
 js		module key	object
 js		module module	object
 js		module net	object
+js		module node:canvas	object
+js		module node:child_process	object
+js		module node:crypto	object
+js		module node:dgram	object
+js		module node:dns	object
+js		module node:dns/promises	object
+js		module node:form-data	function
+js		module node:fs	object
+js		module node:fs/promises	object
+js		module node:http	object
+js		module node:https	object
+js		module node:net	object
+js		module node:os	object
+js		module node:path	object
+js		module node:path/posix	object
+js		module node:punycode	object
+js		module node:stream	object
+js		module node:stream/promises	object
+js		module node:string_decoder	object
+js		module node:tls	object
+js		module node:zlib	object
 js		module os	object
 js		module pasteboard	object
 js		module path	object
@@ -3385,6 +2745,15 @@ js		module tls	object
 js		module touch	object
 js		module url	object
 js		module util	object
+js		module xxt:app	object
+js		module xxt:device	object
+js		module xxt:image	object
+js		module xxt:key	object
+js		module xxt:pasteboard	object
+js		module xxt:plist	object
+js		module xxt:screen	object
+js		module xxt:sys	object
+js		module xxt:touch	object
 js		module zlib	object
 js		msleep	function
 js		net	object
@@ -3447,12 +2816,493 @@ js		querystring.unescape	function
 js		queueMicrotask	function
 js		registerFont	function
 js		require	function
+js		require(app).allProcs	function
+js		require(app).all_procs	function
+js		require(app).bidForPid	function
+js		require(app).bid_for_pid	function
+js		require(app).bundlePath	function
+js		require(app).bundle_path	function
+js		require(app).bundles	function
+js		require(app).close	function
+js		require(app).dataPath	function
+js		require(app).data_path	function
+js		require(app).entitlements	function
+js		require(app).frontBid	function
+js		require(app).frontPid	function
+js		require(app).front_bid	function
+js		require(app).front_pid	function
+js		require(app).groupInfo	function
+js		require(app).group_info	function
+js		require(app).iconData	function
+js		require(app).icon_data	function
+js		require(app).idfv	function
+js		require(app).infoForPid	function
+js		require(app).info_for_pid	function
+js		require(app).isRunning	function
+js		require(app).is_running	function
+js		require(app).kill	function
+js		require(app).launch	function
+js		require(app).localizedName	function
+js		require(app).localized_name	function
+js		require(app).lsof	function
+js		require(app).nowPlayingBid	function
+js		require(app).now_playing_bid	function
+js		require(app).openUrl	function
+js		require(app).open_url	function
+js		require(app).pidForBid	function
+js		require(app).pid_for_bid	function
+js		require(app).pluginInfo	function
+js		require(app).plugin_info	function
+js		require(app).popBanner	function
+js		require(app).pop_banner	function
+js		require(app).quit	function
+js		require(app).run	function
+js		require(app).setBadge	function
+js		require(app).set_badge	function
+js		require(app).stateForPid	function
+js		require(app).state_for_pid	function
+js		require(app).teamId	function
+js		require(app).team_id	function
+js		require(app).type	function
+js		require(app).usedMemory	function
+js		require(app).used_memory	function
 js		require(buffer).Buffer	function
+js		require(canvas).Canvas	function
+js		require(canvas).CanvasGradient	function
+js		require(canvas).CanvasPattern	function
+js		require(canvas).CanvasRenderingContext2D	function
+js		require(canvas).DOMMatrix	undefined
+js		require(canvas).Image	function
+js		require(canvas).Image.MODE_IMAGE	number
+js		require(canvas).Image.MODE_MIME	number
+js		require(canvas).ImageData	function
+js		require(canvas).Path2D	function
+js		require(canvas).createCanvas	function
+js		require(canvas).createImageData	function
+js		require(canvas).deregisterAllFonts	function
+js		require(canvas).loadImage	function
+js		require(canvas).registerFont	function
+js		require(child_process).ChildProcess	function
+js		require(child_process)._wrapped	boolean
+js		require(child_process).exec	function
+js		require(child_process).execFile	function
+js		require(child_process).execFileSync	function
+js		require(child_process).execSync	function
+js		require(child_process).spawn	function
+js		require(child_process).spawnSync	function
+js		require(crypto).Cipher	function
+js		require(crypto).Decipher	function
+js		require(crypto).DiffieHellman	function
+js		require(crypto).ECDH	function
+js		require(crypto).ECDH.convertKey	function
+js		require(crypto).Hash	function
+js		require(crypto).Hmac	function
+js		require(crypto).KeyObject	function
+js		require(crypto).Sign	function
+js		require(crypto).Verify	function
+js		require(crypto).X509Certificate	function
+js		require(crypto).checkPrime	function
+js		require(crypto).checkPrimeSync	function
+js		require(crypto).cipher	function
+js		require(crypto).constants	object
+js		require(crypto).constants.DH_CHECK_P_NOT_PRIME	number
+js		require(crypto).constants.DH_CHECK_P_NOT_SAFE_PRIME	number
+js		require(crypto).constants.DH_NOT_SUITABLE_GENERATOR	number
+js		require(crypto).constants.DH_UNABLE_TO_CHECK_GENERATOR	number
+js		require(crypto).constants.ENGINE_METHOD_ALL	number
+js		require(crypto).constants.ENGINE_METHOD_CIPHERS	number
+js		require(crypto).constants.ENGINE_METHOD_DH	number
+js		require(crypto).constants.ENGINE_METHOD_DIGESTS	number
+js		require(crypto).constants.ENGINE_METHOD_DSA	number
+js		require(crypto).constants.ENGINE_METHOD_EC	number
+js		require(crypto).constants.ENGINE_METHOD_NONE	number
+js		require(crypto).constants.ENGINE_METHOD_PKEY_ASN1_METHS	number
+js		require(crypto).constants.ENGINE_METHOD_PKEY_METHS	number
+js		require(crypto).constants.ENGINE_METHOD_RAND	number
+js		require(crypto).constants.ENGINE_METHOD_RSA	number
+js		require(crypto).constants.POINT_CONVERSION_COMPRESSED	number
+js		require(crypto).constants.POINT_CONVERSION_HYBRID	number
+js		require(crypto).constants.POINT_CONVERSION_UNCOMPRESSED	number
+js		require(crypto).constants.RSA_NO_PADDING	number
+js		require(crypto).constants.RSA_PKCS1_OAEP_PADDING	number
+js		require(crypto).constants.RSA_PKCS1_PADDING	number
+js		require(crypto).constants.RSA_PKCS1_PSS_PADDING	number
+js		require(crypto).constants.RSA_PSS_SALTLEN_AUTO	number
+js		require(crypto).constants.RSA_PSS_SALTLEN_DIGEST	number
+js		require(crypto).constants.RSA_PSS_SALTLEN_MAX_SIGN	number
+js		require(crypto).constants.RSA_SSLV23_PADDING	number
+js		require(crypto).constants.RSA_X931_PADDING	number
+js		require(crypto).constants.SSL_OP_ALL	number
+js		require(crypto).constants.SSL_OP_ALLOW_NO_DHE_KEX	number
+js		require(crypto).constants.SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION	number
+js		require(crypto).constants.SSL_OP_CIPHER_SERVER_PREFERENCE	number
+js		require(crypto).constants.SSL_OP_CISCO_ANYCONNECT	number
+js		require(crypto).constants.SSL_OP_COOKIE_EXCHANGE	number
+js		require(crypto).constants.SSL_OP_CRYPTOPRO_TLSEXT_BUG	number
+js		require(crypto).constants.SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS	number
+js		require(crypto).constants.SSL_OP_LEGACY_SERVER_CONNECT	number
+js		require(crypto).constants.SSL_OP_NO_COMPRESSION	number
+js		require(crypto).constants.SSL_OP_NO_ENCRYPT_THEN_MAC	number
+js		require(crypto).constants.SSL_OP_NO_QUERY_MTU	number
+js		require(crypto).constants.SSL_OP_NO_RENEGOTIATION	number
+js		require(crypto).constants.SSL_OP_NO_SESSION_RESUMPTION_ON_RENEGOTIATION	number
+js		require(crypto).constants.SSL_OP_NO_SSLv2	number
+js		require(crypto).constants.SSL_OP_NO_SSLv3	number
+js		require(crypto).constants.SSL_OP_NO_TICKET	number
+js		require(crypto).constants.SSL_OP_NO_TLSv1	number
+js		require(crypto).constants.SSL_OP_NO_TLSv1_1	number
+js		require(crypto).constants.SSL_OP_NO_TLSv1_2	number
+js		require(crypto).constants.SSL_OP_NO_TLSv1_3	number
+js		require(crypto).constants.SSL_OP_PRIORITIZE_CHACHA	number
+js		require(crypto).constants.SSL_OP_TLS_ROLLBACK_BUG	number
+js		require(crypto).constants.defaultCipherList	string
+js		require(crypto).constants.defaultCoreCipherList	string
+js		require(crypto).createCipheriv	function
+js		require(crypto).createDecipheriv	function
+js		require(crypto).createDiffieHellman	function
+js		require(crypto).createECDH	function
+js		require(crypto).createHash	function
+js		require(crypto).createHmac	function
+js		require(crypto).createPrivateKey	function
+js		require(crypto).createPublicKey	function
+js		require(crypto).createSecretKey	function
+js		require(crypto).createSign	function
+js		require(crypto).createVerify	function
+js		require(crypto).dhDestroy	function
+js		require(crypto).diffieHellman	function
+js		require(crypto).fips	getter
+js		require(crypto).generateKey	function
+js		require(crypto).generateKeyPair	function
+js		require(crypto).generateKeyPairSync	function
+js		require(crypto).generateKeySync	function
+js		require(crypto).generatePrime	function
+js		require(crypto).generatePrimeSync	function
+js		require(crypto).getCiphers	function
+js		require(crypto).getCurves	function
+js		require(crypto).getDiffieHellman	function
+js		require(crypto).getFips	function
+js		require(crypto).getHashes	function
+js		require(crypto).getRandomValues	function
+js		require(crypto).hash	function
+js		require(crypto).hkdf	function
+js		require(crypto).hkdfSync	function
+js		require(crypto).pbkdf2	function
+js		require(crypto).pbkdf2Sync	function
+js		require(crypto).privateDecrypt	function
+js		require(crypto).privateEncrypt	function
+js		require(crypto).publicDecrypt	function
+js		require(crypto).publicEncrypt	function
+js		require(crypto).randomBytes	function
+js		require(crypto).randomFill	function
+js		require(crypto).randomFillSync	function
+js		require(crypto).randomInt	function
+js		require(crypto).randomUUID	function
+js		require(crypto).scrypt	function
+js		require(crypto).scryptSync	function
+js		require(crypto).setFips	function
+js		require(crypto).sign	function
+js		require(crypto).subtle	object
+js		require(crypto).timingSafeEqual	function
+js		require(crypto).verify	function
+js		require(crypto).x509Free	function
+js		require(device).airplaneModeOff	function
+js		require(device).airplaneModeOn	function
+js		require(device).airplane_mode_off	function
+js		require(device).airplane_mode_on	function
+js		require(device).assistiveTouchOff	function
+js		require(device).assistiveTouchOn	function
+js		require(device).assistive_touch_off	function
+js		require(device).assistive_touch_on	function
+js		require(device).auto_brightness_off	function
+js		require(device).auto_brightness_on	function
+js		require(device).batteryLevel	function
+js		require(device).batteryState	function
+js		require(device).battery_level	function
+js		require(device).battery_state	function
+js		require(device).bluetoothMac	function
+js		require(device).bluetoothOff	function
+js		require(device).bluetoothOn	function
+js		require(device).bluetooth_mac	function
+js		require(device).bluetooth_off	function
+js		require(device).bluetooth_on	function
+js		require(device).brightness	function
+js		require(device).changeResolution	function
+js		require(device).change_resolution	function
+js		require(device).chipid	function
+js		require(device).dataOff	function
+js		require(device).dataOn	function
+js		require(device).data_off	function
+js		require(device).data_on	function
+js		require(device).disconnectWifi	function
+js		require(device).disconnect_wifi	function
+js		require(device).doublePressHome	function
+js		require(device).double_press_home	function
+js		require(device).ecid	function
+js		require(device).forgetWifi	function
+js		require(device).forget_wifi	function
+js		require(device).frontOrientation	function
+js		require(device).front_orien	function
+js		require(device).getBrightness	function
+js		require(device).getVolume	function
+js		require(device).homeDoubleTap	function
+js		require(device).homeTap	function
+js		require(device).home_double_tap	function
+js		require(device).home_tap	function
+js		require(device).ifaddrs	function
+js		require(device).imei	function
+js		require(device).isAirplaneModeOn	function
+js		require(device).isAssistiveTouchOn	function
+js		require(device).isAutoBrightnessEnabled	function
+js		require(device).isBluetoothOn	function
+js		require(device).isDataOn	function
+js		require(device).isMuteOn	function
+js		require(device).isOrientationLocked	function
+js		require(device).isReduceMotionOn	function
+js		require(device).isReduceMotionSlideOn	function
+js		require(device).isScreenLocked	function
+js		require(device).isVpnOn	function
+js		require(device).isWifiOn	function
+js		require(device).is_airplane_mode_on	function
+js		require(device).is_assistive_touch_on	function
+js		require(device).is_auto_brightness_on	function
+js		require(device).is_bluetooth_on	function
+js		require(device).is_data_on	function
+js		require(device).is_mute_on	function
+js		require(device).is_orien_locked	function
+js		require(device).is_reduce_motion_on	function
+js		require(device).is_reduce_motion_slide_on	function
+js		require(device).is_screen_locked	function
+js		require(device).is_vpn_on	function
+js		require(device).is_wifi_on	function
+js		require(device).joinWifi	function
+js		require(device).join_wifi	function
+js		require(device).listScannedWifi	function
+js		require(device).list_scanned_wifi	function
+js		require(device).lockOrientation	function
+js		require(device).lockScreen	function
+js		require(device).lock_orien	function
+js		require(device).lock_screen	function
+js		require(device).muteOff	function
+js		require(device).muteOn	function
+js		require(device).mute_off	function
+js		require(device).mute_on	function
+js		require(device).playSound	function
+js		require(device).play_sound	function
+js		require(device).pressHome	function
+js		require(device).press_home	function
+js		require(device).reduceMotionOff	function
+js		require(device).reduceMotionOn	function
+js		require(device).reduceMotionSlideOff	function
+js		require(device).reduceMotionSlideOn	function
+js		require(device).reduce_motion_off	function
+js		require(device).reduce_motion_on	function
+js		require(device).reduce_motion_slide_off	function
+js		require(device).reduce_motion_slide_on	function
+js		require(device).resetIdle	function
+js		require(device).resetResolution	function
+js		require(device).reset_idle	function
+js		require(device).reset_resolution	function
+js		require(device).scanWifi	function
+js		require(device).scan_wifi	function
+js		require(device).serialNumber	function
+js		require(device).serial_number	function
+js		require(device).setAutoBrightnessEnabled	function
+js		require(device).setAutolockTime	function
+js		require(device).setBrightness	function
+js		require(device).setName	function
+js		require(device).setVolume	function
+js		require(device).set_autolock_time	function
+js		require(device).set_brightness	function
+js		require(device).set_name	function
+js		require(device).set_volume	function
+js		require(device).startJoinWifi	function
+js		require(device).startScanWifi	function
+js		require(device).start_join_wifi	function
+js		require(device).start_scan_wifi	function
+js		require(device).stopSound	function
+js		require(device).stop_sound	function
+js		require(device).type	function
+js		require(device).udid	function
+js		require(device).unlockOrientation	function
+js		require(device).unlockScreen	function
+js		require(device).unlock_orien	function
+js		require(device).unlock_screen	function
+js		require(device).vibrate	function
+js		require(device).volume	function
+js		require(device).vpnOff	function
+js		require(device).vpnOn	function
+js		require(device).vpnStatus	function
+js		require(device).vpn_off	function
+js		require(device).vpn_on	function
+js		require(device).vpn_status	function
+js		require(device).wifiInfo	function
+js		require(device).wifiMac	function
+js		require(device).wifiOff	function
+js		require(device).wifiOn	function
+js		require(device).wifiOperationInfo	function
+js		require(device).wifi_info	function
+js		require(device).wifi_mac	function
+js		require(device).wifi_off	function
+js		require(device).wifi_on	function
+js		require(device).wifi_operation_info	function
+js		require(dgram).Socket	function
+js		require(dgram).createSocket	function
+js		require(form-data).DEFAULT_CONTENT_TYPE	string
+js		require(form-data).LINE_BREAK	string
+js		require(form-data).prototype._ensureStarted	function
+js		require(form-data).prototype._error	function
+js		require(form-data).prototype._generateBoundary	function
+js		require(form-data).prototype._getContentDisposition	function
+js		require(form-data).prototype._getContentType	function
+js		require(form-data).prototype._lastBoundary	function
+js		require(form-data).prototype._lengthRetriever	function
+js		require(form-data).prototype._multiPartHeader	function
+js		require(form-data).prototype._pumpQueue	function
+js		require(form-data).prototype._pumpStream	function
+js		require(form-data).prototype._read	function
+js		require(form-data).prototype._trackLength	function
+js		require(form-data).prototype.append	function
+js		require(form-data).prototype.getBoundary	function
+js		require(form-data).prototype.getBuffer	function
+js		require(form-data).prototype.getHeaders	function
+js		require(form-data).prototype.getLength	function
+js		require(form-data).prototype.getLengthSync	function
+js		require(form-data).prototype.hasKnownLength	function
+js		require(form-data).prototype.pause	function
+js		require(form-data).prototype.pipe	function
+js		require(form-data).prototype.resume	function
+js		require(form-data).prototype.setBoundary	function
+js		require(form-data).prototype.submit	function
+js		require(form-data).prototype.toString	function
+js		require(https).createServer	function
+js		require(https).get	function
+js		require(https).request	function
+js		require(image).load_data	function
+js		require(image).load_file	function
+js		require(internal/http_lookup).getHostname	function
+js		require(internal/http_lookup).replaceHostInOptions	function
+js		require(internal/http_lookup).replaceHostInUrl	function
+js		require(internal/http_lookup).wrapRequest	function
+js		require(internal/lookup).defaultLookup	function
+js		require(internal/lookup).isIP	function
+js		require(internal/lookup).lookupSymbol	symbol
+js		require(internal/lookup).resolveHost	function
+js		require(internal/lookup).wrapConnect	function
+js		require(internal/lookup).wrapSend	function
+js		require(internal/net_utils).badPort	function
+js		require(internal/net_utils).copyOwn	function
+js		require(internal/net_utils).invalidArgType	function
+js		require(internal/net_utils).makeRangeError	function
+js		require(internal/net_utils).makeTypeError	function
+js		require(internal/net_utils).missingArgs	function
+js		require(internal/net_utils).normalizeFamily	function
+js		require(internal/net_utils).normalizePort	function
+js		require(internal/net_utils).setErrorCode	function
+js		require(internal/net_utils).typeName	function
+js		require(internal/net_utils).validateFunction	function
+js		require(key).down	function
+js		require(key).press	function
+js		require(key).up	function
 js		require(module).builtinModules	object
 js		require(module).createRequire	function
 js		require(module).isBuiltin	function
 js		require(module).wrap	function
 js		require(module).wrapper	object
+js		require(os).EOL	string
+js		require(os).arch	function
+js		require(os).availableParallelism	function
+js		require(os).constants	object
+js		require(os).constants.errno	object
+js		require(os).constants.priority	object
+js		require(os).constants.signals	object
+js		require(os).cpus	function
+js		require(os).devNull	string
+js		require(os).endianness	function
+js		require(os).freemem	function
+js		require(os).getPriority	function
+js		require(os).homedir	function
+js		require(os).hostname	function
+js		require(os).loadavg	function
+js		require(os).machine	function
+js		require(os).networkInterfaces	function
+js		require(os).platform	function
+js		require(os).release	function
+js		require(os).setPriority	function
+js		require(os).tmpdir	function
+js		require(os).totalmem	function
+js		require(os).type	function
+js		require(os).uptime	function
+js		require(os).userInfo	function
+js		require(os).version	function
+js		require(pasteboard).clear	function
+js		require(pasteboard).dump	function
+js		require(pasteboard).read	function
+js		require(pasteboard).types	function
+js		require(pasteboard).write	function
+js		require(pasteboard).writeItems	function
+js		require(pasteboard).write_items	function
+js		require(plist).dataConvert	function
+js		require(plist).dataConvertSync	function
+js		require(plist).dump	function
+js		require(plist).dumpSync	function
+js		require(plist).load	function
+js		require(plist).loadSync	function
+js		require(plist).read	function
+js		require(plist).readSync	function
+js		require(plist).write	function
+js		require(plist).writeSync	function
+js		require(screen).ORIENTATION_HOME_ON_BOTTOM	number
+js		require(screen).ORIENTATION_HOME_ON_LEFT	number
+js		require(screen).ORIENTATION_HOME_ON_RIGHT	number
+js		require(screen).ORIENTATION_HOME_ON_TOP	number
+js		require(screen).captureCanvas	function
+js		require(screen).captureCanvasSync	function
+js		require(screen).find_color	function
+js		require(screen).find_image	function
+js		require(screen).image	function
+js		require(screen).init	function
+js		require(screen).init_home_on_bottom	function
+js		require(screen).init_home_on_left	function
+js		require(screen).init_home_on_right	function
+js		require(screen).init_home_on_top	function
+js		require(screen).is_color	function
+js		require(screen).is_colors	function
+js		require(screen).keep	function
+js		require(screen).ocr_text	function
+js		require(screen).orient	getter
+js		require(screen).orientation	function
+js		require(screen).size	function
+js		require(screen).unkeep	function
+js		require(stream).Duplex	function
+js		require(stream).PassThrough	function
+js		require(stream).Readable	function
+js		require(stream).Readable.fromWeb	function
+js		require(stream).Readable.toWeb	function
+js		require(stream).Stream	function
+js		require(stream).Stream.captureRejectionSymbol	symbol
+js		require(stream).Stream.captureRejections	boolean
+js		require(stream).Stream.defaultMaxListeners	number
+js		require(stream).Stream.getEventListeners	function
+js		require(stream).Stream.listenerCount	function
+js		require(stream).Stream.once	function
+js		require(stream).Stream.setMaxListeners	function
+js		require(stream).Transform	function
+js		require(stream).Writable	function
+js		require(stream).Writable.toWeb	function
+js		require(stream).addAbortSignal	function
+js		require(stream).destroy	function
+js		require(stream).finished	function
+js		require(stream).getDefaultHighWaterMark	function
+js		require(stream).isDestroyed	function
+js		require(stream).isDisturbed	function
+js		require(stream).isErrored	function
+js		require(stream).isReadable	function
+js		require(stream).isWritable	function
+js		require(stream).pipeline	function
+js		require(stream).promises	object
+js		require(stream).promises.finished	function
+js		require(stream).promises.pipeline	function
+js		require(stream).setDefaultHighWaterMark	function
 js		require(stream/web).ByteLengthQueuingStrategy	function
 js		require(stream/web).CompressionStream	function
 js		require(stream/web).CountQueuingStrategy	function
@@ -3470,12 +3320,132 @@ js		require(stream/web).TransformStreamDefaultController	function
 js		require(stream/web).WritableStream	function
 js		require(stream/web).WritableStreamDefaultController	function
 js		require(stream/web).WritableStreamDefaultWriter	function
+js		require(string_decoder).StringDecoder	function
 js		require(timers).clearImmediate	function
 js		require(timers).clearInterval	function
 js		require(timers).clearTimeout	function
 js		require(timers).setImmediate	function
 js		require(timers).setInterval	function
 js		require(timers).setTimeout	function
+js		require(tls).DEFAULT_CIPHERS	string
+js		require(tls).DEFAULT_ECDH_CURVE	string
+js		require(tls).DEFAULT_MAX_VERSION	string
+js		require(tls).DEFAULT_MIN_VERSION	string
+js		require(tls).Server	function
+js		require(tls).TLSSocket	function
+js		require(tls).connect	function
+js		require(tls).createSecureContext	function
+js		require(tls).createServer	function
+js		require(tls).getCiphers	function
+js		require(tls).rootCertificates	object
+js		require(touch).down	function
+js		require(touch).move	function
+js		require(touch).sendMulti	function
+js		require(touch).setAccuracy	function
+js		require(touch).setMode	function
+js		require(touch).tap	function
+js		require(touch).up	function
+js		require(zlib).BROTLI_DECODER_RESULT_ERROR	number
+js		require(zlib).BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT	number
+js		require(zlib).BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT	number
+js		require(zlib).BROTLI_DECODER_RESULT_SUCCESS	number
+js		require(zlib).BROTLI_DEFAULT_QUALITY	number
+js		require(zlib).BROTLI_DEFAULT_WINDOW	number
+js		require(zlib).BROTLI_LARGE_MAX_WINDOW_BITS	number
+js		require(zlib).BROTLI_MAX_INPUT_BLOCK_BITS	number
+js		require(zlib).BROTLI_MAX_QUALITY	number
+js		require(zlib).BROTLI_MAX_WINDOW_BITS	number
+js		require(zlib).BROTLI_MIN_INPUT_BLOCK_BITS	number
+js		require(zlib).BROTLI_MIN_QUALITY	number
+js		require(zlib).BROTLI_MIN_WINDOW_BITS	number
+js		require(zlib).BROTLI_MODE_FONT	number
+js		require(zlib).BROTLI_MODE_GENERIC	number
+js		require(zlib).BROTLI_MODE_TEXT	number
+js		require(zlib).BROTLI_OPERATION_EMIT_METADATA	number
+js		require(zlib).BROTLI_OPERATION_FINISH	number
+js		require(zlib).BROTLI_OPERATION_FLUSH	number
+js		require(zlib).BROTLI_OPERATION_PROCESS	number
+js		require(zlib).BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING	number
+js		require(zlib).BROTLI_PARAM_LGBLOCK	number
+js		require(zlib).BROTLI_PARAM_LGWIN	number
+js		require(zlib).BROTLI_PARAM_MODE	number
+js		require(zlib).BROTLI_PARAM_NDIRECT	number
+js		require(zlib).BROTLI_PARAM_NPOSTFIX	number
+js		require(zlib).BROTLI_PARAM_QUALITY	number
+js		require(zlib).BROTLI_PARAM_SIZE_HINT	number
+js		require(zlib).BrotliCompress	function
+js		require(zlib).BrotliDecompress	function
+js		require(zlib).Deflate	function
+js		require(zlib).DeflateRaw	function
+js		require(zlib).Gunzip	function
+js		require(zlib).Gzip	function
+js		require(zlib).Inflate	function
+js		require(zlib).InflateRaw	function
+js		require(zlib).Unzip	function
+js		require(zlib).Z_BEST_COMPRESSION	number
+js		require(zlib).Z_BEST_SPEED	number
+js		require(zlib).Z_BLOCK	number
+js		require(zlib).Z_BUF_ERROR	number
+js		require(zlib).Z_DATA_ERROR	number
+js		require(zlib).Z_DEFAULT_COMPRESSION	number
+js		require(zlib).Z_DEFAULT_MEMLEVEL	number
+js		require(zlib).Z_DEFAULT_STRATEGY	number
+js		require(zlib).Z_DEFAULT_WINDOWBITS	number
+js		require(zlib).Z_ERRNO	number
+js		require(zlib).Z_FILTERED	number
+js		require(zlib).Z_FINISH	number
+js		require(zlib).Z_FIXED	number
+js		require(zlib).Z_FULL_FLUSH	number
+js		require(zlib).Z_HUFFMAN_ONLY	number
+js		require(zlib).Z_MAX_CHUNK	number
+js		require(zlib).Z_MAX_LEVEL	number
+js		require(zlib).Z_MAX_MEMLEVEL	number
+js		require(zlib).Z_MAX_WINDOWBITS	number
+js		require(zlib).Z_MEM_ERROR	number
+js		require(zlib).Z_MIN_CHUNK	number
+js		require(zlib).Z_MIN_LEVEL	number
+js		require(zlib).Z_MIN_MEMLEVEL	number
+js		require(zlib).Z_MIN_WINDOWBITS	number
+js		require(zlib).Z_NEED_DICT	number
+js		require(zlib).Z_NO_COMPRESSION	number
+js		require(zlib).Z_NO_FLUSH	number
+js		require(zlib).Z_OK	number
+js		require(zlib).Z_PARTIAL_FLUSH	number
+js		require(zlib).Z_RLE	number
+js		require(zlib).Z_STREAM_END	number
+js		require(zlib).Z_STREAM_ERROR	number
+js		require(zlib).Z_SYNC_FLUSH	number
+js		require(zlib).Z_TREES	number
+js		require(zlib).Z_VERSION_ERROR	number
+js		require(zlib).brotliCompress	function
+js		require(zlib).brotliCompressSync	function
+js		require(zlib).brotliDecompress	function
+js		require(zlib).brotliDecompressSync	function
+js		require(zlib).constants	object
+js		require(zlib).crc32	function
+js		require(zlib).createBrotliCompress	function
+js		require(zlib).createBrotliDecompress	function
+js		require(zlib).createDeflate	function
+js		require(zlib).createDeflateRaw	function
+js		require(zlib).createGunzip	function
+js		require(zlib).createGzip	function
+js		require(zlib).createInflate	function
+js		require(zlib).createInflateRaw	function
+js		require(zlib).createUnzip	function
+js		require(zlib).deflate	function
+js		require(zlib).deflateRaw	function
+js		require(zlib).deflateRawSync	function
+js		require(zlib).deflateSync	function
+js		require(zlib).gunzip	function
+js		require(zlib).gunzipSync	function
+js		require(zlib).gzip	function
+js		require(zlib).gzipSync	function
+js		require(zlib).inflate	function
+js		require(zlib).inflateRaw	function
+js		require(zlib).inflateRawSync	function
+js		require(zlib).inflateSync	function
+js		require(zlib).unzip	function
+js		require(zlib).unzipSync	function
 js		require._getEntryDir	function
 js		require._isPreloaded	function
 js		require._load	function
@@ -7558,144 +7528,23 @@ module	posix	connect	function
 module	posix	creat	function
 module	posix	ctermid	function
 module	posix	ctype	table
-module	posix	ctype.isgraph	function
-module	posix	ctype.isprint	function
-module	posix	ctype.version	string
 module	posix	dir	function
 module	posix	dirent	table
-module	posix	dirent.dir	function
-module	posix	dirent.files	function
-module	posix	dirent.version	string
 module	posix	dirname	function
 module	posix	dup	function
 module	posix	dup2	function
 module	posix	endgrent	function
 module	posix	endpwent	function
 module	posix	errno	table
-module	posix	errno.E2BIG	number
-module	posix	errno.EACCES	number
-module	posix	errno.EADDRINUSE	number
-module	posix	errno.EADDRNOTAVAIL	number
-module	posix	errno.EAFNOSUPPORT	number
-module	posix	errno.EAGAIN	number
-module	posix	errno.EALREADY	number
-module	posix	errno.EBADF	number
-module	posix	errno.EBADMSG	number
-module	posix	errno.EBUSY	number
-module	posix	errno.ECANCELED	number
-module	posix	errno.ECHILD	number
-module	posix	errno.ECONNABORTED	number
-module	posix	errno.ECONNREFUSED	number
-module	posix	errno.ECONNRESET	number
-module	posix	errno.EDEADLK	number
-module	posix	errno.EDESTADDRREQ	number
-module	posix	errno.EDOM	number
-module	posix	errno.EEXIST	number
-module	posix	errno.EFAULT	number
-module	posix	errno.EFBIG	number
-module	posix	errno.EHOSTUNREACH	number
-module	posix	errno.EIDRM	number
-module	posix	errno.EILSEQ	number
-module	posix	errno.EINPROGRESS	number
-module	posix	errno.EINTR	number
-module	posix	errno.EINVAL	number
-module	posix	errno.EIO	number
-module	posix	errno.EISCONN	number
-module	posix	errno.EISDIR	number
-module	posix	errno.ELOOP	number
-module	posix	errno.EMFILE	number
-module	posix	errno.EMLINK	number
-module	posix	errno.EMSGSIZE	number
-module	posix	errno.ENAMETOOLONG	number
-module	posix	errno.ENETDOWN	number
-module	posix	errno.ENETRESET	number
-module	posix	errno.ENETUNREACH	number
-module	posix	errno.ENFILE	number
-module	posix	errno.ENOBUFS	number
-module	posix	errno.ENODEV	number
-module	posix	errno.ENOENT	number
-module	posix	errno.ENOEXEC	number
-module	posix	errno.ENOLCK	number
-module	posix	errno.ENOMEM	number
-module	posix	errno.ENOMSG	number
-module	posix	errno.ENOPROTOOPT	number
-module	posix	errno.ENOSPC	number
-module	posix	errno.ENOSYS	number
-module	posix	errno.ENOTCONN	number
-module	posix	errno.ENOTDIR	number
-module	posix	errno.ENOTEMPTY	number
-module	posix	errno.ENOTSOCK	number
-module	posix	errno.ENOTSUP	number
-module	posix	errno.ENOTTY	number
-module	posix	errno.ENXIO	number
-module	posix	errno.EOPNOTSUPP	number
-module	posix	errno.EOVERFLOW	number
-module	posix	errno.EPERM	number
-module	posix	errno.EPIPE	number
-module	posix	errno.EPROTO	number
-module	posix	errno.EPROTONOSUPPORT	number
-module	posix	errno.EPROTOTYPE	number
-module	posix	errno.ERANGE	number
-module	posix	errno.EROFS	number
-module	posix	errno.ESPIPE	number
-module	posix	errno.ESRCH	number
-module	posix	errno.ETIMEDOUT	number
-module	posix	errno.ETXTBSY	number
-module	posix	errno.EWOULDBLOCK	number
-module	posix	errno.EXDEV	number
-module	posix	errno.errno	function
-module	posix	errno.set_errno	function
-module	posix	errno.version	string
 module	posix	euidaccess	function
 module	posix	exec	function
 module	posix	execp	function
 module	posix	execx	function
 module	posix	fcntl	table
-module	posix	fcntl.AT_EACCESS	number
-module	posix	fcntl.AT_FDCWD	number
-module	posix	fcntl.AT_REMOVEDIR	number
-module	posix	fcntl.AT_SYMLINK_FOLLOW	number
-module	posix	fcntl.AT_SYMLINK_NOFOLLOW	number
-module	posix	fcntl.FD_CLOEXEC	number
-module	posix	fcntl.F_DUPFD	number
-module	posix	fcntl.F_GETFD	number
-module	posix	fcntl.F_GETFL	number
-module	posix	fcntl.F_GETLK	number
-module	posix	fcntl.F_GETOWN	number
-module	posix	fcntl.F_RDLCK	number
-module	posix	fcntl.F_SETFD	number
-module	posix	fcntl.F_SETFL	number
-module	posix	fcntl.F_SETLK	number
-module	posix	fcntl.F_SETLKW	number
-module	posix	fcntl.F_SETOWN	number
-module	posix	fcntl.F_UNLCK	number
-module	posix	fcntl.F_WRLCK	number
-module	posix	fcntl.O_APPEND	number
-module	posix	fcntl.O_CLOEXEC	number
-module	posix	fcntl.O_CREAT	number
-module	posix	fcntl.O_DSYNC	number
-module	posix	fcntl.O_EXCL	number
-module	posix	fcntl.O_NOCTTY	number
-module	posix	fcntl.O_NONBLOCK	number
-module	posix	fcntl.O_RDONLY	number
-module	posix	fcntl.O_RDWR	number
-module	posix	fcntl.O_RSYNC	number
-module	posix	fcntl.O_SYNC	number
-module	posix	fcntl.O_TRUNC	number
-module	posix	fcntl.O_WRONLY	number
-module	posix	fcntl.fcntl	function
-module	posix	fcntl.open	function
-module	posix	fcntl.version	string
 module	posix	fdopen	function
 module	posix	fileno	function
 module	posix	files	function
 module	posix	fnmatch	table
-module	posix	fnmatch.FNM_NOESCAPE	number
-module	posix	fnmatch.FNM_NOMATCH	number
-module	posix	fnmatch.FNM_PATHNAME	number
-module	posix	fnmatch.FNM_PERIOD	number
-module	posix	fnmatch.fnmatch	function
-module	posix	fnmatch.version	string
 module	posix	fork	function
 module	posix	fstat	function
 module	posix	fsync	function
@@ -7728,23 +7577,9 @@ module	posix	getsockopt	function
 module	posix	gettimeofday	function
 module	posix	getuid	function
 module	posix	glob	table
-module	posix	glob.GLOB_ABORTED	number
-module	posix	glob.GLOB_ERR	number
-module	posix	glob.GLOB_MARK	number
-module	posix	glob.GLOB_NOCHECK	number
-module	posix	glob.GLOB_NOMATCH	number
-module	posix	glob.GLOB_NOSPACE	number
-module	posix	glob.glob	function
-module	posix	glob.version	string
 module	posix	gmtime	function
 module	posix	grantpt	function
 module	posix	grp	table
-module	posix	grp.endgrent	function
-module	posix	grp.getgrent	function
-module	posix	grp.getgrgid	function
-module	posix	grp.getgrnam	function
-module	posix	grp.setgrent	function
-module	posix	grp.version	string
 module	posix	hostid	function
 module	posix	if_nametoindex	function
 module	posix	isatty	function
@@ -7754,9 +7589,6 @@ module	posix	kill	function
 module	posix	killpg	function
 module	posix	lchown	function
 module	posix	libgen	table
-module	posix	libgen.basename	function
-module	posix	libgen.dirname	function
-module	posix	libgen.version	string
 module	posix	link	function
 module	posix	linkat	function
 module	posix	listen	function
@@ -7782,19 +7614,10 @@ module	posix	pathconf	function
 module	posix	pclose	function
 module	posix	pipe	function
 module	posix	poll	table
-module	posix	poll.poll	function
-module	posix	poll.rpoll	function
-module	posix	poll.version	string
 module	posix	popen	function
 module	posix	popen_pipeline	function
 module	posix	ptsname	function
 module	posix	pwd	table
-module	posix	pwd.endpwent	function
-module	posix	pwd.getpwent	function
-module	posix	pwd.getpwnam	function
-module	posix	pwd.getpwuid	function
-module	posix	pwd.setpwent	function
-module	posix	pwd.version	string
 module	posix	raise	function
 module	posix	read	function
 module	posix	readlink	function
@@ -7805,7 +7628,6 @@ module	posix	rename	function
 module	posix	rmdir	function
 module	posix	rpoll	function
 module	posix	sched	table
-module	posix	sched.version	string
 module	posix	send	function
 module	posix	sendto	function
 module	posix	set_errno	function
@@ -7818,46 +7640,6 @@ module	posix	setrlimit	function
 module	posix	setsockopt	function
 module	posix	shutdown	function
 module	posix	signal	table
-module	posix	signal.SA_NOCLDSTOP	number
-module	posix	signal.SA_NOCLDWAIT	number
-module	posix	signal.SA_NODEFER	number
-module	posix	signal.SA_RESETHAND	number
-module	posix	signal.SA_RESTART	number
-module	posix	signal.SIGABRT	number
-module	posix	signal.SIGALRM	number
-module	posix	signal.SIGBUS	number
-module	posix	signal.SIGCHLD	number
-module	posix	signal.SIGCONT	number
-module	posix	signal.SIGFPE	number
-module	posix	signal.SIGHUP	number
-module	posix	signal.SIGILL	number
-module	posix	signal.SIGINFO	number
-module	posix	signal.SIGINT	number
-module	posix	signal.SIGKILL	number
-module	posix	signal.SIGPIPE	number
-module	posix	signal.SIGQUIT	number
-module	posix	signal.SIGSEGV	number
-module	posix	signal.SIGSTOP	number
-module	posix	signal.SIGSYS	number
-module	posix	signal.SIGTERM	number
-module	posix	signal.SIGTRAP	number
-module	posix	signal.SIGTSTP	number
-module	posix	signal.SIGTTIN	number
-module	posix	signal.SIGTTOU	number
-module	posix	signal.SIGURG	number
-module	posix	signal.SIGUSR1	number
-module	posix	signal.SIGUSR2	number
-module	posix	signal.SIGVTALRM	number
-module	posix	signal.SIGWINCH	number
-module	posix	signal.SIGXCPU	number
-module	posix	signal.SIGXFSZ	number
-module	posix	signal.SIG_DFL	string
-module	posix	signal.SIG_IGN	string
-module	posix	signal.kill	function
-module	posix	signal.killpg	function
-module	posix	signal.raise	function
-module	posix	signal.signal	function
-module	posix	signal.version	string
 module	posix	sleep	function
 module	posix	socket	function
 module	posix	socketpair	function
@@ -7865,30 +7647,7 @@ module	posix	spawn	function
 module	posix	stat	function
 module	posix	statvfs	function
 module	posix	stdio	table
-module	posix	stdio.BUFSIZ	number
-module	posix	stdio.EOF	number
-module	posix	stdio.FILENAME_MAX	number
-module	posix	stdio.FOPEN_MAX	number
-module	posix	stdio._IOFBF	number
-module	posix	stdio._IOLBF	number
-module	posix	stdio._IONBF	number
-module	posix	stdio.ctermid	function
-module	posix	stdio.fdopen	function
-module	posix	stdio.fileno	function
-module	posix	stdio.rename	function
-module	posix	stdio.version	string
 module	posix	stdlib	table
-module	posix	stdlib.abort	function
-module	posix	stdlib.getenv	function
-module	posix	stdlib.grantpt	function
-module	posix	stdlib.mkdtemp	function
-module	posix	stdlib.mkstemp	function
-module	posix	stdlib.openpt	function
-module	posix	stdlib.ptsname	function
-module	posix	stdlib.realpath	function
-module	posix	stdlib.setenv	function
-module	posix	stdlib.unlockpt	function
-module	posix	stdlib.version	string
 module	posix	strftime	function
 module	posix	strptime	function
 module	posix	sync	function
@@ -7904,43 +7663,6 @@ module	posix	sys.utsname	table
 module	posix	sys.wait	table
 module	posix	sysconf	function
 module	posix	syslog	table
-module	posix	syslog.LOG_ALERT	number
-module	posix	syslog.LOG_AUTH	number
-module	posix	syslog.LOG_AUTHPRIV	number
-module	posix	syslog.LOG_CONS	number
-module	posix	syslog.LOG_CRIT	number
-module	posix	syslog.LOG_CRON	number
-module	posix	syslog.LOG_DAEMON	number
-module	posix	syslog.LOG_DEBUG	number
-module	posix	syslog.LOG_EMERG	number
-module	posix	syslog.LOG_ERR	number
-module	posix	syslog.LOG_FTP	number
-module	posix	syslog.LOG_INFO	number
-module	posix	syslog.LOG_KERN	number
-module	posix	syslog.LOG_LOCAL0	number
-module	posix	syslog.LOG_LOCAL1	number
-module	posix	syslog.LOG_LOCAL2	number
-module	posix	syslog.LOG_LOCAL3	number
-module	posix	syslog.LOG_LOCAL4	number
-module	posix	syslog.LOG_LOCAL5	number
-module	posix	syslog.LOG_LOCAL6	number
-module	posix	syslog.LOG_LOCAL7	number
-module	posix	syslog.LOG_LPR	number
-module	posix	syslog.LOG_MAIL	number
-module	posix	syslog.LOG_MASK	function
-module	posix	syslog.LOG_NDELAY	number
-module	posix	syslog.LOG_NEWS	number
-module	posix	syslog.LOG_NOTICE	number
-module	posix	syslog.LOG_PID	number
-module	posix	syslog.LOG_SYSLOG	number
-module	posix	syslog.LOG_USER	number
-module	posix	syslog.LOG_UUCP	number
-module	posix	syslog.LOG_WARNING	number
-module	posix	syslog.closelog	function
-module	posix	syslog.openlog	function
-module	posix	syslog.setlogmask	function
-module	posix	syslog.syslog	function
-module	posix	syslog.version	string
 module	posix	tcdrain	function
 module	posix	tcflow	function
 module	posix	tcflush	function
@@ -7952,143 +7674,7 @@ module	posix	tcsetattr	function
 module	posix	tcsetpgrp	function
 module	posix	tcsetwinsize	function
 module	posix	termio	table
-module	posix	termio.B0	number
-module	posix	termio.B110	number
-module	posix	termio.B115200	number
-module	posix	termio.B1200	number
-module	posix	termio.B134	number
-module	posix	termio.B150	number
-module	posix	termio.B1800	number
-module	posix	termio.B19200	number
-module	posix	termio.B200	number
-module	posix	termio.B2400	number
-module	posix	termio.B300	number
-module	posix	termio.B38400	number
-module	posix	termio.B4800	number
-module	posix	termio.B50	number
-module	posix	termio.B57600	number
-module	posix	termio.B600	number
-module	posix	termio.B75	number
-module	posix	termio.B9600	number
-module	posix	termio.BRKINT	number
-module	posix	termio.BS0	number
-module	posix	termio.BS1	number
-module	posix	termio.BSDLY	number
-module	posix	termio.CLOCAL	number
-module	posix	termio.CR0	number
-module	posix	termio.CR1	number
-module	posix	termio.CR2	number
-module	posix	termio.CR3	number
-module	posix	termio.CRDLY	number
-module	posix	termio.CREAD	number
-module	posix	termio.CRTSCTS	number
-module	posix	termio.CS6	number
-module	posix	termio.CS7	number
-module	posix	termio.CS8	number
-module	posix	termio.CSIZE	number
-module	posix	termio.CSTOPB	number
-module	posix	termio.ECHO	number
-module	posix	termio.ECHOCTL	number
-module	posix	termio.ECHOE	number
-module	posix	termio.ECHOK	number
-module	posix	termio.ECHOKE	number
-module	posix	termio.ECHONL	number
-module	posix	termio.ECHOPRT	number
-module	posix	termio.EXTA	number
-module	posix	termio.EXTB	number
-module	posix	termio.FF0	number
-module	posix	termio.FF1	number
-module	posix	termio.FFDLY	number
-module	posix	termio.FLUSHO	number
-module	posix	termio.HUPCL	number
-module	posix	termio.ICANON	number
-module	posix	termio.ICRNL	number
-module	posix	termio.IEXTEN	number
-module	posix	termio.IGNBRK	number
-module	posix	termio.IGNCR	number
-module	posix	termio.IGNPAR	number
-module	posix	termio.IMAXBEL	number
-module	posix	termio.INLCR	number
-module	posix	termio.INPCK	number
-module	posix	termio.ISIG	number
-module	posix	termio.ISTRIP	number
-module	posix	termio.IUTF8	number
-module	posix	termio.IXANY	number
-module	posix	termio.IXOFF	number
-module	posix	termio.IXON	number
-module	posix	termio.NL0	number
-module	posix	termio.NL1	number
-module	posix	termio.NLDLY	number
-module	posix	termio.NOFLSH	number
-module	posix	termio.OCRNL	number
-module	posix	termio.OFDEL	number
-module	posix	termio.OFILL	number
-module	posix	termio.ONLCR	number
-module	posix	termio.ONLRET	number
-module	posix	termio.OPOST	number
-module	posix	termio.PARENB	number
-module	posix	termio.PARMRK	number
-module	posix	termio.PARODD	number
-module	posix	termio.PENDIN	number
-module	posix	termio.TAB0	number
-module	posix	termio.TAB1	number
-module	posix	termio.TAB2	number
-module	posix	termio.TAB3	number
-module	posix	termio.TABDLY	number
-module	posix	termio.TCIFLUSH	number
-module	posix	termio.TCIOFF	number
-module	posix	termio.TCIOFLUSH	number
-module	posix	termio.TCION	number
-module	posix	termio.TCOFLUSH	number
-module	posix	termio.TCOOFF	number
-module	posix	termio.TCOON	number
-module	posix	termio.TCSADRAIN	number
-module	posix	termio.TCSAFLUSH	number
-module	posix	termio.TCSANOW	number
-module	posix	termio.TOSTOP	number
-module	posix	termio.VDISCARD	number
-module	posix	termio.VDSUSP	number
-module	posix	termio.VEOF	number
-module	posix	termio.VEOL	number
-module	posix	termio.VEOL2	number
-module	posix	termio.VERASE	number
-module	posix	termio.VINTR	number
-module	posix	termio.VKILL	number
-module	posix	termio.VLNEXT	number
-module	posix	termio.VMIN	number
-module	posix	termio.VQUIT	number
-module	posix	termio.VREPRINT	number
-module	posix	termio.VSTART	number
-module	posix	termio.VSTATUS	number
-module	posix	termio.VSTOP	number
-module	posix	termio.VSUSP	number
-module	posix	termio.VT0	number
-module	posix	termio.VT1	number
-module	posix	termio.VTDLY	number
-module	posix	termio.VTIME	number
-module	posix	termio.VWERASE	number
-module	posix	termio.tcdrain	function
-module	posix	termio.tcflow	function
-module	posix	termio.tcflush	function
-module	posix	termio.tcgetattr	function
-module	posix	termio.tcgetwinsize	function
-module	posix	termio.tcsendbreak	function
-module	posix	termio.tcsetattr	function
-module	posix	termio.tcsetwinsize	function
-module	posix	termio.version	string
 module	posix	time	table
-module	posix	time.CLOCK_MONOTONIC	number
-module	posix	time.CLOCK_PROCESS_CPUTIME_ID	number
-module	posix	time.CLOCK_REALTIME	number
-module	posix	time.CLOCK_THREAD_CPUTIME_ID	number
-module	posix	time.gmtime	function
-module	posix	time.localtime	function
-module	posix	time.mktime	function
-module	posix	time.nanosleep	function
-module	posix	time.strftime	function
-module	posix	time.strptime	function
-module	posix	time.time	function
-module	posix	time.version	string
 module	posix	timeradd	function
 module	posix	timercmp	function
 module	posix	timersub	function
@@ -8098,84 +7684,9 @@ module	posix	ttyname	function
 module	posix	umask	function
 module	posix	uname	function
 module	posix	unistd	table
-module	posix	unistd.SEEK_CUR	number
-module	posix	unistd.SEEK_END	number
-module	posix	unistd.SEEK_SET	number
-module	posix	unistd.STDERR_FILENO	number
-module	posix	unistd.STDIN_FILENO	number
-module	posix	unistd.STDOUT_FILENO	number
-module	posix	unistd._PC_CHOWN_RESTRICTED	number
-module	posix	unistd._PC_LINK_MAX	number
-module	posix	unistd._PC_MAX_CANON	number
-module	posix	unistd._PC_MAX_INPUT	number
-module	posix	unistd._PC_NAME_MAX	number
-module	posix	unistd._PC_NO_TRUNC	number
-module	posix	unistd._PC_PATH_MAX	number
-module	posix	unistd._PC_PIPE_BUF	number
-module	posix	unistd._PC_VDISABLE	number
-module	posix	unistd._SC_ARG_MAX	number
-module	posix	unistd._SC_CHILD_MAX	number
-module	posix	unistd._SC_CLK_TCK	number
-module	posix	unistd._SC_JOB_CONTROL	number
-module	posix	unistd._SC_NGROUPS_MAX	number
-module	posix	unistd._SC_OPEN_MAX	number
-module	posix	unistd._SC_PAGESIZE	number
-module	posix	unistd._SC_SAVED_IDS	number
-module	posix	unistd._SC_STREAM_MAX	number
-module	posix	unistd._SC_TZNAME_MAX	number
-module	posix	unistd._SC_VERSION	number
-module	posix	unistd._exit	function
-module	posix	unistd.access	function
-module	posix	unistd.alarm	function
-module	posix	unistd.chdir	function
-module	posix	unistd.chown	function
-module	posix	unistd.close	function
-module	posix	unistd.dup	function
-module	posix	unistd.dup2	function
-module	posix	unistd.exec	function
-module	posix	unistd.execp	function
-module	posix	unistd.fork	function
-module	posix	unistd.fsync	function
-module	posix	unistd.ftruncate	function
-module	posix	unistd.getcwd	function
-module	posix	unistd.getegid	function
-module	posix	unistd.geteuid	function
-module	posix	unistd.getgid	function
-module	posix	unistd.getgroups	function
-module	posix	unistd.gethostid	function
-module	posix	unistd.getlogin	function
-module	posix	unistd.getopt	function
-module	posix	unistd.getpgrp	function
-module	posix	unistd.getpid	function
-module	posix	unistd.getppid	function
-module	posix	unistd.getuid	function
-module	posix	unistd.isatty	function
-module	posix	unistd.lchown	function
-module	posix	unistd.link	function
-module	posix	unistd.linkat	function
-module	posix	unistd.lseek	function
-module	posix	unistd.nice	function
-module	posix	unistd.pathconf	function
-module	posix	unistd.pipe	function
-module	posix	unistd.read	function
-module	posix	unistd.readlink	function
-module	posix	unistd.rmdir	function
-module	posix	unistd.setpid	function
-module	posix	unistd.sleep	function
-module	posix	unistd.sync	function
-module	posix	unistd.sysconf	function
-module	posix	unistd.tcgetpgrp	function
-module	posix	unistd.tcsetpgrp	function
-module	posix	unistd.truncate	function
-module	posix	unistd.ttyname	function
-module	posix	unistd.unlink	function
-module	posix	unistd.version	string
-module	posix	unistd.write	function
 module	posix	unlink	function
 module	posix	unlockpt	function
 module	posix	utime	table
-module	posix	utime.utime	function
-module	posix	utime.version	string
 module	posix	version	string
 module	posix	wait	function
 module	posix	write	function
@@ -8904,26 +8415,9 @@ module	socket	dns.getnameinfo	function
 module	socket	dns.tohostname	function
 module	socket	dns.toip	function
 module	socket	ftp	table
-module	socket	ftp.PASSWORD	string
-module	socket	ftp.TIMEOUT	number
-module	socket	ftp.USER	string
-module	socket	ftp.command	function
-module	socket	ftp.genericform	function
-module	socket	ftp.get	function
-module	socket	ftp.open	function
-module	socket	ftp.put	function
 module	socket	gettime	function
 module	socket	headers	table
-module	socket	headers.canonic	table
 module	socket	http	table
-module	socket	http.MAXHEADERLINE	number
-module	socket	http.MAXHEADERSIZE	number
-module	socket	http.TIMEOUT	number
-module	socket	http.USERAGENT	string
-module	socket	http.genericform	function
-module	socket	http.open	function
-module	socket	http.request	function
-module	socket	http.schemes	table
 module	socket	newtry	function
 module	socket	protect	function
 module	socket	select	function
@@ -8936,14 +8430,6 @@ module	socket	sinkt.keep-open	function
 module	socket	skip	function
 module	socket	sleep	function
 module	socket	smtp	table
-module	socket	smtp.DOMAIN	string
-module	socket	smtp.PORT	number
-module	socket	smtp.SERVER	string
-module	socket	smtp.TIMEOUT	number
-module	socket	smtp.ZONE	string
-module	socket	smtp.message	function
-module	socket	smtp.open	function
-module	socket	smtp.send	function
 module	socket	source	function
 module	socket	sourcet	table
 module	socket	sourcet.by-length	function
@@ -8954,24 +8440,11 @@ module	socket	tcp	function
 module	socket	tcp4	function
 module	socket	tcp6	function
 module	socket	tp	table
-module	socket	tp.MAXLINE	number
-module	socket	tp.MAXREPLY	number
-module	socket	tp.TIMEOUT	number
-module	socket	tp.connect	function
 module	socket	try	function
 module	socket	udp	function
 module	socket	udp4	function
 module	socket	udp6	function
 module	socket	url	table
-module	socket	url._VERSION	string
-module	socket	url.absolute	function
-module	socket	url.build	function
-module	socket	url.build_path	function
-module	socket	url.classify_host	function
-module	socket	url.escape	function
-module	socket	url.parse	function
-module	socket	url.parse_path	function
-module	socket	url.unescape	function
 module	socket.core	_DATAGRAMSIZE	number
 module	socket.core	_SETSIZE	number
 module	socket.core	_SOCKETINVALID	number
@@ -9144,11 +8617,6 @@ module	spawn.wait	waitpid	function
 module	ssl	_COPYRIGHT	string
 module	ssl	_VERSION	string
 module	ssl	config	table
-module	ssl	config.algorithms	table
-module	ssl	config.capabilities	table
-module	ssl	config.curves	table
-module	ssl	config.options	table
-module	ssl	config.protocols	table
 module	ssl	loadcertificate	function
 module	ssl	newcontext	function
 module	ssl	wrap	function

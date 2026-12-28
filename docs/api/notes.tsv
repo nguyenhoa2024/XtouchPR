@@ -1,0 +1,44 @@
+# Written by hand from docs/: differences, missing parts, rights. group, module or object (regular expression), name (regular expression), kind (MISSING MISMATCH INCOMPLETE UNVERIFIED PLATFORM-UNSUPPORTED ENTITLEMENT-PENDING CHANGED RIGHT), text, place
+global		xxt_encript4|xxt_inspect4	MISSING	phần bảo vệ script của bản gốc: để yên, không tìm hiểu, không làm lại	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
+global		XXT_RUNTIME_.*	MISSING	hàm C nội bộ của bản gốc, không có tài liệu, lời gọi nào cũng là lời gọi thật nên không hỏi được	docs/ORIGINAL-20261225.md “16 hàm nội bộ”
+global		ts_refresh_if_needed|new_owned_block|release_owned_block	MISSING	hàm nội bộ, không biết nghĩa đối số bằng quan sát an toàn	docs/ORIGINAL-20261225.md “Không làm và lý do”
+module	showUI	\(call\)	MISSING	chờ chủ dự án quyết định; mở giao diện nên không hỏi được bản gốc	docs/ORIGINAL-20261225.md dòng 1260
+js		__jsc_native_.*|__xxt_ffi_shared.*|__canvas_.*	MISSING	nửa trong của runtime bản gốc; mô-đun công khai cùng việc đã có	docs/ORIGINAL-20261225.md “jscore: Chưa làm”
+js		.*	MISSING	chưa có tên này trong runtime của XtouchPR 0.49	
+object	cv.mat	reshape|roi	MISMATCH	bản gốc dùng chung bộ nhớ với ma trận mẹ, ở đây là bản sao	docs/ORIGINAL-20261225.md “Hàm tạo cv.mat”
+object	image_object	resize|resize_copy	MISMATCH	cạnh âm: bản gốc trả ảnh hỏng hoặc dừng script, ở đây báo lỗi (cố ý)	docs/ORIGINAL-20261225.md “Khác và để nguyên”
+object	image_object	save_to_png_file	MISMATCH	ghi hỏng: bản gốc không trả gì, ở đây nil và lý do (cố ý)	docs/ORIGINAL-20261225.md “Khác và để nguyên”
+object	image_object	get_color|set_color|draw_image	MISMATCH	điểm nửa trong suốt: ở đây giữ màu thẳng, bản gốc giữ màu đã nhân (cố ý)	docs/ORIGINAL-20261225.md dòng 1381
+object	image_object	dm_ocr	MISMATCH	trong mảng trắng đặc lớn hơn chữ, số lần khớp khác	docs/ORIGINAL-20261225.md “Khác và để nguyên”
+global		sys.ctlbyname	MISMATCH	tên không có: bản gốc ném “not enough memory”, ở đây nil và lý do (cố ý)	docs/ORIGINAL-20261225.md dòng 1385
+global		file.insert_lines|file_insert_lines	MISMATCH	đối số sai: bản gốc báo lỗi sau khi đã làm hỏng tệp, ở đây báo trước (cố ý)	docs/ORIGINAL-20261225.md “Khác và để nguyên”
+global		file.unzip	MISMATCH	tên có dấu giữ dạng trong tệp zip, bản gốc ghi dạng tách NFD (cố ý)	docs/ORIGINAL-20261225.md “Mạng và tệp”
+global		profile.list	MISMATCH	bản gốc trả một bảng cho mỗi hồ sơ, ở đây là chữ	docs/ORIGINAL-20261225.md “Khác và để nguyên”
+module	inspect	\(call\)	MISMATCH	mô-đun của bản gốc không dùng được (trả true), ở đây là inspect.lua thật	docs/ORIGINAL-20261225.md “Mô-đun mã nguồn mở”
+module	(lcurl|lcurl.safe)	version_info|version	MISMATCH	libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL	docs/ORIGINAL-20261225.md “Mạng và tệp”
+module	socket.http	request	MISMATCH	Content-Length không nguyên: bản gốc đọc mãi, ở đây đọc tới khi đóng kết nối (cố ý)	docs/ORIGINAL-20261225.md “Mạng và tệp”
+module	onnxruntime	load_custom_op_library	MISMATCH	iOS chỉ nạp mã ký cùng ứng dụng: từ chối với câu lỗi khác bản gốc	docs/ORIGINAL-20261225.md dòng 911
+module	jscore	(shared_)?context	MISMATCH	hàm Lua đưa sang JavaScript thì chạy được, bản gốc từ chối (mở rộng); thứ tự thuộc tính trong JSON lỗi khác	docs/ORIGINAL-20261225.md “Khác bản gốc trong jscore”
+module	ui_element	scroll|set_value	MISMATCH	bộ chọn không khớp: bản gốc treo, ở đây nil và lý do (cố ý)	docs/ORIGINAL-20261225.md “ui_element 0.6.6”
+module	image.cv	calib3d.find_homography|find_homography	INCOMPLETE	method 'rho' chưa làm, báo lỗi rõ	docs/ORIGINAL-20261225.md “calib3d”
+module	image.cv	videoio\.open_(writer|reader|capture).*	INCOMPLETE	trên PC chỉ có MJPG; MP4/MOV do AVFoundation, chỉ có trên iOS	docs/ORIGINAL-20261225.md “videoio”
+module	ui_element	snapshot|find|find_all	INCOMPLETE	chưa trả minValue, maxValue của thanh trượt	docs/ORIGINAL-20261225.md “ui_element 0.6.6”
+global		ui_element_builtin.(find|find_all|get_ui_snapshot_once|snapshot)	INCOMPLETE	chưa trả minValue, maxValue của thanh trượt	docs/ORIGINAL-20261225.md “ui_element 0.6.6”
+module	(lcurl|lcurl.safe)	easy|easy_init	INCOMPLETE	không có TLS-SRP (mbedTLS không hỗ trợ)	docs/ORIGINAL-20261225.md “Mạng và tệp”
+module	ncnn	net|session	UNVERIFIED	tuỳ chọn num_threads chưa đối chiếu	docs/ORIGINAL-20261225.md dòng 813
+module	paddleocr_ncnn	.*	UNVERIFIED	đối tượng đang mở chưa đối chiếu: cần mô hình ncnn trên máy	docs/ORIGINAL-20261225.md dòng 843
+module	(yolo_coreml|yolo_ncnn)	new|open|create	UNVERIFIED	đối tượng đang mở chưa đối chiếu: cần mô hình trên máy	docs/ORIGINAL-20261225.md dòng 980
+module	ui_element	observe	UNVERIFIED	hàm gọi lại nhận gì ở bản gốc chưa biết	docs/ORIGINAL-20261225.md “ui_element 0.6.6”
+module	ui_elerthelper	enable|disable	UNVERIFIED	lượt bật thành công và các khoá tuỳ chọn chưa quan sát	docs/ORIGINAL-20261225.md “ui_elerthelper”
+module	localization	set_configured_language|pin_current|pin_script_current	UNVERIFIED	chưa gọi trên bản gốc, hành vi là của XtouchPR	docs/ORIGINAL-20261225.md “Phần chưa làm của nhóm này”
+global		(wificonf|ethconf).set_config	UNVERIFIED	đường ghi mới chạy với bản giả trên PC	docs/ORIGINAL-20261225.md “set_config”
+global		sys.set_(location_services|user_tracking|personalized_advertising)	UNVERIFIED	câu lỗi đối số chưa hỏi	docs/ORIGINAL-20261225.md dòng 398
+global		accelerometer.(shake|rotate.*)	UNVERIFIED	chưa gọi trên bản gốc	docs/ORIGINAL-20261225.md dòng 398
+global		touch.*|key.*|mouse.*|gamepad.*	RIGHT	com.apple.private.hid.client.event-dispatch, …service-protected	docs/APPLE-PERMISSION-MATRIX.md
+object	xxtouch.hardware_.*|pos.*	click|dbclick|double_click|down|up|move|scroll|set_dpad|set_stick	RIGHT	com.apple.private.hid.client.event-dispatch	docs/APPLE-PERMISSION-MATRIX.md
+global		device.(join_wifi|forget_wifi)	RIGHT	com.apple.developer.networking.HotspotConfiguration	docs/APPLE-PERMISSION-MATRIX.md
+global		device.wifi_info	RIGHT	com.apple.developer.networking.wifi-info + quyền Vị trí	docs/APPLE-PERMISSION-MATRIX.md
+global		vpnconf.*|device.(is_vpn_on|turn_on_vpn|turn_off_vpn)	RIGHT	com.apple.private.networkextension.configuration (super)	docs/APPLE-PERMISSION-MATRIX.md
+module	simulated_location	.*	RIGHT	com.apple.locationd.simulation	docs/ENTITLEMENT-MATRIX.md
+global		gps.*	RIGHT	com.apple.locationd.simulation	docs/ENTITLEMENT-MATRIX.md
+global		screen.*	RIGHT	ứng dụng khác ở trước: quyền chụp màn hình riêng của hệ thống hoặc ReplayKit	docs/APPLE-PERMISSION-MATRIX.md

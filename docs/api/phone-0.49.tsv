@@ -1790,90 +1790,6 @@ js		_extends	getter
 js		_httpLookupUtils	getter
 js		_lookupUtils	getter
 js		_modules	object
-js		_modules.@bunbox/struct-lite	getter
-js		_modules.abort-controller	getter
-js		_modules.assert	getter
-js		_modules.assert/strict	getter
-js		_modules.buffer	getter
-js		_modules.child_process	getter
-js		_modules.console	getter
-js		_modules.crypto	getter
-js		_modules.dgram	getter
-js		_modules.dns	getter
-js		_modules.dns/promises	getter
-js		_modules.events	getter
-js		_modules.ffi	getter
-js		_modules.form-data	getter
-js		_modules.fs	getter
-js		_modules.fs/promises	getter
-js		_modules.http	getter
-js		_modules.https	getter
-js		_modules.internal/http_lookup	getter
-js		_modules.internal/lookup	getter
-js		_modules.internal/net_utils	getter
-js		_modules.module	getter
-js		_modules.net	getter
-js		_modules.node:abort-controller	getter
-js		_modules.node:assert	getter
-js		_modules.node:assert/strict	getter
-js		_modules.node:buffer	getter
-js		_modules.node:child_process	getter
-js		_modules.node:console	getter
-js		_modules.node:crypto	getter
-js		_modules.node:dgram	getter
-js		_modules.node:dns	getter
-js		_modules.node:dns/promises	getter
-js		_modules.node:events	getter
-js		_modules.node:form-data	getter
-js		_modules.node:fs	getter
-js		_modules.node:fs/promises	getter
-js		_modules.node:http	getter
-js		_modules.node:https	getter
-js		_modules.node:module	getter
-js		_modules.node:net	getter
-js		_modules.node:os	getter
-js		_modules.node:path	getter
-js		_modules.node:path/posix	getter
-js		_modules.node:process	getter
-js		_modules.node:punycode	getter
-js		_modules.node:querystring	getter
-js		_modules.node:stream	getter
-js		_modules.node:stream/promises	getter
-js		_modules.node:stream/web	getter
-js		_modules.node:string_decoder	getter
-js		_modules.node:timers	getter
-js		_modules.node:timers/promises	getter
-js		_modules.node:tls	getter
-js		_modules.node:url	getter
-js		_modules.node:util	getter
-js		_modules.node:util/types	getter
-js		_modules.node:zlib	getter
-js		_modules.os	getter
-js		_modules.path	getter
-js		_modules.path/posix	getter
-js		_modules.process	getter
-js		_modules.punycode	getter
-js		_modules.querystring	getter
-js		_modules.stream	getter
-js		_modules.stream/promises	getter
-js		_modules.stream/web	getter
-js		_modules.string_decoder	getter
-js		_modules.timers	getter
-js		_modules.timers/promises	getter
-js		_modules.tls	getter
-js		_modules.url	getter
-js		_modules.util	getter
-js		_modules.util/types	getter
-js		_modules.xxt:app	getter
-js		_modules.xxt:device	getter
-js		_modules.xxt:image	getter
-js		_modules.xxt:key	getter
-js		_modules.xxt:pasteboard	getter
-js		_modules.xxt:plist	getter
-js		_modules.xxt:screen	getter
-js		_modules.xxt:sys	getter
-js		_modules.xxt:touch	getter
-js		_modules.zlib	getter
 js		_netUtils	getter
 js		_readOnlyError	getter
 js		_regenerator	getter
@@ -1939,50 +1855,100 @@ js		loadCanvas	getter
 js		loadImage	getter
 js		mSleep	function
 js		mSleepSync	function
+js		module @bunbox/struct-lite	getter
+js		module abort-controller	getter
 js		module app	object
-js		module assert	function
-js		module assert/strict	function
-js		module buffer	object
+js		module assert	getter
+js		module assert/strict	getter
+js		module buffer	getter
 js		module canvas	object
-js		module child_process	object
-js		module console	object
-js		module crypto	object
+js		module child_process	getter
+js		module console	getter
+js		module crypto	getter
 js		module device	object
-js		module dgram	object
-js		module dns	object
-js		module dns/promises	object
-js		module events	object
-js		module form-data	function
-js		module fs	object
-js		module fs/promises	object
-js		module http	object
-js		module https	object
+js		module dgram	getter
+js		module dns	getter
+js		module dns/promises	getter
+js		module events	getter
+js		module ffi	getter
+js		module form-data	getter
+js		module fs	getter
+js		module fs/promises	getter
+js		module http	getter
+js		module https	getter
 js		module image	object
+js		module internal/http_lookup	getter
+js		module internal/lookup	getter
+js		module internal/net_utils	getter
 js		module key	object
-js		module module	object
-js		module net	object
-js		module os	object
+js		module module	getter
+js		module net	getter
+js		module node:abort-controller	getter
+js		module node:assert	getter
+js		module node:assert/strict	getter
+js		module node:buffer	getter
+js		module node:child_process	getter
+js		module node:console	getter
+js		module node:crypto	getter
+js		module node:dgram	getter
+js		module node:dns	getter
+js		module node:dns/promises	getter
+js		module node:events	getter
+js		module node:form-data	getter
+js		module node:fs	getter
+js		module node:fs/promises	getter
+js		module node:http	getter
+js		module node:https	getter
+js		module node:module	getter
+js		module node:net	getter
+js		module node:os	getter
+js		module node:path	getter
+js		module node:path/posix	getter
+js		module node:process	getter
+js		module node:punycode	getter
+js		module node:querystring	getter
+js		module node:stream	getter
+js		module node:stream/promises	getter
+js		module node:stream/web	getter
+js		module node:string_decoder	getter
+js		module node:timers	getter
+js		module node:timers/promises	getter
+js		module node:tls	getter
+js		module node:url	getter
+js		module node:util	getter
+js		module node:util/types	getter
+js		module node:zlib	getter
+js		module os	getter
 js		module pasteboard	object
-js		module path	object
-js		module path/posix	object
+js		module path	getter
+js		module path/posix	getter
 js		module plist	object
-js		module process	object
-js		module punycode	object
-js		module querystring	object
+js		module process	getter
+js		module punycode	getter
+js		module querystring	getter
 js		module screen	object
-js		module stream	object
-js		module stream/promises	object
-js		module stream/web	object
-js		module string_decoder	object
+js		module stream	getter
+js		module stream/promises	getter
+js		module stream/web	getter
+js		module string_decoder	getter
 js		module sys	object
-js		module timers	object
-js		module timers/promises	object
-js		module tls	object
+js		module timers	getter
+js		module timers/promises	getter
+js		module tls	getter
 js		module touch	object
-js		module url	object
-js		module util	object
-js		module util/types	object
-js		module zlib	object
+js		module url	getter
+js		module util	getter
+js		module util/types	getter
+js		module xxt:app	getter
+js		module xxt:device	getter
+js		module xxt:image	getter
+js		module xxt:key	getter
+js		module xxt:pasteboard	getter
+js		module xxt:plist	getter
+js		module xxt:screen	getter
+js		module xxt:sys	getter
+js		module xxt:touch	getter
+js		module zlib	getter
 js		msleep	function
 js		net	getter
 js		nextTick	function
@@ -8242,144 +8208,23 @@ module	posix	connect	function
 module	posix	creat	function
 module	posix	ctermid	function
 module	posix	ctype	table
-module	posix	ctype.isgraph	function
-module	posix	ctype.isprint	function
-module	posix	ctype.version	string
 module	posix	dir	function
 module	posix	dirent	table
-module	posix	dirent.dir	function
-module	posix	dirent.files	function
-module	posix	dirent.version	string
 module	posix	dirname	function
 module	posix	dup	function
 module	posix	dup2	function
 module	posix	endgrent	function
 module	posix	endpwent	function
 module	posix	errno	table
-module	posix	errno.E2BIG	number
-module	posix	errno.EACCES	number
-module	posix	errno.EADDRINUSE	number
-module	posix	errno.EADDRNOTAVAIL	number
-module	posix	errno.EAFNOSUPPORT	number
-module	posix	errno.EAGAIN	number
-module	posix	errno.EALREADY	number
-module	posix	errno.EBADF	number
-module	posix	errno.EBADMSG	number
-module	posix	errno.EBUSY	number
-module	posix	errno.ECANCELED	number
-module	posix	errno.ECHILD	number
-module	posix	errno.ECONNABORTED	number
-module	posix	errno.ECONNREFUSED	number
-module	posix	errno.ECONNRESET	number
-module	posix	errno.EDEADLK	number
-module	posix	errno.EDESTADDRREQ	number
-module	posix	errno.EDOM	number
-module	posix	errno.EEXIST	number
-module	posix	errno.EFAULT	number
-module	posix	errno.EFBIG	number
-module	posix	errno.EHOSTUNREACH	number
-module	posix	errno.EIDRM	number
-module	posix	errno.EILSEQ	number
-module	posix	errno.EINPROGRESS	number
-module	posix	errno.EINTR	number
-module	posix	errno.EINVAL	number
-module	posix	errno.EIO	number
-module	posix	errno.EISCONN	number
-module	posix	errno.EISDIR	number
-module	posix	errno.ELOOP	number
-module	posix	errno.EMFILE	number
-module	posix	errno.EMLINK	number
-module	posix	errno.EMSGSIZE	number
-module	posix	errno.ENAMETOOLONG	number
-module	posix	errno.ENETDOWN	number
-module	posix	errno.ENETRESET	number
-module	posix	errno.ENETUNREACH	number
-module	posix	errno.ENFILE	number
-module	posix	errno.ENOBUFS	number
-module	posix	errno.ENODEV	number
-module	posix	errno.ENOENT	number
-module	posix	errno.ENOEXEC	number
-module	posix	errno.ENOLCK	number
-module	posix	errno.ENOMEM	number
-module	posix	errno.ENOMSG	number
-module	posix	errno.ENOPROTOOPT	number
-module	posix	errno.ENOSPC	number
-module	posix	errno.ENOSYS	number
-module	posix	errno.ENOTCONN	number
-module	posix	errno.ENOTDIR	number
-module	posix	errno.ENOTEMPTY	number
-module	posix	errno.ENOTSOCK	number
-module	posix	errno.ENOTSUP	number
-module	posix	errno.ENOTTY	number
-module	posix	errno.ENXIO	number
-module	posix	errno.EOPNOTSUPP	number
-module	posix	errno.EOVERFLOW	number
-module	posix	errno.EPERM	number
-module	posix	errno.EPIPE	number
-module	posix	errno.EPROTO	number
-module	posix	errno.EPROTONOSUPPORT	number
-module	posix	errno.EPROTOTYPE	number
-module	posix	errno.ERANGE	number
-module	posix	errno.EROFS	number
-module	posix	errno.ESPIPE	number
-module	posix	errno.ESRCH	number
-module	posix	errno.ETIMEDOUT	number
-module	posix	errno.ETXTBSY	number
-module	posix	errno.EWOULDBLOCK	number
-module	posix	errno.EXDEV	number
-module	posix	errno.errno	function
-module	posix	errno.set_errno	function
-module	posix	errno.version	string
 module	posix	euidaccess	function
 module	posix	exec	function
 module	posix	execp	function
 module	posix	execx	function
 module	posix	fcntl	table
-module	posix	fcntl.AT_EACCESS	number
-module	posix	fcntl.AT_FDCWD	number
-module	posix	fcntl.AT_REMOVEDIR	number
-module	posix	fcntl.AT_SYMLINK_FOLLOW	number
-module	posix	fcntl.AT_SYMLINK_NOFOLLOW	number
-module	posix	fcntl.FD_CLOEXEC	number
-module	posix	fcntl.F_DUPFD	number
-module	posix	fcntl.F_GETFD	number
-module	posix	fcntl.F_GETFL	number
-module	posix	fcntl.F_GETLK	number
-module	posix	fcntl.F_GETOWN	number
-module	posix	fcntl.F_RDLCK	number
-module	posix	fcntl.F_SETFD	number
-module	posix	fcntl.F_SETFL	number
-module	posix	fcntl.F_SETLK	number
-module	posix	fcntl.F_SETLKW	number
-module	posix	fcntl.F_SETOWN	number
-module	posix	fcntl.F_UNLCK	number
-module	posix	fcntl.F_WRLCK	number
-module	posix	fcntl.O_APPEND	number
-module	posix	fcntl.O_CLOEXEC	number
-module	posix	fcntl.O_CREAT	number
-module	posix	fcntl.O_DSYNC	number
-module	posix	fcntl.O_EXCL	number
-module	posix	fcntl.O_NOCTTY	number
-module	posix	fcntl.O_NONBLOCK	number
-module	posix	fcntl.O_RDONLY	number
-module	posix	fcntl.O_RDWR	number
-module	posix	fcntl.O_RSYNC	number
-module	posix	fcntl.O_SYNC	number
-module	posix	fcntl.O_TRUNC	number
-module	posix	fcntl.O_WRONLY	number
-module	posix	fcntl.fcntl	function
-module	posix	fcntl.open	function
-module	posix	fcntl.version	string
 module	posix	fdopen	function
 module	posix	fileno	function
 module	posix	files	function
 module	posix	fnmatch	table
-module	posix	fnmatch.FNM_NOESCAPE	number
-module	posix	fnmatch.FNM_NOMATCH	number
-module	posix	fnmatch.FNM_PATHNAME	number
-module	posix	fnmatch.FNM_PERIOD	number
-module	posix	fnmatch.fnmatch	function
-module	posix	fnmatch.version	string
 module	posix	fork	function
 module	posix	fstat	function
 module	posix	fsync	function
@@ -8412,23 +8257,9 @@ module	posix	getsockopt	function
 module	posix	gettimeofday	function
 module	posix	getuid	function
 module	posix	glob	table
-module	posix	glob.GLOB_ABORTED	number
-module	posix	glob.GLOB_ERR	number
-module	posix	glob.GLOB_MARK	number
-module	posix	glob.GLOB_NOCHECK	number
-module	posix	glob.GLOB_NOMATCH	number
-module	posix	glob.GLOB_NOSPACE	number
-module	posix	glob.glob	function
-module	posix	glob.version	string
 module	posix	gmtime	function
 module	posix	grantpt	function
 module	posix	grp	table
-module	posix	grp.endgrent	function
-module	posix	grp.getgrent	function
-module	posix	grp.getgrgid	function
-module	posix	grp.getgrnam	function
-module	posix	grp.setgrent	function
-module	posix	grp.version	string
 module	posix	hostid	function
 module	posix	if_nametoindex	function
 module	posix	isatty	function
@@ -8438,9 +8269,6 @@ module	posix	kill	function
 module	posix	killpg	function
 module	posix	lchown	function
 module	posix	libgen	table
-module	posix	libgen.basename	function
-module	posix	libgen.dirname	function
-module	posix	libgen.version	string
 module	posix	link	function
 module	posix	linkat	function
 module	posix	listen	function
@@ -8466,19 +8294,10 @@ module	posix	pathconf	function
 module	posix	pclose	function
 module	posix	pipe	function
 module	posix	poll	table
-module	posix	poll.poll	function
-module	posix	poll.rpoll	function
-module	posix	poll.version	string
 module	posix	popen	function
 module	posix	popen_pipeline	function
 module	posix	ptsname	function
 module	posix	pwd	table
-module	posix	pwd.endpwent	function
-module	posix	pwd.getpwent	function
-module	posix	pwd.getpwnam	function
-module	posix	pwd.getpwuid	function
-module	posix	pwd.setpwent	function
-module	posix	pwd.version	string
 module	posix	raise	function
 module	posix	read	function
 module	posix	readlink	function
@@ -8489,10 +8308,6 @@ module	posix	rename	function
 module	posix	rmdir	function
 module	posix	rpoll	function
 module	posix	sched	table
-module	posix	sched.SCHED_FIFO	number
-module	posix	sched.SCHED_OTHER	number
-module	posix	sched.SCHED_RR	number
-module	posix	sched.version	string
 module	posix	send	function
 module	posix	sendto	function
 module	posix	set_errno	function
@@ -8505,46 +8320,6 @@ module	posix	setrlimit	function
 module	posix	setsockopt	function
 module	posix	shutdown	function
 module	posix	signal	table
-module	posix	signal.SA_NOCLDSTOP	number
-module	posix	signal.SA_NOCLDWAIT	number
-module	posix	signal.SA_NODEFER	number
-module	posix	signal.SA_RESETHAND	number
-module	posix	signal.SA_RESTART	number
-module	posix	signal.SIGABRT	number
-module	posix	signal.SIGALRM	number
-module	posix	signal.SIGBUS	number
-module	posix	signal.SIGCHLD	number
-module	posix	signal.SIGCONT	number
-module	posix	signal.SIGFPE	number
-module	posix	signal.SIGHUP	number
-module	posix	signal.SIGILL	number
-module	posix	signal.SIGINFO	number
-module	posix	signal.SIGINT	number
-module	posix	signal.SIGKILL	number
-module	posix	signal.SIGPIPE	number
-module	posix	signal.SIGQUIT	number
-module	posix	signal.SIGSEGV	number
-module	posix	signal.SIGSTOP	number
-module	posix	signal.SIGSYS	number
-module	posix	signal.SIGTERM	number
-module	posix	signal.SIGTRAP	number
-module	posix	signal.SIGTSTP	number
-module	posix	signal.SIGTTIN	number
-module	posix	signal.SIGTTOU	number
-module	posix	signal.SIGURG	number
-module	posix	signal.SIGUSR1	number
-module	posix	signal.SIGUSR2	number
-module	posix	signal.SIGVTALRM	number
-module	posix	signal.SIGWINCH	number
-module	posix	signal.SIGXCPU	number
-module	posix	signal.SIGXFSZ	number
-module	posix	signal.SIG_DFL	string
-module	posix	signal.SIG_IGN	string
-module	posix	signal.kill	function
-module	posix	signal.killpg	function
-module	posix	signal.raise	function
-module	posix	signal.signal	function
-module	posix	signal.version	string
 module	posix	sleep	function
 module	posix	socket	function
 module	posix	socketpair	function
@@ -8552,30 +8327,7 @@ module	posix	spawn	function
 module	posix	stat	function
 module	posix	statvfs	function
 module	posix	stdio	table
-module	posix	stdio.BUFSIZ	number
-module	posix	stdio.EOF	number
-module	posix	stdio.FILENAME_MAX	number
-module	posix	stdio.FOPEN_MAX	number
-module	posix	stdio._IOFBF	number
-module	posix	stdio._IOLBF	number
-module	posix	stdio._IONBF	number
-module	posix	stdio.ctermid	function
-module	posix	stdio.fdopen	function
-module	posix	stdio.fileno	function
-module	posix	stdio.rename	function
-module	posix	stdio.version	string
 module	posix	stdlib	table
-module	posix	stdlib.abort	function
-module	posix	stdlib.getenv	function
-module	posix	stdlib.grantpt	function
-module	posix	stdlib.mkdtemp	function
-module	posix	stdlib.mkstemp	function
-module	posix	stdlib.openpt	function
-module	posix	stdlib.ptsname	function
-module	posix	stdlib.realpath	function
-module	posix	stdlib.setenv	function
-module	posix	stdlib.unlockpt	function
-module	posix	stdlib.version	string
 module	posix	strftime	function
 module	posix	strptime	function
 module	posix	sync	function
@@ -8591,43 +8343,6 @@ module	posix	sys.utsname	table
 module	posix	sys.wait	table
 module	posix	sysconf	function
 module	posix	syslog	table
-module	posix	syslog.LOG_ALERT	number
-module	posix	syslog.LOG_AUTH	number
-module	posix	syslog.LOG_AUTHPRIV	number
-module	posix	syslog.LOG_CONS	number
-module	posix	syslog.LOG_CRIT	number
-module	posix	syslog.LOG_CRON	number
-module	posix	syslog.LOG_DAEMON	number
-module	posix	syslog.LOG_DEBUG	number
-module	posix	syslog.LOG_EMERG	number
-module	posix	syslog.LOG_ERR	number
-module	posix	syslog.LOG_FTP	number
-module	posix	syslog.LOG_INFO	number
-module	posix	syslog.LOG_KERN	number
-module	posix	syslog.LOG_LOCAL0	number
-module	posix	syslog.LOG_LOCAL1	number
-module	posix	syslog.LOG_LOCAL2	number
-module	posix	syslog.LOG_LOCAL3	number
-module	posix	syslog.LOG_LOCAL4	number
-module	posix	syslog.LOG_LOCAL5	number
-module	posix	syslog.LOG_LOCAL6	number
-module	posix	syslog.LOG_LOCAL7	number
-module	posix	syslog.LOG_LPR	number
-module	posix	syslog.LOG_MAIL	number
-module	posix	syslog.LOG_MASK	function
-module	posix	syslog.LOG_NDELAY	number
-module	posix	syslog.LOG_NEWS	number
-module	posix	syslog.LOG_NOTICE	number
-module	posix	syslog.LOG_PID	number
-module	posix	syslog.LOG_SYSLOG	number
-module	posix	syslog.LOG_USER	number
-module	posix	syslog.LOG_UUCP	number
-module	posix	syslog.LOG_WARNING	number
-module	posix	syslog.closelog	function
-module	posix	syslog.openlog	function
-module	posix	syslog.setlogmask	function
-module	posix	syslog.syslog	function
-module	posix	syslog.version	string
 module	posix	tcdrain	function
 module	posix	tcflow	function
 module	posix	tcflush	function
@@ -8639,143 +8354,7 @@ module	posix	tcsetattr	function
 module	posix	tcsetpgrp	function
 module	posix	tcsetwinsize	function
 module	posix	termio	table
-module	posix	termio.B0	number
-module	posix	termio.B110	number
-module	posix	termio.B115200	number
-module	posix	termio.B1200	number
-module	posix	termio.B134	number
-module	posix	termio.B150	number
-module	posix	termio.B1800	number
-module	posix	termio.B19200	number
-module	posix	termio.B200	number
-module	posix	termio.B2400	number
-module	posix	termio.B300	number
-module	posix	termio.B38400	number
-module	posix	termio.B4800	number
-module	posix	termio.B50	number
-module	posix	termio.B57600	number
-module	posix	termio.B600	number
-module	posix	termio.B75	number
-module	posix	termio.B9600	number
-module	posix	termio.BRKINT	number
-module	posix	termio.BS0	number
-module	posix	termio.BS1	number
-module	posix	termio.BSDLY	number
-module	posix	termio.CLOCAL	number
-module	posix	termio.CR0	number
-module	posix	termio.CR1	number
-module	posix	termio.CR2	number
-module	posix	termio.CR3	number
-module	posix	termio.CRDLY	number
-module	posix	termio.CREAD	number
-module	posix	termio.CRTSCTS	number
-module	posix	termio.CS6	number
-module	posix	termio.CS7	number
-module	posix	termio.CS8	number
-module	posix	termio.CSIZE	number
-module	posix	termio.CSTOPB	number
-module	posix	termio.ECHO	number
-module	posix	termio.ECHOCTL	number
-module	posix	termio.ECHOE	number
-module	posix	termio.ECHOK	number
-module	posix	termio.ECHOKE	number
-module	posix	termio.ECHONL	number
-module	posix	termio.ECHOPRT	number
-module	posix	termio.EXTA	number
-module	posix	termio.EXTB	number
-module	posix	termio.FF0	number
-module	posix	termio.FF1	number
-module	posix	termio.FFDLY	number
-module	posix	termio.FLUSHO	number
-module	posix	termio.HUPCL	number
-module	posix	termio.ICANON	number
-module	posix	termio.ICRNL	number
-module	posix	termio.IEXTEN	number
-module	posix	termio.IGNBRK	number
-module	posix	termio.IGNCR	number
-module	posix	termio.IGNPAR	number
-module	posix	termio.IMAXBEL	number
-module	posix	termio.INLCR	number
-module	posix	termio.INPCK	number
-module	posix	termio.ISIG	number
-module	posix	termio.ISTRIP	number
-module	posix	termio.IUTF8	number
-module	posix	termio.IXANY	number
-module	posix	termio.IXOFF	number
-module	posix	termio.IXON	number
-module	posix	termio.NL0	number
-module	posix	termio.NL1	number
-module	posix	termio.NLDLY	number
-module	posix	termio.NOFLSH	number
-module	posix	termio.OCRNL	number
-module	posix	termio.OFDEL	number
-module	posix	termio.OFILL	number
-module	posix	termio.ONLCR	number
-module	posix	termio.ONLRET	number
-module	posix	termio.OPOST	number
-module	posix	termio.PARENB	number
-module	posix	termio.PARMRK	number
-module	posix	termio.PARODD	number
-module	posix	termio.PENDIN	number
-module	posix	termio.TAB0	number
-module	posix	termio.TAB1	number
-module	posix	termio.TAB2	number
-module	posix	termio.TAB3	number
-module	posix	termio.TABDLY	number
-module	posix	termio.TCIFLUSH	number
-module	posix	termio.TCIOFF	number
-module	posix	termio.TCIOFLUSH	number
-module	posix	termio.TCION	number
-module	posix	termio.TCOFLUSH	number
-module	posix	termio.TCOOFF	number
-module	posix	termio.TCOON	number
-module	posix	termio.TCSADRAIN	number
-module	posix	termio.TCSAFLUSH	number
-module	posix	termio.TCSANOW	number
-module	posix	termio.TOSTOP	number
-module	posix	termio.VDISCARD	number
-module	posix	termio.VDSUSP	number
-module	posix	termio.VEOF	number
-module	posix	termio.VEOL	number
-module	posix	termio.VEOL2	number
-module	posix	termio.VERASE	number
-module	posix	termio.VINTR	number
-module	posix	termio.VKILL	number
-module	posix	termio.VLNEXT	number
-module	posix	termio.VMIN	number
-module	posix	termio.VQUIT	number
-module	posix	termio.VREPRINT	number
-module	posix	termio.VSTART	number
-module	posix	termio.VSTATUS	number
-module	posix	termio.VSTOP	number
-module	posix	termio.VSUSP	number
-module	posix	termio.VT0	number
-module	posix	termio.VT1	number
-module	posix	termio.VTDLY	number
-module	posix	termio.VTIME	number
-module	posix	termio.VWERASE	number
-module	posix	termio.tcdrain	function
-module	posix	termio.tcflow	function
-module	posix	termio.tcflush	function
-module	posix	termio.tcgetattr	function
-module	posix	termio.tcgetwinsize	function
-module	posix	termio.tcsendbreak	function
-module	posix	termio.tcsetattr	function
-module	posix	termio.tcsetwinsize	function
-module	posix	termio.version	string
 module	posix	time	table
-module	posix	time.CLOCK_MONOTONIC	number
-module	posix	time.CLOCK_PROCESS_CPUTIME_ID	number
-module	posix	time.CLOCK_REALTIME	number
-module	posix	time.CLOCK_THREAD_CPUTIME_ID	number
-module	posix	time.gmtime	function
-module	posix	time.localtime	function
-module	posix	time.mktime	function
-module	posix	time.nanosleep	function
-module	posix	time.strftime	function
-module	posix	time.strptime	function
-module	posix	time.time	function
-module	posix	time.version	string
 module	posix	timeradd	function
 module	posix	timercmp	function
 module	posix	timersub	function
@@ -8785,84 +8364,9 @@ module	posix	ttyname	function
 module	posix	umask	function
 module	posix	uname	function
 module	posix	unistd	table
-module	posix	unistd.SEEK_CUR	number
-module	posix	unistd.SEEK_END	number
-module	posix	unistd.SEEK_SET	number
-module	posix	unistd.STDERR_FILENO	number
-module	posix	unistd.STDIN_FILENO	number
-module	posix	unistd.STDOUT_FILENO	number
-module	posix	unistd._PC_CHOWN_RESTRICTED	number
-module	posix	unistd._PC_LINK_MAX	number
-module	posix	unistd._PC_MAX_CANON	number
-module	posix	unistd._PC_MAX_INPUT	number
-module	posix	unistd._PC_NAME_MAX	number
-module	posix	unistd._PC_NO_TRUNC	number
-module	posix	unistd._PC_PATH_MAX	number
-module	posix	unistd._PC_PIPE_BUF	number
-module	posix	unistd._PC_VDISABLE	number
-module	posix	unistd._SC_ARG_MAX	number
-module	posix	unistd._SC_CHILD_MAX	number
-module	posix	unistd._SC_CLK_TCK	number
-module	posix	unistd._SC_JOB_CONTROL	number
-module	posix	unistd._SC_NGROUPS_MAX	number
-module	posix	unistd._SC_OPEN_MAX	number
-module	posix	unistd._SC_PAGESIZE	number
-module	posix	unistd._SC_SAVED_IDS	number
-module	posix	unistd._SC_STREAM_MAX	number
-module	posix	unistd._SC_TZNAME_MAX	number
-module	posix	unistd._SC_VERSION	number
-module	posix	unistd._exit	function
-module	posix	unistd.access	function
-module	posix	unistd.alarm	function
-module	posix	unistd.chdir	function
-module	posix	unistd.chown	function
-module	posix	unistd.close	function
-module	posix	unistd.dup	function
-module	posix	unistd.dup2	function
-module	posix	unistd.exec	function
-module	posix	unistd.execp	function
-module	posix	unistd.fork	function
-module	posix	unistd.fsync	function
-module	posix	unistd.ftruncate	function
-module	posix	unistd.getcwd	function
-module	posix	unistd.getegid	function
-module	posix	unistd.geteuid	function
-module	posix	unistd.getgid	function
-module	posix	unistd.getgroups	function
-module	posix	unistd.gethostid	function
-module	posix	unistd.getlogin	function
-module	posix	unistd.getopt	function
-module	posix	unistd.getpgrp	function
-module	posix	unistd.getpid	function
-module	posix	unistd.getppid	function
-module	posix	unistd.getuid	function
-module	posix	unistd.isatty	function
-module	posix	unistd.lchown	function
-module	posix	unistd.link	function
-module	posix	unistd.linkat	function
-module	posix	unistd.lseek	function
-module	posix	unistd.nice	function
-module	posix	unistd.pathconf	function
-module	posix	unistd.pipe	function
-module	posix	unistd.read	function
-module	posix	unistd.readlink	function
-module	posix	unistd.rmdir	function
-module	posix	unistd.setpid	function
-module	posix	unistd.sleep	function
-module	posix	unistd.sync	function
-module	posix	unistd.sysconf	function
-module	posix	unistd.tcgetpgrp	function
-module	posix	unistd.tcsetpgrp	function
-module	posix	unistd.truncate	function
-module	posix	unistd.ttyname	function
-module	posix	unistd.unlink	function
-module	posix	unistd.version	string
-module	posix	unistd.write	function
 module	posix	unlink	function
 module	posix	unlockpt	function
 module	posix	utime	table
-module	posix	utime.utime	function
-module	posix	utime.version	string
 module	posix	version	string
 module	posix	wait	function
 module	posix	write	function
@@ -9594,26 +9098,9 @@ module	socket	dns.getnameinfo	function
 module	socket	dns.tohostname	function
 module	socket	dns.toip	function
 module	socket	ftp	table
-module	socket	ftp.PASSWORD	string
-module	socket	ftp.TIMEOUT	number
-module	socket	ftp.USER	string
-module	socket	ftp.command	function
-module	socket	ftp.genericform	function
-module	socket	ftp.get	function
-module	socket	ftp.open	function
-module	socket	ftp.put	function
 module	socket	gettime	function
 module	socket	headers	table
-module	socket	headers.canonic	table
 module	socket	http	table
-module	socket	http.MAXHEADERLINE	number
-module	socket	http.MAXHEADERSIZE	number
-module	socket	http.TIMEOUT	number
-module	socket	http.USERAGENT	string
-module	socket	http.genericform	function
-module	socket	http.open	function
-module	socket	http.request	function
-module	socket	http.schemes	table
 module	socket	newtry	function
 module	socket	protect	function
 module	socket	select	function
@@ -9626,14 +9113,6 @@ module	socket	sinkt.keep-open	function
 module	socket	skip	function
 module	socket	sleep	function
 module	socket	smtp	table
-module	socket	smtp.DOMAIN	string
-module	socket	smtp.PORT	number
-module	socket	smtp.SERVER	string
-module	socket	smtp.TIMEOUT	number
-module	socket	smtp.ZONE	string
-module	socket	smtp.message	function
-module	socket	smtp.open	function
-module	socket	smtp.send	function
 module	socket	source	function
 module	socket	sourcet	table
 module	socket	sourcet.by-length	function
@@ -9644,24 +9123,11 @@ module	socket	tcp	function
 module	socket	tcp4	function
 module	socket	tcp6	function
 module	socket	tp	table
-module	socket	tp.MAXLINE	number
-module	socket	tp.MAXREPLY	number
-module	socket	tp.TIMEOUT	number
-module	socket	tp.connect	function
 module	socket	try	function
 module	socket	udp	function
 module	socket	udp4	function
 module	socket	udp6	function
 module	socket	url	table
-module	socket	url._VERSION	string
-module	socket	url.absolute	function
-module	socket	url.build	function
-module	socket	url.build_path	function
-module	socket	url.classify_host	function
-module	socket	url.escape	function
-module	socket	url.parse	function
-module	socket	url.parse_path	function
-module	socket	url.unescape	function
 module	socket.core	_DATAGRAMSIZE	number
 module	socket.core	_SETSIZE	number
 module	socket.core	_SOCKETINVALID	number
@@ -9834,11 +9300,6 @@ module	spawn.wait	waitpid	function
 module	ssl	_COPYRIGHT	string
 module	ssl	_VERSION	string
 module	ssl	config	table
-module	ssl	config.algorithms	table
-module	ssl	config.capabilities	table
-module	ssl	config.curves	table
-module	ssl	config.options	table
-module	ssl	config.protocols	table
 module	ssl	loadcertificate	function
 module	ssl	newcontext	function
 module	ssl	wrap	function
