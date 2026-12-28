@@ -258,7 +258,7 @@ def generate():
             ph = onphone.get(k); good = bool(c and int(c[0]))
             if c: test = c[4] or "chỉ gọi sai đối số hoặc bị từ chối"; res = "PC đạt (%s bài)" % c[3] if good else "PC: " + ("từ chối: " + c[5] if c[5] else "chỉ kiểm lỗi")
             if ph: test = (test + "; " if test else "") + ph[0]; res = (res + "; " if res else "") + "iPhone %s" % ("đạt" if ph[1][1] == "0" else "bộ này có %s lỗi" % ph[1][1])
-            mod = any(re.match(r"third_party/|Lua/l\w+\.c|Lua/lpeg", x) for x in i[1:3]); full = show(k); ref = full in public or full in words or (k[0] == "object" and k[2] in words) or (k[0] == "module" and (k[1] + "." + k[2] in words or k[1].split(".")[-1] + "." + k[2] in words)) or bool(c and "observed" in c[4]) or mod
+            mod = any(re.match(r"third_party/|Lua/l\w+\.c|Lua/lpeg", x) for x in i[1:3]); full = show(k); ref = full in public or full in words or (k[0] == "object" and k[2] in words) or (k[0] == "module" and (k[1] + "." + k[2] in words or k[1].split(".")[-1] + "." + k[2] in words)) or bool(c and ("observed" in c[4] or replayed(c[4], k[2]))) or mod
             if good and ph and ph[1][1] == "0": st = "FULL-VERIFIED" if ref else "UNVERIFIED"
             elif good or (ph and ph[1][1] == "0"): st = "TEST-PASS" if ref else "UNVERIFIED"
             elif ph: st = "TEST-FAIL"
@@ -276,6 +276,15 @@ def generate():
         elif st in ("DEVICE-TEST-PENDING", "SOURCE-READY"): lack = lack or ("cần bài kiểm trên máy" if st[0] == "D" else "cần bài kiểm gọi đúng")
         table[k] = [("có" if k in old else "chưa ghi" if k[0] in ("js", "web") else "—"), ("có" if k in new else "—") + (" " + tag if tag else ""), "có" if has else "—", src, test, res, right or "không", st, lack, i[3]]
     return table, names, old, new, impl, const, results, phone
+_replay = {}
+def replayed(tests, name):
+    """a replay test (its head names the build that answered) compares a line with this name; lines ending in "=> ?" are run but not compared"""
+    for t in re.findall(r"tests/[\w/.-]+\.lua", tests):
+        if t not in _replay:
+            s = text(path(t)) if os.path.exists(path(t)) else ""
+            _replay[t] = set(re.findall(r"\w+", "\n".join(l.split(" => ")[0] for l in s.split("\n") if " => " in l and not l.endswith("=> ?")))) if re.search(r"1\.3\.8-\d+ answered", s[:600]) else set()
+        if name.split(".")[-1] in _replay[t]: return True
+    return False
 def js_index():
     out = {}
     for p in sorted(glob.glob(path("tests", "compat", "js*.lua")) + glob.glob(path("tests", "compat", "observed_js*.lua")) + glob.glob(path("tests", "ffi", "*js*.lua"))):

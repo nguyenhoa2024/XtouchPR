@@ -117,24 +117,26 @@ local function start(path, o, mode)                                             
   local s, e = ort().session(path, given) if not s then error(e, 3) end local input, outputs = s:input_info(1), {} for i = 1, s:output_count() do local x = s:output_info(i) outputs[i] = { name = x.name, shape = x.shape } end
   return s, { device_id = o.device_id or 0, input_name = input.name, input_shape = input.shape, mode = mode, model_path = path, outputs = outputs, providers = names, used_coreml = names[1] == 'coreml' }
 end
-local OFF, NO_GPU = '对象已Off', 'use_gpu 已移除，请显式传 providers = {"coreml", "cpu"} 或 providers = {"cpu"}'
-local Reader = {} Reader.__index = Reader Reader.__tostring = function(s) return 'ddddocr{' .. s.mode .. '}' end
+local OFF, NO_GPU = '对象已关闭', 'use_gpu 已移除，请显式传 providers = {"coreml", "cpu"} 或 providers = {"cpu"}'
+local Reader = {} Reader.__index = Reader Reader.__tostring = function(s) return 'ddddocr{' .. (s.closed and 'closed' or s.mode) .. '}' end
 function D.new(o)
   if o == nil then o = {} elseif type(o) ~= 'table' then error('ddddocr.new 期望 table 参数', 2) end if o.use_gpu then error(NO_GPU, 2) end local own, det = o.import_onnx_path, o.det if own == '' then own = nil end if own then det = false end
   local r = setmetatable({ mode = det and 'det' or (own or o.ocr ~= false) and 'ocr' or 'slide', closed = false, device_id = o.device_id or 0, model_info = {}, output_names = {} }, Reader) if r.mode == 'slide' then return r end
   local name = det and 'common_det' or o.beta and 'common' or 'common_old' local path = own or find_file(o.model_dir, name .. '.onnx') if own and C.file_exists(own) ~= 'file' then path = nil end
+  if own and (o.charsets_path or '') == '' then error('自定义 OCR 模型必须同时提供 charsets_path', 2) end
   if not path then if r.mode == 'ocr' and not own then return r end error('resource not found: ' .. (own or name .. '.onnx'), 2) end
   if r.mode == 'ocr' then
-    local list = o.charsets_path if list == '' then list = nil end if own and not list then error('自定义 OCR model必须同时提供 charsets_path', 2) end if not list then list = path:gsub('%.%w+$', '') .. '.json' end if C.file_exists(list) ~= 'file' then error('resource not found: ' .. (o.charsets_path or list:match '[^/]*$'), 2) end
-    local ok, info = pcall(json.decode, (file.reads(list))) if not ok or type(info) ~= 'table' then error('字符集File解析Failed', 2) end if type(info.charset) ~= 'table' or info.word == nil or type(info.image) ~= 'table' or not info.channel then error('字符集File缺少必需字段', 2) end
+    local list = o.charsets_path if list == '' then list = nil end if not list then list = path:gsub('%.%w+$', '') .. '.json' end if C.file_exists(list) ~= 'file' then error('resource not found: ' .. (o.charsets_path or list:match '[^/]*$'), 2) end
+    r.session, r.model_info = start(path, o, 'ocr') r.output_names = r.session:output_names()          -- the model first, then the letters
+    local ok, info = pcall(json.decode, (file.reads(list))) if not ok or type(info) ~= 'table' then error('字符集文件解析失败', 2) end if type(info.charset) ~= 'table' or info.word == nil or type(info.image) ~= 'table' or not info.channel then error('字符集文件缺少必需字段', 2) end
     local at = {} for i, g in ipairs(info.charset) do at[g] = i - 1 end r.charset_config = { charset = info.charset, word = info.word and true or false, image = info.image, channel = info.channel, character_to_index = at }
   end
-  r.session, r.model_info = start(path, o, det and 'detection' or 'ocr') r.output_names = r.session:output_names() return r
+  if det then r.session, r.model_info = start(path, o, 'detection') r.output_names = r.session:output_names() end return r
 end
 function Reader:set_ranges(r)
-  if self.mode ~= 'ocr' then error('目标检测模式不支持字符集Settings', 2) end if r == nil then error('字符集范围Cannot为空', 2) end local list
+  if self.closed then error(OFF, 2) end if self.mode ~= 'ocr' then error('目标检测模式不支持字符集设置', 2) end if r == nil then error('字符集范围不能为空', 2) end local list
   if r == 7 then local gone = {} for c in RANGES[6]:gmatch '.' do gone[c] = true end list = {} for _, c in ipairs(self.charset_config and self.charset_config.charset or {}) do if not gone[c] and c ~= '' then list[#list + 1] = c end end
-  elseif math.type(r) == 'integer' and RANGES[r] then list = glyphs(RANGES[r]) elseif type(r) == 'string' then list = glyphs(r) elseif type(r) == 'table' then list = C.clone_array(r) else error('不支持的字符集范围Type', 2) end
+  elseif math.type(r) == 'integer' and RANGES[r] then list = glyphs(RANGES[r]) elseif type(r) == 'string' then list = glyphs(r) elseif type(r) == 'table' then list = C.clone_array(r) else error('不支持的字符集范围类型', 2) end
   self._only = list return true
 end
 local function by_vision(self, im, o)                                                          -- no model file: one line of text without spaces, engine Apple Vision
@@ -143,7 +145,7 @@ end
 -- One character for each run of the same column; column 0 is nothing. `only`: characters that count
 local function spelled(best, set, only) local out, last = {}, 0 for _, c in ipairs(best) do if c ~= last and c ~= 0 then local g = set[c + 1] or '' if not only or only[g] then out[#out + 1] = g end end last = c end return table.concat(out) end
 function Reader:classification(v, o)
-  if self.closed then error(OFF, 2) end if self.mode ~= 'ocr' then error('当前recognitionType不支持文字recognition', 2) end o = type(o) == 'table' and o or {} local im = C.resolve_image_object(v) local list = o.colors or o.color_filter if list then im = only_colors(im, list) end if not self.session then return by_vision(self, im, o) end
+  if self.closed then error(OFF, 2) end if self.mode ~= 'ocr' then error('当前识别类型不支持文字识别', 2) end o = type(o) == 'table' and o or {} local im = C.resolve_image_object(v) local list = o.colors or o.color_filter if list then im = only_colors(im, list) end if not self.session then return by_vision(self, im, o) end
   local w, h = im:size() local c = self.charset_config local a, H = c.image[1], c.image[2] local W = a ~= -1 and a or c.word and H or floor(w * H / h)
   local given = { width = max(1, W), height = H, layout = 'nchw', channel_order = 'gray', scale = 1 / 255 } if c.channel ~= 1 then given.channel_order = 'rgb' if o.png_fix then given.alpha_mode = 'white' end end      -- amounts 0..1, unlike the project itself
   local r, e = self.session:run { (assert(ort().tensor_from_image(im, given))) } if not r then error(e, 2) end if c.word then local s = {} for i, k in ipairs(r[2]:to_table()) do s[i] = c.charset[floor(k) + 1] or '' end return table.concat(s) end
@@ -154,7 +156,7 @@ end
 Reader.ocr = Reader.classification
 -- YOLOX, 416 x 416, blue first, amounts 0..255: places with a score above 0.1, best first, without those that overlap one before by more than 0.45 (whole pixels counted) -> { { left, top, right, bottom }, … }
 function Reader:detection(v)
-  if self.closed then error(OFF, 2) end if self.mode ~= 'det' then error('当前recognitionType不支持目标检测', 2) end local im = C.resolve_image_object(v) local w, h = im:size()
+  if self.closed then error(OFF, 2) end if self.mode ~= 'det' then error('当前识别类型不支持目标检测', 2) end local im = C.resolve_image_object(v) local w, h = im:size()
   local t, m = assert(ort().tensor_from_image(im, { width = 416, height = 416, layout = 'nchw', resize_mode = 'letterbox', letterbox_mode = 'top_left', channel_order = 'bgr', pad_color = 0x727272 })) local r, e = self.session:run { t } if not r then error(e, 2) end
   local d, n, list = r[1]:to_table(), 0, {} for _, s in ipairs { 8, 16, 32 } do local g = 416 // s for y = 0, g - 1 do for x = 0, g - 1 do local p = d[n + 5] * d[n + 6] if p > .1 then local cx, cy, a, b = (d[n + 1] + x) * s, (d[n + 2] + y) * s, math.exp(d[n + 3]) * s, math.exp(d[n + 4]) * s list[#list + 1] = { (cx - a / 2) / m.scale_x, (cy - b / 2) / m.scale_y, (cx + a / 2) / m.scale_x, (cy + b / 2) / m.scale_y, p, #list } end n = n + 6 end end end
   table.sort(list, function(a, b) if a[5] ~= b[5] then return a[5] > b[5] end return a[6] > b[6] end) local kept, out = {}, {}
@@ -162,8 +164,8 @@ function Reader:detection(v)
   for i, b in ipairs(kept) do out[i] = { max(0, floor(b[1])), max(0, floor(b[2])), min(math.ceil(b[3]), w), min(math.ceil(b[4]), h) } end return out
 end
 Reader.det, Reader.detect = Reader.detection, Reader.detection
-function Reader:get_charset() if self.mode ~= 'ocr' then error('目标检测模式不支持字符集获取', 2) end return self.charset_config and C.clone_array(self.charset_config.charset) or {} end
-function Reader:get_model_info() return self.model_info end
+function Reader:get_charset() if self.closed then error(OFF, 2) end if self.mode ~= 'ocr' then error('目标检测模式不支持字符集获取', 2) end return self.charset_config and C.clone_array(self.charset_config.charset) or {} end
+function Reader:get_model_info() if self.closed then error(OFF, 2) end return self.model_info end
 function Reader:close() if self.session then self.session:close() self.session = nil end self.closed = true return nil end
 -- Where the piece fits -> { target_x, target_y (the middle of it), target = { the same two }, confidence }, as measured on the original. Edges of both pictures are compared, with `simple` their brightness.
 local function middle(x, y, p) return { target_x = x, target_y = y, target = { x, y }, confidence = p } end
@@ -182,7 +184,7 @@ function D.slide_comparison(target, background)
   if not r then return middle(0, 0, 0.0) end return middle(r.x + r.width // 2, r.y + r.height // 2, 1.0)
 end
 
-function Reader:slide_match(...) return D.slide_match(...) end function Reader:slide_comparison(...) return D.slide_comparison(...) end
+function Reader:slide_match(...) if self.closed then error(OFF, 2) end return D.slide_match(...) end function Reader:slide_comparison(...) if self.closed then error(OFF, 2) end return D.slide_comparison(...) end
 
 -- ---------- captcha_recognizer ----------
 -- slider.onnx is a file of the user, as in the original: a YOLO segmentation model, 640 x 640, one class (open source project chenwei-zhao/captcha-recognizer). Results equal to the original's to the last digit.
@@ -191,8 +193,8 @@ function R.version() return R.VERSION end
 function R.providers() return ort().providers() end
 local Slider = {} Slider.__index = Slider Slider.__tostring = function() return 'captcha_recognizer{slider}' end
 function R.new(o)
-  if o == nil then o = {} elseif type(o) ~= 'table' then error('captcha_recognizer.new 期望 table 参数', 2) end if o.use_gpu then error(NO_GPU, 2) end local path = o.model_path if path ~= nil and not file.exists(path) then error('modelFile不存在: ' .. tostring(path), 2) end
-  path = path or find_file(o.model_dir, 'slider.onnx') if not path then error('未找到 slider.onnx，请通过 model_path 或 model_dir 指定modelPath', 2) end
+  if o == nil then o = {} elseif type(o) ~= 'table' then error('captcha_recognizer.new 期望 table 参数', 2) end if o.use_gpu then error(NO_GPU, 2) end local path = o.model_path if path ~= nil and not file.exists(path) then error('模型文件不存在: ' .. tostring(path), 2) end
+  path = path or find_file(o.model_dir, 'slider.onnx') if not path then error('未找到 slider.onnx，请通过 model_path 或 model_dir 指定模型路径', 2) end
   local r = setmetatable({ closed = false, decoder_schema = { task = 'detect', prediction_layout = 'channels_first', box_format = 'cxcywh', class_start = 4, class_end = 5 } }, Slider) r.session, r.model_info = start(path, o, 'slider') r.output_names = r.session:output_names() return r
 end
 function R.Slider(o) if type(o) ~= 'table' then o = { model_path = o } end return R.new(o) end
