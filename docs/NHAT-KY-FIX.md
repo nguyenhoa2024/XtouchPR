@@ -140,6 +140,7 @@ Cập nhật: 2026-12-28 13:00. Các dòng 50-xx mới qua bài kiểm trên PC;
 | 50-17 | `ssl`: câu lỗi khi bắt tay hỏng khác bản gốc; `profile.list` chỉ trả tên | 0.50 | 🟡 | còn 3 câu lỗi `ssl` hiếm gặp chưa trùng |
 | 50-18 | Bộ kiểm trên PC: hai phép so OpenCV bị bỏ qua mà vẫn tính là đạt, do thư viện nằm trong `/tmp` mất khi khởi động lại; `cvobj`, `cvvideo` chưa từng có trong bộ kiểm đầy đủ | 0.50 | 🟡 | thư viện chuyển chỗ bền; `tests/deps-check.sh`; `tests/parallel.py` đếm riêng mục bỏ qua |
 | 50-19 | Gói TIPA chưa có bước tự kiểm nội dung | 0.50 | 🟡 | `tests/check-app-bundle.sh`, `tests/bundle.py`: 99 phép kiểm, chạy trong `release-tipa.sh` |
+| 50-20 | Codex soát chéo hai mảng gộp cuối, ba lỗi: `reshape` nhận kích thước có tích bị tràn số; bảng nội suy của `image.cv` bị nhiều luồng dựng cùng lúc; `profile.list` thiếu mã hồ sơ khi iOS trả kiểu cũ | 0.50 | 🟡 | `tests/compat/cv_view_limits.lua`, `tests/cvfeat/weights_once.c`, `tests/compat/system.lua` |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |

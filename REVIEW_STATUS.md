@@ -165,3 +165,13 @@ Báo cáo đầy đủ: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md` (bảng %, dan
 - Test mới vòng R13–R14: `tests/ctlflow.c` (lần chạy engine có hạn 10 s; kiểm âm: bỏ vá `lgc.c` → TREO), `tests/webapi` (tách mẩu, FIFO, cắt ngắn đồng thời), `tests/webpage` (JS thật dưới gjs), `tests/openwith`, `tests/hidlogic.c` (19 tên phím Studio). `tests/apicover.c` R4-01 đổi theo ngữ nghĩa mới (`pcall(os.restart)` → rc 3).
 - Giới hạn còn lại (đã ghi, không báo PASS giả): Lua 5.4.7 đã vá nhiều tệp (phải áp lại khi nâng cấp, danh sách ở `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md` §3d2); lệnh C đơn lẻ rất dài (`string.rep`, `table.sort`) không bị hook cắt giữa chừng, riêng so mẫu và LPeg thì cắt được; device-test = 0.
 
+## 2026-12-28 — bản 0.50 (chưa build): soát chéo Claude × Codex, chỉ trên PC
+
+| Lượt | Phạm vi | Lỗi xác nhận | Kết quả |
+|---|---|---|---|
+| Codex, giao diện app | nhánh `task/50-uiaudit` | vá ở `922e3ef`, `f7f88a6` | `docs/UI-MATRIX-0.50.md` |
+| Codex, 11 nhóm lệnh | `file`, `http`, `json`, `plist`, `sqlite`, `string`, `sys`, `table`, `thread`, `utils`, `zip` | vá ở `ea026d7`, `e01a054` | `tests/compat/codex_*.lua` |
+| Codex, các mảng `objs`, `uiaudit`, `webfix` | sau khi gộp | vá ở `df37ea4`, `f7f88a6`, `78d45b5` | bộ kiểm đầy đủ trên `f88625c`: 93/93 mục đạt, 2 phép kiểm bị bỏ qua |
+| Codex, `f88625c..b33b0d5` | `image.cv`, `yolo_*`, `paddleocr_*`, `profile`, `ssl` | 3, đã vá cả ba, Claude đọc lại từng dòng | HANDBOOK, TYPECHECK, cvfeat 662/662 đạt; bộ kiểm đầy đủ chưa chạy lại |
+
+Codex từ chối soát phần lỗi bộ nhớ C, nên phần đó do một agent Claude làm với ASan/UBSan. Codex chưa soát hết từng tham số của mọi hàm đã đổi. Chưa có gì của 0.50 chạy trên iPhone.
