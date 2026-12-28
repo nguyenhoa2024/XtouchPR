@@ -157,7 +157,7 @@ require('socket.ftp').put('ftp://127.0.0.1:1/x', 'abc') => nil , "connection ref
 require('socket.ftp').command({ host = '127.0.0.1', port = 1, command = 'noop' }) => nil , "connection refused"
 pcall(require('socket.ftp').get, {}) => true , nil , "missing hostname"
 type(require('socket.ftp').genericform), type(require('socket.http').genericform) => "function" , "function"
-require('copas.ftp').get({ host = '127.0.0.1' }) => nil , "connection refused"
+require('copas.ftp').get({ host = '127.0.0.1', port = 1 }) => nil , "connection refused"
 require('zlib').version ~= nil, type(require('zlib').version()) => true , "number"
 K(require('yaml').parser and { a = 1 }), type(require('yaml').parser('a: 1')), (function() local e = require('yaml').parser('a: 1')() return e.type end)() => "a:number" , "function" , "STREAM_START"
 (function() local o = {} for t in require('yaml').scanner('a: [1]') do o[#o + 1] = t.type end return o end)() => {1="STREAM_START", 10="STREAM_END", 2="BLOCK_MAPPING_START", 3="KEY", 4="SCALAR", 5="VALUE", 6="FLOW_SEQUENCE_START", 7="SCALAR", 8="FLOW_SEQUENCE_END", 9="BLOCK_END"}
