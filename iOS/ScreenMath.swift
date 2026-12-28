@@ -19,3 +19,11 @@ enum ScreenMath {
         return pixels.width / points.width
     }
 }
+
+extension BinaryInteger where Self: FixedWidthInteger {
+    /// A number of a script as a whole one, cut to what fits: `Int32(1e10)` ends the program. nil and "not a number" are `other`.
+    init(cut d: Double?, or other: Self = 0) {
+        guard let d, !d.isNaN else { self = other; return }
+        self = Self(exactly: d.rounded(.towardZero)) ?? (d < 0 ? .min : .max)
+    }
+}
