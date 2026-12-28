@@ -98,6 +98,9 @@ echo "PASS: CvBridge.mm không có OpenCV biên dịch bằng C++"
 # Chữ ký @_cdecl phía Swift so với extern phía C: trình liên kết không kiểm, lệch là đọc sai thanh ghi khi chạy trên máy.
 python3 -I tests/abi_check.py . || { echo "FAIL: chữ ký hàm host lệch giữa Swift và C"; exit 1; }
 echo "PASS: chữ ký hàm host Swift <-> C"
+python3 -I tests/permissions_doc.py
+python3 -I tests/bundle_test.py; echo "PASS: check of the finished package (a missing file, key, library or right fails)"      # MOC_TIPA=<file>: also a real one
+[ -z "${MOC_TIPA:-}" ] || bash tests/check-app-bundle.sh "$MOC_TIPA" --allow-other-version | grep -v "^OK"
 # Optional: C files against real Darwin headers (MOC_DARWIN_INCLUDE); prints SKIPPED when the headers are not available.
 bash tests/darwin-headers.sh
 python3 -I tests/darwin_link.py                            # MOC_DARWIN_TBD: libSystem.tbd from the same package
@@ -248,6 +251,7 @@ echo "PASS: screen/touch/key ngữ nghĩa gốc (keep/init/rotate_xy/find_color 
 #     dạng số, send_text ASCII+Shift, chuẩn hoá chạm. KHÔNG chứng minh hành vi trên iPhone.
 cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tests/fakeios -I iOS tests/hidlogic.c iOS/HID.c -ldl -lpthread -o "$dir/hidlogic"
 "$dir/hidlogic" | tail -1 | grep -q "HIDLOGIC OK"
+"$dir/hidlogic" refused | tail -1 | grep -q "HIDLOGIC OK"
 # Process that draws the windows of scripts: the line to it, its life (no orphan, crash, Stop, full line), and which report of a finger counts.
 cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
 "$dir/scriptui" | tail -1 | grep -q "SCRIPT UI OK"
@@ -559,7 +563,7 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/TempSweep.swift tests/fileops/main.swift -o "$dir/fileops"
   "$dir/fileops" "$dir" | tail -1 | grep -q "FILEOPS OK"
   echo "PASS: FileOps (liên kết trong thư mục app, chuyển/chép không ghi đè, không thoát gốc, dữ liệu kéo thả)"
-  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift tests/appscope/main.swift -o "$dir/appscope"
+  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift iOS/WebConsolePage.swift tests/appscope/main.swift -o "$dir/appscope"
   mkdir -p "$dir/scratch-home"                              # this test deletes <Documents>/XtouchPR: never run it with the real home
   env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DOCUMENTS_DIR HOME="$dir/scratch-home" CFFIXED_USER_HOME="$dir/scratch-home" "$dir/appscope" | tail -1 | grep -q "APPSCOPE OK"
   echo "PASS: AppScope (không container: chỉ đụng thư mục/nhóm keychain của chính ứng dụng)"

@@ -717,6 +717,8 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
     if AppState.none { return 1 }
     var rc: Int32 = 1
     let work: () -> Void = {
+        // Behind another application the own window is not what the display shows: an error, never a wrong picture.
+        guard !AppState.behind else { return }
         let scene = AppState.scenes.first
         guard let window = scene?.windows.first(where: { $0.isKeyWindow }) ?? scene?.windows.first else { return }
         // Chụp trong hệ toạ độ pixel thiết bị (bounds × scale) để KHỚP với chuẩn hoá HID của moc_hid_touch,

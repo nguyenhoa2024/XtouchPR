@@ -7,14 +7,16 @@ import AVFoundation
 enum SystemHost {
     private static func refused(_ what: String) -> NetFailure { NetFailure(what + ": hệ thống từ chối (cần cài bằng TrollStore để giữ đủ quyền)") }
     private static let cache = NSCache<NSString, NSArray>()
-    private static var listed = 0.0
+    private static let listLock = NSLock()
+    private static var listed = 0.0                                          // listLock: a script, the web and the schedule ask at the same time
 
     /// The list changes rarely and takes some 100 ms: kept for 3 seconds, so a loop over all applications stays fast.
     private static func apps() throws -> [SystemControl.App] {
         let now = ProcessInfo.processInfo.systemUptime
-        if now - listed < 3, let a = cache.object(forKey: "apps") as? [SystemControl.App] { return a }
+        listLock.lock(); let fresh = now - listed < 3; listLock.unlock()
+        if fresh, let a = cache.object(forKey: "apps") as? [SystemControl.App] { return a }
         guard let a = SystemControl.apps() else { throw refused("danh sách ứng dụng") }
-        cache.setObject(a as NSArray, forKey: "apps"); listed = now
+        cache.setObject(a as NSArray, forKey: "apps"); listLock.lock(); listed = now; listLock.unlock()
         return a
     }
     private static func app(_ id: String) throws -> SystemControl.App? { try apps().first { $0.id == id } }

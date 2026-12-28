@@ -192,10 +192,9 @@ private struct RootItem: View {
     /// What the app remembers by path (chosen script, start-up script, scheduled tasks, drafts) follows a change made here, as from its own list.
     @MainActor private func follow(_ to: String?) {
         for home in Set([Explorer.home.path, Explorer.home.resolvingSymlinksInPath().path]) {
-            guard entry.path.hasPrefix(home + "/") else { continue }
-            let old = String(entry.path.dropFirst(home.count + 1))
+            guard let old = PathBytes.underHome(entry.path, home), !old.isEmpty else { continue }      // by bytes, and under every name the folder has (/private/var…)
             guard let to else { WebControlServer.followSelection(from: old, to: ""); return }
-            if to.hasPrefix(home + "/") { WebControlServer.followSelection(from: old, to: String(to.dropFirst(home.count + 1))) }
+            if let now = PathBytes.underHome(to, home), !now.isEmpty { WebControlServer.followSelection(from: old, to: now) }
             return
         }
     }

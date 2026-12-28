@@ -1,6 +1,7 @@
 /* CompatInput.c: see CompatInput.h. Private services are looked up at run time and answer only when the signed entitlements allow it; every missing one is a clean failure.
    Objects are used through the Objective-C runtime, as in SystemControl.c, so that plain Darwin headers can type-check this file. */
 #include "CompatInput.h"
+#include "SystemControl.h"
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -106,6 +107,7 @@ static int start_watching(void){
         found = 1;
     }
     if(!hid.create || !hid.observe || !hid.ignore || !hid.schedule || !hid.unschedule || !hid.type || !hid.integer || !hid.real || !hid.children || !hid.stamp) return 1;
+    if(!moc_hid_may_listen()) return 1;                                      /* iOS takes the wish and never calls: better refused than a recording that stays empty */
     g_ready = 0; atomic_store(&g_end, 0);
     if(pthread_create(&g_watcher, NULL, watch_events, NULL)) return 1;
     pthread_mutex_lock(&g_watch_lock); while(!g_ready) pthread_cond_wait(&g_watch_told, &g_watch_lock); int state = g_ready; pthread_mutex_unlock(&g_watch_lock);

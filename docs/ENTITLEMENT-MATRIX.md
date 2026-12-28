@@ -1,5 +1,7 @@
 # ENTITLEMENT-MATRIX — XtouchPR (Code Signing & quyền theo target)
 
+> Bảng hiện hành, đã đối chiếu với tệp quyền và gói đã đóng: `docs/PERMISSIONS-0.50.md`. Tệp này giữ lại làm lịch sử, nhiều dòng không còn đúng.
+
 > Nguồn: `Entitlements.plist`, `project.yml` (khối `info.properties`). **Claude KHÔNG sửa
 > `Entitlements.plist`** — bảng này chỉ MÔ TẢ hiện trạng + chỉ ra việc chủ dự án cần làm.
 > Ngày: 2026-12-19. Phân biệt rõ: **ENTITLEMENT** (ký vào Mach-O) ≠ **khoá Info.plist** ≠ **quyền runtime**.

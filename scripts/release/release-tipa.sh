@@ -49,6 +49,7 @@ int main(int c, char **v){ static char b[1<<20]; if(c < 2 || moc_read_signed_ent
 C
 cc -std=c11 -O1 -o "$work/reader" "$work/r.c" iOS/EntitlementReader.c
 python3 -I scripts/release/tipa_check.py "$file" "$version" "$build" "$work/reader" || die "the .tipa is not what was asked for; nothing published"
+python3 -I tests/bundle.py "$file" > "$work/bundle.txt" || { grep -v "^OK" "$work/bundle.txt"; die "the package does not hold what this checkout needs; nothing published"; }
 
 # Keep the file that is online now, then replace both files in one step each (a download in progress keeps reading the old file).
 if [ -f "$DEST/$NAME.tipa" ]; then

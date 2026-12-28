@@ -1,6 +1,6 @@
 /* LocationSim.c: simulated locations through CLSimulationManager of CoreLocation.framework, the class Apple's own tools use to tell locationd where the device "is". See LocationSim.h.
-   locationd obeys only a program signed with the entitlement com.apple.locationd.simulation (boolean true). XtouchPR does not carry it yet (docs/ENTITLEMENT-MATRIX.md): until then
-   moc_locsim_refusal() says so and Lua/compat/system_sim.c answers every call with that reason. Nothing is patched; the class is looked up at run time. */
+   locationd obeys only a program signed with the entitlement com.apple.locationd.simulation (boolean true). A build without it: moc_locsim_refusal()
+   says so and Lua/compat/system_sim.c answers every call with that reason. Nothing is patched; the class is looked up at run time. */
 #include "LocationSim.h"
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
@@ -8,6 +8,7 @@
 #include <objc/runtime.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "SystemControl.h"
@@ -23,22 +24,27 @@ static int answers(id o, const char *name){ return o && class_respondsToSelector
 static void drop(id o){ if(o) ((void(*)(id,SEL))objc_msgSend)(o, sel_registerName("release")); }
 static void tell(void *m, const char *name){ if(answers((id)m, name)) ((void(*)(id,SEL))objc_msgSend)((id)m, sel_registerName(name)); }
 
-/* 1 = this program is signed with the entitlement. Asked of the kernel's record of the running program; when that cannot be asked, read from the signature of the program file. */
-static int entitled(void){
+/* See SystemControl.h. Asked of the kernel's record of the running program, then of the signature in the program file: "no" needs both, or the only one that answers. */
+int moc_signed_with(const char *entitlement){
     void *pool = objc_autoreleasePoolPush(); int yes = -1;
     id (*self_task)(void*) = (id(*)(void*))moc_symbol(SECURITY, "SecTaskCreateFromSelf");
     id (*value)(id, id, void*) = (id(*)(id,id,void*))moc_symbol(SECURITY, "SecTaskCopyValueForEntitlement");
     id task = self_task && value ? self_task(NULL) : NULL;
     if(task){
-        id key = ((id(*)(id,SEL,const char*))objc_msgSend)((id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), ENTITLEMENT), v = value(task, key, NULL);
+        id key = ((id(*)(id,SEL,const char*))objc_msgSend)((id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), entitlement), v = value(task, key, NULL);
         yes = answers(v, "boolValue") && ((_Bool(*)(id,SEL))objc_msgSend)(v, sel_registerName("boolValue"));
         drop(v); drop(task);
     }
-    if(yes < 0){
-        char path[4096]; uint32_t n = sizeof path; char *xml = malloc(1 << 16); yes = 0;
+    if(yes != 1){
+        enum { ROOM = 1 << 18 };
+        char path[4096], tag[256]; uint32_t n = sizeof path; char *xml = malloc(ROOM);
         if(xml && !_NSGetExecutablePath(path, &n)){
-            long got = moc_read_signed_entitlements(path, xml, (1 << 16) - 1);
-            if(got > 0){ xml[got < (1 << 16) - 1 ? got : (1 << 16) - 1] = 0; const char *at = strstr(xml, "<key>" ENTITLEMENT "</key>"); if(at){ at = strchr(at + 5, '>'); at = at ? at + 1 : NULL; while(at && (*at == ' ' || *at == '\n' || *at == '\t' || *at == '\r')) at++; yes = at && !strncmp(at, "<true", 5); } }
+            long got = moc_read_signed_entitlements(path, xml, ROOM - 1);
+            if(got > 0){
+                xml[got < ROOM - 1 ? got : ROOM - 1] = 0; snprintf(tag, sizeof tag, "<key>%s</key>", entitlement);
+                const char *at = strstr(xml, tag); yes = 0;
+                if(at){ at += strlen(tag); at += strspn(at, " \n\t\r"); yes = !strncmp(at, "<true", 5); }
+            }
         }
         free(xml);
     }
@@ -48,7 +54,7 @@ static int entitled(void){
 const char *moc_locsim_refusal(void){
     static atomic_int known;                                              /* 0 not asked, 1 allowed, 2 refused */
     int k = atomic_load(&known);
-    if(!k){ k = entitled() ? 1 : 2; atomic_store(&known, k); }
+    if(!k){ k = moc_signed_with(ENTITLEMENT) == 1 ? 1 : 2; atomic_store(&known, k); }
     return k == 1 ? NULL : "simulated_location: this build is not signed with the entitlement " ENTITLEMENT ", iOS ignores simulated locations without it";
 }
 void *moc_locsim_open(void){
