@@ -12,6 +12,7 @@ for name, f in pairs { vibrator = device.vibrator, stop_sound = device.stop_soun
   showFloatButton = showFloatButton, logDebug = logDebug, sysLog = sysLog, dismiss_ui = xpp.dismiss_ui, ui_dismiss = xpp.ui_dismiss, xui_dismiss = xpp.xui.dismiss } do
   local s, ok, a, e = sent(f) eq(name, '', s) eq(name, true, ok) eq(name, nil, a) eq(name, nil, e) end
 for name, v in pairs { setBTEnable = true, setCellularDataEnable = true, setVPNEnable = true, setAutoLockTime = 5, setVolumeLevel = 0.25, playAudio = '/no/such.mp3' } do local _, ok, a = sent(_G[name], v) eq(name, true, ok) eq(name, nil, a) end
+setVPNEnable(false) for _ = 1, 40 do if vpnconf.status().state == 'disconnected' then break end sys.msleep(10) end eq('VPN off again', 'disconnected', vpnconf.status().state)    -- the next test starts without
 eq('volume', 'number', type(device.volume())) device.set_volume(0.5) assert(not pcall(device.set_volume, 'x'))
 eq('getDeviceOrient', 'table', type(getDeviceOrient()))
 -- rights a PC does not have: nil or false with the reason
