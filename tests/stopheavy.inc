@@ -115,5 +115,7 @@
 {"cv.hough_lines, fine angles", "local a = image.new(4000, 64, ('\\255'):rep(4000 * 64 * 4)) " GO "cv.hough_lines(a, 1 << 40, 1e9, 1e-3)" END ""},
 {"cv.hough_circles, long thin image", "local a = image.new(11000000, 1, ('\\255'):rep(44000000)) " GO "cv.hough_circles(a, 10999000, 10999000, 1 << 30)" END ""},
 {"cv.median_blur, long thin image", "local a = image.new(4000000, 1) " GO "cv.median_blur(a, 15)" END ""},
+{"cv.imencode, WebP file", "local cv = require('image.cv') local s = {} for i = 1, 100003 do s[i] = string.char(math.random(0, 255)) end s = table.concat(s):rep(1100):sub(1, 6000 * 6000 * 3) local m = cv.mat.from_bytes(6000, 6000, 'uint8c3', s) " GO "cv.imgcodecs.imencode('.webp', m, { 64, 80 })" END ""},
+{"cv.imencode, WebP file, lossless", "local cv = require('image.cv') local s = {} for i = 1, 100003 do s[i] = string.char(math.random(0, 255)) end s = table.concat(s):rep(1100):sub(1, 6000 * 6000 * 3) local m = cv.mat.from_bytes(6000, 6000, 'uint8c3', s) " GO "cv.imgcodecs.imencode('.webp', m, {})" END ""},
 {"cv.line_segment_detector, tiny scale", "local cv = require('image.cv') local a = cv.mat.zeros(3000, 3000) " GO "for i = 1, 5 do cv.imgproc.line_segment_detector(a, { scale = 0.001 }) end" END ""},
 {"cv.hog_descriptor, everything found", "local cv = require('image.cv') local a = cv.mat.zeros(3000, 3000) local h = cv.objdetect.hog_descriptor() " GO "h:detect_multi_scale(a, { hit_threshold = -1e9, scale = 1.2 })" END ""},

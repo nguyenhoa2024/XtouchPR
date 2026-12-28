@@ -11,12 +11,14 @@
 extern int moc_img_stop(void), moc_img_stop_error(lua_State *L);
 static Mat *mat(lua_State *L, int i, int type, int ch){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); if(m->type!=type || (ch && m->ch!=ch)) luaL_error(L,"image.cv: this kind of matrix cannot be written"); return m; }
 
-/* (matrix of bytes with 3 or 4 channels, quality 1 to 100 or nothing for lossless) -> file | nil */
+static int webp_goes_on(int percent, const WebPPicture *p){ (void)percent; (void)p; return !moc_img_stop(); }
+/* (matrix of bytes with 3 or 4 channels, quality 1 to 100 or nothing for lossless) -> file | nil. The steps of WebPEncodeBGR and WebPEncodeLosslessBGR, with a look at Stop */
 int moc_cv_webp(lua_State *L){
-    Mat *m=mat(L,1,0,0); int lossy=!lua_isnoneornil(L,2), st=(int)line_of(m); float q=(float)luaL_optnumber(L,2,100); if((m->ch!=3 && m->ch!=4) || m->rows>WEBP_MAX_DIMENSION || m->cols>WEBP_MAX_DIMENSION) return 0; if(moc_img_stop()) return moc_img_stop_error(L);
-    luaL_Buffer b; luaL_buffinit(L,&b); uint8_t *out=NULL;                   /* the buffer first: nothing below may raise while `out` is held, except lack of memory */
-    size_t n=lossy?(m->ch==3?WebPEncodeBGR:WebPEncodeBGRA)(m->data,m->cols,m->rows,st,q,&out):(m->ch==3?WebPEncodeLosslessBGR:WebPEncodeLosslessBGRA)(m->data,m->cols,m->rows,st,&out);
-    if(!n){ WebPFree(out); return 0; } luaL_addlstring(&b,(const char*)out,n); WebPFree(out); luaL_pushresult(&b); return 1;
+    Mat *m=mat(L,1,0,0); int lossy=!lua_isnoneornil(L,2), st=(int)line_of(m); double q=luaL_optnumber(L,2,70); if(!(q>=0 && q<=100)) return luaL_argerror(L,2,"0 to 100 expected"); if((m->ch!=3 && m->ch!=4) || m->rows>WEBP_MAX_DIMENSION || m->cols>WEBP_MAX_DIMENSION) return 0; if(moc_img_stop()) return moc_img_stop_error(L);
+    WebPConfig c; WebPPicture p; WebPMemoryWriter w; if(!WebPConfigPreset(&c,WEBP_PRESET_DEFAULT,(float)q) || !WebPPictureInit(&p)) return 0;
+    c.lossless=p.use_argb=!lossy; p.width=m->cols; p.height=m->rows; p.writer=WebPMemoryWrite; p.custom_ptr=&w; p.progress_hook=webp_goes_on; WebPMemoryWriterInit(&w);
+    int ok=(m->ch==3?WebPPictureImportBGR:WebPPictureImportBGRA)(&p,m->data,st) && WebPEncode(&c,&p), stop=!ok && p.error_code==VP8_ENC_ERROR_USER_ABORT; WebPPictureFree(&p);
+    if(!ok){ WebPMemoryWriterClear(&w); return stop?moc_img_stop_error(L):0; } return moc_push_own(L,w.mem,w.size)?lua_error(L):1;      /* WebPFree is free */
 }
 /* (file) -> columns, rows, channels (4 with alpha) | nothing: damaged, or moving pictures. (file, matrix of that shape) -> true | nothing when the file is damaged; blue, green, red, alpha */
 int moc_cv_webp_read(lua_State *L){
