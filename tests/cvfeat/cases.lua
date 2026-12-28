@@ -41,6 +41,7 @@ local function imgproc(w, h, cn, kind, seed, op, ...)
   w, h, cn = tonumber(w), tonumber(h), tonumber(cn) local a, v, o = picture(w, h, cn, kind, tonumber(seed)), { ... }, nil local function n(i) return tonumber(v[i]) end
   if op == 'erode' or op == 'dilate' or op == 'hit' then local k = {} for c in v[4]:gmatch '.' do k[#k + 1] = c == '1' and 1 or c == '-' and -1 or 0 end k = cv.mat.from_table(n(2), n(1), op == 'hit' and 'int8' or 'uint8', k)
     if op == 'hit' then o = cv.morphology_ex(cv.threshold(a, 125, 255), 7, k, math.tointeger(n(3))) else o = cv[op](a, k, math.tointeger(n(3))) end
+  elseif op == 'resize' then o = cv.resize(a, n(1), n(2), n(3))
   elseif op == 'exact' then o = cv.resize(a, n(1), n(2), 5)
   else local s = op == 'affine' and 6 or op == 'perspective' and 9 or 0 local m = {} for i = 1, s do m[i] = n(i) end local dw, dh, how, b = n(s + 1), n(s + 2), math.tointeger(n(s + 3)), math.tointeger(n(s + 4)) if b == 5 then b = 'transparent' end
     if s > 0 then o = cv['warp_' .. op](a, m, dw, dh, how, b, 7) else local X, Y = {}, {} for y = 0, dh - 1 do for x = 0, dw - 1 do X[#X + 1] = x * 0.83 + y * 0.21 - 2.5 Y[#Y + 1] = y * 0.77 - x * 0.13 + 1.25 end end

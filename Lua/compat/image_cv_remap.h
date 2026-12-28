@@ -100,6 +100,60 @@ static int k_remap_map(lua_State *L){
         remap_row(m,o,y,0,xy,at,w,how,b,cval); }
     lua_pushvalue(L,-2); return 1;
 }
+/* resize with INTER_LINEAR, INTER_CUBIC and INTER_LANCZOS4 of the kinds of number that are not bytes: weights in single precision, first along the rows, then down; at exactly half the size linear is the mean of four.
+   The library makes the first values of a row four or eight at a time, there products and sums are rounded in another order than in the rest: kept as it is. */
+#define RESIZE_ROWS(NAME,T,WT,STEP,CAST) \
+static void NAME##_across(const T *S, WT *D, const int *ofs, const float *al, int n, int sw, int dw, int cn, int lo, int hi){ \
+    int x=0; if(n==2){ const int four=STEP?hi&~3:0; for(;x<four;x++){ WT p=S[ofs[x]]*al[2*x], q=S[ofs[x]+cn]*al[2*x+1]; D[x]=p+q; } \
+        for(;x<hi;x++) D[x]=S[ofs[x]]*al[2*x]+S[ofs[x]+cn]*al[2*x+1]; for(;x<dw;x++) D[x]=(WT)S[ofs[x]]; return; } \
+    for(int limit=lo;;limit=dw){ \
+        for(;x<limit;x++){ const float *a=al+(size_t)x*(size_t)n; WT v=0; for(int j=0;j<n;j++){ int s=ofs[x]+(j-n/2+1)*cn; while(s<0) s+=cn; while(s>=sw) s-=cn; v+=S[s]*a[j]; } D[x]=v; } \
+        if(limit==dw) return; \
+        for(;x<hi;x++){ const float *a=al+(size_t)x*(size_t)n; const T *s=S+ofs[x]; \
+            if(n==4) D[x]=s[-cn]*a[0]+s[0]*a[1]+s[cn]*a[2]+s[cn*2]*a[3]; else D[x]=s[-cn*3]*a[0]+s[-cn*2]*a[1]+s[-cn]*a[2]+s[0]*a[3]+s[cn]*a[4]+s[cn*2]*a[5]+s[cn*3]*a[6]+s[cn*4]*a[7]; } } \
+} \
+static void NAME##_down(WT *const *r, T *D, const float *be, int n, int w){ \
+    WT b[8]; for(int i=0;i<n;i++) b[i]=be[i]; const WT *S0=r[0], *S1=r[1]; int x=0; \
+    if(STEP){ for(;x<=w-STEP;x+=STEP) for(int i=x;i<x+STEP;i++){ WT v=r[n-1][i]*b[n-1]; for(int k=n-2;k>=0;k--) v=r[k][i]*b[k]+v; D[i]=CAST(v); } } \
+    if(n==2){ for(;x<w;x++) D[x]=CAST(S0[x]*b[0]+S1[x]*b[1]); return; } \
+    if(n==4){ const WT *S2=r[2], *S3=r[3]; for(;x<w;x++) D[x]=CAST(S0[x]*b[0]+S1[x]*b[1]+S2[x]*b[2]+S3[x]*b[3]); return; } \
+    for(;x<=w-4;x+=4) for(int i=x;i<x+4;i++){ WT v=r[0][i]*b[0]; for(int k=1;k<8;k++) v+=r[k][i]*b[k]; D[i]=CAST(v); } \
+    for(;x<w;x++) D[x]=CAST(r[0][x]*b[0]+r[1][x]*b[1]+r[2][x]*b[2]+r[3][x]*b[3]+r[4][x]*b[4]+r[5][x]*b[5]+r[6][x]*b[6]+r[7][x]*b[7]); \
+} \
+static void NAME(const Mat *m, Mat *o, int y, const int *ofs, const int *rows, const float *al, const float *be, int n, int lo, int hi, void *lines, int *have){ \
+    const int cn=m->ch, sw=m->cols*cn, dw=o->cols*cn; WT *r[8]; \
+    for(int k=0;k<n;k++){ int s=rows[y]-n/2+1+k; s=s<0?0:s>=m->rows?m->rows-1:s; r[k]=(WT*)lines+(size_t)(s%n)*(size_t)dw; if(have[s%n]!=s){ have[s%n]=s; NAME##_across((const T*)(const void*)m->data+(size_t)s*(size_t)sw,r[k],ofs,al,n,sw,dw,cn,lo*cn,hi*cn); } } \
+    NAME##_down(r,(T*)(void*)o->data+(size_t)y*(size_t)dw,be+(size_t)y*(size_t)n,n,dw); \
+}
+RESIZE_ROWS(resize_u16,uint16_t,float,8,CAST_U16)
+RESIZE_ROWS(resize_s16,int16_t,float,8,CAST_S16)
+RESIZE_ROWS(resize_f32k,float,float,4,CAST_SAME)
+RESIZE_ROWS(resize_f64,double,double,0,CAST_SAME)
+static int floor_of(float v){ int i=(int)v; return i-((float)i>v); }
+/* (src, width, height, interpolation) | nothing: this kind of number is not computed here */
+static int k_resize_map(lua_State *L){
+    Mat *m=mat(L,1); lua_Integer w=luaL_checkinteger(L,2), h=luaL_checkinteger(L,3); const int n=taps_arg(L,4), cn=m->ch, W=m->cols, H=m->rows; if(w<1 || h<1 || w>65535 || h>65535) return luaL_error(L,"image.cv.resize: invalid output size");
+    if(!n || m->type==U8 || m->type==S8 || m->type==S32 || W<1 || H<1) return 0;
+    Mat *o=mat_new(L,(int)h,(int)w,cn,m->type); if(w==W && h==H){ memcpy(o->data,m->data,bytes_of(m)); return 1; }
+    const double sx=1./((double)w/W), sy=1./((double)h/H); const size_t sl=(size_t)W*(size_t)cn, dl=(size_t)w*(size_t)cn;
+    if(n==2 && fabs(sx-2)<DBL_EPSILON && fabs(sy-2)<DBL_EPSILON){
+        const int even=cn==1 || cn==3 || cn==4, four=cn==1 || cn==4?(int)dl&~3:0;
+        for(int y=0;y<h;y++){ check_stop(L,y); for(size_t i=0;i<dl;i++){ const size_t a=2*(size_t)y*sl+2*(i-i%(size_t)cn)+i%(size_t)cn, b=a+(size_t)cn, c=a+sl, d=b+sl, at=(size_t)y*dl+i;
+            if(m->type==U16){ const uint16_t *S=(const uint16_t*)(const void*)m->data; int v=S[a]+S[b]+S[c]+S[d]; ((uint16_t*)(void*)o->data)[at]=even?(uint16_t)((v+2)>>2):CAST_U16((float)v*0.25f); }
+            else if(m->type==S16){ const int16_t *S=(const int16_t*)(const void*)m->data; int v=S[a]+S[b]+S[c]+S[d]; ((int16_t*)(void*)o->data)[at]=even?(int16_t)((v+2)>>2):CAST_S16((float)v*0.25f); }
+            else if(m->type==F32){ const float *S=(const float*)(const void*)m->data; float v=S[a]+S[b]; if((int)i<four){ float u=S[c]+S[d]; v+=u; } else { v+=S[c]; v+=S[d]; } ((float*)(void*)o->data)[at]=v*0.25f; }
+            else { const double *S=(const double*)(const void*)m->data; ((double*)(void*)o->data)[at]=(S[a]+S[b]+S[c]+S[d])*0.25; } } }
+        return 1;
+    }
+    const size_t wide=m->type==F64?sizeof(double):sizeof(float); void *lines=lua_newuserdatauv(L,wide*dl*(size_t)n,0);
+    int *ofs=(int*)lua_newuserdatauv(L,sizeof(int)*(dl+(size_t)h)+sizeof(float)*(size_t)n*(dl+(size_t)h),0), *rows=ofs+dl, lo=0, hi=(int)w, have[8]={-1,-1,-1,-1,-1,-1,-1,-1}; float *al=(float*)(rows+h), *be=al+(size_t)n*dl;
+    for(int x=0;x<w;x++){ float f=(float)((x+0.5)*sx-0.5); int s=floor_of(f); f-=(float)s; if(s<n/2-1){ lo=x+1; if(s<0 && n==2){ f=0; s=0; } } if(s+n/2>=W){ if(x<hi) hi=x; if(s>=W-1 && n==2){ f=0; s=W-1; } }
+        float c[8]; weights1(n,f,c); for(int k=0;k<cn;k++){ ofs[x*cn+k]=s*cn+k; memcpy(al+(size_t)(x*cn+k)*(size_t)n,c,sizeof(float)*(size_t)n); } }
+    for(int y=0;y<h;y++){ float f=(float)((y+0.5)*sy-0.5); rows[y]=floor_of(f); f-=(float)rows[y]; weights1(n,f,be+(size_t)y*(size_t)n); }
+    for(int y=0;y<h;y++){ check_stop(L,y); switch(m->type){ case U16: resize_u16(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break; case S16: resize_s16(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break;
+        case F32: resize_f32k(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); break; default: resize_f64(m,o,y,ofs,rows,al,be,n,lo,hi,lines,have); } }
+    lua_pop(L,2); return 1;
+}
 /* INTER_LINEAR_EXACT: fixed-point numbers with F bits behind the point; whole kinds of number only. */
 static void exact_line(int from, int to, int F, int *ofs, int64_t *w, int *lo, int *hi){
     volatile double inv=(double)to/from, scale=1./inv; const double one=(double)((int64_t)1<<F); int a=0, b=to;                      /* volatile: no fused operations, the library computes this in software */

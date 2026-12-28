@@ -87,7 +87,7 @@ for i in range(40):
     open(D + 'rho%02d.txt' % i, 'w').write('\n'.join(at) + '\n')
     lines.append('rho_%02d robust homography rho %g %d %g 10 rho%02d.txt' % (i, r.choice((3, 3, 1, 10)), r.choice((2000, 2000, 50, 1)), r.choice((.995, .99, .9)), i))
 # ---------- imgproc: kernels with gaps, hit-miss, INTER_LINEAR_EXACT, warps and remap ----------
-# name img width height channels kind seed  erode|dilate|hit kw kh times kernel | exact dw dh | affine|perspective|remap numbers dw dh interpolation border
+# name img width height channels kind seed  erode|dilate|hit kw kh times kernel | exact dw dh | resize dw dh interpolation | affine|perspective|remap numbers dw dh interpolation border
 r = random.Random(9); lines = lists.setdefault('img', []); KINDS = ('uint8', 'int8', 'uint16', 'int16', 'int32', 'float32', 'float64')
 def img(*a): lines.append('img_%03d img %s' % (len(lines), ' '.join(str(v) for v in a)))
 for i in range(48):
@@ -99,4 +99,5 @@ for i in range(240):
     how = (0, 1, 2, 4, 3)[i % 5]; b = (0, 1, 2, 4, 3, 5)[i // 5 % 6]; op = ('affine', 'perspective', 'remap', 'affine')[i // 30 % 4]; kind = KINDS[r.choice((0, 0, 0, 2, 3, 5, 6))] if how else r.choice(KINDS); w, h = r.choice(((9, 7), (40, 31), (23, 50), (3, 3)))
     m = [1 + r.uniform(-.5, .5), r.uniform(-.6, .6), r.uniform(-9, 9), r.uniform(-.6, .6), 1 + r.uniform(-.5, .5), r.uniform(-9, 9)] if i % 9 else [1, 0, 2, 0, 1, 1]
     img(w, h, r.choice((1, 1, 2, 3, 4)), kind, i, op, *[repr(v) for v in ([] if op == 'remap' else m if op == 'affine' else m + [r.uniform(-.01, .01), r.uniform(-.01, .01), 1])], *r.choice(((w, h), (33, 20), (80, 12))), how, b)
+for i in range(120): w, h = r.choice(((9, 7), (24, 18), (3, 5), (40, 31), (2, 2))); dw, dh = r.choice(((w * 2, h * 2), (max(1, w // 2), max(1, h // 2)), (13, 11), (w, 1), (37, 50), (5, 40))); img(w, h, r.choice((1, 2, 3, 4)), ('uint16', 'int16', 'float32', 'float64', 'uint8')[i % 5], i, 'resize', dw, dh, (1, 2, 4, 3)[i // 5 % 4])
 for g, l in lists.items(): open(D + g + '.txt', 'w').write('\n'.join(l) + '\n')

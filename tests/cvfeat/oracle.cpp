@@ -65,11 +65,12 @@ static Mat picture(int w, int h, int cn, const std::string &kind, int seed){
       case 4: m.ptr<int>(y)[i]=(int)(v*8000001-1000000000); break; case 5: m.ptr<float>(y)[i]=(float)(v/8.0-3); break; default: m.ptr<double>(y)[i]=v/8.0-3; } }
   return m;
 }
-static void show(const Mat &m){ Mat d; m.convertTo(d,CV_64F); printf("%dx%dx%d",m.cols,m.rows,m.channels()); for(int y=0;y<d.rows;y++) for(int i=0;i<d.cols*d.channels();i++) printf(" %.17g",d.ptr<double>(y)[i]); printf("\n"); }
+static void show(const Mat &m){ Mat d; if(m.depth()==CV_32S){ d.create(m.size(),CV_MAKETYPE(CV_64F,m.channels())); for(int y=0;y<m.rows;y++) for(int i=0;i<m.cols*m.channels();i++) d.ptr<double>(y)[i]=m.ptr<int>(y)[i]; } /* convertTo goes through float */ else m.convertTo(d,CV_64F); printf("%dx%dx%d",m.cols,m.rows,m.channels()); for(int y=0;y<d.rows;y++) for(int i=0;i<d.cols*d.channels();i++) printf(" %.17g",d.ptr<double>(y)[i]); printf("\n"); }
 static void imgproc(std::istringstream &in){
   int w, h, cn, seed; std::string kind, op; in>>w>>h>>cn>>kind>>seed>>op; Mat a=picture(w,h,cn,kind,seed), o;
   if(op=="erode" || op=="dilate" || op=="hit"){ int kw, kh, n; std::string s; in>>kw>>kh>>n>>s; Mat k(kh,kw,CV_8U), k8(kh,kw,CV_8S); for(int i=0;i<kw*kh;i++){ k.data[i]=s[i]=='1'; ((schar*)k8.data)[i]=s[i]=='1'?1:s[i]=='-'?-1:0; }
     if(op=="hit"){ a=a>125; morphologyEx(a,o,MORPH_HITMISS,k8,Point(-1,-1),n); } else if(op=="erode") erode(a,o,k,Point(-1,-1),n); else dilate(a,o,k,Point(-1,-1),n); }
+  else if(op=="resize"){ int dw, dh, how; in>>dw>>dh>>how; resize(a,o,Size(dw,dh),0,0,how); }
   else if(op=="exact"){ int dw, dh; in>>dw>>dh; resize(a,o,Size(dw,dh),0,0,INTER_LINEAR_EXACT); }
   else { int n=op=="affine"?6:op=="perspective"?9:0, dw, dh, how, b; double m[9]; for(int i=0;i<n;i++) in>>m[i]; in>>dw>>dh>>how>>b; o=Mat::zeros(dh,dw,a.type()); Scalar v=Scalar::all(7);
     if(n==6) warpAffine(a,o,Mat(2,3,CV_64F,m),Size(dw,dh),how,b,v); else if(n==9) warpPerspective(a,o,Mat(3,3,CV_64F,m),Size(dw,dh),how,b,v);
