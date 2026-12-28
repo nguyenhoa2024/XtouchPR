@@ -179,6 +179,10 @@ eq(all(Q:decode(code, { { x = 0, y = 0 }, { x = 50, y = 0 }, { x = 50, y = 50 },
 eq(sh(select(2, Q:detect_and_decode(qrpic(4, 10)))), '{{x=10f,y=10f},{x=93f,y=10f},{x=93f,y=93f},{x=10f,y=93f}}') starts(all(Q:detect_and_decode(qrpic(2, 8))), 'hello world | {{x=8f,y=8f},{x=49f,y=8f},{x=49f,y=49f},{x=8f,y=49f}}')
 starts(all(Q:detect_and_decode(qrpic(6, 17, 0xb0b0b0))), 'hello world | ' .. CORNERS)
 local M = cv.from_image(code)
+-- turned and mirrored codes: the first corner is the code's own top left one, the cells stand upright (28 Dec 2026). 90, 180 and 270 are no codes of `rotate`: such a picture stays as it is
+do local K = { '{x=17f,y=17f}', '{x=142f,y=17f}', '{x=142f,y=142f}', '{x=17f,y=142f}' } local function from(k) return '{' .. K[k] .. ',' .. K[k % 4 + 1] .. ',' .. K[(k + 1) % 4 + 1] .. ',' .. K[(k + 2) % 4 + 1] .. '}' end
+  for code2, k in pairs { [0] = 2, [1] = 3, [2] = 4 } do local R = cv.rotate(M, code2) local t2, p2, s2 = Q:detect_and_decode(R) eq(t2, 'hello world', code2) eq(sh(p2), from(k), code2) eq(cells(s2), table.concat(CELLS, '\n'), code2) eq((Q:decode(R, p2)), 'hello world', code2) end
+  for code2, k in pairs { [1] = 2, [0] = 4 } do local t2, p2, s2 = Q:detect_and_decode(cv.flip(M, code2)) eq(t2, nil) eq(s2, nil) eq(sh(p2), from(k), 'mirrored') end end
 for _, a in ipairs { 90, 180, 270 } do local t2, p2 = Q:detect_and_decode(cv.rotate(M, a)) eq(t2, 'hello world', a) eq(sh(p2), CORNERS, a) end
 starts(all(Q:detect_and_decode(cv.resize(M, 200, 200))), 'hello world | {{x=21f,y=21f},{x=178f,y=21f},{x=178f,y=178f},{x=21f,y=178f}}')
 -- turned by 20 degrees the original's corners are 20.9886,65.2769  140.08,21.9708  183.146,140.401  64.8673,183.412: here within two pixels of them
