@@ -14,11 +14,7 @@ Tệp này do `scripts/package-manifest.py` tạo từ gói đã đóng, không 
 
 ## Kết quả đối chiếu với mã nguồn
 
-`bash tests/check-app-bundle.sh <gói>`: 98 mục đúng, 1 sai, 0 bỏ qua (bỏ qua không tính là đúng). Đây là kiểm cấu trúc trên máy tính, không thay cho thử trên điện thoại.
-
-| Kết quả | Mục | Chi tiết |
-|---|---|---|
-| FAIL | web pages: all 5 in the executable | missing or of another version: iOS/WebCentralPage.swift, iOS/WebConsolePage.swift, iOS/WebControlPage.swift, iOS/WebMatrixDictPage.swift, iOS/WebUpgradePage.swift |
+`bash tests/check-app-bundle.sh <gói>`: 99 mục đúng, 0 sai, 0 bỏ qua (bỏ qua không tính là đúng). Đây là kiểm cấu trúc trên máy tính, không thay cho thử trên điện thoại.
 
 ## Tệp trong gói
 
@@ -133,11 +129,11 @@ Thư viện động đi kèm: không có, nên gói không có thư mục `Frame
 
 | Tệp nguồn | Có trong gói |
 |---|---|
-| `iOS/WebCentralPage.swift` | KHÔNG đúng bản này |
-| `iOS/WebConsolePage.swift` | KHÔNG đúng bản này |
-| `iOS/WebControlPage.swift` | KHÔNG đúng bản này |
-| `iOS/WebMatrixDictPage.swift` | KHÔNG đúng bản này |
-| `iOS/WebUpgradePage.swift` | KHÔNG đúng bản này |
+| `iOS/WebCentralPage.swift` | có |
+| `iOS/WebConsolePage.swift` | có |
+| `iOS/WebControlPage.swift` | có |
+| `iOS/WebMatrixDictPage.swift` | có |
+| `iOS/WebUpgradePage.swift` | có |
 
 ### Thư viện C và C++ liên kết tĩnh
 

@@ -135,7 +135,7 @@ def embedded():
 def pages():
     """(file, longest part between two inserted values) of every web page."""
     for path in sorted(glob.glob(os.path.join(ROOT, "iOS/Web*Page.swift"))):
-        with open(path, encoding="utf-8") as f: m = re.search(r'static let html = #"""\n(.*?)"""#', f.read(), re.S)
+        with open(path, encoding="utf-8") as f: m = re.search(r'static let html = #"""\n(.*?)\n"""#', f.read(), re.S)
         if m: yield os.path.relpath(path, ROOT), max(re.split(r"\\#\([^)\n]*\)", m[1]), key=len).encode()
 
 
