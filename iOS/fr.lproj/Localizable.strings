@@ -1026,3 +1026,8 @@
 "Đã ghi xong, lưu vào “%@”." = "Enregistrement terminé, sauvegardé sous « %@ ».";
 "Không đổi được khi script đang chạy." = "Impossible pendant l’exécution d’un script.";
 "Cài đặt gói" = "Installer le paquet";
+"Kết quả trước" = "Résultat précédent";
+"Kết quả sau" = "Résultat suivant";
+"Thư mục có hơn %ld mục nên không hiện được." = "Le dossier contient plus de %ld éléments et ne peut pas être affiché.";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "Ce fichier est en dehors du dossier de l’app : il est extrait dans un nouveau dossier de « Mes scripts ».";
+"Không đọc được quyền của mục này." = "Impossible de lire les autorisations de cet élément.";

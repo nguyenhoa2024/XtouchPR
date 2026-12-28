@@ -1026,3 +1026,8 @@
 "Đã ghi xong, lưu vào “%@”." = "녹화가 완료되어 “%@”(으)로 저장되었습니다.";
 "Không đổi được khi script đang chạy." = "스크립트 실행 중에는 할 수 없습니다.";
 "Cài đặt gói" = "패키지 설치";
+"Kết quả trước" = "이전 결과";
+"Kết quả sau" = "다음 결과";
+"Thư mục có hơn %ld mục nên không hiện được." = "폴더 항목이 %ld개를 넘어 표시할 수 없습니다.";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "이 파일은 앱 폴더 밖에 있습니다. “내 스크립트”의 새 폴더에 압축을 풉니다.";
+"Không đọc được quyền của mục này." = "이 항목의 권한을 읽을 수 없습니다.";

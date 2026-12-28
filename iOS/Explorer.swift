@@ -40,12 +40,30 @@ struct Preferences: View {
         Task { respringNote = await Task.detached { RespringWatch.apply() }.value ?? "" }
     }
     private func matches(_ labels: [String]) -> Bool {
-        filter.isEmpty || labels.contains { $0.localizedCaseInsensitiveContains(filter) }
+        let words = filter.trimmingCharacters(in: .whitespaces)
+        return words.isEmpty || labels.contains { $0.localizedCaseInsensitiveContains(words) }
     }
+    // Every label of a section: the search must find each of them (tests/ui_matrix.py compares).
+    private var filesLabels: [String] {
+        [tr("Quản lý tệp"), tr("Sắp xếp"), tr("Thứ tự"), tr("Ẩn tệp có dấu chấm"), tr("Ẩn đuôi tệp đã biết"), tr("Mở tệp sau khi tạo"), tr("Hiện thư mục chính"),
+         tr("Ẩn nhãn thao tác"), tr("Chọn script vừa chạy"), tr("Gợi ý tải liên kết trong bộ nhớ tạm")]
+    }
+    private var editorLabels: [String] {
+        [tr("Trình soạn thảo"), tr("Phông chữ"), tr("Màu cú pháp"), tr("Thụt lề theo dòng trước"), tr("Dùng khoảng trắng thay cho Tab"), tr("Viết hoa đầu câu trong mã"),
+         tr("Tự sửa trong mã"), String(format: tr("Cỡ chữ %d"), size), String(format: tr("Thụt lề %d dấu cách"), indent), tr("Giao diện"), tr("Cho phép chọn ảnh"), tr("Chạy Lua sau OCR")] + CodeSettings.labels
+    }
+    private var runLabels: [String] {
+        [tr("Tự động hóa"), tr("Giữ màn hình sáng khi mở app"), tr("Thông báo khi script kết thúc"), tr("Tự chạy lại script khi dịch vụ lỗi"),
+         tr("Hiện điểm chạm của script"), tr("Cho script dùng socket mạng (LuaSocket)")]
+    }
+    private var respringLabels: [String] { [tr("Tự vào Home sau respring"), "respring"] }
+    private var languageLabels: [String] { [tr("Ngôn ngữ")] + AppLanguage.allCases.map(\.name) }
+    private var resetLabels: [String] { [tr("Khôi phục cài đặt mặc định")] }
+    private var nothing: Bool { ![filesLabels, editorLabels, runLabels, respringLabels, DaemonsOption.labels, languageLabels, resetLabels].contains(where: matches) }
     var body: some View {
         Section { TextField(tr("Tìm nhóm cài đặt"), text: $filter).mocAutocorrectionDisabled() }
-        if matches([tr("Quản lý tệp"), tr("Sắp xếp"), tr("Thứ tự"), tr("Ẩn tệp có dấu chấm"),
-                    tr("Ẩn đuôi tệp đã biết"), tr("Mở tệp sau khi tạo"), tr("Hiện thư mục chính"), tr("Ẩn nhãn thao tác"), tr("Chọn script vừa chạy"), tr("Gợi ý tải liên kết trong bộ nhớ tạm")]) {
+        if nothing { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
+        if matches(filesLabels) {
             Section(tr("Quản lý tệp")) {
                 Picker(tr("Sắp xếp"), selection: $sort) {
                     ForEach(Sample.fields.indices, id: \.self) { Text(tr(Sample.fields[$0])).tag($0) }
@@ -63,10 +81,7 @@ struct Preferences: View {
                 Toggle(tr("Gợi ý tải liên kết trong bộ nhớ tạm"), isOn: $detect)
             }
         }
-        if matches([tr("Trình soạn thảo"), tr("Phông chữ"), tr("Màu cú pháp"), tr("Thụt lề theo dòng trước"),
-                    tr("Dùng khoảng trắng thay cho Tab"), tr("Viết hoa đầu câu trong mã"), tr("Tự sửa trong mã"),
-                    tr("Cỡ chữ %d"), tr("Thụt lề %d dấu cách"), tr("Giao diện"), tr("Cho phép chọn ảnh"), tr("Chạy Lua sau OCR")]
-                   + CodeSettings.labels) {
+        if matches(editorLabels) {
             Section(tr("Trình soạn thảo")) {
                 CodeSettings()
                 Stepper(String(format: tr("Cỡ chữ %d"), size), value: $size, in: 11...28)
@@ -80,8 +95,7 @@ struct Preferences: View {
                 Toggle(tr("Chạy Lua sau OCR"), isOn: $auto)
             }
         }
-        if matches([tr("Tự động hóa"), tr("Giữ màn hình sáng khi mở app"), tr("Thông báo khi script kết thúc"),
-                    tr("Hiện điểm chạm của script"), tr("Cho script dùng socket mạng (LuaSocket)")]) {
+        if matches(runLabels) {
             Section {
                 Toggle(tr("Giữ màn hình sáng khi mở app"), isOn: $noIdle)
                     .onChange(of: noIdle) { _ in
@@ -104,20 +118,20 @@ struct Preferences: View {
                 Text(tr("Khi bật, script mở được kết nối TCP/UDP trực tiếp tới máy bất kỳ. Chỉ bật cho script bạn tin tưởng."))
             }
         }
-        if matches([tr("Tự vào Home sau respring"), "respring"]) {
+        if matches(respringLabels) {
             Section {
                 Toggle(tr("Tự vào Home sau respring"), isOn: $homeAfterRespring).onChange(of: homeAfterRespring) { _ in applyRespringWatch() }
                 if !respringNote.isEmpty { Text(respringNote).font(.footnote).foregroundColor(.red) }
             } footer: { Text(tr("Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại.")) }
         }
         if matches(DaemonsOption.labels) { DaemonsOption() }
-        if matches([tr("Ngôn ngữ")] + AppLanguage.allCases.map(\.name)) {
+        if matches(languageLabels) {
             Section {
                 Picker(tr("Ngôn ngữ"), selection: $language) { ForEach(AppLanguage.allCases) { Text($0.name).tag($0) } }
                     .onChange(of: language) { $0.apply() }
             } footer: { Text(tr("Mở lại ứng dụng để đổi ngôn ngữ.")) }
         }
-        if matches([tr("Khôi phục cài đặt mặc định")]) {
+        if matches(resetLabels) {
             Section {
                 Button(tr("Khôi phục cài đặt mặc định"), role: .destructive) { confirmReset = true }
                     .confirmationDialog(tr("Đặt lại tùy chọn? Tệp, nhật ký và giấy phép sẽ được giữ nguyên."), isPresented: $confirmReset, titleVisibility: .visible) {
@@ -127,11 +141,12 @@ struct Preferences: View {
                             dots = Sample.hideDots; ext = Sample.hideExtension
                             album = Sample.album; showHome = false; hideSubtitle = false
                             size = 16; indent = 4; theme = 0; auto = true; detect = false; editNew = false
-                            noIdle = false; endHint = false; showPose = false; selectLaunched = false; scriptSockets = true
+                            noIdle = false; endHint = false; showPose = false; selectLaunched = false; scriptSockets = true; guardRun = false
                             language = .system; AppLanguage.system.apply()
                             homeAfterRespring = false                               // onChange ends the helper
-                            for key in [OpenWith.savedKey, ScriptLog.enabledKey] { UserDefaults.standard.removeObject(forKey: key) }
+                            for key in [OpenWith.savedKey, ScriptLog.enabledKey, TouchRecorder.upKey, TouchRecorder.downKey, TouchRecorder.oldKey] { UserDefaults.standard.removeObject(forKey: key) }
                             #if os(iOS)
+                            if UserDefaults.standard.bool(forKey: Daemons.key) { UserDefaults.standard.set(false, forKey: Daemons.key); Daemons.changed() }
                             MocIdle.apply()
                             _ = moc_hid_show_pose(0)
                             #endif
@@ -1037,7 +1052,7 @@ struct Explorer: View {
             pasteOffer
             if !model.ready {
                 if model.failure.isEmpty { HStack { Spacer(); ProgressView().accessibilityLabel(tr("Đang tải danh sách")); Spacer() } }
-            } else if model.shown.entries.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
+            } else if model.shown.entries.isEmpty { Text(query.isEmpty ? tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.") : tr("Không có kết quả")) }
             ForEach(model.shown.entries) { item in
                 ExplorerRow(list: self, item: item, look: look(item)).equatable()
             }
@@ -1277,7 +1292,6 @@ struct Explorer: View {
     }
 }
 
-/// Thông tin một gói XPP (Info.lua, PackageControl, yêu cầu không đạt).
 /// One row of the list. Compared by what it shows: typing, choosing or opening the actions of one row must not build all the others again.
 private struct ExplorerRow: View, Equatable {
     struct Look: Equatable { let directory: URL, chosen, revealed, selecting, open, allowed, hover, short, plain: Bool, viewers: Int }
@@ -1287,6 +1301,7 @@ private struct ExplorerRow: View, Equatable {
     nonisolated static func == (a: ExplorerRow, b: ExplorerRow) -> Bool { a.look == b.look && a.item == b.item }
     var body: some View { list.row(item) }
 }
+/// Thông tin một gói XPP (Info.lua, PackageControl, yêu cầu không đạt).
 private struct PackageDetails: View {
     let url: URL
     @State private var info: XppInfo?

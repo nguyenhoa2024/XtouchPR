@@ -48,10 +48,12 @@ struct LogViewer: View {
 
     private func load() async {
         await ScriptLog.shared.flushed()
-        guard let dir = Explorer.folderComps(url.deletingLastPathComponent()) else { failure = tr("Đích nằm ngoài thư mục của ứng dụng."); return }
-        let comps = dir + [url.lastPathComponent]
+        let url = url
         do {
-            let got = try await Task.detached { try LogTail.read(root: Explorer.home, comps) }.value
+            let got = try await Task.detached { () -> LogTail.Tail in
+                guard let at = FilePlace.of(url, home: Explorer.home) else { throw FileOps.Failure.outside }
+                return try LogTail.read(root: at.root, at.comps)
+            }.value
             guard !Task.isCancelled else { return }
             tail = got; failure = ""; loaded += 1
         } catch { if !Task.isCancelled { tail = nil; rows = nil; loaded += 1; failure = error.localizedDescription } }

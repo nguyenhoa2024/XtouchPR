@@ -1030,3 +1030,8 @@
 "Đã ghi xong, lưu vào “%@”." = "Recording finished, saved as “%@”.";
 "Không đổi được khi script đang chạy." = "Not possible while a script runs.";
 "Cài đặt gói" = "Install package";
+"Kết quả trước" = "Previous match";
+"Kết quả sau" = "Next match";
+"Thư mục có hơn %ld mục nên không hiện được." = "The folder has more than %ld items and cannot be shown.";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "This file is outside the app's folder: it is extracted into a new folder in “My scripts”.";
+"Không đọc được quyền của mục này." = "Cannot read the permissions of this item.";

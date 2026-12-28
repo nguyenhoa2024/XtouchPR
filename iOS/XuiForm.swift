@@ -1069,6 +1069,7 @@ private struct XuiTextArea: View {
     @State private var ready = false
     @State private var base = ""                                        // giá trị lúc mở; script đổi khi chưa sửa gì thì hiện theo giá trị mới
     @StateObject private var check = XuiCheck()
+    @FocusState private var typing: Bool
     private var stored: String { page.value(cell)?.text ?? "" }
     private var capital: TextInputAutocapitalization {
         switch cell.text("autoCapitalization").lowercased() {
@@ -1082,6 +1083,7 @@ private struct XuiTextArea: View {
         TextEditor(text: $text).padding(.horizontal, 8).keyboardType(xuiKeyboard(cell.text("keyboard"))).textInputAutocapitalization(capital)
             .mocAutocorrectionDisabled(cell.text("autoCorrection").lowercased() == "no").foregroundColor(theme.tint("textColor") ?? .primary)
             .tint(theme.tint("caretColor", "tintColor")).modifier(XuiChrome(theme: theme))
+            .focused($typing).toolbar { ToolbarItemGroup(placement: .keyboard) { if typing { Spacer(); Button(tr("Xong")) { typing = false } } } }           // Return makes a new line
             .disabled(cell.readonly)
             .safeAreaInset(edge: .bottom) {
                 if let p = check.problem { Text(p).font(.footnote).foregroundColor(theme.tint("dangerColor") ?? .red).padding(8) }

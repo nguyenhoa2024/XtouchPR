@@ -1032,3 +1032,8 @@
 "Đã ghi xong, lưu vào “%@”." = "Đã ghi xong, lưu vào “%@”.";
 "Không đổi được khi script đang chạy." = "Không đổi được khi script đang chạy.";
 "Cài đặt gói" = "Cài đặt gói";
+"Kết quả trước" = "Kết quả trước";
+"Kết quả sau" = "Kết quả sau";
+"Thư mục có hơn %ld mục nên không hiện được." = "Thư mục có hơn %ld mục nên không hiện được.";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”.";
+"Không đọc được quyền của mục này." = "Không đọc được quyền của mục này.";

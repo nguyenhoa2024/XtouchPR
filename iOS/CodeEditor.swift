@@ -113,6 +113,7 @@ final class CodeTextView: UITextView {
     /// Bề rộng nội dung khi tắt tự xuống dòng; 0 = theo khung nhìn.
     var naturalWidth: CGFloat = 0 { didSet { if naturalWidth != oldValue { contentSize = super.contentSize } } }
     var run: ((EditorCommand) -> Void)?
+    var find: (() -> Void)?
 
     override var contentSize: CGSize {
         get { super.contentSize }
@@ -120,14 +121,15 @@ final class CodeTextView: UITextView {
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        guard isEditable else { return super.keyCommands }
         func key(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector, _ title: String, priority: Bool = false) -> UIKeyCommand {
             let c = UIKeyCommand(input: input, modifierFlags: flags, action: action)
             c.discoverabilityTitle = title
             c.wantsPriorityOverSystemBehavior = priority
             return c
         }
-        return (super.keyCommands ?? []) + [
+        let always = (super.keyCommands ?? []) + [key("f", .command, #selector(keyFind), tr("Tìm trong mã"))]
+        guard isEditable else { return always }
+        return always + [
             key("/", .command, #selector(keyComment), tr("Bật hoặc tắt chú thích")),
             key("]", .command, #selector(keyRight), tr("Tăng thụt lề")),
             key("[", .command, #selector(keyLeft), tr("Giảm thụt lề")),
@@ -139,6 +141,7 @@ final class CodeTextView: UITextView {
         ]
     }
 
+    @objc private func keyFind() { find?() }
     @objc private func keyComment() { run?(.comment) }
     @objc private func keyRight() { run?(.right) }
     @objc private func keyLeft() { run?(.left) }
@@ -153,6 +156,7 @@ enum EditorCommand: Equatable {
     case insert(String)
     case paste(String)            // chèn nguyên văn, thay vùng chọn (không tự đóng ngoặc)
     case goTo(line: Int)          // 1…
+    case show(NSRange)            // selects a place that was found and marks it: a selection is drawn only while the text has the keyboard
 }
 
 /// Cột số dòng: chỉ vẽ các dòng đang thấy.
@@ -212,6 +216,8 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     private static let scanQueue = DispatchQueue(label: "vn.moc.editor.scan", qos: .userInitiated)
 
     private var keyboard: [NSObjectProtocol] = []
+    private let spot = UIView()                   // over the place shown last by the search
+    private var spotRange: NSRange?
     private var lent: CGFloat = 0, home: CGFloat?
     deinit { keyboard.forEach(NotificationCenter.default.removeObserver) }
     override init(frame: CGRect) {
@@ -241,6 +247,10 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         textView.textContainerInset = UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4)
         addSubview(textView)
         addSubview(gutter)
+        spot.backgroundColor = UIColor.systemOrange.withAlphaComponent(0.4)
+        spot.isUserInteractionEnabled = false
+        spot.isHidden = true
+        textView.addSubview(spot)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -270,7 +280,17 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         }
         gutter.setNeedsDisplay()
         paintVisible()
+        placeSpot()
     }
+
+    /// The mark lies where the characters are; it goes with the first change of the text.
+    private func placeSpot() {
+        guard let r = spotRange, NSMaxRange(r) <= storage.length else { spot.isHidden = true; return }
+        let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: r, actualCharacterRange: nil), in: textView.textContainer)
+        spot.frame = CGRect(x: box.minX + textView.textContainerInset.left, y: box.minY + textView.textContainerInset.top, width: max(2, box.width), height: box.height)
+        spot.isHidden = false
+    }
+    func clearSpot() { spotRange = nil; spot.isHidden = true }
 
     fileprivate func drawNumbers(in area: CGRect) {
         let visible = visibleCharacters()
@@ -340,7 +360,7 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         restyle(NSRange(location: 0, length: storage.length), all: true)
         painted = NSRange(location: 0, length: 0)
         manager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: storage.length))
-        setNeedsLayout()
+        setNeedsLayout()                                               // moves the mark of the search too
         scheduleScan(delay: 0)
     }
 
@@ -505,6 +525,7 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
             range = known ?? EditorCore.changed(before, units)
         }
         version += 1
+        clearSpot()
         if textView.markedTextRange == nil {
             let whole = !config.lua || range.length >= storage.length
             if !whole { clearMarks(now.isEmpty ? range : now.range) }
@@ -587,6 +608,13 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
             textView.selectedRange = NSRange(location: starts[i], length: 0)
             textView.scrollRangeToVisible(NSRange(location: starts[i], length: 0))
             textView.becomeFirstResponder()
+            return
+        case .show(let r):
+            guard r.location >= 0, NSMaxRange(r) <= storage.length, textView.markedTextRange == nil else { return }
+            textView.selectedRange = r
+            textView.scrollRangeToVisible(r)
+            spotRange = r
+            placeSpot()
             return
         default: break
         }
@@ -741,6 +769,7 @@ final class CodeEditorProxy {
     fileprivate weak var view: CodeEditorView?
     let caret = CaretModel()
     func run(_ command: EditorCommand) { view?.perform(command) }
+    func endFind() { view?.clearSpot() }
     /// Vùng đang chọn — mang theo khi chuyển giữa khung nhỏ và toàn màn hình.
     var selection: NSRange? {
         get { view?.textView.selectedRange }
@@ -759,6 +788,7 @@ struct CodeEditor: UIViewRepresentable {
     var label = ""
     var paused = false                            // another editor is editing the same text: take the text only when shown again
     var onBegin: (() -> Void)? = nil
+    var onFind: (() -> Void)? = nil
 
     func makeUIView(context: Context) -> CodeEditorView {
         let view = CodeEditorView(frame: .zero)
@@ -780,6 +810,7 @@ struct CodeEditor: UIViewRepresentable {
         let text = $text, caret = proxy.caret
         view.onChange = { text.wrappedValue = $0 }
         view.onBegin = onBegin
+        view.textView.find = onFind
         view.onSelect = { line, column in
             // Không phát trong lúc SwiftUI đang cập nhật khung nhìn.
             DispatchQueue.main.async {
@@ -820,6 +851,7 @@ struct CodeEditorBox: View {
     @State private var expanded = false
     @State private var picking = false            // danh sách hàm: mỗi khung một trạng thái, không tranh nhau hiện
     @State private var pickingFull = false
+    @State private var finding = false            // in the full screen only: in a form the keyboard would cover the text that is searched
     @State private var place: NSRange?
 
     @State private var loadedTheme: CodeTheme?
@@ -832,10 +864,10 @@ struct CodeEditorBox: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            bar(inline, picking: $picking, expand: { place = inline.selection; expanded = true })
-            CodeEditor(text: $text, config: config, proxy: inline, label: title, paused: expanded) {
+            bar(inline, picking: $picking, find: find, expand: { place = inline.selection; expanded = true })
+            CodeEditor(text: $text, config: config, proxy: inline, label: title, paused: expanded, onBegin: {
                 if autoFullscreen && !DeviceClass.isPad { place = inline.selection; expanded = true }
-            }
+            }, onFind: find)
             .frame(minHeight: minHeight)
             .clipShape(RoundedRectangle(cornerRadius: 8))
         }
@@ -844,11 +876,12 @@ struct CodeEditorBox: View {
             let got = await Task.detached(priority: .userInitiated) { CodeTheme.named(name, home: Explorer.home) }.value
             if !Task.isCancelled { loadedTheme = got }
         }
-        .fullScreenCover(isPresented: $expanded, onDismiss: { inline.selection = place }) {
+        .fullScreenCover(isPresented: $expanded, onDismiss: { inline.selection = place; finding = false }) {
             NavStack {
                 VStack(spacing: 0) {
-                    bar(full, picking: $pickingFull, expand: nil).padding(.horizontal, 10).padding(.vertical, 6)
-                    CodeEditor(text: $text, config: config, proxy: full, label: title)
+                    bar(full, picking: $pickingFull, find: { finding.toggle() }, expand: nil).padding(.horizontal, 10).padding(.vertical, 6)
+                    if finding { FindBar(text: text, proxy: full) { finding = false }.padding(.horizontal, 10).padding(.bottom, 6) }
+                    CodeEditor(text: $text, config: config, proxy: full, label: title, onFind: { finding = true })
                         .ignoresSafeArea(.container, edges: .bottom)          // tràn xuống dưới vạch Home, nhưng vẫn co lại khi bàn phím hiện
                         .onAppear { DispatchQueue.main.async { full.selection = place } }
                 }
@@ -861,10 +894,12 @@ struct CodeEditorBox: View {
         }
     }
 
-    private func bar(_ proxy: CodeEditorProxy, picking: Binding<Bool>, expand: (() -> Void)?) -> some View {
-        HStack(spacing: 14) {
+    private func find() { place = inline.selection; finding = true; expanded = true }
+    private func bar(_ proxy: CodeEditorProxy, picking: Binding<Bool>, find: @escaping () -> Void, expand: (() -> Void)?) -> some View {
+        HStack(spacing: 12) {
             CaretLabel(caret: proxy.caret)
-            Spacer()
+            Spacer(minLength: 0)
+            Button(action: find) { Image(systemName: "magnifyingglass") }.accessibilityLabel(tr("Tìm trong mã"))
             if lua {
                 Button { picking.wrappedValue = true } label: { Image(systemName: "function") }.accessibilityLabel(tr("Danh sách hàm Lua"))
                     .sheet(isPresented: picking) {
@@ -897,9 +932,70 @@ struct CodeEditorBox: View {
 /// Riêng khung nhỏ này quan sát vị trí con trỏ — gõ phím không dựng lại cả biểu mẫu.
 private struct CaretLabel: View {
     @ObservedObject var caret: CaretModel
+    private var full: String { String(format: tr("Dòng %ld · Cột %ld"), caret.line, caret.column) }
     var body: some View {
-        Text(String(format: tr("Dòng %ld · Cột %ld"), caret.line, caret.column))
+        Text(UIScreen.main.bounds.width < 340 ? "\(caret.line):\(caret.column)" : full).accessibilityLabel(full)      // 320 points: the buttons leave room for the numbers only
             .font(.caption.monospacedDigit()).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.6)
+    }
+}
+
+/// The line for finding in the text above the editor. Looks beside the screen, a moment after the last letter; every place found is selected and marked, the keyboard stays.
+private struct FindBar: View {
+    let text: String
+    let proxy: CodeEditorProxy
+    let close: () -> Void
+    private struct Key: Equatable { let text: TextDocument.Bytes, query: String, sensitive: Bool }
+    @State private var query = ""
+    @State private var sensitive = false
+    @State private var found = EditorFind()
+    @State private var of: Key?                    // what `found` was looked up for
+    @State private var at: Int?
+    @FocusState private var focused: Bool
+    private var key: Key { Key(text: .init(text), query: query, sensitive: sensitive) }
+    private var state: String {
+        if query.isEmpty { return "" }
+        if found.hits.isEmpty { return of == nil ? "" : tr("Không có kết quả") }
+        return (at.map { "\($0 + 1)/" } ?? "") + "\(found.hits.count)" + (found.more ? "+" : "")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                TextField(tr("Tìm trong mã"), text: $query).textInputAutocapitalization(.never).mocAutocorrectionDisabled().submitLabel(.search)
+                    .focused($focused).onSubmit { go(true); focused = true }
+                Button { go(false) } label: { Image(systemName: "chevron.up") }.disabled(found.hits.isEmpty).accessibilityLabel(tr("Kết quả trước"))
+                Button { go(true) } label: { Image(systemName: "chevron.down") }.disabled(found.hits.isEmpty).accessibilityLabel(tr("Kết quả sau"))
+                Button { sensitive.toggle() } label: { Image(systemName: "textformat").foregroundColor(sensitive ? AppTheme.brand : .secondary) }
+                    .accessibilityLabel(tr("Phân biệt hoa thường")).accessibilityAddTraits(sensitive ? [.isSelected] : [])
+                Button { proxy.endFind(); close() } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.secondary) }.accessibilityLabel(tr("Đóng"))
+            }
+            .buttonStyle(.borderless)
+            if !state.isEmpty { Text(state).font(.caption.monospacedDigit()).foregroundColor(.secondary) }
+        }
+        .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Color(uiColor: .secondarySystemBackground)))
+        .task { if (try? await Task.sleep(nanoseconds: 100_000_000)) != nil { focused = true } }
+        .task(id: key) { await look() }
+        .onDisappear { proxy.endFind() }
+    }
+
+    private func look() async {
+        let want = key, before = of, source = text
+        guard !want.query.isEmpty else { found = EditorFind(); of = nil; at = nil; proxy.endFind(); return }
+        guard want != before, (try? await Task.sleep(nanoseconds: 200_000_000)) != nil else { return }
+        let got = try? await OffMain.run { EditorFind(source, want.query, sensitive: want.sensitive, cancelled: { Task.isCancelled }) }
+        guard !Task.isCancelled, let got else { return }
+        found = got; of = want
+        // The text was edited, not the words: the caret stays where the user types.
+        if let before, before.query == want.query, before.sensitive == want.sensitive { at = proxy.selection.flatMap(got.index(of:)); return }
+        jump(got.first(from: proxy.selection?.location ?? 0))
+    }
+    private func go(_ forward: Bool) {
+        guard of == key else { return }                       // looked up for another text: the new places come in a moment
+        jump(found.step(from: proxy.selection ?? NSRange(location: 0, length: 0), forward: forward))
+    }
+    private func jump(_ i: Int?) {
+        at = i
+        if let i { proxy.run(.show(found.hits[i])) } else { proxy.endFind() }
     }
 }
 

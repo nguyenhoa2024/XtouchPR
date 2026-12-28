@@ -1026,3 +1026,8 @@
 "Đã ghi xong, lưu vào “%@”." = "記録が完了し、「%@」として保存されました。";
 "Không đổi được khi script đang chạy." = "スクリプトの実行中は変更できません。";
 "Cài đặt gói" = "パッケージをインストール";
+"Kết quả trước" = "前の結果";
+"Kết quả sau" = "次の結果";
+"Thư mục có hơn %ld mục nên không hiện được." = "フォルダの項目が %ld 件を超えているため表示できません。";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "このファイルはアプリのフォルダの外にあります。「マイスクリプト」内の新しいフォルダに展開します。";
+"Không đọc được quyền của mục này." = "この項目のアクセス権を読み取れません。";

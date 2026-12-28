@@ -1026,3 +1026,8 @@
 "Đã ghi xong, lưu vào “%@”." = "Aufzeichnung beendet, als „%@“ gesichert.";
 "Không đổi được khi script đang chạy." = "Nicht möglich, während ein Skript läuft.";
 "Cài đặt gói" = "Paket installieren";
+"Kết quả trước" = "Vorheriger Treffer";
+"Kết quả sau" = "Nächster Treffer";
+"Thư mục có hơn %ld mục nên không hiện được." = "Der Ordner hat mehr als %ld Objekte und kann nicht angezeigt werden.";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "Die Datei liegt außerhalb des App-Ordners: Sie wird in einen neuen Ordner in „Meine Skripte“ entpackt.";
+"Không đọc được quyền của mục này." = "Die Rechte dieses Objekts können nicht gelesen werden.";

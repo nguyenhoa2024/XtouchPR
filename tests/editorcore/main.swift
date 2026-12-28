@@ -214,6 +214,19 @@ do {
     let ms = (ProcessInfo.processInfo.systemUptime - t) * 1000 / 200
     check(ms < 8, "gõ một phím trong tệp \(doc.count) đơn vị: \(ms) ms"); if CommandLine.arguments.contains("time") { print("tệp \(doc.count) đơn vị: \(ms) ms mỗi phím") }
 }
+// --- EditorFind: places in UTF-16, next and previous with wrapping
+do {
+    let t = "a😀 Print é\r\nprint print\n", f = EditorFind(t, "print", sensitive: false), u = t as NSString
+    check(f.hits.map { u.substring(with: $0) } == ["Print", "print", "print"] && !f.more, "places \(f.hits)")
+    check(EditorFind(t, "print", sensitive: true).hits.count == 2 && EditorFind(t, "", sensitive: false).hits.isEmpty && EditorFind(t, "none", sensitive: false).first(from: 0) == nil, "case, nothing")
+    check(f.first(from: 0) == 0 && f.first(from: f.hits[1].location) == 1 && f.first(from: u.length) == 0, "first behind the caret")
+    check(f.step(from: f.hits[0], forward: true) == 1 && f.step(from: f.hits[2], forward: true) == 0 && f.step(from: NSRange(location: 0, length: 0), forward: true) == 0, "next")
+    check(f.step(from: f.hits[0], forward: false) == 2 && f.step(from: f.hits[2], forward: false) == 1 && f.step(from: NSRange(location: u.length, length: 0), forward: false) == 2, "previous")
+    check(f.index(of: f.hits[1]) == 1 && f.index(of: NSRange(location: f.hits[1].location, length: 0)) == nil && EditorFind().step(from: f.hits[0], forward: true) == nil, "which one")
+    let many = EditorFind(String(repeating: "ab ", count: 9000), "ab", sensitive: true); check(many.hits.count == EditorFind.limit && many.more && many.hits[4999].location == 4999 * 3, "limit")
+    let big = String(repeating: "é = f(1)\n", count: 25_000), start = ProcessInfo.processInfo.systemUptime, g = EditorFind(big, "f(", sensitive: false)
+    check(g.hits.count == 5000 && ProcessInfo.processInfo.systemUptime - start < 1.5, "a large script: \(ProcessInfo.processInfo.systemUptime - start) s")
+}
 // --- tốc độ: 256 KiB
 let big = Array(String(repeating: "local x = f(\"a\", 12) -- chú thích\nif x then y() end\n", count: 5000).utf16)
 let t0 = ProcessInfo.processInfo.systemUptime

@@ -1032,3 +1032,8 @@
 "Đã ghi xong, lưu vào “%@”." = "录制完成，已保存为“%@”。";
 "Không đổi được khi script đang chạy." = "脚本运行时无法更改。";
 "Cài đặt gói" = "安装包";
+"Kết quả trước" = "上一个结果";
+"Kết quả sau" = "下一个结果";
+"Thư mục có hơn %ld mục nên không hiện được." = "该文件夹超过 %ld 项，无法显示。";
+"Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "此文件位于应用文件夹之外：将解压到“我的脚本”中的新文件夹。";
+"Không đọc được quyền của mục này." = "无法读取此项目的权限。";
