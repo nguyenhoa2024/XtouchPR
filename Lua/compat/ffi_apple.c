@@ -71,6 +71,7 @@ MocKept *moc_keep(lua_State *L, int i) {
 static int kept_run(lua_State *L) {
   MocKeptCall *c = lua_touserdata(L, 1);
   luaL_checkstack(L, 12, NULL);
+  if (c->kept->ref == LUA_NOREF) return 0;                               /* taken away while the call waited for the script */
   lua_rawgeti(L, LUA_REGISTRYINDEX, c->kept->ref);
   int n = c->push ? c->push(L, c->arg) : 0;
   lua_call(L, n, c->nresults);
@@ -133,12 +134,13 @@ void moc_push_registration(lua_State *L, void (*cancel)(void *), void *arg) {
   if (!r) { cancel(arg); luaL_error(L, "not enough memory"); }
   *r = (Registration){registrations, cancel, arg}; registrations = r; registration_count++;
 }
-void moc_cancel_registration(void *arg) {
+int moc_cancel_registration(void *arg) {
   for (Registration **p = &registrations; *p; p = &(*p)->next) if ((*p)->arg == arg) {
     Registration *r = *p;
     *p = r->next; registration_count--; r->cancel(r->arg); free(r);
-    return;
+    return 1;
   }
+  return 0;
 }
 static void cancel_timer(void *t) { CFRunLoopTimerInvalidate(t); CFRelease(t); }
 static void cancel_observer(void *o) { CFRunLoopObserverInvalidate(o); CFRelease(o); }

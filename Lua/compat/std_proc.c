@@ -282,26 +282,32 @@ static int l_popen_temp(lua_State *L) {
     p->closef = temp_close; return 1;
 }
 
-/* duo(fn): dpopen for the built-in shell, a file the script writes to and reads from. The command runs with the first read, wclose or close: fn(what was written) -> output, exit code. */
+/* duo(fn): dpopen for the built-in shell, a file the script writes to and reads from. The command runs with the first read, wclose or close: fn(what was written) -> output, exit code.
+   User values: the function until it was taken, the exit code, the error that ended it: every later read, wclose and close gives that error again, and the command never runs a second time. */
 static int duo_close(lua_State *L);
-static void duo_run(lua_State *L, int i) {
-    luaL_Stream *p = lua_touserdata(L, i); if (!p || p->closef != duo_close) return;
-    i = lua_absindex(L, i); if (lua_getiuservalue(L, i, 1) != LUA_TFUNCTION) { lua_pop(L, 1); return; }
-    lua_pushnil(L); lua_setiuservalue(L, i, 1);
-    FILE *f = p->f; if (fflush(f) || ferror(f)) luaL_error(L, "input of the command: %s", strerror(errno ? errno : ENOSPC));
+static int duo_work(lua_State *L) {                                      /* (handle, function) */
+    int i = 1; FILE *f = ((luaL_Stream *)lua_touserdata(L, 1))->f; if (fflush(f) || ferror(f)) luaL_error(L, "input of the command: %s", strerror(errno ? errno : ENOSPC));
     luaL_Buffer b; luaL_buffinit(L, &b); rewind(f); size_t n; do { char *s = luaL_prepbuffer(&b); n = fread(s, 1, LUAL_BUFFERSIZE, f); luaL_addsize(&b, n); } while (n); luaL_pushresult(&b);
     lua_call(L, 1, 2); lua_setiuservalue(L, i, 2);
     const char *s = lua_tolstring(L, -1, &n); rewind(f); if (ftruncate(fileno(f), 0) || (s && (fwrite(s, 1, n, f) != n || fflush(f)))) luaL_error(L, "output of the command: %s", strerror(errno ? errno : ENOSPC));
-    rewind(f); lua_pop(L, 1);
+    rewind(f); return 0;
 }
+static void duo_run(lua_State *L, int i) {
+    luaL_Stream *p = lua_touserdata(L, i); if (!p || p->closef != duo_close) return;
+    i = lua_absindex(L, i); lua_pushcfunction(L, duo_work); lua_pushvalue(L, i);
+    if (lua_getiuservalue(L, i, 1) != LUA_TFUNCTION) { lua_pop(L, 3); if (lua_getiuservalue(L, i, 3) != LUA_TNIL) lua_error(L); lua_pop(L, 1); return; }
+    lua_pushnil(L); lua_setiuservalue(L, i, 1);
+    if (lua_pcall(L, 2, 0, 0)) { lua_pushvalue(L, -1); lua_setiuservalue(L, i, 3); lua_error(L); }
+}
+static int duo_go(lua_State *L) { duo_run(L, 1); return 0; }
 static int duo_close(lua_State *L) {
     luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); FILE *f = p->f; if (leaving) { fclose(f); return 0; }
-    p->closef = duo_close; duo_run(L, 1); p->closef = NULL; fclose(f);
+    p->closef = duo_close; lua_pushcfunction(L, duo_go); lua_pushvalue(L, 1); int bad = lua_pcall(L, 1, 0, 0); p->closef = NULL; fclose(f); if (bad) return lua_error(L);
     lua_getiuservalue(L, 1, 2); int code = (int)lua_tointeger(L, -1); if (code) lua_pushnil(L); else lua_pushboolean(L, 1);
     lua_pushliteral(L, "exit"); lua_pushinteger(L, code); return 3;
 }
 static int l_duo(lua_State *L) {
-    luaL_checktype(L, 1, LUA_TFUNCTION); luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 2); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE); lua_pushvalue(L, 1); lua_setiuservalue(L, -2, 1);
+    luaL_checktype(L, 1, LUA_TFUNCTION); luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 3); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE); lua_pushvalue(L, 1); lua_setiuservalue(L, -2, 1);
     p->f = tmpfile(); if (!p->f) return fail(L, errno); p->closef = duo_close; return 1;
 }
 /* What the original's file handles have besides Lua's own methods: getfd (-1: closed), getpid (0: no program), setnonblock(boolean), wclose = no more input for the program (dpopen). */
