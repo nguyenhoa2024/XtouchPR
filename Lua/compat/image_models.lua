@@ -52,11 +52,14 @@ end
 local function roots(...) local o, seen = {}, {} for i = 1, select('#', ...) do local d = (select(i, ...)) if type(d) == 'string' and d ~= '' then C.push_unique(o, seen, d) end end return o end
 function C.build_search_roots(options, a, b, first) return roots(first, type(options) == 'table' and options.model_dir, a, b) end
 function C.build_label_search_roots(model, first, a, b) return roots(first, C.parent_dir(model), a, b) end
-function C.resolve_named_resource(name, dirs, _, what)
-  if type(name) ~= 'string' or name == '' then return nil end if C.file_exists(name) == 'file' then return name end
-  for _, d in ipairs(type(dirs) == 'table' and dirs or {}) do local p = d .. '/' .. name if C.file_exists(p) == 'file' then return p end end error(('%s not found: %s'):format(what or 'resource', name))
+-- (path given | nil, folders, names, required) -> the given path when it is a file, else an error; without one the first of the names in the first folder that has one | nil, an error when required (original, 28 Dec 2026)
+function C.resolve_named_resource(explicit_path, dirs, names, required)
+  if explicit_path and explicit_path ~= '' then if type(explicit_path) == 'string' and C.file_exists(explicit_path) == 'file' then return explicit_path end error('resource not found: ' .. explicit_path) end
+  for _, d in ipairs(dirs or {}) do for _, n in ipairs(names or {}) do local p = d .. '/' .. n if C.file_exists(p) == 'file' then return p end end end
+  if required then error('resource not found: ' .. table.concat(names or {}, ' or ')) end return nil
 end
-function C.resolve_label_path(name, dirs, presets) return C.resolve_named_resource(presets[name:lower()] or name, dirs) end
+-- (name, folders, { name = file }) -> path of the file of that preset | nil: a name that is no preset is not looked for
+function C.resolve_label_path(name, dirs, presets) local file = presets[name:lower()] if not file then return nil end return C.resolve_named_resource(nil, dirs, { file }) end
 function C.parse_classify_options(o) o = o or {} return { topk = o.topk or 5, apply_softmax = o.apply_softmax or nil, return_logits = o.return_logits == true } end
 function C.parse_detect_options(o)
   o = o or {} local all = o.class_agnostic local aware if type(all) == 'boolean' then aware = not all else aware = o.class_aware ~= false end

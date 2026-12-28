@@ -499,7 +499,8 @@ static int v_farneback(lua_State *L){
     return 0;
 }
 
-/* ---------- background subtractors ---------- */
+/* ---------- background subtractors ----------
+   MOG2: every product that is added within one statement of bgfg_gaussmix2.cpp is a fused multiply-add on arm64, written out here. */
 #define BG_MT "cv.vision.background.model"
 enum { MOG2, KNN };
 typedef struct { float weight, variance; } Gmm;
@@ -542,9 +543,9 @@ static void randu_u8(uint64_t *state, unsigned char *arr, size_t total, int n){
 static int mog2_shadow(const float *data, int nch, int nmodes, const Gmm *gmm, const float *mean, float Tb, float TB, float tau){
     float tw=0;
     for(int mode=0;mode<nmodes;mode++,mean+=nch){
-        float num=0, den=0; for(int c=0;c<nch;c++){ num+=data[c]*mean[c]; den+=mean[c]*mean[c]; }
+        float num=0, den=0; for(int c=0;c<nch;c++){ num=fmaf(data[c],mean[c],num); den=fmaf(mean[c],mean[c],den); }
         if(den==0) return 0;
-        if(num<=den && num>=tau*den){ float a=num/den, d2=0; for(int c=0;c<nch;c++){ float dD=a*mean[c]-data[c]; d2+=dD*dD; } if(d2<Tb*gmm[mode].variance*a*a) return 1; }
+        if(num<=den && num>=tau*den){ float a=num/den, d2=0; for(int c=0;c<nch;c++){ float dD=fmaf(a,mean[c],-data[c]); d2=fmaf(dD,dD,d2); } if(d2<Tb*gmm[mode].variance*a*a) return 1; }
         tw+=gmm[mode].weight; if(tw>TB) return 0;
     }
     return 0;
@@ -584,13 +585,14 @@ static int v_bg_apply(lua_State *L){
             for(int x=0;x<cols;x++,data+=nch,gmm+=NM,mean+=NM*nch){
                 int background=0, fits=0, nmodes=used[x]; float total=0.f, *mean_m=mean;
                 for(int mode=0;mode<nmodes;mode++,mean_m+=nch){
-                    float weight=alpha1*gmm[mode].weight+prune; int swaps=0;
+                    float weight=fmaf(alpha1,gmm[mode].weight,prune); int swaps=0;
                     if(!fits){
-                        float var=gmm[mode].variance, d2=0.f; for(int c=0;c<nch;c++){ dData[c]=mean_m[c]-data[c]; d2+=dData[c]*dData[c]; }
+                        float var=gmm[mode].variance, d2=0.f; for(int c=0;c<nch;c++) dData[c]=mean_m[c]-data[c];
+                        if(nch==3) d2=fmaf(dData[2],dData[2],fmaf(dData[0],dData[0],dData[1]*dData[1])); else for(int c=0;c<nch;c++) d2=fmaf(dData[c],dData[c],d2);
                         if(total<TB && d2<Tb*var) background=1;
                         if(d2<Tg*var){
-                            fits=1; weight+=alphaT; float k=alphaT/weight; for(int c=0;c<nch;c++) mean_m[c]-=k*dData[c];
-                            float vn=var+k*(d2-var); vn=vn>var_min?vn:var_min; vn=vn<var_max?vn:var_max; gmm[mode].variance=vn;
+                            fits=1; weight+=alphaT; float k=alphaT/weight; for(int c=0;c<nch;c++) mean_m[c]=fmaf(-k,dData[c],mean_m[c]);
+                            float vn=fmaf(k,d2-var,var); vn=vn>var_min?vn:var_min; vn=vn<var_max?vn:var_max; gmm[mode].variance=vn;
                             for(int i=mode;i>0;i--){ if(weight<gmm[i-1].weight) break; swaps++; Gmm t=gmm[i]; gmm[i]=gmm[i-1]; gmm[i-1]=t; for(int c=0;c<nch;c++){ float u=mean[i*nch+c]; mean[i*nch+c]=mean[(i-1)*nch+c]; mean[(i-1)*nch+c]=u; } }
                         }
                     }
@@ -638,7 +640,7 @@ static int v_bg_image(lua_State *L){
         const Gmm *gmm=b->gmm; const float *mean=b->mean;
         for(size_t i=0;i<px;i++,gmm+=5,mean+=5*nch){
             float v[3]={0,0,0}, total=0.f; int nmodes=b->modes[i];
-            for(int g=0;g<nmodes;g++){ for(int c=0;c<nch;c++) v[c]+=gmm[g].weight*mean[g*nch+c]; total+=gmm[g].weight; if(total>0.9f) break; }
+            for(int g=0;g<nmodes;g++){ for(int c=0;c<nch;c++) v[c]=fmaf(gmm[g].weight,mean[g*nch+c],v[c]); total+=gmm[g].weight; if(total>0.9f) break; }
             float inv=0.f; if(fabsf(total)>FLT_EPSILON) inv=1.f/total;
             for(int c=0;c<nch;c++){ float r=v[c]*inv; if(o->type==U8){ int q=rnd(r); o->data[i*(size_t)nch+(size_t)c]=(unsigned char)(q<0?0:q>255?255:q); } else ((float*)(void*)o->data)[i*(size_t)nch+(size_t)c]=r; }
         }
