@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct { int rows, cols, ch, type; unsigned char *data; } Mat;      /* the matrix of image_cv.c, as it lays it out; type 0 = uint8 */
+#include "image_cv_view.h"
 static Mat *frame(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,"cv.mat"); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); if(m->type!=0 || m->ch!=3) luaL_argerror(L,i,"expected uint8 matrix with three channels"); return m; }
 static int failed(lua_State *L, char *err, const char *otherwise){ luaL_pushfail(L); lua_pushstring(L,err?err:otherwise); free(err); return 2; }
 static int usable(void){ return moc_host_video_usable && moc_host_video_open && moc_host_video_read && moc_host_video_seek && moc_host_video_close && moc_host_video_create && moc_host_video_append && moc_host_video_finish && moc_host_video_usable(); }

@@ -508,7 +508,7 @@ static int f_akaze(lua_State *L){
     kp_write(L,&k);
     if(desc && k.n>0 && width>0) lua_pushlstring(L,(const char*)desc,(size_t)k.n*(size_t)width*(real?sizeof(float):1));
     else if(want && k.n==0 && width>0){                                                /* no keypoints: the library's matrix of no rows keeps its columns, "cv.mat(61x0x1 uint8)" on the original */
-        Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); m->rows=0; m->cols=width; m->ch=1; m->type=real?F32:U8; m->data=NULL; luaL_setmetatable(L,"cv.mat");
+        Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); memset(m,0,sizeof *m); m->cols=width; m->ch=1; m->type=real?F32:U8; m->data=NULL; luaL_setmetatable(L,"cv.mat");
         if(!(m->data=(unsigned char*)calloc(1,64))){ pool_free(&P); return luaL_error(L,"image.cv: out of memory"); } }
     else lua_pushnil(L);
     lua_pushinteger(L,width); lua_pushboolean(L,real);

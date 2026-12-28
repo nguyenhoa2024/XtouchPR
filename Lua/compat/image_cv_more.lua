@@ -77,14 +77,16 @@ methods.set = entry(function(...)
   tab(v, 4, n) if #v ~= ch then bad(4, 'channel count mismatch') end local o = {} for i = 1, ch do o[i] = inner_num(v[i]) end for i = 1, ch do N.put(m, y, x, i - 1, o[i]) end return m
 end)
 methods.bytes = entry(function(...) return N.bytes(self_mat((...), select('#', ...))) end)
--- A copy: the original's reshape and roi show the same pixels as the matrix they come from, so writing into one changes the other. Here they are matrices of their own.
+-- reshape and roi show the pixels of the matrix they come from: what is written into one is there in the others, and they outlive it. A region with gaps between its rows keeps its number of rows.
+local GAPS = "OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.4.20/modules/core/src/matrix.cpp:1116: error: (-13:Image step is wrong) The matrix is not continuous, thus its number of rows can not be changed in function 'reshape'\n"
 methods.reshape = entry(function(...)                                                             -- (rows, columns[, channels])
   local n, m, r, c, k = select('#', ...), ... self_mat(m, n) r, c = int32(r, 2, n), int32(c, 3, n) local rows, cols, ch, d = info(m) if k == nil then k = ch else k = int32(k, 4, n) end if r < 1 or c < 1 or k < 1 then bad(2, 'dimensions must be positive') end
-  if r * c * k ~= rows * cols * ch then bad(3, 'reshape dimensions and channels must preserve the number of elements') end local o = K.new(r, c, k, d) N.from_bytes(o, N.bytes(m)) return o
+  if r * c * k ~= rows * cols * ch then bad(3, 'reshape dimensions and channels must preserve the number of elements') end local step = K.step(m)
+  if rows == 1 or step == cols * ch * WIDTH[d] then step = c * k * WIDTH[d] elseif r ~= rows then error(GAPS, 0) end return K.view(m, 0, step, r, c, k)
 end)
 methods.roi = entry(function(...)
-  local n, m, x, y, w, h = select('#', ...), ... self_mat(m, n) x, y, w, h = int32(x, 2, n), int32(y, 3, n), int32(w, 4, n), int32(h, 5, n) local rows, cols = info(m)
-  if x < 0 or y < 0 or w < 1 or h < 1 or x + w > cols or y + h > rows then bad(2, 'ROI outside matrix') end return K.crop(m, x, y, w, h)
+  local n, m, x, y, w, h = select('#', ...), ... self_mat(m, n) x, y, w, h = int32(x, 2, n), int32(y, 3, n), int32(w, 4, n), int32(h, 5, n) local rows, cols, ch, d = info(m)
+  if x < 0 or y < 0 or w < 1 or h < 1 or x + w > cols or y + h > rows then bad(2, 'ROI outside matrix') end local step = K.step(m) return K.view(m, y * step + x * ch * WIDTH[d], step, h, w, ch)
 end)
 
 -- ---------- cv.imgproc: linear filters ----------

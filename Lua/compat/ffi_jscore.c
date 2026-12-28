@@ -337,7 +337,7 @@ static int evaluate(lua_State *L, Context *c, const char *code, const char *name
   Outgoing o = {.ctx = c->ctx, .code = text(code), .name = name ? text(name) : caller_name(L)};
   return run(L, &o);
 }
-static int l_eval(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); return evaluate(L, c, code, luaL_optstring(L, 3, NULL)); }
+static int l_eval(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); return evaluate(L, c, code, lua_type(L, 3) == LUA_TSTRING ? lua_tostring(L, 3) : NULL); }      /* a name that is no text counts as none (seen 2026-12-28) */
 /* Seen: the code has run when this returns, nothing comes back, an exception is not told, a function as second argument is accepted and not called. */
 static int l_eval_async(lua_State *L) { Context *c = context_arg(L); const char *code = luaL_checkstring(L, 2); evaluate(L, c, code, lua_type(L, 3) == LUA_TSTRING ? lua_tostring(L, 3) : NULL); return 0; }
 static int syntax(lua_State *L, Ctx ctx, const char *code, const char *name) {      /* true, or false and the error; without a name the error has no sourceURL */
@@ -435,7 +435,7 @@ static int dofile_run(lua_State *L) {
   luaL_pushresult(&b);
   return define(L, c, path, 1);
 }
-static int l_dofile_async(lua_State *L) { l_dofile(L); return 0; }      /* not seen apart from "returns nothing": taken to be as eval_async */
+static int l_dofile_async(lua_State *L) { l_dofile(L); return 0; }      /* seen 2026-12-28: the file has run when this returns, as with eval_async */
 /* Seen: no result, any argument; a timer that is not due stays (pump does not wait). */
 static int l_pump(lua_State *L) { Context *c = context_arg(L); settle(L, c->s); return 0; }
 static int l_inspection(lua_State *L) { context_arg(L); lua_pushboolean(L, 0); return 1; }      /* seen: false, also with (false); never turned on here */
