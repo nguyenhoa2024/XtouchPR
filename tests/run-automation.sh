@@ -98,6 +98,8 @@ echo "PASS: CvBridge.mm không có OpenCV biên dịch bằng C++"
 # Chữ ký @_cdecl phía Swift so với extern phía C: trình liên kết không kiểm, lệch là đọc sai thanh ghi khi chạy trên máy.
 python3 -I tests/abi_check.py . || { echo "FAIL: chữ ký hàm host lệch giữa Swift và C"; exit 1; }
 echo "PASS: chữ ký hàm host Swift <-> C"
+python3 -I tests/bundle_test.py; echo "PASS: check of the finished package (a missing file, key, library or right fails)"      # MOC_TIPA=<file>: also a real one
+[ -z "${MOC_TIPA:-}" ] || bash tests/check-app-bundle.sh "$MOC_TIPA" --allow-other-version | grep -v "^OK"
 # Optional: C files against real Darwin headers (MOC_DARWIN_INCLUDE); prints SKIPPED when the headers are not available.
 bash tests/darwin-headers.sh
 python3 -I tests/darwin_link.py                            # MOC_DARWIN_TBD: libSystem.tbd from the same package
