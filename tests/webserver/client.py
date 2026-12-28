@@ -264,6 +264,12 @@ def test_port_of_the_last_run():
 def test_restart():
     calls(); tell("break"); check(until(lambda: not tell("state").startswith("true")), "port is lost"); check(until(lambda: tell("state").startswith("true"), 4) and post("/is_running").status == 200, "comes back after the port was lost: " + tell("state"))
     c = calls(); check("keep off" not in c, "stays awake meanwhile: %s" % c)
+    # the two commands that end the connections answer first (https://xxtouch.app/docs/OpenAPI/); after /restart the same token goes on, after /close_remote_access nobody listens until the owner opens it again
+    s = stream(); s.recv(100); r = post("/restart"); check(r.status == 200 and r.j.get("code") == 0, "/restart answers first: %r" % r.body[:120]); check(rest(s, 6)[1] == "reset", "/restart ends the open connections"); check(until(lambda: tell("state").startswith("true"), 6) and until(lambda: post("/is_running").status == 200, 4), "open again after /restart: " + tell("state"))
+    r = post("/close_remote_access"); check(r.status == 200 and r.j.get("code") == 0, "/close_remote_access answers first: %r" % r.body[:120]); check(until(lambda: tell("state").startswith("false"), 4), "closed: " + tell("state"))
+    try: connect().close(); refused = False
+    except OSError: refused = True
+    check(refused, "nobody listens after /close_remote_access"); tell("start"); check(until(lambda: tell("state").startswith("true"), 6) and post("/is_running").status == 200, "the owner opens it again: " + tell("state"))
 # --- the documented commands (https://xxtouch.app/docs/OpenAPI/ and answers of the original)
 def is_(path, body, code, data=None, **more):
     r = post(path, body); ok = r.status == 200 and r.j.get("code") == code and isinstance(r.j.get("message", ""), str) and (data is None or r.j.get("data") == data) and all(r.j.get(k) == v for k, v in more.items())
