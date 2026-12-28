@@ -396,6 +396,12 @@ enum XuiRules {
         case command(String), script(String), open(String), mail(Mail)
         case unknown(String), missing(String)                          // tên lạ / thiếu tham số bắt buộc
     }
+    /// RunCommand: what the engine runs. The command goes to os.execute (with its own small shell where the system has none) and the exit status is kept under the key of the button.
+    static func commandScript(_ command: String, _ c: XuiCell) -> String {
+        let run = "local _, how, code = os.execute(\(ScriptPackage.luaQuote(command)))"
+        guard let s = c.slot, !c.readonly else { return run }
+        return run + "\nif not xui.set(\(ScriptPackage.luaQuote(s.defaults)), \(ScriptPackage.luaQuote(s.key)), code) then error(\(ScriptPackage.luaQuote(String(format: tr("Không lưu được cấu hình “%@”."), s.defaults))), 0) end"
+    }
     /// `action` của Button. Dấu ":" cuối là tuỳ chọn khi đọc (tài liệu viết "Reload:").
     static func action(_ c: XuiCell) -> Action {
         let a = c["args"]?.dict ?? [:]

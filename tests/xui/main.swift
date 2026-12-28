@@ -126,6 +126,15 @@ func act(_ s: String) -> XuiRules.Action { XuiRules.action(cell(s)) }
 check(act(#"{"cell":"Button","action":"Reload:","args":{}}"#) == .reload && act(#"{"cell":"Button","action":"Null"}"#) == .null && act(#"{"cell":"Button","action":"ScanQRCode:"}"#) == .scan, "hành động không tham số")
 check(act(#"{"cell":"Button","action":"OpenURL:","args":{"url":"x"}}"#) == .open("x") && act(#"{"cell":"Button","action":"OpenURL:","args":{}}"#) == .missing("url") && act(#"{"cell":"Button","action":"RunCommand:","args":{"command":"ls"}}"#) == .command("ls")
       && act(#"{"cell":"Button","action":"LaunchScript:","args":{"path":"a.lua"}}"#) == .script("a.lua") && act(#"{"cell":"Button","action":"La:"}"#) == .unknown("La:") && act(#"{"cell":"Button"}"#) == .unknown(""), "hành động có tham số")
+do {                                                                // RunCommand with the real engine: the exit status is under the key, whatever stands in the command
+    setenv("MOC_NO_SHELL", "1", 1)
+    let kept = XuiStore(root: home), b = cell(#"{"cell":"Button","defaults":"com.run","key":"code","action":"RunCommand:","args":{"command":"x"}}"#)
+    for (command, want) in [("exit 3", 3), ("echo \"a'b\" > /dev/null", 0), ("no-such-program-here", 127)] {
+        let e = run(XuiRules.commandScript(command, b)); check(e == nil && kept.read("com.run")["code"]?.number == Double(want), "RunCommand \(command): \(e ?? "") \(String(describing: kept.read("com.run")["code"]))")
+    }
+    check(run(XuiRules.commandScript("exit 1", cell(#"{"cell":"Button","action":"RunCommand:"}"#))) == nil, "RunCommand without a key")
+    unsetenv("MOC_NO_SHELL")
+}
 check(act(#"{"cell":"Button","action":"SendMail:","args":{"subject":"S","toRecipients":["a@b"],"attachments":{}}}"#) == .mail(.init(subject: "S", to: ["a@b"])), "thư")
 
 // ---- coerce của Swift = xui.setup của Lua, ngẫu nhiên ----

@@ -576,6 +576,9 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift iOS/Localization.swift iOS/DraftStore.swift tests/drafts/main.swift -o "$dir/drafts"
   "$dir/drafts" | tail -1 | grep -q "DRAFTS OK"
   echo "PASS: DraftStore (bản nháp sống qua lần chạy sau, trần bộ nhớ/đĩa, không bỏ âm thầm)"
+  swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/ExplorerListing.swift iOS/AppScope.swift iOS/ScriptLog.swift iOS/RootEntry.swift tests/rootentry/main.swift -o "$dir/rootentry"
+  "$dir/rootentry" | tail -1 | grep -q "ROOTENTRY OK"
+  echo "PASS: RootEntry (records, names of owners, target of a link, search, a folder of 50,000 entries), FilePlace (what the viewers may open)"
   swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/ExplorerListing.swift tests/explorerlisting/main.swift -o "$dir/explorerlisting"
   "$dir/explorerlisting" | tail -1 | grep -q "EXPLORERLISTING OK"
   echo "PASS: ExplorerListing (đọc/sắp xếp/lọc thư mục 10 000 mục, huỷ giữa chừng, đếm mục không đọc được)"
@@ -587,7 +590,7 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/Localization.swift iOS/LabImage.swift tests/labimage/main.swift -o "$dir/labimage"
   "$dir/labimage" | tail -1 | grep -q "LABIMAGE OK"
   echo "PASS: nhận tệp từ ứng dụng khác (không ghi đè, không để tệp dở) + trần ảnh, phép xoay, bản tệp tạm"
-  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift iOS/SourceOutline.swift iOS/DocumentTools.swift iOS/PathBytes.swift iOS/Localization.swift iOS/TextDocument.swift tests/editorcore/main.swift -o "$dir/editorcore"
+  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift iOS/EditorFind.swift iOS/PortEntry.swift iOS/SourceOutline.swift iOS/DocumentTools.swift iOS/PathBytes.swift iOS/Localization.swift iOS/TextDocument.swift tests/editorcore/main.swift -o "$dir/editorcore"
   "$dir/editorcore" | tail -1 | grep -q "EDITORCORE OK"
   echo "PASS: EditorCore (tách từ UTF-16 đối chiếu LuaSyntax, thụt/lùi/chú thích/chuyển dòng/ngoặc, thuộc tính ngẫu nhiên)"
   # Real editor view (cut from iOS/CodeEditor.swift) on a behavioural UIKit mock: UITextView callback order, bracket highlight, hanging indent.
@@ -706,6 +709,7 @@ fi
 python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
 python3 -I tests/l10n_check.py . | tail -1 | grep -q "L10N CHECK OK"   # every .lproj: keys and format specifiers of the English table, registered in project.yml and AppLanguage
 python3 -I tests/web_l10n_check.py . | tail -1 | grep -q "WEB L10N OK"   # web pages: every language of the app, every text of the pages (iOS/WebLang.swift)
+python3 -I tests/ui_matrix.py . | tail -1 | grep -q "UIMATRIX OK"     # every control of the app: a real action, a translated label, a setting that is read somewhere
 python3 -I tests/bar_items.py . | tail -1 | grep -q "BARITEMS OK"      # buttons of the coloured navigation bars can be seen
 echo "PASS: localization tables complete ($(ls -d iOS/*.lproj | wc -l) languages)"
 

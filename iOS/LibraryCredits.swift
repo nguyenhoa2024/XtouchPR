@@ -2,14 +2,30 @@ import SwiftUI
 
 /// A text file of the application that is too long for `Text`.
 private struct LongText: UIViewRepresentable {
-    let resource: String
+    let text: String
     func makeUIView(context: Context) -> UITextView {
         let v = UITextView(frame: .zero, textContainer: nil)
         v.isEditable = false; v.font = UIFont.systemFont(ofSize: 12)
-        v.text = Bundle.main.url(forResource: resource, withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        v.text = text
         return v
     }
-    func updateUIView(_ v: UITextView, context: Context) {}
+    func updateUIView(_ v: UITextView, context: Context) { if v.text != text { v.text = text } }
+}
+/// Read beside the screen; a build without the file says so.
+private struct NoticeText: View {
+    let resource: String
+    @State private var text: String?
+    @State private var failure: String?
+    var body: some View {
+        ZStack { if let text { LongText(text: text) } else if let failure { Text(failure).foregroundColor(.red).multilineTextAlignment(.center).padding() } else { ProgressView() } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                guard text == nil else { return }
+                let name = resource
+                let got = await Task.detached(priority: .userInitiated) { Bundle.main.url(forResource: name, withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } }.value
+                text = got; failure = got == nil ? String(format: tr("Không đọc được %@."), name + ".txt") : nil
+            }
+    }
 }
 
 struct LibraryCredits: View {
@@ -44,7 +60,7 @@ struct LibraryCredits: View {
             if let v = moc_ort_version() {
                 Section("onnxruntime \(String(cString: v))") {
                     Text(verbatim: Self.onnxruntime).textSelection(.enabled)
-                    NavigationLink("Third-party notices") { LongText(resource: "onnxruntime-notices").navigationTitle("onnxruntime") }
+                    NavigationLink("Third-party notices") { NoticeText(resource: "onnxruntime-notices").navigationTitle("onnxruntime") }
                 }
             }
             if let v = moc_paddle_version() {

@@ -100,7 +100,7 @@ Dòng dẫn tới trang con giữ màu nhấn của hệ thống.
 | `Group` | — | **XONG (UI)** | tự thêm nhóm đầu khi thiếu, như tài liệu |
 | `Link` | — | **XONG (UI)** | `.xui` → trang con; tệp trong gói → trình xem mặc định; http(s) → Safari trong ứng dụng |
 | `Switch` | `trueValue`/`falseValue`; `negate` đảo trạng thái hiện | **XONG (UI)** | |
-| `Button` | kết quả hành động vào `key` | **XONG (UI)** | `Reload` `LaunchScript` `OpenURL` `ScanQRCode` `SendMail` `Null`; `RunCommand` → GIỚI HẠN (iOS không cho chạy lệnh). Gốc của đường dẫn `LaunchScript`: UNVERIFIED → tìm trong gói, rồi `lua/scripts`, rồi Documents |
+| `Button` | kết quả hành động vào `key` | **XONG (UI)** | `Reload` `LaunchScript` `OpenURL` `ScanQRCode` `SendMail` `Null` `RunCommand` (qua `os.execute` của engine, lưu mã thoát; có test với engine thật). Gốc của đường dẫn `LaunchScript`: UNVERIFIED → tìm trong gói, rồi `lua/scripts`, rồi Documents |
 | `TextField` | chuỗi | **XONG (UI)** | có `prompt`/`message` → hộp nhập; `validationRegex` khớp ở bất kỳ vị trí nào — UNVERIFIED |
 | `Textarea` | chuỗi | **XONG (UI)** | |
 | `Radio` | giá trị đơn | **XONG (UI)** | tài liệu ghi cả giá trị đơn lẫn mảng — UNVERIFIED; mảng một phần tử vẫn đọc được. `value` của lựa chọn được phép là bảng (so theo nội dung) |
@@ -125,7 +125,7 @@ Khoá: `name`, `description`, `arguments`, `generator`, `output` — **XONG**. K
 | `pos` / `color` / `poscolor` / `poscolors` / `rect` | `{x,y}` / số RGB / `{x,y,rgb}` / mảng `{x,y,rgb}` / `{x1,y1,x2,y2}` | **XONG** (giá trị) · **XONG (UI)** (chấm trên ảnh từ thư viện hoặc Tệp) |
 | `loc` | `{latitude=, longitude=}` | **XONG (UI)** — ghim trên bản đồ |
 | `key` | tên phím | **XONG (UI)** |
-| `app`, `apps` | Bundle ID / mảng có thứ tự | **GIỚI HẠN** — iOS không cho liệt kê ứng dụng đã cài; nhập Bundle ID hoặc chọn ứng dụng hệ thống |
+| `app`, `apps` | Bundle ID / mảng có thứ tự | **XONG (UI)** — danh sách ứng dụng đã cài (`SystemControl.apps`), tìm theo tên/Bundle ID, nhập tay; không đọc được danh sách thì còn ứng dụng hệ thống |
 
 `default` đặt ở gốc tệp (như ví dụ của tài liệu) áp cho bộ chọn đầu tiên — UNVERIFIED. Huỷ giữa chừng: không ghi gì — UNVERIFIED.
 

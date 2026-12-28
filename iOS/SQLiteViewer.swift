@@ -178,7 +178,7 @@ struct SQLiteTableView: View {
         .navigationTitle(table.name)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: Load(mode: mode, offset: offset, reload: reload)) { await load() }
-        .sheet(item: $picked) { SQLiteCellDetail(column: $0.column, row: $0.row, cell: $0.cell) }
+        .sheet(item: $picked) { SQLiteCellDetail(column: $0.column, row: $0.row, cell: $0.cell).showsNotices() }
     }
 
     @ViewBuilder private var content: some View {
@@ -338,7 +338,7 @@ private struct SQLiteCellDetail: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { dismiss() }.barItem() }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(tr("Sao chép")) { if let copyable { UIPasteboard.general.string = copyable } }.barItem()
+                    Button(tr("Sao chép")) { if let copyable { UIPasteboard.general.string = copyable; AppNotices.shared.say(tr("Đã sao chép.")) } }.barItem()
                         .disabled(copyable == nil)
                 }
             }

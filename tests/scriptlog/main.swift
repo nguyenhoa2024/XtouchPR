@@ -108,4 +108,18 @@ do {
     quit.signal(); end.wait(); log.append(["last"]); log.flush()
     check(((try? String(contentsOf: r.appendingPathComponent("log/sys.log"), encoding: .utf8)) ?? "").hasSuffix("  last\n"), "and the log goes on")
 }
+// A log that cannot be written or looked for says why, and forgets it once a write works again.
+do {
+    let r = root.appendingPathComponent("telling"); try! fm.createDirectory(at: r, withIntermediateDirectories: true)
+    let log = ScriptLog(root: r), folder = r.appendingPathComponent("log")
+    check(ScriptLog.look(root: r).names.isEmpty && ScriptLog.look(root: r).problem == nil && log.problem == nil, "no log yet is no problem")
+    try! Data().write(to: folder); log.append(["x"]); log.flush()
+    check(log.problem != nil && ScriptLog.look(root: r).problem != nil, "a file in the place of the folder")
+    try! fm.removeItem(at: folder); log.append(["y"]); log.flush()
+    check(log.problem == nil && ScriptLog.look(root: r).names == ["sys.log"] && ScriptLog.look(root: r).problem == nil, "it works again")
+    if fm.fileExists(atPath: "/dev/full") {                       // every write to it: no room
+        try! fm.removeItem(at: folder.appendingPathComponent("sys.log")); _ = symlink("/dev/full", folder.appendingPathComponent("sys.log").path)
+        log.append(["z"]); log.flush(); check(log.problem != nil, "a link is not written through, and that is told")
+    }
+}
 if fails == 0 { print("SCRIPTLOG OK") } else { print("SCRIPTLOG: \(fails) lỗi"); exit(1) }

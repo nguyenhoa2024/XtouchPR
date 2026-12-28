@@ -75,7 +75,7 @@ private struct HtmlPage: UIViewRepresentable {
                 decisionHandler(.allow); return
             }
             decisionHandler(.cancel)
-            if action.navigationType == .linkActivated, ["http", "https", "mailto", "tel"].contains(scheme) { UIApplication.shared.open(target) }
+            if action.navigationType == .linkActivated, ["http", "https", "mailto", "tel"].contains(scheme) { UIApplication.shared.open(target) { ok in if !ok { Task { @MainActor in AppNotices.shared.fail(String(format: tr("Không mở được %@."), target.absoluteString)) } } } }
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { report(error) }
