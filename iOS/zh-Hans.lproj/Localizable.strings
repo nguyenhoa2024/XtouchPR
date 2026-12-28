@@ -1036,3 +1036,9 @@
 "Thư mục có hơn %ld mục nên không hiện được." = "该文件夹超过 %ld 项，无法显示。";
 "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "此文件位于应用文件夹之外：将解压到“我的脚本”中的新文件夹。";
 "Không đọc được quyền của mục này." = "无法读取此项目的权限。";
+"Mở dạng văn bản" = "以文本打开";
+"Gợi ý" = "建议";
+"Cài đặt iOS" = "iOS 设置";
+"Chưa chạy được mọi script nền:" = "部分后台脚本未能启动：";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "无法停止后台脚本，它们可能仍在运行：";
+"Không đọc được liên kết này." = "无法读取此链接。";

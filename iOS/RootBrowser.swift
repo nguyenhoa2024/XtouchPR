@@ -53,7 +53,7 @@ struct RootBrowser: View {
         .refreshable { await load() }
         .task { if entries == nil { await load() } }
         .task(id: Key(round: round, query: query)) { await search() }
-        .sheet(item: $shown, onDismiss: { Task { await load() } }) { e in NavStack { RootItem(entry: e) } }
+        .sheet(item: $shown, onDismiss: { Task { await load() } }) { e in NavStack { RootItem(entry: e) }.showsNotices() }
     }
     private struct Key: Equatable { let round: Int, query: String }
     private func search() async {
@@ -90,6 +90,8 @@ private struct RootItem: View {
     let entry: RootEntry
     @Environment(\.dismiss) private var dismiss
     @State private var target: String?                       // of a link
+    @State private var round = 0
+    @State private var blocked = ""               // why the link could not be read
     @State private var leads: Int32?                         // kind of what is opened: for a link, of its target; -1 = gone; nil = not known yet
     @State private var open: OpenWithTarget?
     @State private var name = ""
@@ -102,7 +104,11 @@ private struct RootItem: View {
             Section {
                 valueRow(tr("Tên"), value: entry.name)
                 valueRow(tr("Đường dẫn")) { Text(verbatim: entry.path).font(.system(size: 12, design: .monospaced)).foregroundColor(.secondary).multilineTextAlignment(.trailing).textSelection(.enabled) }
-                if entry.link, leads == -1 { Text(tr("Liên kết hỏng")).foregroundColor(.red) }
+                if entry.link, leads == -1, target != nil { Text(tr("Liên kết hỏng")).foregroundColor(.red) }
+                if entry.link, leads != nil, target == nil {
+                    Text(tr("Không đọc được liên kết này.") + (blocked.isEmpty ? "" : " " + blocked)).foregroundColor(.red)
+                    Button(tr("Thử lại")) { leads = nil; round += 1 }
+                }
                 if let target { valueRow(tr("Trỏ tới")) { Text(verbatim: target).font(.system(size: 12, design: .monospaced)).foregroundColor(.secondary).multilineTextAlignment(.trailing) } }
                 if !entry.folder { valueRow(tr("Dung lượng"), value: ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)) }
                 valueRow(tr("Ngày sửa"), value: entry.date.formatted(date: .numeric, time: .standard))
@@ -123,15 +129,18 @@ private struct RootItem: View {
         .listStyle(.insetGrouped)
         .navigationTitle(entry.name).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button(tr("Xong")) { dismiss() }.barItem() } }
-        .task {
+        .task(id: round) {
             guard entry.link else { leads = Int32(bitPattern: entry.mode & UInt32(S_IFMT)); return }
             let p = entry.path
-            let got = await Task.detached(priority: .userInitiated) { () -> (String?, Int32) in
-                ((try? FileManager.default.destinationOfSymbolicLink(atPath: p)).map { RootEntry.target(of: p, to: $0) }, moc_fs_kind(p, 1))
+            let got = await Task.detached(priority: .userInitiated) { () -> (String?, Int32, String) in
+                let kind = moc_fs_kind(p, 1)
+                do { return (RootEntry.target(of: p, to: try FileManager.default.destinationOfSymbolicLink(atPath: p)), kind, "") } catch { return (nil, kind, error.localizedDescription) }
             }.value
+            guard !Task.isCancelled else { return }
+            blocked = got.2
             target = got.0; leads = got.1
         }
-        .sheet(item: $open, onDismiss: { moc_fs_forget() }) { t in NavStack { FileViewer(viewer: t.viewer, url: t.url, expiry: Scheduler.shared.eligibleUntil, verified: true) } }
+        .sheet(item: $open, onDismiss: { moc_fs_forget() }) { t in NavStack { FileViewer(viewer: t.viewer, url: t.url, expiry: Scheduler.shared.eligibleUntil, verified: true) }.showsNotices() }
         .sheet(isPresented: $asking) {
             NavStack {
                 Form { TextField(tr("Tên mới"), text: $name).textInputAutocapitalization(.never).mocAutocorrectionDisabled() }
@@ -258,18 +267,20 @@ struct FileRights: View {
         s.st_mode = mode_t(truncatingIfNeeded: e.mode); s.st_uid = e.uid; s.st_gid = e.gid
         return true
     }
-    private static func number(_ s: String, group: Bool) -> UInt32? { UInt32(s) ?? (group ? getgrnam(s).map { $0.pointee.gr_gid } : getpwnam(s).map { $0.pointee.pw_uid }) }
+    private nonisolated static func number(_ s: String, group: Bool) -> UInt32? { UInt32(s) ?? (group ? getgrnam(s).map { $0.pointee.gr_gid } : getpwnam(s).map { $0.pointee.pw_uid }) }
     @MainActor private func apply() {
-        guard let u = Self.number(uid, group: false), let g = Self.number(gid, group: true) else { note = tr("Không có người dùng hoặc nhóm này."); failed = true; return }
         busy = true
         // chown and chmod follow a link and would change what it leads to (/tmp, /var, /etc are links): the tree walk gives a link its rights itself.
-        let p = path, m = mode_t(truncatingIfNeeded: mode), all = folder && inside || before.map { $0.st_mode & S_IFMT == S_IFLNK } == true
+        let user = uid, group = gid, p = path, m = mode_t(truncatingIfNeeded: mode), all = folder && inside || before.map { $0.st_mode & S_IFMT == S_IFLNK } == true
         Task {
-            let code = await Task.detached(priority: .userInitiated) { () -> Int32 in
+            let done = await Task.detached(priority: .userInitiated) { () -> Int32? in
+                guard let u = Self.number(user, group: false), let g = Self.number(group, group: true) else { return nil }
                 if all { return moc_fs_attr(p, 3, m, u, g, nil) }
                 return mp_chown(p, u, g) == 0 && mp_chmod(p, m) == 0 ? 0 : errno                       // the owner first: a change of it takes the setuid bit away
             }.value
-            busy = false; failed = code != 0; note = RootEntry.reason(code) ?? tr("Đã đổi.")
+            busy = false
+            guard let code = done else { note = tr("Không có người dùng hoặc nhóm này."); failed = true; return }
+            failed = code != 0; note = RootEntry.reason(code) ?? tr("Đã đổi.")
             if code == 0 { await read() }
         }
     }

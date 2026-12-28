@@ -1034,3 +1034,9 @@
 "Thư mục có hơn %ld mục nên không hiện được." = "The folder has more than %ld items and cannot be shown.";
 "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "This file is outside the app's folder: it is extracted into a new folder in “My scripts”.";
 "Không đọc được quyền của mục này." = "Cannot read the permissions of this item.";
+"Mở dạng văn bản" = "Open as Text";
+"Gợi ý" = "Suggestions";
+"Cài đặt iOS" = "iOS Settings";
+"Chưa chạy được mọi script nền:" = "Not every background script could be started:";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "The background scripts could not be stopped and may still be running:";
+"Không đọc được liên kết này." = "This link cannot be read.";

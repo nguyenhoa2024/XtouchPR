@@ -232,6 +232,8 @@ struct Explorer: View {
     @State private var browsing: URL?            // "Xem nội dung gói"
     @State private var aboutPackage: Entry?
     @State private var xpaClash: XpaClash?
+    @State private var badSnippet: BadSnippet?
+    private struct BadSnippet { let url: URL, why: String }
     @State private var snippet: Entry?           // .snippet có output: chạy riêng
     @State private var photoTools = false
     @AppStorage("album") private var allowAlbum = Sample.album
@@ -340,8 +342,11 @@ struct Explorer: View {
     /// Tệp .snippet trong lua/scripts: có `output` -> chạy hàng đợi bộ chọn và ghi tệp cạnh nó; không có -> mở như văn bản.
     private func openSnippet(_ item: Entry, _ url: URL) {
         Task {
-            let spec = await Task.detached { try? SnippetSpec.load(.init(bundle: nil, file: url.path), home: Explorer.home, languages: Array(Locale.preferredLanguages.prefix(8))) }.value
-            if let spec, !spec.output.isEmpty { snippet = item } else if let openInDetail { openInDetail(url, nil) } else { opened = url }
+            let spec = await Task.detached { Result { try SnippetSpec.load(.init(bundle: nil, file: url.path), home: Explorer.home, languages: Array(Locale.preferredLanguages.prefix(8))) } }.value
+            switch spec {
+            case .success(let s): if s.output.isEmpty { openFile(url) } else { snippet = item }
+            case .failure(let e): badSnippet = .init(url: url, why: e.localizedDescription)
+            }
         }
     }
     private func saveSnippet(_ url: URL, _ value: XuiValue?) {
@@ -1260,6 +1265,10 @@ struct Explorer: View {
         .sheet(item: $snippet) { item in
             if let url = item.target { SnippetScreen(source: .init(bundle: nil, file: url.path)) { saveSnippet(url, $0) } }
         }
+        .alert(tr("Tệp .snippet hỏng"), isPresented: shown($badSnippet), presenting: badSnippet) { b in
+            Button(tr("Mở dạng văn bản")) { openFile(b.url) }
+            Button(tr("Đóng"), role: .cancel) {}
+        } message: { b in Text(b.url.lastPathComponent + "\n" + b.why) }
         .sheet(item: $aboutPackage) { item in
             NavStack { PackageDetails(url: item.target ?? item.id).toolbar { Button(tr("Đóng")) { aboutPackage = nil }.barItem() } }
         }

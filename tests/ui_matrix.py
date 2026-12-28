@@ -210,12 +210,12 @@ for path, s in sources.items():
         if m.group(1) in ("onTapGesture", "onLongPressGesture") and not blank(body).strip():
             problems.append(f"{path}:{line(m.start())}: {m.group(1)} does nothing")
         rows.append((path, line(m.start()), owner(m.start()), "." + m.group(1), label(given), short(body) or "—"))
-    for m in re.finditer(r"(?m)^    (?:private |static )*var (\w*[lL]abels): \[String\]", b):
+    for m in re.finditer(r"(?m)^    (?:private |static |nonisolated )*var (\w*[lL]abels): \[String\]", b):
         z = close(b, b.index("{", m.end()))
         known |= {k.replace('\\"', '"') for k in re.findall(r'\btr\(\s*"((?:[^"\\]|\\.)*)"', s[m.start():z])}
 
 for at, name in settings:
-    if name not in known:
+    if name not in known and name != "Thử lại":                     # appears only beside an error, it is no option
         problems.append(f"{at}: the search of the settings does not find “{name}”")
 everything = "\n".join(sources.values()) + "".join(
     open(os.path.join(root, d, f), encoding="utf-8", errors="replace").read() for d in ("iOS", "Lua") for f in os.listdir(os.path.join(root, d)) if f.endswith((".c", ".h", ".m")))

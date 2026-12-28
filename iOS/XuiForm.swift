@@ -1223,7 +1223,7 @@ private struct XuiFileRow: View {
         .buttonStyle(.plain).disabled(cell.readonly).modifier(XuiClear(page: page, cell: cell))
         .sheet(isPresented: $picking) {
             NavStack(branded: false) {
-                XuiFilePicker(start: start, extensions: (cell["allowedExtensions"]?.array ?? []).compactMap(\.string), wantsFile: cell.flag("isFile", true),
+                XuiFilePicker(start: start, otherwise: page.bundle, extensions: (cell["allowedExtensions"]?.array ?? []).compactMap(\.string), wantsFile: cell.flag("isFile", true),
                               pick: { page.set(cell, .string($0.path)); picking = false }, cancel: { picking = false })
             }
         }
@@ -1232,15 +1232,14 @@ private struct XuiFileRow: View {
     private var start: URL {
         let rel = cell.text("initialPath")
         guard !rel.isEmpty, !rel.hasPrefix("/"), !PathBytes.split(rel).contains("..") else { return page.bundle }
-        let u = page.bundle.appendingPathComponent(rel, isDirectory: true)
-        var dir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: u.path, isDirectory: &dir) && dir.boolValue ? u : page.bundle
+        return page.bundle.appendingPathComponent(rel, isDirectory: true)
     }
 }
 
 /// Chọn tệp/thư mục trong Documents, mở đầu ở thư mục gói.
 struct XuiFilePicker: View {
     @State var start: URL
+    var otherwise: URL?                                            // where it begins when `start` is no folder
     var extensions: [String] = []
     var wantsFile = true
     let pick: (URL) -> Void
@@ -1248,8 +1247,8 @@ struct XuiFilePicker: View {
     private struct Item: Identifiable { let url: URL, dir: Bool; var id: URL { url } }
     @State private var items: [Item]?
     @State private var problem: String?
+    @State private var top = true                                  // nothing above it to go to; known with the list
     private var allowed: [String] { extensions.map { $0.hasPrefix(".") ? String($0.dropFirst()) : $0 } }
-    private var top: Bool { PathBytes.inside(start.resolvingSymlinksInPath().path, Explorer.home.resolvingSymlinksInPath().path) == nil }
 
     var body: some View {
         List {
@@ -1270,7 +1269,14 @@ struct XuiFilePicker: View {
     }
     private func load() async {
         items = nil; problem = nil
-        let start = start, wantsFile = wantsFile, allowed = allowed
+        let start = start, wantsFile = wantsFile, allowed = allowed, otherwise = otherwise, home = Explorer.home
+        let (folder, last) = await Task.detached(priority: .userInitiated) { () -> (Bool, Bool) in
+            var dir: ObjCBool = false
+            return (FileManager.default.fileExists(atPath: start.path, isDirectory: &dir) && dir.boolValue, PathBytes.inside(start.resolvingSymlinksInPath().path, home.resolvingSymlinksInPath().path) == nil)
+        }.value
+        guard !Task.isCancelled else { return }
+        if !folder, let otherwise, otherwise != start { self.start = otherwise; return }
+        top = last
         let got = await Task.detached(priority: .userInitiated) { () -> Result<[Item], Error> in
             Result {
                 try FileManager.default.contentsOfDirectory(at: start, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey], options: [.skipsHiddenFiles]).compactMap { u -> (Item, String)? in

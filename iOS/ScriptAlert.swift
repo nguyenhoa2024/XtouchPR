@@ -25,7 +25,7 @@ final class ScriptAlert: UIViewController {
         column.axis = .vertical
         column.addArrangedSubview(textPart())
         let buttons = buttonPart()
-        if labels.count > 4 { column.addArrangedSubview(rolling(buttons)) } else { for v in buttons { column.addArrangedSubview(v) } }
+        if labels.count > 2 { column.addArrangedSubview(rolling(buttons, first: labels.count < 5)) } else { for v in buttons { column.addArrangedSubview(v) } }
         view.addSubview(card); card.addSubview(column)
         for v in [card, column] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
         let middle = card.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor)
@@ -38,6 +38,8 @@ final class ScriptAlert: UIViewController {
             column.leadingAnchor.constraint(equalTo: card.leadingAnchor), column.trailingAnchor.constraint(equalTo: card.trailingAnchor),
         ])
     }
+    /// The size follows the text size of the phone, up to what a box of 270 points can hold.
+    private static func font(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { UIFontMetrics.default.scaledFont(for: .systemFont(ofSize: size, weight: weight), maximumPointSize: size * 1.4) }
     private func label(_ s: String, _ font: UIFont) -> UILabel {
         let l = UILabel()
         l.text = s; l.font = font; l.textAlignment = .center; l.numberOfLines = 0; l.textColor = .label
@@ -47,19 +49,19 @@ final class ScriptAlert: UIViewController {
     private func textPart() -> UIView {
         let scroll = UIScrollView(), stack = UIStackView()
         stack.axis = .vertical; stack.spacing = 3
-        if !words.title.isEmpty { stack.addArrangedSubview(label(words.title, .systemFont(ofSize: 17, weight: .semibold))) }
-        if !words.message.isEmpty { stack.addArrangedSubview(label(words.message, .systemFont(ofSize: 13))) }
+        if !words.title.isEmpty { stack.addArrangedSubview(label(words.title, Self.font(17, .semibold))) }
+        if !words.message.isEmpty { stack.addArrangedSubview(label(words.message, Self.font(13))) }
         // Fields lie in one frame, a line between them.
         let frame = UIStackView(); frame.axis = .vertical; frame.backgroundColor = .systemBackground; frame.layer.cornerRadius = 6; frame.layer.borderWidth = 0.5; frame.layer.borderColor = UIColor.separator.cgColor; frame.clipsToBounds = true
         if !entries.isEmpty { if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(18, after: last) }; stack.addArrangedSubview(frame) }
         for (i, e) in entries.enumerated() {
             let f = UITextField(), box = UIView()
             if i > 0 { frame.addArrangedSubview(line()) }
-            f.placeholder = e.hint; f.text = e.text; f.font = .systemFont(ofSize: 13); f.clearButtonMode = .whileEditing
+            f.placeholder = e.hint; f.text = e.text; f.font = Self.font(13); f.clearButtonMode = .whileEditing
             f.autocapitalizationType = .none; f.autocorrectionType = .no
             f.addAction(UIAction { [weak f] _ in f?.resignFirstResponder() }, for: .editingDidEndOnExit)
             inputs.append(f); f.translatesAutoresizingMaskIntoConstraints = false; box.addSubview(f); frame.addArrangedSubview(box)
-            NSLayoutConstraint.activate([f.topAnchor.constraint(equalTo: box.topAnchor), f.bottomAnchor.constraint(equalTo: box.bottomAnchor), f.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 8), f.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4), f.heightAnchor.constraint(equalToConstant: 32)])
+            NSLayoutConstraint.activate([f.topAnchor.constraint(equalTo: box.topAnchor), f.bottomAnchor.constraint(equalTo: box.bottomAnchor), f.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 8), f.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4), f.heightAnchor.constraint(greaterThanOrEqualToConstant: 32)])
         }
         scroll.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -76,7 +78,7 @@ final class ScriptAlert: UIViewController {
         var buttons = labels.enumerated().map { i, text -> UIButton in
             let b = UIButton(type: .system)
             b.setTitle(text, for: .normal)
-            b.titleLabel?.font = .systemFont(ofSize: 17, weight: i == 0 ? .semibold : .regular)
+            b.titleLabel?.font = Self.font(17, i == 0 ? .semibold : .regular)
             b.titleLabel?.lineBreakMode = .byTruncatingTail
             b.heightAnchor.constraint(equalToConstant: 44).isActive = true
             b.addAction(UIAction { [weak self] _ in self?.view.endEditing(true); self?.finish?(i + 1) }, for: .touchUpInside)
@@ -92,16 +94,17 @@ final class ScriptAlert: UIViewController {
         return [line(), row]
     }
     /// Many choices scroll: below the edge of the screen nobody could reach them.
-    private func rolling(_ views: [UIView]) -> UIView {
+    /// `first`: they keep their full height as long as the text can give way (it scrolls too); above a keyboard on a phone on its side there is no room for both.
+    private func rolling(_ views: [UIView], first: Bool) -> UIView {
         let scroll = UIScrollView(), stack = UIStackView(arrangedSubviews: views)
         stack.axis = .vertical
         scroll.addSubview(stack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         let fits = scroll.heightAnchor.constraint(equalTo: stack.heightAnchor)
-        fits.priority = UILayoutPriority(240)                               // gives way before the text does
+        fits.priority = UILayoutPriority(first ? 260 : 240)                 // the text has 250
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: scroll.topAnchor), stack.bottomAnchor.constraint(equalTo: scroll.bottomAnchor), stack.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), stack.widthAnchor.constraint(equalTo: scroll.widthAnchor), scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 110), fits,
+            stack.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), stack.widthAnchor.constraint(equalTo: scroll.widthAnchor), scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: first ? 66 : 110), fits,
         ])
         return scroll
     }

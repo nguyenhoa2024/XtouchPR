@@ -60,6 +60,11 @@ import SwiftUI
     }
 }
 
+extension View {
+    /// For a sheet that gives notices: it covers those at the bottom of the main screen.
+    func showsNotices() -> some View { overlay(alignment: .bottom) { NoticeStack(notices: AppNotices.shared) } }
+}
+
 struct NoticeStack: View {
     @ObservedObject var notices: AppNotices
 

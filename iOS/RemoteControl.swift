@@ -46,7 +46,7 @@ struct RemoteControl: View {
                 .textInputAutocapitalization(.never)
                 .disableAutocorrection(true)
                 .keyboardType(.URL)
-            PortField(title: tr("Cổng"), value: $client.port)
+            PortEntry(title: tr("Cổng"), value: $client.port, live: true)
             Button {
                 connect()
             } label: {

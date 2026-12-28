@@ -1030,3 +1030,9 @@
 "Thư mục có hơn %ld mục nên không hiện được." = "Der Ordner hat mehr als %ld Objekte und kann nicht angezeigt werden.";
 "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "Die Datei liegt außerhalb des App-Ordners: Sie wird in einen neuen Ordner in „Meine Skripte“ entpackt.";
 "Không đọc được quyền của mục này." = "Die Rechte dieses Objekts können nicht gelesen werden.";
+"Mở dạng văn bản" = "Als Text öffnen";
+"Gợi ý" = "Vorschläge";
+"Cài đặt iOS" = "iOS-Einstellungen";
+"Chưa chạy được mọi script nền:" = "Nicht alle Hintergrundskripte konnten gestartet werden:";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "Die Hintergrundskripte konnten nicht beendet werden und laufen möglicherweise noch:";
+"Không đọc được liên kết này." = "Dieser Link kann nicht gelesen werden.";

@@ -243,4 +243,11 @@ let long = Array(String(repeating: "x=1;", count: 65_536).utf16), t2 = ProcessIn
 for _ in 0 ..< 10 { _ = EditorCore.lineStarts(long); _ = EditorCore.longestLine(long, width: 4); _ = EditorCore.changed(long, long) }
 let each = (ProcessInfo.processInfo.systemUptime - t2) / 10; check(each < 0.05, "một dòng 256 KiB: \(each) s mỗi phím")
 if CommandLine.arguments.contains("time") { print("tách 256 KiB \(dt * 1000) ms; mỗi phím trên dòng 256 KiB \(each * 1000) ms") }
+// --- port fields: a prefix or a number out of range is never set
+do {
+    var d = PortDraft(8080); var seen: [Int] = []
+    for t in ["7", "70", "700", "7000", "70000"] { d.text = t; seen.append(d.port) }
+    eq(seen == [8080, 8080, 8080, 7000, 8080] ? "ok" : "\(seen)", "ok", "port: 70000 brings the old one back"); d.settle(); eq(d.text, "8080", "port: settled")
+    for (t, w) in [("1023", 8080), ("1024", 1024), ("65535", 65535), ("65536", 8080), ("", 8080), ("-9000", 8080), ("+9000", 8080), ("9 000", 8080), ("٩٠٠٠", 8080)] { var d = PortDraft(8080); d.text = t; d.settle(); eq(String(d.port), String(w), "port \(t)") }
+}
 if fails == 0 { print("EDITORCORE OK") } else { print("EDITORCORE FAIL (\(fails))"); exit(1) }

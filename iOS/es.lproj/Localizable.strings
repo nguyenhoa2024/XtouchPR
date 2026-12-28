@@ -1030,3 +1030,9 @@
 "Thư mục có hơn %ld mục nên không hiện được." = "La carpeta tiene más de %ld elementos y no se puede mostrar.";
 "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "El archivo está fuera de la carpeta de la app: se extrae en una carpeta nueva de «Mis scripts».";
 "Không đọc được quyền của mục này." = "No se pueden leer los permisos de este elemento.";
+"Mở dạng văn bản" = "Abrir como texto";
+"Gợi ý" = "Sugerencias";
+"Cài đặt iOS" = "Ajustes de iOS";
+"Chưa chạy được mọi script nền:" = "No se pudieron iniciar todos los scripts en segundo plano:";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "No se pudieron detener los scripts en segundo plano y quizá sigan en ejecución:";
+"Không đọc được liên kết này." = "No se puede leer este enlace.";

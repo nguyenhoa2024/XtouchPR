@@ -586,7 +586,7 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/Localization.swift iOS/LabImage.swift tests/labimage/main.swift -o "$dir/labimage"
   "$dir/labimage" | tail -1 | grep -q "LABIMAGE OK"
   echo "PASS: nhận tệp từ ứng dụng khác (không ghi đè, không để tệp dở) + trần ảnh, phép xoay, bản tệp tạm"
-  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift iOS/EditorFind.swift iOS/SourceOutline.swift iOS/DocumentTools.swift iOS/PathBytes.swift iOS/Localization.swift iOS/TextDocument.swift tests/editorcore/main.swift -o "$dir/editorcore"
+  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift iOS/EditorFind.swift iOS/PortEntry.swift iOS/SourceOutline.swift iOS/DocumentTools.swift iOS/PathBytes.swift iOS/Localization.swift iOS/TextDocument.swift tests/editorcore/main.swift -o "$dir/editorcore"
   "$dir/editorcore" | tail -1 | grep -q "EDITORCORE OK"
   echo "PASS: EditorCore (tách từ UTF-16 đối chiếu LuaSyntax, thụt/lùi/chú thích/chuyển dòng/ngoặc, thuộc tính ngẫu nhiên)"
   # Real editor view (cut from iOS/CodeEditor.swift) on a behavioural UIKit mock: UITextView callback order, bracket highlight, hanging indent.

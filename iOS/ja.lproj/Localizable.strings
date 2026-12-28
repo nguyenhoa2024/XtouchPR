@@ -1030,3 +1030,9 @@
 "Thư mục có hơn %ld mục nên không hiện được." = "フォルダの項目が %ld 件を超えているため表示できません。";
 "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "このファイルはアプリのフォルダの外にあります。「マイスクリプト」内の新しいフォルダに展開します。";
 "Không đọc được quyền của mục này." = "この項目のアクセス権を読み取れません。";
+"Mở dạng văn bản" = "テキストとして開く";
+"Gợi ý" = "候補";
+"Cài đặt iOS" = "iOS の設定";
+"Chưa chạy được mọi script nền:" = "一部のバックグラウンドスクリプトを開始できませんでした:";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "バックグラウンドスクリプトを停止できませんでした。まだ動作している可能性があります:";
+"Không đọc được liên kết này." = "このリンクを読み取れません。";

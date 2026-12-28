@@ -1036,3 +1036,9 @@
 "Thư mục có hơn %ld mục nên không hiện được." = "Thư mục có hơn %ld mục nên không hiện được.";
 "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”." = "Tệp nằm ngoài thư mục của ứng dụng: giải nén vào một thư mục mới trong “Script của tôi”.";
 "Không đọc được quyền của mục này." = "Không đọc được quyền của mục này.";
+"Mở dạng văn bản" = "Mở dạng văn bản";
+"Gợi ý" = "Gợi ý";
+"Cài đặt iOS" = "Cài đặt iOS";
+"Chưa chạy được mọi script nền:" = "Chưa chạy được mọi script nền:";
+"Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "Chưa dừng được script nền, có thể chúng vẫn đang chạy:";
+"Không đọc được liên kết này." = "Không đọc được liên kết này.";

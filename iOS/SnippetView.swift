@@ -113,6 +113,7 @@ private struct SnippetApps: View {
     @State private var chosen: [String] = []
     @State private var ready = false
     @State private var installed: [SystemControl.App]?
+    @State private var round = 0
     private static let system = ["com.apple.mobilesafari", "com.apple.Preferences", "com.apple.MobileSMS", "com.apple.mobilephone", "com.apple.camera", "com.apple.mobileslideshow",
                                  "com.apple.AppStore", "com.apple.Maps", "com.apple.mobilemail", "com.apple.mobilenotes", "com.apple.mobilecal", "com.apple.mobiletimer", "com.apple.DocumentsApp"]
     /// What was typed narrows the list. Applications of the user first.
@@ -141,7 +142,7 @@ private struct SnippetApps: View {
                 }
             }
             if installed == nil { ProgressView() }
-            else if installed?.isEmpty == true { Section { ForEach(known.filter { !chosen.contains($0) }, id: \.self) { id in Button(id) { use(id) }.foregroundColor(.primary) } } }
+            else if installed?.isEmpty == true { Section(tr("Gợi ý")) { Button(tr("Thử lại")) { installed = nil; round += 1 }; ForEach(known.filter { !chosen.contains($0) }, id: \.self) { id in Button(id) { use(id) }.foregroundColor(.primary) } } }
             else {
                 Section(tr("Danh sách ứng dụng")) {
                     if apps.isEmpty { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
@@ -156,7 +157,7 @@ private struct SnippetApps: View {
                 }
             }
         }
-        .task { if installed == nil { installed = await Task.detached(priority: .userInitiated) { SystemControl.apps() }.value ?? [] } }
+        .task(id: round) { if installed == nil { installed = await Task.detached(priority: .userInitiated) { SystemControl.apps() }.value ?? [] } }
         .onAppear {
             guard !ready else { return }
             ready = true
