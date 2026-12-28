@@ -142,7 +142,7 @@ pub('imgproc', 'calc_back_project', function(...)
   return N.backproject(a, h, c[1], r[1], r[2], c[2], r[3], r[4], scale)
 end)
 -- (source, { { x =, y = }, ... }[, { window = 5, max_iters =, epsilon = 0.01 }]) -> the points moved to the corners nearby; a point that does not settle stays. window: half the side of the square looked at.
--- max_iters: the original's value when it is missing could not be told from its answers; 30 is OpenCV's usual one.
+-- max_iters: 30 when it is missing (asked with a corner that settles slowly, 28 Dec 2026).
 pub('imgproc', 'corner_sub_pix', function(...)
   local n, a, pts, o = select('#', ...), ... a = src(a, 1) tab(pts, 2, n) o = options(o, 3, n) local _, _, ch, d = info(a) if d ~= 'uint8' and d ~= 'float32' then bad(1, 'unsupported image depth for this operation') end
   local flat = {} for i = 1, #pts do local p = pts[i] local x, y if type(p) == 'table' then x, y = tonumber(p.x or p[1]), tonumber(p.y or p[2]) end if not x or not y then bad(-1, 'expected point {x,y}') end flat[2 * i - 1], flat[2 * i] = x, y end

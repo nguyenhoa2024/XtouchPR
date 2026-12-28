@@ -64,7 +64,7 @@ local function estimator(kind, rows, confidence)
     if not model then return nil, nil end return matrix(rows, 3, model, 'float64'), matrix(#mask, 1, mask, 'uint8')
   end)
 end
-P.calib3d = { find_homography = estimator('homography', 3, 0.995), estimate_affine_2d = estimator('affine', 2, 0.99), estimate_affine_partial_2d = estimator('partial', 2, 0.99) }
+P.calib3d = { find_homography = estimator('homography', 3, 0.99), estimate_affine_2d = estimator('affine', 2, 0.99), estimate_affine_partial_2d = estimator('partial', 2, 0.99) }
 
 -- ---------- features2d: matching descriptors ----------
 -- bf_matcher([norm = "l2" | "l1" | "hamming" | "hamming2"][, cross_check]) -> object: match(query, train) -> { { query_idx, train_idx, img_idx = 1, distance }, ... };

@@ -72,3 +72,30 @@ do
   local s, why = cv.imgcodecs.imencode('.hdr', pic('uint8', 4, 9, 9, byte)) is(s, nil, 'hdr, four channels') assert(why:find('input_img.channels() == 3', 1, true), why)
   s, why = cv.imgcodecs.imencode('.hdr', pic('uint8', 3, 9, 9, byte), { 80, 5 }) is(s, nil, 'hdr, option') assert(why:find("'compression' is 5", 1, true), why)
 end
+-- ---------- models of point pairs: 40 pairs, some of them wrong; the marks belong to the refined model (ransac, rho), the default confidence of the homography is 0.99 ----------
+do local cv, seed = require('image.cv'), 1 local function rnd(n) seed = (seed * 1103515245 + 12345) & 0x7fffffff return (seed >> 8) % n end
+  local function pairs_of(k, flat) seed = k local s, d = {}, {} for i = 1, 40 do local x, y = rnd(600), rnd(400) s[i] = { x = x, y = y } if rnd(100) < 60 then d[i] = { x = rnd(600) } d[i].y = rnd(400)
+    else local w = flat and 1 or 1 + 0.0004 * x + 0.0002 * y local p = rnd(500) / 100 local q = rnd(500) / 100 d[i] = { x = (1.1 * x + 0.1 * y + 5) / w + p, y = (-0.05 * x + 0.95 * y + 8) / w + q } end end return s, d end
+  for _, c in ipairs {
+    { 1580, false, 'find_homography', {}, '1.096153 0.0836192 10.51391 -0.04397219 0.945578 8.038309 0.0004058239 0.0001646288 1', '1011000000101000101100001010100111110001' },
+    { 1580, false, 'find_homography', { method = 'rho' }, '1.078874 0.1104594 7.395902 -0.04989906 0.9373006 11.27486 0.000353161 0.0002265096 1', '1011100010100110101000001000100111111001' },
+    { 1580, false, 'find_homography', { method = 'rho', threshold = 6, max_iters = 500, confidence = 0.9 }, '1.061737 0.07879634 13.45716 -0.05214161 0.9151824 13.61585 0.0003421351 0.0001604553 1', '1011100010101110101110001010100111111001' },
+    { 2879, false, 'find_homography', {}, '1.152768 0.1007893 2.315673 -0.03383396 0.9578678 9.059932 0.0004723833 0.0002158303 1', '1000000100110001001101110001100100001000' },
+    { 2879, false, 'find_homography', { method = 'rho' }, '1.123581 0.1067084 4.010579 -0.05679314 0.9644993 11.25789 0.0003901621 0.0002566103 1', '1000010100110001001101110001100000101001' },
+    { 2879, false, 'find_homography', { method = 'rho', threshold = 6, max_iters = 500, confidence = 0.9 }, '1.142812 0.1085926 3.176341 -0.04465824 0.9706371 9.95844 0.0004467139 0.000259881 1', '1000010100110011001101110001100100101001' },
+    { 3135, true, 'estimate_affine_2d', {}, '1.099746 0.09880396 8.076715 -0.04545403 0.9437189 9.774673', '1100111010010111001011001010011000101001' },
+    { 3135, true, 'estimate_affine_2d', { refine_iters = 0 }, '1.106692 0.09580286 6.599455 -0.04471281 0.9503043 7.79287', '1100101000000011001011001010001000101001' },
+    { 3135, true, 'estimate_affine_2d', { method = 'lmeds' }, '1.096339 0.1011748 8.54856 -0.04939477 0.9453263 10.70992', '1101111010010111001011001010011000101001' },
+    { 3135, true, 'estimate_affine_partial_2d', {}, '1.076663 0.1435424 6.640444 -0.1435424 1.076663 14.61041', '0000110000000010000000000000001000000001' },
+    { 3135, true, 'estimate_affine_partial_2d', { refine_iters = 0 }, '1.076044 0.1434049 7.510143 -0.1434049 1.076044 14.51516', '0000110000000010000000000000001000000001' },
+    { 3135, true, 'estimate_affine_partial_2d', { method = 'lmeds' }, '1.012823 0.1192004 30.11433 -0.1192004 1.012823 26.54369', '1101111110010111101011011010111010101001' },
+    { 1580, true, 'estimate_affine_2d', {}, '1.100303 0.09905937 6.742155 -0.05031309 0.9472798 11.12163', '1011100010101110101110001000100111011001' },
+    { 1580, true, 'estimate_affine_2d', { refine_iters = 0 }, '1.101397 0.09809938 6.997401 -0.05227788 0.9457866 12.3038', '1011100010101110100110001000100111011001' },
+    { 1580, true, 'estimate_affine_2d', { method = 'lmeds' }, '1.099225 0.09843893 7.384929 -0.04916186 0.9482554 10.35896', '1011100010101110101110001010100111111001' },
+    { 1580, true, 'estimate_affine_partial_2d', {}, '1.04429 -0.00300496 41.74482 0.00300496 1.04429 -22.23572', '1000000000101000000100000000100101000000' },
+    { 1580, true, 'estimate_affine_partial_2d', { refine_iters = 0 }, '1.040782 -0.001709643 42.62299 0.001709643 1.040782 -21.88784', '1000000000101000000100000000100101000000' },
+    { 1580, true, 'estimate_affine_partial_2d', { method = 'lmeds' }, '1.050647 0.03602396 24.61612 -0.03602396 1.050647 -9.705466', '1011101010101111101110001010110111111011' },
+  } do local s, d = pairs_of(c[1], c[2]) local h, m = cv.calib3d[c[3]](s, d, c[4]) local i = 0
+    for v in c[5]:gmatch('%S+') do local got = h:get(i // 3, i % 3) assert(math.abs(got - tonumber(v)) <= 1e-7 + 1e-3 * math.abs(tonumber(v)), c[3] .. ' ' .. c[1] .. ' ' .. i .. ': ' .. got .. ' ' .. v) i = i + 1 end
+    assert(m:bytes():gsub('.', function(b) return b:byte() end) == c[6], c[3] .. ' ' .. c[1] .. ': marks') end
+end
