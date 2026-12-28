@@ -68,10 +68,11 @@ static int l_pos_angle(lua_State *L){ Pos *a = check_pos(L, 1), *b = check_pos(L
 static int l_pos_distance(lua_State *L){ Pos *a = check_pos(L, 1), *b = check_pos(L, 2); lua_pushnumber(L, distance(a, b)); return 1; }
 static int whole(double v){ return v != v ? 0 : v > 2147483647.0 ? 2147483647 : v < -2147483647.0 ? -2147483647 : (int)v; }
 static int l_pos_polar(lua_State *L){
-    Pos *p = check_pos(L, 1); double a = luaL_checknumber(L, 2) * PI10 / 180, r = luaL_checknumber(L, 3);
+    double a = luaL_checknumber(L, 2) * PI10 / 180, r = luaL_checknumber(L, 3); Pos *p = check_pos(L, 1);    /* the numbers are read first */
     push_pos(L, abs(whole(p->x + r * cos(a))), abs(whole(p->y - r * sin(a))), p->c); return 1;
 }
 static int l_pos_compare(lua_State *L){                                    /* the pixel under the point with the given color, or with its own */
+    if(!luaL_testudata(L, 1, POS_MT)) luaL_checkinteger(L, 1);             /* the original asks for a number here */
     Pos *p = check_pos(L, 1); int c = lua_isnoneornil(L, 2) ? p->c : (int)luaL_checkinteger(L, 2);
     lua_pushinteger(L, similarity(pixel(L, p->x, p->y), c)); return 1;
 }
