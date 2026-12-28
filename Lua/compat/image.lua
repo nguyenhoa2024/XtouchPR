@@ -95,7 +95,7 @@ end
 P.ocr_read = read                                                                      -- for screen.ocr_text
 -- `async`: the original works on while the script goes on and gives an object that answers is_done() and results(). Here the work is done when the object is made, so is_done() is true from the start.
 local function request(name, global)
-  local held, M = setmetatable({}, { __mode = 'k' }), {} local mt = { __index = M } _G['___f___' .. global .. '___index'] = M      -- the original names the method table in a global (observed 1.3.8-20261225; "ocrm" is its spelling)
+  local held, M = setmetatable({}, { __mode = 'k' }), {} local mt = { __index = M, __name = name, __gc = function(o) if held[o] then held[o] = false end end } _G['___f___' .. global .. '___index'] = M      -- the original names the method table in a global (observed 1.3.8-20261225; "ocrm" is its spelling)
   local function live(self, fn) local r = held[self] if r then return r end error(("calling '%s' on bad self (%s)"):format(fn, r == false and 'the ' .. name .. ' has been destroyed' or name .. ' expected, got ' .. (self == nil and 'no value' or type(self))), 3) end
   function M.is_done(self) live(self, 'is_done') return true end
   function M.results(self) local r = live(self, 'results') return table.unpack(r, 1, r.n) end

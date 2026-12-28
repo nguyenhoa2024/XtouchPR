@@ -315,7 +315,7 @@ local function decode_dense(out, o)                                             
   return #all == 1 and all[1] or all
 end
 local Decoder, inner = { coreml = {}, onnxruntime = {} }, setmetatable({}, { __mode = 'k' })
-for lib, mt in pairs(Decoder) do mt.__name = lib .. '.decoder' mt.__tostring = function(self) local r = inner[self] return lib .. '.decoder' .. (r and '{' .. r.task .. '}' or r == false and '{destroyed}' or '') end mt.__index = {
+for lib, mt in pairs(Decoder) do mt.__name = lib .. '.decoder' mt.__tostring = function(self) local r = inner[self] return lib .. '.decoder' .. (r and '{' .. r.task .. '}' or r == false and '{destroyed}' or '') end mt.__gc = function(self) if inner[self] then inner[self] = false end end mt.__index = {
   decode = safe(function(self, out, o) local r = inner[self] if r == false then arg(1, 'the ' .. lib .. '.decoder has been destroyed') end if not r then arg(1, lib .. '.decoder expected, got ' .. got(self)) end if not is_tensor(out) then arg(2, lib == 'coreml' and 'expected MLMultiArray' or 'onnxruntime.tensor expected, got ' .. got(out)) end if o ~= nil and type(o) ~= 'table' then fail('decoder options must be a table') end return decode(out, o or {}, r) end),
   task = function(self) return inner[self].task end, schema = function(self) local c = {} for k, v in pairs(inner[self]) do if k ~= '_soft' then c[k] = v end end return c end }
   if lib == 'onnxruntime' then local m = mt.__index                                              -- release(), is_released(): the newest original (1.3.8-20261225), observed 25 Dec 2026
@@ -368,7 +368,7 @@ end
 local Tracker, tracks = { coreml = {}, onnxruntime = {} }, setmetatable({}, { __mode = 'k' })
 local function overlap(a, b) local x, y = math.min(a[3], b[3]) - math.max(a[1], b[1]), math.min(a[4], b[4]) - math.max(a[2], b[2]) local i = x > 0 and y > 0 and x * y or 0 local u = (a[3] - a[1]) * (a[4] - a[2]) + (b[3] - b[1]) * (b[4] - b[2]) - i return u > 0 and i / u or 0 end
 local function tracks_of(self, lib) local r = tracks[self] if r == nil then arg(1, lib .. '.tracker expected, got ' .. got(self)) elseif not r then arg(1, 'the ' .. lib .. '.tracker has been destroyed') end return r end
-for lib, mt in pairs(Tracker) do mt.__name = lib .. '.tracker' mt.__tostring = function(self) local r = tracks[self] if not r and lib == 'onnxruntime' then error("bad argument #1 to '?' (the onnxruntime.tracker has been destroyed)", 0) end return lib .. '.tracker' .. (r and '{' .. #r.list .. ' tracks}' or ': destroyed') end mt.__index = {
+for lib, mt in pairs(Tracker) do mt.__name = lib .. '.tracker' mt.__tostring = function(self) local r = tracks[self] if not r and lib == 'onnxruntime' then error("bad argument #1 to '?' (the onnxruntime.tracker has been destroyed)", 0) end return lib .. '.tracker' .. (r and '{' .. #r.list .. ' tracks}' or ': destroyed') end mt.__gc = function(self) if tracks[self] then tracks[self] = false end end mt.__index = {
   update = safe(function(self, list, time)
     local r = tracks_of(self, lib) if list == nil then list = {} end table_arg(list, 2) if time ~= nil then time = number_arg(time, 3) end time = whole(time or 0) local boxes = {} local function wrong(s) arg(0, s) end
     for i, d in ipairs(list) do if type(d) ~= 'table' then wrong('tracker detections must contain tables') end local b = d.box if type(b) ~= 'table' then wrong('tracker detection box must be a table') end boxes[i] = {}
@@ -544,7 +544,7 @@ local function vocab(path, limit, kind)
   else local i = 0 if s:sub(-1) ~= '\n' then s = s .. '\n' end for line in s:gmatch('(.-)\r?\n') do line = line:match('^%s*(.-)%s*$') if not limit or i < limit then if ids[line] == nil then n = n + 1 end ids[line] = i elseif limit then n = n + 1 end i = i + 1 end end
   for k, v in pairs(ids) do pieces[v] = k end return ids, pieces, n
 end
-local hidden_, Tokenizer = setmetatable({}, { __mode = 'k' }), { __name = 'coreml_text_tokenizer_object', __tostring = function(self) return ('coreml_text_tokenizer_object: %p'):format(self) end } local METHODS = {} Tokenizer.__index = METHODS
+local hidden_, Tokenizer = setmetatable({}, { __mode = 'k' }), { __name = 'coreml_text_tokenizer_object', __tostring = function(self) return ('coreml_text_tokenizer_object: %p'):format(self) end } local METHODS = {} Tokenizer.__index = METHODS Tokenizer.__gc = function(self) hidden_[self] = nil end
 local ENC = {}                                                                                 -- kiểu -> hàm (tự thân, chuỗi) -> mảng số
 -- WordPiece as BasicTokenizer and WordpieceTokenizer of BERT, apart from the marks (above). The text ends at a zero byte.
 function ENC.wordpiece(t, s)
@@ -762,7 +762,7 @@ local function file_there(path) local f = io.open(path, 'rb') if f then f:close(
 M.compile_model = safe(function(path) if type(path) == 'number' then path = tostring(path) end if type(path) ~= 'string' then arg(1, 'string expected, got ' .. got(path)) end local ok, r = pcall(wait, N.compile(path)) if not ok then fail('%s', file_there(path) and tostring(r) or 'invalid mlmodel path') end return r end)
 local UNITS = { all = 1, cpu_only = 1, cpu = 1, cpu_and_gpu = 1, gpu = 1, cpu_and_neural_engine = 1, ane = 1, neural_engine = 1 }
 local Request, Vision, state = E.index and E.index.model_request or {}, E.index and E.index.vision_request or {}, setmetatable({}, { __mode = 'k' })      -- E.index: the tables the globals ___f___coreml_*___index name
-local function kind(class, name) return { __index = class, __name = name, __tostring = function(o) return ('%s: %p'):format(name, o) end } end
+local function kind(class, name) return { __index = class, __name = name, __tostring = function(o) return ('%s: %p'):format(name, o) end, __gc = function(o) local s = state[o] if s then s.model = nil end end } end
 local REQUEST, VISION = kind(Request, 'coreml_model_request_object'), kind(Vision, 'coreml_vision_request_object')
 local function names_of(f) local n = {} for k in pairs(f) do n[#n + 1] = k end table.sort(n) return n end
 local function open(a, vision)
@@ -869,7 +869,7 @@ local function onnx()
   local function class(label)
     local c, mt = {}, { __name = 'onnxruntime.' .. label } mt.__index = function(o, k) local m = c[k] if m ~= nil then return m end if type(k) == 'string' and k:byte() == 95 then return state[o][k] end end
     mt.__newindex = function(o, k, v) if type(k) == 'string' and k:byte() == 95 then state[o][k] = v return end error('attempt to index a userdata value', 2) end
-    mt.__tostring = function(o) if not state[o] then error("bad argument #1 to '?' (the onnxruntime value has been destroyed)", 0) end return ('onnxruntime.%s(%s)'):format(label, name_of(o)) end c.mt = mt return c
+    mt.__tostring = function(o) if not state[o] then error("bad argument #1 to '?' (the onnxruntime value has been destroyed)", 0) end return ('onnxruntime.%s(%s)'):format(label, name_of(o)) end mt.__gc = function(o) if state[o] and c.release then pcall(c.release, o) end end c.mt = mt return c
   end
   local Str, Seq, Map, Opt, Sparse = class 'tensor', class 'sequence', class 'map', class 'value', class 'sparse_tensor'
   local function make(d, c) local o = N.object(c.mt) state[o] = d return o end
@@ -1002,7 +1002,7 @@ local function onnx()
   -- iOS loads no code that is not signed with the application, so that step always ends with the reason (the original gives dyld's words there).
   local function no_ops(path) return ('Failed to load library %s with error: iOS only loads code that is signed with the application'):format(path) end
   -- Objects without data of their own; what belongs to them is in `hidden`. Used after close(): "the onnxruntime.session has been destroyed".
-  local hidden = setmetatable({}, { __mode = 'k' }) local function object(name) local c = {} return c, { __index = c, __name = 'onnxruntime.' .. name, __tostring = function(o) return ('onnxruntime.%s(%p)'):format(name, o) end } end
+  local hidden = setmetatable({}, { __mode = 'k' }) local function object(name) local c = {} return c, { __index = c, __name = 'onnxruntime.' .. name, __tostring = function(o) return ('onnxruntime.%s(%p)'):format(name, o) end, __gc = function(o) if hidden[o] and c.release then pcall(c.release, o) end end } end
   local RunOptions, RUN = object 'run_options' local Session, SESSION = object 'session' local Binding, BINDING = object 'io_binding'
   local function new(mt, state) local o = N.object(mt) hidden[o] = state return o end local function mine(v, mt) return type(v) == 'userdata' and getmetatable(v) == mt end
   local Library, LIBRARY = object 'custom_op_library' LIBRARY.__tostring = function(o) local s = hidden[o] if s.dead then error("bad argument #1 to '?' (invalid custom op library handle)", 0) end return ('onnxruntime.custom_op_library(%s)'):format(s.path) end

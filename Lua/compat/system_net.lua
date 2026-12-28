@@ -364,13 +364,14 @@ package.preload.CPDMsgCenter = package.preload.CPDMsgCenter or function()
   local function native(fn) local f = rawget(_G, 'cpdistributed_messaging_center_' .. fn) if type(f) == 'function' then return f end end
   local function missing() return false, 'CPDistributedMessagingCenter: not available here' end
   local function wrong(i, fn, want, n, v) error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, fn, want, n < i and 'no value' or type(v)), 3) end
+  local answering = {}
   return function(name)
     if type(name) ~= 'string' then wrong(1, 'CPDMsgCenter', 'string', 1, name) end
     local o = { center = name }
     local function rest(...) if rawequal((...), o) then return select('#', ...) - 1, select(2, ...) end return select('#', ...), ... end      -- c:f(...) and c.f(...)
     function o.registerMessage(...)
       local n, message, fn = rest(...) if type(message) ~= 'string' then wrong(1, 'registerMessage', 'string', n, message) end if type(fn) ~= 'function' then wrong(2, 'registerMessage', 'function', n, fn) end
-      local f = native('register_callback') if not f then return missing() end return f(name, message, fn)
+      local f = native('register_callback') if not f then return missing() end local h, e = f(name, message, fn) if not h then return h, e end answering[name .. '\0' .. message] = h return true      -- the handle must be kept: a collected one answers no more
     end
     local function send(fn, how) return function(...)
       local n, message, info = rest(...) if type(message) ~= 'string' then wrong(1, fn, 'string', n, message) end if info == nil then info = {} end if type(info) ~= 'table' then wrong(2, fn, 'table', n, info) end

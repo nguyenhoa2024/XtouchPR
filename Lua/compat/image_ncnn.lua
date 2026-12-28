@@ -104,6 +104,7 @@ M.tensor, M.tensor_from_bytes, M.tensor_from_image, M.tensor_from_images, M.tens
 local Decoder, DECODER, decoders = {}, { __name = 'ncnn.decoder' }, setmetatable({}, { __mode = 'k' }) DECODER.__index = Decoder
 DECODER.__tostring = function(d) local r = decoders[d] return r and ('ncnn.decoder{%s}'):format(r:task()) or 'ncnn.decoder{released}' end
 local function decoder_of(d) local r = decoders[d] if r == nil then bad(1, '?', 'ncnn.decoder expected, got ' .. got(d, true)) end if not r then bad(1, '?', 'ncnn.decoder has been released') end return r end
+DECODER.__gc = function(d) if decoders[d] then decoders[d] = false end end
 function Decoder.task(d) return decoder_of(d):task() end
 function Decoder.schema(d) return decoder_of(d):schema() end
 function Decoder.decode(d, m, o) local r = decoder_of(d) if not is_mat(m) then bad(2, '?', 'ncnn.mat expected, got ' .. got(m, true)) end local list, e = answer(pcall(r.decode, r, inner[m] or bad(2, '?', 'ncnn.mat has been destroyed'), o)) return only(sides(list), e) end
@@ -146,6 +147,7 @@ end
 function Net.is_closed(n) if nets[n] == nil then bad(1, '?', 'ncnn.net expected, got ' .. got(n, true)) end return not nets[n] end
 function Net.close(n) local h = nets[n] if h == nil then bad(1, '?', 'ncnn.net expected, got ' .. got(n, true)) end if h then if not N.close(h) then return nil, 'ncnn.net has active extractors' end nets[n] = false end return true end
 Net.release, Net.is_released = Net.close, Net.is_closed
+NET.__gc, PASS.__gc = function(n) if nets[n] then Net.close(n) end end, function(x) if passes[x] then Pass.release(x) end end
 function M.net(o)
   if type(o) ~= 'table' then bad(1, 'ncnn.net', 'table expected, got ' .. got(o, true)) end local param, model = o.param_path, o.model_path if param == nil or model == nil then return nil, 'param_path and model_path are required' end
   if not exists(param) then return nil, 'failed to load ncnn param' end if not exists(model) then return nil, 'failed to load ncnn model' end
