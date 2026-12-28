@@ -125,7 +125,7 @@ exports.lite = function () {
   var B = {}, PACK = 8;
   ['u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64', 'f32', 'f64', 'bool', 'string'].forEach(function (t) { B[t] = function (initial) { return { type: t, default: initial }; }; Object.defineProperty(B[t], 'name', { value: '' }); });
   B.ptrAny = function ptrAny() { return { type: 'void' }; };
-  B.array = function array(to, length) { return { type: 'array', to: to, length: length }; };
+  B.array = function array(to, length) { return { type: 'array', to: to, length: length === undefined ? 1 : length }; };
   B.struct = function struct(fields) { fields = fields || {}; return structOf(fields, Object.keys(fields), false); };
   B.union = function union(fields) { fields = fields || {}; return structOf(fields, Object.keys(fields), true); };
   B.pointer = function pointer(to) { return Object.assign({}, to, { isPointer: true }); };

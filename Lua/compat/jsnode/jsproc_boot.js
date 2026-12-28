@@ -22,5 +22,5 @@ var require = m.require, internals = {
     m.setMain(module !== undefined && module !== null ? module : { __isModuleRecord: true, id: id, filename: id, exports: {}, loaded: true, parent: null, children: [] });
     return true;
   },
-  _pushEntryDir: function (dir) { m.dirs.push(String(dir)); return true; }, _popEntryDir: function () { m.dirs.pop(); }, _getEntryDir: function () { return m.dirs[m.dirs.length - 1]; } };
+  _pushEntryDir: function (dir) { if (typeof dir !== 'string') { m.dirs.push(undefined); return false; } m.dirs.push(dir); return true; }, _popEntryDir: function () { m.dirs.pop(); }, _getEntryDir: function () { return m.dirs[m.dirs.length - 1]; } };
 Object.keys(internals).forEach(function (k) { Object.defineProperty(internals[k], 'name', { value: '' }); require[k] = internals[k]; });

@@ -26,7 +26,7 @@ function incomplete(b, enc) {
 }
 StringDecoder.prototype.write = function write(buf) {
   if (typeof buf === 'string') return buf;
-  if (!ArrayBuffer.isView(buf)) throw internal.invalidType('buf', 'an instance of Buffer, TypedArray, or DataView', buf);
+  if (!ArrayBuffer.isView(buf)) throw internal.coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'First argument must be a Buffer or Uint8Array');
   var b = Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength);
   if (this._rest.length) b = Buffer.concat([this._rest, b]);
   var keep = incomplete(b, this.encoding);

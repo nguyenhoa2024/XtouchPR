@@ -28,9 +28,9 @@ function lookup(hostname, options, callback) {
       if (options.order != null) { if (['verbatim', 'ipv4first', 'ipv6first'].indexOf(options.order) < 0) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The property 'options.order' must be one of: 'verbatim', 'ipv4first', 'ipv6first'. Received " + internal.require('util').inspect(options.order)); verbatim = options.order; }
     }
   }
-  if (!hostname) { if (all) nextTick(callback, null, []); else nextTick(callback, null, null, family === 6 ? 6 : 4); return {}; }
+  if (!hostname) { if (all) nextTick(callback, undefined, []); else nextTick(callback, undefined, null, family === 6 ? 6 : 4); return {}; }
   var ip = sock.isIP(hostname);
-  if (ip) { if (all) nextTick(callback, null, [{ address: hostname, family: ip }]); else nextTick(callback, null, hostname, ip); return {}; }
+  if (ip) { if (all) nextTick(callback, undefined, [{ address: hostname, family: ip }]); else nextTick(callback, undefined, hostname, ip); return {}; }
   sock.resolve(hostname, family, 0, 0, function (code, list) {
     if (code) { callback(dnsError(code, 'getaddrinfo', hostname)); return; }
     var out = [], seen = {};
@@ -38,7 +38,7 @@ function lookup(hostname, options, callback) {
     if (verbatim === false || verbatim === 'ipv4first') out = out.filter(function (a) { return a.family === 4; }).concat(out.filter(function (a) { return a.family === 6; }));
     else if (verbatim === 'ipv6first') out = out.filter(function (a) { return a.family === 6; }).concat(out.filter(function (a) { return a.family === 4; }));
     if (!out.length) { callback(dnsError('ENOTFOUND', 'getaddrinfo', hostname)); return; }
-    if (all) callback(null, out); else callback(null, out[0].address, out[0].family);
+    if (all) callback(undefined, out); else callback(undefined, out[0].address, out[0].family);
   });
   return {};
 }
@@ -48,7 +48,7 @@ function lookupService(address, p, callback) {
   if (sock.isIP(address) === 0) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument 'address' is invalid. Received " + internal.require('util').inspect(address));
   if (port(p) < 0) throw coded(RangeError, 'ERR_SOCKET_BAD_PORT', 'Port should be >= 0 and < 65536. Received ' + internal.describe(p).replace(/^ Received /, '') + '.');
   fn(callback);
-  sock.resolve(address, 0, 1, port(p), function (code, list) { if (code) callback(dnsError(code, 'getnameinfo', address)); else callback(null, list[0], list[1]); });
+  sock.resolve(address, 0, 1, port(p), function (code, list) { if (code) callback(dnsError(code, 'getnameinfo', address)); else callback(undefined, list[0], list[1]); });
   return {};
 }
 
@@ -226,10 +226,10 @@ var shapes = {
 var syscalls = { A: 'queryA', AAAA: 'queryAaaa', MX: 'queryMx', TXT: 'queryTxt', SRV: 'querySrv', NS: 'queryNs', CNAME: 'queryCname', PTR: 'queryPtr', SOA: 'querySoa', NAPTR: 'queryNaptr', CAA: 'queryCaa', ANY: 'queryAny' };
 function query(resolver, type, name, options, callback) {
   if (typeof options === 'function') { callback = options; options = undefined; }
-  if (typeof name !== 'string') throw invalidType('name', 'of type string', name);
+  if (typeof name !== 'string') throw invalidType('hostname', 'of type string', name);
   fn(callback);
   ask(resolver, name, TYPES[type], function (code, records) {
-    if (!code) { var out = shapes[type](records, options); if (out === undefined || (Array.isArray(out) && out.length === 0)) code = 'ENODATA'; else { callback(null, out); return; } }
+    if (!code) { var out = shapes[type](records, options); if (out === undefined || (Array.isArray(out) && out.length === 0)) code = 'ENODATA'; else { callback(undefined, out); return; } }
     callback(dnsError(code, syscalls[type], name));
   });
   return {};
@@ -249,7 +249,7 @@ function reverse(resolver, ip, callback) {
   ask(resolver, reverseName(ip), TYPES.PTR, function (code, records) {
     var out = code ? null : shapes.PTR(records);
     if (!code && !out.length) code = 'ENOTFOUND';
-    if (code) callback(dnsError(code === 'ENODATA' ? 'ENOTFOUND' : code, 'getHostByAddr', ip)); else callback(null, out);
+    if (code) callback(dnsError(code === 'ENODATA' ? 'ENOTFOUND' : code, 'getHostByAddr', ip)); else callback(undefined, out);
   });
   return {};
 }
@@ -287,7 +287,7 @@ Object.keys(TYPES).forEach(function (type) {
 });
 var byType = { A: 'resolve4', AAAA: 'resolve6', ANY: 'resolveAny', CAA: 'resolveCaa', CNAME: 'resolveCname', MX: 'resolveMx', NAPTR: 'resolveNaptr', NS: 'resolveNs', PTR: 'resolvePtr', SOA: 'resolveSoa', SRV: 'resolveSrv', TXT: 'resolveTxt' };
 Resolver.prototype.resolve = function resolve(hostname, rrtype, callback) {
-  if (typeof hostname !== 'string') throw invalidType('name', 'of type string', hostname);
+  if (typeof hostname !== 'string') throw invalidType('hostname', 'of type string', hostname);
   if (typeof rrtype === 'function') { callback = rrtype; rrtype = 'A'; }
   else if (typeof rrtype !== 'string') throw invalidType('rrtype', 'of type string', rrtype);
   if (!byType[rrtype]) throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument 'rrtype' is invalid. Received " + internal.require('util').inspect(rrtype));

@@ -222,12 +222,12 @@ function checkSync(ret, n, command, textOut) {
 // Without an encoding the output is text, as the original's (Node: a Buffer); { encoding: 'buffer' } gives the bytes.
 function wantsText(o) { return !o || typeof o !== 'object' || o.encoding !== 'buffer'; }
 function execFileSync(file, args, options) {
-  if (file === undefined || file === null) throw new Error('spawnSync: command required');
+  if (file === undefined || file === null) throw new Error('execFileSync: file required');
   var n = normalize(file, args, options);
   return checkSync(spawnSync(file, args, options), n, n.args.join(' '), wantsText(n.options));
 }
 function execOptions(name, command, options) {
-  if (command === undefined || command === null) throw new TypeError(name + ': command required');
+  if (command === undefined || command === null) throw new Error(name + ': command required');
   if (options !== undefined && options !== null && typeof options !== 'object') throw invalidType('options', 'of type object', options);
   var o = Object.assign({}, options);
   o.shell = typeof o.shell === 'string' ? o.shell : true;
@@ -240,6 +240,7 @@ function execSync(command, options) {
 
 // ---- collecting the output of a child for a callback
 function execFile(file, args, options, callback) {
+  if (file === undefined || file === null) throw new TypeError('spawn: command required');
   if (typeof args === 'function') { callback = args; args = []; options = undefined; }
   else if (args !== null && typeof args === 'object' && !Array.isArray(args)) { callback = options; options = args; args = []; }
   if (typeof options === 'function') { callback = options; options = undefined; }

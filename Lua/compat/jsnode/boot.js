@@ -53,7 +53,7 @@
     timers.splice(lo, 0, t);
   }
   function remove(t) { var i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); }
-  function callback(fn) { if (typeof fn !== 'function') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "callback" argument must be of type function. Received type ' + (fn === null ? 'null' : typeof fn)); }
+  function callback(fn) { if (typeof fn !== 'function') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "callback" argument must be of type function. Received type ' + (fn === null ? 'null' : fn === undefined ? 'unknown' : typeof fn)); }
   function delayOf(ms) { ms = +ms; return ms >= 1 && ms <= 2147483647 ? ms : 0; }      // seen: 0 ms runs at once, Node's "at least 1 ms" is not applied
   function Timeout(fn, args, ms, repeat) {
     this._id = ++seq; this._fn = fn; this._args = args; this._ms = ms; this._repeat = repeat; this._live = true; this._turn = 0;
@@ -205,7 +205,7 @@
   internal.require = function (name) { return builtin(builtinName(name) || name); };
   internal.builtin = builtin;
   require.resolve = function (name) {
-    name = String(name);
+    if (typeof name !== 'string') throw new TypeError('require.resolve: module ID must be a string');
     var b = builtinName(name);
     if (b) return name;
     var file = resolveFile(name);
@@ -222,6 +222,7 @@
   var givenModules = Object.create(null);
   require.register = function register(name, module) { givenModules[String(name)] = module; };
   require.preload = function preload(name, source) {
+    if (typeof source !== 'string') throw new TypeError('require.preload: code must be a string');
     var module = { exports: {}, id: String(name), filename: String(name), loaded: false, children: [], paths: [] };
     (0, eval)('(function (exports, require, module, __filename, __dirname) {' + source + '\n})\n//# sourceURL=' + name).call(module.exports, module.exports, require, module, String(name), baseDir !== null ? baseDir : host.cwd());
     module.loaded = true; givenModules[String(name)] = module.exports; require._preload[String(name)] = module;
@@ -229,8 +230,8 @@
   };
   require._preload = {};                                                  // what preload() made; to put something here by hand has no effect, as there
   require._load = function _load(name, parent) { return require(name); };
-  require._isPreloaded = function _isPreloaded(name) { return String(name) in givenModules; };
-  require.isBuiltin = function (name) { return builtinName(String(name)) !== null; };
+  require._isPreloaded = function _isPreloaded(name) { return String(name) in require._preload; };
+  require.isBuiltin = function (name) { return name !== 'form-data' && builtinName(String(name)) !== null; };      // form-data is there, but not named as built in
   require.setBaseDir = function (dir) { baseDir = dir == null ? null : String(dir); };
   require.getBaseDir = function () { return baseDir !== null ? baseDir : host.cwd(); };
   // require of a file in the folder dir (module.createRequire)
@@ -244,10 +245,11 @@
   var modules = internal.modules = { names: builtinNames, sourceOf: sourceOf, pick: pick, aliases: aliases, require: require, lazy: lazy, define: define, requireFrom: requireFrom, table: null, given: Object.create(null), dirs: dirs, setMain: function (m) { mainModule = m; }, givenModules: givenModules };
   Object.defineProperty(require, 'main', { get: function () { return mainModule; }, enumerable: true, configurable: true });
   define('dofile', function dofile(file, unused) {
+    if (typeof file !== 'string') throw new TypeError('dofile: module ID must be a string');
     var path = builtin('path'), full = path.resolve(require.getBaseDir(), String(file));
     if (!isFile(full)) throw new Error("dofile: Cannot find module '" + file + "'");
     delete fileCache[full];
-    return loadFile(full).exports;
+    loadFile(full);      // gives nothing back: a script reads what the file left in the globals (asked 2026-12-28)
   });
 
   // ---- process
@@ -258,7 +260,8 @@
     platform: host.platform, arch: host.arch, version: 'v18.0.0-xxtouch', versions: { node: '18.0.0' }, pid: host.pid(),
     cwd: function cwd() { var r = host.cwd(); if (typeof r === 'number') throw sysError(r, 'uv_cwd'); return r; },
     chdir: function chdir(dir) {
-      if (typeof dir !== 'string' || host.chdir(dir) < 0) throw new Error('process.chdir failed');
+      if (typeof dir !== 'string') throw new Error('process.chdir: invalid path');
+      if (host.chdir(dir) < 0) throw new Error('process.chdir failed');
     },
     uptime: function uptime() { return (host.now() - started) / 1000; },
     hrtime: function hrtime(prev) {
@@ -332,7 +335,7 @@
   define('msleep', msleep); define('mSleep', msleep); define('mSleepSync', (function () { return function () { sleep(arguments[0]); }; })());
   var b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   define('btoa', function btoa(data) {
-    if (!arguments.length) throw coded(TypeError, 'ERR_MISSING_ARGS', 'The "data" argument must be specified');
+    if (data === undefined) return '';
     var s = data === null ? '' : String(data), out = '', i;
     for (i = 0; i < s.length; i++) if (s.charCodeAt(i) > 255) throw new Error('The string to be encoded contains characters outside of the Latin1 range.');
     for (i = 0; i < s.length; i += 3) {
@@ -342,7 +345,7 @@
     return out;
   });
   define('atob', function atob(data) {
-    if (!arguments.length) throw coded(TypeError, 'ERR_MISSING_ARGS', 'The "data" argument must be specified');
+    if (data === undefined) return '';
     var s = String(data).replace(/[^A-Za-z0-9+/=]/g, ''), out = '', bits = 0, n = 0;      // other characters are skipped, the padding is needed (XXTouch 1.3.8, asked 2026-12-26)
     if (s.length % 4) throw new Error('The string to be decoded is not correctly encoded.');
     s = s.replace(/=+$/, '');

@@ -19,14 +19,14 @@ function range(o, key, min, max, def) {
   var v = o[key];
   if (v === undefined) return def;
   if (typeof v !== 'number') throw invalidType('options.' + key, 'of type number', v);
-  if (!(v >= min && v <= max)) throw coded(RangeError, 'ERR_OUT_OF_RANGE', 'The value of "options.' + key + '" is out of range. It must be >= ' + min + (max === Infinity ? '' : ' and <= ' + max) + '. Received ' + v);
+  if (!(v >= min && v <= max)) throw coded(RangeError, 'ERR_OUT_OF_RANGE', 'The "' + key + '" option is out of range.');
   return v;
 }
 function input(buffer) {
   if (typeof buffer === 'string') return Buffer.from(buffer);
   if (ArrayBuffer.isView(buffer)) return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   if (buffer instanceof ArrayBuffer) return new Uint8Array(buffer);
-  throw invalidType('buffer', 'of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer', buffer);
+  throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "buffer" argument must be of type string or an instance of Buffer, ArrayBuffer, TypedArray, or DataView.' + (buffer === undefined || buffer === null ? ' Received ' + buffer : ''));
 }
 // The options of a call or a stream, checked.
 function settings(options) {
@@ -46,7 +46,7 @@ function settings(options) {
 function taken(r, most) {
   if (typeof r !== 'number') {
     if (r[1] === 'TOOBIG') throw coded(RangeError, 'ERR_BUFFER_TOO_LARGE', 'Cannot create a Buffer larger than ' + most + ' bytes');
-    var e = new Error(r[1] || codeTexts[r[0]] || 'zlib error');
+    var e = new Error(r[0] === 2 ? 'Dictionary needed but not provided' : r[0] === -5 ? 'inflate failed' : r[1] || codeTexts[r[0]] || 'zlib error');
     e.errno = r[0]; e.code = codeNames[r[0]] || 'Z_ERRNO';
     throw e;
   }
@@ -65,7 +65,7 @@ function run(mode, buffer, options) {
   var sync = function (buffer, options) { return run(mode, buffer, options); };
   var later = function (buffer, options, callback) {
     if (typeof options === 'function') { callback = options; options = undefined; }
-    if (typeof callback !== 'function') throw invalidType('callback', 'of type function', callback);
+    if (typeof callback !== 'function') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'Callback required');
     if (typeof buffer !== 'string' && !ArrayBuffer.isView(buffer) && !(buffer instanceof ArrayBuffer)) throw invalidType('chunk', 'of type string or an instance of Buffer, TypedArray, or DataView', buffer);
     var data = input(buffer), result;
     try { result = run(mode, data, options); } catch (e) { if (e.code === 'ERR_INVALID_ARG_TYPE' || e.code === 'ERR_OUT_OF_RANGE') throw e; nextTick(callback, e); return; }
@@ -75,9 +75,7 @@ function run(mode, buffer, options) {
   zlib[name + 'Sync'] = sync; zlib[name] = later;
 });
 zlib.crc32 = function crc32(data, value) {
-  if (typeof data !== 'string' && !ArrayBuffer.isView(data)) throw invalidType('data', 'of type string or an instance of Buffer, TypedArray, or DataView', data);
-  if (value === undefined) value = 0; else if (typeof value !== 'number') throw invalidType('value', 'of type number', value);
-  var r = host.z_crc(input(data), value >>> 0);
+  var r = host.z_crc(input(data), typeof value === 'number' ? value >>> 0 : 0);
   if (r === undefined) throw coded(Error, 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM', 'zlib is unavailable in this build');
   return r >>> 0;
 };
@@ -136,7 +134,7 @@ function brInput(buffer) {
   if (typeof buffer === 'string') return Buffer.from(buffer);
   if (ArrayBuffer.isView(buffer)) return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   if (buffer instanceof ArrayBuffer) return new Uint8Array(buffer);
-  throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "buffer" argument must be of type string or an instance of Buffer, ArrayBuffer, TypedArray, or DataView.' + (buffer === undefined ? ' Received undefined' : ''));
+  throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "buffer" argument must be of type string or an instance of Buffer, ArrayBuffer, TypedArray, or DataView.' + (buffer === undefined || buffer === null ? ' Received ' + buffer : ''));
 }
 function brOpen(pack, options, size) {
   var o = options === undefined || options === null ? {} : options, list = [];

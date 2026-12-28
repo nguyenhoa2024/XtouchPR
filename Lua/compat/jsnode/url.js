@@ -244,12 +244,13 @@ function pathToFileURL(path) {      // a path without a "/" in front gets one: t
   return new URL('file://' + (path[0] === '/' ? '' : '/') + encodeURI(path).replace(/[?#]/g, encodeURIComponent));
 }
 function urlToHttpOptions(url) {
+  if (typeof url === 'string') url = new URL(url);
   var o = { protocol: url.protocol, hostname: url.hostname, hash: url.hash, search: url.search, pathname: url.pathname, path: url.pathname + url.search, href: url.href };
   if (url.username || url.password) o.auth = url.username + ':' + url.password;
   if (url.port !== '') o.port = Number(url.port);
   return o;
 }
-function domainToASCII(domain) { if (arguments.length === 0) throw internal.coded(TypeError, 'ERR_MISSING_ARGS', 'The "domain" argument must be specified'); return asciiDomain(String(domain)); }
+function domainToASCII(domain) { if (arguments.length === 0) throw internal.coded(TypeError, 'ERR_MISSING_ARGS', 'The "domain" argument must be specified'); domain = String(domain); return domain.split('.').some(function (p) { return /^xn--/i.test(p) && /[^\0-\x7f]/.test(p); }) ? '' : asciiDomain(domain); }
 function domainToUnicode(domain) {
   if (arguments.length === 0) throw internal.coded(TypeError, 'ERR_MISSING_ARGS', 'The "domain" argument must be specified');
   if (!asciiDomain(domain = String(domain))) return '';

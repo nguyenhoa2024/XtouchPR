@@ -64,7 +64,7 @@ T([[writable null and bad chunk]], [[var w = new Writable({ write(c, e, cb) { cb
 try { w.write(null) } catch (e) { L.push(e.name, e.code, e.message) }
 try { w.write(5) } catch (e) { L.push(e.name, e.code, e.message) }
 try { w.write('a', 'nope') } catch (e) { L.push(e.name, e.code, e.message) }
-done(L);]], [=[["TypeError","ERR_STREAM_NULL_VALUES","May not write null values to stream","TypeError","ERR_INVALID_ARG_TYPE","The \"chunk\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5)","TypeError","ERR_UNKNOWN_ENCODING","Unknown encoding: nope"]]=])
+done(L);]], [=[["TypeError","ERR_STREAM_NULL_VALUES","May not write null values to stream","TypeError","ERR_INVALID_ARG_TYPE","Invalid non-string/buffer chunk","TypeError","ERR_UNKNOWN_ENCODING","Unknown encoding: nope"]]=])
 T([[writable error in write]], [[var w = new Writable({ write(c, e, cb) { cb(new Error('wfail')) } }), L = [];
 w.on('error', function (e) { L.push('error:' + e.message) }); w.on('close', function () { done(L.concat([w.destroyed, w.errored.message])) });
 w.write('a', function (e) { L.push('cb:' + e.message) });]], [=[["cb:wfail","error:wfail",true,"wfail"]]=])

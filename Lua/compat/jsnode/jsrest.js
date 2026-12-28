@@ -8,7 +8,7 @@ function setErrorCode(e, code) { e.code = code; }
 function makeTypeError(code, message) { return coded(TypeError, code, message); }
 function makeRangeError(code, message) { return coded(RangeError, code, message); }
 function invalidArgType(name, expected, actual) { return makeTypeError('ERR_INVALID_ARG_TYPE', 'The "' + name + '" argument must be of type ' + expected + '. Received type ' + typeName(actual)); }
-function missingArgs(message) { return makeTypeError('ERR_MISSING_ARGS', String(message)); }
+function missingArgs(message) { return makeTypeError('ERR_MISSING_ARGS', message === undefined ? 'The "options" or "port" argument must be specified' : String(message)); }
 function badPort(port) { return makeRangeError('ERR_SOCKET_BAD_PORT', 'Port should be >= 0 and < 65536. Received ' + String(port)); }
 function normalizePort(port) {
   if (typeof port === 'string') { if (!/^\d+$/.test(port)) throw badPort(port); port = Number(port); }
@@ -28,9 +28,10 @@ exports.netUtils = { typeName: typeName, setErrorCode: setErrorCode, makeTypeErr
 
 // ---- internal/lookup
 function defaultLookup(host, options, callback) {
+  if (typeof callback !== 'function') throw coded(TypeError, 'ERR_INVALID_ARG_TYPE', 'The "callback" argument must be of type function. Received ' + received(callback));
   var o = options || {};
   internal.require('dns').lookup(host, { family: o.family || 0, all: !!o.all }, function (e, address, family) {
-    if (e) callback(e); else if (o.all) callback(undefined, address, undefined); else callback(undefined, address, family);
+    if (e) callback(e); else if (o.all) callback(undefined, address); else callback(undefined, address, family);
   });
 }
 // options.lookup is asked where it is a function; an address is its own answer.
@@ -115,6 +116,8 @@ exports.httpLookup = { getHostname: getHostname, replaceHostInUrl: replaceHostIn
 var wrapper = ['(function(exports, require, module, __filename, __dirname) { ', '\n});'];
 exports.module = { builtinModules: internal.modules.require.builtinModules.slice(),
   createRequire: function createRequire(file) {
+    if (file === undefined || file === null) throw new TypeError('createRequire: filename must be a string');
+    if (typeof file === 'string' && file[0] !== '/' && file.slice(0, 5) !== 'file:') file = internal.require('path').resolve(internal.modules.require.getBaseDir(), file);
     if (file instanceof global.URL || (typeof file === 'string' && file.slice(0, 5) === 'file:')) file = internal.require('url').fileURLToPath(file);
     if (typeof file !== 'string' || file[0] !== '/') throw coded(TypeError, 'ERR_INVALID_ARG_VALUE', "The argument 'filename' must be a file URL object, file URL string, or absolute path string. Received " + internal.require('util').inspect(file));
     return internal.modules.requireFrom(file.slice(-1) === '/' ? file.slice(0, -1) || '/' : internal.require('path').dirname(file));
@@ -173,14 +176,14 @@ function _asyncToGenerator(fn) {
     });
   };
 }
-var _extends = (function () { return function () { return Object.assign.apply(Object, [arguments[0] || {}].concat(Array.prototype.slice.call(arguments, 1))); }; })();
+var _extends = (function () { return function () { return Object.assign.apply(Object, [arguments[0]].concat(Array.prototype.slice.call(arguments, 1))); }; })();
 exports._extends = named('_extends', _extends); exports._createClass = _createClass; exports._defineProperties = _defineProperties; exports._toPrimitive = _toPrimitive; exports._toPropertyKey = _toPropertyKey;
 exports._arrayLikeToArray = _arrayLikeToArray; exports._unsupportedIterableToArray = _unsupportedIterableToArray; exports._createForOfIteratorHelperLoose = _createForOfIteratorHelperLoose; exports._asyncToGenerator = _asyncToGenerator;
 exports.asyncGeneratorStep = asyncGeneratorStep; exports._readOnlyError = function _readOnlyError(name) { throw new TypeError('"' + name + '" is read-only'); };
 
 // ---- small globals
 exports.__typedArrayToBase64 = named('', function (v) { return ArrayBuffer.isView(v) ? global.Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64') : null; });
-exports.__base64ToUint8Array = named('', function (s) { return typeof s === 'string' && s.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(s) ? new Uint8Array(global.Buffer.from(s, 'base64')) : null; });
+exports.__base64ToUint8Array = named('', function (s) { if (typeof s === 'string') s = s.replace(/[^A-Za-z0-9+/=]/g, ''); return typeof s === 'string' && s.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(s) ? new Uint8Array(global.Buffer.from(s, 'base64')) : null; });
 exports.__jsc_eval_with_source = named('', function () { return arguments.length ? (0, eval)(String(arguments[0]) + (arguments.length > 1 ? '\n//# sourceURL=' + String(arguments[1]).replace(/\s/g, '_') : '')) : undefined; });
 Object.defineProperty(exports.__jsc_eval_with_source, 'length', { value: 0 });
 function received(v) {
@@ -189,10 +192,10 @@ function received(v) {
   if (typeof v === 'object') return 'an instance of ' + (v.constructor && v.constructor.name || 'Object');
   return 'type ' + typeof v + ' (' + (typeof v === 'string' ? "'" + v + "'" : typeof v === 'bigint' ? v + 'n' : String(v)) + ')';
 }
-exports.__node_internal = { __inited: true, defineErrorCode: function defineErrorCode(e, code) { Object.defineProperty(e, 'code', { value: code, writable: true, enumerable: false, configurable: true }); return e; }, received: received,
+exports.__node_internal = { __inited: true, defineErrorCode: function defineErrorCode(e, code) { if (e === undefined || e === null) return e; Object.defineProperty(e, 'code', { value: code, writable: true, enumerable: false, configurable: true }); return e; }, received: received,
   errInvalidArgType: function errInvalidArgType(name, expected, actual) { return this.defineErrorCode(new TypeError('The "' + name + '" argument must be of type ' + expected + '. Received ' + received(actual)), 'ERR_INVALID_ARG_TYPE'); },
   errMissingArgs: function errMissingArgs(name) { return this.defineErrorCode(new TypeError('The "' + name + '" argument must be specified'), 'ERR_MISSING_ARGS'); },
-  errOutOfRange: function errOutOfRange(name, range, actual) { return this.defineErrorCode(new RangeError('The value of "' + name + '" is out of range. It must be ' + range + '. Received ' + String(actual)), 'ERR_OUT_OF_RANGE'); },
+  errOutOfRange: function errOutOfRange(name, range, actual) { return this.defineErrorCode(new RangeError('The value of "' + name + '" is out of range. It must be ' + range + '. Received ' + (typeof actual === 'string' ? "'" + actual + "'" : String(actual))), 'ERR_OUT_OF_RANGE'); },
   isThenable: function isThenable(v) { return !!v && typeof v.then === 'function'; } };
 
 // ---- CompressionStream, DecompressionStream: the zlib streams as a pair of web streams
