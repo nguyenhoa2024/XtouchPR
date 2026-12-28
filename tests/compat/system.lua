@@ -48,4 +48,13 @@ do local t = device.wifi_operation_info() eq(t.operating, false) eq(t.associatin
 eq(sys.set_language('vi-VN'), true) eq(sys.set_language(''), false) eq(sys.set_location_services(true), false) eq(app.set_tcc(qq, 'kTCCServiceCamera', 2), false)
 do local p = file.currentdir() .. '/x.mobileconfig' file.write(p, 'data') eq(profile.install(p), 'test.profile') local l = profile.list() eq(#l, 1) eq(getmetatable(l) ~= nil, true) local d = l[1] eq(d.PayloadIdentifier, 'test.profile') eq(d.PayloadDisplayName, 'Test') eq(d.InstallDate, 'Date<|:|>2025-12-28T05:33:20.250Z') eq(d.PayloadContent[1].PayloadExpirationDate, 'Date<|:|>2025-12-28T05:33:20.500Z') eq(d.identifier, nil)
   d = profile.fetch('test.profile') eq(d.PayloadIdentifier, 'test.profile') eq(d.identifier, 'test.profile') eq(d.displayName, 'Test') eq(d.data, 'data') eq(d.installDate, 1766900000.25) eq(d.InstallDate, 'Date<|:|>2025-12-28T05:33:20.250Z') profile.clear() eq(#profile.list(), 0) file.remove(p) end
+do
+  local p = file.currentdir() .. "/legacy.mobileconfig"
+  file.write(p, "legacy") eq(profile.install(p), "legacy") file.remove(p)
+  local d = profile.list()[1]
+  eq(d.PayloadIdentifier, "legacy") eq(d.PayloadDisplayName, "Old") eq(d.data, nil)
+  eq(d.InstallDate, "Date<|:|>2025-12-28T05:33:20.250Z")
+  d = profile.fetch("legacy") eq(d.PayloadIdentifier, "legacy") eq(d.data, "raw") eq(d.installDate, 1766900000.25)
+  profile.clear()
+end
 eq(app.pop_banner(qq, 'QQ', 'text'), true)
