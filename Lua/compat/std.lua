@@ -59,6 +59,7 @@ do
   string.from_hex, string.fromhex, string.to_hex, string.tohex = N.from_hex, N.from_hex, N.to_hex, N.to_hex
   string.deflate, string.inflate, string.lzma, string.unlzma, string.crc32 = N.deflate, N.inflate, N.lzma, N.unlzma, N.crc32
   -- (text[, …]) with the C wording: "bad argument #1 to 'string.md5' (string expected, got no value)"; numbers count as text
+  P.textfn = N.textfn                                                      -- for system.lua
   local function cfn(name, k, f, as) return N.textfn(f, k, as or 'string.' .. name) end
   local b64, unb64, unhex = string.base64_encode, string.base64_decode, utils.hex_decode
   string.base64_encode, string.base64_decode = cfn('base64_encode', 1, function(s) return b64(s) end), cfn('base64_decode', 1, function(s) return unb64(s) end)

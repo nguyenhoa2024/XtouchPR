@@ -43,7 +43,7 @@ local function ask(kind, spec)
 end
 local function missing(fn) return fn .. ': chỉ có trên iOS, hoặc hệ thống từ chối' end
 local function gone(fn) return fn .. (sys.interface_language():sub(1, 2) == 'vi' and ' đã bị xóa vì lý do chính sách' or ' has been removed for policy reasons') end      -- in the language of the interface, as in the original
-local function removed(fn) return function() error(gone(fn), 2) end end
+local function removed(fn) return P.textfn(function() error(gone(fn), 3) end, 0, fn) end                -- a C function there: the calling line is in front, also in `return app.inject()`
 
 -- ---------- app ----------
 do

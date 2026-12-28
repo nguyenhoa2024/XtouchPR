@@ -1094,8 +1094,8 @@ static void screen_opt(lua_State *L,int i,const char *name,const char *fn,const 
 }
 static int color_is(lua_State *L,int a){                                    /* screen.is_colors(points[, degree]), img:is_colors */
     if(!lua_istable(L,a)) return a==1?arg_fail(L,a,"colors","screen.is_colors","table"):luaL_argerror(L,a,IS_USAGE);
-    if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     if(a==1) screen_opt(L,2,"color_sim","screen.is_colors","opt.number");
+    if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     int miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), rad=a==1?color_whole(L,a,"xy_tolerance",100000):color_num(L,a,"xy_tolerance",0,0,100000);
     lua_Integer d=a==1 && lua_type(L,2)==LUA_TNUMBER && lua_tonumber(L,2)<0?1:luaL_optinteger(L,a+1,a==1?100:90); size_t n;      /* below 0 is 1 on the screen: black passes for grey 199, not for 200, whatever the number (observed 27 Dec 2026) */
     const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
