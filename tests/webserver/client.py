@@ -28,13 +28,21 @@ class Reply:
     def j(s):
         try: return json.loads(s.body)
         except ValueError: return {}
+def record(data, r, out=os.environ.get("MOC_TRACE_WEB")):
+    """tests/apitrace: which addresses were asked, how each answered, from which line"""
+    if not out: return
+    f = sys._getframe(1)
+    while f.f_code.co_name in ("raw", "req", "post") and f.f_back: f = f.f_back
+    try: a, code = data.split(b"\r\n")[0].decode().split(" "), json.loads(r.body).get("code", 0) if r.body[:1] == b"{" else 0
+    except (ValueError, AttributeError): return
+    if len(a) == 3: open(out, "a", encoding="utf-8").write("%s %s\t%s\t%s\t%d\t%s\n" % (a[0], a[1].split("?")[0], r.status, code, f.f_lineno, r.j.get("message", "") if isinstance(r.j, dict) else ""))
 def connect(): c = socket.create_connection(("127.0.0.1", PORT)); c.settimeout(20); return c
 def raw(data, half=False):
     c = connect()
     try: c.sendall(data)
     except OSError: pass
     if half: c.shutdown(socket.SHUT_WR)
-    return drain(c, data.startswith(b"HEAD "))
+    r = drain(c, data.startswith(b"HEAD ")); record(data, r); return r
 def drain(c, nobody=False):
     """One answer, as every HTTP client reads it: to the end it announces, then this side closes. Without a length: until the server closes."""
     out, want = b"", None
@@ -366,7 +374,8 @@ def test_device_commands():
     write("lua/scripts/boot.lua", "x"); is_("/select_startup_script_file", {"filename": "boot.lua"}, 0); is_("/select_startup_script_file", {"filename": "none"}, 4); is_("/set_startup_run_on", b"", 0); check(is_("/get_startup_conf", b"", 0)["data"] == {"startup_run": True, "startup_script": "lua/scripts/boot.lua"}, "start-up script"); is_("/set_startup_run_off", b"", 0)
     is_("/get_record_conf", b"", 0, {"record_volume_up": False, "record_volume_down": False, "record_legacy_format": False}); is_("/set_record_volume_up_on", b"", 0); check(is_("/get_record_conf", b"", 0)["data"]["record_volume_up"] is True, "record volume +"); is_("/set_record_volume_up_off", b"", 0); is_("/start_record", b"", 0); check(is_("/record_state", b"", 0)["data"]["recording"] is True, "it records"); check(is_("/stop_record", b"", 0)["data"]["path"] == "/lua/scripts/rec_1.lua", "the recording"); is_("/stop_record", b"", 1); is_("/set_no_nosim_alert_on", b"", 1); is_("/set_no_low_power_alert_off", b"", 0)
     calls(); is_("/set_device_name", {"name": "Ann"}, 0); is_("/set_device_name", {}, 8); is_("/set_brightness", {"level": 0.5}, 0); is_("/set_brightness", {"level": 2}, 8); is_("/set_volume", {"level": 0.25}, 0); is_("/clear_app_data", {}, 8)
-    check(calls() == ["name Ann", "brightness 0.5", 'network volume {"value":0.25}'], "commands reach the device"); is_("/unlock_screen", b"", 0); is_("/lock_screen", b"", 0); check(calls() == ["wake", "key HOMEBUTTON 1", "key HOMEBUTTON 0", "key LOCK 1", "key LOCK 0"], "lock and unlock")
+    before = calls(); is_("/clear_app_data", {"bid": "com.demo"}, 0); check(calls() == ["host sys_clear com.demo"], "the data of the application named, once"); is_("/set_click_volume_up_action", "1", 0); check(is_("/get_volume_action_conf", b"", 0)["data"]["click_volume_up"] == "1", "volume + is set"); is_("/set_click_volume_up_action", "0", 0)
+    check(before == ["name Ann", "brightness 0.5", 'network volume {"value":0.25}'], "commands reach the device"); is_("/unlock_screen", b"", 0); is_("/lock_screen", b"", 0); check(calls() == ["wake", "key HOMEBUTTON 1", "key HOMEBUTTON 0", "key LOCK 1", "key LOCK 0"], "lock and unlock")
     d = is_("/device_auth_info", b"", 0)["data"]; check({"nowDate", "expireDate", "licenceName"} <= set(d) and d["expireDate"] > d["nowDate"], "licence dates"); d = is_("/is_remote_access_opened", b"", 0)["data"]; check(d["opened"] is True and d["webserver_url"].endswith(":%d/" % PORT), "address: %s" % d); is_("/open_remote_access", b"", 0)
     calls(); is_("/respring", b"", 0); is_("/reboot2", b"", 0); is_("/halt", b"", 0); check(calls() == ["respring", "reboot", "halt"], "the three commands reach the device once each, in this order")
     is_("/uicache", b"", 0); is_("/clear_all", b"", 0); is_("/set_click_volume_down_action", "1", 0); is_("/set_hold_volume_down_action", "0", 0); v = is_("/get_volume_action_conf", b"", 0)["data"]; check(v["click_volume_down"] == "1" and v["hold_volume_down"] == "0", "volume - actions are set: %s" % v); is_("/set_click_volume_down_action", "x", 8); is_("/set_hold_volume_down_action", b"", 8)

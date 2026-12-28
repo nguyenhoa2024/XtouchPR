@@ -246,7 +246,7 @@ enum SystemControl {
     static func apps() -> [App]? { [App(id: "com.demo", name: "Demo", version: "1", type: "User", bundle: "/b", data: "/d"), App(id: "com.apple.x", name: "X", version: "2", type: "System", bundle: "/s", data: "")] }
     static func reason(_ c: Int32) -> String { "code \(c)" }
 }
-enum SystemHost { static func run(_ kind: String, _ spec: [String: Any]) throws -> [String: Any] { mock_call("host \(kind)"); return [:] } }
+enum SystemHost { static func run(_ kind: String, _ spec: [String: Any]) throws -> [String: Any] { mock_call(kind == "sys_clear" ? "host sys_clear \(spec["bid"] ?? "")" : "host \(kind)"); return [:] } }
 final class VolumeKeys { nonisolated(unsafe) static let shared = VolumeKeys(); static let enabledKey = "volumeShortcut", pressUp = "clickVolumeUp", pressDown = "clickVolumeDown", holdUp = "holdVolumeUp", holdDown = "holdVolumeDown"; func apply() {} }
 func setScreenBrightness(_ v: Double) -> Bool { mock_call("brightness \(v)"); return true }
 func moc_host_network(_ kind: UnsafePointer<CChar>?, _ spec: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?, _ c: UnsafeMutableRawPointer?, _ stop: (@convention(c) (UnsafeMutableRawPointer?) -> Int32)?) -> Int32 {
