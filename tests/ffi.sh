@@ -9,7 +9,7 @@ U=${MOC_SWIFT_USR:-}
 CC="$U/bin/clang"; L="$U/lib/swift/linux"
 I=(-I Lua -I iOS -isystem "$U/lib/swift" -isystem "$U/lib/swift/Block")
 C=(-D_DEFAULT_SOURCE -DMOC_DISPATCH_TEST -O1 -g -fblocks -fPIC)
-SRC=(iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c tests/ffi/run.c tests/ffi/mockobjc.c Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c third_party/alien/alien.c third_party/lua-spawn/spawn_posix.c third_party/cffi-lua/*.cc)
+SRC=(iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c tests/ffi/run.c tests/ffi/mockobjc.c tests/ffi/mockhid.c Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c third_party/alien/alien.c third_party/lua-spawn/spawn_posix.c third_party/cffi-lua/*.cc)
 fail=0
 build() {
   local f=$1 o std=(-std=gnu11) warn=(-w)

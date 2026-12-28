@@ -1,5 +1,8 @@
 /* Property list values, blocks, Objective-C runtime helpers, IOHIDEvent*, notifications and CPDistributedMessagingCenter for scripts. See ffi_apple.h. Private functions are looked up at run time;
    a missing one gives nil and a reason. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE                                                        /* RTLD_DEFAULT on Linux */
+#endif
 #include "ffi_apple.h"
 #ifdef MOC_HAS_DISPATCH
 #include <dlfcn.h>
@@ -166,6 +169,13 @@ static int l_block_release(lua_State *L) { void *b = moc_ptr_opt(L, 1); if (b) B
 static int l_block_sign(lua_State *L) { if (!moc_ptr_arg(L, 1)) return luaL_argerror(L, 1, "block expected"); lua_settop(L, 1); return 1; }
 static int l_ptr_same(lua_State *L) { lua_pushlightuserdata(L, lua_isnoneornil(L, 1) ? NULL : moc_ptr_any(L, 1)); return 1; }
 
+/* MOC_DISPATCH_TEST: tests/ffi.sh on Linux, where tests/ffi/mockhid.c has the functions of IOKit */
+#if defined(__APPLE__) || defined(MOC_DISPATCH_TEST)
+#define MOC_HID_EVENTS
+static void *symbol(const char *library, const char *name) { void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h || !library ? dlsym(h, name) : NULL; }
+static int missing(lua_State *L, const char *name) { lua_pushnil(L); lua_pushfstring(L, "%s: not available on this iOS version", name); return 2; }
+#endif
+
 #if defined(__APPLE__)
 #include <dispatch/dispatch.h>
 #include <mach/mach.h>
@@ -179,8 +189,6 @@ extern void objc_release(id o);
 extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *pool);
 #define SEND(type, ...) ((type(*)(id, SEL, ##__VA_ARGS__))objc_msgSend)
-static void *symbol(const char *library, const char *name) { void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h ? dlsym(h, name) : NULL; }
-static int missing(lua_State *L, const char *name) { lua_pushnil(L); lua_pushfstring(L, "%s: not available on this iOS version", name); return 2; }
 static id object_arg(lua_State *L, int i) { return (id)moc_ptr_any(L, i); }
 static id text(const char *s) { return SEND(id, const char *)((id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), s); }
 
@@ -314,8 +322,15 @@ static int l_choose(lua_State *L) {
   return 1;
 }
 
+#endif
+
+#ifdef MOC_HID_EVENTS
 /* ---------- IOHIDEvent ---------- */
+#ifdef __APPLE__
 #define IOKIT "/System/Library/Frameworks/IOKit.framework/IOKit"
+#else
+#define IOKIT NULL
+#endif
 #define HID(ret, name, ...) static ret (*name)(__VA_ARGS__); if (!name) name = (ret(*)(__VA_ARGS__))symbol(IOKIT, "IOHID" #name); if (!name) return missing(L, "IOHID" #name)
 static void *event_arg(lua_State *L, int i) { void *e = moc_ptr_arg(L, i); if (!e) luaL_argerror(L, i, "event expected"); return e; }
 static uint32_t u32(lua_State *L, int i) { return (uint32_t)luaL_checkinteger(L, i); }
@@ -419,6 +434,9 @@ static int l_hid_register(lua_State *L) {
   return 1;
 }
 
+#endif
+
+#if defined(__APPLE__)
 /* ---------- notifications ---------- */
 extern Ref CFNotificationCenterGetLocalCenter(void), CFNotificationCenterGetDarwinNotifyCenter(void);
 typedef void (*NoteCallback)(Ref center, void *observer, Ref name, const void *object, Ref info);
@@ -638,10 +656,7 @@ const luaL_Reg MOC_SYSTEM_FNS[] = {
   {"Block_release", l_block_release}, {"release_fixed_block", l_block_release}, {"new_fixed_block_8", l_block_8}, {"new_fixed_block_x", l_block_x}, {"new_fixed_block_x_stret", l_block_x_stret},
   {"new_block_to_wrap_funcptr", l_block_wrap}, {"sign_block_invoke", l_block_sign}, {"sign_block_copy_helper", l_block_sign}, {"sign_block_dispose_helper", l_block_sign},
   {"make_ptr_callable", l_ptr_same}, {"make_ptr_readable", l_ptr_same},
-#if defined(__APPLE__)
-  {"objc_autorelease", l_autorelease}, {"objc_autoreleasePoolPop", l_pool_pop}, {"objc_autoreleasePoolPush", l_pool_push}, {"objc_choose", l_choose}, {"objc_description", l_description},
-  {"objc_getAssociatedObject", l_assoc_get}, {"objc_release", l_release}, {"objc_removeAssociatedObjects", l_assoc_remove}, {"objc_retain", l_retain}, {"objc_setAssociatedObject", l_assoc_set},
-  {"objc_throw", l_throw}, {"objc_try_catch", l_try_catch}, {"objc_try_only", l_try_only},
+#ifdef MOC_HID_EVENTS
   {"IOHIDEventAppendEvent", l_hid_append}, {"IOHIDEventCreateDigitizerEvent", l_hid_digitizer}, {"IOHIDEventCreateDigitizerFingerEventWithQuality", l_hid_finger}, {"IOHIDEventCreateKeyboardEvent", l_hid_keyboard},
   {"IOHIDEventGetAttributeData", l_hid_data}, {"IOHIDEventGetAttributeDataLength", l_hid_data_length}, {"IOHIDEventGetAttributeDataPtr", l_hid_data_ptr}, {"IOHIDEventGetChildren", l_hid_children},
   {"IOHIDEventGetEventFlags", l_hid_flags}, {"IOHIDEventGetFloatValue", l_hid_float}, {"IOHIDEventGetFloatValueWithOptions", l_hid_float_opt}, {"IOHIDEventGetIntegerValue", l_hid_int},
@@ -649,6 +664,11 @@ const luaL_Reg MOC_SYSTEM_FNS[] = {
   {"IOHIDEventRemoveEvent", l_hid_remove}, {"IOHIDEventSetAttributeData", l_hid_set_data}, {"IOHIDEventSetEventFlags", l_hid_set_flags}, {"IOHIDEventSetFloatValue", l_hid_set_float},
   {"IOHIDEventSetFloatValueWithOptions", l_hid_set_float_opt}, {"IOHIDEventSetIntegerValue", l_hid_set_int}, {"IOHIDEventSetIntegerValueWithOptions", l_hid_set_int_opt}, {"IOHIDEventSetSenderID", l_hid_set_sender},
   {"IOHIDEventSetTimeStamp", l_hid_set_time}, {"IOHIDEventSystemClientCreate", l_hid_client}, {"IOHIDEventSystemClientDispatchEvent", l_hid_dispatch}, {"hid_event_register_callback", l_hid_register},
+#endif
+#if defined(__APPLE__)
+  {"objc_autorelease", l_autorelease}, {"objc_autoreleasePoolPop", l_pool_pop}, {"objc_autoreleasePoolPush", l_pool_push}, {"objc_choose", l_choose}, {"objc_description", l_description},
+  {"objc_getAssociatedObject", l_assoc_get}, {"objc_release", l_release}, {"objc_removeAssociatedObjects", l_assoc_remove}, {"objc_retain", l_retain}, {"objc_setAssociatedObject", l_assoc_set},
+  {"objc_throw", l_throw}, {"objc_try_catch", l_try_catch}, {"objc_try_only", l_try_only},
   {"notification_center_post", l_note_post}, {"notification_center_register_callback", l_note_register}, {"notify_post", l_notify_post}, {"post_distributed_notification", l_note_post_distributed},
   {"cpdistributed_messaging_center_register_callback", l_msg_register}, {"cpdistributed_messaging_center_run_server", l_msg_run}, {"cpdistributed_messaging_center_run_server_on_current_thread", l_msg_run_here},
   {"cpdistributed_messaging_center_send_message", l_msg_send}, {"cpdistributed_messaging_center_send_message_and_receive_reply", l_msg_ask}, {"cpdistributed_messaging_center_stop_server", l_msg_stop},
