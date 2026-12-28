@@ -53,12 +53,17 @@ static const luaL_Reg GLOBALS[] = {{"int_to_pointer", l_int_to_pointer}, {"point
 
 /* (pid, no hang) -> pid, "exited"|"killed"|"stopped", code or nil, reason, errno. Waiting ends with the Stop button, which also ends the child. */
 static int l_waitpid(lua_State *L) {
-  pid_t pid = (pid_t)luaL_checkinteger(L, 1), got;
+  lua_Integer which = luaL_checkinteger(L, 1);
+  luaL_argcheck(L, which >= -INT_MAX && which <= INT_MAX, 1, "not a process id");
+  pid_t pid = (pid_t)which, got;
   int once = lua_toboolean(L, 2), status = 0;
   long us = 1000;
   while ((got = waitpid(pid, &status, WNOHANG)) == 0 || (got < 0 && errno == EINTR)) {
     if (once) { lua_pushinteger(L, 0); return 1; }
-    if (moc_host_should_stop()) { moc_root_kill(pid, SIGKILL); waitpid(pid, &status, 0); moc_lua_poll(L); }
+    if (moc_host_should_stop()) {
+      if (pid > 0) { moc_root_kill(pid, SIGKILL); waitpid(pid, &status, 0); } /* 0 and less: any child, or a whole group with this process in it */
+      moc_lua_poll(L);
+    }
     if (!moc_lock_sleep(us)) usleep((useconds_t)us);
     if (us < 20000) us *= 2;
   }

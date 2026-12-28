@@ -24,7 +24,7 @@ static double clock_of(clockid_t id) { struct timespec t; clock_gettime(id, &t);
 static int l_time(lua_State *L) { lua_pushnumber(L, clock_of(CLOCK_REALTIME)); lua_pushnumber(L, clock_of(CLOCK_MONOTONIC)); return 2; }
 /* ev_poll({fd, events, fd, events, …}, seconds; negative = until something happens) -> {revents, …}. Ends early on Stop. events: 1 read, 2 write; revents also 4 = bad descriptor */
 static int l_poll(lua_State *L) {
-    luaL_checktype(L, 1, LUA_TTABLE); size_t n = lua_rawlen(L, 1) / 2; double limit = luaL_checknumber(L, 2), from = clock_of(CLOCK_MONOTONIC); luaL_argcheck(L, n <= 4096, 1, "too many descriptors");
+    luaL_checktype(L, 1, LUA_TTABLE); size_t n = lua_rawlen(L, 1) / 2; double limit = luaL_checknumber(L, 2), from = clock_of(CLOCK_MONOTONIC); luaL_argcheck(L, n <= 4096, 1, "too many descriptors"); if (limit != limit) limit = 0;
     struct pollfd *p = lua_newuserdatauv(L, (n + 1) * sizeof *p, 0);
     for (size_t i = 0; i < n; i++) {
         lua_rawgeti(L, 1, (lua_Integer)(2 * i + 1)); lua_rawgeti(L, 1, (lua_Integer)(2 * i + 2)); lua_Integer e = lua_tointeger(L, -1);
@@ -56,7 +56,7 @@ static int l_signal(lua_State *L) {
 static int l_signals(lua_State *L) { lua_newtable(L); int n = 0; for (int s = 1; s < SIGNALS; s++) if (came[s]) { came[s] = 0; lua_pushinteger(L, s); lua_rawseti(L, -2, ++n); } return 1; }      /* and forgets them */
 /* ev_child(pid) -> nil (still running) | status, "exited" | "signaled" | "stopped", number. Never waits for other processes: they belong to the engine. */
 static int l_child(lua_State *L) {
-    lua_Integer pid = luaL_checkinteger(L, 1); luaL_argcheck(L, pid > 0, 1, "one process id expected"); int st = 0; pid_t r = waitpid((pid_t)pid, &st, WNOHANG | WUNTRACED); if (r <= 0) return 0;
+    lua_Integer pid = luaL_checkinteger(L, 1); luaL_argcheck(L, pid > 0 && pid <= INT_MAX, 1, "one process id expected"); int st = 0; pid_t r = waitpid((pid_t)pid, &st, WNOHANG | WUNTRACED); if (r <= 0) return 0;
     lua_pushinteger(L, st); if (WIFEXITED(st)) { lua_pushliteral(L, "exited"); lua_pushinteger(L, WEXITSTATUS(st)); } else if (WIFSTOPPED(st)) { lua_pushliteral(L, "stopped"); lua_pushinteger(L, WSTOPSIG(st)); } else { lua_pushliteral(L, "signaled"); lua_pushinteger(L, WTERMSIG(st)); } return 3;
 }
 static int l_stat(lua_State *L) {                                      /* a missing file: nlink 0, as libev */
