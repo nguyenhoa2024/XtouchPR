@@ -64,7 +64,9 @@ static int l_stat(lua_State *L) {                                      /* a miss
 #define F(n) (lua_pushinteger(L, ok ? (lua_Integer)s.st_##n : 0), lua_setfield(L, -2, #n))
     F(dev); F(ino); F(mode); F(nlink); F(uid); F(gid); F(rdev); F(size); F(atime); F(mtime); F(ctime); return 1;
 }
-void moc_compat_net_ev(lua_State *L) { static const luaL_Reg f[] = {{"ev_time", l_time}, {"ev_poll", l_poll}, {"ev_signal", l_signal}, {"ev_signals", l_signals}, {"ev_child", l_child}, {"ev_stat", l_stat}, {NULL, NULL}}; luaL_setfuncs(L, f, 0); }
+/* ev_object(metatable) -> userdata; ev_object() -> the mark every watcher's metatable carries */
+static int l_object(lua_State *L) { static char mark; if (!lua_istable(L, 1)) { lua_pushlightuserdata(L, &mark); return 1; } lua_newuserdatauv(L, 0, 0); lua_pushvalue(L, 1); lua_setmetatable(L, -2); return 1; }
+void moc_compat_net_ev(lua_State *L) { static const luaL_Reg f[] = {{"ev_time", l_time}, {"ev_poll", l_poll}, {"ev_signal", l_signal}, {"ev_signals", l_signals}, {"ev_child", l_child}, {"ev_stat", l_stat}, {"ev_object", l_object}, {NULL, NULL}}; luaL_setfuncs(L, f, 0); }
 extern void moc_host_net_end(void) __attribute__((weak));                 /* iOS/HttpSessions.swift */
 #include "HostPool.h"
 extern int moc_std_forked;                                               /* a forked child must not call the host */
