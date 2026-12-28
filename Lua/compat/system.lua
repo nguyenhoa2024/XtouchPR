@@ -378,10 +378,13 @@ end
 -- ---------- profile: configuration profiles ----------
 do
   local M = {} profile = M package.loaded.profile = M
-  -- list([flags]): identifiers (assumed: the original's list was empty when it was observed)
-  function M.list(...) local v = ... if v ~= nil then v = math.tointeger(number('profile.list', 1, nil, ...)) end if not N.profiles then return list({}), missing('profile.list') end return list(N.profiles(v) or {}) end
+  -- A profile is its own dictionary with the date of installation as text, in list() and in fetch() (the original was asked on 28 Dec 2026: names and types of one profile).
+  local function shown(t) if type(t) == 'table' then for k, v in pairs(t) do if type(v) == 'table' then shown(v) elseif type(v) == 'number' and tostring(k):find 'Date$' then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v + 0.0005)), math.floor((v + 0.0005) % 1 * 1000)) end end end return t end
+  local function one(id) return N.profile and shown(N.profile(id)) or nil end
+  local function ids(fn, v) if not N.profiles then return nil, missing(fn) end return N.profiles(v) or {} end
+  function M.list(...) local v = ... if v ~= nil then v = math.tointeger(number('profile.list', 1, nil, ...)) end local all, e = ids('profile.list', v) if not all then return list({}), e end local o = {} for i, id in ipairs(all) do o[i] = one(id) or { PayloadIdentifier = id } end return list(o) end
   M.filter = M.list
-  function M.fetch(...) local id = text('profile.fetch', 1, nil, ...) if N.profile then return N.profile(id) end return nil end
+  function M.fetch(...) local id = text('profile.fetch', 1, nil, ...) return one(id) end
   local function put(fn, queued) return function(...)
     local path = text(fn, 1, nil, ...) local data = file.exists(path) == 'file' and file.read(path)
     if not data then return nil, ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('[^/]*$')) end
@@ -389,7 +392,7 @@ do
   end end
   M.install, M.import = put('profile.install', false), put('profile.import', true)                     -- import: waits in Settings until the user accepts it (assumed)
   function M.remove(...) local id = text('profile.remove', 1, nil, ...) if N.profile_remove and N.profile and N.profile(id) then N.profile_remove(id) end end
-  function M.clear() for _, id in ipairs(M.list()) do M.remove(id) end end
+  function M.clear() for _, id in ipairs(ids('profile.clear') or {}) do M.remove(id) end end
   package.loaded.vpnconf = vpnconf vpnconf._VERSION = '0.9'                              -- the getters agree with 0.9 (observed 2026-12-25); what connects or changes a configuration was not compared
   local select_, delete, create = vpnconf.select, vpnconf.delete, vpnconf.create
   do local all = vpnconf.list local function mark(l, ...) if type(l) == 'table' and getmetatable(l) == nil then list(l) end return l, ... end function vpnconf.list(...) return mark(all(...)) end end      -- the original's list carries a metatable (taken to be the array mark)

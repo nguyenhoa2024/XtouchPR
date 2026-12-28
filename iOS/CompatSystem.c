@@ -615,6 +615,8 @@ static int profiles_(lua_State *L){
 static int profile_(lua_State *L){
     id c = profiles(), key = text(luaL_checkstring(L, 1)), p = ask1(c, "installedProfileWithIdentifier:", key);
     if(!p) return 0;
+    id stub = answers(p, "stubDictionary") ? ask(p, "stubDictionary") : NULL;      /* PayloadIdentifier, InstallDate, PayloadContent …: what the original gives */
+    if(is(stub, "NSDictionary")){ push(L, stub, 0); return 1; }
     static const char *const names[] = {"identifier","UUID","displayName","organization","profileDescription","installDate","expiryDate",NULL};
     lua_newtable(L); for(int i = 0; names[i]; i++) set(L, names[i], ask(p, names[i]));
     set(L, "data", ask1(c, "installedProfileDataWithIdentifier:", key)); return 1;

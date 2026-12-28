@@ -13,7 +13,6 @@ object	image_object	dm_ocr	MISMATCH	trong mảng trắng đặc lớn hơn chữ
 global		sys.ctlbyname	MISMATCH	tên không có: bản gốc ném “not enough memory”, ở đây nil và lý do (cố ý)	docs/ORIGINAL-20261225.md dòng 1385
 global		file.insert_lines|file_insert_lines	MISMATCH	đối số sai: bản gốc báo lỗi sau khi đã làm hỏng tệp, ở đây báo trước (cố ý)	docs/ORIGINAL-20261225.md “Khác và để nguyên”
 global		file.unzip	MISMATCH	tên có dấu giữ dạng trong tệp zip, bản gốc ghi dạng tách NFD (cố ý)	docs/ORIGINAL-20261225.md “Mạng và tệp”
-global		profile.list	MISMATCH	bản gốc trả một bảng cho mỗi hồ sơ, ở đây là chữ	docs/ORIGINAL-20261225.md “Khác và để nguyên”
 module	inspect	\(call\)	MISMATCH	mô-đun của bản gốc không dùng được (trả true), ở đây là inspect.lua thật	docs/ORIGINAL-20261225.md “Mô-đun mã nguồn mở”
 module	(lcurl|lcurl.safe)	version_info|version	MISMATCH	libcurl 8.24.0 với mbedTLS, bản gốc 7.85.0 với OpenSSL	docs/ORIGINAL-20261225.md “Mạng và tệp”
 module	socket.http	request	MISMATCH	Content-Length không nguyên: bản gốc đọc mãi, ở đây đọc tới khi đóng kết nối (cố ý)	docs/ORIGINAL-20261225.md “Mạng và tệp”
