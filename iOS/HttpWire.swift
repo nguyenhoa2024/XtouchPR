@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// Phần dây HTTP/1.1 dùng chung cho dịch vụ WebDAV và tải tệp lớn lên Web Control: tách tiêu đề, giải mã thân theo luồng
 /// (Content-Length / chunked), tên đăng nhập Basic, chống dò mật khẩu. Thuần Foundation — test trên Linux (tests/webdav).
@@ -252,7 +257,7 @@ enum HttpWire {
     }
 }
 
-/// Chống dò mật khẩu: quá `max` lần sai trong `window` giây (mọi máy cộng chung) -> khoá tới khi lần sai cũ hết hạn.
+/// Chống dò mật khẩu: quá `max` lần sai trong `window` giây (LoginGate giữ một bộ đếm cho mỗi máy gửi) -> khoá tới khi lần sai cũ hết hạn.
 struct LoginLimiter {
     var max = 5
     var window: TimeInterval = 60
@@ -263,6 +268,43 @@ struct LoginLimiter {
         failures.removeAll { now.timeIntervalSince($0) > window || $0 > now }
         return failures.count >= max
     }
+    /// Nothing is remembered any more.
+    mutating func idle(now: Date = Date()) -> Bool { _ = locked(now: now); return failures.isEmpty }
     mutating func failed(now: Date = Date()) { failures.append(now) }
     mutating func succeeded() { failures.removeAll() }
+}
+
+/// One door for every password that comes over the network: sign-in of the web console, WebDAV, log port. Passwords are checked one after the other, so guesses sent together count one by one.
+/// Each sender has its own count, so that a stranger who guesses does not lock out the owner; a wider one for all of them holds against one with many addresses.
+final class LoginGate {
+    static let shared = LoginGate()
+    enum Outcome<Role: Equatable>: Equatable { case open(Role), wrong, locked }
+    private let lock = NSLock(), each: Int, window: TimeInterval
+    private var senders: [String: LoginLimiter] = [:], all: LoginLimiter
+    init(each: Int = 5, all: Int = 60, window: TimeInterval = 60) { self.each = each; self.window = window; self.all = LoginLimiter(max: all, window: window) }
+
+    /// A device can give itself any number of IPv6 addresses in its network (the first 64 bits): they count as one.
+    static func sender(_ peer: String?) -> String {
+        guard let whole = peer?.prefix(while: { $0 != "%" }).lowercased(), !whole.isEmpty else { return "?" }
+        var a = in6_addr()
+        guard whole.utf8.contains(0x3A), inet_pton(AF_INET6, whole, &a) == 1 else { return whole }
+        let b = withUnsafeBytes(of: &a) { [UInt8]($0) }
+        if b[0 ..< 10].allSatisfy({ $0 == 0 }), b[10] == 0xFF, b[11] == 0xFF { return b[12...].map(String.init).joined(separator: ".") }
+        return b[0 ..< 8].map { String(format: "%02x", $0) }.joined()
+    }
+    /// `full`: a password with all rights. Only that one clears the count: whoever knows the password for looking must not get more guesses at the other one by it.
+    func check<Role: Equatable>(from peer: String?, full: Role, now: () -> Date = { Date() }, _ verify: () -> Role?) -> Outcome<Role> {
+        lock.lock(); defer { lock.unlock() }
+        let who = Self.sender(peer), start = now()
+        for k in Array(senders.keys) where senders[k]?.idle(now: start) == true { senders[k] = nil }
+        var mine = senders[who] ?? LoginLimiter(max: each, window: window)
+        if mine.locked(now: start) || all.locked(now: start) { return .locked }
+        guard let role = verify() else {
+            let end = now()
+            mine.failed(now: end); all.failed(now: end); senders[who] = mine
+            return .wrong
+        }
+        if role == full { senders[who] = nil }
+        return .open(role)
+    }
 }

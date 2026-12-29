@@ -58,7 +58,7 @@ def drain(c, nobody=False):
                 if n is not None: want = len(h) + 4 + n
     except OSError as e: out += b"" if out else ("X-Error: %s" % e).encode()
     c.close(); return Reply(out)
-def head(method, path, headers, n): return ("%s %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n" % (method, path, PORT) + "".join("%s: %s\r\n" % h for h in headers.items()) + ("" if n is None else "Content-Length: %d\r\n" % n) + "\r\n").encode()
+def head(method, path, headers, n): return ("%s %s HTTP/1.1\r\n" % (method, path) + ("" if "Host" in headers else "Host: 127.0.0.1:%d\r\n" % PORT) + "".join("%s: %s\r\n" % h for h in headers.items()) + ("" if n is None else "Content-Length: %d\r\n" % n) + "\r\n").encode()
 def req(method, path, body=None, **headers):
     if isinstance(body, (dict, list)): body = json.dumps(body).encode()
     if isinstance(body, str): body = body.encode()
@@ -154,6 +154,67 @@ def test_nothing_waits_for_the_disk():
     tell("hold 1500"); t = time.time(); r = post("/is_running"); p = post("/proc_get", {"key": "nn"}); l = post("/file_list", {"directory": "/"}); check(time.time() - t < 1 and r.status == l.status == 200, "commands while a large file is written: %.1f s" % (time.time() - t))
     tell("password admin right"); t = time.time(); ts = [threading.Thread(target=lambda: post("/api/login", {"password": "wrong"})) for _ in range(3)]; [x.start() for x in ts]; time.sleep(0.05)
     r = post("/is_running"); check(time.time() - t < 0.3, "commands while passwords are checked: %.1f s" % (time.time() - t)); [x.join() for x in ts]
+BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Accept-Language": "en"}
+def sent_from(address, method, path, body=None, port=None, **headers):
+    """The same from another computer: every 127.x.x.x is one."""
+    body = json.dumps(body).encode() if isinstance(body, dict) else body; c = socket.create_connection(("127.0.0.1", port or PORT), 5, (address, 0)); c.settimeout(20)
+    c.sendall(head(method, path, {k.replace("_", "-"): v for k, v in headers.items()}, None if body is None else len(body)) + (body or b"")); return drain(c)
+def test_password_doors():
+    """Whoever knows the password for looking gets no more guesses at the other one by it, and a stranger who guesses locks out himself alone."""
+    tell("password admin right"); tell("password viewer look"); tell("set webOpenLan 0"); enter = lambda who, word: sent_from(who, "POST", "/api/login", {"password": word})
+    check([enter("127.0.0.2", w).status for w in ("a", "b", "c", "d")] == [401] * 4 and enter("127.0.0.2", "look").j.get("role") == "viewer", "four guesses, then the password for looking")
+    check([enter("127.0.0.2", w).status for w in ("e", "f", "right")] == [401, 429, 429], "one more, and it is locked"); check(enter("127.0.0.3", "right").j.get("role") == "admin", "the owner at another computer gets in")
+    check([enter("127.0.0.4", w).status for w in ("a", "b", "c", "d", "right", "a", "b", "c", "d", "right")] == [401, 401, 401, 401, 200] * 2, "the password for everything clears the count"); tell("set webOpenLan 1")
+# Every address of the server and who may use it. A new one in the sources has to be entered here.
+OPEN = ["ANY /", "ANY /index.html", "GET /panel.html", "GET /matrix_dict", "GET /matrix_dict.html", "GET /cc", "GET /cc.html", "GET /upgrade", "GET /upgrade.html", "GET /update", "GET /update.html", "POST /api/login", "POST /api/logout"]
+VIEWER = """ANY /snapshot|GET /api/screen/stream|GET /app_icon|ANY /applist|ANY /is_remote_access_opened|ANY /device_auth_info|ANY /get_volume_action_conf|ANY /get_startup_conf|ANY /get_record_conf|ANY /record_state|ANY /deviceinfo|ANY /file_list|ANY /read_file
+ANY /get_selected_script_file|ANY /check_syntax|ANY /get_user_conf|ANY /is_running|ANY /device_front_orien|ANY /proc_get|GET /api/status|ANY /download_file|GET /read_file|GET /api/log/stream|GET /api/config|GET /api/system/log|GET /api/script|GET /api/app/state
+GET /api/script/selected|GET /api/file|GET /api/script/a.lua|GET /api/file/md5|POST /api/proc-value/get|POST /api/proc-queue/read""".replace("\n", "|").split("|")
+ADMIN = """ANY /touch|ANY /press|ANY /app_run|ANY /app_close|ANY /clear_app_data|ANY /respring|ANY /reboot2|ANY /halt|ANY /restart|ANY /uicache|ANY /clear_all|ANY /close_remote_access|ANY /set_volume_action_conf|ANY /set_startup_conf|ANY /set_click_volume_up_action
+ANY /set_click_volume_down_action|ANY /set_hold_volume_up_action|ANY /set_hold_volume_down_action|ANY /set_startup_run_on|ANY /set_startup_run_off|ANY /select_startup_script_file|ANY /set_record_volume_up_on|ANY /set_record_volume_up_off|ANY /set_record_volume_down_on
+ANY /set_record_volume_down_off|ANY /start_record|ANY /stop_record|ANY /set_record_legacy_format|ANY /set_no_nosim_alert_on|ANY /set_no_nosim_alert_off|ANY /set_no_low_power_alert_on|ANY /set_no_low_power_alert_off|ANY /set_no_need_pushid_alert_on
+ANY /set_no_need_pushid_alert_off|ANY /set_device_name|ANY /set_volume|ANY /lock_screen|ANY /unlock_screen|ANY /open_remote_access|ANY /bind_code|ANY /encript_file|ANY /api/check-xxt|ANY /api/mouse|ANY /api/keyboard|POST /encript|GET /download_encript
+ANY /api/cc/devices|ANY /api/cc/scan|ANY /api/cc/run|ANY /api/cc/picture|ANY /api/update|PUT /api/update/package|ANY /api/update/package|ANY /update_deb|ANY /install_deb|POST /api/run|POST /api/stop|POST /api/script/pause|POST /api/script/resume|GET /api/pasteboard/read
+POST /api/pasteboard/write|PUT /api/config|DELETE /api/system/log|PUT /api/script/selected|POST /api/script/run|POST /api/script/stop|POST /api/file/move|POST /api/file/copy|PUT /api/file|DELETE /api/file|PUT /api/script/a.lua|DELETE /api/script/a.lua
+POST /api/script/a.lua/run|POST /api/script/a.lua/debug|POST /api/proc-value/put|POST /api/proc-queue/push|POST /api/proc-queue/pop|POST /api/proc-queue/clear|POST /api/proc-dict/run|ANY /write_file|PUT /write_file|ANY /remove_file|ANY /rename_file|ANY /mkdir|ANY /rmdir
+ANY /select_script_file|ANY /launch_script_file|ANY /spawn|ANY /recycle|ANY /set_user_conf|ANY /stop_script|ANY /pause_script|ANY /resume_script|ANY /proc_put|ANY /proc_queue_push|ANY /proc_queue_pop|ANY /proc_queue_clear|ANY /set_brightness|ANY /image_to_album""".replace("\n", "|").split("|")
+def test_who_may_do_what():
+    known, found = {r.split(" ")[1] for r in OPEN + VIEWER + ADMIN}, set(); top = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../iOS/")
+    for name in ("WebControl", "WebConsoleApi", "WebApiCompat", "NetCore", "UpdatePackage"):
+        text = open(top + name + ".swift", encoding="utf-8").read()
+        for part in re.findall(r"static let (?:apiRoutes|compatRoutes|routes)[^=]*= \[(.*?)\n    \]|static let (?:routes|all): Set<String> = \[(.*?)\]", text, re.S): found |= set(re.findall(r'"(/[a-z0-9_/.-]+)"', " ".join(part)))
+        if name == "WebControl": found |= {p for l in text.split("\n") if re.match(r'        case \((_|"[A-Z]+"), "/', l) for p in re.findall(r'"(/[a-z0-9_/.-]+)"', l)}
+    check(len(found) > 100 and not found - known - {"/api/app/register", "/ui"}, "addresses without an entry: %s" % sorted(found - known - {"/api/app/register", "/ui"}))
+    tell("password admin right"); tell("password viewer look"); tell("set webOpenLan 0"); write("lua/scripts/a.lua", "return 1\n"); write("one.txt", "1"); calls()
+    A, V = ["Bearer %s" % sent_from("127.0.0.5", "POST", "/api/login", {"password": w}).j.get("token") for w in ("right", "look")]
+    def ask(r, **h):
+        m, p = r.split(" "); m = "POST" if m == "ANY" else m; p += {"/api/file": "?path=/one.txt", "/api/file/md5": "?path=/one.txt", "/write_file": "?filename=/one.txt" if m == "PUT" else "", "/api/update/package": "?filename=a.tipa"}.get(p, "")
+        if "stream" in p: m = "HEAD"
+        return raw(head(m, p, {k.replace("_", "-"): v for k, v in h.items()}, None if m in ("GET", "HEAD") else 2) + (b"" if m in ("GET", "HEAD") else b"{}")).status
+    for r in VIEWER + ADMIN: check(ask(r) == 401 and ask(r, Authorization="Bearer " + "0" * 64) == 401, "without signing in: %s %s" % (r, ask(r)))
+    for r in ADMIN: check(ask(r, Authorization=V) == 403, "signed in for looking: %s %s" % (r, ask(r, Authorization=V)))
+    for r in VIEWER: check(ask(r, Authorization=V) not in (401, 403), "looking is allowed: %s %s" % (r, ask(r, Authorization=V)))
+    tell("set webOpenLan 1")
+    for r in ADMIN:                                          # nobody here has signed in: the network itself is trusted, web sites in it are not
+        check(ask(r, **BROWSER) == 401, "a web site that does not say who it is: %s %s" % (r, ask(r, **BROWSER))); check(ask(r, Origin="http://evil.com", **BROWSER) == 401 and ask(r, Referer="http://evil.com/x", **BROWSER) == 401, "a foreign web site: " + r)
+    for r in VIEWER: check(ask(r, Origin="http://evil.com") == 401 and ask(r, **BROWSER) not in (401, 403), "typed into a browser: %s %s" % (r, ask(r, **BROWSER)))
+    got = [[x for x in calls() if x != "capture"], read("one.txt"), read("lua/scripts/a.lua"), tell("engine")]; check(got == [[], b"1", b"return 1\n", "false false"], "nothing has happened: %s" % got)
+    own = "http://127.0.0.1:%d" % PORT
+    for how in (dict(Origin=own), dict(Referer=own + "/panel.html"), dict(Authorization=A), {"Content-Type": "application/json"}): check(req("POST", "/recycle", b"{}", **BROWSER, **how).status == 200, "our own page: %s" % how)
+    check(all(post("/recycle", "{}", **h).status == 200 for h in ({}, {"User-Agent": "curl/8.5.0"}, {"User-Agent": "Mozilla/4.0 (compatible; Win32; WinHttp.WinHttpRequest.5)", "Accept-Language": "vi"})), "tools of the network, as before")
+def test_allowed_computer():
+    """The port of TouchElf: the computer is allowed, web sites in its browser are not."""
+    p = socket.socket(); p.bind(("127.0.0.1", 0)); port = p.getsockname()[1]; p.close(); check(tell("elf %d 1" % port) == "ok", "opens"); time.sleep(0.1)
+    ask = lambda path="/recycle", **h: sent_from("127.0.0.1", "POST", path, b"{}", port, **h).status
+    check(ask() == 200 and ask(User_Agent="curl/8") == 200, "tools of that computer"); check([ask(Origin="http://evil.com"), ask(Host="evil.com"), ask("/is_running", Origin="http://evil.com"), ask(**{k.replace("-", "_"): v for k, v in BROWSER.items()})] == [403] * 4, "web sites")
+    tell("elf %d 0" % port); time.sleep(0.1); check(ask() == 403 and ask("/is_running") == 403, "another computer"); tell("elf 0")
+def test_pages_are_ours():
+    for p in ("/screen", "/panel.html", "/cc", "/matrix_dict", "/upgrade"): r = req("GET", p); check("frame-ancestors 'self'" in r.h.get("content-security-policy", ""), "in no frame of another site: " + p); check("frame-ancestors" in req("GET", p, If_None_Match=r.h["etag"]).h.get("content-security-policy", ""), "nor when it is kept: " + p)
+    tell("log <script>alert(1)</script>"); r = req("GET", "/api/system/log"); check(r.h.get("content-type", "").startswith("text/html") and r.h.get("content-security-policy", "").startswith("sandbox;"), "the log is a page, as in the original; nothing in it runs: %s" % r.h)
+def test_two_readings():
+    for h in ("Content-Length: 0\r\nContent-Length: 2", "Host: 127.0.0.1\r\nHost: evil.com", "Content-Length: 2\r\nTransfer-Encoding: chunked"):
+        for line in ("POST /is_running", "PUT /write_file?filename=/two.txt"): r = raw(("%s HTTP/1.1\r\n%s\r\n\r\nab" % (line, h)).encode()); check(r.status == 400, "%s, %r: %s" % (line, h, r.reason))
+    check(read("two.txt") is None, "nothing was written")
 def test_login():
     tell("password admin right"); tell("password viewer look"); tell("set webOpenLan 0")
     r = post("/api/login", {"password": "right"}); a = r.j.get("token"); v = post("/api/login", {"password": "look"}).j.get("token"); A, V = "Bearer %s" % a, "Bearer %s" % v

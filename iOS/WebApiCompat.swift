@@ -355,8 +355,13 @@ enum WebApiCompat {
 
     /// The page the original answers for a file it cannot send.
     static func errorPage(_ code: Int, _ text: String) -> String {
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>HTTP Error \(code)</title></head><body><h1>HTTP Error \(code): \(text)</h1><h3></h3></body></html>"
+        let text = text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>HTTP Error \(code)</title></head><body><h1>HTTP Error \(code): \(text)</h1><h3></h3></body></html>"
     }
+    /// Our own pages: no other site may show them in a frame, where a click meant for it would land on them.
+    static let pagePolicy = ["Content-Security-Policy": "base-uri 'none'; object-src 'none'; frame-ancestors 'self'"]
+    /// What scripts wrote and a browser shows as a page (the log is text/html, as in the original): text, nothing in it runs or loads.
+    static let textPolicy = ["Content-Security-Policy": "sandbox; default-src 'none'"]
 
     // MARK: vai trò route tương thích (mọi phương thức, 1ferver gốc). Bảng DUY NHẤT — WebControlServer.compatRoutes trỏ vào đây.
     // Đọc = viewer; mọi route ghi/chạy/đổi cấu hình = admin.
@@ -817,7 +822,7 @@ enum WebApiCompat {
         var head = "HTTP/1.1 \(code) \(reason)\r\n"
         if code != 204 { head += "Content-Type: \(contentType)\r\n" }
         for (k, v) in extra.sorted(by: { $0.key < $1.key })
-        where !k.isEmpty && !k.contains("\r") && !k.contains("\n") && !k.contains(":") && !v.contains("\r") && !v.contains("\n") {
+        where !k.isEmpty && !(k + v).utf8.contains(where: { $0 == 13 || $0 == 10 || $0 == 0 }) && !k.utf8.contains(0x3A) {        // by byte: CR LF together are one Character
             head += "\(k): \(v)\r\n"
         }
         if code != 204, let bodyCount { head += "Content-Length: \(bodyCount)\r\n" }

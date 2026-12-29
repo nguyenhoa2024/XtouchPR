@@ -23,6 +23,7 @@ func connections() -> Int {
     }.count
 }
 func listening(_ fd: Int32) -> Bool { var v: Int32 = 0, n = socklen_t(4); return getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &v, &n) == 0 && v != 0 }
+nonisolated(unsafe) var elf: WebDoor?
 func command(_ c: [String]) -> String {
     let d = UserDefaults.standard, on = c.last == "1"
     switch c[0] {
@@ -45,6 +46,12 @@ func command(_ c: [String]) -> String {
     case "pagebreak": PageServer.shared.breakDown(); return "ok"
     case "tls": server.setUseTLS(on); return "\(server.useTLS)"
     case "quit": WebControlServer.quit(); return "ok"
+    /// elf <port> <1|0>: a TouchElf port, for a computer that is allowed or not (NetServices.startTouchElf). elf 0: closed.
+    case "elf":
+        elf?.cancel(); elf = nil
+        guard let p = UInt16(c[1]), p > 0 else { return "ok" }
+        let main = WebDoor.last; elf = WebDoor(port: p); WebDoor.last = main
+        elf?.onLink = { server.adoptTouchElf($0, trusted: on) }; elf?.start(queue: DispatchQueue(label: "elf")); return elf == nil ? "no" : "ok"
     case "set": d.set(on, forKey: c[1]); return "ok"
     case "password": return "\(c.count > 2 ? WebAuth.setPassword(c[2], role: WebRole(rawValue: c[1])!) : WebAuth.clearPassword(role: WebRole(rawValue: c[1])!))"
     case "calls": let p = mock_calls()!; defer { free(p) }; return String(cString: p).split(separator: "\n").joined(separator: "|")
