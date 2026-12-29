@@ -52,7 +52,6 @@ do
   eq(u { a = 1.0 }, 'a=1') eq(u { a = '1.0' }, 'a=1.0') eq(u { a = '7\n' }, 'a=7%0A') eq(u { a = 1 / 3 }, 'a=0.3333333333333333') eq(u { a = 1e20 }, 'a=1e%2B20') eq(u { a = { [1] = 1, [3] = 3 } }, 'a%5B0%5D=1') eq(u { a = { 1, x = 2 } }, 'a%5B1%5D=1&a%5Bx%5D=2') eq(u { a = json.null }, 'a=%3Cnull%3E') eq(u { a = print, b = 1 }, 'b=1')
   eq(d('a[b=1').a.b, '1') eq(d('a=%00b').a, '') eq(d('a[][b]=1&a[][b]=2').a.b, '2') eq(d('a[]=1&a[]=2').a, '2') eq(d('a[1]=x&a[2]=y').a['1'], 'x') eq(d('a[0]=x&a[1]=y').a[1], 'x') eq(http.unescape '%FF', '\xFF') eq(http.unescape '\xFF', '') eq(http.unescape '%41%zz%', 'A%zz%')
 end
-eq(x509_verify(), true)
 
 -- keys of another task answer an open box; sys.dismiss_alerts closes it (without that a box with no time limit stayed for ever)
 do

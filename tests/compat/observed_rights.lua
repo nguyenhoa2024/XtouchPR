@@ -36,7 +36,7 @@ eq(err(sys.lchownmod_r, D, uid, gid, 'rwx'), "bad argument #4 to 'sys.lchownmod_
 -- rights left out: all of them are taken away (the folder last, so the file inside is reached)
 eq(sys.lchmod(F), 0) eq(st('d/f'), '---------') eq(sys.lchmod(F, 420), 0) eq(sys.chmod(F), 0) eq(st('d/f'), '---------') eq(sys.lchmod(F, 420), 0)
 local function gone(t) eq(st('d'), '---------', t) eq(sys.lchmod(D, 493), 0) eq(st('d/f'), '---------', t) eq(sys.lchmod_r(D, 493), 0) both('rwxr-xr-x', t) end      -- the file is looked at once the folder can be entered again
-eq(sys.lchmod_r(D), 0) gone('none') eq(sys.lchmod_r(D, nil), 0) gone('nil') eq(sys.lchmod_r(D, ''), 0) gone('empty')
+eq(sys.lchmod_r(D), 0) gone('none') eq(sys.lchmod_r(D, nil), 0) gone('nil') eq(sys.lchmod_r(D, ''), 0) both('rwxr-xr-x', 'empty')
 eq(sys.lchownmod_r(D, uid, gid), 0) gone('ownmod three') eq(sys.lchownmod_r(D, uid), 0) gone('ownmod two') eq(sys.lchownmod_r(D), 0) gone('ownmod one')
 os.remove(F) lfs.rmdir(D) lfs.rmdir(R) eq(lfs.attributes(R, 'mode'), nil)
 print('observed_rights ok')

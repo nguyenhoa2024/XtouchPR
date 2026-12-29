@@ -48,6 +48,9 @@ local function decode(v)
   for k, x in pairs(v) do out[k] = decode(x) end
   return out
 end
+-- Names of the JavaScript modules that no Lua module has (seen on 1.3.8-20261225, 29 Dec 2026): always texts, empty when the device has none. Made here: a number of the device may be too long for JavaScript.
+local function about(key, form) return function() local v = sys.MGCopyAnswer(key) if v == nil then return '' end return form and math.type(v) == 'integer' and form:format(v) or tostring(v) end end
+local ONLY = { ['device.ecid'] = about('UniqueChipID', '%016X'), ['device.chipid'] = about('ChipID', '%08X'), ['device.imei'] = about('InternationalMobileEquipmentIdentity'), ['device.bluetooth_mac'] = about('BluetoothAddress') }
 return function(target, name, j)
   local list = json.decode(j)
   local n, args = #list, {}
@@ -65,6 +68,7 @@ return function(target, name, j)
     local t = _G
     if target ~= '_G' then t = _G[target] if type(t) ~= 'table' then local found, m = pcall(require, target) t = found and m or nil end end
     f = (type(t) == 'table' or type(t) == 'userdata') and t[name] or nil
+    if f == nil then f = ONLY[target .. '.' .. name] end
     if f == nil then error(target .. '.' .. name .. ' is not available here', 0) end
     if type(f) ~= 'function' then return '[' .. encode(f, {}) .. ']' end
   end

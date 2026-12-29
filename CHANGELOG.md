@@ -7,6 +7,13 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ### Sửa lỗi
 - Thư mục gốc: mở một tệp không còn thỉnh thoảng làm ứng dụng thoát.
 - `objc.try`, `objc.trycatch` trả đúng ngoại lệ Objective-C thay vì báo lỗi.
+- `x509_verify` kiểm chuỗi chứng chỉ thật; trước đây luôn trả `true`.
+- Vuốt bằng `touch` nhanh và đều như bản gốc.
+- `sys.lchmod_r`, `sys.chmod` với quyền là chuỗi rỗng giữ nguyên quyền của tệp.
+- `sys.setuid`, `sys.setgid` và các lệnh cùng nhóm trả 0 khi số không đổi.
+- Mô-đun `dm` nhận từ điển và ma trận rỗng, báo lỗi đúng câu của bản gốc.
+- JavaScript: `screen.is_color`, `screen.find_color`, `app.isRunning`, `app.dataPath`, kiểu nội dung của `Request`, `Response` và `fetch` trả như bản gốc; `device` có `ecid`, `chipid`, `imei`, `bluetooth_mac`.
+- `ui_element.click` trả thêm `action`, `matchedText`, `targetVerified`.
 
 ## 0.51 (build 55) — 2026-12-29
 

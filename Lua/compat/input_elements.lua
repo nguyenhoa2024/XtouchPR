@@ -209,7 +209,8 @@ local function drag(x1, y1, x2, y2, ms) local a, b = xy(x1, y1) local c, d = xy(
 local A = {}
 local function aim(c, v) if type(v) ~= 'table' then fail(c, 1, 'selector or element table expected') end return v end
 local function wording(c, n, v) if type(v) ~= 'string' and type(v) ~= 'number' then fail(c, 2, 'string expected, got ' .. plain(n, 2, v)) end return tostring(v) end
-function A.click(c, ui, v, o) aim(c, v) o = options(c, 2, o) local e, why = target(c, ui, v, o) if not e then return nil, why end return tap(e) end
+function A.click(c, ui, v, o) aim(c, v) o = options(c, 2, o) local e, why = target(c, ui, v, o) if not e then return nil, why end
+  local ok, info = tap(e) if ok and e.traits then info.action, info.matchedText, info.targetVerified = 'click', e.text, true end return ok, info end      -- the three fields of the original, next to our own
 local WAYS = { down = true, up = true, left = true, right = true, top = true, bottom = true }
 -- Unlike the original, which never comes back from a scroll or set_value whose selector matches nothing, the failure is returned.
 function A.scroll(c, ui, a, b, d)

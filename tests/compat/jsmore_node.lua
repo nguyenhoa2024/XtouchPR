@@ -435,18 +435,32 @@ Q([=[~ image.load_data('two').then(r => [r.height()])]=], [=[[3]]=])
 Q([=[~ image.load_data('fn').then(f => [typeof f, f('a', 5), f.__type])]=], [=[["function","a+5","function"]]=])
 Q([=[~ image.load_data('bytes').then(b => [Buffer.isBuffer(b), b.toString('hex')])]=], [=[[true,"ff0061"]]=])
 Q([=[(() => { I.__release(); return I.size() })()]=], [=[[0,0]]=])
-local real2 = screen.find_color
-screen.find_color = function(...) local t = table.pack(...) return {t.n, type(t[1]), t[1], t[2], t[3]} end
-Q([=[~ screen.find_color(Buffer.from([255, 0, 97]), null, {a: [1, 2], b: {c: true}, d: null})]=], [=[[3,"string",{"type":"Buffer","data":[255,0,97]},null,{"a":[1,2],"b":{"c":true}}]]=])
-Q([=[~ screen.find_color(new Uint8Array([104, 105]).buffer, 1.5, [])]=], [=[[3,"string","hi",1.5,[]]]=])
-Q([=[~ screen.find_color(undefined, 'é\u0000x', 3)]=], [=[[3,"nil",null,"é\u0000x",3]]=])
-Q([=[~ screen.find_color(() => 1)]=], [=[THROW TypeError: A function cannot be given to a function of the script [ERR_INVALID_ARG_TYPE]]=])
-Q([=[~ (() => { var o = {}; o.o = o; return screen.find_color(o) })()]=], [=[THROW RangeError: The value is nested too deeply (or contains itself)]=])
-screen.find_color = function() local t = {} t.t = t return t end
-Q([=[~ screen.find_color()]=], [=[THROW Error: a table that contains itself cannot go to JavaScript]=])
-screen.find_color = function() return {1/0, -0.0, 2^53, 1e300, 7, 'a"\\\n\1', {}, {1, 2, nil, 4}, {[1] = 'a', x = 1}, json.null} end
-Q([=[~ screen.find_color()]=], [=[[null,0,9007199254740992,1e+300,7,"a\"\\\n\u0001",[],[1,2,null,4],{"1":"a","x":1},null]]=])
-screen.find_color = real2
+local real2 = screen.ocr_text
+screen.ocr_text = function(...) local t = table.pack(...) return {t.n, type(t[1]), t[1], t[2], t[3]} end
+Q([=[~ screen.ocr_text(Buffer.from([255, 0, 97]), null, {a: [1, 2], b: {c: true}, d: null})]=], [=[[3,"string",{"type":"Buffer","data":[255,0,97]},null,{"a":[1,2],"b":{"c":true}}]]=])
+Q([=[~ screen.ocr_text(new Uint8Array([104, 105]).buffer, 1.5, [])]=], [=[[3,"string","hi",1.5,[]]]=])
+Q([=[~ screen.ocr_text(undefined, 'é\u0000x', 3)]=], [=[[3,"nil",null,"é\u0000x",3]]=])
+Q([=[~ screen.ocr_text(() => 1)]=], [=[THROW TypeError: A function cannot be given to a function of the script [ERR_INVALID_ARG_TYPE]]=])
+Q([=[~ (() => { var o = {}; o.o = o; return screen.ocr_text(o) })()]=], [=[THROW RangeError: The value is nested too deeply (or contains itself)]=])
+screen.ocr_text = function() local t = {} t.t = t return t end
+Q([=[~ screen.ocr_text()]=], [=[THROW Error: a table that contains itself cannot go to JavaScript]=])
+screen.ocr_text = function() return {1/0, -0.0, 2^53, 1e300, 7, 'a"\\\n\1', {}, {1, 2, nil, 4}, {[1] = 'a', x = 1}, json.null} end
+Q([=[~ screen.ocr_text()]=], [=[[null,0,9007199254740992,1e+300,7,"a\"\\\n\u0001",[],[1,2,null,4],{"1":"a","x":1},null]]=])
+screen.ocr_text = real2
+-- screen, app, device, Request: what 1.3.8-20261225 answered on 29 Dec 2026.
+do
+  local keep = { screen.is_colors, screen.find_color, screen.find_image, sys.MGCopyAnswer }
+  function screen.is_colors(p, s) return #p == 1 and p[1][3] == 7 and s == 90 end function screen.find_color(p) if p == 5 then return 3, 4 end if p == 6 then error("bad argument #1(color) to 'x' (y)", 0) end return -1, -1 end
+  Q([=[~ Promise.all([screen.is_color(1, 2, 7, 90), screen.is_color(), screen.is_color(null), screen.is_color({}), screen.is_colors(), screen.is_color([]), screen.is_color([[1]]), screen.is_colors([[1, 2]], 90), screen.is_colors([[1, 2, 3]], 'x'), screen.is_color([[1, 2, 7]], 90), screen.is_colors([[1, 2, 8]], 90)])]=], '[false,false,false,false,false,true,true,true,false,true,false]')
+  Q([=[~ Promise.all([screen.find_color(), screen.find_color([]), screen.find_color(6), screen.find_color([[0, 0, 1]], 100), screen.find_color(5)])]=], '[null,null,null,null,[3,4]]')
+  Q([=[~ screen.find_image()]=], [=[THROW Error: screen.find_image ':find_image' need template image]=]) Q([=[~ screen.find_image(5)]=], [=[THROW Error: screen.find_image ':find_image' invalid template image]=]) Q('[screen.unkeep()]', '[null]')
+  Q("['isRunning', 'is_running', 'pidForBid', 'pid_for_bid', 'dataPath', 'data_path', 'bundlePath', 'bundle_path'].map(n => [app[n](), app[n](null), app[n]({}), app[n](5)])", '[[false,false,false,false],[false,false,false,false],[0,0,0,0],[0,0,0,0],[null,null,null,null],[null,null,null,null],[null,null,null,null],[null,null,null,null]]')
+  function sys.MGCopyAnswer(k) return ({ UniqueChipID = 0x1234567890ABCD, ChipID = 0x8000, BluetoothAddress = 'a0:b1:c2:d3:e4:f5' })[k] end
+  Q("['ecid', 'chipid', 'imei', 'bluetoothMac', 'bluetooth_mac'].map(n => device[n]())", '["001234567890ABCD","00008000","","a0:b1:c2:d3:e4:f5","a0:b1:c2:d3:e4:f5"]')
+  Q("['x', new URLSearchParams('a=1'), new Blob(['x'], { type: 'text/x' }), new Uint8Array(2)].map(b => [new Request('http://a/b', { method: 'POST', body: b }).headers.get('content-type'), new Response(b).headers.get('content-type')])", '[[null,null],[null,null],[null,null],[null,null]]')
+  Q("~ new Response(new URLSearchParams('a=1')).formData().then(f => f.get('a'))", '"1"')
+  screen.is_colors, screen.find_color, screen.find_image, sys.MGCopyAnswer = table.unpack(keep)
+end
 image.load_data = function() error('plain message', 0) end
 Q([=[~ image.load_data()]=], [=[THROW Error: plain message]=])
 image.load_data = function() return nil, 'failed' end

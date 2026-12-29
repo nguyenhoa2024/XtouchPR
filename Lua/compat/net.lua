@@ -40,8 +40,18 @@ preload.bit32 = preload.bit32 or function() return N.load('bit32')() end
 preload.ev = preload.ev or function() return N.load('ev')(N) end
 preload.sz = preload.sz or function() return N.load('sz')()() end
 preload.alerthelper = preload.alerthelper or function() return N.load('misc')() end
--- The original answers true to everything, also to nothing.
-x509_verify = x509_verify or function() return true end
+-- (trusted certificates as PEM, certificate as PEM or DER) -> is there a chain from it to a trusted root. Seen in 1.3.8-20261225 on 29 Dec 2026: every certificate of the first text is trusted, also one that
+-- stands in between, but the chain has to reach a root of its own signature; dates are not looked at; only the first certificate of the second text counts; what cannot be read gives false.
+function x509_verify(...)
+  local n, given = select('#', ...), { ... }
+  for i = 1, 2 do local v = given[i] if type(v) ~= 'string' and type(v) ~= 'number' then error(("bad argument #%d to 'x509_verify' (string expected, got %s)"):format(i, i > n and 'no value' or type(v)), 2) end end
+  local x509 = require 'openssl'.x509 local PEM = '%-%-%-%-%-BEGIN CERTIFICATE%-%-%-%-%-.-%-%-%-%-%-END CERTIFICATE%-%-%-%-%-'
+  local function parse(s, form) local ok, c = pcall(x509.read, s, form) return ok and c or nil end
+  local roots = {} for s in tostring(given[1]):gmatch(PEM) do roots[#roots + 1] = parse(s, 'pem') end if #roots == 0 then return false end
+  local s = tostring(given[2]) local pem = s:match(PEM) local cert = parse(pem or s, pem and 'pem' or 'der') if not cert then return false end
+  local store = x509.store.new(roots) store:flags(0x200000)                                              -- X509_V_FLAG_NO_CHECK_TIME
+  local ok, yes = pcall(cert.check, cert, store) return ok and yes == true
+end
 -- The original's additions to LuaSocket's Lua modules (header size limits, classify_host): net_sockext.lua, laid over the module at its first require.
 -- XXTEnv of the original: require answers true and changes nothing (the XXT_* names are there from the start, here too).
 preload.XXTEnv = preload.XXTEnv or function() return true end

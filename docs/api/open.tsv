@@ -678,7 +678,6 @@ UNVERIFIED	setBacklightLevel	Lua/compat/ts.lua:26 → Lua/compat/ts.lua:10	lời
 UNVERIFIED	setCellularDataEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	setRotationLockEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	setScreenResolution	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	cần mốc đối chiếu
-UNVERIFIED	setScreenScale	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	cần mốc đối chiếu
 UNVERIFIED	setVPNEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	setVolumeLevel	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	setWifiEnable	Lua/compat/ts.lua:27 → Lua/compat/ts.lua:10	lời gọi nào cũng đổi cài đặt của máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
@@ -701,7 +700,6 @@ UNVERIFIED	sys.setegid	Lua/compat/std_proc.c:476	cần mốc đối chiếu
 UNVERIFIED	sys.seteuid	Lua/compat/std_proc.c:474	cần mốc đối chiếu
 UNVERIFIED	sys.setgid	Lua/compat/std_proc.c:475	cần mốc đối chiếu
 UNVERIFIED	sys.setpgid	Lua/compat/std_proc.c:477	cần mốc đối chiếu
-UNVERIFIED	sys.setuid	Lua/compat/std_proc.c:473	cần mốc đối chiếu
 UNVERIFIED	sysLog	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	cần mốc đối chiếu
 UNVERIFIED	tap	Lua/compat/input.lua:148 → Lua/compat/input.lua:52	cần mốc đối chiếu
 UNVERIFIED	thread.exit	Lua/handbook/handbook.lua:554 → Lua/handbook/handbook.lua:541	cần mốc đối chiếu
@@ -746,7 +744,6 @@ UNVERIFIED	vibrator	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	lời gọi n�
 UNVERIFIED	wLog	Lua/compat/ts.lua:28 → Lua/compat/ts.lua:10	chưa hỏi bản gốc: không rõ có ghi hồ sơ hay tệp nhật ký của nó không (docs/ORIGINAL-20261225.md “Lượt ask”)
 UNVERIFIED	wificonf.set_config	Lua/compat/system_net.lua:136 → Lua/compat/system_net.lua:47	đường ghi mới chạy với bản giả trên PC (docs/ORIGINAL-20261225.md “set_config”)
 UNVERIFIED	writePasteboard	Lua/compat/ts.lua:29 → Lua/compat/ts.lua:10	xoá, ghi, hoặc đọc bảng nhớ tạm, danh bạ, tệp của chủ máy: không gọi trên bản gốc (docs/ORIGINAL-20261225.md “Lượt ask”)
-UNVERIFIED	x509_verify	Lua/compat/net.lua:44	cần mốc đối chiếu
 UNVERIFIED	xpp.dismiss_ui	Lua/xui/xui.lua:529 → iOS/AutoBridge.c:7333	cần mốc đối chiếu
 UNVERIFIED	xpp.reload_ui	Lua/compat/input.lua:419 → Lua/compat/input.lua:418	cần mốc đối chiếu
 UNVERIFIED	xpp.setup_ui	Lua/compat/input.lua:419 → Lua/compat/input.lua:416	cần mốc đối chiếu
@@ -1021,7 +1018,6 @@ UNVERIFIED	require('alien').byval	Lua/compat/ffi_alien.lua:234	cần mốc đố
 UNVERIFIED	require('captcha_recognizer').new	Lua/compat/image_models.lua:198 → Lua/compat/image_models.lua:114	cần mốc đối chiếu
 UNVERIFIED	require('dm').FindMatrix	iOS/AutoBridge.c:6378 → iOS/AutoBridge.c:6305	cần mốc đối chiếu
 UNVERIFIED	require('dm').FindStr	iOS/AutoBridge.c:6356 → iOS/AutoBridge.c:6305	cần mốc đối chiếu
-UNVERIFIED	require('dm').LoadDict	iOS/AutoBridge.c:6349 → iOS/AutoBridge.c:6303	cần mốc đối chiếu
 UNVERIFIED	require('dm').Ocr	iOS/AutoBridge.c:6369 → iOS/AutoBridge.c:6305	cần mốc đối chiếu
 UNVERIFIED	require('dm').SetDict	iOS/AutoBridge.c:6341 → iOS/AutoBridge.c:6303	cần mốc đối chiếu
 UNVERIFIED	require('dm').SetPath	iOS/AutoBridge.c:6335 → iOS/AutoBridge.c:6304	cần mốc đối chiếu

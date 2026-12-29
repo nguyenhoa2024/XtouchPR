@@ -470,11 +470,14 @@ static int l_shell_ruid(lua_State *L) { lua_pushinteger(L, moc_root_ready() ? 0 
 static int l_getgid(lua_State *L) { lua_pushinteger(L, getgid()); return 1; }
 static int l_getegid(lua_State *L) { lua_pushinteger(L, getegid()); return 1; }
 static int l_getpgid(lua_State *L) { lua_pushinteger(L, getpgid((pid_t)luaL_checkinteger(L, 1))); return 1; }      /* no such process: -1, as in the original */
-static int l_setuid(lua_State *L) { return result(L, setuid((uid_t)luaL_checkinteger(L, 1))); }
-static int l_seteuid(lua_State *L) { return result(L, seteuid((uid_t)luaL_checkinteger(L, 1))); }
-static int l_setgid(lua_State *L) { return result(L, setgid((gid_t)luaL_checkinteger(L, 1))); }
-static int l_setegid(lua_State *L) { return result(L, setegid((gid_t)luaL_checkinteger(L, 1))); }
-static int l_setpgid(lua_State *L) { pid_t p = (pid_t)luaL_checkinteger(L, 1); return result(L, setpgid(p, (pid_t)luaL_checkinteger(L, 2))); }
+/* 0 when it is done, as in the original (29 Dec 2026). `now` is what sys.get* answers, the rights of the helper: that number needs no change of the process. */
+static int changed(lua_State *L, int r) { if (r == -1) return fail(L, errno); lua_pushinteger(L, 0); return 1; }
+static lua_Integer shell_id(int real, lua_Integer own) { return moc_root_ready() && (real || !as_app) ? 0 : own; }
+static int l_setuid(lua_State *L) { lua_Integer i = luaL_checkinteger(L, 1); return changed(L, i == shell_id(1, getuid()) ? 0 : setuid((uid_t)i)); }
+static int l_seteuid(lua_State *L) { lua_Integer i = luaL_checkinteger(L, 1); return changed(L, i == shell_id(0, geteuid()) ? 0 : seteuid((uid_t)i)); }
+static int l_setgid(lua_State *L) { lua_Integer i = luaL_checkinteger(L, 1); return changed(L, i == shell_id(0, getgid()) ? 0 : setgid((gid_t)i)); }
+static int l_setegid(lua_State *L) { lua_Integer i = luaL_checkinteger(L, 1); return changed(L, i == shell_id(0, getegid()) ? 0 : setegid((gid_t)i)); }
+static int l_setpgid(lua_State *L) { pid_t p = (pid_t)luaL_checkinteger(L, 1); return changed(L, setpgid(p, (pid_t)luaL_checkinteger(L, 2))); }
 typedef struct Var { struct Var *next; char *old; char name[]; } Var;
 static Var *vars;
 int moc_std_setenv(const char *n, const char *v, int over) {

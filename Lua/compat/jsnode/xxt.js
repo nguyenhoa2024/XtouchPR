@@ -96,6 +96,25 @@ make('screen', 'orientation keep unkeep image ocr_text/6 find_image/6 find_color
 ['init', 'init_home_on_bottom', 'init_home_on_right', 'init_home_on_left', 'init_home_on_top', 'keep', 'unkeep'].forEach(function (n) {          // they answer nothing in JavaScript
   var run = screen[n]; screen[n] = fn(n, run.length, function () { run.apply(null, arguments); });
 });
+// What the newest original answers (29 Dec 2026). No list of points: false; an empty list or points that are no three numbers: true, there is nothing to compare; nothing found: null.
+var isColors = screen.is_colors, findColor = screen.find_color, findImage = screen.find_image;
+['is_colors', 'is_color'].forEach(function (n) {
+  screen[n] = fn(n, 0, function (list, like) {
+    if (!Array.isArray(list) || (like !== undefined && like !== null && typeof like !== 'number')) return false;
+    var points = list.filter(function (p) { return Array.isArray(p) && p.length >= 3 && p.every(function (v) { return typeof v === 'number'; }); });
+    return points.length ? isColors.apply(null, [points].concat(Array.prototype.slice.call(arguments, 1))) : true;
+  });
+});
+screen.find_color = fn('find_color', 0, function (what) {
+  if (typeof what !== 'number' && (typeof what !== 'object' || what === null || (Array.isArray(what) && !what.length))) return null;
+  try { var r = findColor.apply(null, arguments); } catch (e) { if (/^bad argument/.test(e.message)) return null; throw e; }
+  return Array.isArray(r) && r.length === 2 && r[0] === -1 && r[1] === -1 ? null : r;
+});
+screen.find_image = fn('find_image', 6, function (image) {
+  if (image === undefined || image === null) throw new Error("screen.find_image ':find_image' need template image");
+  if (typeof image !== 'string' && !ids.has(image) && !ArrayBuffer.isView(image)) throw new Error("screen.find_image ':find_image' invalid template image");
+  return findImage.apply(null, arguments);
+});
 screen.captureCanvas = later(fn('captureCanvas', 0, function () { return screen.captureCanvasSync.apply(screen, arguments); }));
 screen.captureCanvasSync = fn('captureCanvasSync', 0, function () {        // observed: left, top, right, bottom in any order, the last ones included, no number is 0; fewer than four is the whole screen
   var a = Array.prototype.slice.call(arguments, 0, 4).map(function (v) { return Math.min(Math.max(Math.trunc(Number(v)) || 0, 0), 0xffff); });
@@ -105,7 +124,7 @@ screen.captureCanvasSync = fn('captureCanvasSync', 0, function () {        // ob
 });
 make('screen', 'size', screen);
 Object.defineProperty(screen, 'orient', { get: function () { var v; try { v = call('screen', 'current_init_orien', []); } catch (e) { v = 0; } return typeof v === 'number' ? v : 0; }, enumerable: true, configurable: true });
-allLater(screen, ['keep', 'unkeep', 'image', 'ocr_text', 'find_image', 'find_color', 'is_colors', 'is_color']);
+allLater(screen, ['keep', 'image', 'ocr_text', 'find_image', 'find_color', 'is_colors', 'is_color']);
 exports.screen = screen;
 
 exports.touch = allLater(make('touch', 'down move up setMode/1 setAccuracy/1 sendMulti/1 tap/4', {}));
@@ -136,10 +155,14 @@ sys.msleep = fn('msleep', 1, function (ms) { return new Promise(function (resolv
 ['MGCopyAnswer', 'mgcopyanswer'].forEach(function (n) { var run = sys[n]; sys[n] = fn(n, run.length, function () { var v = run.apply(null, arguments); return v === undefined ? null : v; }); });
 exports.sys = sys;
 
+var NOTHING = { is_running: false, pid_for_bid: 0 };                          // the answer for an application that is not named by a text
 var app = make('app', 'bundlePath bundle_path dataPath data_path groupInfo group_info pluginInfo plugin_info localizedName localized_name teamId team_id entitlements type idfv ' +
   'iconData=png_data_for_bid icon_data=png_data_for_bid launch run kill close isRunning is_running quit pidForBid pid_for_bid bidForPid bid_for_pid infoForPid info_for_pid stateForPid state_for_pid ' +
   'nowPlayingBid now_playing_bid usedMemory used_memory frontBid front_bid frontPid front_pid openUrl open_url bundles allProcs all_procs lsof setBadge set_badge popBanner pop_banner', {});
-Object.keys(app).forEach(function (n) { var run = app[n]; app[n] = fn(n, 0, function () { try { var r = run.apply(null, arguments); } catch (e) { if (/^bad argument/.test(e.message)) return null; throw e; }
+Object.keys(app).forEach(function (n) { var run = app[n], own = snake(n); app[n] = fn(n, 0, function (bid) {
+  if (own in NOTHING && typeof bid !== 'string') return NOTHING[own];
+  if (/^(data|bundle)_path$/.test(own) && typeof bid !== 'string') return null;
+  try { var r = run.apply(null, arguments); } catch (e) { if (/^bad argument/.test(e.message)) return null; throw e; }
   if (Array.isArray(r) && r.length === 2 && (r[0] === null || r[0] === undefined)) r = null;                 // the script's nil, message is null here
   if (/^(localized|bundlePath|bundle_path|data|team|entitlements|icon|infoFor|info_for|bidFor|bid_for)/.test(n) && r === undefined) r = null;
   if (/^info/.test(n) && Array.isArray(r) && !r.length) r = null;

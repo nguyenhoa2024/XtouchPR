@@ -230,8 +230,8 @@ class Body {
   text() { return this._consumeBody().then(text); }
   json() { return this._consumeBody().then(function (b) { var s = text(b); try { return JSON.parse(s); } catch (e) { throw new SyntaxError(e.message + '; body[0..200]: ' + s.slice(0, 200)); } }); }
   arrayBuffer() { return this._consumeBody().then(function (b) { return copy(b).buffer; }); }
-  blob() { var type = this.headers.get('content-type') || ''; return this._consumeBody().then(function (b) { return new Blob([b], { type: type }); }); }
-  formData() { var type = this.headers.get('content-type'); return this._consumeBody().then(function (b) { return parseForm(b, type); }); }
+  blob() { var type = this.headers.get('content-type') || this._body && this._body.type || ''; return this._consumeBody().then(function (b) { return new Blob([b], { type: type }); }); }
+  formData() { var type = this.headers.get('content-type') || this._body && this._body.type; return this._consumeBody().then(function (b) { return parseForm(b, type); }); }
 }
 function cloneBody(from, to) {
   var b = from._body;
@@ -286,8 +286,7 @@ class Request extends Body {
     var b = null;
     if (bodyInit !== null) {
       b = this._initBody(bodyInit);
-      if (b.type && (typeof bodyInit === 'string' || bodyInit instanceof URLSearchParams)) b.type = 'application/x-www-form-urlencoded';          // what the original sends for text without a type of its own (Node: text/plain)
-      if (b.type && !st.headers.has('content-type')) st.headers.append('content-type', b.type);
+      if (isForm(b.type) && !st.headers.has('content-type')) st.headers.append('content-type', b.type);
       if (b.stream && !b.bytes && init.duplex === undefined) throw new TypeError('RequestInit: duplex option is required when sending a body.');
     } else if (base && base._body) {
       if (base.bodyUsed || (base._body.stream && base._body.stream.locked)) throw new TypeError('Cannot construct a Request with a Request object that has already been used.');
@@ -328,6 +327,8 @@ tag(Request, 'Request');
 
 // ---- Response
 var nullBodyStatus = { 101: 1, 103: 1, 204: 1, 205: 1, 304: 1 }, redirectStatus = { 301: 1, 302: 1, 303: 1, 307: 1, 308: 1 };
+// The headers of a request or a response name the type of a form only, as in the original (29 Dec 2026; Node names every type). The type of the body itself is kept for blob() and formData().
+function isForm(type) { return /^multipart\/form-data/i.test(type || ''); }
 class Response extends Body {
   constructor(body, init) {
     super();
@@ -339,7 +340,7 @@ class Response extends Body {
     if (init.headers !== undefined) fillHeaders(headers, init.headers);
     if (body !== undefined && body !== null) {
       var b = this._initBody(body);
-      if (b.type && !headers.has('content-type')) headers.append('content-type', b.type);
+      if (isForm(b.type) && !headers.has('content-type')) headers.append('content-type', b.type);
     } else this._initBody(null);
     setResponse(this, { type: 'default', url: '', redirected: false, status: status, statusText: statusText, headers: headers });
   }
@@ -406,6 +407,7 @@ function fetch(input, init) {
       headers._map.forEach(function (e, k) { e.values.forEach(function (v) { out.push(k, v); }); });
       out.unshift('Host', u.host);
       if (!headers.has('connection')) out.splice(2, 0, 'Connection', method === 'HEAD' ? 'close' : 'keep-alive');          // undici closes after HEAD
+      if (bodySource) def('Content-Type', 'application/x-www-form-urlencoded');          // whatever the body is, as the original sends it
       def('Accept', '*/*'); def('Accept-Language', 'en-US,en;q=0.9'); if (compress) def('Accept-Encoding', 'gzip, deflate'); def('User-Agent', 'node');
       var bytes = bodySource && bodySource.bytes && (!bodySource.stream || bodySource.own) ? bodySource.bytes : null;
       if (bytes) out.push('Content-Length', String(bytes.byteLength));

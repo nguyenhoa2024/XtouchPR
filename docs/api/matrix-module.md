@@ -426,7 +426,7 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 |---|---|---|---|---|---|---|---|---|---|
 | `require('dm').FindMatrix` | có | có | có | iOS/AutoBridge.c:6378 → iOS/AutoBridge.c:6305 | tests/compat/calls_misc.lua:22; tests/mdlua (C) | PC đạt (2 bài) | không | UNVERIFIED | cần mốc đối chiếu |
 | `require('dm').FindStr` | có | có | có | iOS/AutoBridge.c:6356 → iOS/AutoBridge.c:6305 | tests/compat/calls_misc.lua:21; tests/mdlua (C) | PC đạt (2 bài) | không | UNVERIFIED | cần mốc đối chiếu |
-| `require('dm').LoadDict` | có | có | có | iOS/AutoBridge.c:6349 → iOS/AutoBridge.c:6303 | tests/compat/calls_misc.lua:20; tests/mdlua (C) | PC đạt (2 bài) | không | UNVERIFIED | cần mốc đối chiếu |
+| `require('dm').LoadDict` | có | có | có | iOS/AutoBridge.c:6349 → iOS/AutoBridge.c:6303 | tests/compat/calls_misc.lua:20; tests/mdlua (C) | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('dm').Ocr` | có | có | có | iOS/AutoBridge.c:6369 → iOS/AutoBridge.c:6305 | tests/compat/calls_misc.lua:21; tests/mdlua (C) | PC đạt (2 bài) | không | UNVERIFIED | cần mốc đối chiếu |
 | `require('dm').SetDict` | có | có | có | iOS/AutoBridge.c:6341 → iOS/AutoBridge.c:6303 | tests/compat/calls_misc.lua:20; tests/mdlua (C) | PC đạt (2 bài) | không | UNVERIFIED | cần mốc đối chiếu |
 | `require('dm').SetPath` | có | có | có | iOS/AutoBridge.c:6335 → iOS/AutoBridge.c:6304 | tests/compat/calls_misc.lua:20; tests/mdlua (C) | PC đạt (2 bài) | không | UNVERIFIED | cần mốc đối chiếu |
@@ -1357,12 +1357,12 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 | `require('objc').responds` | có | có | có | Lua/compat/ffi_objc.lua:194 → Lua/compat/ffi_objc.lua:34 | tests/ffi/observed_objc.lua:19; tests/ffi/objc.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
 | `require('objc').setmethodimp` | có | có | có | Lua/compat/ffi_objc.lua:216 → Lua/compat/ffi_objc.lua:38 | tests/ffi/objc.lua:25 | PC đạt (1 bài) | không | TEST-PASS |  |
 | `require('objc').superclass` | có | có | có | Lua/compat/ffi_objc.lua:191 → Lua/compat/ffi_objc.lua:32 | tests/ffi/observed_objc.lua:17; tests/ffi/objc.lua:18 | PC đạt (2 bài) | không | TEST-PASS |  |
-| `require('objc').throw` | có | có | có | Lua/compat/ffi_objc.lua:267 → Lua/compat/ffi.c:32 | tests/device/calls_check.lua:15 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
+| `require('objc').throw` | có | có | có | Lua/compat/ffi_objc.lua:267 → Lua/compat/ffi.c:32 | tests/device/calls_check.lua:17 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('objc').tolua` | có | có | có | Lua/compat/ffi_objc.lua:233 → Lua/compat/ffi.c:32 | tests/ffi/observed_objc.lua:30; tests/ffi/objc.lua:13; tests/device/ffi_check.lua:33 | PC đạt (2 bài); bộ kiểm iPhone đạt | không | MISMATCH | đổi được cả NSDate, NSData và giữ chữ có byte 0; bản gốc từ chối NSDate, cắt chữ ở byte 0 (cố ý) (docs/ORIGINAL-20261225.md “objc”) |
 | `require('objc').toobj` | có | có | có | Lua/compat/ffi_objc.lua:227 → Lua/compat/ffi_objc.lua:34 | tests/ffi/observed_objc.lua:30; tests/ffi/objc.lua:14; tests/device/ffi_check.lua:34 | PC đạt (2 bài); bộ kiểm iPhone đạt | không | TEST-PASS |  |
-| `require('objc').try` | có | có | có |  | tests/device/calls_check.lua:15 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
+| `require('objc').try` | có | có | có |  | tests/device/calls_check.lua:20 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('objc').try_catch` | có | có | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('objc').trycatch` | có | có | có |  | tests/device/calls_check.lua:15 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
+| `require('objc').trycatch` | có | có | có |  | tests/device/calls_check.lua:17 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 
 ## onnxruntime
 
@@ -2201,10 +2201,10 @@ Giải thích cột và số đếm: [../API-MATRIX-20261225.md](../API-MATRIX-2
 
 | API | Gốc cũ | Gốc mới | XtouchPR | Mã nguồn | Bài kiểm | Kết quả | Quyền Apple | Trạng thái | Còn thiếu |
 |---|---|---|---|---|---|---|---|---|---|
-| `require('secureview').add_subview` | — | có NEW | có |  | tests/device/calls_check.lua:16 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
+| `require('secureview').add_subview` | — | có NEW | có |  | tests/device/calls_check.lua:23 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 | `require('secureview').create` | — | có NEW | có |  |  |  | không | TEST-SKIP | chưa có bài kiểm gọi tới |
-| `require('secureview').set_ignores_hit` | — | có NEW | có |  | tests/device/calls_check.lua:16 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
-| `require('secureview').set_secure` | — | có NEW | có |  | tests/device/calls_check.lua:16 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
+| `require('secureview').set_ignores_hit` | — | có NEW | có |  | tests/device/calls_check.lua:23 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
+| `require('secureview').set_secure` | — | có NEW | có |  | tests/device/calls_check.lua:23 | iPhone: chưa chạy | không | DEVICE-TEST-PENDING | cần bài kiểm trên máy |
 
 ## serpent
 

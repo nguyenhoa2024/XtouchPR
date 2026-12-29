@@ -525,8 +525,8 @@ static int post(lua_State *L, Ref center, int name, int info) {
 }
 static int l_note_post(lua_State *L) {                                   /* (center, name [, table]) */
   const char *which = luaL_checkstring(L, 1);
-  luaL_checkstring(L, 2);
   if (!center_known(which)) return luaL_argerror(L, 1, "center must be 'darwin', 'distributed', or 'local'");
+  luaL_checkstring(L, 2);
   if (!lua_isnoneornil(L, 3) && !lua_istable(L, 3)) return luaL_argerror(L, 3, "user_info must be a table or nil");
   return post(L, center_named(which), 2, 3);
 }

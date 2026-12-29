@@ -691,6 +691,7 @@ do
   -- Rights and owner as the original takes them (observed 25 Dec 2026): rights left out or '' are 0, a whole number is taken as it is, text is three or four octal digits or the nine letters of `ls -l`;
   -- an owner or group left out stays as it is. The path is looked at first.
   local LETTERS = { '[r%-]', '[w%-]', '[xsS%-]', '[r%-]', '[w%-]', '[xsS%-]', '[r%-]', '[w%-]', '[xtT%-]' }
+  -- '' changes nothing, nothing at all is 000 (1.3.8-20261225, 29 Dec 2026).
   local function mode_of(m, fn, i)
     i = i or 2
     if m == nil or m == '' then return 0 end
@@ -712,7 +713,7 @@ do
   -- 0 when it is done, as in the original (which answers -1 otherwise, or 0 for a tree that does not exist); here nil or false and the reason.
   local lchmod, lchown, chown = sys.lchmod, sys.lchown, sys.chown
   local function path_of(fn, n, p) if type(p) == 'number' then return tostring(p) end if type(p) ~= 'string' then bad(1, fn, 'string expected, got ' .. (n == 0 and 'no value' or type(p)), 3) end return p end
-  function sys.lchmod(...) local p, mode = ... p = path_of('sys.lchmod', select('#', ...), p) local ok, e = lchmod(p, mode_of(mode, 'sys.lchmod')) if ok then return 0 end return nil, e end
+  function sys.lchmod(...) local p, mode = ... p = path_of('sys.lchmod', select('#', ...), p) if mode == '' then return 0 end local ok, e = lchmod(p, mode_of(mode, 'sys.lchmod')) if ok then return 0 end return nil, e end
   function sys.lchown(...) local p, uid, gid = ... p, uid, gid = path_of('sys.lchown', select('#', ...), p), id_of(uid, 2, 'sys.lchown'), id_of(gid, 3, 'sys.lchown') local ok, e = lchown(p, uid, gid) if ok then return 0 end return nil, e end
   function sys.chown(...) local p, uid, gid = ... p, uid, gid = path_of('sys.chown', select('#', ...), p), id_of(uid, 2, 'sys.chown'), id_of(gid, 3, 'sys.chown') local ok, e = chown(p, uid, gid) if ok then return 0 end return nil, e end
   -- The whole tree, never through a link. Changing the owner needs system rights: when iOS refuses, its own error is given.
@@ -723,13 +724,13 @@ do
     if not mode and not uid then return 0 end
     local ok, e, _, at = P.tree_attr(p, mode, uid, gid) if ok then return 0 end return false, ('%s: %s'):format(at == '' and p or p:gsub('(.)/+$', '%1') .. '/' .. at, e)
   end
-  function sys.lchmod_r(...) local p, mode = ... p = path_of('sys.lchmod_r', select('#', ...), p) return tree(p, mode_of(mode, 'sys.lchmod_r')) end
+  function sys.lchmod_r(...) local p, mode = ... p = path_of('sys.lchmod_r', select('#', ...), p) return tree(p, mode ~= '' and mode_of(mode, 'sys.lchmod_r') or nil) end
   function sys.lchown_r(...) local p, uid, gid = ... p, uid, gid = path_of('sys.lchown_r', select('#', ...), p), id_of(uid, 2, 'sys.lchown_r'), id_of(gid, 3, 'sys.lchown_r') return tree(p, nil, uid, gid) end
   function sys.lchownmod_r(...)
     local p, uid, gid, mode = ... p, uid, gid = path_of('sys.lchownmod_r', select('#', ...), p), id_of(uid, 2, 'sys.lchownmod_r'), id_of(gid, 3, 'sys.lchownmod_r')
-    return tree(p, mode_of(mode, 'sys.lchownmod_r', 4), uid, gid)
+    return tree(p, mode ~= '' and mode_of(mode, 'sys.lchownmod_r', 4) or nil, uid, gid)
   end
-  local chmod = sys.chmod function sys.chmod(...) local p, mode = ... p = path_of('sys.chmod', select('#', ...), p) local ok, e = chmod(p, mode_of(mode, 'sys.chmod')) if ok then return 0 end return false, ('%s: %s'):format(p, tostring(e)) end
+  local chmod = sys.chmod function sys.chmod(...) local p, mode = ... p = path_of('sys.chmod', select('#', ...), p) if mode == '' then return 0 end local ok, e = chmod(p, mode_of(mode, 'sys.chmod')) if ok then return 0 end return false, ('%s: %s'):format(p, tostring(e)) end
   function sys.location_services() local v = P.device_num('location_services') if v == nil then return nil end return v ~= 0 end
   local STATE = { full = 'Full', charging = 'Charging', unplugged = 'Unplugged' } local state = device.battery_state
   function device.battery_state() local v = state() return v and STATE[tostring(v):lower()] or 'Unknown' end

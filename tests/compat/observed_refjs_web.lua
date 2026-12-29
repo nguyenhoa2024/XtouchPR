@@ -103,7 +103,6 @@ section("web", [=====[]=====], [=====[
 ~ 11 "THROW TypeError: Cannot call a class constructor without |new|" | the original stops at a member it lacks; ours answers as Node.js or the web standard does
 (async function(){var r=new Request('http://a/b?c#d',{method:'post',headers:{A:'1'},body:'xx'}),c=r.clone();return [r.url,r.method,r.headers.get('a'),r.headers.get('content-type'),await r.text(),r.bodyUsed,c.url,c.method,await c.text(),c.headers.get('A')]})()
 => ["http://a/b?c#d","POST","1",null,"xx",true,"http://a/b?c#d","POST","xx","1"]
-~ 3 "application/x-www-form-urlencoded" | ours keeps the content type its XMLHttpRequest sends for text; the original has none
 (function(){var r=new Request('http://a/');return [r.method,r.credentials,r.mode,r.redirect,r.cache,r.referrer,r.integrity,r.keepalive,typeof r.signal,r.body,r.bodyUsed,Object.keys(r).sort()]})()
 => ["GET","same-origin","cors","follow","undef","about:client","","undef","object",null,false,["_bodyAsyncIterable","_bodyBlob","_bodyBuffer","_bodyFormData","_bodyInit","_bodyNodeStream","_bodyStream","_bodyText","_bodyUsed","body","credentials","duplex","headers","integrity","method","mode","redirect","referrer","rejectUnauthorized","signal","timeout","url"]]
 ~ 4 "default" | the standard default; the original has no value
@@ -117,7 +116,6 @@ section("web", [=====[]=====], [=====[
 ~ 5 "THROW TypeError: Cannot call a class constructor without |new|" | the original stops at a member it lacks; ours answers as Node.js or the web standard does
 (async function(){var r=new Response('hé',{status:201,statusText:'OKK',headers:{X:'y'}}),c=r.clone();return [r.status,r.statusText,r.ok,r.headers.get('x'),r.headers.get('content-type'),r.type,r.url,r.redirected,r.bodyUsed,await r.text(),r.bodyUsed,await c.arrayBuffer(),typeof c.body]})()
 => [201,"OKK",true,"y",null,"basic","","undef",false,"hé",true,"ArrayBuffer(3):68c3a9","object"]
-~ 4 "text/plain;charset=UTF-8" | the Fetch standard; the original leaves the header out
 ~ 5 "default" | a Response made by a script is of type default
 ~ 7 false | the original has no such property; ours has the one of Node.js or the web standard
 (async function(){var r=new Response('{"a":[1]}');var j=await r.json(),e;try{await r.text()}catch(x){e=E(x)}return [j,e]})()
@@ -134,8 +132,6 @@ section("web", [=====[]=====], [=====[
 (async function(){var a=await new Response('ab').blob(),b=await new Response(new Uint8Array([1,2])).arrayBuffer(),c=await new Response(new URLSearchParams('a=1')).text(),d=new Response(new URLSearchParams('a=1')).headers.get('content-type'),e=await new Response(new Blob(['q'],{type:'w/e'})).text(),f=new Response(new Blob(['q'],{type:'w/e'})).headers.get('content-type'),g=await new Response(null).text(),h=await new Response().text();return [a.size,a.type,b,c,d,e,f,g,h]})()
 => [2,"text/plain","ArrayBuffer(2):0102","a=1",null,"q",null,"",""]
 ~ 1 "text/plain;charset=utf-8" | the Fetch standard; the original leaves the header out
-~ 4 "application/x-www-form-urlencoded;charset=UTF-8" | the Fetch standard; the original leaves the header out
-~ 6 "w/e" | the Fetch standard; the original leaves the header out
 (async function(){var f=new FormData();f.append('k','v');var r=new Response(f),t=r.headers.get('content-type');var g=await new Response('a=1&b=2',{headers:{'content-type':'application/x-www-form-urlencoded'}}).formData();return [t.replace(/boundary=.*/,'boundary='),(await r.text()).indexOf('name="k"')>0,g.get('b')]})()
 => REJECT THROW TypeError: new Response('a=1&b=2',{headers:{'content-type':'application/x-www-form-urlencoded'}}).formData is not a function. (In 'new Response('a=1&b=2',{headers:{'content-type':'application/x-www-form-urlencoded'}}).formData()', 'new Response('a=1&b=2',{headers:{'content-type':'application/x-www-form-urlencoded'}}).formData' is undefined)
 ~ * ["multipart/form-data; boundary=",true,"2"] | the original stops at a member it lacks; ours answers as Node.js or the web standard does

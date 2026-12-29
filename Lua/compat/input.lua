@@ -96,21 +96,26 @@ do
   -- One event where the finger is, then a step of `step_len` pixels after every delay. The last step may pass the target; the finger then goes back to it, as in the original. The way is counted in whole
   -- pixels of the screen, also with screen.set_scale, and one that is no longer than a step is gone at once, without a pause. The places in between lie beside the straight line: by the cosine of its angle,
   -- added to x and taken from y (recorded on the original in 25 directions, tests/compat/observed_n4touch.lua).
-  -- A pause of 0.1 ms, the default, lasts 0.6 to 1.5 ms in the original: 1000 pixels take 308 to 504 ms with steps of 2, 131 to 168 ms with 5, 65 to 83 ms with 20. Our clock is finer, and the same swipe was
-  -- over in 140, 70 and 30 ms, which makes a list run on twice as far. With SLACK it takes 330 to 420, 160 to 240 and 50 to 70 ms (measured on the same phone, 25 Dec 2026).
-  local SLACK = 0.15
+  -- A step with a short pause (0.1 ms is the default) lasts 1.1 ms in the original, whatever the pause: 333 pixels take 164 to 198 ms with steps of 2, 92 with 5, 40 with 20. A sleep after an event lasts
+  -- 0.9 to 1.3 ms here, unevenly, so the steps follow the clock: the next one waits until its time has come, and one that is late does not wait. After a longer stop the clock starts again from there (a list
+  -- would jump otherwise). Measured on the same phone against 1.3.8-20261225, 29 Dec 2026.
+  local BEAT, SHORT, clock = 0.0011, 0.5, sys.time
   local set_scale, get_scale = screen.set_scale, P.view_scale
   local function move_pixel(id, x, y) local kx, ky = get_scale() if kx == 1 and ky == 1 then return move(id, x, y) end set_scale(1, 1) local ok, e = move(id, x, y) set_scale(kx, ky) return ok, e end
   function T:move(...)                                                                         -- pressure and angle are checked, but only :off() uses them
     local n, x, y, force, twist = select('#', ...), ... x, y = place(n, ':move', x, y) extra(n, 3, ':move', force, twist)
-    local id, x0, y0, delay = land(self), self._x, self._y, self._delay if delay > 0 and delay < SLACK then delay = SLACK end
+    local id, x0, y0, delay = land(self), self._x, self._y, self._delay
     local ok, e = move(id, x0, y0) if not ok then error(e, 2) end
     local kx, ky = get_scale() local o = screen.current_init_orien() if o == 1 or o == 2 then kx, ky = ky, kx end
     local px, py = floor(x0 * kx), floor(y0 * ky) local dx, dy = floor(x * kx) - px, floor(y * ky) - py local dist = sqrt(dx * dx + dy * dy)
     if dist > 0 or x ~= x0 or y ~= y0 then
-      local len = self._len local steps, ux, uy = ceil(dist / len - 1e-9), dx / dist, dy / dist
+      local len = self._len local steps, ux, uy = ceil(dist / len - 1e-9), dx / dist, dy / dist local due = clock()
       for i = 1, steps > 1 and steps < HUGE and steps or 0 do
-        if delay > 0 then sleep(delay) end
+        if delay >= SHORT then sleep(delay)
+        elseif delay > 0 then
+          due = due + BEAT local left = due - clock() if left > 2 * BEAT or left < -4 * BEAT then due = clock() left = 0 end      -- the clock was set, or a longer stop
+          while left > 0.00005 and left <= 2 * BEAT do sleep(min(delay, left * 1000)) left = due - clock() end
+        end
         ok, e = move_pixel(id, px + ux * (len * i + 1), py + uy * len * i - ux) if not ok then error(e, 2) end
       end
       ok, e = move(id, x, y) if not ok then error(e, 2) end

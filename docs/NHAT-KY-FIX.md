@@ -173,6 +173,17 @@ Cập nhật: 2026-12-29 06:00. 0.50 đã phát hành và cài trên hai máy; c
 | 51-11 | Tìm trong Tuỳ chọn và danh sách ứng dụng phải gõ đủ dấu | 0.51 | ✅ | `looseMatch` bỏ dấu, coi “đ” là “d”; `tests/editorcore`; đã thử trên iPhone 29/12/2026 |
 | 52-01 | `objc.try`, `objc.trycatch` gặp ngoại lệ Objective-C thật thì báo lỗi `objc_autorelease` | 0.52 | 🟡 | mã dùng kết quả của `objc_retain`, hàm này không trả gì; `Lua/compat/ffi_objc.lua`; đoạn đã sửa chạy đúng trên hai iPhone; `tests/ffi/objc_exceptions.lua` (mã cũ trượt) |
 | 52-02 | Thư mục gốc: bấm Mở một tệp thỉnh thoảng làm app thoát (có cả ở 0.50) | 0.52 | 🟡 | đọc con trỏ sau khi vùng đệm hết hạn; `iOS/RootBrowser.swift`; hồi quy cấm viết lại kiểu này |
+| 52-03 | `x509_verify` luôn trả `true` | 0.52 | 🟡 | viết lại bằng `openssl.x509`: kiểm chuỗi chứng chỉ thật với bộ gốc PEM, không xét hạn, câu lỗi như bản gốc; `Lua/compat/net.lua`; 21/26 dòng giống hệt bản gốc trên iPhone 29/12, phần còn lại là tiền tố vị trí; `tests/compat/observed_new29.lua` |
+| 52-04 | `sys.setuid/seteuid/setgid/setegid` về đúng số đang có thì trả lỗi “Operation not permitted” | 0.52 | 🟡 | trả 0 khi thành công, không gọi hệ thống khi số không đổi; `Lua/compat/std_proc.c` |
+| 52-05 | Quyền là chuỗi rỗng (`sys.lchmod_r(p,'')`…) xoá hết quyền của tệp | 0.52 | 🟡 | bản gốc mới nhất giữ nguyên quyền; `Lua/handbook/handbook.lua`; bài kiểm cũ ghi theo bản gốc cũ |
+| 52-06 | Vuốt chậm hơn bản gốc 20–40 % và không đều | 0.52 | 🟡 | bước vuốt chạy theo đồng hồ 1,1 ms thay cho mức nghỉ tối thiểu; `Lua/compat/input.lua`; đo trên iPhone: 333 điểm bước 2 hết 186–225 ms (gốc 164–198), bước 5 82–94 (91–99), bước 20 36–47 (37–44) |
+| 52-07 | Mô-đun `dm`: từ điển rỗng hoặc sai, ma trận rỗng, câu lỗi tiếng Việt, kết quả thừa mục | 0.52 | 🟡 | viết lại theo câu trả lời của bản gốc; `iOS/AutoBridge.c`; so trên iPhone 29/12, chỉ khác số dòng |
+| 52-08 | JS `screen`: `is_color` thiếu tham số thì ném lỗi, `find_color` không thấy trả `[-1,-1]` | 0.52 | 🟡 | trả `false`, `null` như bản gốc; `Lua/compat/jsnode/xxt.js` |
+| 52-09 | JS `device.ecid/chipid/imei/bluetooth_mac` báo không có | 0.52 | 🟡 | đọc qua `sys.MGCopyAnswer`; `Lua/compat/ffi_jsmore.lua`; định dạng chưa đối chiếu trên iPhone |
+| 52-10 | JS `app.isRunning/pidForBid/dataPath/bundlePath` không có tham số trả sai | 0.52 | 🟡 | trả `false`, `0`, `null`, `null`; `Lua/compat/jsnode/xxt.js` |
+| 52-11 | JS `Request`/`Response` tự ghi `content-type` cho thân chữ, `Blob`, `URLSearchParams`; `fetch` thiếu kiểu cho thân nhị phân | 0.52 | 🟡 | chỉ ghi kiểu multipart; `fetch` gửi `application/x-www-form-urlencoded` khi script không đặt, như bản gốc; `Lua/compat/jsnode/jsnet_web.js` |
+| 52-12 | `ui_element.click` thiếu `action`, `matchedText`, `targetVerified` | 0.52 | 🟡 | thêm ba mục, giữ các mục cũ; `Lua/compat/input_elements.lua` |
+| 52-13 | `notification_center_post` kiểm tham số sai thứ tự | 0.52 | 🟡 | kiểm trung tâm thông báo trước; `Lua/compat/ffi_system.c` |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
