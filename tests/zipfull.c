@@ -57,6 +57,9 @@ int main(void){
     bad |= run("nearly full", "local ok, e = file.unzip(D..'/five.zip', D..'/part') assert(ok == false and e:find('Code=-5', 1, true), e) assert(file.size(D..'/part/zeros') <= 32 << 20)"
         " assert(file.unzip(D..'/z.zip', D..'/whole') == true and file.size(D..'/whole/zeros') == 48 << 20, 'an archive with the right size is not concerned')", dir, 0);
     nearly_full = 0;
+    /* An archive whose packed directory is over the limit of the library is not opened at all. */
+    bad |= run("packed directory", "local h = io.open(D..'/__cdcd__', 'wb') for _ = 1, 65 do h:write(('\\0'):rep(1 << 20)) end h:close() assert(file.zip(D..'/cd.zip', D..'/__cdcd__') == true)"
+        " assert(not file.unzip(D..'/cd.zip', D..'/cd'), 'opened') assert(not file.exists(D..'/cd/__cdcd__'))", dir, 0);
     char cmd[100]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); if(system(cmd)) bad = 1;
     puts(bad ? "ZIPFULL FAILED" : "ZIPFULL OK"); return bad;
 }

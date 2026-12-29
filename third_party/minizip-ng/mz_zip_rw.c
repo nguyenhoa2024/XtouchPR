@@ -97,7 +97,11 @@ int32_t mz_zip_reader_open(void *handle, void *stream) {
         return err;
     }
 
-    mz_zip_reader_unzip_cd(reader);
+    /* XtouchPR: a packed directory over the limit is an error of the archive, not an archive with one odd entry */
+    if (mz_zip_reader_unzip_cd(reader) == MZ_SUPPORT_ERROR) {
+        mz_zip_reader_close(handle);
+        return MZ_SUPPORT_ERROR;
+    }
     return MZ_OK;
 }
 
@@ -259,7 +263,7 @@ int32_t mz_zip_reader_unzip_cd(void *handle) {
     if (strcmp(cd_info->filename, MZ_ZIP_CD_FILENAME) != 0)
         return mz_zip_reader_goto_first_entry(handle);
     if (cd_info->uncompressed_size > MZ_ZIP_CD_MAX_SIZE) /* XtouchPR: the directory is unpacked into memory */
-        return MZ_FORMAT_ERROR;
+        return MZ_SUPPORT_ERROR;
 
     err = mz_zip_reader_entry_open(handle);
     if (err != MZ_OK)

@@ -329,8 +329,10 @@ final class NetServices: ObservableObject {
         let session = DavSession(dav: dav) { [weak self] header in self?.access(password: HttpWire.basic(header)?.password, from: conn.peer) ?? .denied }
         // Mỗi kết nối một hàng đợi: đọc/ghi đĩa của kết nối này không chặn kết nối khác.
         let own = DispatchQueue(label: "vn.moc.webdav.conn", qos: .userInitiated)
-        var last = Date(), ended = false, known = false
-        let opened = Date()
+        // The time since the start of the device: setting the clock neither ends a connection nor keeps it.
+        func clock() -> Double { ProcessInfo.processInfo.systemUptime }
+        let opened = clock()
+        var last = opened, ended = false, known = false
         func end(_ byClient: Bool = false, answered: Bool = false) { if !ended { ended = true; session.cancel(); drop(conn, ended: byClient, answered: answered) } }
         func farewell() { conn.write(nil, last: true) { _ in } }
         /// The answer has left: the client closes first (HttpHead.Ending). What it still sends is dropped.
@@ -345,24 +347,24 @@ final class NetServices: ObservableObject {
             switch first {
             case .close: close(session.ending); wait()
             case .data(let d):
-                conn.write(d) { e in own.async { last = Date(); if e != nil { end() } else { write(rest, then: next) } } }
+                conn.write(d) { e in own.async { last = clock(); if e != nil { end() } else { write(rest, then: next) } } }
             case .file(let f):
                 guard let chunk = f.next() else {
                     if f.left > 0 { end() } else { write(rest, then: next) }       // tệp bị cắt giữa chừng: đóng, không gửi thiếu mà báo đủ
                     return
                 }
                 conn.write(chunk) { e in
-                    own.async { last = Date(); if e != nil { end() } else { write(outputs, then: next) } }
+                    own.async { last = clock(); if e != nil { end() } else { write(outputs, then: next) } }
                 }
             }
         }
         func pump() {
             conn.read(256 * 1024) { data, complete, error in
-                last = Date()
+                last = clock()
                 if let data, !data.isEmpty {
                     let answers = session.receive(data)
                     if session.admitted, !known { known = true; self.know(conn) }
-                    last = Date()                                                // a copy or a removal may take longer than the watch allows: the time counts from its end
+                    last = clock()                                                // a copy or a removal may take longer than the watch allows: the time counts from its end
                     write(ArraySlice(answers)) { if complete || error != nil { end(complete) } else if !session.finished { pump() } }
                 } else if complete || error != nil { end(complete) } else { pump() }
             }
@@ -370,7 +372,7 @@ final class NetServices: ObservableObject {
         func watch() {
             own.asyncAfter(deadline: .now() + 15) {
                 if ended { return }
-                if LinkPlaces.over(now: Date().timeIntervalSince1970, opened: opened.timeIntervalSince1970, last: last.timeIntervalSince1970, known: known) { end() } else { watch() }
+                if LinkPlaces.over(now: clock(), opened: opened, last: last, known: known) { end() } else { watch() }
             }
         }
         conn.onFailure { own.async { end() } }
@@ -426,7 +428,8 @@ final class NetServices: ObservableObject {
         }
         conn.start(queue: queue)
         read()
-        queue.asyncAfter(deadline: .now() + 20) { DispatchQueue.main.async { if !session.open { end() } } }
+        // `session` belongs to the network queue: looked at there, ended on the main one.
+        queue.asyncAfter(deadline: .now() + LinkPlaces.patience) { if !session.open { DispatchQueue.main.async { end() } } }
     }
 
     // MARK: máy tin cậy (TouchElf)

@@ -192,6 +192,8 @@ Cập nhật: 2026-12-29 06:00. 0.50 đã phát hành và cài trên hai máy; c
 | 52-19 | ZIP, `.xpa`, FTP: tệp hỏng hoặc ghi sai kích thước không còn gây lỗi bộ nhớ hay đầy ổ; kiểm chỗ trống trước khi giải nén | 0.52 | 🟡 | 15 điểm; `third_party/minizip-ng`, `iOS/AutoBridge.c`; `tests/fuzzdata.sh` (ASan/UBSan), zipfull, zipfiles, xui, ftpapi |
 | 52-20 | FTP: dữ liệu chỉ nhận từ chính máy chủ, câu trả lời cuối có giới hạn thời gian | 0.52 | 🟡 | như curl; `tests/compat_net`, ftpapi |
 | 52-21 | `dm.LoadDict` không nói gì khi từ điển quá lớn | 0.52 | 🟡 | nay báo lỗi; `tests/mdlua.c` |
+| 52-22 | WebDAV, cổng nhật ký: chỉnh giờ máy lúc đang tải làm ngắt kết nối; cổng nhật ký chờ mật khẩu 20 s thay vì 30 s, đọc trạng thái từ hai luồng | 0.52 | 🟡 | `iOS/NetServices.swift`; Codex soát chéo; tính theo đồng hồ chạy liên tục; phần này mới soát bằng đọc mã, chưa có bài kiểm riêng |
+| 52-23 | ZIP có mục lục nén quá lớn được mở như tệp chỉ có một mục | 0.52 | 🟡 | nay báo không mở được; `third_party/minizip-ng/mz_zip_rw.c`; `tests/zipfull.c` (mã cũ trượt) |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
