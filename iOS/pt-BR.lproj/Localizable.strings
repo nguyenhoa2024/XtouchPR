@@ -670,6 +670,7 @@
 "Chọn script vừa chạy" = "Selecionar o script recém-executado";
 "Còn %ld mục không hiện — dùng ô tìm để lọc." = "Outros %ld itens não são mostrados — use o campo de busca para filtrar.";
 "Dữ liệu nhị phân" = "Dados binários";
+"Không đủ chỗ trống để giải nén." = "Não há espaço livre suficiente para extrair.";
 "Ghi ZIP thất bại (hết chỗ trống?)." = "Falha ao gravar o ZIP (sem espaço?).";
 "Ghi nhật ký ra tệp" = "Salvar registros em arquivos";
 "Giao diện màu của trình soạn" = "Tema de cores do editor";

@@ -670,6 +670,7 @@
 "Chọn script vừa chạy" = "방금 실행한 스크립트 선택";
 "Còn %ld mục không hiện — dùng ô tìm để lọc." = "%ld개 항목이 더 있지만 표시되지 않습니다 — 검색 필드를 사용해 필터링하세요.";
 "Dữ liệu nhị phân" = "바이너리 데이터";
+"Không đủ chỗ trống để giải nén." = "압축을 풀 여유 공간이 부족합니다.";
 "Ghi ZIP thất bại (hết chỗ trống?)." = "ZIP 쓰기에 실패했습니다(공간 부족?).";
 "Ghi nhật ký ra tệp" = "로그를 파일로 저장";
 "Giao diện màu của trình soạn" = "편집기 색상 테마";

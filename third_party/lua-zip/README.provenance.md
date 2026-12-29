@@ -2,7 +2,7 @@
 
 - Upstream: https://github.com/brimworks/lua-zip, commit 291ca28
 - Licence: MIT (LICENSE, from its README)
-- Changes: includes ../libzip/zip.h; file paths go through moc_path_map (paths of the original lead to the data folder).
+- Changes: includes ../libzip/zip.h; file paths go through moc_path_map (paths of the original lead to the data folder). An archive that cannot be written is discarded (its file and memory are given back), and `errno` is used only for errors of the system.
 
 | file | sha256 (as stored here) |
 | --- | --- |

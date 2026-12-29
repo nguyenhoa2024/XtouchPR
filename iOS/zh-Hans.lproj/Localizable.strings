@@ -676,6 +676,7 @@
 "Chọn script vừa chạy" = "选中刚运行的脚本";
 "Còn %ld mục không hiện — dùng ô tìm để lọc." = "还有 %ld 项未显示——请用搜索框筛选。";
 "Dữ liệu nhị phân" = "二进制数据";
+"Không đủ chỗ trống để giải nén." = "可用空间不足，无法解压。";
 "Ghi ZIP thất bại (hết chỗ trống?)." = "写入 ZIP 失败（空间不足？）。";
 "Ghi nhật ký ra tệp" = "将日志写入文件";
 "Giao diện màu của trình soạn" = "编辑器配色主题";

@@ -35,4 +35,5 @@ b = bytearray(open(os.path.join(d, "tronlan.zip"), "rb").read()); b[b.find(b"KHO
 make("nguoidung.zip", [("._ghi chú", b"n"), (".DS_Store", b"d"), ("__MACOSX/tệp thật.txt", b"t"), ("__MACOSX/._tệp thật.txt", b"x"), ("con/._x", b"y")])
 make("nhieuthumuc.zip", [("d%05d/" % i, b"") for i in range(9000)] + [("d%05d/f" % i, b"x") for i in range(9000)], zipfile.ZIP_STORED)
 make("gbk.zip", [("ZZZZ.txt", b"1"), ("Y.txt", b"2"), ("ế.txt", b"3")]); b = open(os.path.join(d, "gbk.zip"), "rb").read().replace(b"ZZZZ", "中文".encode("gbk")).replace(b"Y.txt", "é.txt".encode("cp437")); open(os.path.join(d, "gbk.zip"), "wb").write(b)
+make("phinh.zip", [("to.bin", b"\0" * (8 << 20))]); b = open(os.path.join(d, "phinh.zip"), "rb").read().replace(struct.pack("<I", 8 << 20), struct.pack("<I", 5)); open(os.path.join(d, "phinh.zip"), "wb").write(b)       # says 5 bytes, holds 8 MiB
 print("FIXTURES OK")

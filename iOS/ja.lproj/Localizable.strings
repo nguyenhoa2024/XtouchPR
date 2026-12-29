@@ -670,6 +670,7 @@
 "Chọn script vừa chạy" = "直前に実行したスクリプトを選択";
 "Còn %ld mục không hiện — dùng ô tìm để lọc." = "ほかに%ld項目が表示されていません — 検索フィールドで絞り込んでください。";
 "Dữ liệu nhị phân" = "バイナリデータ";
+"Không đủ chỗ trống để giải nén." = "展開するための空き容量が足りません。";
 "Ghi ZIP thất bại (hết chỗ trống?)." = "ZIPの書き込みに失敗しました（空き領域不足の可能性があります）。";
 "Ghi nhật ký ra tệp" = "ログをファイルに保存";
 "Giao diện màu của trình soạn" = "エディタのカラーテーマ";
