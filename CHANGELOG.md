@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.52 — chưa phát hành
+## 0.52 (build 56) — 2026-12-29
 
 ### Sửa lỗi
 - Thư mục gốc: mở một tệp không còn thỉnh thoảng làm ứng dụng thoát.

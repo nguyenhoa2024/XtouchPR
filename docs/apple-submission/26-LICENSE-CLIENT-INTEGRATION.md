@@ -1,6 +1,6 @@
 # 26 — Tích hợp License Client (iOS)
 
-2026-12-29 · XtouchPR · **CHƯA READY** · Bản 0.52 chưa chạy trên thiết bị thật, máy chủ mới chưa triển khai
+2026-12-29 · XtouchPR · **CHƯA READY** · Bản 0.52 chưa chạy trên thiết bị thật
 
 Tóm tắt phục vụ xét duyệt. Chi tiết: [LICENSE-CLIENT-INTEGRATION](../LICENSE-CLIENT-INTEGRATION.md), [LICENSE-API](../LICENSE-API.md).
 
