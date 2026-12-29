@@ -245,7 +245,7 @@ echo "PASS: ZIP AES/mật khẩu THẬT (minizip-ng: tạo/giải nén/sai-pw/th
 
 # 3n) FTP THẬT (iOS/FtpBackend.c, BSD sockets, RFC959 passive): backend round-trip + binding Lua ftp.*,
 #     dùng FTP mock server trong cùng tiến trình (localhost). KHÔNG mạng ngoài.
-cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/ftpapi.c iOS/FtpBackend.c Lua/*.c -lpthread -lm -o "$dir/ftpapi"
+cc -std=c11 -O1 -Wall -Wextra -DMOC_FTP_REPLY_MS=1500 -I Lua -I iOS tests/ftpapi.c iOS/FtpBackend.c Lua/*.c -lpthread -lm -o "$dir/ftpapi"
 "$dir/ftpapi" | tail -1 | grep -q "FTPAPI OK"
 cc -std=c11 -O1 -I Lua -I iOS tests/ftplua.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" -lpthread -lm -o "$dir/ftplua"
 "$dir/ftplua" | tail -1 | grep -q "FTPLUA OK"
@@ -263,7 +263,7 @@ cc -std=c11 -O1 -I Lua -I iOS tests/luadebug.c iOS/AutoBridge.c tests/hoststub.c
 echo "PASS: gỡ lỗi từ xa LuaPanda (điểm dừng/biến/chạy tiếp, Dừng tại điểm dừng & lúc chờ, hook nối chuỗi, hộp đen nội bộ, chỉ trong phiên gỡ lỗi)"
 
 # 3o) Entitlements ĐÃ KÝ đọc từ chữ ký code Mach-O (thay SecTask* — không thuộc SDK iOS công khai).
-cc -std=c11 -O1 -Wall -Wextra -Werror tests/entreader.c iOS/EntitlementReader.c -o "$dir/entreader"
+cc -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined tests/entreader.c iOS/EntitlementReader.c -o "$dir/entreader"
 "$dir/entreader" | tail -1 | grep -q "ENTREADER OK"
 echo "PASS: EntitlementReader (thin/fat-arm64/không ký/không slot/cắt cụt/offset sai/cmdsize 0/bộ đệm thiếu/rác)"
 
@@ -565,6 +565,12 @@ if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/
   "${box[@]}" env ASAN_OPTIONS=detect_leaks=0 "$dir/fuzz" "$PWD/tests/fuzz_modules.lua" 1 6 2500 | tail -1 | grep -q "FUZZ OK"      # a Lua function given to JavaScript stays allocated: 8 bytes, by design
 else echo "SKIP: random calls need bwrap"; fi
 echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 24 000 lời gọi unix + 6 000 dữ liệu hỏng cho các bộ đọc + 24 000 lời gọi image.cv và tệp ảnh hỏng (ASan/UBSan), waitpid for any child"
+
+# 3y1c3) Damaged files for the readers of archives, YAML, dot matrix fonts, compressed data, XML and QR codes, with the real libraries under ASan/UBSan.
+if [ -f /usr/include/zlib.h ] && [ -f /usr/include/openssl/evp.h ] && command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null && ldconfig -p | grep -q libarchive.so.13; then
+  bash tests/fuzzdata.sh "$dir/fuzzdata" 4 300 1000 | tail -1 | grep -q "FUZZDATA OK" || { bash tests/fuzzdata.sh "$dir/fuzzdata" 4 300 1000 | tail -20; exit 1; }
+  echo "PASS: damaged ZIP files, archives, YAML, fonts, compressed data, XML and QR codes (ASan/UBSan, no leaks)"
+else echo "SKIP: damaged archives need zlib, OpenSSL, libarchive and bwrap"; fi
 
 # 3y1c2) Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
 if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null; then

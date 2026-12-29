@@ -666,6 +666,7 @@
 "Chọn script vừa chạy" = "Das zuletzt ausgeführte Skript auswählen";
 "Còn %ld mục không hiện — dùng ô tìm để lọc." = "%ld weitere Objekte werden nicht angezeigt — zum Filtern das Suchfeld verwenden.";
 "Dữ liệu nhị phân" = "Binärdaten";
+"Không đủ chỗ trống để giải nén." = "Nicht genügend freier Speicherplatz zum Entpacken.";
 "Ghi ZIP thất bại (hết chỗ trống?)." = "Das Schreiben des ZIP ist fehlgeschlagen (kein Speicherplatz?).";
 "Ghi nhật ký ra tệp" = "Protokolle in Dateien sichern";
 "Giao diện màu của trình soạn" = "Farbschema des Editors";

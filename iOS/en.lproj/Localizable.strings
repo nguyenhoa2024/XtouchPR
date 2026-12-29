@@ -670,6 +670,7 @@
 "Chọn script vừa chạy" = "Select the script just run";
 "Còn %ld mục không hiện — dùng ô tìm để lọc." = "%ld more items are not shown — use the search field to filter.";
 "Dữ liệu nhị phân" = "Binary data";
+"Không đủ chỗ trống để giải nén." = "Not enough free space to extract.";
 "Ghi ZIP thất bại (hết chỗ trống?)." = "Writing the ZIP failed (out of space?).";
 "Ghi nhật ký ra tệp" = "Save logs to files";
 "Giao diện màu của trình soạn" = "Editor color theme";

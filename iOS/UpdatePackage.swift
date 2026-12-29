@@ -193,10 +193,12 @@ enum ZipReader {
         }, save: { i, fd in
             var item = MocZipItem()
             guard moc_host_zip_item(box.h, Int32(i), &item) == 0, moc_host_zip_item_open(box.h) == 0 else { return false }
-            var piece = [UInt8](repeating: 0, count: 256 * 1024), good = true
+            var piece = [UInt8](repeating: 0, count: 256 * 1024), good = true, left = item.size      // an entry never gives more than the archive says
             while good {
                 let n = moc_host_zip_item_read(box.h, &piece, Int32(piece.count))
                 if n <= 0 { good = n == 0; break }
+                left -= numericCast(n)
+                if left < 0 { good = false; break }
                 var done = 0
                 while done < Int(n) {
                     let w = piece.withUnsafeBytes { Foundation.write(fd, $0.baseAddress! + done, Int(n) - done) }

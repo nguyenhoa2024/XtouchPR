@@ -35,7 +35,7 @@
 | zip_error_get.c | 856007af76e7831d971c824c34449450b1a6d72884c2be1bb9deef67ceb6141f |
 | zip_error_get_sys_type.c | 47feb41f730c3113d01a741b3db356afdbb7f25415f48e6e7699282d4a547611 |
 | zip_error_strerror.c | c5d010caf90a1b6f0dfe7f93204e9619e202d183d31dacd1603d89a53cf29e75 |
-| zip_error_to_str.c | b7e844c298cc5428f793dbe073a4c5f6c87dc2a4ac9172136dc3ee325f31238d |
+| zip_error_to_str.c | 54a55e0607d78168d780fe5c3a5bab7d4cb55b57434d42a29e83cfdf7c3dd6bc |
 | zip_extra_field.c | 00b4952944c0b1cfd09b5becabe218f66e3a9baf401505a899c10e8492eb6d24 |
 | zip_extra_field_api.c | a3b97002fa97e8a535a6686a1f9108fcb05c779ec13eb47afc0397cf79c3b8d8 |
 | zip_fclose.c | 127b42d72f23dd8d3a245ee24efb64b81c2106959aa2bcdd403d24a0030e652c |
@@ -140,4 +140,4 @@
 | zipconf.h | f35b9b0ecf8b49aafe4446155515b592dd7d8d062d2fac6e5cf153e886c7a24a |
 | zipint.h | 653ad29845c5e349b02928997d463cecaf61f53840bfc9217b48eef667d68957 |
 
-Local change: `zip_source_file_stdio.c` and `zip_source_file_stdio_named.c` include `Lua/mocpath.h` after the system headers, so that files the app may not open are opened by its root helper; nothing else differs from upstream.
+Local change: `zip_source_file_stdio.c` and `zip_source_file_stdio_named.c` include `Lua/mocpath.h` after the system headers, so that files the app may not open are opened by its root helper; `zip_error_to_str.c` copies the text of an error as text, not as a format. Nothing else differs from upstream.

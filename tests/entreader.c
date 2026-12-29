@@ -120,6 +120,17 @@ int main(void){
     CHECK(moc_read_signed_entitlements(p, out, sizeof out) == -1, "không tồn tại -> -1");
     CHECK(moc_read_signed_entitlements(NULL, out, sizeof out) == -1, "NULL path -> -1");
 
+    /* 10) damaged files, thin and fat: an answer inside the buffer or an error (ASan/UBSan) */
+    srand(7); static unsigned char d[16384]; snprintf(p, sizeof p, "%s/junk", dir);
+    for(int k = 0; k < 20000; k++){
+        size_t whole; if(k & 1){ whole = 8192 + na; memcpy(d, fat, whole); } else whole = build_slice(d, 0x0100000cu, xml, 1);
+        for(int e = 1 + rand() % 4; e; e--){ static const unsigned char odd[] = {0, 1, 0x7f, 0x80, 0xff}; size_t at = (size_t)rand() % (rand() % 3 ? 80 : whole); if((k & 1) && rand() % 2) at += 8192; if(rand() % 4 == 0) at = ((k & 1) ? 8192 : 0) + 512 + (size_t)rand() % 60;
+            if(at < whole) d[at] = rand() % 2 ? odd[rand() % 5] : (unsigned char)rand(); }
+        put(p, d, rand() % 5 ? whole : (size_t)rand() % whole);
+        size_t room = rand() % 3 ? sizeof out : (size_t)rand() % 200; long got = moc_read_signed_entitlements(p, out, room);
+        if(got >= 0 && room && (size_t)got >= room){ CHECK(0, "longer than its buffer"); break; }
+    }
+
     const char *names[] = {"thin","unsigned","noents","fat","trunc","badoff","cmd0","junk"};
     for(size_t i=0;i<sizeof names/sizeof *names;i++){ snprintf(p, sizeof p, "%s/%s", dir, names[i]); unlink(p); }
     rmdir(dir);

@@ -28,6 +28,12 @@ static double seconds(void){
 }
 static int cancelled(void){ return active && active->cancel && active->cancel(active->ctx); }
 static _Thread_local double deadline;
+/* The last reply after the data and the farewell: a server that has gone quiet does not hold the script for ever. Storing a large upload can take a while. */
+#ifndef MOC_FTP_REPLY_MS
+#define MOC_FTP_REPLY_MS 120000
+#endif
+#define MOC_FTP_QUIT_MS 5000
+static void within(int ms){ deadline = seconds() + ms/1000.0; }
 static int ready(int fd, short events){
     if(!active) return 1;
     struct pollfd p = {fd, events, 0};
@@ -141,14 +147,13 @@ static int ftp_cmd(int fd, const char *cmd, char *reply, size_t rcap){
     return ftp_read_reply(fd, reply, rcap);
 }
 
-/* Parse "227 Entering Passive Mode (h1,h2,h3,h4,p1,p2)." -> ip (chuỗi) + port. */
-static int parse_pasv(const char *reply, char *ip, size_t ipcap, int *port){
+/* Parse "227 Entering Passive Mode (h1,h2,h3,h4,p1,p2)." -> port. */
+static int parse_pasv(const char *reply, int *port){
     const char *o = strchr(reply, '(');
     if(!o) return -1;
     int h1,h2,h3,h4,p1,p2;
     if(sscanf(o, "(%d,%d,%d,%d,%d,%d)", &h1,&h2,&h3,&h4,&p1,&p2) != 6) return -1;
-    if(h1<0||h1>255||h2<0||h2>255||h3<0||h3>255||h4<0||h4>255||p1<0||p1>255||p2<0||p2>255) return -1;
-    snprintf(ip, ipcap, "%d.%d.%d.%d", h1,h2,h3,h4);
+    if(h1<0||h1>255||h2<0||h2>255||h3<0||h3>255||h4<0||h4>255||p1<0||p1>255||p2<0||p2>255 || !(p1|p2)) return -1;
     *port = p1*256 + p2;
     return 0;
 }
@@ -156,6 +161,7 @@ static int parse_pasv(const char *reply, char *ip, size_t ipcap, int *port){
 /* Kết nối + đăng nhập. Trả fd điều khiển, -1 nếu lỗi. */
 static int ftp_login(const char *host, int port, const char *user, const char *pass, int timeout_ms, char *err, size_t errcap){
     char reply[1024];
+    if((user && (strpbrk(user,"\r\n") || strlen(user) > 594)) || (pass && (strpbrk(pass,"\r\n") || strlen(pass) > 594))){ set_err(err,errcap,"ftp: tham số không hợp lệ"); return -1; }
     int ctrl = tcp_connect(host, port>0?port:21, timeout_ms, err, errcap);
     if(ctrl < 0) return -1;
     if(ftp_read_reply(ctrl, reply, sizeof reply) != 220){ set_err(err,errcap,"ftp: banner không phải 220"); close(ctrl); return -1; }
@@ -174,7 +180,10 @@ static int ftp_pasv(int ctrl, int timeout_ms, char *err, size_t errcap){
     char reply[1024], dip[64]; int dport = 0;
     if(ftp_cmd(ctrl, "TYPE I", reply, sizeof reply) != 200){ set_err(err,errcap,"ftp: TYPE I thất bại"); return -1; }
     if(ftp_cmd(ctrl, "PASV", reply, sizeof reply) != 227){ set_err(err,errcap,"ftp: PASV thất bại"); return -1; }
-    if(parse_pasv(reply, dip, sizeof dip, &dport) != 0){ set_err(err,errcap,"ftp: không phân tích được PASV"); return -1; }
+    if(parse_pasv(reply, &dport) != 0){ set_err(err,errcap,"ftp: không phân tích được PASV"); return -1; }
+    /* The data come from the server itself: only the port of its answer counts (as curl does). A server behind a router names an address nobody can reach. */
+    struct sockaddr_in peer; socklen_t len = sizeof peer;
+    if(getpeername(ctrl, (struct sockaddr*)&peer, &len) || peer.sin_family != AF_INET || !inet_ntop(AF_INET, &peer.sin_addr, dip, sizeof dip)){ set_err(err,errcap,"ftp: không kết nối được server"); return -1; }
     return tcp_connect(dip, dport, timeout_ms, err, errcap);
 }
 /* Đăng nhập + mở kênh dữ liệu. Trả fd dữ liệu (>=0) + *ctrl_fd_out; -1 nếu lỗi. */
@@ -200,7 +209,7 @@ int moc_ftp_cmd(const char *host, int port, const char *user, const char *pass, 
         if(c > 0) c = ftp_cmd(ctrl, cmd + 1, reply, sizeof reply);
         if(c < 0) set_err(err,errcap,"ftp.cmd: mất kết nối");
         else if(!(buf = strdup(reply))) set_err(err,errcap,"ftp: thiếu bộ nhớ");
-        else { ftp_cmd(ctrl, "QUIT", line, sizeof line); buf[n = strcspn(buf,"\r\n")] = 0; *out = buf; *outn = n; buf = NULL; rc = 0; }
+        else { within(MOC_FTP_QUIT_MS); ftp_cmd(ctrl, "QUIT", line, sizeof line); buf[n = strcspn(buf,"\r\n")] = 0; *out = buf; *outn = n; buf = NULL; rc = 0; }
         goto done;
     }
     if(*cmd){
@@ -225,10 +234,10 @@ int moc_ftp_cmd(const char *host, int port, const char *user, const char *pass, 
         if(!r) break;
         n += (size_t)r;
     }
-    close(data); data = -1;
+    close(data); data = -1; within(MOC_FTP_REPLY_MS);
     c = ftp_read_reply(ctrl, reply, sizeof reply);
     if(c != 226 && c != 250){ set_err(err,errcap,"ftp.cmd: không hoàn tất (thiếu 226)"); goto done; }
-    ftp_cmd(ctrl, "QUIT", reply, sizeof reply);
+    within(MOC_FTP_QUIT_MS); ftp_cmd(ctrl, "QUIT", reply, sizeof reply);
     *out = buf; *outn = n; buf = NULL; rc = 0;
 done:
     if(data >= 0) close(data);
@@ -314,7 +323,7 @@ int moc_ftp_transfer(MocFtp *t, const char *host, int port, const char *user, co
         }
         if(off<chunk) break;
     }
-    close(data); data=-1;
+    close(data); data=-1; within(MOC_FTP_REPLY_MS);
     c=ftp_read_reply(ctrl,reply,sizeof reply);
     if(c!=226 && c!=250) FAIL("ftp: không hoàn tất");
     if(t->total<0) t->total=t->start+t->count;
