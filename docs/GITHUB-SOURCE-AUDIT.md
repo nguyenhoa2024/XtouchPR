@@ -10,8 +10,8 @@
 | Nguồn | HEAD | File tracked | Ghi chú |
 |---|---|---:|---|
 | **GitHub remote** `origin/build/moc-tipa` | `07e6b95` | **438** | Chỉ app-side; **0** file `license-server/`. Snapshot tiền-branding/tiền-domain-fix. |
-| **MAIN** `/home/hoanguyen/Documents/XtouchPR` | `878277e` | 475 | Sau TEST đúng 8 commit (xem §6). |
-| **TEST** `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc` (git root) | `c9b98c3` | **484** | Working tree sạch. Nguồn chuẩn hiện tại. |
+| **MAIN** `$MAIN_DIR` | `878277e` | 475 | Sau TEST đúng 8 commit (xem §6). |
+| **TEST** `$TEST_DIR` (git root) | `c9b98c3` | **484** | Working tree sạch. Nguồn chuẩn hiện tại. |
 
 - TEST = 484 tracked = **448 app-side** + **36 `license-server/`** (cố ý không đưa lên GitHub).
 - TEST đi trước GitHub **276 commit** (lịch sử app-only của remote đã phân nhánh).

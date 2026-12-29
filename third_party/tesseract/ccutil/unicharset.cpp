@@ -1,3 +1,4 @@
+// Changed for XtouchPR: see ../xtouchpr.patch.
 ///////////////////////////////////////////////////////////////////////
 // File:        unicharset.cpp
 // Description: Unicode character/ligature set class.
@@ -655,6 +656,7 @@ bool UNICHARSET::load_via_fgets(
       sscanf(buffer, "%d", &unicharset_size) != 1) {
     return false;
   }
+  if (unicharset_size <= 0 || unicharset_size > 1 << 20) return false;
   this->reserve(unicharset_size);
   for (UNICHAR_ID id = 0; id < unicharset_size; ++id) {
     char unichar[256];
@@ -720,6 +722,11 @@ bool UNICHARSET::load_via_fgets(
       this->unichar_insert(" ");
     else
       this->unichar_insert(unichar);
+    // A letter that is there already, or one that is too long, adds nothing.
+    if (size_used != id + 1 || other_case < 0 || mirror < 0 ||
+        direction < 0 || direction >= UNICHARSET::U_CHAR_DIRECTION_COUNT) {
+      return false;
+    }
 
     this->set_isalpha(id, properties & ISALPHA_MASK);
     this->set_islower(id, properties & ISLOWER_MASK);

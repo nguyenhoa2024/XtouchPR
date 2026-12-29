@@ -54,6 +54,9 @@ for _, c in ipairs { { 'hello', "OpenCV(3.4.20) /Users/havonz/Projects/opencv-3.
   { YML:gsub('cellSize: %[ 6, 6 %]', 'cellSize: [ 5, 6 ]'), says(96, 'blockSize.width % cellSize.width == 0 && blockSize.height % cellSize.height == 0', 'getDescriptorSize') },
   { YML:gsub('%-0%.15 %]', '-0.15, 1. ]'), says(123, 'checkDetectorSize()', 'setSVMDetector') } } do
   local n, a, b = two(model((c[1]))) eq(n, 2) eq(a, nil) eq(b, c[2]) end
+-- lists written with dashes, thousands of lines of nothing else: refused at once (the YAML reader is our own)
+for i, text in ipairs { ('-\n'):rep(50000), 'cb:\n' .. ('   -\n'):rep(50000), 'cb:\n   winSize:\n      -\n      -\n', 'cb:\n   winSize: [' .. ('-, '):rep(50000), 'cb:\n   winSize: ' .. ('['):rep(50000) } do
+  local t = os.clock() local n, a, b = two(model('%YAML:1.0\n---\n' .. text)) eq(n, 2) eq(a, nil) eq(type(b), 'string') assert(os.clock() - t < 2, 'dashes ' .. i .. ': ' .. os.clock() - t) end
 os.remove(path)
 -- ---------- release ----------
 eq(select('#', h:release()), 0) eq(select('#', h:release()), 0) err("bad argument #1 to '?' (object has been released)", h.compute, h, P.win)

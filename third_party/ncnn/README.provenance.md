@@ -8,7 +8,8 @@
 
 ## What is here
 
-`src/` holds, unchanged, the files of `src/` of the release that a processor-only build for arm64 reads: 418 of them. Left out: everything else of the release (tools, examples, python, Vulkan/glslang,
+`src/` holds the files of `src/` of the release that a processor-only build for arm64 reads: 418 of them, unchanged but for `paramdict.cpp` (`xtouchpr.patch`: parameter numbers below 0, commit
+5a0288f255da of upstream, and lengths that are negative or do not fit in memory, as in release 20261020). Left out: everything else of the release (tools, examples, python, Vulkan/glslang,
 tests, the folders for other processors) and the sources that are empty with the options below (`c_api`, `command`, `gpu`, `mat_pixel*`, `pipeline*`, `simple*`).
 
 `port/` holds what cmake generates for these options, so that no cmake is needed to build:
@@ -22,7 +23,7 @@ tests, the folders for other processors) and the sources that are empty with the
 All layers of ncnn's default set are registered (115 names). One thread: no OpenMP on iOS. Plain ARMv8.0 NEON, so that the library runs on every iPhone iOS 15 supports: the half-precision
 (ARMv8.2) kernels are not compiled, sums are done in float32.
 
-Changes to the generated headers, made by `vendor.py` (which also copies the files; run it to move to another release):
+Changes to the generated headers, made by `vendor.py` (which also copies the files; run it to move to another release, and apply `xtouchpr.patch` again if that is older than 20261020):
 
 - `platform.h`: `NCNN_VERSION_STRING` is `1.0.20260526` (cmake writes the day of the build when the source is not a git checkout); `NCNN_VFPV4` is 1 only for arm64.
 - `layer_declaration.h`, `layer_registry.h`: the arm64 layers are inside `#if defined(__aarch64__)`; any other processor gets the plain layers (the PC tests), so `src/layer/arm` is compiled for arm64 only.

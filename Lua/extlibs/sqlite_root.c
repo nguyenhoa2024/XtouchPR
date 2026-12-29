@@ -268,7 +268,9 @@ int moc_sqlite_vfs(void) {
         ours.open_ = v_open; ours.remove_ = v_remove; ours.access_ = v_access; ours.full = v_full; ours.error = v_error;
         if (sqlite3_vfs_register(&ours, 0)) ours.name = NULL;
     }
+#ifndef __APPLE__
     no_ofd = getenv("MOC_SQLITE_POSIX") != NULL;             /* only tests set it: the older kind of locks */
+#endif
     ok = ours.name != NULL; pthread_mutex_unlock(&mu); return !ok;
 }
 /* 1: open `out` with SQLITE_OPEN_URI instead of `path` (mapped already). */

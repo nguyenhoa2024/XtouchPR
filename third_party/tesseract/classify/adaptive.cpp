@@ -1,3 +1,4 @@
+// Changed for XtouchPR: see ../xtouchpr.patch.
 /******************************************************************************
  ** Filename:    adaptive.c
  ** Purpose:     Adaptive matcher.
@@ -300,6 +301,13 @@ void Classify::PrintAdaptedTemplates(FILE *File, ADAPT_TEMPLATES Templates) {
 }  // namespace tesseract
 
 
+// Reads all that was asked for: the files come with a language.
+static const char kDamaged[] =
+    "the adapted templates in the language file are damaged";
+static void read_all(void *to, size_t size, size_t count, FILE *File) {
+  if (fread(to, size, count, File) != count) tess_fatal(kDamaged);
+}
+
 /*---------------------------------------------------------------------------*/
 /**
  * Read an adapted class description from File and return
@@ -321,34 +329,40 @@ ADAPT_CLASS ReadAdaptedClass(FILE *File) {
 
   /* first read high level adapted class structure */
   Class = (ADAPT_CLASS) Emalloc (sizeof (ADAPT_CLASS_STRUCT));
-  fread ((char *) Class, sizeof (ADAPT_CLASS_STRUCT), 1, File);
+  read_all ((char *) Class, sizeof (ADAPT_CLASS_STRUCT), 1, File);
 
   /* then read in the definitions of the permanent protos and configs */
   Class->PermProtos = NewBitVector (MAX_NUM_PROTOS);
   Class->PermConfigs = NewBitVector (MAX_NUM_CONFIGS);
-  fread ((char *) Class->PermProtos, sizeof (uinT32),
+  read_all ((char *) Class->PermProtos, sizeof (uinT32),
     WordsInVectorOfSize (MAX_NUM_PROTOS), File);
-  fread ((char *) Class->PermConfigs, sizeof (uinT32),
+  read_all ((char *) Class->PermConfigs, sizeof (uinT32),
     WordsInVectorOfSize (MAX_NUM_CONFIGS), File);
 
   /* then read in the list of temporary protos */
-  fread ((char *) &NumTempProtos, sizeof (int), 1, File);
+  read_all ((char *) &NumTempProtos, sizeof (int), 1, File);
+  if (NumTempProtos < 0 || NumTempProtos > MAX_NUM_PROTOS)
+    tess_fatal(kDamaged);
   Class->TempProtos = NIL_LIST;
   for (i = 0; i < NumTempProtos; i++) {
     TempProto =
       (TEMP_PROTO) alloc_struct (sizeof (TEMP_PROTO_STRUCT),
       "TEMP_PROTO_STRUCT");
-    fread ((char *) TempProto, sizeof (TEMP_PROTO_STRUCT), 1, File);
+    read_all ((char *) TempProto, sizeof (TEMP_PROTO_STRUCT), 1, File);
     Class->TempProtos = push_last (Class->TempProtos, TempProto);
   }
 
   /* then read in the adapted configs */
-  fread ((char *) &NumConfigs, sizeof (int), 1, File);
+  read_all ((char *) &NumConfigs, sizeof (int), 1, File);
+  if (NumConfigs < 0 || NumConfigs > MAX_NUM_CONFIGS)
+    tess_fatal(kDamaged);
   for (i = 0; i < NumConfigs; i++)
     if (test_bit (Class->PermConfigs, i))
       Class->Config[i].Perm = ReadPermConfig (File);
     else
       Class->Config[i].Temp = ReadTempConfig (File);
+  for (; i < MAX_NUM_CONFIGS; i++)
+    Class->Config[i].Perm = NULL;
 
   return (Class);
 
@@ -374,14 +388,28 @@ ADAPT_TEMPLATES Classify::ReadAdaptedTemplates(FILE *File) {
 
   /* first read the high level adaptive template struct */
   Templates = (ADAPT_TEMPLATES) Emalloc (sizeof (ADAPT_TEMPLATES_STRUCT));
-  fread ((char *) Templates, sizeof (ADAPT_TEMPLATES_STRUCT), 1, File);
+  read_all ((char *) Templates, sizeof (ADAPT_TEMPLATES_STRUCT), 1, File);
 
   /* then read in the basic integer templates */
   Templates->Templates = ReadIntTemplates (File);
 
+  if (Templates->Templates->NumClasses > unicharset.size())
+    tess_fatal(kDamaged);
+
   /* then read in the adaptive info for each class */
   for (i = 0; i < (Templates->Templates)->NumClasses; i++) {
     Templates->Class[i] = ReadAdaptedClass (File);
+    int NumConfigs = Templates->Templates->Class[i]->NumConfigs;
+    for (int c = 0; c < MAX_NUM_CONFIGS; ++c) {
+      if (PermConfigFor(Templates->Class[i], c) == NULL) {
+        if (c < NumConfigs) tess_fatal(kDamaged);
+        continue;
+      }
+      if (!test_bit(Templates->Class[i]->PermConfigs, c)) continue;
+      const UNICHAR_ID *a = PermConfigFor(Templates->Class[i], c)->Ambigs;
+      for (; *a != -1; ++a)
+        if (*a < 0 || *a >= unicharset.size()) tess_fatal(kDamaged);
+    }
   }
   return (Templates);
 
@@ -405,11 +433,11 @@ PERM_CONFIG ReadPermConfig(FILE *File) {
   PERM_CONFIG Config = (PERM_CONFIG) alloc_struct(sizeof(PERM_CONFIG_STRUCT),
                                                   "PERM_CONFIG_STRUCT");
   uinT8 NumAmbigs;
-  fread ((char *) &NumAmbigs, sizeof(uinT8), 1, File);
+  read_all ((char *) &NumAmbigs, sizeof(uinT8), 1, File);
   Config->Ambigs = (UNICHAR_ID *)Emalloc(sizeof(UNICHAR_ID) * (NumAmbigs + 1));
-  fread(Config->Ambigs, sizeof(UNICHAR_ID), NumAmbigs, File);
+  read_all (Config->Ambigs, sizeof(UNICHAR_ID), NumAmbigs, File);
   Config->Ambigs[NumAmbigs] = -1;
-  fread(&(Config->FontinfoId), sizeof(int), 1, File);
+  read_all (&(Config->FontinfoId), sizeof(int), 1, File);
 
   return (Config);
 
@@ -434,10 +462,10 @@ TEMP_CONFIG ReadTempConfig(FILE *File) {
   Config =
     (TEMP_CONFIG) alloc_struct (sizeof (TEMP_CONFIG_STRUCT),
     "TEMP_CONFIG_STRUCT");
-  fread ((char *) Config, sizeof (TEMP_CONFIG_STRUCT), 1, File);
+  read_all ((char *) Config, sizeof (TEMP_CONFIG_STRUCT), 1, File);
 
   Config->Protos = NewBitVector (Config->ProtoVectorSize * BITSINLONG);
-  fread ((char *) Config->Protos, sizeof (uinT32),
+  read_all ((char *) Config->Protos, sizeof (uinT32),
     Config->ProtoVectorSize, File);
 
   return (Config);

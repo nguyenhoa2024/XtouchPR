@@ -1,9 +1,9 @@
 /* XtouchPR: the version the build system passes on the command line. */
 #ifndef YAML_VERSION_STRING
-#define YAML_VERSION_STRING "0.2.5"
+#define YAML_VERSION_STRING "0.2.7"
 #define YAML_VERSION_MAJOR 0
 #define YAML_VERSION_MINOR 2
-#define YAML_VERSION_PATCH 5
+#define YAML_VERSION_PATCH 7
 #endif
 #if HAVE_CONFIG_H
 #include "config.h"

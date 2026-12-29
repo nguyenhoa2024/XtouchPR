@@ -256,6 +256,8 @@ NORM_PROTOS *Classify::ReadNormProtos(FILE *File, inT64 end_offset) {
 
   /* read file header and save in data structure */
   NormProtos->NumParams = ReadSampleSize (File);
+  if (NormProtos->NumParams <= CharNormRy)
+    tess_fatal("the sizes of the letters in the language file are damaged");
   NormProtos->ParamDesc = ReadParamDesc (File, NormProtos->NumParams);
 
   /* read protos for each class into a separate list */

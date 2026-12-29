@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build-openssl.sh ios|host [folder]: libcrypto.a, libssl.a of OpenSSL 1.1.1w and their headers for `require 'openssl'` (third_party/lua-openssl). The sources are not in this repository: the release archive
-# is downloaded from the official places, or taken from $OPENSSL_TARBALL, and must have the SHA-256 below. Nothing is done when the folder already holds what this version of the script makes.
+# is downloaded from the official places, or taken from $OPENSSL_TARBALL, and must have the SHA-256 below; third_party/openssl/patches/*.patch are then applied in the order of their names. Nothing is done when the folder already holds what this version of the script makes.
 #   ios    the target MocOpenSSL of project.yml calls this before it compiles; folder: build/openssl. With MOC_DARWIN_INCLUDE (tests/darwin-headers.sh) also on Linux, by clang, to find mistakes without a Mac.
 #   host   for the tests on Linux: MOC_OPENSSL_PREFIX=<folder>; default build/openssl-host.
 set -euo pipefail
@@ -27,8 +27,9 @@ host)
 *) die "usage: build-openssl.sh ios|host [folder]";;
 esac
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi | cut -d' ' -f1; }
-for t in perl make tar; do command -v $t >/dev/null || die "$t is missing"; done
-stamp="$version $target $CC $flags ${options[*]} $("$CC" --version | head -1) $(sha "$0")"
+patches=("$root"/third_party/openssl/patches/*.patch); [ -f "${patches[0]}" ] || die "third_party/openssl/patches is missing"
+for t in perl make tar patch; do command -v $t >/dev/null || die "$t is missing"; done
+stamp="$version $target $CC $flags ${options[*]} $("$CC" --version | head -1) $(sha "$0") $(cat "${patches[@]}" | sha)"
 if [ "$(cat "$out/stamp" 2>/dev/null)" = "$stamp" ] && [ -s "$out/lib/libcrypto.a" ] && [ -s "$out/lib/libssl.a" ]; then echo "OpenSSL $version is there: $out"; exit 0; fi
 
 mkdir -p "$(dirname "$out")"; work=$(mktemp -d "$(dirname "$out")/openssl-build.XXXXXXXX"); trap 'rm -rf "$work"' EXIT
@@ -43,6 +44,7 @@ fi
 [ -f "$tarball" ] || die "no download of OpenSSL $version worked; the archive may also be given as OPENSSL_TARBALL"
 [ "$(sha "$tarball")" = $sum ] || die "$tarball does not have the SHA-256 $sum"
 tar -xzf "$tarball" -C "$work"; cd "$work/openssl-$version"
+for p in "${patches[@]}"; do patch -p1 -s -N -F0 < "$p" > "$work/log" || { cat "$work/log" >&2; die "${p##*/} does not apply"; }; done
 
 # The variables of Xcode (SDKROOT, LD, ARCHS …) must not reach Configure and make.
 run() { env -i "${tools[@]}" "$@" >> "$work/log" 2>&1 || { tail -40 "$work/log" >&2; die "failed: $*"; }; }

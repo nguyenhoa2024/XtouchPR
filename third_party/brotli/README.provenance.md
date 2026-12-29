@@ -1,6 +1,6 @@
 # Brotli
 
-- Upstream: https://github.com/google/brotli, tag v1.2.0 (tarball https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz, sha256 816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec)
+- Upstream: https://github.com/google/brotli, tag v1.2.1 (tarball https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz, sha256 98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f)
 - Licence: MIT (LICENSE)
 - Kept: LICENSE and c/common, c/dec, c/enc, c/include. Left out: c/enc/static_init_lazy.cc (C++, not needed), tools, tests, language bindings.
 - Changes: only the include lines. `#include <brotli/x.h>` became the relative path, so that no search path has to be added to the project.
@@ -22,10 +22,10 @@
 | c/common/static_init.h | be55ce94cace1a6c9dd9460ae30a5b7942834fd8c1003ffdef56df0b35dbcfd7 |
 | c/common/transform.c | 47f229a79c3542ea57ec07145d7eaf77300a02816d95695332f9911ea19d6ab3 |
 | c/common/transform.h | b79dd99d1dcc618c1a4284b74dd04adda099fc3f65f906924991a736e09c125c |
-| c/common/version.h | 792d03d8feff8168edf639899f72b71a37e9cbd9f178e3be397ccef29d3346b0 |
+| c/common/version.h | 67783763c494a7fa337f215c858cb4b05b346318186a11160f6382ac3fb078a0 |
 | c/dec/bit_reader.c | ad4a7608173afe62bc7b36d83768e4ac73dadc4a6272437340ee46e8a61a0d92 |
 | c/dec/bit_reader.h | f23fbb82054c5e4405e2a262df9cf4c4756b3e0e476ac849c0dd8f741018d161 |
-| c/dec/decode.c | d9f151246f4399b314a1361638e0649d826f6171f0829bc43be6bacfe283576f |
+| c/dec/decode.c | 5b46ec79efa34f2369ac387b91d7eb36ff36a67185e0b11fe154e3eca63cdd46 |
 | c/dec/huffman.c | b7c973c2918c6765c4eb534c3ae314055d535b6d1fafb021cee5f7eae170aae6 |
 | c/dec/huffman.h | 09f3a1f7608b09df131342c9759f4a63c19b0e784bda5e474ec01eb72699079d |
 | c/dec/prefix.c | 0a31304f440f7bb2017d52b83ae35cb428cbc5ac2fc172c8eec2fea449c2f7cd |
@@ -109,7 +109,7 @@
 | c/enc/utf8_util.c | 15c394fe3284863e026511f8ba62dfe75148f286f59e2a8fd2f744bc00c8cda9 |
 | c/enc/utf8_util.h | 915db224b31b09c311f77776dc5c1a83c73101780349c653551493059212f795 |
 | c/enc/write_bits.h | b2af9a0a4da30b47981cc63d29eefb27a85c86e257d7e2c120b7f6ac1efdb060 |
-| c/include/brotli/decode.h | a5bdede1d50951d65d5d4dbd8dafdbf19b6aa94b004ebb2c12104be61cbe8e9c |
+| c/include/brotli/decode.h | 41efc3c1cf18b4267c6884c388222d6c2da7059ac68f9f4e578ed5135e340635 |
 | c/include/brotli/encode.h | 1bf3216e1f956334ac2e605884e783a1f0d87fb91d528b8fce7ded85d989ed4c |
 | c/include/brotli/port.h | 72b484d7a2561f3a9ad35ebd0d4f97f7a2d9863b619782ada5b083a4b6f40df5 |
 | c/include/brotli/shared_dictionary.h | 47c0d9c543e124c14e2062b2210036fe5745cd3199055810b762479515b60fed |

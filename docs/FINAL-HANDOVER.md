@@ -17,8 +17,8 @@
 | Repo | `nguyenhoa2024/XtouchPR` (PRIVATE), branch `build/moc-tipa` |
 
 ## 2. HEAD các nguồn (2026-12-20, sau đồng bộ cuối)
-- **MAIN** `/home/hoanguyen/Documents/XtouchPR/` = **`dcdab2f`**
-- **TEST** `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/` = **`dcdab2f`** (MAIN = TEST)
+- **MAIN** `$MAIN_DIR/` = **`dcdab2f`**
+- **TEST** `$TEST_DIR/` = **`dcdab2f`** (MAIN = TEST)
 - **GitHub** `origin/build/moc-tipa`: lịch sử app-only riêng (không có license-server); **cây app-side KHỚP byte-for-byte với MAIN** (453/453, trừ 2 file workflow bị token chặn). Đã kiểm bằng clone độc lập + regression 21/21 PASS.
 
 ## 3. Tình trạng tổng

@@ -34,6 +34,9 @@ local m = ok(o.bio.mem 'line 1\nline 2\n') eq(m:gets(100), 'line 1\n') eq(m:read
 do local a, b = o.bio.pair() a:write 'there' b:write 'back' eq(b:read(), 'there') eq(a:read(), 'back') end
 do local s, f = o.bio.mem(), ok(o.bio.filter 'base64') f:push(s) f:write 'hello world' f:flush() eq(s:get_mem(), 'aGVsbG8gd29ybGQ=\n') assert(not pcall(s.push, s, f)) f:close(true) eq(s:get_mem(), 'aGVsbG8gd29ybGQ=\n') end
 do local s, f = o.bio.mem(), ok(o.bio.filter('md', 'sha1')) f:push(s) f:write 'abc' eq(s:get_mem(), 'abc') end
+-- a short key and IV of the cipher filter are filled with zeros, one that is too long is cut
+do local function through(k, v) local s, f = o.bio.mem(), ok(o.bio.filter('cipher', 'aes-256-cbc', k, v, true)) f:push(s) f:write 'abc' f:flush() return s:get_mem() end
+  local want = o.cipher.encrypt('aes-256-cbc', 'abc', 'k', 'v') eq(#want, 16) eq(through('k', 'v'), want) eq(through('k' .. ('\0'):rep(31), 'v' .. ('\0'):rep(15)), want) eq(through('k' .. ('\0'):rep(200), 'v' .. ('\0'):rep(200)), want) end
 do local name = dir .. '/bio.txt' local f = ok(o.bio.file(name, 'w')) f:write 'to a file' f:close() f = ok(o.bio.file(name)) eq(f:read(100), 'to a file') f:close() local v, e = o.bio.file(dir .. '/nothing/here') eq(v, nil) eq(e, 'No such file or directory') o.clear_error()
   if os.getenv 'MOC_STUB_DATA' then local g = ok(o.bio.file('/var/mobile/Media/1ferver/bio2.txt', 'w')) g:write 'mapped' g:close() local h = assert(io.open('/var/mobile/Media/1ferver/bio2.txt')) eq(h:read 'a', 'mapped') h:close() eq(o.base64((ok(o.bio.file '/var/mobile/Media/1ferver/bio2.txt'))), 'bWFwcGVk') end end
 -- certificates: an authority, one signed by it, a list of revoked ones
@@ -50,6 +53,13 @@ eq(ok(o.cms.verify(ok(o.cms.read(ok(o.cms.sign(cert, key, 'signed', {})):export(
 eq(ok(o.cms.EncryptedData_decrypt(ok(o.cms.EncryptedData_encrypt('data', K:sub(1, 16), 'aes-128-cbc')), K:sub(1, 16))), 'data') eq(ok(o.cms.digest_verify(ok(o.cms.digest_create('data', 'sha256')))), 'data') eq(o.cms.new():content(), nil)
 eq(ok(o.pkcs7.decrypt(ok(o.pkcs7.encrypt('for one', skcert)), cert, key)), 'for one') eq(ok(ok(o.pkcs7.sign('signed', cert, key)):verify(skcert, store)), 'signed')
 do local t = ok(o.pkcs12.read(ok(o.pkcs12.export(cert, key, 'pass', 'friend', {ca})), 'pass')) eq(t.cert:export(), cert:export()) eq(t.pkey:export(), key:export()) eq((o.pkcs12.read(o.pkcs12.export(cert, key, 'pass'), 'wrong')), nil) o.clear_error() end
+-- messages with a part left out: refused, not the end of the application (third_party/openssl/patches)
+do local function len(n) return n < 128 and string.char(n) or string.pack('>BI2', 0x82, n) end
+  local function parts(d) local t, i = {}, 1 while i <= #d do local n, j = d:byte(i + 1), i + 2 if n > 128 then n, j = string.unpack('>I' .. n - 128, d, j) end t[#t + 1] = {d:sub(i, i), d:sub(j, j + n - 1)} i = j + n end return t end
+  local function without(d, way) local t, r = parts(d), {} for i, x in ipairs(t) do if x[1] == way:sub(1, 1) then if #way == 1 then table.remove(t, i) else x[2] = without(x[2], way:sub(2)) end break end end for _, x in ipairs(t) do r[#r + 1] = x[1] .. len(#x[2]) .. x[2] end return table.concat(r) end
+  local with = {cert, key = K:sub(1, 16), keyid = 'id', password = 'pw'} local d = ok(o.cms.encrypt('secret', with, 'aes-128-cbc')):export(nil, 0, 'der') eq(ok(o.cms.decrypt(ok(o.cms.read(d, 'der')), key, cert, nil, 0, with)), 'secret')
+  local cut = without(d, '\x30\xa0\x30\x31\xa3\xa0') eq(#cut < #d, true) local bad = o.cms.read(cut, 'der') eq(bad and o.cms.decrypt(bad, key, cert, nil, 0, with) or nil, nil)      -- how the key is made from the password
+  for _, h in ipairs {'3010020103300b06092a864886f70d010701', '3010020103300b06092a864886f70d010706', '3010020103300b06092a864886f70d010702'} do eq((o.pkcs12.read((h:gsub('..', function(x) return string.char(tonumber(x, 16)) end)), 'pass')), nil) end o.clear_error() end
 -- ocsp, ts, srp, dh
 do local q = ok(o.ocsp.request_new()) ok(q:add(ok(o.ocsp.certid_new(cert, ca)))) eq(#ok(o.ocsp.request_read(q:export(false), false)):parse() >= 0, true) local b = o.ocsp.basicresp_new() eq(type(b:info()), 'table') end
 do local tkey = ok(o.pkey.new('rsa', 1024)) local tcert, policy = issue('time.test', tkey, 'timeStamping'), o.asn1.new_object '1.2.3.4.100' local q = ok(o.ts.req_new()) ok(q:msg_imprint(o.ts.ts_msg_imprint_new(o.digest.digest('sha256', 'dated', true), 'sha256'))) ok(q:cert_req(true))

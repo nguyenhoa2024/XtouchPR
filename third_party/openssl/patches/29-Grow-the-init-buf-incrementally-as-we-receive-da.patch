@@ -1,0 +1,116 @@
+From: Matt Caswell <matt@openssl.foundation>
+Subject: Grow the init_buf incrementally as we receive data
+Origin: SUSE:SLE-15-SP7:Update openssl-1_1 1.1.1w, openssl-HollowByte.patch
+Upstream-commit: 935246a7c9334580de727b289c5eb05c71407819
+
+diff --git a/ssl/statem/statem.c b/ssl/statem/statem.c
+index 20f5bd584e6c596584c6463abeb9243a03b75ee4..91a9187cf3c1345d27c91d68b97c8c6259ce6ce4 100644
+--- a/ssl/statem/statem.c
++++ b/ssl/statem/statem.c
+@@ -494,21 +494,6 @@ static void init_read_state_machine(SSL *s)
+     st->read_state = READ_STATE_HEADER;
+ }
+ 
+-static int grow_init_buf(SSL *s, size_t size) {
+-
+-    size_t msg_offset = (char *)s->init_msg - s->init_buf->data;
+-
+-    if (!BUF_MEM_grow_clean(s->init_buf, (int)size))
+-        return 0;
+-
+-    if (size < msg_offset)
+-        return 0;
+-
+-    s->init_msg = s->init_buf->data + msg_offset;
+-
+-    return 1;
+-}
+-
+ /*
+  * This function implements the sub-state machine when the message flow is in
+  * MSG_FLOW_READING. The valid sub-states and transitions are:
+@@ -604,16 +589,6 @@ static SUB_STATE_RETURN read_state_machine(SSL *s)
+                 return SUB_STATE_ERROR;
+             }
+ 
+-            /* dtls_get_message already did this */
+-            if (!SSL_IS_DTLS(s)
+-                    && s->s3->tmp.message_size > 0
+-                    && !grow_init_buf(s, s->s3->tmp.message_size
+-                                         + SSL3_HM_HEADER_LENGTH)) {
+-                SSLfatal(s, SSL_AD_INTERNAL_ERROR, SSL_F_READ_STATE_MACHINE,
+-                         ERR_R_BUF_LIB);
+-                return SUB_STATE_ERROR;
+-            }
+-
+             st->read_state = READ_STATE_BODY;
+             /* Fall through */
+ 
+diff --git a/ssl/statem/statem_lib.c b/ssl/statem/statem_lib.c
+index 695caab3d628274c48e5a84862392f3ff0b1a864..5b6150f52d17a2db67b3b826be34aefa8cbbad47 100644
+--- a/ssl/statem/statem_lib.c
++++ b/ssl/statem/statem_lib.c
+@@ -1257,9 +1257,25 @@ int tls_get_message_header(SSL *s, int *mt)
+     return 1;
+ }
+ 
++static int grow_init_buf(SSL *s, size_t size)
++{
++
++    size_t msg_offset = (char *)s->init_msg - s->init_buf->data;
++
++    if (!BUF_MEM_grow_clean(s->init_buf, size))
++        return 0;
++
++    if (size < msg_offset)
++        return 0;
++
++    s->init_msg = s->init_buf->data + msg_offset;
++
++    return 1;
++}
++
+ int tls_get_message_body(SSL *s, size_t *len)
+ {
+-    size_t n, readbytes;
++    size_t toread, readbytes;
+     unsigned char *p;
+     int i;
+ 
+@@ -1269,18 +1285,31 @@ int tls_get_message_body(SSL *s, size_t *len)
+         return 1;
+     }
+ 
+-    p = s->init_msg;
+-    n = s->s3->tmp.message_size - s->init_num;
+-    while (n > 0) {
++    toread = s->s3->tmp.message_size - s->init_num;
++    while (toread > 0) {
++        size_t chunk = toread > SSL3_RT_MAX_PLAIN_LENGTH ? SSL3_RT_MAX_PLAIN_LENGTH : toread;
++
++        /*
++         * We incrementally allocate the buffer to guard against the peer
++         * claiming a very large message size and then not sending it.
++         */
++        if (!grow_init_buf(s, s->init_num + chunk + SSL3_HM_HEADER_LENGTH)) {
++            SSLfatal(s, SSL_AD_INTERNAL_ERROR, SSL_F_READ_STATE_MACHINE,
++                     ERR_R_BUF_LIB);
++            return 0;
++        }
++
++        /* init_msg location can change after grow_init_buf */
++        p = s->init_msg;
+         i = s->method->ssl_read_bytes(s, SSL3_RT_HANDSHAKE, NULL,
+-                                      &p[s->init_num], n, 0, &readbytes);
++                                      &p[s->init_num], chunk, 0, &readbytes);
+         if (i <= 0) {
+             s->rwstate = SSL_READING;
+             *len = 0;
+             return 0;
+         }
+         s->init_num += readbytes;
+-        n -= readbytes;
++        toread -= readbytes;
+     }
+ 
+     /*

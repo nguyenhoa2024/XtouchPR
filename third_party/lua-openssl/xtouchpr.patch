@@ -104,7 +104,22 @@
      type = V_ASN1_GENERALIZEDTIME;
 --- a/src/bio.c
 +++ b/src/bio.c
-@@ -356,10 +356,11 @@
+@@ -344,9 +344,13 @@
+     const char       *k = luaL_checklstring(L, 3, &kl);
+     const char       *v = luaL_checklstring(L, 4, &il);
+     int               encrypt = auxiliar_checkboolean(L, 5);
++    unsigned char     key[EVP_MAX_KEY_LENGTH] = { 0 }, iv[EVP_MAX_IV_LENGTH] = { 0 }; /* XtouchPR: a short one is filled with zeros, as in cipher.c */
+ 
++    memcpy(key, k, kl < sizeof(key) ? kl : sizeof(key));
++    memcpy(iv, v, il < sizeof(iv) ? il : sizeof(iv));
+     bio = BIO_new(BIO_f_cipher());
+-    BIO_set_cipher(bio, c, (const unsigned char *)k, (const unsigned char *)v, encrypt);
++    BIO_set_cipher(bio, c, key, iv, encrypt);
++    OPENSSL_cleanse(key, sizeof(key));
+   } break;
+   case 3: {
+     const EVP_MD *md = get_digest(L, 2, NULL);
+@@ -356,10 +360,11 @@
    } break;
    case 4: {
      SSL *ssl = CHECK_OBJECT(2, SSL, "openssl.ssl");
@@ -118,7 +133,7 @@
    } break;
    default:
      ret = 0;
-@@ -462,6 +463,7 @@
+@@ -462,6 +467,7 @@
    int         ret = 1;
    int         len = luaL_optint(L, 3, size);
  
@@ -126,7 +141,7 @@
    luaL_argcheck(L, bio, 1, "Already closed");
    len = BIO_write(bio, d, len);
    if (len > 0) {
-@@ -530,18 +532,9 @@
+@@ -530,18 +536,9 @@
  */
  static int openssl_bio_free(lua_State *L)
  {
@@ -148,7 +163,7 @@
    return 0;
  }
  
-@@ -629,6 +622,12 @@
+@@ -629,6 +626,12 @@
    BIO *append = CHECK_OBJECT(2, BIO, "openssl.bio");
    luaL_argcheck(L, bio, 1, "Already closed");
    luaL_argcheck(L, append, 2, "Already closed");

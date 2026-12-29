@@ -256,12 +256,23 @@ ffi_trampoline_table_alloc (void)
 
   /* We have valid trampoline and config pages */
   table = calloc (1, sizeof (ffi_trampoline_table));
+  if (table == NULL)
+    {
+      vm_deallocate (mach_task_self (), config_page, PAGE_MAX_SIZE * 2);
+      return NULL;
+    }
   table->free_count = FFI_TRAMPOLINE_COUNT;
   table->config_page = config_page;
 
   /* Create and initialize the free list */
   table->free_list_pool =
     calloc (FFI_TRAMPOLINE_COUNT, sizeof (ffi_trampoline_table_entry));
+  if (table->free_list_pool == NULL)
+    {
+      vm_deallocate (mach_task_self (), config_page, PAGE_MAX_SIZE * 2);
+      free (table);
+      return NULL;
+    }
 
   for (i = 0; i < table->free_count; i++)
     {
@@ -370,7 +381,13 @@ ffi_closure_free (void *ptr)
     }
   else if (ffi_trampoline_tables != table)
     {
-      /* Otherwise, bump this table to the top of the list */
+      /* Otherwise, bump this table to the top of the list.  Unlink it
+         from its current position first, so the old neighbours do not
+         keep pointing at it and corrupt the list (CWE-416). */
+      if (table->prev != NULL)
+	table->prev->next = table->next;
+      if (table->next != NULL)
+	table->next->prev = table->prev;
       table->prev = NULL;
       table->next = ffi_trampoline_tables;
       if (ffi_trampoline_tables != NULL)

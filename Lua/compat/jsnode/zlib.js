@@ -1,6 +1,6 @@
 // require('zlib'): Node's zlib on the system's zlib (host.more.z_run of ffi_jsmore.c): the one-call functions, as *Sync and with a callback. XtouchPR's own code. Names as the original
 // lists them; answers checked against Node 20 on the PC, not verified against the original.
-// Brotli 1.2.0 (third_party/brotli, host.br_* of ffi_jsrest.h): bytes and texts of errors as the original's (asked 2026-12-26); its stream classes are Transform streams with flush(), the original's collect
+// Brotli 1.2.1 (third_party/brotli, host.br_* of ffi_jsrest.h): bytes and texts of errors as the original's (asked 2026-12-26); its stream classes are Transform streams with flush(), the original's collect
 // everything until end() and are no streams.
 var host = internal.host.more, Buffer = internal.require('buffer').Buffer, coded = internal.coded, invalidType = internal.invalidType, nextTick = internal.process.nextTick;
 var zlib = exports;

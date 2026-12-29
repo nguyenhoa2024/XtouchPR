@@ -4,13 +4,13 @@
 > Phân biệt **[SRC]** file nguồn (chủ dự án chỉnh khi cấu hình quyền) và **[GEN]** file tự sinh khi build (KHÔNG commit, KHÔNG sửa tay).
 > **Claude/Codex KHÔNG thay đổi các quyền hiện tại.** Tài liệu này chỉ chỉ chỗ để chủ dự án cấu hình SAU khi Apple phê duyệt.
 
-Repo root (Ubuntu): `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc`
+Repo root (Ubuntu): `$TEST_DIR`
 
 ## Bảng file
 
 | Hạng mục | Loại | Đường dẫn repo | Đường dẫn tuyệt đối (Ubuntu) | Vai trò / ghi chú |
 |---|---|---|---|---|
-| Entitlements (app) | **[SRC]** | `Entitlements.plist` | `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/Entitlements.plist` | 2 private HID entitlement hiện có. CHỦ DỰ ÁN sửa khi ký. Claude/Codex KHÔNG đụng. |
+| Entitlements (app) | **[SRC]** | `Entitlements.plist` | `$TEST_DIR/Entitlements.plist` | 2 private HID entitlement hiện có. CHỦ DỰ ÁN sửa khi ký. Claude/Codex KHÔNG đụng. |
 | XcodeGen spec chính | **[SRC]** | `project.yml` | `.../Moc/project.yml` | Chứa Info.plist properties, settings build, `CODE_SIGN_ENTITLEMENTS: Entitlements.plist`, chỗ cắm signing. |
 | XcodeGen overlay native | **[SRC]** | `project.native.yml` | `.../Moc/project.native.yml` | Thêm `Frameworks/opencv2.xcframework`. Dùng cho bản native. |
 | Info.plist (app) | **[GEN]** | `Generated/Info.plist` | `.../Moc/Generated/Info.plist` | Tự sinh từ `project.yml → targets.Moc.info.properties` khi `xcodegen`. CHƯA tồn tại trên Ubuntu (chưa build). |

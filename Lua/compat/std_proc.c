@@ -97,7 +97,9 @@ static int l_which(lua_State *L) { char p[MOC_PATH_MAX]; const char *n = luaL_ch
 /* The shell of this phone, or NULL: iOS has none of its own, a jailbreak brings one. */
 const char *moc_find_shell(void) {
     static const char *const at[] = {"/var/jb/bin/sh", "/var/jb/usr/bin/sh", "/bin/sh", "/usr/bin/sh"};
+#ifndef __APPLE__
     if (getenv("MOC_NO_SHELL")) return NULL;                 /* tests of the built-in shell */
+#endif
     static char found[MOC_PATH_MAX]; static int looked;        /* once per launch of the app; scripts run one at a time */
     if (!looked) {
         glob_t g; looked = 1;

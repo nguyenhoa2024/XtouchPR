@@ -1,7 +1,7 @@
 # FINAL HANDOVER — XtouchPR (bàn giao cuối, §10)
 
 > 2026-12-20 · HEAD `cb8ea22` · branch `build/moc-tipa` · LOCAL only (chưa push). device-tested **0/24** · **CHƯA READY** · TIPA chưa xuất.
-> Base Ubuntu: `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/`
+> Base Ubuntu: `$TEST_DIR/`
 
 ## 1. Chức năng hiện có (feasible, đã hiện thực 123/123)
 Automation engine Lua 5.4 (tap/swipe/key/screen/find_color/find_image/ocr/wait); namespaces `screen/image/cv/color/file/string/table/json/plist/crypto/base64/zip/sys/device/app/thread/timer/dialog/clipboard/pasteboard/http/utils` + module `lpeg`/`re`; **ZIP mật khẩu + AES-256** (minizip-ng); plist 2-format; JSON/base64; crypto digest/hmac/pbkdf2 (+ AES-CBC/ECC host); OpenCV phần C thuần + host nâng cao; OCR Vision; Editor/Studio, Explorer, Scheduler + BackgroundScheduler, Widget, Web Control (NWListener TLS :46980), Remote Control (XXTouch LAN client), Dialog/Clipboard, CrashMarkers. Chi tiết: `02-FEATURE-LIST.md`, `15-FUNCTIONAL-COMPLETION.md`, `14-LUA-SDK-COMPATIBILITY.md`.
@@ -17,7 +17,7 @@ Automation engine Lua 5.4 (tap/swipe/key/screen/find_color/find_image/ocr/wait);
 ## 4. Đường dẫn chính xác file khai báo quyền
 | File | Đường dẫn | Loại |
 |---|---|---|
-| Entitlements (app) | `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/Entitlements.plist` | [SRC] owner |
+| Entitlements (app) | `$TEST_DIR/Entitlements.plist` | [SRC] owner |
 | XcodeGen spec | `.../Moc/project.yml` (+ `project.native.yml`) | [SRC] |
 | Info.plist (app/widget) | `.../Moc/Generated/Info.plist`, `Generated/MocWidget-Info.plist` | [GEN] build |
 | Entitlements (widget) | *(chưa có — owner tạo)* | [SRC] |

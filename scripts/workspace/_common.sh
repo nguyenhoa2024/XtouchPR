@@ -5,9 +5,9 @@
 # Paths are absolute and quoted everywhere (TEST path contains a space).
 set -euo pipefail
 
-MAIN_DIR="/home/hoanguyen/Documents/XtouchPR"
-TEST_DIR="/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc"
-BACKUP_ROOT="/home/hoanguyen/Documents/XtouchPR-backups"
+MAIN_DIR="${MOC_MAIN_DIR:-$HOME/Documents/XtouchPR}"
+TEST_DIR="${MOC_TEST_DIR:-$HOME/QuanLyPort/File deb/xxtouch/Moc}"
+BACKUP_ROOT="${MOC_BACKUP_DIR:-$HOME/Documents/XtouchPR-backups}"
 
 # Dirs/patterns that are NOT project source and must never flow TEST->MAIN.
 # (.ai = copyrighted originals + temp; .codex-watch = TEST-only Codex logs;

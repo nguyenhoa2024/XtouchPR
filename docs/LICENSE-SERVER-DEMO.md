@@ -4,7 +4,7 @@ Hướng dẫn mở dashboard License Server trên máy Ubuntu để kiểm tra 
 
 ## Chạy (2 bước)
 ```bash
-cd "/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/license-server"
+cd license-server   # từ thư mục gốc của repo
 PATH="$HOME/.local/node/bin:$PATH" \
 NODE_ENV=development PORT=8600 \
 ADMIN_EMAIL=admin@xtouchpr.local ADMIN_PASSWORD=LocalDevAdmin12345 \

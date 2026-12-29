@@ -23,6 +23,8 @@ T('brotli', [==[var a = zlib.brotliCompressSync('hello hello hello hello hello')
   [=[[true,"hello hello hello hello hello","06","ERR_BROTLI_DECOMPRESSION_FAILED",[null,"hello hello hello hello hello"]]]=])
 T('brotli big and streams [n]', [==[var b = Buffer.alloc(700000); for (var i = 0; i < b.length; i++) b[i] = (i * i) >> 7; var z = zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }); var l = [], s = zlib.createBrotliDecompress(); s.on('data', function (d) { l.push(d) }); for (i = 0; i < z.length; i += 1000) s.write(z.subarray(i, i + 1000)); s.end(); await on(s, 'end');
   return [z.length < b.length, zlib.brotliDecompressSync(z).equals(b), Buffer.concat(l).equals(b)] ]==], '[true,true,true]')
+T('brotli: a length that runs past the last block [n]', [==[var z = Buffer.concat([Buffer.from('8f3180' + '41'.repeat(100) + 'f9ffff0f004228f00b80f6f41f000000', 'hex'), Buffer.alloc(200, 0xa5)]), r = [];
+  for (var cut of [0, 188, 200]) r.push(X(function () { return zlib.brotliDecompressSync(z.subarray(0, z.length - cut)).length }).split('|')[2]); return r]==], '["ERR_BROTLI_DECOMPRESSION_FAILED","ERR_BROTLI_DECOMPRESSION_FAILED","ERR_BROTLI_DECOMPRESSION_FAILED"]')
 T('CompressionStream', [==[var r = [], m = ['gzip', 'deflate', 'deflate-raw']; for (var i = 0; i < 3; i++) { var t = await new Response(new Blob(['abc abc abc']).stream().pipeThrough(new CompressionStream(m[i])).pipeThrough(new DecompressionStream(m[i]))).text(); r.push(t) } return r]==], '["abc abc abc","abc abc abc","abc abc abc"]')
 
 -- Diffie-Hellman, primes, certificates

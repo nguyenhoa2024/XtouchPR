@@ -3,8 +3,8 @@
 > Ngày: 2026-12-20 · Thực thi: Claude (Opus 4.8) · Review chéo: Codex.
 
 ## 1. Đường dẫn
-- **MAIN:** `/home/hoanguyen/Documents/XtouchPR/` (official source of record)
-- **TEST:** `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/` (git root, dev/regression)
+- **MAIN:** `$MAIN_DIR/` (official source of record)
+- **TEST:** `$TEST_DIR/` (git root, dev/regression)
 
 ## 2. Trước & sau khi sao chép
 | Chỉ số | TEST (nguồn) | MAIN (sau copy) |
@@ -32,7 +32,7 @@ Trạng thái MAIN trước copy: thư mục **rỗng** (tạo 2026-12-20, 0 d�
 
 ## 5. Trạng thái production & domain
 - https://xtouchpr.purysever.com/ hiện trả **Cloudflare 521** (origin down): DNS→Cloudflare OK nhưng **chưa có origin phục vụ**.
-- Máy dev này **không phải** origin (IP dân dụng 14.176.68.132; đã có server khác ở :80/:443/:3000 — **không đụng tới**). Port **8600 trống**.
+- Máy dev này **không phải** origin (đường mạng gia đình; đã có server khác ở :80/:443/:3000 — **không đụng tới**). Port **8600 trống**.
 - → Triển khai production cần **VPS + sudo của chủ dự án** + chủ dự án cấu hình DNS/Cloudflare origin. Runbook: `license-server/deploy/` + báo cáo kèm theo.
 
 ## 6. Kết quả kiểm thử (TEST, trước migration)
