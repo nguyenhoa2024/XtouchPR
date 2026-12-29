@@ -16,13 +16,13 @@ PostgreSQL 14+ schema. Nguồn: `license-server/src/db/schema.sql` (DDL idempote
 `id, product_id→products, version, min_os, notes, released_at`, unique `(product_id, version)`.
 
 ### `users`
-`id, email (unique), name, password_hash (scrypt), role {admin|client}, status {active|disabled}, created_at, updated_at`.
+`id, email (unique), name, password_hash (scrypt), role {admin|client}, status {active|disabled}, totp_secret (mã hóa), totp_enabled, totp_last_step, recovery_codes (mã băm), created_at, updated_at`.
 
 ### `licenses`
 `id, key_hash (unique, SHA-256), key_hint (6 ký tự cuối, chỉ để hiển thị), product_id, user_id, max_devices (≥1), expires_at (NULL = vĩnh viễn), status {active|locked|revoked}, note, created_at, updated_at`. Index: user, product, status.
 
 ### `devices`
-`id, license_id→licenses (cascade), device_hash (SHA-256), app_version, os_version, info (JSONB, mặc định `{}`), status {active|revoked}, activated_at, last_verified_at`, unique `(license_id, device_hash)`.
+`id, license_id→licenses (cascade), device_hash (SHA-256), app_version, os_version, info (JSONB, mặc định `{}`), status {active|revoked|banned}, activated_at, last_verified_at, device_key (khóa công khai của máy), serial_changes, holds_place`, unique `(license_id, device_hash)`.
 
 ### `license_events` (append-only)
 `id, license_id, device_hash, action {activate|verify|refresh|deactivate|status}, result {ok|invalid|expired|revoked|locked|device_limit|device_unknown|not_found|error}, ip_hash, created_at`. Index: license, created_at.
@@ -31,10 +31,16 @@ PostgreSQL 14+ schema. Nguồn: `license-server/src/db/schema.sql` (DDL idempote
 `id, actor_id→users, action, target, detail, ip_hash, created_at`. Mọi thao tác quản trị + login.
 
 ### `sessions`
-`id (random), user_id→users (cascade), csrf_token, created_at, expires_at, last_seen`.
+`id (mã băm của id trong cookie), user_agent, user_id→users (cascade), csrf_token, created_at, expires_at, last_seen`.
 
 ### `signing_keys`
-`id, kid (unique), public_pem, private_pem (AES-256-GCM mã hóa khi APP_SECRET đặt), active, created_at`. Hỗ trợ **xoay khóa**: tạo khóa mới active, khóa cũ `active=false` (vẫn giữ để client đang cache còn xác minh được).
+`id, kid (unique), public_pem, private_pem (AES-256-GCM mã hóa khi APP_SECRET đặt), active, prepared, cert, created_at`. Khóa mới chỉ được dùng khi có chứng chỉ của khóa gốc; khóa cũ `active=false`.
+
+### `request_nonces`
+`nonce, created_at`: chống gửi lại, xóa sau 20 phút.
+
+### `settings`
+`name, value, updated_at`: chính sách quản trị viên đổi được, giới hạn nằm trong mã nguồn.
 
 ## Giao dịch
 - `activate` và `deactivate` chạy trong transaction (`db.tx`) để kiểm tra giới hạn thiết bị và gắn/gỡ nguyên tử, tránh race vượt `max_devices`.

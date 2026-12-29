@@ -1,42 +1,42 @@
-# LICENSE-CLIENT-INTEGRATION
+# Giấy phép trong ứng dụng (từ 0.52)
 
-Tích hợp license client của XtouchPR (iOS) với License Server mới. Nguyên tắc: **chỉ bổ sung/siết chặt, không phá contract cũ, không vô hiệu hóa xác minh**.
+Giao thức: [LICENSE-API](LICENSE-API.md), mục 0. Không có thư viện ngoài: CryptoKit, Security.
 
-Tài liệu chi tiết thay đổi do Codex ghi: [LICENSE-CLIENT-INTEGRATION-NOTES.md](LICENSE-CLIENT-INTEGRATION-NOTES.md).
+| Tệp | Việc |
+|---|---|
+| `iOS/LicenseLease.swift` | Luật: kiểm chữ ký, chứng chỉ, thời gian, câu hỏi và câu trả lời. Không cần iOS, chạy được trên Linux |
+| `iOS/LicenseVault.swift` | Keychain, khóa của máy, `LicenseGuard` (máy này được chạy không), `LicenseLine` (hỏi máy chủ) |
+| `iOS/LicensePolicy.swift` | Chuẩn hóa mã gõ vào, che mã, lưu mã sau khi gỡ gắn |
+| `iOS/Moc.swift` | Trang giấy phép |
 
-## 1. Cấu hình bắt buộc (phía chủ dự án)
-Đặt `MocServerURL` = `https://xtouchpr.purysever.com/api/v1/license` trong Info.plist (qua `project.yml`). Đây là bước cấu hình của chủ dự án; Claude/Codex **không** sửa Info.plist/Entitlements.
-- Nếu không cấu hình (`MocServerURL` rỗng): app mở khóa dùng ngay, không cần mã (theo thiết kế hiện hành). Không còn dùng domain giả làm cờ "chưa cấu hình".
-- Client POST tới `<MocServerURL>/activate` và `<MocServerURL>/check` → khớp `/api/v1/license/activate` và `/api/v1/license/check` (alias của verify).
+## Luật
 
-## 2. Contract request/response
-- Request: `{ device, key }` (giữ nguyên như cũ). Có thể kèm `appVersion`, `osVersion`, `info` (thông tin máy, xem [LICENSE-API](LICENSE-API.md)). App từ 0.36 gửi cả ba khi kích hoạt và xác minh.
-- Response: tối thiểu `{ valid, expires }` (giữ tương thích ngược — server trả `expires` epoch giây; license vĩnh viễn → epoch xa). Bổ sung: `reason, perpetual, expiresAt, maxDevices, deviceCount, licenseId, issuedAt, signature, kid`.
+- Chỉ câu trả lời có chữ ký đúng mới mở khóa. Thiếu chữ ký, khóa lạ không có chứng chỉ, sai máy, sai mã, sai nonce: coi như không có câu trả lời.
+- App lưu nguyên câu trả lời có chữ ký. Mỗi tiến trình (app, dịch vụ nền, engine chạy riêng) tự kiểm lại chữ ký. Không có cờ hay ngày nào khác mở được khóa.
+- Dùng không cần mạng tối đa 7 ngày từ lần máy chủ xác nhận gần nhất, kể cả giấy phép vĩnh viễn. App không vượt 7 ngày dù máy chủ nói dài hơn.
+- Giờ: tính theo giờ máy chủ cộng đồng hồ chạy liên tục của máy. Đổi giờ máy không thêm ngày. Khởi động lại rồi lùi giờ hơn một tiếng: phải nối mạng để xác nhận lại.
+- Lỗi mạng, lỗi máy chủ, câu trả lời không ký: giữ giấy phép đã xác nhận tới hết hạn của nó. Từ chối có chữ ký: khóa ngay.
+- Hết thời gian: script và Web Control dừng, có dòng lý do trong nhật ký. Script, dữ liệu, cài đặt giữ nguyên.
+- Dịch vụ nền tự hỏi mỗi ngày một lần khi app đóng.
 
-## 3. Cổng truy cập (gate) — không đổi bản chất
-Truy cập chỉ được cấp khi `valid == true` và `expires` còn hạn. Logic mới chỉ **siết thêm**:
-- `LicenseVerifier.expiry(...)` (hàm thuần, kiểm thử được):
-  - `signature`+`kid` có mặt và hợp lệ → chấp nhận.
-  - có mặt nhưng **sai** → từ chối (không rơi về gate lỏng hơn).
-  - `kid` lạ hoặc không có chữ ký → rơi về gate `valid+expires` (không cấp thêm tin cậy).
-- Canonical payload khớp server: khóa sắp xếp tăng, compact, `deviceHash` = SHA-256 hex của `device`.
+## Khóa của máy
 
-## 4. Xác minh chữ ký
-- `LicenseKeys` actor tải `/keys` (chỉ HTTPS), parse Ed25519 SPKI, cache theo `kid`.
-- Dùng CryptoKit `Curve25519.Signing` (iOS 15+). Không thư viện bên thứ ba, không FFI.
+P-256 trong Secure Enclave; máy không cho dùng Secure Enclave thì khóa nằm trong Keychain. Không mục nào rời khỏi máy (`ThisDeviceOnly`). Mất khóa (khôi phục máy): người bán bấm “Đặt lại” thiết bị trên trang quản trị.
 
-## 5. Lỗi & ổn định
-- HTTP 5xx → `LicenseServiceError.unavailable`: **không crash**, giữ phiên hợp lệ sẵn có qua `LicensePolicy.preserveView`.
-- Lỗi transport (mất mạng, timeout, DNS…) → giữ phiên theo `LicensePolicy` như trước.
-- `reason` (invalid/expired/revoked/locked/device_limit/device_unknown) → thông báo rõ (VI + EN), không bao giờ cấp truy cập.
+## Dữ liệu gửi đi
 
-## 6. Kiểm thử
-- Swift: `tests/native/XtouchPRTests.swift` — chữ ký đúng → chấp nhận; chữ ký giả → từ chối; không chữ ký → gate valid+expires; perpetual; ánh xạ reason. (Thuần, không mạng/Keychain.)
-- Server: `license-server/test/engine.test.ts` khẳng định canonical JSON compact + khóa-sắp-xếp khớp định dạng `JSONSerialization(.sortedKeys)` để client dựng lại đúng byte.
+Tên máy, kiểu máy, tên thương mại, số hiệu, bản iOS, số sê-ri, UDID, kích thước màn hình. Từ 0.52 không gửi MAC, ECID, mã chip.
 
-## 7. Điểm từng là lỗi (đã sửa khi review chéo)
-- Server phải trả `licenseId` để client dựng canonical payload — nếu thiếu, mọi license hợp lệ bị từ chối sau khi client lấy khóa.
-- `expires_at` phải chuẩn hóa ISO-8601 tại nguồn — `node-postgres`/`pg-mem` trả `Date`, khiến chuỗi ký khác phía client. Đã chuẩn hóa hai phía ký cùng byte.
+## Cập nhật từ 0.51
 
-## 8. Giới hạn nền tảng
-Xác minh chạy trong hộp cát iOS, không vượt cơ chế bảo mật hệ thống. Không có chống gỡ rối/jailbreak ở mức vượt API chính thức.
+Mã giấy phép giữ nguyên trong Keychain. Lần mở đầu tiên cần mạng một lần.
+
+## Kiểm thử
+
+- `tests/licenselease/build.sh`: mọi luật với mật mã thật của OpenSSL.
+- `tests/licenselease/live.sh`: hỏi License Server thật chạy trên máy tính.
+- `tests/licensepolicy`, `tests/native/XtouchPRTests.swift` (CryptoKit của Apple, cần Xcode).
+
+## Giới hạn
+
+Ai sửa được tệp chương trình trên máy của mình thì bỏ qua được mọi kiểm tra trong app. Việc đó không tạo ra quyền nào trên máy chủ.
