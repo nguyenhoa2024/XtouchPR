@@ -25,7 +25,6 @@
 "Chưa có script nào" = "No scripts yet";
 "Chưa có tác vụ nào bật nên chưa gửi lịch nền." = "No task is enabled, so no background schedule was submitted.";
 "Chưa có tác vụ. Nhấn + để thêm." = "No tasks yet. Tap + to add.";
-"Chưa cấu hình máy chủ." = "Server not configured.";
 "Chưa cấu hình địa chỉ thiết bị." = "Device address not configured.";
 "Chưa đặt" = "Not set";
 "Chạm" = "Tap";
@@ -56,7 +55,6 @@
 "Danh sách hàm Lua" = "Lua functions";
 "Di chuyển…" = "Move…";
 "Dùng khoảng trắng thay cho Tab" = "Use spaces instead of tabs";
-"Dùng không cần mã trên thiết bị này." = "Usable without a key on this device.";
 "Dừng" = "Stop";
 "Dừng máy chủ" = "Stop server";
 "Dữ liệu quá dài" = "Input or script is too long";
@@ -146,7 +144,6 @@
 "Máy chủ" = "Server";
 "Máy chủ đã dừng" = "Server stopped";
 "Mã giấy phép" = "License code";
-"Mã không hợp lệ, hết hạn, bị thu hồi hoặc đã gắn với thiết bị khác." = "The code is invalid, expired, revoked, or linked to another device.";
 "Mã vượt 256 KiB" = "Code exceeds 256 KiB";
 "Mùa thu" = "Autumn";
 "Mất kết nối. Hãy xác minh lại để tiếp tục." = "Connection lost. Verify again to continue.";
@@ -651,7 +648,6 @@
 "Ứng dụng chưa sẵn sàng để mở giao diện" = "The app is not ready to show the interface";
 "Số sê-ri" = "Serial number";
 "Địa chỉ MAC" = "MAC address";
-"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi thông tin máy này (các dòng trên, MAC Bluetooth, số hiệu và màn hình) tới máy chủ giấy phép." = "When a license is activated or checked, the app sends the facts of this device (the lines above, Bluetooth MAC, model number and screen) to the license server.";
 "Đọc thẳng màn hình, không cần bấm ghi" = "Reads the screen directly, no recording needed";
 "Bản build này không có phần mở rộng ghi màn hình" = "This build does not include the screen recording extension";
 "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi" = "Tap the record button to start; iOS always shows a recording indicator";
@@ -1040,3 +1036,12 @@
 "Chưa chạy được mọi script nền:" = "Not every background script could be started:";
 "Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "The background scripts could not be stopped and may still be running:";
 "Không đọc được liên kết này." = "This link cannot be read.";
+"Dùng không cần mạng đến" = "Works offline until";
+"Vĩnh viễn" = "Never";
+"Giấy phép vĩnh viễn đang có hiệu lực." = "Your permanent license is active.";
+"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi tên máy, kiểu máy, số hiệu, phiên bản iOS, số sê-ri, UDID và kích thước màn hình tới máy chủ giấy phép. Ứng dụng tự kiểm tra lại mỗi ngày khi có mạng." = "When activating and checking the license, the app sends the device name, model, model number, iOS version, serial number, UDID and screen size to the license server. The app checks again once a day when online.";
+"Thiết bị này đã bị chặn." = "This device is blocked.";
+"Khóa bảo mật của thiết bị đã thay đổi. Liên hệ người bán để đặt lại thiết bị." = "The security key of this device has changed. Ask the seller to reset the device.";
+"Phiên bản này quá cũ. Hãy cập nhật ứng dụng." = "This version is too old. Update the app.";
+"Đã quá thời gian dùng không cần mạng. Kết nối mạng rồi bấm “Kiểm tra lại”." = "The offline period is over. Connect to the internet, then tap “Check again”.";
+"Giờ của máy đã bị lùi. Kết nối mạng rồi bấm “Kiểm tra lại”." = "The device clock was set back. Connect to the internet, then tap “Check again”.";

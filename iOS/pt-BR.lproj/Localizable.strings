@@ -25,7 +25,6 @@
 "Chưa có script nào" = "Nenhum script ainda";
 "Chưa có tác vụ nào bật nên chưa gửi lịch nền." = "Nenhuma tarefa está ativada, então nenhum agendamento em segundo plano foi enviado.";
 "Chưa có tác vụ. Nhấn + để thêm." = "Nenhuma tarefa ainda. Toque em + para adicionar.";
-"Chưa cấu hình máy chủ." = "Servidor não configurado.";
 "Chưa cấu hình địa chỉ thiết bị." = "Endereço do dispositivo não configurado.";
 "Chưa đặt" = "Não definido";
 "Chạm" = "Toque";
@@ -56,7 +55,6 @@
 "Danh sách hàm Lua" = "Funções Lua";
 "Di chuyển…" = "Mover…";
 "Dùng khoảng trắng thay cho Tab" = "Usar espaços em vez de tabulações";
-"Dùng không cần mã trên thiết bị này." = "Pode ser usado sem chave neste dispositivo.";
 "Dừng" = "Parar";
 "Dừng máy chủ" = "Parar servidor";
 "Dữ liệu quá dài" = "A entrada ou o script é muito longo";
@@ -146,7 +144,6 @@
 "Máy chủ" = "Servidor";
 "Máy chủ đã dừng" = "Servidor parado";
 "Mã giấy phép" = "Chave de licença";
-"Mã không hợp lệ, hết hạn, bị thu hồi hoặc đã gắn với thiết bị khác." = "A chave é inválida, expirou, foi revogada ou está vinculada a outro dispositivo.";
 "Mã vượt 256 KiB" = "O código excede 256 KiB";
 "Mùa thu" = "Outono";
 "Mất kết nối. Hãy xác minh lại để tiếp tục." = "Conexão perdida. Verifique novamente para continuar.";
@@ -647,7 +644,6 @@
 "Ứng dụng chưa sẵn sàng để mở giao diện" = "O app não está pronto para mostrar a interface";
 "Số sê-ri" = "Número de série";
 "Địa chỉ MAC" = "Endereço MAC";
-"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi thông tin máy này (các dòng trên, MAC Bluetooth, số hiệu và màn hình) tới máy chủ giấy phép." = "Quando uma licença é ativada ou verificada, o app envia os dados deste dispositivo (as linhas acima, MAC do Bluetooth, número do modelo e tela) ao servidor de licenças.";
 "Đọc thẳng màn hình, không cần bấm ghi" = "Lê a tela diretamente, sem necessidade de gravação";
 "Bản build này không có phần mở rộng ghi màn hình" = "Esta compilação não inclui a extensão de gravação de tela";
 "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi" = "Toque no botão de gravação para iniciar; o iOS sempre mostra um indicador de gravação";
@@ -1036,3 +1032,12 @@
 "Chưa chạy được mọi script nền:" = "Nem todos os scripts em segundo plano puderam ser iniciados:";
 "Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "Não foi possível parar os scripts em segundo plano, que talvez ainda estejam em execução:";
 "Không đọc được liên kết này." = "Não foi possível ler este link.";
+"Dùng không cần mạng đến" = "Funciona offline até";
+"Vĩnh viễn" = "Nunca";
+"Giấy phép vĩnh viễn đang có hiệu lực." = "A licença permanente está ativa.";
+"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi tên máy, kiểu máy, số hiệu, phiên bản iOS, số sê-ri, UDID và kích thước màn hình tới máy chủ giấy phép. Ứng dụng tự kiểm tra lại mỗi ngày khi có mạng." = "Ao ativar e verificar a licença, o app envia ao servidor de licenças o nome do dispositivo, o modelo, o número do modelo, a versão do iOS, o número de série, o UDID e o tamanho da tela. Com conexão, o app verifica novamente uma vez por dia.";
+"Thiết bị này đã bị chặn." = "Este dispositivo está bloqueado.";
+"Khóa bảo mật của thiết bị đã thay đổi. Liên hệ người bán để đặt lại thiết bị." = "A chave de segurança do dispositivo mudou. Peça ao vendedor para redefinir o dispositivo.";
+"Phiên bản này quá cũ. Hãy cập nhật ứng dụng." = "Esta versão é muito antiga. Atualize o app.";
+"Đã quá thời gian dùng không cần mạng. Kết nối mạng rồi bấm “Kiểm tra lại”." = "O período offline terminou. Conecte-se à internet e toque em “Verificar novamente”.";
+"Giờ của máy đã bị lùi. Kết nối mạng rồi bấm “Kiểm tra lại”." = "O relógio do dispositivo foi atrasado. Conecte-se à internet e toque em “Verificar novamente”.";

@@ -19,11 +19,7 @@ enum AppState {
     /// This process is the service.
     nonisolated(unsafe) private(set) static var on = false
     /// Folder of its files, also for the application.
-    nonisolated static let folder: String = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Bundle.main.bundleIdentifier ?? "XtouchPR", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.path
-    }()
+    nonisolated static let folder = AppPlace.support
     nonisolated static var socket: String { folder + "/service.sock" }
 
     private static var app: HostLink?                                   // the application, while it is open
@@ -35,7 +31,8 @@ enum AppState {
     private static var sinks: Set<AnyCancellable> = [], ending: DispatchSourceSignal?, idle = 0, leaving = false
     private static var stale = false                                    // SpringBoard is another one than at the start
     private static var resumed = false                                  // script_on_daemon has had its turn
-    private static var confirmed = false                                // the licence, see `licence`
+    private static var jobs: Bool? = nil                                // scripts in processes of their own; nil: not known yet
+    private static var allowed = false, asking = false, asked = -Double.infinity      // the licence, see `licence` and `renew`
     private static var settings = SettingsDiff([:]), planned: Set<String> = [], lastState = Data(), cursor = LogStream.Cursor(era: -1, total: 0)
 
     nonisolated static func main(_ dir: String) -> Never {
@@ -76,16 +73,30 @@ enum AppState {
     }
 
     // ---------- its own life ----------
-    private static var licensed: Bool { confirmed && Scheduler.shared.isEligibleNow() }
-    /// The date the application noted when the licence was confirmed, and what the Keychain says about it (nothing there: the application asks no server, or the device was not unlocked yet; then the
-    /// date alone counts).
+    private static var licensed: Bool { Scheduler.shared.isEligibleNow() }
+    /// After every change of the licence: what may go on, and what ends.
     private static func licence() {
-        confirmed = LicenseVault.load().flatMap { m in (try? Credentials.load()).map { m.session(device: $0.device, key: $0.key, now: Date()) != nil } } ?? true
+        LicenseGuard.changed(); allowed = licensed
         if licensed { WebControlServer.shared.serveAsWanted(); startupScript(); if !resumed { resumed = true; AutomationHost.shared.resumeGuarded() } } else {
             WebControlServer.shared.stop()
-            if AutomationHost.shared.running { AutomationHost.shared.requestStop() }
+            if AutomationHost.shared.running { AutomationHost.shared.appendLog("⛔︎ " + tr(LicenseRules.message(for: LicenseGuard.state))); AutomationHost.shared.requestStop() }
         }
         schedule()
+    }
+    /// The application may stay closed for weeks: then the service asks the licence server, once a day, and every ten minutes to an hour when that did not work.
+    private static func renew() {
+        let now = LicenseTime.now.mono, wait = licensed ? 3600.0 : 600
+        guard !asking, now - asked >= wait, app == nil || !licensed || now - asked >= 7200 else { return }
+        asked = now; LicenseGuard.note()
+        guard LicenseLine.due else { return }
+        asking = true
+        Task { @MainActor in
+            let facts = await PhoneFacts.now().filter { PhoneFacts.sent.contains($0.key) }
+            let o = try? await LicenseLine.ask(.check, facts: facts)
+            asking = false
+            if case .refused(let why)? = o { AutomationHost.shared.appendLog("⛔︎ " + tr(LicenseRules.message(for: why))) }
+            if o != nil { licence() }
+        }
     }
     /// The script chosen for the start of the device, and the scripts of the folder "daemons": once for each start of the device and each installed version (StartupPlan), so not again when the
     /// keeper brings a service back that broke, and not again when a new keeper begins because the last one ended with a service nobody needed.
@@ -102,15 +113,20 @@ enum AppState {
     }
     private static func look() {
         let running = AutomationHost.shared.running
-        if !licensed, WebControlServer.shared.running || running { licence() }
+        renew()
+        if licensed != allowed || !licensed && (WebControlServer.shared.running || running) { licence() }
         guard !running, !TouchRecorder.shared.on else { idle = 0; return }
         if stale { leave(Int32(MOC_SERVICE_AGAIN)); return }
         guard app == nil else { idle = 0; return }
         // Another version, or the program is away for now (an installer takes the old one out before the new one is in): the keeper waits for what comes and goes over to it.
         if moc_service_replaced() != 0 { leave(Int32(MOC_SERVICE_AGAIN)); return }
+        // Too long without the licence server, or a wrong clock: it goes on asking.
+        let state = LicenseGuard.state, waits = state == .tooLongOffline || state == .clock
         // Nobody needs it: no application, no remote access, no schedule, no script for the volume buttons.
         let needed = WebControlServer.wanted || Scheduler.shared.isLoading || Scheduler.shared.staysAwake || VolumeKeys.enabled && AutomationHost.shared.selectedScriptURL != nil
-        idle = needed && licensed ? 0 : idle + 1
+        idle = needed && (licensed || waits) ? 0 : idle + 1
+        if idle == 1 { jobs = nil; DispatchQueue.global().async { let up = Daemons.busy(); DispatchQueue.main.async { MainActor.assumeIsolated { jobs = up } } } }
+        if idle >= 2, jobs != false { idle = jobs == nil ? 1 : 0; return }         // scripts that run as jobs of their own go by the answer this process keeps fresh
         if idle >= 2 { leave(Int32(MOC_SERVICE_DONE)) }
     }
     /// A script lets go of the screen first: a finger it holds down would stay there.
@@ -213,7 +229,7 @@ enum AppState {
             if set[Daemons.key] != nil { Daemons.changed() }
             if set[MocIdle.key] != nil { MocIdle.apply() }
             net.reload(); VolumeKeys.shared.apply(); web.checkStreams()
-            if set["schedulerEligibleUntil"] != nil { licence() } else { schedule() }
+            if set[LicenseGuard.copyKey] != nil { licence() } else { schedule() }
         case "schedule": Scheduler.shared.reload()
         case "licence": licence()                                         // the application has asked the server: what it stored counts from now
         case "begun": if let id = m["id"] as? Int { begun.insert(id) }

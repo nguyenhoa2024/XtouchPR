@@ -142,7 +142,7 @@ private struct RootItem: View {
             blocked = got.2
             target = got.0; leads = got.1
         }
-        .sheet(item: $open, onDismiss: { moc_fs_forget() }) { t in NavStack { FileViewer(viewer: t.viewer, url: t.url, expiry: Scheduler.shared.eligibleUntil, verified: true)
+        .sheet(item: $open, onDismiss: { moc_fs_forget() }) { t in NavStack { FileViewer(viewer: t.viewer, url: t.url, expiry: Scheduler.shared.eligibleUntil, verified: Scheduler.shared.isEligibleNow())
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { open = nil }.barItem() } } }.showsNotices() }
         .namePrompt(tr("Đổi tên"), presented: $asking, name: $name, action: tr("Đổi tên"), save: rename)      // a sheet written here came up without the name the first time
         .confirmationDialog(String(format: tr("Xoá “%@”? Không khôi phục được."), entry.path), isPresented: $removing, titleVisibility: .visible) {

@@ -25,7 +25,6 @@
 "Chưa có script nào" = "スクリプトがまだありません";
 "Chưa có tác vụ nào bật nên chưa gửi lịch nền." = "有効なタスクがないため、バックグラウンドのスケジュールは送信されませんでした。";
 "Chưa có tác vụ. Nhấn + để thêm." = "タスクがまだありません。＋をタップして追加します。";
-"Chưa cấu hình máy chủ." = "サーバが設定されていません。";
 "Chưa cấu hình địa chỉ thiết bị." = "デバイスのアドレスが設定されていません。";
 "Chưa đặt" = "未設定";
 "Chạm" = "タップ";
@@ -56,7 +55,6 @@
 "Danh sách hàm Lua" = "Lua関数一覧";
 "Di chuyển…" = "移動…";
 "Dùng khoảng trắng thay cho Tab" = "タブの代わりにスペースを使用";
-"Dùng không cần mã trên thiết bị này." = "このデバイスではキーなしで使用できます。";
 "Dừng" = "停止";
 "Dừng máy chủ" = "サーバを停止";
 "Dữ liệu quá dài" = "入力またはスクリプトが長すぎます";
@@ -146,7 +144,6 @@
 "Máy chủ" = "サーバ";
 "Máy chủ đã dừng" = "サーバは停止しました";
 "Mã giấy phép" = "ライセンスコード";
-"Mã không hợp lệ, hết hạn, bị thu hồi hoặc đã gắn với thiết bị khác." = "コードが無効か、期限切れか、取り消されているか、別のデバイスに紐付けられています。";
 "Mã vượt 256 KiB" = "コードが256 KiBを超えています";
 "Mùa thu" = "秋";
 "Mất kết nối. Hãy xác minh lại để tiếp tục." = "接続が切れました。続けるにはもう一度確認してください。";
@@ -647,7 +644,6 @@
 "Ứng dụng chưa sẵn sàng để mở giao diện" = "Appはインターフェイスを表示する準備ができていません";
 "Số sê-ri" = "シリアル番号";
 "Địa chỉ MAC" = "MACアドレス";
-"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi thông tin máy này (các dòng trên, MAC Bluetooth, số hiệu và màn hình) tới máy chủ giấy phép." = "ライセンスをアクティベートまたは確認するとき、Appはこのデバイスの情報（上記の項目、BluetoothのMAC、モデル番号、画面）をライセンスサーバに送信します。";
 "Đọc thẳng màn hình, không cần bấm ghi" = "画面を直接読み取ります。収録は不要です";
 "Bản build này không có phần mở rộng ghi màn hình" = "このビルドには画面収録機能拡張が含まれていません";
 "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi" = "収録ボタンをタップして開始します。iOSは常に収録中のインジケータを表示します";
@@ -1036,3 +1032,12 @@
 "Chưa chạy được mọi script nền:" = "一部のバックグラウンドスクリプトを開始できませんでした:";
 "Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "バックグラウンドスクリプトを停止できませんでした。まだ動作している可能性があります:";
 "Không đọc được liên kết này." = "このリンクを読み取れません。";
+"Dùng không cần mạng đến" = "オフラインで使える期限";
+"Vĩnh viễn" = "無期限";
+"Giấy phép vĩnh viễn đang có hiệu lực." = "無期限ライセンスは有効です。";
+"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi tên máy, kiểu máy, số hiệu, phiên bản iOS, số sê-ri, UDID và kích thước màn hình tới máy chủ giấy phép. Ứng dụng tự kiểm tra lại mỗi ngày khi có mạng." = "ライセンスの有効化と確認のとき、デバイス名、機種、モデル番号、iOSのバージョン、シリアル番号、UDID、画面サイズをライセンスサーバーに送信します。オンライン時は1日1回自動で確認します。";
+"Thiết bị này đã bị chặn." = "このデバイスはブロックされています。";
+"Khóa bảo mật của thiết bị đã thay đổi. Liên hệ người bán để đặt lại thiết bị." = "デバイスのセキュリティキーが変わりました。販売者にデバイスのリセットを依頼してください。";
+"Phiên bản này quá cũ. Hãy cập nhật ứng dụng." = "このバージョンは古すぎます。アプリをアップデートしてください。";
+"Đã quá thời gian dùng không cần mạng. Kết nối mạng rồi bấm “Kiểm tra lại”." = "オフラインで使える期間が終了しました。インターネットに接続して「再確認」をタップしてください。";
+"Giờ của máy đã bị lùi. Kết nối mạng rồi bấm “Kiểm tra lại”." = "デバイスの時計が戻されています。インターネットに接続して「再確認」をタップしてください。";

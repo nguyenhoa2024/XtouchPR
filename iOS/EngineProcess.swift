@@ -63,13 +63,12 @@ enum EngineProcess {
         queue.asyncAfter(deadline: .now() + 2.5) { fflush(nil); moc_hid_release_touches(); moc_hid_drain(); _exit(143) }      // a script that does not look; its fingers do not stay on the screen
         DispatchQueue.global().asyncAfter(deadline: .now() + 3.2) { _exit(143) }                              // another queue: for a release that does not come back
     }
-    /// The date the application noted when it last confirmed the licence (Scheduler.eligibleUntil), in the settings of "mobile". Not readable: the application that started this process had checked it.
-    private static func expired() -> Bool {
-        let key = "schedulerEligibleUntil", id = Bundle.main.bundleIdentifier ?? "com.xtouchpr.XXTExplorer"
+    /// The signed answer of the licence server that the application keeps in the settings of "mobile" (LicenseGuard). Not there or not readable: no licence.
+    private static func expired() -> Bool { LicenseGuard.changed(); return Date() >= LicenseGuard.until }
+    static func setting(_ key: String) -> String? {
+        let id = Bundle.main.bundleIdentifier ?? "com.xtouchpr.XXTExplorer"
         CFPreferencesSynchronize(id as CFString, "mobile" as CFString, kCFPreferencesAnyHost)
-        let value = CFPreferencesCopyValue(key as CFString, id as CFString, "mobile" as CFString, kCFPreferencesAnyHost)
-        guard let until = (value as? NSNumber)?.doubleValue else { return false }
-        return Date().timeIntervalSince1970 >= until
+        return CFPreferencesCopyValue(key as CFString, id as CFString, "mobile" as CFString, kCFPreferencesAnyHost) as? String
     }
 
     private static func program(_ file: String) -> Result<AutomationHost.Program, XppPackage.Failure> {

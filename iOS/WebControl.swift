@@ -2023,7 +2023,7 @@ extension WebControlServer {
         let host = AutomationHost.shared
         let dev = UIDevice.current
         let info = Bundle.main.infoDictionary ?? [:]
-        let until = min(Scheduler.shared.eligibleUntil, Date(timeIntervalSince1970: Double(Self.expireDate(.distantFuture))))
+        let until = min(LicenseGuard.end, Date(timeIntervalSince1970: Double(Self.expireDate(.distantFuture))))
         let license: String
         if until > Date() {
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -2071,7 +2071,7 @@ extension WebControlServer {
                 dev.isBatteryMonitoringEnabled = true
                 let level = max(0, dev.batteryLevel), power = dev.batteryState
                 dev.isBatteryMonitoringEnabled = was
-                let name = dev.name, system = dev.systemVersion, model = dev.model, running = host.running, paused = running && host.paused, until = Scheduler.shared.eligibleUntil
+                let name = dev.name, system = dev.systemVersion, model = dev.model, running = host.running, paused = running && host.paused, until = LicenseGuard.end
                 WebApiCompat.readQueue.async {
                     let mac = Self.answer("WifiAddress"), version = AppDetails.version(), ip = WebControlPanel.wifiIPv4() ?? "127.0.0.1", number = Self.answer("ModelNumber")
                     var d: [String: Any] = ["devname": name, "devtype": DeviceModel.identifier, "model": number.isEmpty ? model : number + Self.answer("RegionInfo")]

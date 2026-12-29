@@ -397,7 +397,12 @@ if command -v swiftc >/dev/null 2>&1; then
   "$dir/volumegesture" | tail -1 | grep -q "VOLUMEGESTURE OK"
   swiftc -O iOS/LicensePolicy.swift iOS/PhoneFacts.swift tests/licensepolicy/main.swift -o "$dir/licensepolicy"
   "$dir/licensepolicy" | tail -1 | grep -q "LICENSEPOLICY OK"
-  echo "PASS: LicensePolicy (gỡ gắn chỉ khi valid=true + reason=ok; giữ giao diện khi mất mạng)"
+  echo "PASS: LicensePolicy (typed keys, masks, storage after unbinding, facts of the phone)"
+  mkdir -p "$dir/licenselease"; rc=0; bash tests/licenselease/build.sh "$dir/licenselease" || rc=$?
+  if [ $rc = 3 ]; then echo "SKIP: LicenseLease (headers of OpenSSL missing)"; else
+    [ $rc = 0 ]; "$dir/licenselease/licenselease" | tail -1 | grep -q "LICENSELEASE OK"
+    echo "PASS: LicenseLease (signatures, certificates, seven days without the server, clocks, withdrawal)"
+  fi
   swiftc -O iOS/PathBytes.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/textdocument/main.swift -o "$dir/textdocument"
   "$dir/textdocument" | tail -1 | grep -q "TEXTDOCUMENT OK"
   swiftc -O iOS/PathBytes.swift iOS/OpenWith.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/openwith/main.swift -o "$dir/openwith"
