@@ -189,5 +189,43 @@ for o in ["http://evil.com", "null", "http://192.168.5.21", "http://192.168.5.21
 let mine = ["host": "192.168.5.21:46980"]
 check(LocalTrust.allows(peer: "192.168.5.9", headers: mine) && !LocalTrust.allows(peer: "8.8.8.8", headers: mine) && !LocalTrust.allows(peer: nil, headers: mine) && LocalTrust.allows(peer: "192.168.5.9", headers: [:]) && !LocalTrust.allows(peer: "8.8.8.8", headers: [:])
       && !LocalTrust.allows(peer: "192.168.5.9", headers: ["host": "192.168.5.21:46980", "origin": "https://evil.com"]) && !LocalTrust.allows(peer: "192.168.5.9", headers: ["host": "evil.com:46980", "origin": "http://evil.com:46980"]), "both sides together")
+// --- requests of a browser that change something have to come from a page of ours; a page elsewhere can leave Origin and Referer away
+let browser = ["host": "192.168.5.21:46980", "user-agent": "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36", "accept-language": "vi-VN,vi;q=0.9"]
+func own(_ h: [String: String], _ base: [String: String] = browser, reads: Bool = false) -> Bool { LocalTrust.own(base.merging(h) { $1 }, changes: !reads) }
+check(own([:], reads: true) && !own([:]) && !own(["content-type": "text/plain"]) && !own(["content-type": "application/x-www-form-urlencoded"]), "a browser that does not say from where")
+for h in [["origin": "http://192.168.5.21:46980"], ["referer": "http://192.168.5.21:46980/panel.html"], ["content-type": "application/json; charset=utf-8"], ["authorization": "Bearer old"], ["sec-fetch-site": "same-origin"], ["sec-fetch-site": "none"]] { check(own(h), "our own page: \(h)") }
+for h in [["origin": "null"], ["origin": "http://evil.com", "content-type": "application/json"], ["referer": "http://evil.com/"], ["sec-fetch-site": "cross-site"], ["sec-fetch-site": "same-site"]] { check(!own(h) && !own(h, reads: true), "a foreign page: \(h)") }
+for h in [[:], ["user-agent": "curl/8.5.0"], ["user-agent": "Mozilla/4.0 (compatible; Win32; WinHttp.WinHttpRequest.5)", "accept-language": "vi"], ["user-agent": "Mozilla/5.0"], ["user-agent": "python-requests/2.31"], ["accept-language": "vi"]] { check(own(h, mine) && own(h, [:]), "tools: \(h)") }
+check(!LocalTrust.allows(peer: "192.168.5.9", headers: browser, changes: true) && LocalTrust.allows(peer: "192.168.5.9", headers: browser), "the network alone is not enough")
+// --- one door for passwords
+do {
+    enum Who { case admin, viewer }
+    var clock = Date(timeIntervalSince1970: 1000)
+    let gate = LoginGate(each: 5, all: 12, window: 60)
+    func ask(_ from: String?, _ r: Who?) -> LoginGate.Outcome<Who> { gate.check(from: from, full: .admin, now: { clock }) { r } }
+    for _ in 0 ..< 4 { check(ask("10.0.0.2", nil) == .wrong, "a wrong password") }
+    check(ask("10.0.0.2", .viewer) == .open(.viewer) && ask("10.0.0.2", nil) == .wrong && ask("10.0.0.2", .admin) == .locked, "the password for looking clears nothing")
+    check(ask("10.0.0.3", .admin) == .open(.admin) && ask("::ffff:10.0.0.2", .admin) == .locked, "each sender for itself")
+    clock += 61; check(ask("10.0.0.2", nil) == .wrong && ask("10.0.0.2", .admin) == .open(.admin), "after a minute")
+    for _ in 0 ..< 4 { check(ask("10.0.0.2", nil) == .wrong, "the password for everything clears it") }
+    clock += 61
+    for i in 0 ..< 5 { check(ask("fd00::1:\(i)", nil) == .wrong, "one network") }
+    check(ask("fd00::9:9", .admin) == .locked && ask("FD00:0:0:1::1", .admin) == .open(.admin), "addresses of one IPv6 network count together")
+    for i in 0 ..< 7 { check(ask("10.0.1.\(i)", nil) == .wrong, "many senders") }
+    check(ask("10.0.0.7", .admin) == .locked, "and all together"); clock += 61; check(ask("10.0.0.7", .admin) == .open(.admin), "for a minute")
+    let many = LoginGate(each: 5, all: 60), l = NSLock(); var looked = 0
+    DispatchQueue.concurrentPerform(iterations: 30) { _ in _ = many.check(from: "10.0.0.2", full: Who.admin) { l.lock(); looked += 1; l.unlock(); usleep(2000); return nil } }
+    check(looked == 5, "guesses sent together: \(looked) looked at")
+}
+// --- places of the WebDAV and log ports
+do {
+    final class Link {}
+    let c = (0 ..< 5).map { _ in Link() }, id = c.map(ObjectIdentifier.init)
+    var p = LinkPlaces(most: 3)
+    check(p.enter(id[0], now: 0).enters && p.enter(id[1], now: 0).enters && p.enter(id[2], now: 1).enters, "places"); p.know(id[0])
+    check(!p.enter(id[3], now: 1).enters && p.count == 3, "nobody has waited long"); let e = p.enter(id[3], now: 5); check(e.enters && e.leaves == id[1] && p.count == 3, "the one that waits longest leaves, not the one signed in")
+    p.know(id[2]); p.know(id[3]); check(!p.enter(id[4], now: 99).enters, "all signed in"); p.leave(id[0]); check(p.enter(id[4], now: 99) == (true, nil), "a free place")
+    check(LinkPlaces.over(now: 31, opened: 0, last: 30, known: false) && !LinkPlaces.over(now: 31, opened: 0, last: 30, known: true) && LinkPlaces.over(now: 91, opened: 0, last: 30, known: true) && !LinkPlaces.over(now: 20, opened: 0, last: 5, known: false), "time to sign in, and silence")
+}
 try? fm.removeItem(at: root)
 if fails == 0 { print("NETCORE OK") } else { print("NETCORE FAIL (\(fails))"); exit(1) }

@@ -60,11 +60,6 @@ final class WebControlServer: ObservableObject {
     private func currentEpoch() -> Int { lock.lock(); defer { lock.unlock() }; return epoch }
     private func isCurrent(_ gen: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return gen == epoch }
 
-    // Chống dò mật khẩu: mốc thời gian các lần đăng nhập sai gần đây.
-    private var loginFailures: [Date] = []
-    private static let maxFailures = 5
-    private static let failWindow: TimeInterval = 60
-
     private init() {}
 
     /// Server suspended because the app went to the background (iOS closes sockets) or the licence cannot be re-checked: enough to restart as before, logged-in browsers
@@ -412,7 +407,7 @@ final class WebControlServer: ObservableObject {
             // Large bodies are kept in memory only for a client that may send them; the others get their 401 at once.
             let step = reader.receive(data, streamed: { Self.uploadTarget($0) != nil }, limit: { h in
                 let most = HTTPRequest.bodyLimit(h.method, HttpHead.path(of: h.target))
-                return most <= HTTPRequest.bodyLimit || self.role(conn, HTTPRequest(h), min: .admin).refusal == nil ? most : nil
+                return most <= HTTPRequest.bodyLimit || self.role(conn, HTTPRequest(h), min: Self.largeBody(h)).refusal == nil ? most : nil
             })
             self.note(conn) { $0.unread = reader.unread; $0.ending = reader.ending; $0.english = reader.english }
             let age = self.link(conn).map { ProcessInfo.processInfo.systemUptime - $0.opened } ?? 0
@@ -420,7 +415,7 @@ final class WebControlServer: ObservableObject {
             func answering() { self.note(conn) { $0.asking = false }; self.allow(conn, nil) }
             switch step {
             case .stream(let head, let rest): answering(); self.beginUpload(conn, head, rest: rest, gen: gen)       // written while it comes, not collected in memory
-            case .refused(let head): answering(); self.requireRole(conn, HTTPRequest(head), gen: gen, min: .admin) { _ in self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn"))) }
+            case .refused(let head): answering(); self.requireRole(conn, HTTPRequest(head), gen: gen, min: Self.largeBody(head)) { _ in self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn"))) }
             case .done(let req): answering(); self.route(conn, req, gen: gen)
             case .bad(let code): answering(); self.respond(conn, HTTPResponse.status(code, code == 413 ? tr("Yêu cầu quá lớn") : tr("Yêu cầu không hợp lệ")))
             case .proceed:
@@ -432,6 +427,9 @@ final class WebControlServer: ObservableObject {
         }
     }
 
+    /// Who may send a body that is larger than most: whoever may use its route (/check_syntax only looks).
+    private static func largeBody(_ h: HttpHead) -> WebRole { compatRoutes[HttpHead.path(of: h.target)] ?? .admin }
+
     /// A page or table that is the same until the application is updated: the browser keeps it and asks with its mark whether it still holds (304, no body). Nothing of the device is in it.
     private var stills: [String: (tag: String, body: Data)] = [:]            // under `lock`
     private func still(_ conn: WebLink, _ req: HTTPRequest, _ name: String, type: String = "text/html; charset=utf-8", _ make: () -> String) {
@@ -441,7 +439,7 @@ final class WebControlServer: ObservableObject {
             kept = (tag, body); lock.lock(); stills[name] = kept; lock.unlock()
         }
         guard let kept else { return }
-        let extra = ["ETag": kept.tag, "Cache-Control": "no-cache"]
+        let extra = ["ETag": kept.tag, "Cache-Control": "no-cache"].merging(PathBytes.hasPrefix(type, "text/html") ? WebApiCompat.pagePolicy : [:]) { $1 }
         if req.method == "GET", let known = req.headers["if-none-match"], known.split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces) == kept.tag }) {
             respond(conn, HTTPResponse(head: Data(WebApiCompat.responseHead(304, HttpWire.reason(304), contentType: type, bodyCount: nil, extra: extra, cors: Self.allowCORS).utf8), body: Data())); return
         }
@@ -678,32 +676,23 @@ final class WebControlServer: ObservableObject {
         Self.authQueue.async { if self.isCurrent(gen) { self.login(conn, req, gen: gen) } else { self.finish(conn) } }
     }
     private func login(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
-        // Khoá nếu đang bị chặn do dò mật khẩu.
-        lock.lock()
-        let now = Date()
-        loginFailures.removeAll { now.timeIntervalSince($0) > WebControlServer.failWindow }
-        let locked = loginFailures.count >= WebControlServer.maxFailures
-        lock.unlock()
         guard let body = req.jsonBody, let password = body["password"] as? String else {
             respond(conn, HTTPResponse.status(400, tr("Thiếu mật khẩu")))
             return
         }
-        var role: WebRole? = nil
+        let role: WebRole, now = Date()
         if password.isEmpty {
             // The page asks this way when it opens. The JSON type makes a foreign page ask for permission first, which is never given.
             guard trustsLocal(conn, req), req.headers["content-type"]?.lowercased().hasPrefix("application/json") == true else {
                 respond(conn, HTTPResponse.status(400, tr("Thiếu mật khẩu"))); return
             }
             role = .admin
-        } else if locked {
-            respond(conn, HTTPResponse.status(429, tr("Thử lại sau ít phút."))); return
-        } else if WebAuth.verify(password: password, role: .admin) { role = .admin }
-        else if WebAuth.hasPassword(role: .viewer), WebAuth.verify(password: password, role: .viewer) { role = .viewer }
-
-        guard let role else {
-            lock.lock(); loginFailures.append(Date()); lock.unlock()
-            respond(conn, HTTPResponse.status(401, tr("Sai mật khẩu")))
-            return
+        } else {
+            switch WebAuth.enter(password: password, from: conn.peer) {
+            case .locked: respond(conn, HTTPResponse.status(429, tr("Thử lại sau ít phút."))); return
+            case .wrong: respond(conn, HTTPResponse.status(401, tr("Sai mật khẩu"))); return
+            case .open(let r): role = r
+            }
         }
         guard let token = WebAuth.randomToken() else {
             respond(conn, HTTPResponse.status(500, tr("Lỗi máy chủ"))); return
@@ -718,7 +707,6 @@ final class WebControlServer: ObservableObject {
         // Pages of the local network open a session each time they load: the oldest one makes room.
         if sessions.count >= 256 { sessions = sessions.filter { $0.value.expiry > now } }
         if sessions.count >= 256, let old = sessions.filter({ $0.value.open }).min(by: { $0.value.expiry < $1.value.expiry }) ?? sessions.min(by: { $0.value.expiry < $1.value.expiry }) { sessions[old.key] = nil }
-        if !password.isEmpty { loginFailures.removeAll() }
         sessions[token] = Session(role: role, expiry: Date().addingTimeInterval(WebControlServer.sessionTTL), open: password.isEmpty)
         lock.unlock()
         publishSessionCount(gen: gen); planPurge()
@@ -739,7 +727,7 @@ final class WebControlServer: ObservableObject {
 
     /// Setting "no password in the local network": on unless turned off. Only the app changes it, never a request.
     static var openLan: Bool { UserDefaults.standard.object(forKey: LocalTrust.key) as? Bool ?? true }
-    private func trustsLocal(_ conn: WebLink, _ req: HTTPRequest) -> Bool { Self.openLan && LocalTrust.allows(peer: conn.peer, headers: req.headers) }
+    private func trustsLocal(_ conn: WebLink, _ req: HTTPRequest, changes: Bool = false) -> Bool { Self.openLan && LocalTrust.allows(peer: conn.peer, headers: req.headers, changes: changes) }
 
     private func bearer(_ req: HTTPRequest) -> String? {
         guard let h = req.headers["authorization"] else { return nil }
@@ -753,12 +741,14 @@ final class WebControlServer: ObservableObject {
     private func role(_ conn: WebLink, _ req: HTTPRequest, min: WebRole) -> Access {
         func no(_ r: HTTPResponse) -> Access { Access(role: .viewer, refusal: r) }
         if let trusted = touchElfTrust(conn) {
+            // The computer is allowed, not every web site that is open in its browser.
+            if trusted, !LocalTrust.own(req.headers, changes: min == .admin) { return no(HTTPResponse.status(403, tr("Không đủ quyền"))) }
             return trusted ? Access(role: .admin, refusal: nil) : no(HTTPResponse.apiError(403, tr("Máy này chưa được cho phép. Mở XtouchPR → Cài đặt → Dịch vụ mạng → Cho phép.")))
         }
         let token = bearer(req)
         guard let sess = token.flatMap(session) else {
             // Tools of the local network, as with the original. A token that has run out (a page left open, the app started again) is worth as much as none.
-            return trustsLocal(conn, req) ? Access(role: .admin, refusal: nil) : no(HTTPResponse.status(401, token == nil ? tr("Cần đăng nhập") : tr("Phiên hết hạn")))
+            return trustsLocal(conn, req, changes: min == .admin) ? Access(role: .admin, refusal: nil) : no(HTTPResponse.status(401, token == nil ? tr("Cần đăng nhập") : tr("Phiên hết hạn")))
         }
         // admin > viewer (WebApiCompat.roleAllows — có test).
         return WebApiCompat.roleAllows(sess.role, min) ? Access(role: sess.role, refusal: nil) : no(HTTPResponse.status(403, tr("Không đủ quyền")))
@@ -1406,6 +1396,13 @@ enum WebAuth {
         return constantTimeEqual(candidate, rec.hash)
     }
 
+    /// Which role a password opens, for whoever asks from `peer`: every port of the application takes its passwords through here.
+    static func enter(password: String, from peer: String?) -> LoginGate.Outcome<WebRole> {
+        LoginGate.shared.check(from: peer, full: .admin) {
+            verify(password: password, role: .admin) ? .admin : hasPassword(role: .viewer) && verify(password: password, role: .viewer) ? .viewer : nil
+        }
+    }
+
     private static func load(_ role: WebRole) -> Record? {
         var q = query(role)
         q[kSecReturnData as String] = true
@@ -1645,7 +1642,7 @@ extension WebControlServer {
                 self.respond(conn, HTTPResponse.noContent)
             }
         case ("GET", "/api/system/log"):
-            respond(conn, HTTPResponse.data(Data(Self.lastLog(q["last"]).utf8), contentType: "text/html; charset=utf-8"))
+            respond(conn, HTTPResponse.data(Data(Self.lastLog(q["last"]).utf8), contentType: "text/html; charset=utf-8", extra: WebApiCompat.textPolicy))
         case ("DELETE", "/api/system/log"):
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }

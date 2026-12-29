@@ -247,6 +247,30 @@ struct LogPortSession {
     }
 }
 
+/// Places for the connections of the WebDAV and log ports. When all are taken, the one that has waited longest without signing in makes room: visitors that say nothing do not lock out
+/// those with a password.
+struct LinkPlaces {
+    let most: Int
+    /// A connection that has not signed in ends after so many seconds, however slowly it goes on sending.
+    static let patience = 30.0, idle = 60.0
+    private var all: [(id: ObjectIdentifier, since: Double, known: Bool)] = []         // oldest first
+    init(most: Int) { self.most = most }
+    var count: Int { all.count }
+    /// `leaves`: this one has to be closed for it.
+    mutating func enter(_ id: ObjectIdentifier, now: Double) -> (enters: Bool, leaves: ObjectIdentifier?) {
+        var gone: ObjectIdentifier?
+        if all.count >= most {
+            guard let i = all.firstIndex(where: { !$0.known && now - $0.since > 1 }) else { return (false, nil) }
+            gone = all.remove(at: i).id
+        }
+        all.append((id, now, false))
+        return (true, gone)
+    }
+    mutating func know(_ id: ObjectIdentifier) { if let i = all.firstIndex(where: { $0.id == id }) { all[i].known = true } }
+    mutating func leave(_ id: ObjectIdentifier) { all.removeAll { $0.id == id } }
+    static func over(now: Double, opened: Double, last: Double, known: Bool) -> Bool { now - last > idle || !known && now - opened > patience }
+}
+
 // MARK: - tải lên theo luồng (PUT /write_file?filename=…, PUT /api/update/package)
 
 /// Nhận thân PUT lớn thẳng vào tệp (không giữ trong bộ nhớ). Máy trạng thái thuần.
@@ -541,15 +565,30 @@ enum LocalTrust {
         guard let host = host?.lowercased() else { return false }
         return origin == "http://" + host || origin == "https://" + host
     }
-    static func allows(peer address: String?, headers: [String: String]) -> Bool {
+    /// `changes`: the request does something, it does not only read.
+    static func allows(peer address: String?, headers: [String: String], changes: Bool = false) -> Bool {
+        guard let address, peer(address) else { return false }
+        return own(headers, changes: changes)
+    }
+    /// Sent by a program, or by a page of this server; not by another web site through the browser of somebody in this network.
+    static func own(_ headers: [String: String], changes: Bool = false) -> Bool {
         // Old tools send no Host at all. Browsers always do, so a page that points a foreign name at this device is still found out.
-        guard let address, peer(address), headers["host"] == nil || host(headers["host"]) else { return false }
+        guard headers["host"] == nil || host(headers["host"]) else { return false }
         // A picture or a link of a foreign page asks without Origin; browsers say so in Sec-Fetch-Site, older ones in Referer. Tools send neither.
-        if let site = headers["sec-fetch-site"]?.lowercased(), site == "cross-site" { return false }
+        let site = headers["sec-fetch-site"]?.lowercased()
+        if site == "cross-site" || site == "same-site" { return false }
+        var referred = false
         if headers["origin"] == nil, let page = headers["referer"].flatMap({ URL(string: $0) }), let from = page.host {
             let whole = page.port.map { "\(from):\($0)" } ?? from
             if whole.lowercased() != headers["host"]?.lowercased() { return false }
+            referred = true
         }
-        return origin(headers["origin"], host: headers["host"])
+        guard origin(headers["origin"], host: headers["host"]) else { return false }
+        // A page can ask its browser to keep quiet about where a request comes from, and Sec-Fetch-Site is not sent to an http address. So a browser has to say something that
+        // stands for a page of ours before anything is changed: its Origin or Referer (compared above), or a header that no page may send elsewhere without asking first.
+        guard changes, browser(headers), headers["origin"] == nil, !referred, site == nil else { return true }
+        return headers["authorization"] != nil || headers["content-type"]?.lowercased().hasPrefix("application/json") == true
     }
+    /// Every browser sends both, and no page can take them away. Tools send one of them at most: curl neither, WinHTTP "Mozilla/4.0".
+    static func browser(_ headers: [String: String]) -> Bool { headers["user-agent"]?.lowercased().hasPrefix("mozilla/5.0") == true && headers["accept-language"] != nil }
 }

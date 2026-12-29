@@ -47,6 +47,12 @@ enum UpdatePackage {
         return found.map { $0.name }
     }
 
+    /// An address updates may come from: encrypted, with a name, and without a user name that could be taken for one. nil = none of those.
+    static func trusted(_ address: String) -> URL? {
+        guard let u = URLComponents(string: address), u.scheme?.lowercased() == "https", u.host?.isEmpty == false, u.user == nil, u.password == nil else { return nil }
+        return u.url
+    }
+
     /// So hai chuỗi phiên bản theo nhóm số ("0.3" < "0.3.1" < "0.10").
     static func compare(_ a: String, _ b: String) -> Int {
         func parts(_ s: String) -> [Int] { s.split(whereSeparator: { !$0.isASCII || !$0.isNumber }).map { Int($0) ?? Int.max } }

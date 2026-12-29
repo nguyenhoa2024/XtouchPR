@@ -37,7 +37,7 @@ final class NetServices: ObservableObject {
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "vn.moc.netservices")
     private var credentials: [Data: (DavSession.Access, Date)] = [:]
-    private var limiter = LoginLimiter()
+    private var places = LinkPlaces(most: 48)                       // of `links`, under `lock`
     private let salt = WebAuth.randomBytes(32) ?? Data(UUID().uuidString.utf8)
     private var passwordGeneration = -1
 
@@ -144,7 +144,7 @@ final class NetServices: ObservableObject {
         lock.lock()
         serving[s] = nil
         let open = links.filter { $0.value.service == s }
-        for key in open.keys { links[key] = nil }
+        for key in open.keys { links[key] = nil; places.leave(key) }
         if s == .webdav || s == .log { credentials = [:] }
         lock.unlock()
         open.values.forEach { $0.conn.onFailure(nil); $0.conn.forceCancel() }
@@ -275,17 +275,22 @@ final class NetServices: ObservableObject {
     }
 
     private func track(_ c: WebLink, _ s: Service, _ l: WebDoor) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard serving[s] == ObjectIdentifier(l) else { return false }
-        if s == .touchelf { return true }                  // WebControlServer theo dõi
-        guard links.count < 48 else { return false }
-        links[ObjectIdentifier(c)] = (s, c)
-        return true
+        lock.lock()
+        guard serving[s] == ObjectIdentifier(l) else { lock.unlock(); return false }
+        if s == .touchelf { lock.unlock(); return true }                  // WebControlServer theo dõi
+        let place = places.enter(ObjectIdentifier(c), now: ProcessInfo.processInfo.systemUptime)
+        let leaving = place.leaves.flatMap { links.removeValue(forKey: $0)?.conn }
+        if place.enters { links[ObjectIdentifier(c)] = (s, c) }
+        lock.unlock()
+        leaving?.forceCancel()                             // its read ends with an error, and with it the rest
+        return place.enters
     }
+    /// It has signed in: its place is its own.
+    private func know(_ c: WebLink) { lock.lock(); places.know(ObjectIdentifier(c)); lock.unlock() }
     /// `ended`: the client has closed its side. Otherwise a reset, which leaves nothing behind that holds the port.
     /// `answered`: all of the answer was handed over; what is still on its way to a slow client leaves before the reset (PlainLink.release).
     private func drop(_ c: WebLink, ended: Bool, answered: Bool = false) {
-        lock.lock(); links[ObjectIdentifier(c)] = nil; lock.unlock()
+        lock.lock(); if links.removeValue(forKey: ObjectIdentifier(c)) != nil { places.leave(ObjectIdentifier(c)) }; lock.unlock()
         c.onFailure(nil)                                   // it holds the connection, which holds it
         if ended { c.cancel() } else if answered { c.release() } else { c.forceCancel() }
     }
@@ -294,21 +299,22 @@ final class NetServices: ObservableObject {
 
     /// PBKDF2 150k vòng mỗi yêu cầu là quá chậm cho WebDAV (hàng chục yêu cầu/giây) -> nhớ KẾT QUẢ theo HMAC của tiêu đề trong 10 phút,
     /// chỉ trong bộ nhớ; xoá khi đổi mật khẩu/tắt dịch vụ.
-    private func access(password: String?) -> DavSession.Access {
+    private func access(password: String?, from peer: String?) -> DavSession.Access {
         guard let password, !password.isEmpty else { return .denied }
         let key = Data(HMAC<SHA256>.authenticationCode(for: Data(password.utf8), using: SymmetricKey(data: salt)))
         let generation = WebAuth.generation
         lock.lock()
         if passwordGeneration != generation { credentials = [:]; passwordGeneration = generation }
         if let (a, until) = credentials[key], until > Date() { lock.unlock(); return a }
-        let locked = limiter.locked()
         lock.unlock()
-        if locked { return .locked }
-        let result: DavSession.Access = WebAuth.verify(password: password, role: .admin) ? .admin
-            : (WebAuth.hasPassword(role: .viewer) && WebAuth.verify(password: password, role: .viewer) ? .viewer : .denied)
+        let result: DavSession.Access
+        switch WebAuth.enter(password: password, from: peer) {
+        case .locked: return .locked
+        case .wrong: result = .denied
+        case .open(let role): result = role == .admin ? .admin : .viewer
+        }
         lock.lock()
-        if result == .denied { limiter.failed() } else {
-            limiter.succeeded()
+        if result != .denied {
             if credentials.count > 64 { credentials = [:] }
             // Mật khẩu vừa đổi trong lúc kiểm: kết quả này theo mật khẩu cũ, không được nhớ.
             if passwordGeneration == generation, WebAuth.generation == generation { credentials[key] = (result, Date().addingTimeInterval(600)) }
@@ -320,10 +326,11 @@ final class NetServices: ObservableObject {
     // MARK: WebDAV
 
     private func serveDav(_ conn: WebLink, dav: WebDav) {
-        let session = DavSession(dav: dav) { [weak self] header in self?.access(password: HttpWire.basic(header)?.password) ?? .denied }
+        let session = DavSession(dav: dav) { [weak self] header in self?.access(password: HttpWire.basic(header)?.password, from: conn.peer) ?? .denied }
         // Mỗi kết nối một hàng đợi: đọc/ghi đĩa của kết nối này không chặn kết nối khác.
         let own = DispatchQueue(label: "vn.moc.webdav.conn", qos: .userInitiated)
-        var last = Date(), ended = false
+        var last = Date(), ended = false, known = false
+        let opened = Date()
         func end(_ byClient: Bool = false, answered: Bool = false) { if !ended { ended = true; session.cancel(); drop(conn, ended: byClient, answered: answered) } }
         func farewell() { conn.write(nil, last: true) { _ in } }
         /// The answer has left: the client closes first (HttpHead.Ending). What it still sends is dropped.
@@ -354,6 +361,7 @@ final class NetServices: ObservableObject {
                 last = Date()
                 if let data, !data.isEmpty {
                     let answers = session.receive(data)
+                    if session.admitted, !known { known = true; self.know(conn) }
                     last = Date()                                                // a copy or a removal may take longer than the watch allows: the time counts from its end
                     write(ArraySlice(answers)) { if complete || error != nil { end(complete) } else if !session.finished { pump() } }
                 } else if complete || error != nil { end(complete) } else { pump() }
@@ -362,7 +370,7 @@ final class NetServices: ObservableObject {
         func watch() {
             own.asyncAfter(deadline: .now() + 15) {
                 if ended { return }
-                if Date().timeIntervalSince(last) > 60 { end() } else { watch() }
+                if LinkPlaces.over(now: Date().timeIntervalSince1970, opened: opened.timeIntervalSince1970, last: last.timeIntervalSince1970, known: known) { end() } else { watch() }
             }
         }
         conn.onFailure { own.async { end() } }
@@ -400,11 +408,12 @@ final class NetServices: ObservableObject {
                 guard let self else { return }
                 // PBKDF2 chạy trên hàng đợi mạng, không trên main.
                 var step = LogPortSession.Step.wait
-                if let data { step = session.receive(data) { let a = self.access(password: $0); return a == .admin || a == .viewer } }
+                if let data { step = session.receive(data) { let a = self.access(password: $0, from: conn.peer); return a == .admin || a == .viewer } }
                 DispatchQueue.main.async {
                     switch step {
                     case .refused(let why): push(Data(why.utf8)); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { end(true) }; return        // text without a length: only our end tells that it is over
                     case .granted:
+                        self.know(conn)
                         let h = AutomationHost.shared
                         cursor = LogStream.start(lines: h.log, total: h.logTotal, era: h.logEra, backlog: 50)
                         reader = LogFeed.shared.add { beat in if !beat { tick() } }
