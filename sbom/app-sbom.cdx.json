@@ -254,7 +254,7 @@
       "type": "library",
       "name": "libffi",
       "version": "3.5.2",
-      "description": "libffi: calls C functions and makes C callbacks at run time for the ffi and alien modules of scripts. arm64 part only. Source in third_party/libffi/.",
+      "description": "libffi: calls C functions and makes C callbacks at run time for the ffi and alien modules of scripts. arm64 part only, with fixes of 3.8.1 to 3.8.3 (xtouchpr.patch). Source in third_party/libffi/.",
       "purl": "pkg:github/libffi/libffi@v3.5.2",
       "hashes": [{ "alg": "SHA-256", "content": "f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc" }],
       "licenses": [{ "license": { "id": "MIT" } }],

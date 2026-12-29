@@ -91,157 +91,118 @@ ffi_clear_cache (void *start, void *end)
 
 #endif
 
-/* A subroutine of is_vfp_type.  Given a structure type, return the type code
-   of the first non-structure element.  Recurse for structure elements.
-   Return -1 if the structure is in fact empty, i.e. no nested elements.  */
+/* A subroutine of is_vfp_type.  Recursively flatten the (possibly nested)
+   aggregate TY and verify it is homogeneous: every leaf must be the same
+   floating-point type, as AAPCS64 requires of an HFA.  A _Complex counts as
+   two members of its element type.
+
+   *KIND carries the common leaf type found so far, 0 before the first leaf.
+   Returns the number of leaf elements, or -1 if TY is empty or not
+   homogeneous.  */
 
 static int
-is_hfa0 (const ffi_type *ty)
+hfa_flatten (const ffi_type *ty, int *kind)
 {
-  ffi_type **elements = ty->elements;
-  int i, ret = -1;
+  ffi_type **elements;
+  int i, total, n, k;
 
-  if (elements != NULL)
-    for (i = 0; elements[i]; ++i)
-      {
-        ret = elements[i]->type;
-        if (ret == FFI_TYPE_STRUCT || ret == FFI_TYPE_COMPLEX)
-          {
-            ret = is_hfa0 (elements[i]);
-            if (ret < 0)
-              continue;
-          }
-        break;
-      }
+  switch (ty->type)
+    {
+    case FFI_TYPE_FLOAT:
+    case FFI_TYPE_DOUBLE:
+    case FFI_TYPE_LONGDOUBLE:
+      k = (int) ty->type;
+      if (*kind == 0)
+        *kind = k;
+      else if (*kind != k)
+        return -1;
+      return 1;
 
-  return ret;
+    case FFI_TYPE_COMPLEX:
+      k = ty->elements[0]->type;
+      if (k != FFI_TYPE_FLOAT && k != FFI_TYPE_DOUBLE && k != FFI_TYPE_LONGDOUBLE)
+        return -1;
+      if (*kind == 0)
+        *kind = k;
+      else if (*kind != k)
+        return -1;
+      return 2;
+
+    case FFI_TYPE_STRUCT:
+      elements = ty->elements;
+      if (elements == NULL)
+        return -1;
+      total = 0;
+      for (i = 0; elements[i]; ++i)
+        {
+          n = hfa_flatten (elements[i], kind);
+          if (n < 0)
+            return -1;
+          total += n;
+          /* An HFA or HVA has at most 4 members, and every member seen
+             so far has at least one.  Stop here: the caller refuses any
+             count above 4, and walking on would take time exponential
+             in the nesting depth for a type whose nested aggregates
+             list the same member more than once.  */
+          if (total > 4)
+            return total;
+        }
+      return total == 0 ? -1 : total;
+
+    default:
+      return -1;
+    }
 }
 
-/* A subroutine of is_vfp_type.  Given a structure type, return true if all
-   of the non-structure elements are the same as CANDIDATE.  */
+/* Determine if TY may be allocated to the FP registers.  This is an fp
+   scalar or a homogeneous aggregate (HFA) of 1 to 4 members all of the same
+   fp type.
 
-static int
-is_hfa1 (const ffi_type *ty, int candidate)
-{
-  ffi_type **elements = ty->elements;
-  int i;
-
-  if (elements != NULL)
-    for (i = 0; elements[i]; ++i)
-      {
-        int t = elements[i]->type;
-        if (t == FFI_TYPE_STRUCT || t == FFI_TYPE_COMPLEX)
-          {
-            if (!is_hfa1 (elements[i], candidate))
-              return 0;
-          }
-        else if (t != candidate)
-          return 0;
-      }
-
-  return 1;
-}
-
-/* Determine if TY may be allocated to the FP registers.  This is both an
-   fp scalar type as well as an homogenous floating point aggregate (HFA).
-   That is, a structure consisting of 1 to 4 members of all the same type,
-   where that type is an fp scalar.
-
-   Returns non-zero iff TY is an HFA.  The result is the AARCH64_RET_*
-   constant for the type.  */
+   Returns non-zero iff TY is such a type.  The result is the AARCH64_RET_*
+   constant for it.  */
 
 static int
 is_vfp_type (const ffi_type *ty)
 {
-  ffi_type **elements;
-  int candidate, i;
-  size_t size, ele_count;
+  int candidate, count, kind;
+  size_t size;
 
   /* Quickest tests first.  */
-  candidate = ty->type;
-  switch (candidate)
+  switch (ty->type)
     {
     default:
       return 0;
     case FFI_TYPE_FLOAT:
     case FFI_TYPE_DOUBLE:
     case FFI_TYPE_LONGDOUBLE:
-      ele_count = 1;
-      goto done;
+      return (int) ty->type * 4 + (4 - 1);
     case FFI_TYPE_COMPLEX:
       candidate = ty->elements[0]->type;
       switch (candidate)
-	{
-	case FFI_TYPE_FLOAT:
-	case FFI_TYPE_DOUBLE:
-	case FFI_TYPE_LONGDOUBLE:
-	  ele_count = 2;
-	  goto done;
-	}
+        {
+        case FFI_TYPE_FLOAT:
+        case FFI_TYPE_DOUBLE:
+        case FFI_TYPE_LONGDOUBLE:
+          return candidate * 4 + (4 - 2);
+        }
       return 0;
     case FFI_TYPE_STRUCT:
       break;
     }
 
-  /* No HFA types are smaller than 4 bytes, or larger than 64 bytes.  */
+  /* No HFA is smaller than 4 bytes or larger than 64 bytes (4 Q regs).  */
   size = ty->size;
   if (size < 4 || size > 64)
     return 0;
 
-  /* Find the type of the first non-structure member.  */
-  elements = ty->elements;
-  candidate = elements[0]->type;
-  if (candidate == FFI_TYPE_STRUCT || candidate == FFI_TYPE_COMPLEX)
-    {
-      for (i = 0; ; ++i)
-        {
-          candidate = is_hfa0 (elements[i]);
-          if (candidate >= 0)
-            break;
-        }
-    }
-
-  /* If the first member is not a floating point type, it's not an HFA.
-     Also quickly re-check the size of the structure.  */
-  switch (candidate)
-    {
-    case FFI_TYPE_FLOAT:
-      ele_count = size / sizeof(float);
-      if (size != ele_count * sizeof(float))
-        return 0;
-      break;
-    case FFI_TYPE_DOUBLE:
-      ele_count = size / sizeof(double);
-      if (size != ele_count * sizeof(double))
-        return 0;
-      break;
-    case FFI_TYPE_LONGDOUBLE:
-      ele_count = size / sizeof(long double);
-      if (size != ele_count * sizeof(long double))
-        return 0;
-      break;
-    default:
-      return 0;
-    }
-  if (ele_count > 4)
+  /* Flatten the aggregate; every leaf must share one fundamental type, and
+     there must be 1 to 4 of them.  */
+  kind = 0;
+  count = hfa_flatten (ty, &kind);
+  if (count < 1 || count > 4)
     return 0;
 
-  /* Finally, make sure that all scalar elements are the same type.  */
-  for (i = 0; elements[i]; ++i)
-    {
-      int t = elements[i]->type;
-      if (t == FFI_TYPE_STRUCT || t == FFI_TYPE_COMPLEX)
-        {
-          if (!is_hfa1 (elements[i], candidate))
-            return 0;
-        }
-      else if (t != candidate)
-        return 0;
-    }
-
-  /* All tests succeeded.  Encode the result.  */
- done:
-  return candidate * 4 + (4 - (int)ele_count);
+  return kind * 4 + (4 - count);
 }
 
 /* Representation of the procedure call argument marshalling
@@ -302,19 +263,44 @@ allocate_to_stack (struct arg_state *state, void *stack,
   return (char *)stack + nsaa;
 }
 
+/* Darwin packs only scalars to their natural alignment; a non-HFA
+   composite of up to 16 bytes still takes whole register-sized slots.  */
+static void *
+allocate_composite_to_stack (struct arg_state *state, void *stack,
+			     const ffi_type *ty)
+{
+  size_t alignment = ty->alignment;
+  size_t size = ty->size;
+
+/* Apple's ABI gives these composites full pointer-sized slots.  The
+   experimental GCC Darwin port instead packs them to their natural size;
+   match the compiler ABI used to build libffi so calls and closures remain
+   self-consistent.  */
+#if defined (__APPLE__) \
+    && (!defined (__GNUC__) || defined (__clang__))
+  alignment = FFI_ALIGN (alignment, sizeof (void *));
+  size = FFI_ALIGN (size, sizeof (void *));
+#endif
+
+  return allocate_to_stack (state, stack, alignment, size);
+}
+
 /* Allocate and copy a structure that is passed by value on the stack and
    return a pointer to it.  */
 static void *
 allocate_and_copy_struct_to_stack (struct arg_state *state, void *stack,
 				   size_t alignment, size_t size, void *value)
 {
-  size_t dest = state->next_struct_area - size;
+  char *dest = (char *) stack + state->next_struct_area - size;
 
-  /* Round down to the natural alignment of the value.  */
-  dest = FFI_ALIGN_DOWN (dest, alignment);
-  state->next_struct_area = dest;
+  /* Round down to the natural alignment of the value.  Round the address,
+     not the offset: the slab is only 16-byte aligned, and the callee may
+     rely on the full alignment of the copy.  ffi_prep_cif_machdep reserves
+     what this can skip for alignments above 16.  */
+  dest = (char *) FFI_ALIGN_DOWN (dest, alignment);
+  state->next_struct_area = (size_t) (dest - (char *) stack);
 
-  return memcpy ((char *) stack + dest, value, size);
+  return memcpy (dest, value, size);
 }
 
 static ffi_arg
@@ -610,6 +596,39 @@ ffi_prep_cif_machdep (ffi_cif *cif)
 	break;
       }
 
+  /* Composites larger than 16 bytes (that are not HFAs) are passed by
+     invisible reference: ffi_call copies the payload into the argument
+     slab (next_struct_area, growing down) and, once the X registers are
+     exhausted, also spills the by-ref pointer into the same slab (the
+     NSAA, growing up).  The generic prep_cif accounting in cif->bytes
+     only charges the payload copy, not that 8-byte pointer slot, so the
+     two regions can collide and a later struct copy can overwrite an
+     already-spilled pointer with the copied payload bytes.  Nor does it
+     charge the alignment padding that only arises because the payload and
+     the pointer live in different regions: the 8-byte pointer slot can
+     leave the NSAA at an odd doubleword where the generic layout (which
+     placed the payload there instead) did not, so a following 16-byte
+     aligned stack argument (__int128, long double, ...) needs 8 bytes of
+     padding, and a 16-byte aligned payload copied below an odd-doubleword
+     next_struct_area needs another 8.  Reserve an extra 16 bytes per such
+     argument so the slab is always large enough for all of it.  */
+  for (i = 0, n = cif->nargs; i < n; i++)
+    {
+      ffi_type *ty = cif->arg_types[i];
+      if (ty->size > 16 && !is_vfp_type (ty))
+	{
+	  bytes += 16;
+	  /* Rounding the copy's address down to an alignment above the
+	     slab's 16 can skip up to alignment - 1 more bytes.  */
+	  if (ty->alignment > 16)
+	    bytes += ty->alignment;
+	}
+    }
+
+  /* cif->bytes is an unsigned int: refuse a total it cannot hold.  */
+  if (bytes > INT_MAX)
+    return FFI_BAD_TYPEDEF;
+
   /* Round the stack up to a multiple of the stack alignment requirement. */
   cif->bytes = (unsigned) FFI_ALIGN(bytes, 16);
   cif->flags = flags;
@@ -635,8 +654,10 @@ ffi_status FFI_HIDDEN
 ffi_prep_cif_machdep_var(ffi_cif *cif, unsigned int nfixedargs, unsigned int ntotalargs)
 {
   ffi_status status = ffi_prep_cif_machdep (cif);
+  if (status != FFI_OK)
+    return status;
   cif->flags |= AARCH64_FLAG_VARARG;
-  return status;
+  return FFI_OK;
 }
 #endif /* __APPLE__ */
 
@@ -688,6 +709,11 @@ ffi_call_int (ffi_cif *cif, void (*fn)(void), void *orig_rvalue,
   /* Allocate consecutive stack for everything we'll need.
      The frame uses 40 bytes for: lr, fp, rvalue, flags, sp */
   context = alloca (sizeof(struct call_context) + stack_bytes + 40 + rsize);
+  /* ffi_call_SYSV loads the argument registers from this image, and they
+     are also the result registers.  Clear it, so that registers which
+     carry no argument do not pass stale stack contents to the callee or
+     back into a struct result the callee only partly writes.  */
+  memset (context, 0, sizeof (struct call_context));
   stack = context + 1;
   frame = (void*)((uintptr_t)stack + (uintptr_t)stack_bytes);
   rvalue = (rsize ? (void*)((uintptr_t)frame + 40) : orig_rvalue);
@@ -787,6 +813,13 @@ ffi_call_int (ffi_cif *cif, void (*fn)(void), void *orig_rvalue,
 		a = &dest;
 		t = FFI_TYPE_POINTER;
 		s = sizeof (void *);
+		/* The argument is now the pointer, which takes a plain 8-byte,
+		   8-aligned stack slot (AAPCS64 B.4).  Re-point `ty' so
+		   do_pointer aligns the slot by 8 and not by the composite's
+		   own alignment (up to 16), which would place the pointer at
+		   the wrong offset -- where the callee, and libffi's own
+		   closure path, do not look (GHSA-h52h-3759-xqm4).  */
+		ty = &ffi_type_pointer;
 		goto do_pointer;
 	      }
 	    else
@@ -808,7 +841,7 @@ ffi_call_int (ffi_cif *cif, void (*fn)(void), void *orig_rvalue,
 		       adjusted and the argument is copied to memory at the
 		       adjusted NSAA.  */
 		    state.ngrn = N_X_ARG_REG;
-		    dest = allocate_to_stack (&state, stack, ty->alignment, s);
+		    dest = allocate_composite_to_stack (&state, stack, ty);
 		  }
 		}
 	      memcpy (dest, a, s);
@@ -1100,8 +1133,7 @@ ffi_closure_SYSV_inner (ffi_cif *cif,
               else
                 {
                   state.ngrn = N_X_ARG_REG;
-                  avalue[i] = allocate_to_stack(&state, stack,
-                                           ty->alignment, s);
+                  avalue[i] = allocate_composite_to_stack (&state, stack, ty);
                 }
             }
           break;

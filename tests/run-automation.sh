@@ -497,6 +497,7 @@ python3 -I tests/gen_lua_embed.py Lua/handbook/coreml.lua MOC_COREML_LUA moc_loa
   || { echo "FAIL: Lua/handbook/coreml_embed.c không khớp Lua/handbook/coreml.lua — sinh lại bằng tests/gen_lua_embed.py"; exit 1; }
 echo "PASS: hàm handbook bổ sung trong engine (string/file/plist/utils/image/dialog/ftp, handbook_embed khớp nguồn)"
 bash tests/ffi.sh "$dir/ffi"          # ffi, alien, dispatch, run loop, objc, jscore with third_party/ and the Swift toolchain's libdispatch; prints SKIPPED without them
+bash tests/libffi/run.sh             # third_party/libffi itself, the arm64 copy of the application; prints SKIP without clang or qemu
 
 # 3y1b) Thư viện nguồn mở của handbook: sqlite3, iconv, socket/mime/ltn12, openssl, lcurl/cURL, unix — ví dụ nguyên văn của tài liệu, vectơ NIST/RFC,
 #       công tắc socket tắt/bật, Dừng khi đang chờ ở từng loại chờ, máy chủ HTTP/FTP cục bộ. AES khối: libcrypto thay CommonCrypto (hành vi iPhone chưa chứng minh).
