@@ -23,6 +23,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Không còn gửi địa chỉ MAC, ECID và mã chip lên máy chủ.
 - Web Control từ chối yêu cầu do trang web khác gửi tới. Công cụ và phần mềm kết nối chạy như cũ.
 - ZIP, `.xpa` và FTP: tệp hỏng không còn làm script thoát hoặc đầy bộ nhớ máy.
+- Cập nhật Brotli, libyaml và các bản sửa bảo mật đã công bố của OpenSSL, libffi, ncnn, quirc.
+- OCR báo lỗi khi tệp ngôn ngữ Tesseract hỏng.
 
 ## 0.51 (build 55) — 2026-12-29
 

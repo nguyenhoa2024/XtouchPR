@@ -194,6 +194,10 @@ Cập nhật: 2026-12-29 06:00. 0.50 đã phát hành và cài trên hai máy; c
 | 52-21 | `dm.LoadDict` không nói gì khi từ điển quá lớn | 0.52 | 🟡 | nay báo lỗi; `tests/mdlua.c` |
 | 52-22 | WebDAV, cổng nhật ký: chỉnh giờ máy lúc đang tải làm ngắt kết nối; cổng nhật ký chờ mật khẩu 20 s thay vì 30 s, đọc trạng thái từ hai luồng | 0.52 | 🟡 | `iOS/NetServices.swift`; Codex soát chéo; tính theo đồng hồ chạy liên tục; phần này mới soát bằng đọc mã, chưa có bài kiểm riêng |
 | 52-23 | ZIP có mục lục nén quá lớn được mở như tệp chỉ có một mục | 0.52 | 🟡 | nay báo không mở được; `third_party/minizip-ng/mz_zip_rw.c`; `tests/zipfull.c` (mã cũ trượt) |
+| 52-24 | Thư viện: Brotli 1.2.1, libyaml 0.2.7; các bản sửa đã công bố cho OpenSSL 1.1.1w, libffi 3.5.2, ncnn, quirc | 0.52 | 🟡 | không bỏ lệnh hay phiên bản TLS nào; `third_party/*/README.provenance.md`, `third_party/openssl/patches`; cần thử lại `ffi`, `alien`, `openssl`, OCR, QR, ncnn trên iPhone |
+| 52-25 | OCR: tệp ngôn ngữ Tesseract hỏng báo lỗi thay vì đọc tiếp | 0.52 | 🟡 | 10 tệp 3.02/3.04 thật cho kết quả như cũ; `tests/tess/damaged.py` |
+| 52-26 | `openssl` `bio.filter('cipher')`: khóa hoặc IV ngắn được thêm số 0 cho đủ | 0.52 | 🟡 | như các lệnh cipher khác; `third_party/lua-openssl/src/bio.c` |
+| 52-27 | Bản Release bỏ đường dẫn thư mục build; công tắc chỉ dành cho kiểm thử không còn trong bản iOS | 0.52 | 🟡 | `project.yml`; sau khi build: `strings XtouchPR \| grep /Users/` phải trống |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |
