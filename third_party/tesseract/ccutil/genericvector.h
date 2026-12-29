@@ -781,6 +781,7 @@ bool GenericVector<T>::DeSerializeClasses(bool swap, FILE* fp) {
   uinT32 reserved;
   if (fread(&reserved, sizeof(reserved), 1, fp) != 1) return false;
   if (swap) Reverse32(&reserved);
+  if (reserved > 1 << 24) return false;  // a damaged file
   T empty;
   init_to_size(reserved, empty);
   for (int i = 0; i < reserved; ++i) {

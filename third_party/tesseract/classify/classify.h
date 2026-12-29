@@ -1,3 +1,4 @@
+// Changed for XtouchPR: see ../xtouchpr.patch.
 ///////////////////////////////////////////////////////////////////////
 // File:        classify.h
 // Description: classify class.
@@ -128,6 +129,7 @@ class Classify : public CCStruct {
   void LearnPieces(const char* filename, int start, int length,
                    float threshold, CharSegmentationType segmentation,
                    const char* correct_text, WERD_RES *word);
+  void CheckShapes() const;
   void InitAdaptiveClassifier(bool load_pre_trained_templates);
   void InitAdaptedClass(TBLOB *Blob,
                         const DENORM& denorm,

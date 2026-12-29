@@ -526,6 +526,32 @@ void Classify::EndAdaptiveClassifier() {
 
 
 /*---------------------------------------------------------------------------*/
+// The numbers in the shape table are used as places in the unicharset, those
+// in the font sets of the classes as places in the shape table.
+void Classify::CheckShapes() const {
+  bool ok = true;
+  for (int s = 0; ok && s < shape_table_->NumShapes(); ++s) {
+    const Shape& shape = shape_table_->GetShape(s);
+    ok = shape.size() > 0;
+    for (int c = 0; ok && c < shape.size(); ++c) {
+      ok = shape[c].unichar_id >= 0 &&
+           shape[c].unichar_id < unicharset.size() &&
+           shape[c].font_ids.size() > 0;
+    }
+  }
+  for (int i = 0; ok && i < PreTrainedTemplates->NumClasses; ++i) {
+    const INT_CLASS_STRUCT* int_class = PreTrainedTemplates->Class[i];
+    ok = int_class != NULL && int_class->font_set_id >= 0;
+    if (!ok) break;
+    const FontSet& fs = fontset_table_.get(int_class->font_set_id);
+    ok = fs.size >= int_class->NumConfigs;
+    for (int c = 0; ok && c < fs.size; ++c)
+      ok = fs.configs[c] >= 0 && fs.configs[c] < shape_table_->NumShapes();
+  }
+  if (!ok) tess_fatal("the shapes in the language file are damaged");
+}
+
+/*---------------------------------------------------------------------------*/
 /**
  * This routine reads in the training
  * information needed by the adaptive classifier
@@ -576,11 +602,17 @@ void Classify::InitAdaptiveClassifier(bool load_pre_trained_templates) {
       tess_fatal("the list of letters in the language file is damaged");
     }
 
+    if (shape_table_ != NULL) CheckShapes();
+
     ASSERT_HOST(tessdata_manager.SeekToStart(TESSDATA_PFFMTABLE));
     ReadNewCutoffs(tessdata_manager.GetDataFilePtr(),
                    tessdata_manager.swap(),
                    tessdata_manager.GetEndOffset(TESSDATA_PFFMTABLE),
                    CharNormCutoffs);
+    if (shape_table_ != NULL &&
+        shapetable_cutoffs_.size() < PreTrainedTemplates->NumClasses) {
+      tess_fatal("the limits in the language file are damaged");
+    }
     if (tessdata_manager.DebugLevel() > 0) tprintf("Loaded pffmtable\n");
 
     ASSERT_HOST(tessdata_manager.SeekToStart(TESSDATA_NORMPROTO));
