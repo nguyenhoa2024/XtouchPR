@@ -634,6 +634,8 @@ if command -v swiftc >/dev/null 2>&1; then
   echo "PASS: EditorCore (tách từ UTF-16 đối chiếu LuaSyntax, thụt/lùi/chú thích/chuyển dòng/ngoặc, thuộc tính ngẫu nhiên)"
   # On iOS 15 (iPhone, 29 Dec 2026) a bar above the keyboard made by SwiftUI did not come up: iOS/KeyboardDone.swift is used instead.
   ! grep -n "placement: \.keyboard" iOS/*.swift | grep -v "^iOS/KeyboardDone.swift" || { echo "FAIL: ToolbarItemGroup(placement: .keyboard)"; exit 1; }
+  # Its answer may point into the buffer: with &buf that is gone when the call returns (a crash on the iPhone, 29 Dec 2026).
+  ! grep -nE "moc_(fs_readable|path_map)\([^)]*&" iOS/*.swift || { echo "FAIL: a pointer into a buffer outlives it"; exit 1; }
   # Real editor view (cut from iOS/CodeEditor.swift) on a behavioural UIKit mock: UITextView callback order, bracket highlight, hanging indent.
   python3 -I tests/codeeditor/cut.py iOS/CodeEditor.swift "$dir/CodeEditorCut.swift"
   swiftc -O "$dir/CodeEditorCut.swift" iOS/CodeTheme.swift iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/Localization.swift iOS/EditorCore.swift iOS/LuaSyntax.swift tests/codeeditor/UIKitMock.swift tests/codeeditor/main.swift -o "$dir/codeeditor" 2>/dev/null

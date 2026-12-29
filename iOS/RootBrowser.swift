@@ -158,7 +158,7 @@ private struct RootItem: View {
         Task {
             let at = await Task.detached(priority: .userInitiated) { () -> String in
                 var buf = [CChar](repeating: 0, count: 4096)
-                return moc_fs_readable(p, &buf).map { String(cString: $0) } ?? p
+                return buf.withUnsafeMutableBufferPointer { b in moc_fs_readable(p, b.baseAddress!).map { String(cString: $0) } ?? p }       // the answer may lie in buf: read while buf is held (with &buf the app crashed now and then)
             }.value
             busy = false
             if at != p { AppNotices.shared.say(tr("Tệp của hệ thống: đang xem bản sao, sửa ở đây không đổi tệp gốc.")) }

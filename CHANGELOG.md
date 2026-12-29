@@ -2,6 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.52 — chưa phát hành
+
+### Sửa lỗi
+- Thư mục gốc: mở một tệp không còn thỉnh thoảng làm ứng dụng thoát.
+- `objc.try`, `objc.trycatch` trả đúng ngoại lệ Objective-C thay vì báo lỗi.
+
 ## 0.51 (build 55) — 2026-12-29
 
 ### Sửa lỗi

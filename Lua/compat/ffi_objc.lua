@@ -271,7 +271,7 @@ local function attempt(f, ...)
   local a, n, r = { ... }, select('#', ...), nil
   local ok, e = objc_try_only(function() r = { f(unpack(a, 1, n)) } end)
   if ok then return true, unpack(r) end
-  if type(e) == 'userdata' and not debug.getmetatable(e) then objc_autorelease(objc_retain(e)) return false, cast(id_t, e), true end      -- an exception comes as its address
+  if type(e) == 'userdata' and not debug.getmetatable(e) then objc_retain(e) objc_autorelease(e) return false, cast(id_t, e), true end      -- an exception comes as its address
   return false, e
 end
 local function wants_function(v, n, name, word) if type(v) ~= 'function' then error(("bad argument #%d to 'objc.%s' (%s expected, got %s)"):format(n, name, word, v == nil and 'no value' or kind_of(v)), 3) end end

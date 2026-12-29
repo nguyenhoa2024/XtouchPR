@@ -25,6 +25,7 @@ rm -f "$D/run"; "$CC" $F "$D"/o/*.o -L "$L" -Wl,-rpath,"$L" -lFoundation -ldispa
 cc -shared -fPIC -Wall -Wextra tests/ffi/threads.c -o "$D/libffitest.so" -lpthread
 [ -x "$D/run" ] || { echo "FFI TESTS FAILED (no binary)"; exit 1; }
 if [ $# = 0 ]; then set -- tests/ffi/*.lua; fi
+export MOC_SOURCE=$PWD
 for t in "$@"; do
   { echo "TESTLIB = '$(realpath "$D")/libffitest.so'"; } | tr '\n' ' ' > "$D/t.lua"; cat "$t" >> "$D/t.lua"
   stop=$(sed -n 's/^-- STOP AFTER \([0-9]*\) ms.*/\1/p' "$t")
