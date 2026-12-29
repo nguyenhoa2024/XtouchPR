@@ -265,7 +265,7 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - path: third_party/ncnn
-        excludes: ["**/*.h", "LICENSE.txt", "*.md", "*.py"]
+        excludes: ["**/*.h", "LICENSE.txt", "*.md", "*.py", "*.patch"]
     settings:
       PRODUCT_NAME: MocNcnn
       SKIP_INSTALL: YES

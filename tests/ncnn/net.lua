@@ -42,6 +42,8 @@ a, e = ncnn.net { param_path = B, model_path = B } eq(a, nil) eq(e, 'failed to l
 a, e = ncnn.net { param_path = D .. 'broken.param', model_path = B } eq(a, nil) eq(e, 'failed to load ncnn param')
 a, e = ncnn.net { param_path = P, model_path = D .. 'broken.param' } eq(a, nil) eq(e, 'failed to load ncnn model')
 a, e = ncnn.net { param_path = P, model_path = D .. 'none.bin' } eq(a, nil) eq(e, 'failed to load ncnn model')
+for _, v in ipairs { '-5=1', '-1=0.5', '-23299=1', '32=1', '-23300=-7,1', '-23300=2000000000,1', '-9="text"' } do local f = assert(io.open(D .. 'number.param', 'w')) f:write('7767517\n2 2\nInput in0 0 1 in0\nReLU r 1 1 in0 out0 ', v, '\n') f:close()
+  a, e = ncnn.net { param_path = D .. 'number.param', model_path = B } eq(a, nil) eq(e, 'failed to load ncnn param') end      -- numbers of parameters and lengths that cannot be
 -- the collector closes what the script left open, in any order
 do local n2 = assert(ncnn.net { param_path = P, model_path = B }) local e1, e2 = n2:create_extractor(), n2:create_extractor() e1:input('in0', x) n2 = nil collectgarbage() collectgarbage() same(e1:extract('out0'), 'out0', { 3 }) e1, e2 = nil, nil collectgarbage() collectgarbage() end
 for i = 1, 50 do local n3 = assert(ncnn.net { param_path = P, model_path = B }) local q = assert(n3:run({ in0 = x }, { 'out0' })) if i % 2 == 0 then n3:close() end end collectgarbage()

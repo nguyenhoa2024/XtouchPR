@@ -8,6 +8,7 @@
 #include "platform.h"
 
 #include <ctype.h>
+#include <limits.h>
 
 #if NCNN_STDIO
 #include <stdio.h>
@@ -277,7 +278,7 @@ int ParamDict::load_param(const DataReader& dr)
             id = -id - 23300;
         }
 
-        if (id >= NCNN_MAX_PARAM_COUNT)
+        if (id < 0 || id >= NCNN_MAX_PARAM_COUNT)
         {
             NCNN_LOGE("id < NCNN_MAX_PARAM_COUNT failed (id=%d, NCNN_MAX_PARAM_COUNT=%d)", id, NCNN_MAX_PARAM_COUNT);
             return -1;
@@ -294,7 +295,18 @@ int ParamDict::load_param(const DataReader& dr)
                 return -1;
             }
 
+            if (len < 0 || (size_t)len > (size_t)INT_MAX / sizeof(float))
+            {
+                NCNN_LOGE("ParamDict invalid array length %d (id=%d)", len, id);
+                return -1;
+            }
+
             d->params[id].v.create(len);
+            if (len > 0 && d->params[id].v.empty())
+            {
+                NCNN_LOGE("ParamDict array allocation failed (id=%d, len=%d)", id, len);
+                return -1;
+            }
 
             for (int j = 0; j < len; j++)
             {
@@ -531,7 +543,7 @@ int ParamDict::load_param_bin(const DataReader& dr)
             id = -id - 23300;
         }
 
-        if (id >= NCNN_MAX_PARAM_COUNT)
+        if (id < 0 || id >= NCNN_MAX_PARAM_COUNT)
         {
             NCNN_LOGE("id < NCNN_MAX_PARAM_COUNT failed (id=%d, NCNN_MAX_PARAM_COUNT=%d)", id, NCNN_MAX_PARAM_COUNT);
             return -1;
@@ -551,7 +563,7 @@ int ParamDict::load_param_bin(const DataReader& dr)
             swap_endianness_32(&len);
 #endif
 
-            if (len > 255)
+            if (len < 0 || len > 255)
             {
                 NCNN_LOGE("string too long (id=%d)", id);
                 return -1;
@@ -588,7 +600,18 @@ int ParamDict::load_param_bin(const DataReader& dr)
             swap_endianness_32(&len);
 #endif
 
+            if (len < 0 || (size_t)len > (size_t)INT_MAX / sizeof(float))
+            {
+                NCNN_LOGE("ParamDict invalid array length %d (id=%d)", len, id);
+                return -1;
+            }
+
             d->params[id].v.create(len);
+            if (len > 0 && d->params[id].v.empty())
+            {
+                NCNN_LOGE("ParamDict array allocation failed (id=%d, len=%d)", id, len);
+                return -1;
+            }
 
             float* ptr = d->params[id].v;
             nread = dr.read(ptr, sizeof(float) * len);
