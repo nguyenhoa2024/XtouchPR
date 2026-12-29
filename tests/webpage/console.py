@@ -189,16 +189,16 @@ v.wait(0.1)
 v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect(),p=function(n,x,y){i.setPointerCapture=function(){};i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width*x,clientY:r.top+r.height*y,pointerId:1,bubbles:true}))};p('pointerdown',.5,.5);p('pointerup',.5,.25);return 1;"); t = came("/touch", 2); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and abs(t[1]["y"] - 333) < 2, "touch in device pixels %s" % t)
 # pictures come in one answer without end: whole, in pieces, several at once (the newest is shown); a stream that ends is opened again, a phone that has none is asked for picture after picture
 def wide(n, s=8):
-    end = time.monotonic() + s
-    while v.js("return document.querySelector('.phone').naturalWidth;") != n and time.monotonic() < end: v.wait(0.05)
-    return v.js("return document.querySelector('.phone').naturalWidth;")
+    end = time.monotonic() + s                                          # read once: the browser gives 0 while the next picture is taken in
+    while (w := v.js("return document.querySelector('.phone').naturalWidth;")) != n and time.monotonic() < end: v.wait(0.05)
+    return w
 def until(f, s=12):
     end = time.monotonic() + s
     while not f() and time.monotonic() < end: v.wait(0.05)
     return f()
 check(FLOW["asked"] >= 1 and FLOW["shots"] == 0 and wide(450) == 450, "the live screen uses the stream: %s" % FLOW); b = frame(SMALL); FLOW["send"] += [b[:2], b[2:9], b[9:]]; check(wide(300) == 300, "a picture that comes in pieces")
 FLOW["send"].append(frame(SMALL) + frame(b"") + frame(FULL) + frame(WIDE)[:7]); check(wide(750) == 750, "several at once: the newest"); FLOW["send"].append(frame(WIDE)[7:]); check(wide(450) == 450, "and the rest of the next one")
-n = FLOW["asked"]; FLOW["send"].append(None); check(until(lambda: FLOW["asked"] == n + 1) and wide(450) == 450 and FLOW["shots"] == 0, "a stream that ended is opened again: %s" % FLOW)
+n = FLOW["asked"]; FLOW["send"].append(None); again, w = until(lambda: FLOW["asked"] == n + 1), wide(450); check(again and w == 450 and FLOW["shots"] == 0, "a stream that ended is opened again: %s, asked %d before, %s wide" % (FLOW, n, w))
 FLOW["on"] = False; FLOW["send"].append(None); check(until(lambda: FLOW["shots"] > 3), "without a stream one picture after the other: %s" % FLOW); FLOW["on"] = True; n = FLOW["shots"]; v.load("/screen.html"); check(wide(450) == 450 and FLOW["shots"] <= n + 1, "the stream again on a new page: %s" % FLOW)
 seen.clear(); v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTON"}], "home key")
 # the wheel over the picture is one swipe; the keys of the computer go to the phone in the order typed; the clipboard card uses the clipboard commands
