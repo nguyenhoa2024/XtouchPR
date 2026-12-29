@@ -15,6 +15,9 @@ for name,suffix in zip(["Moc","MocWidget","XtouchPRTests","XtouchPRUITests"],[""
     t=targets[name]
     check(t["platform"]=="iOS" and t["deploymentTarget"]=="15.0" and t["settings"]["PRODUCT_BUNDLE_IDENTIFIER"]==base+suffix,name+" id & iOS")
 app=targets["Moc"]
+own=spec["settings"]      # project level: every target takes them over, so its own flags must start with $(inherited)
+check(own["MOC_PATHS_Release"]=='"-ffile-prefix-map=$(SRCROOT)=."' and own["MOC_LINK_Release"]=="-Wl,-S" and own["OTHER_CFLAGS"]=="$(inherited) $(MOC_PATHS_$(CONFIGURATION))" and own["OTHER_LDFLAGS"]=="$(inherited) $(MOC_LINK_$(CONFIGURATION))"
+      and all(str(t["settings"].get(k,"$(inherited)")).startswith("$(inherited)") for t in targets.values() for k in ("OTHER_CFLAGS","OTHER_CPLUSPLUSFLAGS","OTHER_LDFLAGS")),"no build folder in the application")
 members={
     "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn",
         "third_party/mbedtls/library","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive"}),
@@ -77,7 +80,7 @@ for name,(kind,expected) in members.items():
                                  "lpeglabel/*.lua","lpeglabel/HISTORY","lpeglabel/LICENSE","lpeglabel/*.md",
                                  "luapanda/*.lua","luapanda/LICENSE.txt","luapanda/*.md",
                                  "xui/*.lua","handbook/*.lua","compat/*.lua","compat/jsnode/*.js","extlibs/*.lua"} and
-              excludes["third_party/libffi"]=={"LICENSE","*.md","*.py","src/*.S"} and all(excludes["third_party/"+n]=={"LICENSE","*.md"} for n in ("cffi-lua","alien","lua-spawn")) and
+              excludes["third_party/libffi"]=={"LICENSE","*.md","*.patch","*.py","src/*.S"} and all(excludes["third_party/"+n]=={"LICENSE","*.md"} for n in ("cffi-lua","alien","lua-spawn")) and
               excludes["third_party/lsqlite3"]=={"LICENSE","*.md","*.patch"} and excludes["third_party/lua-iconv"]=={"LICENSE","*.md"} and
               excludes["third_party/minizip-ng"]=={"mz_crypt_openssl.c","LICENSE","*.md"},"source exclusions")
         s=app["settings"]

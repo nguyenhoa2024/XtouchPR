@@ -180,23 +180,23 @@ check(rq(#"{"devices":["a","b"],"action":"file","source":"to","to":"/res"}"#).ha
 for s in ["", "[]", #"{"devices":[],"action":"stop"}"#, #"{"devices":["a"]}"#, #"{"devices":["a"],"action":"x"}"#, #"{"devices":["a"],"action":"spawn"}"#, #"{"devices":["a"],"action":"spawn","source":"no"}"#,
           #"{"devices":["a"],"action":"spawn","script":"x","args":3}"#, #"{"devices":["a"],"action":"file","source":"a.lua","to":"../x"}"#, #"{"devices":["a"],"action":"file"}"#, #"{"devices":"a","action":"stop"}"#] { check(rq(s).hasPrefix("lỗi"), "yêu cầu sai \(s) -> \(rq(s))") }
 // --- control without a password: who, and only for requests its user made
-for a in ["192.168.5.9", "10.1.2.3", "172.16.0.1", "172.31.255.1", "169.254.7.7", "127.0.0.1", "::1", "fe80::1%en0", "FE80::1", "fd12:3456::1", "::ffff:192.168.1.2"] { check(LocalTrust.peer(a), "local " + a) }
+for a in ["192.168.1.9", "10.1.2.3", "172.16.0.1", "172.31.255.1", "169.254.7.7", "127.0.0.1", "::1", "fe80::1%en0", "FE80::1", "fd12:3456::1", "::ffff:192.168.1.2"] { check(LocalTrust.peer(a), "local " + a) }
 for a in ["8.8.8.8", "172.32.0.1", "172.15.0.1", "192.169.0.1", "11.0.0.1", "100.64.0.1", "2001:db8::1", "::ffff:8.8.8.8", "", "abc", "10.0.0", "10.0.0.256", "10.0.0.1.evil.com", "fe00::1"] { check(!LocalTrust.peer(a), "not local " + a) }
-for h in ["192.168.5.21:46980", "192.168.5.21", "iPhone-521.local:46980", "localhost:46980", "[fe80::1]:46980"] { check(LocalTrust.host(h), "address typed " + h) }
-for h in ["evil.com", "evil.com:46980", "8.8.8.8:46980", "192.168.5.21.evil.com:46980", "local", "", "[2001:db8::1]:46980"] { check(!LocalTrust.host(h), "foreign address " + h) }
-check(!LocalTrust.host(nil) && LocalTrust.origin(nil, host: "192.168.5.21:46980") && LocalTrust.origin("http://192.168.5.21:46980", host: "192.168.5.21:46980"), "tools and our own page")
-for o in ["http://evil.com", "null", "http://192.168.5.21", "http://192.168.5.21:46980.evil.com", "https://192.168.5.22:46980"] { check(!LocalTrust.origin(o, host: "192.168.5.21:46980"), "foreign page " + o) }
-let mine = ["host": "192.168.5.21:46980"]
-check(LocalTrust.allows(peer: "192.168.5.9", headers: mine) && !LocalTrust.allows(peer: "8.8.8.8", headers: mine) && !LocalTrust.allows(peer: nil, headers: mine) && LocalTrust.allows(peer: "192.168.5.9", headers: [:]) && !LocalTrust.allows(peer: "8.8.8.8", headers: [:])
-      && !LocalTrust.allows(peer: "192.168.5.9", headers: ["host": "192.168.5.21:46980", "origin": "https://evil.com"]) && !LocalTrust.allows(peer: "192.168.5.9", headers: ["host": "evil.com:46980", "origin": "http://evil.com:46980"]), "both sides together")
+for h in ["192.168.1.20:46980", "192.168.1.20", "iPhone-1.local:46980", "localhost:46980", "[fe80::1]:46980"] { check(LocalTrust.host(h), "address typed " + h) }
+for h in ["evil.com", "evil.com:46980", "8.8.8.8:46980", "192.168.1.20.evil.com:46980", "local", "", "[2001:db8::1]:46980"] { check(!LocalTrust.host(h), "foreign address " + h) }
+check(!LocalTrust.host(nil) && LocalTrust.origin(nil, host: "192.168.1.20:46980") && LocalTrust.origin("http://192.168.1.20:46980", host: "192.168.1.20:46980"), "tools and our own page")
+for o in ["http://evil.com", "null", "http://192.168.1.20", "http://192.168.1.20:46980.evil.com", "https://192.168.1.22:46980"] { check(!LocalTrust.origin(o, host: "192.168.1.20:46980"), "foreign page " + o) }
+let mine = ["host": "192.168.1.20:46980"]
+check(LocalTrust.allows(peer: "192.168.1.9", headers: mine) && !LocalTrust.allows(peer: "8.8.8.8", headers: mine) && !LocalTrust.allows(peer: nil, headers: mine) && LocalTrust.allows(peer: "192.168.1.9", headers: [:]) && !LocalTrust.allows(peer: "8.8.8.8", headers: [:])
+      && !LocalTrust.allows(peer: "192.168.1.9", headers: ["host": "192.168.1.20:46980", "origin": "https://evil.com"]) && !LocalTrust.allows(peer: "192.168.1.9", headers: ["host": "evil.com:46980", "origin": "http://evil.com:46980"]), "both sides together")
 // --- requests of a browser that change something have to come from a page of ours; a page elsewhere can leave Origin and Referer away
-let browser = ["host": "192.168.5.21:46980", "user-agent": "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36", "accept-language": "vi-VN,vi;q=0.9"]
+let browser = ["host": "192.168.1.20:46980", "user-agent": "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36", "accept-language": "vi-VN,vi;q=0.9"]
 func own(_ h: [String: String], _ base: [String: String] = browser, reads: Bool = false) -> Bool { LocalTrust.own(base.merging(h) { $1 }, changes: !reads) }
 check(own([:], reads: true) && !own([:]) && !own(["content-type": "text/plain"]) && !own(["content-type": "application/x-www-form-urlencoded"]), "a browser that does not say from where")
-for h in [["origin": "http://192.168.5.21:46980"], ["referer": "http://192.168.5.21:46980/panel.html"], ["content-type": "application/json; charset=utf-8"], ["authorization": "Bearer old"], ["sec-fetch-site": "same-origin"], ["sec-fetch-site": "none"]] { check(own(h), "our own page: \(h)") }
+for h in [["origin": "http://192.168.1.20:46980"], ["referer": "http://192.168.1.20:46980/panel.html"], ["content-type": "application/json; charset=utf-8"], ["authorization": "Bearer old"], ["sec-fetch-site": "same-origin"], ["sec-fetch-site": "none"]] { check(own(h), "our own page: \(h)") }
 for h in [["origin": "null"], ["origin": "http://evil.com", "content-type": "application/json"], ["referer": "http://evil.com/"], ["sec-fetch-site": "cross-site"], ["sec-fetch-site": "same-site"]] { check(!own(h) && !own(h, reads: true), "a foreign page: \(h)") }
 for h in [[:], ["user-agent": "curl/8.5.0"], ["user-agent": "Mozilla/4.0 (compatible; Win32; WinHttp.WinHttpRequest.5)", "accept-language": "vi"], ["user-agent": "Mozilla/5.0"], ["user-agent": "python-requests/2.31"], ["accept-language": "vi"]] { check(own(h, mine) && own(h, [:]), "tools: \(h)") }
-check(!LocalTrust.allows(peer: "192.168.5.9", headers: browser, changes: true) && LocalTrust.allows(peer: "192.168.5.9", headers: browser), "the network alone is not enough")
+check(!LocalTrust.allows(peer: "192.168.1.9", headers: browser, changes: true) && LocalTrust.allows(peer: "192.168.1.9", headers: browser), "the network alone is not enough")
 // --- one door for passwords
 do {
     enum Who { case admin, viewer }

@@ -187,6 +187,9 @@ do local pic = image.new(32, 24) eq(w:write(pic), true) pic:destroy() end
 err("bad argument #2 to '?' (frame size differs from writer)", w.write, w, cv.mat.zeros(10, 10, 'uint8C3')) err("bad argument #2 to '?' (expected image_object or cv.mat)", w.write, w, 5)
 eq(select('#', w:release()), 0) w:release() err("bad argument #1 to '?' (object has been released)", w.write, w, m)
 do local f = io.open(path, 'rb') local s = f:read('a') f:close() eq(s:sub(1, 4), 'RIFF') eq(s:sub(9, 16), 'AVI LIST') eq(string.unpack('<I4', s, 5), #s - 8) eq(s:find('idx1', 1, true) ~= nil, true) eq(select(2, s:gsub('00dc', '')), 12) end
+-- frames with one channel, with four, with two (sides that are no multiple of the 16 points of a block)
+do local p = dir .. 'cb_cvvideo_gray.avi' local g = vio.open_writer(p, 'MJPG', 10, 33, 17) eq(g:write(cv.mat.zeros(17, 33, 'uint8')), true) eq(g:write(cv.mat.zeros(17, 33, 'uint8C4')), true) eq((g:write(cv.mat.zeros(17, 33, 'uint8C2'))), false) g:release()
+  local r = vio.open_file(p) eq(r:get('frame_count'), 2) r:release() os.remove(p) end
 err("bad argument #1 to '?' (string expected, got no value)", vio.open_file) err("bad argument #1 to '?' (string expected, got table)", vio.open_file, {})
 do local c, why = vio.open_file(dir .. 'cb_cvvideo_none.avi') eq(c, nil) eq(why, 'could not open video file') local f = io.open(dir .. 'cb_cvvideo_junk.avi', 'wb') f:write(('x'):rep(100)) f:close() c, why = vio.open_file(dir .. 'cb_cvvideo_junk.avi') eq(c, nil) eq(why, 'could not open video file') os.remove(dir .. 'cb_cvvideo_junk.avi') end
 local c = vio.open_file(path) do local mt = getmetatable(c) eq(mt.__name, 'cv.vision.capture') local ks = {} for k in pairs(mt) do ks[#ks + 1] = k end table.sort(ks) eq(table.concat(ks, ' '), '__gc __index __name get read release set') end
