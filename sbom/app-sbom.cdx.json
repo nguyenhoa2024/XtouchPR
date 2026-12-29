@@ -126,17 +126,17 @@
     {
       "type": "library",
       "name": "Brotli",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "description": "Brotli compression and decompression behind zlib.brotli* of jscore contexts. Compiled through Lua/compat/brotli_dec.c and brotli_enc1.c to brotli_enc3.c. Source in third_party/brotli/.",
-      "purl": "pkg:github/google/brotli@v1.2.0",
+      "purl": "pkg:github/google/brotli@v1.2.1",
       "licenses": [{ "license": { "id": "MIT" } }],
-      "hashes": [{ "alg": "SHA-256", "content": "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec" }],
+      "hashes": [{ "alg": "SHA-256", "content": "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f" }],
       "externalReferences": [
-        { "type": "distribution", "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz" },
+        { "type": "distribution", "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz" },
         { "type": "vcs", "url": "https://github.com/google/brotli" }
       ],
       "properties": [
-        { "name": "sha256_scope", "value": "source tarball (tag v1.2.0)" },
+        { "name": "sha256_scope", "value": "source tarball (tag v1.2.1)" },
         { "name": "local_patch", "value": "include lines rewritten to relative paths; c/enc/static_init_lazy.cc left out" }
       ]
     },

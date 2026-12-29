@@ -54,7 +54,7 @@ struct LibraryCredits: View {
             Group {
             Section("PaddleOCR PP-OCRv5") { Text(verbatim: Self.paddleocr).textSelection(.enabled) }
             Section("libwebp 1.3.2") { Text(verbatim: Self.libwebp).textSelection(.enabled) }
-            Section("Brotli 1.2.0") { Text(verbatim: Self.brotli).textSelection(.enabled) }
+            Section("Brotli 1.2.1") { Text(verbatim: Self.brotli).textSelection(.enabled) }
             Section("opencv-video 3.4.20") { Text(verbatim: Self.opencvVideo).textSelection(.enabled) }
             Section("opencv-xfeatures2d 3.4.20") { Text(verbatim: Self.opencvSurf).textSelection(.enabled) }
             Section("OpenCV \(Self.opencvVersion)") { Text(verbatim: Self.opencv).textSelection(.enabled) }
