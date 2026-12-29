@@ -72,8 +72,8 @@ int quirc_resize(struct quirc *q, int w, int h)
 
 	/* compute the "old" (i.e. currently allocated) and the "new"
 	   (i.e. requested) image dimensions */
-	size_t olddim = q->w * q->h;
-	size_t newdim = w * h;
+	size_t olddim = quirc_pixel_count(q);
+	size_t newdim = quirc_image_size(w, h);
 	size_t min = (olddim < newdim ? olddim : newdim);
 
 	/*
