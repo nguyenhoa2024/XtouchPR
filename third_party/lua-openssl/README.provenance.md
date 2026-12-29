@@ -9,8 +9,8 @@
 - Built as the static library MocOpenSSL (project.yml), for the tests by tests/ossl/build.sh. Registered in Lua/extlibs/extlibs.c, loaded by `require 'openssl'` only.
 
 ## OpenSSL itself: scripts/build-openssl.sh
-1.1.1w, unmodified, https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz, SHA-256 cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8, OpenSSL licence. The archive (10 MB) is
-downloaded when the app is built. 1.1.1w is the last public release of the series of the original (11 Sep 2023); later holes are only fixed for paying customers. 3.x was not taken: old algorithms (md4, rc4, des, bf …) need the
+1.1.1w with the patches of `third_party/openssl/` (README.provenance.md there), https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1w/openssl-1.1.1w.tar.gz, SHA-256 cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8, OpenSSL licence. The archive (10 MB) is
+downloaded when the app is built. 1.1.1w is the last public release of the series of the original (11 Sep 2023); later corrections come from Debian LTS and SUSE. 3.x was not taken: old algorithms (md4, rc4, des, bf …) need the
 "legacy" provider there, numbers and texts of errors and the table of the module differ from what scripts know. TLS of http, lcurl and ssl is mbedTLS or the system's;
 only for servers with nothing newer than TLS 1.1 they use this one, through src/moc_tls.c (ours, interface Lua/oldtls.h; not a part of the module).
 Off: engines, async, loading of modules at run time, openssl.cnf, questions for a password on a terminal. Every algorithm a default build has is there; zlib is on for cms.compress.
