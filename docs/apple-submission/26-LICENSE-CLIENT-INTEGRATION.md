@@ -1,6 +1,6 @@
 # 26 — Tích hợp License Client (iOS)
 
-2026-12-29 · XtouchPR · **CHƯA READY** · Bản 0.52 chưa chạy trên thiết bị thật
+2026-12-29 · XtouchPR · **CHƯA READY** · Bản 0.52 đã chạy trên hai iPhone 6s, iOS 15.8
 
 Tóm tắt phục vụ xét duyệt. Chi tiết: [LICENSE-CLIENT-INTEGRATION](../LICENSE-CLIENT-INTEGRATION.md), [LICENSE-API](../LICENSE-API.md).
 
@@ -20,4 +20,4 @@ Tóm tắt phục vụ xét duyệt. Chi tiết: [LICENSE-CLIENT-INTEGRATION](..
 ## Kiểm thử
 - `tests/licenselease`, `tests/licensepolicy`: chạy trên máy tính.
 - `tests/native/XtouchPRTests.swift`: cần macOS/Xcode, chưa chạy cho 0.52.
-- Keychain và Secure Enclave thật: chưa kiểm trên iPhone.
+- Hai iPhone 6s (iOS 15.8.5, 15.8.8): xác nhận giấy phép khi app mở và khi app đóng, ngày 29-12-2026.
