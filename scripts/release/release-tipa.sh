@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 REPO=nguyenhoa2024/XtouchPR BRANCH=build/moc-tipa NAME=xtouch
-DEST=${MOC_PUBLISH_DIR:-/home/hoanguyen/QuanLyPort/Sever-VietSpoof/server/downloads}
+DEST=${MOC_PUBLISH_DIR:-$HOME/QuanLyPort/Sever-VietSpoof/server/downloads}
 URL=https://changer.purysever.com/dl/$NAME.tipa
 die(){ echo "release-tipa: $*" >&2; exit 1; }
 want="" file=""

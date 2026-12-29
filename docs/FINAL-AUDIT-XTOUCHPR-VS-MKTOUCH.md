@@ -68,7 +68,7 @@ Mẫu số là mọi tên gọi được của bản gốc mới, không bỏ t�
 | Lệnh chạm, phím, hộp thoại, Wi-Fi, danh bạ, cài gỡ | không gọi trên bản gốc vì làm đổi máy; so bằng tài liệu và thử bản mình trên iPhone |
 
 > Ngày 2026-12-22 · nhánh `build/moc-tipa` trong workspace TEST (chỉ commit trên máy, chưa push).
-> Bản gốc dùng để đối chiếu: `Payload/XXTExplorer.app` (phân tích tĩnh, chỉ đọc), tài liệu công khai xxtouch.app, và máy 192.168.5.21 (chỉ đọc, không sửa).
+> Bản gốc dùng để đối chiếu: `Payload/XXTExplorer.app` (phân tích tĩnh, chỉ đọc), tài liệu công khai xxtouch.app, và máy thử (chỉ đọc, không sửa).
 > Kiểm toán hai bên: Claude (tài liệu này + mã sửa) và Codex (review chéo R9 → R59; R60–R61 do phiên Claude độc lập đọc vì Codex hết hạn mức; đợt FD còn viết mã phần màu/ảnh, HTTP/FTP/webview).
 > **Chưa build bằng Xcode lần nào · chưa cài lên iPhone (device-tested = 0).** Mọi % dưới đây là mức MÃ NGUỒN;
 > mẫu số giữ nguyên theo bản gốc, KHÔNG bỏ mục giới hạn iOS hay ngoài phạm vi khỏi mẫu số.

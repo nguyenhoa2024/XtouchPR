@@ -88,7 +88,7 @@ Commits: 1d47f2c (APPLE-PERMISSION 4 tầng unsandbox), 4635bcd (IOS-PATH-MATRIX
 6320ea0 (vá remap_legacy).
 - Kiểm kê đường dẫn: grep toàn bộ FileManager/Bundle/app.* trong iOS/*.swift + iOS/*.c →
   0 hardcode UUID/JB/absolute; mọi ghi vào Documents/Library/Caches/tmp; đọc từ bundle; W^X.
-- Đối chiếu 1ferver MKTouch trên máy thật 192.168.5.21 (bin/bundles/lua/models/snippets/
+- Đối chiếu 1ferver MKTouch trên máy thật (bin/bundles/lua/models/snippets/
   tessdata/web) → bảng IOS-PATH-MATRIX §2a/§2b/§2c.
 - **Review chéo Codex (độc lập)** remap_legacy: tìm 3 lỗi THẬT (path traversal '..',
   fail-open data_path nil, ranh giới tiền tố '1ferverOther') → VÁ → RETEST (strict/ASan/

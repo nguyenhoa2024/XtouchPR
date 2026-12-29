@@ -2,7 +2,7 @@
 
 > 2026-12-20 · Branch `build/moc-tipa`. All feasible (non-macOS / non-device / non-Apple) technical work complete; cross-reviewed by Claude + Codex.
 > **device-tested = 0/24 · production = 0/5 · NOT READY · TIPA NOT exported** (awaiting owner's **DUYỆT BUILD TIPA**).
-> Base directory on Ubuntu (note the space in "File deb"): **`/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/`**
+> Base directory on Ubuntu (note the space in "File deb"): **`$TEST_DIR/`**
 
 **Verified metrics (apidiff.py call-site):** API feasible **123/123** done · total counted **140** · **17 platform-limited (Private/sandbox)** · regression **17/17 PASS** (Linux) · ASan/UBSan clean · build readiness 9/20 Linux ✓ / 9 macOS / 2 Apple. The old "107"/"269"/"86" figures are **void**. Private HID entitlement + App Group + signing are the **project owner's** responsibility; Claude/Codex never edited `Entitlements.plist`.
 
@@ -65,7 +65,7 @@
 ---
 ## VI — Lấy gì và gửi Apple
 - **Số liệu đã xác minh:** API khả thi **123/123** · tổng **140** · **17 giới hạn nền tảng** · regression **17/17 PASS** · ASan/UBSan sạch. Số "107/269/86" cũ đã **vô hiệu**.
-- **Gói nộp chính:** 20 doc `01-20` + `APPLE-FINAL-SUBMISSION-EN/VI` + `APPLE-ENTITLEMENT-REQUEST-EN/VI` + `APPLE-PERMISSION-CONFIGURATION` (bảng trên). Mọi đường dẫn tính từ `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/`.
+- **Gói nộp chính:** 20 doc `01-20` + `APPLE-FINAL-SUBMISSION-EN/VI` + `APPLE-ENTITLEMENT-REQUEST-EN/VI` + `APPLE-PERMISSION-CONFIGURATION` (bảng trên). Mọi đường dẫn tính từ `$TEST_DIR/docs/apple-submission/`.
 - **Trạng thái:** device **0/24**, production **0/5** → **CHƯA READY**. TIPA chưa xuất.
 - **Việc chỉ chủ dự án làm:** build macOS (`scripts/native-build.sh`), tạo App Group + entitlement widget, gửi hồ sơ xin entitlement HID cho Apple, cấu hình ký, chạy 24 device test (`09-DEVICE-TEST-PLAN.md`), rồi ra lệnh **DUYỆT BUILD TIPA**. Quy trình đầy đủ: `20-POST-APPROVAL-PROCEDURE.md`.
-> Đường dẫn có dấu cách ("File deb") — trong terminal đặt trong nháy: `"/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/..."`.
+> Đường dẫn có dấu cách ("File deb") — trong terminal đặt trong nháy: `"$TEST_DIR/..."`.

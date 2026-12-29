@@ -1,7 +1,7 @@
 # DEVICE-TEST-MATRIX — trạng thái kiểm thử iPhone thật
 
 ## Thiết bị tham chiếu (SSH read-only, chủ dự án cấp quyền)
-- Host: `192.168.5.21` (root key-auth OK; `mobile` bị từ chối).
+- Host: máy thử trong mạng nội bộ (root key-auth OK; `mobile` bị từ chối).
 - Máy: **iPhone 6s (iPhone8,1)**, Apple A9, **2 lõi**, **RAM ~2GB** (2107621376 B).
 - iOS: **15.8.8** build **19H422**, Darwin 21.6.0, arm64. Lưu trữ 60Gi (~49Gi trống).
 - JB: rootless Dopamine (`/var/jb`), có TrollStore.app. **XtouchPR CHƯA cài.**

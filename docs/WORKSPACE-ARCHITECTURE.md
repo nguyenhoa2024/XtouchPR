@@ -1,12 +1,12 @@
 # WORKSPACE-ARCHITECTURE.md — MAIN & TEST của XtouchPR
 
-> Ngày: 2026-12-20 · Ubuntu (`hoanguyen-desktop`).
+> Ngày: 2026-12-20 · Ubuntu.
 
 ## 1. Hai môi trường
 
 | | MAIN (chuẩn) | TEST (phát triển) |
 |---|---|---|
-| Đường dẫn | `/home/hoanguyen/Documents/XtouchPR/` | `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/` |
+| Đường dẫn | `$MAIN_DIR/` | `$TEST_DIR/` |
 | Vai trò | Nguồn source **chính thức, đầy đủ nhất** | Nơi phát triển, sửa lỗi, regression, kiểm thử |
 | Ai sửa | **Không** tự sửa / tự build / tự cập nhật | Claude + Codex phát triển, vá, commit local, review chéo 50/50 |
 | Cập nhật | **Chỉ** qua `update-main.sh` khi có lệnh **"UPDATE MAIN"** | Tự do commit local |

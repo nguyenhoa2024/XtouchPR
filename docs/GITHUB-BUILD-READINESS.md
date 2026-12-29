@@ -57,7 +57,7 @@
 | **OCR** | system SDK | — | Vision.framework (Apple) |
 | **NaturalLanguage** | system SDK | — | Apple |
 
-Pin chính thức, nguồn hợp lệ, quy trình rõ ràng. **Không có dependency chỉ tồn tại trên Ubuntu.** `/home/hoanguyen` chỉ xuất hiện trong `scripts/workspace/*` (công cụ dev MAIN/TEST, **không phải input build**, workflow không gọi).
+Pin chính thức, nguồn hợp lệ, quy trình rõ ràng. **Không có dependency chỉ tồn tại trên Ubuntu.** Đường dẫn của máy dev chỉ xuất hiện trong `scripts/workspace/*` (công cụ dev MAIN/TEST, **không phải input build**, workflow không gọi).
 
 ---
 
