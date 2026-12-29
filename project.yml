@@ -47,7 +47,7 @@ targets:
         excludes: ["mz_crypt_openssl.c", "LICENSE", "*.md"]
       - path: third_party/libffi
         # libffi 3.5.2 (MIT), arm64 only: C calls and callbacks for `ffi` and `alien`. The assembly is compiled from sysv_arm64.c (generated from the .S by gen_asm.py).
-        excludes: ["LICENSE", "*.md", "*.py", "src/*.S"]
+        excludes: ["LICENSE", "*.md", "*.patch", "*.py", "src/*.S"]
       - path: third_party/cffi-lua
         # cffi-lua (MIT): the `ffi` global of scripts.
         excludes: ["LICENSE", "*.md"]

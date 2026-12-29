@@ -227,7 +227,7 @@ enum WebControlPage {
     <li>date 2.2.1 — MIT</li>
     <li>lua-websockets 2.2 — MIT</li>
     <li>lyaml 6.2.9 — MIT</li>
-    <li>libyaml 0.2.5 — MIT</li>
+    <li>libyaml 0.2.7 — MIT</li>
     <li>lua-zlib 1.4 — MIT</li>
     <li>LuaSec 1.3.2 — MIT</li>
     <li>mbedTLS 3.6.8 — Apache-2.0</li>
