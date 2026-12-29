@@ -54,7 +54,7 @@ local function battery(dir)
   -- the shell written in Lua, and programs of the system
   for _, own in ipairs { true, false } do
     require('posix').setenv('MOC_NO_SHELL', own and '1' or nil) local tag = own and 'own shell: ' or 'shell: '
-    local function sh(cmd) local ok, how, code, o, e = os.run(cmd:gsub('@', dir)) show(tag .. cmd, ok, how, code, o, own and e or #e > 0) end
+    local function sh(cmd) local line, n = cmd:gsub('@', dir) local ok, how, code, o, e = os.run(line, n > 0 and 60 or nil) show(tag .. cmd, ok, how, code, o, own and e or #e > 0) end
     for _, c in ipairs { 'echo hi > @/s && cat @/s', 'echo more >> @/s; cat < @/s', 'mkdir -p @/sd/e && ls @/sd', 'cp @/s @/sd/e/ && cat @/sd/e/s', 'cp -r @/sd @/sd2 && ls @/sd2/e', 'mv @/sd2 @/sd3 && test -d @/sd3 && echo moved', 'cd @/sd3 && ls && echo x > new && cat new', 'chmod 600 @/s && test -r @/s && echo readable', 'chmod -R 755 @/sd3 && echo done', 'ln -s s @/sl2 && cat @/sl2', 'touch @/t1 && ls @/t1 | wc -l | tr -d " "', 'find @/sd3 -name "*" -type f | sort', 'cat @/s*', 'cat @/nothing', 'rm @/s @/sl2 @/t1 && rm -r @/sd @/sd3 && ls @/sd', 'rm @/nothing', 'rm -f @/nothing', 'rmdir @/x && ls @/x' } do if not (own and c:find('tr %-d')) then sh(c) end end
     if own then                                                            -- std_more.lua, in a folder of its own
       sh 'mkdir @/mo'
