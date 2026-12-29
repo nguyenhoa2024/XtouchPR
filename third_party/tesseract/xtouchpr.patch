@@ -469,7 +469,15 @@
  ///////////////////////////////////////////////////////////////////////
  // File:        genericvector.h
  // Description: Generic vector class
-@@ -703,9 +704,14 @@
+@@ -420,6 +421,7 @@
+     inT32 reserved;
+     if (fread(&reserved, sizeof(reserved), 1, fp) != 1) return false;
+     if (swap) Reverse32(&reserved);
++    if (reserved < 0 || reserved > 1 << 24) return false;  // a damaged file
+     GenericVector<T*>::reserve(reserved);
+     for (int i = 0; i < reserved; ++i) {
+       inT8 non_null;
+@@ -703,9 +705,14 @@
    inT32 reserved;
    if (fread(&reserved, sizeof(reserved), 1, f) != 1) return false;
    if (swap) Reverse32(&reserved);
@@ -484,7 +492,7 @@
    if (cb != NULL) {
      for (int i = 0; i < size_used_; ++i) {
        if (!cb->Run(f, data_ + i, swap)) {
-@@ -742,6 +748,7 @@
+@@ -742,6 +749,7 @@
    inT32 reserved;
    if (fread(&reserved, sizeof(reserved), 1, fp) != 1) return false;
    if (swap) Reverse32(&reserved);
@@ -492,6 +500,14 @@
    reserve(reserved);
    size_used_ = reserved;
    if (fread(data_, sizeof(T), size_used_, fp) != size_used_) return false;
+@@ -774,6 +782,7 @@
+   uinT32 reserved;
+   if (fread(&reserved, sizeof(reserved), 1, fp) != 1) return false;
+   if (swap) Reverse32(&reserved);
++  if (reserved > 1 << 24) return false;  // a damaged file
+   T empty;
+   init_to_size(reserved, empty);
+   for (int i = 0; i < reserved; ++i) {
 --- a/ccutil/globaloc.cpp
 +++ b/ccutil/globaloc.cpp
 @@ -1,3 +1,4 @@
@@ -645,6 +661,159 @@
    va_end(args);
  
    #ifdef GRAPHICS_DISABLED
+--- a/ccutil/unicharset.cpp
++++ b/ccutil/unicharset.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        unicharset.cpp
+ // Description: Unicode character/ligature set class.
+@@ -655,6 +656,7 @@
+       sscanf(buffer, "%d", &unicharset_size) != 1) {
+     return false;
+   }
++  if (unicharset_size <= 0 || unicharset_size > 1 << 20) return false;
+   this->reserve(unicharset_size);
+   for (UNICHAR_ID id = 0; id < unicharset_size; ++id) {
+     char unichar[256];
+@@ -720,6 +722,11 @@
+       this->unichar_insert(" ");
+     else
+       this->unichar_insert(unichar);
++    // A letter that is there already, or one that is too long, adds nothing.
++    if (size_used != id + 1 || other_case < 0 || mirror < 0 ||
++        direction < 0 || direction >= UNICHARSET::U_CHAR_DIRECTION_COUNT) {
++      return false;
++    }
+ 
+     this->set_isalpha(id, properties & ISALPHA_MASK);
+     this->set_islower(id, properties & ISLOWER_MASK);
+--- a/classify/adaptive.cpp
++++ b/classify/adaptive.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /******************************************************************************
+  ** Filename:    adaptive.c
+  ** Purpose:     Adaptive matcher.
+@@ -300,6 +301,13 @@
+ }  // namespace tesseract
+ 
+ 
++// Reads all that was asked for: the files come with a language.
++static const char kDamaged[] =
++    "the adapted templates in the language file are damaged";
++static void read_all(void *to, size_t size, size_t count, FILE *File) {
++  if (fread(to, size, count, File) != count) tess_fatal(kDamaged);
++}
++
+ /*---------------------------------------------------------------------------*/
+ /**
+  * Read an adapted class description from File and return
+@@ -321,34 +329,40 @@
+ 
+   /* first read high level adapted class structure */
+   Class = (ADAPT_CLASS) Emalloc (sizeof (ADAPT_CLASS_STRUCT));
+-  fread ((char *) Class, sizeof (ADAPT_CLASS_STRUCT), 1, File);
++  read_all ((char *) Class, sizeof (ADAPT_CLASS_STRUCT), 1, File);
+ 
+   /* then read in the definitions of the permanent protos and configs */
+   Class->PermProtos = NewBitVector (MAX_NUM_PROTOS);
+   Class->PermConfigs = NewBitVector (MAX_NUM_CONFIGS);
+-  fread ((char *) Class->PermProtos, sizeof (uinT32),
++  read_all ((char *) Class->PermProtos, sizeof (uinT32),
+     WordsInVectorOfSize (MAX_NUM_PROTOS), File);
+-  fread ((char *) Class->PermConfigs, sizeof (uinT32),
++  read_all ((char *) Class->PermConfigs, sizeof (uinT32),
+     WordsInVectorOfSize (MAX_NUM_CONFIGS), File);
+ 
+   /* then read in the list of temporary protos */
+-  fread ((char *) &NumTempProtos, sizeof (int), 1, File);
++  read_all ((char *) &NumTempProtos, sizeof (int), 1, File);
++  if (NumTempProtos < 0 || NumTempProtos > MAX_NUM_PROTOS)
++    tess_fatal(kDamaged);
+   Class->TempProtos = NIL_LIST;
+   for (i = 0; i < NumTempProtos; i++) {
+     TempProto =
+       (TEMP_PROTO) alloc_struct (sizeof (TEMP_PROTO_STRUCT),
+       "TEMP_PROTO_STRUCT");
+-    fread ((char *) TempProto, sizeof (TEMP_PROTO_STRUCT), 1, File);
++    read_all ((char *) TempProto, sizeof (TEMP_PROTO_STRUCT), 1, File);
+     Class->TempProtos = push_last (Class->TempProtos, TempProto);
+   }
+ 
+   /* then read in the adapted configs */
+-  fread ((char *) &NumConfigs, sizeof (int), 1, File);
++  read_all ((char *) &NumConfigs, sizeof (int), 1, File);
++  if (NumConfigs < 0 || NumConfigs > MAX_NUM_CONFIGS)
++    tess_fatal(kDamaged);
+   for (i = 0; i < NumConfigs; i++)
+     if (test_bit (Class->PermConfigs, i))
+       Class->Config[i].Perm = ReadPermConfig (File);
+     else
+       Class->Config[i].Temp = ReadTempConfig (File);
++  for (; i < MAX_NUM_CONFIGS; i++)
++    Class->Config[i].Perm = NULL;
+ 
+   return (Class);
+ 
+@@ -374,14 +388,28 @@
+ 
+   /* first read the high level adaptive template struct */
+   Templates = (ADAPT_TEMPLATES) Emalloc (sizeof (ADAPT_TEMPLATES_STRUCT));
+-  fread ((char *) Templates, sizeof (ADAPT_TEMPLATES_STRUCT), 1, File);
++  read_all ((char *) Templates, sizeof (ADAPT_TEMPLATES_STRUCT), 1, File);
+ 
+   /* then read in the basic integer templates */
+   Templates->Templates = ReadIntTemplates (File);
+ 
++  if (Templates->Templates->NumClasses > unicharset.size())
++    tess_fatal(kDamaged);
++
+   /* then read in the adaptive info for each class */
+   for (i = 0; i < (Templates->Templates)->NumClasses; i++) {
+     Templates->Class[i] = ReadAdaptedClass (File);
++    int NumConfigs = Templates->Templates->Class[i]->NumConfigs;
++    for (int c = 0; c < MAX_NUM_CONFIGS; ++c) {
++      if (PermConfigFor(Templates->Class[i], c) == NULL) {
++        if (c < NumConfigs) tess_fatal(kDamaged);
++        continue;
++      }
++      if (!test_bit(Templates->Class[i]->PermConfigs, c)) continue;
++      const UNICHAR_ID *a = PermConfigFor(Templates->Class[i], c)->Ambigs;
++      for (; *a != -1; ++a)
++        if (*a < 0 || *a >= unicharset.size()) tess_fatal(kDamaged);
++    }
+   }
+   return (Templates);
+ 
+@@ -405,11 +433,11 @@
+   PERM_CONFIG Config = (PERM_CONFIG) alloc_struct(sizeof(PERM_CONFIG_STRUCT),
+                                                   "PERM_CONFIG_STRUCT");
+   uinT8 NumAmbigs;
+-  fread ((char *) &NumAmbigs, sizeof(uinT8), 1, File);
++  read_all ((char *) &NumAmbigs, sizeof(uinT8), 1, File);
+   Config->Ambigs = (UNICHAR_ID *)Emalloc(sizeof(UNICHAR_ID) * (NumAmbigs + 1));
+-  fread(Config->Ambigs, sizeof(UNICHAR_ID), NumAmbigs, File);
++  read_all (Config->Ambigs, sizeof(UNICHAR_ID), NumAmbigs, File);
+   Config->Ambigs[NumAmbigs] = -1;
+-  fread(&(Config->FontinfoId), sizeof(int), 1, File);
++  read_all (&(Config->FontinfoId), sizeof(int), 1, File);
+ 
+   return (Config);
+ 
+@@ -434,10 +462,10 @@
+   Config =
+     (TEMP_CONFIG) alloc_struct (sizeof (TEMP_CONFIG_STRUCT),
+     "TEMP_CONFIG_STRUCT");
+-  fread ((char *) Config, sizeof (TEMP_CONFIG_STRUCT), 1, File);
++  read_all ((char *) Config, sizeof (TEMP_CONFIG_STRUCT), 1, File);
+ 
+   Config->Protos = NewBitVector (Config->ProtoVectorSize * BITSINLONG);
+-  fread ((char *) Config->Protos, sizeof (uinT32),
++  read_all ((char *) Config->Protos, sizeof (uinT32),
+     Config->ProtoVectorSize, File);
+ 
+   return (Config);
 --- a/classify/adaptmatch.cpp
 +++ b/classify/adaptmatch.cpp
 @@ -1,3 +1,4 @@
@@ -652,7 +821,50 @@
  /******************************************************************************
   ** Filename:    adaptmatch.c
   ** Purpose:     High level adaptive matcher.
-@@ -569,6 +570,12 @@
+@@ -525,6 +526,33 @@
+ 
+ 
+ /*---------------------------------------------------------------------------*/
++// The numbers in the shape table are used as places in the unicharset, those
++// in the font sets of the classes as places in the shape table.
++void Classify::CheckShapes() const {
++  bool ok = true;
++  for (int s = 0; ok && s < shape_table_->NumShapes(); ++s) {
++    if (!shape_table_->HasShape(s)) { ok = false; break; }
++    const Shape& shape = shape_table_->GetShape(s);
++    ok = shape.size() > 0;
++    for (int c = 0; ok && c < shape.size(); ++c) {
++      ok = shape[c].unichar_id >= 0 &&
++           shape[c].unichar_id < unicharset.size() &&
++           shape[c].font_ids.size() > 0;
++    }
++  }
++  for (int i = 0; ok && i < PreTrainedTemplates->NumClasses; ++i) {
++    const INT_CLASS_STRUCT* int_class = PreTrainedTemplates->Class[i];
++    ok = int_class != NULL && int_class->font_set_id >= 0;
++    if (!ok) break;
++    const FontSet& fs = fontset_table_.get(int_class->font_set_id);
++    ok = fs.size >= int_class->NumConfigs;
++    for (int c = 0; ok && c < fs.size; ++c)
++      ok = fs.configs[c] >= 0 && fs.configs[c] < shape_table_->NumShapes();
++  }
++  if (!ok) tess_fatal("the shapes in the language file are damaged");
++}
++
++/*---------------------------------------------------------------------------*/
+ /**
+  * This routine reads in the training
+  * information needed by the adaptive classifier
+@@ -561,19 +589,29 @@
+       shape_table_ = new ShapeTable(unicharset);
+       if (!shape_table_->DeSerialize(tessdata_manager.swap(),
+                                      tessdata_manager.GetDataFilePtr())) {
+-        tprintf("Error loading shape table!\n");
+-        delete shape_table_;
+-        shape_table_ = NULL;
++        tess_fatal("the shapes in the language file are damaged");
+       } else if (tessdata_manager.DebugLevel() > 0) {
+         tprintf("Successfully loaded shape table!\n");
        }
      }
  
@@ -662,9 +874,35 @@
 +      tess_fatal("the list of letters in the language file is damaged");
 +    }
 +
++    if (shape_table_ != NULL) CheckShapes();
++
      ASSERT_HOST(tessdata_manager.SeekToStart(TESSDATA_PFFMTABLE));
      ReadNewCutoffs(tessdata_manager.GetDataFilePtr(),
                     tessdata_manager.swap(),
+                    tessdata_manager.GetEndOffset(TESSDATA_PFFMTABLE),
+                    CharNormCutoffs);
++    if (shape_table_ != NULL &&
++        shapetable_cutoffs_.size() < PreTrainedTemplates->NumClasses) {
++      tess_fatal("the limits in the language file are damaged");
++    }
+     if (tessdata_manager.DebugLevel() > 0) tprintf("Loaded pffmtable\n");
+ 
+     ASSERT_HOST(tessdata_manager.SeekToStart(TESSDATA_NORMPROTO));
+--- a/classify/classify.h
++++ b/classify/classify.h
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        classify.h
+ // Description: classify class.
+@@ -128,6 +129,7 @@
+   void LearnPieces(const char* filename, int start, int length,
+                    float threshold, CharSegmentationType segmentation,
+                    const char* correct_text, WERD_RES *word);
++  void CheckShapes() const;
+   void InitAdaptiveClassifier(bool load_pre_trained_templates);
+   void InitAdaptedClass(TBLOB *Blob,
+                         const DENORM& denorm,
 --- a/classify/clusttool.cpp
 +++ b/classify/clusttool.cpp
 @@ -1,3 +1,4 @@
@@ -955,7 +1193,13 @@
  /******************************************************************************
   **	Filename:    normmatch.c
   **	Purpose:     Simple matcher based on character normalization features.
-@@ -259,7 +260,7 @@
+@@ -255,11 +256,13 @@
+ 
+   /* read file header and save in data structure */
+   NormProtos->NumParams = ReadSampleSize (File);
++  if (NormProtos->NumParams <= CharNormRy)
++    tess_fatal("the sizes of the letters in the language file are damaged");
+   NormProtos->ParamDesc = ReadParamDesc (File, NormProtos->NumParams);
  
    /* read protos for each class into a separate list */
    while ((end_offset < 0 || ftell(File) < end_offset) &&
@@ -964,6 +1208,24 @@
      if (unicharset.contains_unichar(unichar)) {
        unichar_id = unicharset.unichar_to_id(unichar);
        Protos = NormProtos->Protos[unichar_id];
+--- a/classify/shapetable.h
++++ b/classify/shapetable.h
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ // Copyright 2010 Google Inc. All Rights Reserved.
+ // Author: rays@google.com (Ray Smith)
+ ///////////////////////////////////////////////////////////////////////
+@@ -175,6 +176,10 @@
+   void GetFirstUnicharAndFont(int shape_id,
+                               int* unichar_id, int* font_id) const;
+ 
++  // A place of the table in a file can be empty.
++  bool HasShape(int shape_id) const {
++    return shape_table_[shape_id] != NULL;
++  }
+   // Accessors for the Shape with the given shape_id.
+   const Shape& GetShape(int shape_id) const {
+     return *shape_table_[shape_id];
 --- a/cutil/cutil.cpp
 +++ b/cutil/cutil.cpp
 @@ -1,3 +1,4 @@

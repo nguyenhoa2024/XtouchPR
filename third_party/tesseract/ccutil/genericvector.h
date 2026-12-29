@@ -421,6 +421,7 @@ class PointerVector : public GenericVector<T*> {
     inT32 reserved;
     if (fread(&reserved, sizeof(reserved), 1, fp) != 1) return false;
     if (swap) Reverse32(&reserved);
+    if (reserved < 0 || reserved > 1 << 24) return false;  // a damaged file
     GenericVector<T*>::reserve(reserved);
     for (int i = 0; i < reserved; ++i) {
       inT8 non_null;

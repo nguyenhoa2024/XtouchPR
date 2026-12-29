@@ -531,6 +531,7 @@ void Classify::EndAdaptiveClassifier() {
 void Classify::CheckShapes() const {
   bool ok = true;
   for (int s = 0; ok && s < shape_table_->NumShapes(); ++s) {
+    if (!shape_table_->HasShape(s)) { ok = false; break; }
     const Shape& shape = shape_table_->GetShape(s);
     ok = shape.size() > 0;
     for (int c = 0; ok && c < shape.size(); ++c) {
@@ -588,9 +589,7 @@ void Classify::InitAdaptiveClassifier(bool load_pre_trained_templates) {
       shape_table_ = new ShapeTable(unicharset);
       if (!shape_table_->DeSerialize(tessdata_manager.swap(),
                                      tessdata_manager.GetDataFilePtr())) {
-        tprintf("Error loading shape table!\n");
-        delete shape_table_;
-        shape_table_ = NULL;
+        tess_fatal("the shapes in the language file are damaged");
       } else if (tessdata_manager.DebugLevel() > 0) {
         tprintf("Successfully loaded shape table!\n");
       }

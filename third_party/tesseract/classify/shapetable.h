@@ -1,3 +1,4 @@
+// Changed for XtouchPR: see ../xtouchpr.patch.
 // Copyright 2010 Google Inc. All Rights Reserved.
 // Author: rays@google.com (Ray Smith)
 ///////////////////////////////////////////////////////////////////////
@@ -175,6 +176,10 @@ class ShapeTable {
   void GetFirstUnicharAndFont(int shape_id,
                               int* unichar_id, int* font_id) const;
 
+  // A place of the table in a file can be empty.
+  bool HasShape(int shape_id) const {
+    return shape_table_[shape_id] != NULL;
+  }
   // Accessors for the Shape with the given shape_id.
   const Shape& GetShape(int shape_id) const {
     return *shape_table_[shape_id];

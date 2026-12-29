@@ -13,11 +13,11 @@ the window server (viewer/*.cpp: sockets, fork), the command line and C interfac
 `port/` is written for XtouchPR: `port.h` is read before every file (Xcode: GCC_PREFIX_HEADER, elsewhere `-include`), `port.cpp` turns fatal errors into C++ exceptions, `assert.h` does the same for assert(), `noio.c` stands
 in for the file formats of Leptonica, `bridge.cpp` is what the engine calls (iOS/TessBridge.h). `strip.py` makes the language file.
 
-## Changes: xtouchpr.patch, 31 files, each with a notice in its first line
+## Changes: xtouchpr.patch, 35 files, each with a notice in its first line
 - exit(), abort() and the wanted crash of a fatal error: tess_fatal() / tess_refuse(), so that a damaged language file is an error of the script and not the end of the application;
 - cube behind `#ifndef NO_CUBE_BUILD`;
 - tess_stopped() in the loops over words, chops and paths, for Stop;
-- language files: a second folder (the one inside the application), files with more entries (version 4), unknown settings are passed over, sizes, links and class numbers are checked while reading;
+- language files: a second folder (the one inside the application), files with more entries (version 4), unknown settings are passed over, sizes, links, letters, shapes and class numbers are checked while reading (also what upstream added in 2026: unicharset, normproto, inttemp, adapted templates);
 - two mistakes that a compiler of today refuses, messages longer than their buffer.
 
 Check: `for f in $(grep '^--- a/' xtouchpr.patch | cut -c7-); do …; done` or `patch -R -p1 < xtouchpr.patch` in a copy of this folder, then `diff -r` against the archive.
