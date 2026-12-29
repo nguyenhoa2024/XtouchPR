@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## 0.51 — chưa phát hành
+## 0.51 (build 55) — 2026-12-29
 
 ### Sửa lỗi
 - Logo lúc mở ứng dụng luôn đúng cỡ, không còn bị phóng to và méo ở một số máy.
