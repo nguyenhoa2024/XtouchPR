@@ -34,6 +34,9 @@ local m = ok(o.bio.mem 'line 1\nline 2\n') eq(m:gets(100), 'line 1\n') eq(m:read
 do local a, b = o.bio.pair() a:write 'there' b:write 'back' eq(b:read(), 'there') eq(a:read(), 'back') end
 do local s, f = o.bio.mem(), ok(o.bio.filter 'base64') f:push(s) f:write 'hello world' f:flush() eq(s:get_mem(), 'aGVsbG8gd29ybGQ=\n') assert(not pcall(s.push, s, f)) f:close(true) eq(s:get_mem(), 'aGVsbG8gd29ybGQ=\n') end
 do local s, f = o.bio.mem(), ok(o.bio.filter('md', 'sha1')) f:push(s) f:write 'abc' eq(s:get_mem(), 'abc') end
+-- a short key and IV of the cipher filter are filled with zeros, one that is too long is cut
+do local function through(k, v) local s, f = o.bio.mem(), ok(o.bio.filter('cipher', 'aes-256-cbc', k, v, true)) f:push(s) f:write 'abc' f:flush() return s:get_mem() end
+  local want = o.cipher.encrypt('aes-256-cbc', 'abc', 'k', 'v') eq(#want, 16) eq(through('k', 'v'), want) eq(through('k' .. ('\0'):rep(31), 'v' .. ('\0'):rep(15)), want) eq(through('k' .. ('\0'):rep(200), 'v' .. ('\0'):rep(200)), want) end
 do local name = dir .. '/bio.txt' local f = ok(o.bio.file(name, 'w')) f:write 'to a file' f:close() f = ok(o.bio.file(name)) eq(f:read(100), 'to a file') f:close() local v, e = o.bio.file(dir .. '/nothing/here') eq(v, nil) eq(e, 'No such file or directory') o.clear_error()
   if os.getenv 'MOC_STUB_DATA' then local g = ok(o.bio.file('/var/mobile/Media/1ferver/bio2.txt', 'w')) g:write 'mapped' g:close() local h = assert(io.open('/var/mobile/Media/1ferver/bio2.txt')) eq(h:read 'a', 'mapped') h:close() eq(o.base64((ok(o.bio.file '/var/mobile/Media/1ferver/bio2.txt'))), 'bWFwcGVk') end end
 -- certificates: an authority, one signed by it, a list of revoked ones

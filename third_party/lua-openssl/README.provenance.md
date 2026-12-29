@@ -23,7 +23,7 @@ moc.h stands between src/ and OpenSSL with macros, so that most places are uncha
 - Files of scripts go through Lua/mocpath.h (paths of the original; bio.file and lhash_load also through the root helper).
 - A mistake of a script is an error, not the end of the application: closed objects, contexts without key or digest, chains of BIOs (every link counts as an owner), objects freed twice, NULL. Found by random calls under ASan.
 - As the original answers: ts_accuracy_new() without seconds is 0, req_read of wrong data gives nil.
-- Mistakes of upstream: numbers for asn1_integer, serial and pkey.new were always read from argument 3; cipher.decrypt('') failed for want of memory; a GCM IV of more than 16 bytes was read from behind a buffer; bio:close() left the
+- Mistakes of upstream: a short key or IV of the cipher filter was read past its end (now filled with zeros, as in cipher.c); numbers for asn1_integer, serial and pkey.new were always read from argument 3; cipher.decrypt('') failed for want of memory; a GCM IV of more than 16 bytes was read from behind a buffer; bio:close() left the
   socket of a TLS connection open; base64 of a BIO that is not memory.
 - Names used elsewhere in the program (auxiliar.c is also in LuaSocket) have the prefix lossl_ (moc_names.h).
 

@@ -344,9 +344,13 @@ static int openssl_bio_new_filter(lua_State *L)
     const char       *k = luaL_checklstring(L, 3, &kl);
     const char       *v = luaL_checklstring(L, 4, &il);
     int               encrypt = auxiliar_checkboolean(L, 5);
+    unsigned char     key[EVP_MAX_KEY_LENGTH] = { 0 }, iv[EVP_MAX_IV_LENGTH] = { 0 }; /* XtouchPR: a short one is filled with zeros, as in cipher.c */
 
+    memcpy(key, k, kl < sizeof(key) ? kl : sizeof(key));
+    memcpy(iv, v, il < sizeof(iv) ? il : sizeof(iv));
     bio = BIO_new(BIO_f_cipher());
-    BIO_set_cipher(bio, c, (const unsigned char *)k, (const unsigned char *)v, encrypt);
+    BIO_set_cipher(bio, c, key, iv, encrypt);
+    OPENSSL_cleanse(key, sizeof(key));
   } break;
   case 3: {
     const EVP_MD *md = get_digest(L, 2, NULL);
