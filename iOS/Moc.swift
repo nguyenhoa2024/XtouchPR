@@ -134,6 +134,12 @@ struct LicenseView: View {
                 await refresh()
             }
         }
+        .task {                                      // what the service was told meanwhile
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch { return }
+                if opened, !busy, !asking { look() }
+            }
+        }
         .task(id: expiry) {
             let deadline = expiry
             guard deadline != .distantPast, deadline != .distantFuture else { return }
@@ -314,8 +320,9 @@ struct LicenseView: View {
 
     private func forgetRecovery() {
         recoveryError = ""
+        guard let key = recoveryKey else { return }
         Task {
-            if await Task.detached(operation: { RecoveryKey.delete() }).value { recoveryKey = nil }
+            if await Task.detached(operation: { RecoveryKey.delete(key) }).value { recoveryKey = await Task.detached { RecoveryKey.load() }.value }
             else { recoveryError = tr("Keychain không cho xoá — mã vẫn còn được lưu trên máy này.") }
         }
     }
@@ -340,8 +347,9 @@ struct LicenseView: View {
     @MainActor private func look() {
         LicenseGuard.changed()
         let state = LicenseGuard.state, now = LicenseSession(state)
-        if active, !now.active { message = tr(LicenseRules.message(for: state)) }
-        if now != session { session = now }
+        guard now != session else { return }
+        session = now
+        message = now.active ? validity() : tr(LicenseRules.message(for: state))
     }
     private func validity() -> String { session.end.map { tr("Có hiệu lực đến ") + $0.formatted() } ?? tr("Giấy phép vĩnh viễn đang có hiệu lực.") }
 
@@ -433,7 +441,7 @@ struct LicenseView: View {
                     // Kích hoạt lại bằng đúng mã đã gỡ gắn -> bản khôi phục không còn cần (Keychain không cho xoá thì mục đó ở lại để người dùng xoá tay).
                     let used = recoveryKey == entered
                     if key == nil { input = "" }
-                    if used, await Task.detached(operation: { RecoveryKey.delete() }).value { recoveryKey = nil }
+                    if used, await Task.detached(operation: { RecoveryKey.delete(entered) }).value { recoveryKey = await Task.detached(operation: { RecoveryKey.load() }).value }
                 }
                 message = active ? validity() : tr(LicenseRules.message(for: state))
                 return active
@@ -445,7 +453,7 @@ struct LicenseView: View {
                 if activate, status == 400 { refuse(tr("Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.")) }
                 else if active, !activate { if !quiet { message = tr("Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến ") + expiry.formatted() } }
                 else { refuse([tr("Không thể xác minh với máy chủ."), !activate && state != .none ? tr(LicenseRules.message(for: state)) : ""].filter { !$0.isEmpty }.joined(separator: " ")) }
-            case .late: break
+            case .late: if active, !activate, !quiet { message = validity() }
             }
         } catch { if !quiet { refuse(tr("Không truy cập được Keychain.")) } }
         return false

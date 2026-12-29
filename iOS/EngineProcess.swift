@@ -63,8 +63,8 @@ enum EngineProcess {
         queue.asyncAfter(deadline: .now() + 2.5) { fflush(nil); moc_hid_release_touches(); moc_hid_drain(); _exit(143) }      // a script that does not look; its fingers do not stay on the screen
         DispatchQueue.global().asyncAfter(deadline: .now() + 3.2) { _exit(143) }                              // another queue: for a release that does not come back
     }
-    /// The signed answer of the licence server that the application keeps in the settings of "mobile" (LicenseGuard). Not there or not readable: no licence.
-    private static func expired() -> Bool { LicenseGuard.changed(); return Date() >= LicenseGuard.until }
+    /// The signed answer of the licence server (LicenseGuard), from the Keychain or the copy in the settings of "mobile". Not there: no licence.
+    private static func expired() -> Bool { LicenseGuard.changed(); return LicenseGuard.state.until == nil }
     static func setting(_ key: String) -> String? {
         let id = Bundle.main.bundleIdentifier ?? "com.xtouchpr.XXTExplorer"
         CFPreferencesSynchronize(id as CFString, "mobile" as CFString, kCFPreferencesAnyHost)

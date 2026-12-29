@@ -42,7 +42,7 @@ final class Scheduler: ObservableObject {
 
     /// How long scripts may run, from the signed answer of the licence server (LicenseGuard): nothing here can be set.
     var eligibleUntil: Date { LicenseGuard.until }
-    func isEligibleNow() -> Bool { Date() < eligibleUntil }
+    func isEligibleNow() -> Bool { LicenseGuard.state.until != nil }
 
     private let storage = DispatchQueue(label: "Moc.scheduler.storage", qos: .utility)
     @Published private(set) var storageError: String?

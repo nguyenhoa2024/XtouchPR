@@ -60,8 +60,8 @@ enum Daemons {
     }
     /// Labels of the jobs that run now; nil: no answer.
     static func running() -> Set<String>? { try? jobs().get() }
-    /// One runs. No answer: none, and nothing in the log. Not on the main thread.
-    static func busy() -> Bool { line.sync { var a: [String: Any] = [:]; return ask("job_list", [:], &a) == nil && (a["jobs"] as? [[String: Any]] ?? []).contains { ($0["supervisor"] as? Int ?? 0) > 0 } } }
+    /// One runs. nil: no answer, and nothing in the log. Not on the main thread.
+    static func busy() -> Bool? { line.sync { var a: [String: Any] = [:]; return ask("job_list", [:], &a) != nil ? nil : (a["jobs"] as? [[String: Any]] ?? []).contains { ($0["supervisor"] as? Int ?? 0) > 0 } } }
     private struct Refused: Error { let why: String }
     private static func jobs() -> Result<Set<String>, Refused> {
         var answer: [String: Any] = [:]

@@ -31,7 +31,7 @@ enum AppState {
     private static var sinks: Set<AnyCancellable> = [], ending: DispatchSourceSignal?, idle = 0, leaving = false
     private static var stale = false                                    // SpringBoard is another one than at the start
     private static var resumed = false                                  // script_on_daemon has had its turn
-    private static var jobs: Bool? = nil                                // scripts in processes of their own; nil: not known yet
+    private static var jobs: Bool? = nil, silent = 0                                // scripts in processes of their own; nil: not known yet
     private static var allowed = false, asking = false, asked = -Double.infinity      // the licence, see `licence` and `renew`
     private static var settings = SettingsDiff([:]), planned: Set<String> = [], lastState = Data(), cursor = LogStream.Cursor(era: -1, total: 0)
 
@@ -87,10 +87,9 @@ enum AppState {
     private static func renew() {
         let now = LicenseTime.now.mono, wait = licensed ? 3600.0 : 600
         guard !asking, now - asked >= wait, app == nil || !licensed || now - asked >= 7200 else { return }
-        asked = now; LicenseGuard.note()
-        guard LicenseLine.due else { return }
-        asking = true
+        asked = now; asking = true
         Task { @MainActor in
+            guard await Task.detached(operation: { () -> Bool in LicenseGuard.note(); return LicenseLine.due }).value else { asking = false; return }
             let facts = await PhoneFacts.now().filter { PhoneFacts.sent.contains($0.key) }
             let o = try? await LicenseLine.ask(.check, facts: facts)
             asking = false
@@ -117,7 +116,7 @@ enum AppState {
         if licensed != allowed || !licensed && (WebControlServer.shared.running || running) { licence() }
         guard !running, !TouchRecorder.shared.on else { idle = 0; return }
         if stale { leave(Int32(MOC_SERVICE_AGAIN)); return }
-        guard app == nil else { idle = 0; return }
+        guard app == nil, !asking else { idle = 0; return }
         // Another version, or the program is away for now (an installer takes the old one out before the new one is in): the keeper waits for what comes and goes over to it.
         if moc_service_replaced() != 0 { leave(Int32(MOC_SERVICE_AGAIN)); return }
         // Too long without the licence server, or a wrong clock: it goes on asking.
@@ -125,8 +124,9 @@ enum AppState {
         // Nobody needs it: no application, no remote access, no schedule, no script for the volume buttons.
         let needed = WebControlServer.wanted || Scheduler.shared.isLoading || Scheduler.shared.staysAwake || VolumeKeys.enabled && AutomationHost.shared.selectedScriptURL != nil
         idle = needed && (licensed || waits) ? 0 : idle + 1
-        if idle == 1 { jobs = nil; DispatchQueue.global().async { let up = Daemons.busy(); DispatchQueue.main.async { MainActor.assumeIsolated { jobs = up } } } }
-        if idle >= 2, jobs != false { idle = jobs == nil ? 1 : 0; return }         // scripts that run as jobs of their own go by the answer this process keeps fresh
+        // Scripts that run as jobs of their own go by the answer this process keeps fresh. Five times no word about them: the helper that would run them is not there.
+        if idle == 1 { jobs = nil; DispatchQueue.global().async { let up = Daemons.busy(); DispatchQueue.main.async { MainActor.assumeIsolated { jobs = up; silent = up == nil ? silent + 1 : 0 } } } }
+        if idle >= 2, jobs == true || jobs == nil && silent < 5 { idle = 0; return }
         if idle >= 2 { leave(Int32(MOC_SERVICE_DONE)) }
     }
     /// A script lets go of the screen first: a finger it holds down would stay there.

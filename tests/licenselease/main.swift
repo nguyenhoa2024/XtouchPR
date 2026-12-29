@@ -10,12 +10,13 @@ var fails = 0, done = 0
 func check(_ ok: Bool, _ what: String, line: Int = #line) { done += 1; if !ok { fails += 1; print("FAIL line \(line): \(what)") } }
 
 final class Memory: LicenseKeeping {
-    var who: Credentials?, key: PlainSigner?, kept = LicenseRecord(), broken = false, saved: (() -> Void)?
+    var plain: Credentials?, key: PlainSigner?, kept = LicenseRecord(), broken = false, noSave = false, noUpdate = false, saved: (() -> Void)?
+    var who: Credentials? { get { kept.who ?? plain } set { plain = newValue; if kept.who != nil { kept.who = newValue } } }
     func credentials(create: Bool) throws -> Credentials? { if broken { throw VaultError.failed }; if who == nil, create { who = .init(device: UUID().uuidString, key: "") }; return who }
-    func save(_ c: Credentials) throws { if broken { throw VaultError.failed }; who = c }
+    func save(_ c: Credentials) throws { if broken || noSave { throw VaultError.failed }; who = c }
     func signer(create: Bool, replace: Bool) throws -> DeviceSigner? { if key == nil, create { key = .init(key: .init()) }; return key }
     func record() throws -> LicenseRecord { if broken { throw VaultError.failed }; return kept }
-    @discardableResult func update(_ change: (inout LicenseRecord) throws -> Void) throws -> LicenseRecord { var r = kept; try change(&r); kept = r; saved?(); return r }
+    @discardableResult func update(_ change: (inout LicenseRecord) throws -> Void) throws -> LicenseRecord { if noUpdate { throw VaultError.failed }; var r = kept; try change(&r); kept = r; saved?(); return r }
     func copy() -> Memory { let m = Memory(); m.who = who; m.key = key; m.kept = kept; return m }
 }
 struct Clock { var wall = 1_800_000_000.0, mono = 1000.0, boot = "A"
@@ -113,6 +114,7 @@ func stored() async {
     v = p.vault.copy(); v.who = .init(device: "other", key: v.who!.key); check(p.state(v) == .none, "other installation"); v.who = .init(device: p.vault.who!.device, key: "other"); check(p.state(v) == .none, "other key"); v.who = nil; check(p.state(v) == .none, "no key")
     check(LicenseRules.state(p.vault.kept, who: nil, trust: trust, time: p.box.clock.now).until != nil && LicenseRules.state(.init(), who: nil, trust: trust, time: p.box.clock.now) == .none, "a process without the Keychain goes by the signature")
     check(LicenseRules.state(p.vault.kept, who: nil, trust: .app, time: p.box.clock.now) == .none, "not signed by the keys of the application")
+    var bare = p.vault.kept; bare.who = nil; let shift = p.box.clock.now; check(LicenseRules.state(bare, who: nil, trust: trust, time: .init(wall: shift.wall + 30 * day, mono: shift.mono, boot: shift.boot)).until != nil, "the copy for a process without the Keychain knows the time of the server too")
     let back = try! JSONDecoder().decode(LicenseRecord.self, from: JSONEncoder().encode(p.vault.kept)); check(back == p.vault.kept, "stored and read")
     check((try? JSONDecoder().decode(LicenseRecord.self, from: Data(#"{"device":"d","key":"k","expiry":9e9,"checked":9e9}"#.utf8))) == nil, "what the versions up to 0.51 stored is no licence")
 }
@@ -138,7 +140,18 @@ func overlapping() async {
     p = await Phone.active(); p.pass(10); p.server.during = { [v = p.vault, s = p.server] in s.during = nil; v.who!.key = "KEY-00000002" }
     o = await p.ask(.check); check(o == .late, "another key meanwhile")
     p = await Phone.active(); p.pass(10); p.server.reason = "revoked"; p.server.during = { [v = p.vault, s = p.server] in s.during = nil; v.who!.key = "KEY-00000002" }
-    let before = p.vault.kept; o = await p.ask(.check); check(o == .late && p.vault.kept == before, "a refusal of the old key says nothing about the new one")
+    let before = p.vault.kept; o = await p.ask(.check); check(o == .late && p.vault.kept.lease == before.lease && p.vault.kept.reason == nil, "a refusal of the old key says nothing about the new one")
+    // Two processes ask; the answers come in the other order.
+    for (first, second) in [("revoked", "ok"), ("ok", "revoked")] {
+        p = await Phone.active(); p.pass(10); p.server.reason = first; let other = p.vault, s = p.server, c = p.client
+        s.during = { s.during = nil; let done = DispatchSemaphore(value: 0); s.time += 5; s.reason = second
+            Task.detached { let n = try? await c.ask(.check, app: "0.52", system: "15.8"); check(n == (second == "ok" ? .ok : .refused(second)), "the newer answer: \(String(describing: n))"); done.signal() }; done.wait() }
+        o = await p.ask(.check); check(o == .late && p.open == (second == "ok") && other.kept.reason == (second == "ok" ? nil : second), "\(first) came after the newer \(second): \(String(describing: o))")
+    }
+    // Key and answer are one step: nothing written, everything as before; only the older place not written, the new licence counts.
+    p = await Phone.active(); p.pass(10); p.vault.noUpdate = true; o = await p.ask(.activate, "KEY-00000002"); p.vault.noUpdate = false
+    check(o == nil && p.open && p.vault.who?.key == "KEY-00000001", "the answer could not be stored: the old licence stays"); p.server.reason = "ok"; o = await p.ask(.check); check(o == .ok && p.open, "and goes on")
+    p.pass(10); p.vault.noSave = true; o = await p.ask(.activate, "KEY-00000002"); check(o == .ok && p.open && p.vault.who?.key == "KEY-00000002" && p.vault.plain?.key == "KEY-00000001", "the record counts")
 }
 func keys() async {
     let p = await Phone.active(); p.pass(10); p.server.kid = "two"; p.server.key = next; p.server.cert = certificate("two", next, serial: 2)

@@ -31,13 +31,17 @@ struct LicenseVault: LicenseKeeping {
 
     // ---------- key and installation ----------
     func credentials(create: Bool) throws -> Credentials? {
+        if let w = try record().who { return w }
         if let d = try Self.read("installation") { return try JSONDecoder().decode(Credentials.self, from: d) }
         guard create else { return nil }
         let fresh = Credentials(device: UUID().uuidString, key: "")
         try save(fresh)
         return fresh
     }
-    func save(_ c: Credentials) throws { try Self.write("installation", JSONEncoder().encode(c)) }
+    func save(_ c: Credentials) throws {
+        try update { if $0.who != nil { $0.who = c } }
+        try Self.write("installation", JSONEncoder().encode(c))
+    }
 
     // ---------- the key of the device ----------
     private struct EnclaveSigner: DeviceSigner {
@@ -61,11 +65,14 @@ struct LicenseVault: LicenseKeeping {
             guard replace else { throw VaultError.failed }              // it is there but does not work: only the user, by activating, gives it up
         }
         guard create else { return nil }
-        let made = Self.fresh()
-        try Self.write("device-key", made.stored)
-        guard try Self.read("device-key") == made.stored else { throw VaultError.failed }
-        Self.known = made
-        return made.signer
+        return try Self.single {
+            if !replace, let d = try Self.read("device-key") { guard let s = Self.signer(d) else { throw VaultError.failed }; Self.known = (d, s); return s }      // the other process was faster
+            let made = Self.fresh()
+            try Self.write("device-key", made.stored)
+            guard try Self.read("device-key") == made.stored else { throw VaultError.failed }
+            Self.known = made
+            return made.signer
+        }
     }
     private static func fresh() -> (stored: Data, signer: DeviceSigner) {
         if SecureEnclave.isAvailable, let may = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, .privateKeyUsage, nil),
@@ -78,19 +85,30 @@ struct LicenseVault: LicenseKeeping {
     // ---------- the answer of the server ----------
     func record() throws -> LicenseRecord { try Self.read("lease").flatMap { try? JSONDecoder().decode(LicenseRecord.self, from: $0) } ?? .init() }
     @discardableResult func update(_ change: (inout LicenseRecord) throws -> Void) throws -> LicenseRecord {
-        // One lock for the application and its service.
-        let f = open(AppPlace.support + "/licence.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        if f >= 0 { flock(f, LOCK_EX) }
-        defer { if f >= 0 { flock(f, LOCK_UN); close(f) } }
-        let before = try record()
-        var r = before
-        try change(&r)
-        if r != before { try Self.write("lease", JSONEncoder().encode(r)) }
-        LicenseGuard.changed(r)
-        return r
+        try Self.single {
+            let before = try record()
+            var r = before
+            try change(&r)
+            if r != before { try Self.write("lease", JSONEncoder().encode(r)) }
+            LicenseGuard.changed(r)
+            return r
+        }
     }
-    /// What 0.51 and older noted: a date without a signature.
+    /// One at a time, the application and its service. A process that sleeps with the lock does not hold up the other one for ever: that one asks again later.
+    private static func single<T>(_ work: () throws -> T) throws -> T {
+        let f = open(AppPlace.support + "/licence.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard f >= 0 else { throw VaultError.failed }
+        defer { close(f) }                                              // gives the lock back too
+        var left = 100
+        while flock(f, LOCK_EX | LOCK_NB) != 0 {
+            guard left > 0, errno == EWOULDBLOCK || errno == EINTR else { throw VaultError.failed }
+            left -= 1; usleep(50_000)
+        }
+        return try work()
+    }
+    /// From 0.51 and older: the date without a signature goes, and the key becomes readable while the screen is locked, for the service. When the application opens, so the phone is unlocked.
     static func forgetOld() {
+        SecItemUpdate(query("installation") as CFDictionary, [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
         SecItemDelete(query("verified") as CFDictionary)
         UserDefaults.standard.removeObject(forKey: "schedulerEligibleUntil")
     }
@@ -113,8 +131,18 @@ enum RecoveryKey {
          kSecAttrAccount as String: "unbound-recovery"]
     }
 
-    static func save(_ key: String) throws {
-        let data = Data(key.utf8)
+    /// The newest first; the ones before stay behind it.
+    private static func all() -> [String] {
+        var q = query
+        q[kSecReturnData as String] = true
+        var value: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &value) == errSecSuccess, let data = value as? Data else { return [] }
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+    }
+    static func load() -> String? { all().first }
+    static func save(_ key: String) throws { try write([key] + all().filter { $0 != key }) }
+    private static func write(_ keys: [String]) throws {
+        let data = Data(keys.joined(separator: "\n").utf8)
         var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
             var q = query
@@ -122,20 +150,13 @@ enum RecoveryKey {
             q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             status = SecItemAdd(q as CFDictionary, nil)
         }
-        guard status == errSecSuccess, load() == key else { throw VaultError.failed }   // đọc lại xác nhận
+        guard status == errSecSuccess, all() == keys else { throw VaultError.failed }   // đọc lại xác nhận
     }
 
-    static func load() -> String? {
-        var q = query
-        q[kSecReturnData as String] = true
-        var value: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &value) == errSecSuccess, let data = value as? Data,
-              let key = String(data: data, encoding: .utf8), !key.isEmpty else { return nil }
-        return key
-    }
-
-    /// false = Keychain từ chối: mã vẫn còn được lưu.
-    static func delete() -> Bool {
+    /// One key; `load` gives the next one then. false: the Keychain refuses, the key is still there.
+    static func delete(_ key: String) -> Bool {
+        let rest = all().filter { $0 != key }
+        if !rest.isEmpty { return (try? write(rest)) != nil }
         let status = SecItemDelete(query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
@@ -153,7 +174,7 @@ extension Credentials {
 
 /// May this phone work now? The one place every process asks: the application, the service, an engine of its own. The signature is checked in each of them.
 enum LicenseGuard {
-    /// Copy of the signed answer in the settings of the application, for processes that do not get at the Keychain. It is no secret, and it cannot be changed or prolonged.
+    /// Copy of the record without the key, in the settings of the application, for processes that do not get at the Keychain. It is no secret, and the answer in it cannot be changed or prolonged.
     static let copyKey = "licenceLease"
     private static let lock = NSLock()
     nonisolated(unsafe) private static var held: (record: LicenseRecord, who: (key: String, device: String, deviceKey: String)?, at: Double)?
@@ -162,19 +183,19 @@ enum LicenseGuard {
     static func changed(_ r: LicenseRecord? = nil) {
         lock.lock(); held = nil; lock.unlock()
         guard let r = r else { return }
-        let text = r.lease.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }
+        var c = r; c.who = nil
+        let text = r.lease == nil ? nil : (try? JSONEncoder().encode(c)).map { String(decoding: $0, as: UTF8.self) }
         if text != UserDefaults.standard.string(forKey: copyKey) { if let t = text { UserDefaults.standard.set(t, forKey: copyKey) } else { UserDefaults.standard.removeObject(forKey: copyKey) } }
     }
-    private static func copied(_ text: String?) -> LicenseRecord { LicenseRecord(lease: text.flatMap { try? JSONDecoder().decode(SealedAnswer.self, from: Data($0.utf8)) }) }
+    private static func copied(_ text: String?) -> LicenseRecord { text.flatMap { try? JSONDecoder().decode(LicenseRecord.self, from: Data($0.utf8)) } ?? .init() }
 
     static var state: LicenseState {
         let time = LicenseTime.now
         lock.lock(); defer { lock.unlock() }
         if held == nil || abs(time.mono - held!.at) > 10 {
             let v = LicenseVault()
-            if EngineProcess.alone { held = (copied(EngineProcess.setting(copyKey)), nil, time.mono) }
-            else if let r = try? v.record(), let c = try? v.credentials(create: false) ?? Credentials(device: "", key: ""), let s = try? v.signer(create: false, replace: false)?.publicText ?? "" { held = (r, (c.key, c.device, s), time.mono) }
-            else { held = (copied(UserDefaults.standard.string(forKey: copyKey)), nil, time.mono) }                    // before the first unlock: signature and dates alone
+            if let r = try? v.record(), r.lease != nil || !EngineProcess.alone, let c = try? v.credentials(create: false) ?? Credentials(device: "", key: ""), let s = try? v.signer(create: false, replace: false)?.publicText ?? "" { held = (r, (c.key, c.device, s), time.mono) }
+            else { held = (copied(EngineProcess.alone ? EngineProcess.setting(copyKey) : UserDefaults.standard.string(forKey: copyKey)), nil, time.mono) }      // before the first unlock: signature and dates alone
         }
         return LicenseRules.state(held!.record, who: held!.who, trust: .app, time: time)
     }

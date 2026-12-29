@@ -94,6 +94,8 @@ struct LicenseRecord: Codable, Equatable {
     var serial = 0
     /// When the server last took the licence away, or the phone gave it back: older answers do not count any more. Reason: for the text on the licence page.
     var refused = 0, reason: String?
+    /// Key and installation of the last activation, written together with its answer: they cannot get apart. nil: none since 0.52 came.
+    var who: Credentials?
     /// Version of the application that asked last. A new one asks at once: the server learns what the phone runs now.
     var app: String?
 }
@@ -184,6 +186,7 @@ enum VaultError: Error { case failed }
 protocol LicenseKeeping {
     /// nil: this phone has none yet. create: it gets an installation id.
     func credentials(create: Bool) throws -> Credentials?
+    /// Also in the record, when that holds some.
     func save(_ c: Credentials) throws
     /// replace: the user activates, and the key of before cannot be used any more.
     func signer(create: Bool, replace: Bool) throws -> DeviceSigner?
@@ -240,13 +243,15 @@ struct LicenseClient {
         guard a.reason == "ok" || !a.ok else { return .unreachable(status: 200) }
         var late = false
         try keeper.update { r in
-            // A check that was on its way while the user unbound this phone or entered another key says nothing about now.
+            // A check that was on its way while the user unbound this phone or entered another key says nothing about now. Nor does one that another process has overtaken.
             let same = try act == .activate || keeper.credentials(create: false) == who
-            if !same || act != .activate && (a.iat < r.refused || act == .check && a.iat == r.refused && r.lease == nil && r.reason == nil) { late = true; return }
-            if act == .activate { try keeper.save(who) }
+            if !same || act != .activate && (a.iat < r.refused || act == .check && a.iat == r.refused && r.lease == nil && r.reason == nil) || serial < r.serial
+                || act == .check && (r.lease.flatMap { trust.open($0, atLeast: 0)?.answer.iat } ?? 0) > a.iat { late = true; return }
+            if act == .activate { r.who = who }
             r.mark = .server(a.iat, time); r.serial = max(r.serial, serial); r.app = app
             if a.ok, act != .deactivate { r.lease = sealed; r.reason = nil; r.refused = min(r.refused, a.iat) } else { r.lease = nil; r.refused = a.iat; r.reason = a.ok ? nil : a.reason }
         }
+        if act == .activate, !late { try? keeper.save(who) }                       // the older place, for a version before this one; the record counts
         return late ? .late : a.ok ? .ok : .refused(a.reason)
     }
 }
