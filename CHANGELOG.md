@@ -14,6 +14,15 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Mô-đun `dm` nhận từ điển và ma trận rỗng, báo lỗi đúng câu của bản gốc.
 - JavaScript: `screen.is_color`, `screen.find_color`, `app.isRunning`, `app.dataPath`, kiểu nội dung của `Request`, `Response` và `fetch` trả như bản gốc; `device` có `ecid`, `chipid`, `imei`, `bluetooth_mac`.
 - `ui_element.click` trả thêm `action`, `matchedText`, `targetVerified`.
+- `dm.LoadDict` báo lỗi khi từ điển quá lớn.
+
+### Bảo mật
+- Giấy phép chỉ mở khi máy chủ xác nhận bằng chữ ký. Dùng không cần mạng tối đa 7 ngày từ lần xác nhận gần nhất, kể cả mã vĩnh viễn. Trang giấy phép hiện ngày này.
+- Giấy phép tự gia hạn cả khi đóng ứng dụng. Hết thời gian thì script dừng, dữ liệu và script giữ nguyên.
+- Lần mở đầu tiên sau khi cập nhật cần mạng một lần.
+- Không còn gửi địa chỉ MAC, ECID và mã chip lên máy chủ.
+- Web Control từ chối yêu cầu do trang web khác gửi tới. Công cụ và phần mềm kết nối chạy như cũ.
+- ZIP, `.xpa` và FTP: tệp hỏng không còn làm script thoát hoặc đầy bộ nhớ máy.
 
 ## 0.51 (build 55) — 2026-12-29
 

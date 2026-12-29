@@ -194,6 +194,9 @@ check(exe(#"{"Executable":"ra.lua"}"#) == "lỗi", "liên kết ra ngoài gói")
 func zip(_ n: String) -> UpdatePackage.Zip { ZipReader.open(root.appendingPathComponent(n).path)! }
 func install(_ n: String, _ c: XppPackage.Clash = .fail) -> Result<[String], Error> { Result { try XppPackage.install(zip(n), root: home, into: ["lua", "scripts"], clash: c) } }
 let dir = home.appendingPathComponent("lua/scripts")
+do { do { _ = try XppPackage.install(zip("ok.xpa"), root: home, into: ["lua", "scripts"], clash: .fail, room: 1000); check(false, "no room") } catch { check(error.localizedDescription.contains("chỗ trống") && !fm.fileExists(atPath: dir.appendingPathComponent("Gói A.xpp").path), "no room: \(error)") }
+    let many = UpdatePackage.Zip(entries: (0 ..< 40000).map { ("Payload/G\($0 / 2).xpp/Info.lua", 1) }, read: { _ in nil }), t = ProcessInfo.processInfo.systemUptime
+    check(XppPackage.packages(many).count == 20000 && ProcessInfo.processInfo.systemUptime - t < 2, "20 000 packages: \(ProcessInfo.processInfo.systemUptime - t) s") }
 check((try? install("ok.xpa").get()) == ["Gói A.xpp"] && text("lua/scripts/Gói A.xpp/main.lua") == "return 2", "cài .xpa")
 check((try? Data(contentsOf: dir.appendingPathComponent("Gói A.xpp/res/x.bin")))?.count == 76800 && !fm.fileExists(atPath: dir.appendingPathComponent("Gói A.xpp/.DS_Store").path), "nội dung")
 put("home/lua/scripts/Gói A.xpp/cu.txt", "cũ")

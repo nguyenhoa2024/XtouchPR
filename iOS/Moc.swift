@@ -1,116 +1,4 @@
 import SwiftUI
-import Security
-
-struct Credentials: Codable {
-    let device: String
-    var key: String
-
-    static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "MocLicense",
-         kSecAttrAccount as String: "installation"]
-    }
-
-    static func load() throws -> Credentials {
-        var q = query
-        q[kSecReturnData as String] = true
-        var value: CFTypeRef?
-        let status = SecItemCopyMatching(q as CFDictionary, &value)
-        if status == errSecItemNotFound {
-            let fresh = Credentials(device: UUID().uuidString, key: "")
-            try fresh.save()
-            return fresh
-        }
-        guard status == errSecSuccess, let data = value as? Data else { throw VaultError.failed }
-        return try JSONDecoder().decode(Self.self, from: data)
-    }
-
-    func save() throws {
-        let data = try JSONEncoder().encode(self)
-        let attrs = [kSecValueData as String: data]
-        var status = SecItemUpdate(Self.query as CFDictionary, attrs as CFDictionary)
-        if status == errSecItemNotFound {
-            var q = Self.query
-            q[kSecValueData as String] = data
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            status = SecItemAdd(q as CFDictionary, nil)
-        }
-        guard status == errSecSuccess else { throw VaultError.failed }
-    }
-}
-
-enum VaultError: Error { case failed }
-
-/// Bản khôi phục mã giấy phép sau khi gỡ gắn (R12-02/03): CHỈ trong Keychain máy này (cùng service MocLicense — được
-/// clear.keychain bảo vệ), KHÔNG nằm trong Documents/Tệp/Web Control. Người dùng tự sao chép/điền/xoá khi cần.
-enum RecoveryKey {
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "MocLicense",
-         kSecAttrAccount as String: "unbound-recovery"]
-    }
-
-    static func save(_ key: String) throws {
-        let data = Data(key.utf8)
-        var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecItemNotFound {
-            var q = query
-            q[kSecValueData as String] = data
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            status = SecItemAdd(q as CFDictionary, nil)
-        }
-        guard status == errSecSuccess, load() == key else { throw VaultError.failed }   // đọc lại xác nhận
-    }
-
-    static func load() -> String? {
-        var q = query
-        q[kSecReturnData as String] = true
-        var value: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &value) == errSecSuccess, let data = value as? Data,
-              let key = String(data: data, encoding: .utf8), !key.isEmpty else { return nil }
-        return key
-    }
-
-    /// false = Keychain từ chối: mã vẫn còn được lưu.
-    static func delete() -> Bool {
-        let status = SecItemDelete(query as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound
-    }
-}
-
-/// Where LicenseMemory lives: the Keychain of this device, next to the key it belongs to.
-enum LicenseVault {
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "MocLicense", kSecAttrAccount as String: "verified"]
-    }
-    static func load() -> LicenseMemory? {
-        var q = query
-        q[kSecReturnData as String] = true
-        var value: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &value) == errSecSuccess, let data = value as? Data else { return nil }
-        return try? JSONDecoder().decode(LicenseMemory.self, from: data)
-    }
-    /// Not kept = the next launch asks the server again.
-    static func save(_ m: LicenseMemory) {
-        guard let data = try? JSONEncoder().encode(m) else { return }
-        guard SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecItemNotFound else { return }
-        var q = query
-        q[kSecValueData as String] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(q as CFDictionary, nil)
-    }
-    static func forget() { SecItemDelete(query as CFDictionary) }
-}
-
-extension Credentials {
-    /// Máy chủ đã gỡ gắn: chuyển mã sang bản khôi phục rồi xoá khỏi credential chính; từng bước có thể bị Keychain từ chối.
-    func retire() -> LicensePolicy.UnbindStorage {
-        guard (try? RecoveryKey.save(key)) != nil else { return LicensePolicy.unbindStorage(recoverySaved: false) }
-        var empty = self
-        empty.key = ""
-        return LicensePolicy.unbindStorage(recoverySaved: true, cleared: (try? empty.save()) != nil)
-    }
-}
 
 /// Started by `Launch` (iOS/RespringWatch.swift).
 struct MocApp: App {
@@ -145,15 +33,6 @@ struct MocApp: App {
                 // "Mở bằng XtouchPR" từ app khác: iOS chép tệp vào Documents/Inbox -> chuyển ra Documents (tên không trùng).
                 .onOpenURL { url in AppNotices.shared.receive(url) }
         }
-    }
-}
-
-private final class LicenseRequestDelegate: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest,
-                    completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
     }
 }
 
@@ -199,17 +78,6 @@ private struct JournalScreen: View {
 }
 
 struct LicenseView: View {
-    #if targetEnvironment(simulator)
-    let server = "http://127.0.0.1:8080"
-    #else
-    let server = (Bundle.main.object(forInfoDictionaryKey: "MocServerURL") as? String ?? "")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    #endif
-    // Không cấu hình máy chủ license (MocServerURL rỗng) => mở khóa, dùng được ngay
-    // không cần mã (như yêu cầu). KHÔNG dùng domain giả/placeholder làm sentinel.
-    private var serverConfigured: Bool {
-        !server.isEmpty
-    }
     @State private var logQuery = ""
     @State private var explorerID = UUID()
     @State private var input = ""
@@ -218,13 +86,10 @@ struct LicenseView: View {
     @State private var recoveryError = ""
     @State private var busy = false
     @State private var session = LicenseSession()
-    private var awaitingNetwork: Bool { session.awaitingNetwork }
     private var active: Bool { session.active }
     private var expiry: Date { session.expiry }
-    @State private var memory: LicenseMemory?      // last answer of the server
-    @State private var opened = false              // `open` has looked at it
+    @State private var opened = false              // `open` has looked at the licence of this phone
     @State private var asking = false              // quiet question on its way
-    @State private var turn = LicenseTurn()        // raised by everything the user starts: a quiet answer that arrives later is dropped
     @State private var checkTick = 0   // tăng MỖI lần submit() hoàn tất, để reconcile chắc chắn kích hoạt
     @State private var confirmUnbind = false
     @State private var recoveryKey: String?
@@ -240,7 +105,7 @@ struct LicenseView: View {
     var body: some View {
         ZStack {                                     // not Group: its modifiers would start again with every change of the branch
             if active { shell.onAppear { Startup.shared.screenShown() } }
-            else if serverConfigured && !opened { LaunchCover() }
+            else if !opened { LaunchCover() }
             else { NavStack { licensePage }.onAppear { Startup.shared.screenShown() } }
         }
         .environmentObject(journal)
@@ -257,16 +122,22 @@ struct LicenseView: View {
             Startup.shared.later { if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) } }   // show_user_touch_pose
             #endif
             WebActivation.perform = { key, done in Task { @MainActor in done(await activateFromWeb(key)) } }
-            if serverConfigured { await open() } else { openUnlocked() }
+            await open()
         }
         .task(id: opened) {                          // after `open`: only the licence page shows it
-            guard opened || !serverConfigured, let kept = await Task.detached(operation: { RecoveryKey.load() }).value else { return }
+            guard opened, let kept = await Task.detached(operation: { RecoveryKey.load() }).value else { return }
             recoveryKey = kept
         }
         .task(id: active) {                          // an app that stays open for days: the only repeated look, however the licence became active
-            while active, serverConfigured, !Task.isCancelled {
+            while active, !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 3_600_000_000_000) } catch { return }
                 await refresh()
+            }
+        }
+        .task {                                      // what the service was told meanwhile
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch { return }
+                if opened, !busy, !asking { look() }
             }
         }
         .task(id: expiry) {
@@ -278,37 +149,30 @@ struct LicenseView: View {
                 catch { return }
             }
             guard !Task.isCancelled, expiry == deadline, active else { return }
-            session = LicenseSession()
-            Scheduler.shared.eligibleUntil = .distantPast   // hết hạn -> chặn cả chạy nền
-            message = tr("Giấy phép hết hạn.")
-            // Perhaps prolonged meanwhile. Not awaited here: clearing the session has just changed `expiry`, the id of this very task, and a request made inside it would be cancelled with it.
-            if serverConfigured { Task { await submit(false) } }
+            look()
+            // Perhaps prolonged meanwhile. Not awaited here: a changed `expiry` is the id of this very task, and a request made inside it would be cancelled with it.
+            Task { await submit(false) }
         }
         .onScenePhase { p in
             if p == .active {
                 #if os(iOS)
                 MocIdle.apply()          // tuỳ chọn "Giữ màn hình sáng" (no_idle) khi trở lại foreground
                 #endif
-                if serverConfigured {
-                    reconcileScheduler()
-                    if opened { Task { await refresh() } }
-                } else {
-                    openUnlocked()
-                    reconcileScheduler()
-                }
+                if opened, !busy { look() }                    // the service may have asked meanwhile, or the time without the server is over
+                reconcileScheduler()
+                if opened { Task { await refresh() } }
             } else {
                 reconcileScheduler()   // leaving the screen: the timer stops, or the app stays awake for it
                 // Vào nền khi đã xác minh: nhờ hệ thống đánh thức chạy lịch (nếu người dùng bật + đã cấu hình).
-                if active && !awaitingNetwork { BackgroundScheduler.shared.scheduleIfNeeded() }
+                if active { BackgroundScheduler.shared.scheduleIfNeeded() }
             }
         }
         // Chạy lịch CHỈ khi đã xác minh xong và đang foreground — cùng điều kiện cổng của UI
-        // (active && !busy && !awaitingNetwork). Tránh chạy script trước khi xác minh xong hoặc khi mất mạng.
+        // (active && !busy). Tránh chạy script trước khi xác minh xong hoặc khi mất mạng.
         .onChange(of: active) { now in
             if now { Startup.shared.later { moc_root_begin() } }                                    // a script that comes first starts it itself
             reconcileScheduler()
         }
-        .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: ServiceClient.settled)) { _ in reconcileScheduler() }      // no service after all: the schedule is this process's work
         #endif
@@ -319,7 +183,7 @@ struct LicenseView: View {
             #if os(iOS)
             ServiceClient.shared.send(["op": "licence"])        // the service reads what was just confirmed again, also when the date itself did not change
             #endif
-            guard active && !awaitingNetwork else { return }
+            guard active else { return }
             Startup.shared.later {
                 guard Scheduler.shared.isEligibleNow() else { return }       // refused meanwhile
                 ServiceClient.order { there in if !there { WebControlServer.shared.restoreIfNeeded(); WebConsoleApi.startupIfNeeded() } }        // the service does both by itself
@@ -332,10 +196,10 @@ struct LicenseView: View {
         AdaptiveShell(selection: $section) {
             FilesTab(router: detail, listID: explorerID) {
                 Explorer(goHome: { explorerID = UUID() }, directory: Explorer.scripts, expiry: expiry,
-                         verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
+                         verified: active && !busy, awaitingNetwork: false)
             } document: { item in
                 FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
-                           url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
+                           url: item.url, expiry: expiry, verified: active && !busy)
             }.modifier(ShellTab(section: .files))
             if DeviceClass.isPad {
                 NavStack { studio }.modifier(ShellTab(section: .studio))
@@ -346,30 +210,24 @@ struct LicenseView: View {
             }
             NavStack { MoreScreen(studio: { AnyView(studio) }, journal: { AnyView(JournalScreen(query: $logQuery)) }, license: { AnyView(licensePage) }) }.modifier(ShellTab(section: .settings))
         }
-        .disabled(awaitingNetwork || busy)
-        .safeAreaInset(edge: .top) {
-            if awaitingNetwork {
-                VStack {
-                    Text(message)
-                    Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
-                        .disabled(busy)
-                }.padding().background(.regularMaterial)
-            }
-        }
+        .disabled(busy)
     }
 
-    private var studio: some View { Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork) }
+    private var studio: some View { Studio(expiry: expiry, verified: active && !busy) }
 
     /// "License & Device": also the first screen while the app is not activated.
     private var licensePage: some View {
         List {
-            if serverConfigured { newLicense }
+            newLicense
             Section(tr("Giấy phép hiện tại")) {
                 valueRow(tr("Trạng thái")) { Text(active ? tr("Đã kích hoạt") : tr("Chưa kích hoạt")).foregroundColor(active ? AppTheme.chosen : .secondary) }
-                if active && serverConfigured { valueRow(tr("Hết hạn"), value: expiry.formatted(date: .numeric, time: .shortened)) }
+                if active {
+                    valueRow(tr("Hết hạn"), value: session.end?.formatted(date: .numeric, time: .shortened) ?? tr("Vĩnh viễn"))
+                    valueRow(tr("Dùng không cần mạng đến"), value: expiry.formatted(date: .numeric, time: .shortened))
+                }
                 Text(message).font(.subheadline).foregroundColor(.secondary)
-                if serverConfigured { Button(tr("Kiểm tra lại")) { Task { await submit(false) } } }
-                if active && serverConfigured && !awaitingNetwork { Button(tr("Gỡ gắn thiết bị này"), role: .destructive) { confirmUnbind = true } }
+                Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
+                if active { Button(tr("Gỡ gắn thiết bị này"), role: .destructive) { confirmUnbind = true } }
             }
             if let rk = recoveryKey { recovery(rk) }
             Section {
@@ -379,7 +237,7 @@ struct LicenseView: View {
                 valueRow(tr("Tên máy"), value: UIDevice.current.name)
                 fact(tr("Số sê-ri"), "serial"); fact(tr("Địa chỉ MAC"), "wifiMac"); fact("UDID", "udid"); fact("ECID", "ecid")
             } header: { Text(tr("Thiết bị")) } footer: {
-                if serverConfigured { Text(tr("Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi thông tin máy này (các dòng trên, MAC Bluetooth, số hiệu và màn hình) tới máy chủ giấy phép.")) }
+                Text(tr("Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi tên máy, kiểu máy, số hiệu, phiên bản iOS, số sê-ri, UDID và kích thước màn hình tới máy chủ giấy phép. Ứng dụng tự kiểm tra lại mỗi ngày khi có mạng."))
             }
         }
         .listStyle(.grouped)
@@ -393,7 +251,7 @@ struct LicenseView: View {
         } message: { Text(tr("Trả lượt gắn của mã giấy phép cho thiết bị khác. Ứng dụng sẽ khoá tới khi kích hoạt lại; mã được giữ trong Keychain của máy này để bạn sao chép khi cần.")) }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                if serverConfigured { Button(tr("Kích hoạt")) { Task { await submit(true) } }.barItem().disabled(input.isEmpty || busy) }
+                Button(tr("Kích hoạt")) { Task { await submit(true) } }.barItem().disabled(input.isEmpty || busy)
             }
         }
     }
@@ -405,10 +263,7 @@ struct LicenseView: View {
     }
     /// Asked once per start.
     @MainActor private func phoneFacts() async -> [String: String] {
-        if phone.isEmpty {
-            let name = UIDevice.current.name, size = UIScreen.main.nativeBounds.size, screen = "\(Int(size.width))×\(Int(size.height))"
-            phone = await Task.detached { PhoneFacts.collect(name: name, model: DeviceModel.identifier, screen: screen, ask: WebControlServer.answer) }.value
-        }
+        if phone.isEmpty { phone = await PhoneFacts.now() }
         return phone
     }
 
@@ -443,7 +298,7 @@ struct LicenseView: View {
     private func recovery(_ rk: String) -> some View {
         Section {
             valueRow(tr("Mã"), value: LicensePolicy.maskedKey(rk))
-            if serverConfigured { Button(tr("Điền vào ô kích hoạt")) { input = rk } }
+            Button(tr("Điền vào ô kích hoạt")) { input = rk }
             #if os(iOS)
             Button(tr("Sao chép mã")) {
                 // Chỉ trên máy này (không đồng bộ Universal Clipboard), tự hết hạn sau 2 phút.
@@ -465,20 +320,21 @@ struct LicenseView: View {
 
     private func forgetRecovery() {
         recoveryError = ""
+        guard let key = recoveryKey else { return }
         Task {
-            if await Task.detached(operation: { RecoveryKey.delete() }).value { recoveryKey = nil }
+            if await Task.detached(operation: { RecoveryKey.delete(key) }).value { recoveryKey = await Task.detached { RecoveryKey.load() }.value }
             else { recoveryError = tr("Keychain không cho xoá — mã vẫn còn được lưu trên máy này.") }
         }
     }
 
     // Scheduler runs only when verified, in the background only if the user wants that. Web Control follows its own rule (ServeStep, tests/netcore).
     @MainActor private func reconcileScheduler() {
-        let may = active && !busy && !awaitingNetwork, behind = may && ScenePhaseNow.value != .active && Scheduler.shared.staysAwake
+        let may = active && !busy, behind = may && ScenePhaseNow.value != .active && Scheduler.shared.staysAwake
         if may && ScenePhaseNow.value == .active || behind { Scheduler.shared.start() } else { Scheduler.shared.stop() }
         #if os(iOS)
         if behind, ServiceClient.phase == .alone { BackgroundKeeper.shared.begin(.schedule) } else { BackgroundKeeper.shared.end(.schedule) }
         let phase = ScenePhaseNow.value, now: ServeStep.Phase = phase == .active ? .active : phase == .background ? .background : .inactive
-        switch ServeStep.next(now, licensed: active, checking: busy, offline: awaitingNetwork) {
+        switch ServeStep.next(now, licensed: active, checking: busy, offline: false) {
         case .resume: WebControlServer.shared.resume()
         case .keep: break
         case .suspend: WebControlServer.shared.suspend()
@@ -487,58 +343,33 @@ struct LicenseView: View {
         #endif
     }
 
-    @MainActor private func openUnlocked() {
-        session = .unlocked
-        Scheduler.shared.eligibleUntil = .distantFuture   // không server -> luôn hợp lệ (gồm chạy nền)
-        message = tr("Dùng không cần mã trên thiết bị này.")
+    /// Takes over what the signed answer in the Keychain allows now.
+    @MainActor private func look() {
+        LicenseGuard.changed()
+        let state = LicenseGuard.state, now = LicenseSession(state)
+        guard now != session else { return }
+        session = now
+        message = now.active ? validity() : tr(LicenseRules.message(for: state))
     }
+    private func validity() -> String { session.end.map { tr("Có hiệu lực đến ") + $0.formatted() } ?? tr("Giấy phép vĩnh viễn đang có hiệu lực.") }
 
-    /// Gỡ gắn thiết bị (như "Unbind License" của bản gốc): gọi POST /deactivate CÓ SẴN của License Server
-    /// (license-server/dist/routes/apiV1.js — không đổi server). CHỈ khi server trả valid/ok mới xoá mã trong Keychain
-    /// (giữ id thiết bị) và khoá app; lỗi mạng/máy chủ -> giữ nguyên trạng thái. Số lượt gỡ còn lại: server chưa cung cấp.
+    /// Gỡ gắn thiết bị (như "Unbind License" của bản gốc). CHỈ khi máy chủ trả lời có chữ ký là đã gỡ mới xoá mã trong Keychain (giữ id thiết bị) và khoá app; lỗi mạng/máy chủ -> giữ nguyên trạng thái.
     /// Server đã nhận thì phiên trên máy KẾT THÚC NGAY, dù Keychain có dọn được hay không (dọn lỗi thì báo riêng).
     @MainActor func unbind() async {
         guard !busy, active else { return }
         busy = true
-        turn.begin()
         Scheduler.shared.stop()
-        var unbound = false
-        defer {
-            if unbound {
-                AutomationHost.shared.requestStop()
-                session = LicenseSession()
-                Scheduler.shared.eligibleUntil = .distantPast
-            }
-            busy = false
-            checkTick &+= 1
-        }
+        defer { busy = false; checkTick &+= 1 }
         do {
-            #if !targetEnvironment(simulator)
-            guard server == "https://xtouchpr.purysever.com/api/v1/license" else {
-                message = tr("Chưa cấu hình máy chủ."); return
+            let credentials = try await Task.detached { try LicenseVault().credentials(create: false) }.value
+            switch try await LicenseLine.ask(.deactivate) {
+            case .ok: break
+            case .refused(let why): message = tr("Không gỡ gắn được: ") + tr(LicenseRules.message(for: why)); return
+            case .unreachable, .late: message = tr("Không gỡ gắn được: máy chủ không phản hồi hợp lệ."); return
             }
-            #endif
-            guard let url = URL(string: server + "/deactivate"), let host = url.host, !host.isEmpty else {
-                message = tr("Chưa cấu hình máy chủ."); return
-            }
-            let credentials = try await Task.detached { try Credentials.load() }.value
-            guard !credentials.key.isEmpty else { message = tr("Nhập mã để kích hoạt."); return }
-            var request = URLRequest(url: url, timeoutInterval: 12)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(credentials)
-            let (data, response) = try await URLSession.shared.data(for: request, delegate: LicenseRequestDelegate())
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard LicensePolicy.unbindAccepted(status: status, body: data) else {
-                let reason = (status == 200 || status == 400)
-                    ? (try? JSONDecoder().decode(LicenseReply.self, from: data))?.reason : nil
-                message = reason.map { tr("Không gỡ gắn được: ") + tr(LicenseVerifier.message(for: $0)) }
-                    ?? tr("Không gỡ gắn được: máy chủ không phản hồi hợp lệ.")
-                return
-            }
-            unbound = true
-            memory = nil
-            await Task.detached { LicenseVault.forget() }.value
+            AutomationHost.shared.requestStop()
+            session = LicenseSession()
+            guard let credentials = credentials else { return }
             // Bản gốc lưu thông tin ra tệp ("License info saved to"); ở đây giữ mã trong Keychain riêng (không lộ qua
             // Tệp/Web Control — R12-02) và CHỈ xoá khỏi credential chính khi bản khôi phục đã lưu chắc (R12-03).
             switch await Task.detached(operation: { credentials.retire() }).value {
@@ -551,142 +382,80 @@ struct LicenseView: View {
                 recoveryKey = credentials.key
                 message = tr("Đã gỡ gắn thiết bị này, nhưng Keychain không cho xoá bản mã cũ của ứng dụng. Mã cũng có ở mục \"Mã đã gỡ gắn\".")
             }
-        } catch is VaultError {
-            message = tr("Không truy cập được Keychain.")
-        } catch {
-            message = tr("Không gỡ gắn được: máy chủ không phản hồi hợp lệ.")
-        }
+        } catch { message = tr("Không truy cập được Keychain.") }
     }
 
-    /// Launch: with a remembered licence everything is usable at once, no network needed.
+    /// Launch: with a signed answer that still counts everything is usable at once, no network needed.
     @MainActor private func open() async {
-        let found = await Task.detached { () -> (LicenseMemory?, LicenseSession?) in
-            guard let m = LicenseVault.load(), let c = try? Credentials.load() else { return (nil, nil) }
-            return (m, m.session(device: c.device, key: c.key, now: Date()))
-        }.value
+        let state = await Task.detached { () -> LicenseState in LicenseVault.forgetOld(); LicenseGuard.note(); return LicenseGuard.state }.value
         opened = true
-        guard let known = found.1 else { await submit(false); return }
-        memory = found.0
-        session = known
-        Scheduler.shared.eligibleUntil = known.expiry
-        message = tr("Có hiệu lực đến ") + known.expiry.formatted()
+        session = LicenseSession(state)
+        guard active else { message = tr(LicenseRules.message(for: state)); await submit(false); return }
+        message = validity()
         checkTick &+= 1
         await refresh()
     }
     /// Once a day, unseen: nothing is locked meanwhile, no connection changes nothing.
     @MainActor private func refresh() async {
         guard active else { if !busy { await submit(false) }; return }
-        guard !busy, !asking, memory?.due(now: Date(), app: AppDetails.version()) ?? true else { return }
+        guard !busy, !asking else { return }
+        let due = await Task.detached { () -> Bool in LicenseGuard.note(); return LicenseLine.due }.value
+        guard !busy, !asking else { return }
+        look()
+        guard due || !active else { return }
         asking = true
         await submit(false, quiet: true)
         asking = false
     }
 
-    /// quiet: the daily question behind an open licence.
     /// POST /bind_code of Web Control (iOS/WebActivation.swift): the key as if it were typed here and "Kích hoạt" pressed. The field on this page stays as it is.
     @MainActor private func activateFromWeb(_ key: String) async -> WebActivation.Outcome {
-        guard serverConfigured else { return .init(message: tr("Chưa cấu hình máy chủ.")) }
         guard !busy else { return .init(message: tr("Không thể xác minh với máy chủ.")) }
-        await submit(true, key: key)
-        let ok = active && activationError.isEmpty && memory?.key == LicensePolicy.normalized(key)
-        return .init(ok: ok, message: ok || activationError.isEmpty ? message : activationError, expires: !ok ? -1 : expiry == .distantFuture ? 0 : expiry.timeIntervalSince1970)
+        let ok = await submit(true, key: key)
+        return .init(ok: ok, message: ok || activationError.isEmpty ? message : activationError, expires: !ok ? -1 : session.end?.timeIntervalSince1970 ?? 0)
     }
 
-    /// key: from Web Control instead of the field.
-    @MainActor func submit(_ activate: Bool, quiet: Bool = false, key: String? = nil) async {
-        guard serverConfigured else { openUnlocked(); return }        // không có máy chủ để hỏi: không bao giờ khoá phiên đang mở
-        guard !busy else { return }
-        if !quiet { busy = true; turn.begin(); activationError = "" }
-        let mine = turn.number
-        var late: Bool { quiet && !turn.accepts(mine) }
+    /// quiet: the daily question behind an open licence. key: from Web Control instead of the field. True: the server confirmed the licence.
+    @discardableResult @MainActor func submit(_ activate: Bool, quiet: Bool = false, key: String? = nil) async -> Bool {
+        guard !busy else { return false }
+        if !quiet { busy = true; activationError = "" }
         // Đang có giấy phép hợp lệ mà thử mã khác: mã mới hỏng thì báo ở ô kích hoạt, trạng thái giấy phép đang dùng không đổi.
-        var withdrawn = tr(LicenseVerifier.message(for: nil))                        // what a quiet question that ends the licence says
         func refuse(_ why: String) {
-            if quiet { withdrawn = why; return }
-            if activate && active && expiry > Date() { activationError = why + " " + tr("Giấy phép đang dùng được giữ nguyên.") } else { message = why }
+            if activate && active { activationError = why + " " + tr("Giấy phép đang dùng được giữ nguyên.") } else { message = why }
         }
         // MỌI lần xác minh (thủ công "Kiểm tra lại"/"Kích hoạt" lẫn khi vào foreground) đều dừng lịch
         // trong lúc xác minh; checkTick ở defer sẽ reconcile lại sau khi xong.
         if !quiet { Scheduler.shared.stop() }
-        var outcome = quiet ? LicenseSession.Outcome.unreachable : .refused
-        defer {
-            if !late {
-                let next = session.after(outcome, activating: activate, now: Date())
-                if quiet && !next.active { message = withdrawn }
-                session = next
-                // Cổng chạy nền: chỉ hợp lệ khi đã xác minh chắc (không awaitingNetwork) và license còn hạn.
-                Scheduler.shared.eligibleUntil = next.usable ? next.expiry : .distantPast
-                if !quiet { busy = false }
-                checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
-            }
-        }
+        defer { if !quiet { busy = false }; checkTick &+= 1 }
+        let entered = LicensePolicy.normalized(key ?? input)
+        if activate, entered.isEmpty { refuse(tr("Nhập mã để kích hoạt.")); return false }
         do {
-            #if !targetEnvironment(simulator)
-            guard server == "https://xtouchpr.purysever.com/api/v1/license" else {
-                refuse(tr("Chưa cấu hình máy chủ.")); return
+            let facts = await phoneFacts().filter { PhoneFacts.sent.contains($0.key) }
+            let outcome = try await LicenseLine.ask(activate ? .activate : .check, key: activate ? entered : nil, facts: facts)
+            let state = await Task.detached { () -> LicenseState in LicenseGuard.changed(); return LicenseGuard.state }.value
+            if quiet, busy { return false }                       // the user has started something else: that one tells
+            session = LicenseSession(state)
+            switch outcome {
+            case .ok:
+                if activate {
+                    // Kích hoạt lại bằng đúng mã đã gỡ gắn -> bản khôi phục không còn cần (Keychain không cho xoá thì mục đó ở lại để người dùng xoá tay).
+                    let used = recoveryKey == entered
+                    if key == nil { input = "" }
+                    if used, await Task.detached(operation: { RecoveryKey.delete(entered) }).value { recoveryKey = await Task.detached(operation: { RecoveryKey.load() }).value }
+                }
+                message = active ? validity() : tr(LicenseRules.message(for: state))
+                return active
+            case .refused(let why):
+                let malformed = activate && ["invalid", "not_found"].contains(why) && !LicensePolicy.looksIssued(entered)
+                if !activate, why == "device_unknown", entered.isEmpty, state == .none, (try? LicenseVault().credentials(create: false)?.key ?? "") == "" { message = tr("Nhập mã để kích hoạt.") }        // nothing was ever entered here
+                else { refuse(malformed ? tr("Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.") : tr(LicenseRules.message(for: why))) }
+            case .unreachable(let status):
+                if activate, status == 400 { refuse(tr("Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.")) }
+                else if active, !activate { if !quiet { message = tr("Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến ") + expiry.formatted() } }
+                else { refuse([tr("Không thể xác minh với máy chủ."), !activate && state != .none ? tr(LicenseRules.message(for: state)) : ""].filter { !$0.isEmpty }.joined(separator: " ")) }
+            case .late: if active, !activate, !quiet { message = validity() }
             }
-            #endif
-            guard let url = URL(string: server + (activate ? "/activate" : "/check")),
-                  let host = url.host, !host.isEmpty else {
-                refuse(tr("Chưa cấu hình máy chủ.")); return
-            }
-            let entered = LicensePolicy.normalized(key ?? input)
-            let credentials = try await Task.detached { () -> Credentials in
-                var c = try Credentials.load()
-                if activate { c.key = entered }
-                return c
-            }.value
-            guard !credentials.key.isEmpty else { refuse(tr("Nhập mã để kích hoạt.")); return }
-            var request = URLRequest(url: url, timeoutInterval: 12)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            let system = UIDevice.current.systemVersion, facts = await phoneFacts(), version = AppDetails.version()
-            request.httpBody = try JSONEncoder().encode(LicenseQuestion(device: credentials.device, key: credentials.key, appVersion: version, osVersion: system, info: facts))
-            let (data, response) = try await URLSession.shared.data(for: request, delegate: LicenseRequestDelegate())
-            guard !late else { return }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if (500...599).contains(status) { throw LicenseServiceError.unavailable }
-            guard status == 200 || status == 400 else { throw URLError(.badServerResponse) }
-            let result = try JSONDecoder().decode(LicenseReply.self, from: data)
-            guard status == 200, result.valid, result.reason == nil || result.reason == "ok" else {
-                let malformed = activate && ["invalid", "not_found"].contains(result.reason ?? "") && !LicensePolicy.looksIssued(entered)
-                if LicensePolicy.withdrawn(status: status, valid: result.valid, reason: result.reason) {
-                    if !activate { outcome = .refused; memory = nil; await Task.detached { LicenseVault.forget() }.value; guard !late else { return } }
-                } else if !activate && active { outcome = .unreachable }
-                refuse(malformed ? tr("Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.") : tr(LicenseVerifier.message(for: result.reason)))
-                return
-            }
-            var keys: LicenseVerifier.Keys = [:]
-            if result.signature != nil, let kid = result.kid {
-                keys = await LicenseKeys.shared.lookup(kid, base: url.deletingLastPathComponent())
-            }
-            guard let until = LicenseVerifier.expiry(result, device: credentials.device,
-                                                     keys: keys, now: Date().timeIntervalSince1970) else {
-                refuse(tr(LicenseVerifier.message(for: nil)))
-                return
-            }
-            if activate {
-                // Kích hoạt lại bằng đúng mã đã gỡ gắn -> bản khôi phục không còn cần (Keychain không cho xoá thì mục đó ở lại để người dùng xoá tay).
-                let used = recoveryKey == credentials.key
-                let forgotten = try await Task.detached { () -> Bool in try credentials.save(); return used && RecoveryKey.delete() }.value
-                if key == nil { input = "" }
-                if forgotten { recoveryKey = nil }
-            }
-            guard !late else { return }                            // the keys of the server were asked for meanwhile
-            let end = Date(timeIntervalSince1970: until)
-            let known = LicenseMemory(device: credentials.device, key: credentials.key, expiry: end, checked: Date(), app: version)
-            memory = known
-            await Task.detached { LicenseVault.save(known) }.value
-            guard !late else { return }
-            message = tr("Có hiệu lực đến ") + end.formatted()
-            outcome = .verified(end)
-        } catch is VaultError {
-            refuse(tr("Không truy cập được Keychain."))
-        } catch {
-            if LicensePolicy.preserveView(after: error, activating: activate, active: active, expiry: expiry, now: Date()) {
-                outcome = .unreachable
-                if !quiet { message = tr("Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến ") + expiry.formatted() }
-            } else { refuse(tr("Không thể xác minh với máy chủ.")) }
-        }
+        } catch { if !quiet { refuse(tr("Không truy cập được Keychain.")) } }
+        return false
     }
 }

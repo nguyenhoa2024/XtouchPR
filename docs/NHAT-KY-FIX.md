@@ -184,6 +184,16 @@ Cập nhật: 2026-12-29 06:00. 0.50 đã phát hành và cài trên hai máy; c
 | 52-11 | JS `Request`/`Response` tự ghi `content-type` cho thân chữ, `Blob`, `URLSearchParams`; `fetch` thiếu kiểu cho thân nhị phân | 0.52 | 🟡 | chỉ ghi kiểu multipart; `fetch` gửi `application/x-www-form-urlencoded` khi script không đặt, như bản gốc; `Lua/compat/jsnode/jsnet_web.js` |
 | 52-12 | `ui_element.click` thiếu `action`, `matchedText`, `targetVerified` | 0.52 | 🟡 | thêm ba mục, giữ các mục cũ; `Lua/compat/input_elements.lua` |
 | 52-13 | `notification_center_post` kiểm tham số sai thứ tự | 0.52 | 🟡 | kiểm trung tâm thông báo trước; `Lua/compat/ffi_system.c` |
+| 52-14 | Giấy phép: chỉ câu trả lời có chữ ký mới mở khóa; dùng không cần mạng tối đa 7 ngày, kể cả mã vĩnh viễn (lệnh 29/12) | 0.52 | 🟡 | `iOS/LicenseLease.swift`, `iOS/LicenseVault.swift`; giao thức 2 trong `docs/LICENSE-API.md`; phải triển khai máy chủ mới trước khi phát hành; `tests/licenselease` 330 phép kiểm + 17 với máy chủ thật trên PC |
+| 52-15 | Giấy phép: tiến trình nền và engine tự kiểm chữ ký, tự gia hạn khi app đóng | 0.52 | 🟡 | `iOS/ServiceProcess.swift`, `iOS/EngineProcess.swift`; giải quyết 41-12 (a) |
+| 52-16 | Giấy phép: mã và câu trả lời lưu trong một bản ghi, câu trả lời đến muộn bị bỏ, khóa của máy trong Secure Enclave, không gửi MAC/ECID/mã chip | 0.52 | 🟡 | 11 điểm Codex soát ra, đã sửa hết |
+| 52-17 | Web Control, WebDAV, cổng nhật ký: kiểm nguồn của yêu cầu, một chỗ đếm mật khẩu sai, đọc header một kiểu, trang không nằm trong khung của trang khác | 0.52 | 🟡 | `iOS/WebControl.swift`; 11 điểm; công cụ ngoài trình duyệt chạy như cũ; gõ thẳng địa chỉ làm thay đổi trạng thái vào trình duyệt nay bị từ chối; `tests/webserver` |
+| 52-18 | `/check_syntax` nhận script từ người chỉ có quyền xem | 0.52 | 🟡 | `tests/webserver` |
+| 52-19 | ZIP, `.xpa`, FTP: tệp hỏng hoặc ghi sai kích thước không còn gây lỗi bộ nhớ hay đầy ổ; kiểm chỗ trống trước khi giải nén | 0.52 | 🟡 | 15 điểm; `third_party/minizip-ng`, `iOS/AutoBridge.c`; `tests/fuzzdata.sh` (ASan/UBSan), zipfull, zipfiles, xui, ftpapi |
+| 52-20 | FTP: dữ liệu chỉ nhận từ chính máy chủ, câu trả lời cuối có giới hạn thời gian | 0.52 | 🟡 | như curl; `tests/compat_net`, ftpapi |
+| 52-21 | `dm.LoadDict` không nói gì khi từ điển quá lớn | 0.52 | 🟡 | nay báo lỗi; `tests/mdlua.c` |
+| 52-22 | WebDAV, cổng nhật ký: chỉnh giờ máy lúc đang tải làm ngắt kết nối; cổng nhật ký chờ mật khẩu 20 s thay vì 30 s, đọc trạng thái từ hai luồng | 0.52 | 🟡 | `iOS/NetServices.swift`; Codex soát chéo; tính theo đồng hồ chạy liên tục; phần này mới soát bằng đọc mã, chưa có bài kiểm riêng |
+| 52-23 | ZIP có mục lục nén quá lớn được mở như tệp chỉ có một mục | 0.52 | 🟡 | nay báo không mở được; `third_party/minizip-ng/mz_zip_rw.c`; `tests/zipfull.c` (mã cũ trượt) |
 | 40-08 | Cuộn danh sách: còn 2–3 khung trễ ở lần vuốt đầu, mức sàn khi không có menu nào là 1–2 | — | 🟡 | bước tiếp có thể làm: một `UIContextMenuInteraction` chung cho cả danh sách thay vì mỗi dòng một cái; cần bản đo `T/probe` để chứng minh, chưa build |
 | 40-10 | Tệp do script tạo: bản gốc ghi chủ là root (0/501), XtouchPR ghi mobile (501/501) | — | ⏳ | khác biệt có từ trước, chưa đổi; tệp của mobile dễ mở hơn |
 | T-01 | Respring, tắt mở nguồn, iPad, chữ cỡ lớn, `device.turn_off_vpn`, `app.install` | — | ⏳ | chưa thử |

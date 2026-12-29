@@ -148,10 +148,10 @@ enum XppPackage {
 
     /// Tên các gói `Payload/<tên>.xpp` trong ZIP.
     static func packages(_ zip: UpdatePackage.Zip) -> [String] {
-        var out: [String] = []
+        var out: [String] = [], seen = Set<[UInt8]>()             // by bytes, as PathBytes.equal; an archive can hold tens of thousands
         for e in zip.entries {
             let p = PathBytes.split(e.name)
-            if p.count >= 2, PathBytes.equal(p[0], "Payload"), PathBytes.hasExtension(p[1], "xpp"), !PathBytes.hidden(p[1]), !out.contains(where: { PathBytes.equal($0, p[1]) }) { out.append(p[1]) }
+            if p.count >= 2, PathBytes.equal(p[0], "Payload"), PathBytes.hasExtension(p[1], "xpp"), !PathBytes.hidden(p[1]), seen.insert(Array(p[1].utf8)).inserted { out.append(p[1]) }
         }
         return out
     }
@@ -162,9 +162,9 @@ enum XppPackage {
     struct Existing: Equatable { let name: String, file: FileOps.FileID }
     /// Cài các gói trong `.xpa` vào thư mục `dir` (thành phần tương đối `root`). Dựng trong thư mục tạm cạnh đích, kiểm `Info.lua`, rồi đổi tên — hỏng giữa
     /// chừng không để lại gói dở và không mất gói cũ; nhiều gói thì được cả hoặc không gói nào. `fault`: chèn lỗi trong test. Trùng tên ngoài phạm vi `clash` cho phép -> lỗi `Exists` nêu MỌI gói trùng. Trả tên các gói đã cài.
-    static func install(_ zip: UpdatePackage.Zip, root: URL, into dir: [String], clash: Clash, fault: ((String) throws -> Void)? = nil) throws -> [String] {
+    static func install(_ zip: UpdatePackage.Zip, root: URL, into dir: [String], clash: Clash, room: Int64? = nil, fault: ((String) throws -> Void)? = nil) throws -> [String] {
         guard !zip.entries.contains(where: { $0.name.isEmpty }) else { throw Failure(message: tr("Gói chứa tên tệp không đọc được.")) }
-        let names = packages(zip)
+        let names = packages(zip), known = Set(names.map { Array($0.utf8) })
         guard !names.isEmpty else { throw Failure(message: tr("Không thấy gói .xpp trong tệp .xpa.")) }
         let base = try AnchoredFS.openRoot(root)
         if clash != .replace {
@@ -183,7 +183,7 @@ enum XppPackage {
         var layout: [ScriptPackage.Entry] = [], indexes: [Int] = [], total = 0
         for (i, e) in zip.entries.enumerated() {
             let head = PathBytes.split(e.name)
-            guard head.count >= 2, PathBytes.equal(head[0], "Payload"), names.contains(where: { PathBytes.equal($0, head[1]) }) else { continue }
+            guard head.count >= 2, PathBytes.equal(head[0], "Payload"), known.contains(Array(head[1].utf8)) else { continue }
             let p: [String]
             do { p = Array(try ScriptPackage.components(e.name).dropFirst()) } catch { throw Failure(message: "\(error)") }
             if let last = p.last, PathBytes.equal(last, ".DS_Store") || PathBytes.hasPrefix(last, "._") { continue }
@@ -192,6 +192,7 @@ enum XppPackage {
             layout.append(ScriptPackage.Entry(path: p, isDir: PathBytes.hasSuffix(e.name, "/"), data: Data())); indexes.append(i)
         }
         do { try ScriptPackage.validateLayout(layout.map { ScriptPackage.Entry(path: ["x"] + $0.path, isDir: $0.isDir, data: $0.data) }) } catch { throw Failure(message: "\(error)") }
+        if let free = room ?? AnchoredFS.room(base), Int64(total) > free { throw Failure(message: tr("Không đủ chỗ trống để giải nén.")) }
         for (e, i) in zip2(layout, indexes) {
             if e.isDir { try AnchoredFS.makeDirs(root: base, incoming + e.path); continue }
             guard let data = zip.read(i), data.count <= maxEntry else { throw Failure(message: String(format: tr("Không đọc được %@ trong gói."), e.path.joined(separator: "/"))) }

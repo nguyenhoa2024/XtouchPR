@@ -393,5 +393,21 @@ check(err == "đã huỷ" and hook >= 1, "huỷ từ luồng khác cắt truy v�
 _, err, hook = call("inflight-tables", large)
 check(err == "đã huỷ" and hook >= 1, "huỷ khi đang liệt kê/đếm -> 'đã huỷ' (%s, handler %s lần)" % (err, hook))
 
+# --- damaged files: an answer that is valid JSON or an error, never a crash
+import random
+rnd, hurt = random.Random(7), os.path.join(tmp, "hurt.sqlite")
+con = sqlite3.connect(db)
+con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+con.close()
+whole = open(db, "rb").read()
+for i in range(60):
+    b = bytearray(whole)
+    for _ in range(rnd.randint(1, 12)):
+        b[rnd.choice([rnd.randrange(100), rnd.randrange(4096), rnd.randrange(len(b))])] = rnd.choice([0, 1, 127, 128, 255, rnd.randrange(256)])
+    if i % 7 == 0:
+        del b[rnd.randrange(len(b)):]
+    open(hurt, "wb").write(bytes(b))
+    call("tables", hurt, 1); call("columns", hurt, "t1"); call("rows", hurt, "t1", 0, 50)
+
 print("SQLITEBROWSE OK" if fails == 0 else "SQLITEBROWSE FAIL (%d)" % fails)
 sys.exit(1 if fails else 0)

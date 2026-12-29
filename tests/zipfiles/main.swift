@@ -33,6 +33,15 @@ check((try? ZipFiles.list(zip("nguoidung.zip")).map(\.name)) == ["._ghi chú", "
 let mixed = zip("tronlan.zip"), expect: [Data?] = [Data(repeating: 0x31, count: 5000), nil, Data(repeating: 0x32, count: 5000), Data("3".utf8)]
 for i in [0, 1, 2, 1, 1, 3, 0, 1, 0, 3, 2, 1, 2] { check(mixed.read(i) == expect[i], "đọc mục \(i) sau lỗi") }
 
+// an entry never writes more than the archive says; an archive that does not fit is refused before anything is written
+do { let z = zip("phinh.zip"), u = work.appendingPathComponent("phinh.bin"); fm.createFile(atPath: u.path, contents: nil); let h = try! FileHandle(forWritingTo: u)
+    check(z.entries[0].size == 5 && z.save!(0, h.fileDescriptor) == false, "longer than stated"); try! h.close()
+    check((try! fm.attributesOfItem(atPath: u.path)[.size] as! NSNumber).intValue <= 5, "written: \(try! fm.attributesOfItem(atPath: u.path)[.size]!)")
+    check(why { _ = try ZipFiles.extract(z, root: root, into: ["d"], folder: "phinh") } != "" && !there("d/phinh"), "longer than stated: nothing stays")
+    check(why { _ = try ZipFiles.extract(zip("tot.zip"), root: root, into: ["d"], folder: "chat", room: 70000) }.contains("chỗ trống") && !there("d/chat") && hidden("d").isEmpty, "no room")
+    check((try? ZipFiles.extract(zip("tot.zip"), root: root, into: ["d"], folder: "vua", room: 71000)) == "vua", "just enough room"); try! fm.removeItem(at: root.appendingPathComponent("d/vua"))
+    check((AnchoredFS.room(try! AnchoredFS.openRoot(root)) ?? 0) > 1 << 20, "free space of this disk") }
+
 // ---- giải nén
 check((try? ZipFiles.extract(zip("tot.zip"), root: root, into: ["d"], folder: "tot")) == "tot", "giải nén")
 check((try? Data(contentsOf: root.appendingPathComponent("d/tot/ảnh/hình 1.jpg"))) == Data([0xFF, 0xD8] + Array("jpg".utf8)) && (try? Data(contentsOf: root.appendingPathComponent("d/tot/ảnh/sâu/phim.mp4")))?.count == 70000, "nội dung nhị phân")

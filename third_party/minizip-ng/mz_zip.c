@@ -2605,7 +2605,7 @@ int32_t mz_zip_extrafield_find(void *stream, uint16_t type, int32_t max_seek, ui
             return MZ_OK;
         }
 
-        max_seek -= field_length - 4;
+        max_seek -= field_length + 4; /* XtouchPR: with its header */
         if (max_seek < 0)
             return MZ_EXIST_ERROR;
 

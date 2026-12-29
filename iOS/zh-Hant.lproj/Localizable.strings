@@ -25,7 +25,6 @@
 "Chưa có script nào" = "尚無腳本";
 "Chưa có tác vụ nào bật nên chưa gửi lịch nền." = "沒有已啟用的任務，因此未提交背景排程。";
 "Chưa có tác vụ. Nhấn + để thêm." = "尚無任務。點按 + 來加入。";
-"Chưa cấu hình máy chủ." = "尚未設定伺服器。";
 "Chưa cấu hình địa chỉ thiết bị." = "尚未設定裝置位址。";
 "Chưa đặt" = "未設定";
 "Chạm" = "點按";
@@ -56,7 +55,6 @@
 "Danh sách hàm Lua" = "Lua 函式列表";
 "Di chuyển…" = "搬移…";
 "Dùng khoảng trắng thay cho Tab" = "使用空格取代 Tab";
-"Dùng không cần mã trên thiết bị này." = "在此裝置上無需授權碼即可使用。";
 "Dừng" = "停止";
 "Dừng máy chủ" = "停止伺服器";
 "Dữ liệu quá dài" = "輸入內容或腳本太長";
@@ -146,7 +144,6 @@
 "Máy chủ" = "伺服器";
 "Máy chủ đã dừng" = "伺服器已停止";
 "Mã giấy phép" = "授權碼";
-"Mã không hợp lệ, hết hạn, bị thu hồi hoặc đã gắn với thiết bị khác." = "授權碼無效、已過期、已撤銷，或已綁定其他裝置。";
 "Mã vượt 256 KiB" = "程式碼超過 256 KiB";
 "Mùa thu" = "秋天";
 "Mất kết nối. Hãy xác minh lại để tiếp tục." = "連線中斷。請重新驗證以繼續。";
@@ -647,7 +644,6 @@
 "Ứng dụng chưa sẵn sàng để mở giao diện" = "App 尚未準備好顯示介面";
 "Số sê-ri" = "序號";
 "Địa chỉ MAC" = "MAC 位址";
-"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi thông tin máy này (các dòng trên, MAC Bluetooth, số hiệu và màn hình) tới máy chủ giấy phép." = "啟用或檢查授權時，App 會將此裝置的資訊（上列各項、藍牙 MAC、型號與螢幕）傳送到授權伺服器。";
 "Đọc thẳng màn hình, không cần bấm ghi" = "直接讀取螢幕，無需錄製";
 "Bản build này không có phần mở rộng ghi màn hình" = "此版本不包含螢幕錄製延伸功能";
 "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi" = "點按錄製按鈕即可開始；iOS 一律會顯示錄製指示器";
@@ -670,6 +666,7 @@
 "Chọn script vừa chạy" = "選取剛執行的腳本";
 "Còn %ld mục không hiện — dùng ô tìm để lọc." = "還有 %ld 個項目未顯示 — 請使用搜尋欄位過濾。";
 "Dữ liệu nhị phân" = "二進位資料";
+"Không đủ chỗ trống để giải nén." = "可用空間不足，無法解壓縮。";
 "Ghi ZIP thất bại (hết chỗ trống?)." = "寫入 ZIP 失敗（空間不足？）。";
 "Ghi nhật ký ra tệp" = "將日誌儲存為檔案";
 "Giao diện màu của trình soạn" = "編輯器色彩主題";
@@ -1036,3 +1033,12 @@
 "Chưa chạy được mọi script nền:" = "部分背景腳本無法啟動：";
 "Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "無法停止背景腳本，它們可能仍在執行：";
 "Không đọc được liên kết này." = "無法讀取此連結。";
+"Dùng không cần mạng đến" = "離線可用至";
+"Vĩnh viễn" = "永久";
+"Giấy phép vĩnh viễn đang có hiệu lực." = "永久授權有效。";
+"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi tên máy, kiểu máy, số hiệu, phiên bản iOS, số sê-ri, UDID và kích thước màn hình tới máy chủ giấy phép. Ứng dụng tự kiểm tra lại mỗi ngày khi có mạng." = "啟用和檢查授權時，App 會將裝置名稱、機型、型號、iOS 版本、序號、UDID 和螢幕尺寸傳送到授權伺服器。連線時 App 每天自動檢查一次。";
+"Thiết bị này đã bị chặn." = "此裝置已被封鎖。";
+"Khóa bảo mật của thiết bị đã thay đổi. Liên hệ người bán để đặt lại thiết bị." = "裝置的安全金鑰已變更。請聯絡賣家重設裝置。";
+"Phiên bản này quá cũ. Hãy cập nhật ứng dụng." = "此版本過舊。請更新 App。";
+"Đã quá thời gian dùng không cần mạng. Kết nối mạng rồi bấm “Kiểm tra lại”." = "離線使用期限已過。請連線後點一下「重新檢查」。";
+"Giờ của máy đã bị lùi. Kết nối mạng rồi bấm “Kiểm tra lại”." = "裝置時間被調回。請連線後點一下「重新檢查」。";

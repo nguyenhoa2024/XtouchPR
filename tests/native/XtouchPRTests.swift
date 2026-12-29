@@ -138,72 +138,42 @@ final class OCRPerformanceTests: XCTestCase {
 }
 #endif
 
-final class LicenseVerifierTests: XCTestCase {
-    private func check(_ fields: [String: Any], device: String = "abc",
-                       keys: LicenseVerifier.Keys = [:]) throws -> Double? {
-        let data = try JSONSerialization.data(withJSONObject: fields)
-        let reply = try JSONDecoder().decode(LicenseReply.self, from: data)
-        return LicenseVerifier.expiry(reply, device: device, keys: keys, now: 100)
+/// With the CryptoKit of the system; every rule is in tests/licenselease, which runs on Linux.
+final class LicenseLeaseTests: XCTestCase {
+    private let root = Curve25519.Signing.PrivateKey(), signer = Curve25519.Signing.PrivateKey()
+    private func token(_ purpose: String, _ fields: [String: Any], _ by: Curve25519.Signing.PrivateKey) throws -> String {
+        let text = LicenseText.toURL(try JSONSerialization.data(withJSONObject: fields))
+        return text + "." + LicenseText.toURL(try by.signature(for: Data((purpose + "\n" + text).utf8)))
     }
-
-    func testSignedLicense() throws {
-        let signer = Curve25519.Signing.PrivateKey()
-        let pem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA" +
-            signer.publicKey.rawRepresentation.base64EncodedString() + "\n-----END PUBLIC KEY-----"
-        let keys = ["one": try XCTUnwrap(LicenseKeys.parse(pem))]
-        let json = #"{"deviceHash":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","expiresAt":null,"issuedAt":"2026-01-01T00:00:00Z","licenseId":"a/\"b","valid":true}"#
-        let signature = try signer.signature(for: Data(json.utf8))
-        var fields: [String: Any] = [
-            "valid": true, "expires": 4_859_740_800, "perpetual": true, "expiresAt": NSNull(),
-            "issuedAt": "2026-01-01T00:00:00Z", "licenseId": "a/\"b",
-            "kid": "one", "signature": signature.base64EncodedString()
-        ]
-        XCTAssertEqual(try check(fields, keys: keys), 4_859_740_800)
-        XCTAssertEqual(try check(fields), 4_859_740_800)
-        XCTAssertNil(try check(fields, device: "other", keys: keys))
-        fields["expires"] = 4_859_740_801
-        XCTAssertNil(try check(fields, keys: keys))
-        fields["expires"] = 4_859_740_800
-        fields["expiresAt"] = "2027-01-01T00:00:00Z"
-        XCTAssertNil(try check(fields, keys: keys))
-        fields["expiresAt"] = NSNull()
-        fields["signature"] = Data(repeating: 0, count: 64).base64EncodedString()
-        XCTAssertNil(try check(fields, keys: keys))
-
-        let timestamp = "2027-01-01T00:00:00.999Z"
-        let finite = json.replacingOccurrences(of: "null", with: "\"" + timestamp + "\"")
-        fields["signature"] = try signer.signature(for: Data(finite.utf8)).base64EncodedString()
-        fields["expiresAt"] = timestamp
-        fields["perpetual"] = false
-        fields["expires"] = 1_798_761_600
-        XCTAssertEqual(try check(fields, keys: keys), 1_798_761_600)
-        fields["expires"] = 1_798_761_601
-        XCTAssertNil(try check(fields, keys: keys))
+    private func answer(_ kid: String, _ by: Curve25519.Signing.PrivateKey, iat: Int, until: Int) throws -> String {
+        try token("XTPR2-ANS", ["v": 2, "aud": LicenseTrust.audience, "act": "check", "kid": kid, "ok": true, "reason": "ok", "key": LicenseText.hex("K"), "dev": LicenseText.hex("D"), "dk": LicenseText.hex("P"),
+                                "nonce": "n", "iat": iat, "until": until], by)
     }
+    private func base64(_ k: Curve25519.Signing.PrivateKey) -> String { k.publicKey.rawRepresentation.base64EncodedString() }
 
-    func testLegacyGate() throws {
-        XCTAssertEqual(try check(["valid": true, "expires": 101]), 101)
-        XCTAssertNil(try check(["valid": false, "expires": 101]))
-        XCTAssertNil(try check(["valid": true, "expires": 100]))
-        XCTAssertNil(try check(["valid": true, "perpetual": true]))
+    func testSignedAnswer() throws {
+        let trust = LicenseTrust(root: base64(root), pinned: ["one": base64(signer)]), now = LicenseTime.now, iat = Int(now.wall), who = (key: "K", device: "D", deviceKey: "P")
+        func state(_ s: SealedAnswer, _ who: (key: String, device: String, deviceKey: String)) -> LicenseState { LicenseRules.state(LicenseRecord(lease: s, mark: .server(iat, now)), who: who, trust: trust, time: now) }
+        let good = try answer("one", signer, iat: iat, until: iat + 3600)
+        XCTAssertNotNil(state(.init(answer: good), who).until)
+        XCTAssertEqual(state(.init(answer: good), (key: "K", device: "other", deviceKey: "P")), .none)
+        XCTAssertEqual(state(.init(answer: String(good.split(separator: ".")[0])), who), .none)
+        XCTAssertEqual(state(.init(answer: try answer("one", root, iat: iat, until: iat + 3600)), who), .none)
+        let next = Curve25519.Signing.PrivateKey(), other = try answer("two", next, iat: iat, until: iat + 3600)
+        let fields: [String: Any] = ["v": 1, "kid": "two", "pub": base64(next), "serial": 1, "nbf": iat - 60, "exp": iat + 60]
+        XCTAssertEqual(state(.init(answer: other), who), .none)
+        XCTAssertNotNil(state(.init(answer: other, cert: try token("XTPR2-KEY", fields, root)), who).until)
+        XCTAssertEqual(state(.init(answer: other, cert: try token("XTPR2-KEY", fields, next)), who), .none)
     }
-
-    func testDenials() throws {
-        for (reason, message) in [
-            "invalid": "Mã giấy phép không hợp lệ.", "expired": "Giấy phép đã hết hạn.",
-            "revoked": "Giấy phép đã bị thu hồi.", "locked": "Giấy phép đã bị khóa.",
-            "device_limit": "Đã đạt giới hạn thiết bị."
-        ] {
-            XCTAssertEqual(LicenseVerifier.message(for: reason), message)
-            XCTAssertNil(try check(["valid": true, "expires": 101, "reason": reason]))
-        }
+    func testClock() {
+        let now = LicenseTime.now
+        XCTAssertFalse(now.boot.isEmpty)
+        XCTAssertGreaterThanOrEqual(LicenseTime.now.mono, now.mono)
+        XCTAssertNil(LicenseMark(time: now.wall + 86400, mono: 0, boot: "earlier start").now(now))
     }
-
-    func testServerUnavailable() {
-        let now = Date(timeIntervalSince1970: 100)
-        for delta in [-1.0, 0, 1] {
-            XCTAssertEqual(LicensePolicy.preserveView(after: LicenseServiceError.unavailable,
-                activating: false, active: true, expiry: now.addingTimeInterval(delta), now: now), delta > 0)
-        }
+    func testDeviceKey() throws {
+        let k = PlainSigner(key: P256.Signing.PrivateKey()), d = Data("x".utf8)
+        XCTAssertEqual(Data(base64Encoded: k.publicText)?.count, 65)
+        XCTAssertEqual(try k.sign(d).count, 64)
     }
 }

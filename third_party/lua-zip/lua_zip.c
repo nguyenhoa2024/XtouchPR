@@ -81,6 +81,8 @@ static int S_push_error(lua_State* L, int zip_error, int sys_error) {
     char buff[1024];
     if ( 0 == zip_error ) return 0;
 
+    /* XtouchPR: errno belongs to errors of the system only; libzip reads the number of a zlib error or of a detail in the same place */
+    if ( zip_error_get_sys_type(zip_error) != ZIP_ET_SYS ) sys_error = 0;
     int len = zip_error_to_str(buff, sizeof(buff), zip_error, sys_error);
     if ( len >= sizeof(buff) ) len = sizeof(buff)-1;
     lua_pushlstring(L, buff, len);
@@ -207,6 +209,7 @@ static int S_archive_close(lua_State* L) {
     err = zip_close(ar);
     if ( err != 0 ) {
         S_push_error(L, zip_error_code_zip(zip_get_error(ar)), errno);
+        zip_discard(ar); /* XtouchPR: an archive that could not be written still holds its file and memory */
         lua_error(L);
     }
 
@@ -223,8 +226,7 @@ static int S_archive_gc(lua_State* L) {
 
     S_archive_gc_refs(L, 1);
 
-    zip_unchange_all(ar);
-    zip_close(ar);
+    zip_discard(ar); /* XtouchPR: closes without writing, and never fails */
 
     return 0;
 }

@@ -228,7 +228,12 @@ int moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *outlen){
     if(len<0 || (size_t)len > MZB_MAX_ENTRY) return 1;
     unsigned char *buf=(unsigned char*)malloc(len?(size_t)len:1);
     if(!buf) return 1;
-    if(mz_zip_reader_entry_save_buffer(z->r, buf, len)!=MZ_OK){ free(buf); return 1; } /* mật khẩu sai/CRC → fail */
+    /* Exactly as many bytes as the entry says: the library's own way into a buffer does not report a shorter entry, and the rest would be whatever the memory held. */
+    int32_t got = 0, k = 0; unsigned char more;
+    int good = mz_zip_reader_entry_open(z->r)==MZ_OK;
+    while(good && got<len && (k = mz_zip_reader_entry_read(z->r, buf+got, len-got))>0) got += k;
+    good = good && got==len && mz_zip_reader_entry_read(z->r, &more, 1)==0;
+    if(mz_zip_reader_entry_close(z->r)!=MZ_OK || !good){ free(buf); return 1; }            /* a wrong password or checksum as well */
     z->at = idx;
     *out=buf; *outlen=(size_t)len; return 0;
 }

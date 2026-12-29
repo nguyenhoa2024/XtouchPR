@@ -112,7 +112,7 @@ enum WebConsoleApi {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WebControlServer.shared.turnOff() }
             return ok()
         case "/device_auth_info":
-            let (until, name, system) = DispatchQueue.main.sync { (Scheduler.shared.eligibleUntil, UIDevice.current.name, UIDevice.current.systemVersion) }
+            let (until, name, system) = DispatchQueue.main.sync { (LicenseGuard.end, UIDevice.current.name, UIDevice.current.systemVersion) }
             var d: [String: Any] = ["name": name, "system": system, "model": DeviceModel.identifier, "version": AppDetails.version(), "active": until > Date(),
                                     "expires": until == .distantFuture ? 0 : until == .distantPast ? -1 : until.timeIntervalSince1970]
             d["nowDate"] = Int(Date().timeIntervalSince1970); d["licenceName"] = ""; d["expireDate"] = WebControlServer.expireDate(until)

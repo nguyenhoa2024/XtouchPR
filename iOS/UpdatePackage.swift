@@ -47,6 +47,12 @@ enum UpdatePackage {
         return found.map { $0.name }
     }
 
+    /// An address updates may come from: encrypted, with a name, and without a user name that could be taken for one. nil = none of those.
+    static func trusted(_ address: String) -> URL? {
+        guard let u = URLComponents(string: address), u.scheme?.lowercased() == "https", u.host?.isEmpty == false, u.user == nil, u.password == nil else { return nil }
+        return u.url
+    }
+
     /// So hai chuỗi phiên bản theo nhóm số ("0.3" < "0.3.1" < "0.10").
     static func compare(_ a: String, _ b: String) -> Int {
         func parts(_ s: String) -> [Int] { s.split(whereSeparator: { !$0.isASCII || !$0.isNumber }).map { Int($0) ?? Int.max } }
@@ -187,10 +193,12 @@ enum ZipReader {
         }, save: { i, fd in
             var item = MocZipItem()
             guard moc_host_zip_item(box.h, Int32(i), &item) == 0, moc_host_zip_item_open(box.h) == 0 else { return false }
-            var piece = [UInt8](repeating: 0, count: 256 * 1024), good = true
+            var piece = [UInt8](repeating: 0, count: 256 * 1024), good = true, left = item.size      // an entry never gives more than the archive says
             while good {
                 let n = moc_host_zip_item_read(box.h, &piece, Int32(piece.count))
                 if n <= 0 { good = n == 0; break }
+                left -= numericCast(n)
+                if left < 0 { good = false; break }
                 var done = 0
                 while done < Int(n) {
                     let w = piece.withUnsafeBytes { Foundation.write(fd, $0.baseAddress! + done, Int(n) - done) }

@@ -4,7 +4,33 @@ Public License API v1 + dashboard APIs. Base công khai: `https://xtouchpr.purys
 
 Quy ước URL: chỉ chữ thường/số/`/`. Không đưa key/secret vào URL — dùng thân JSON + header `Authorization`/cookie. Mọi mutation của dashboard cần header `X-CSRF-Token`.
 
-## 1. Public License API — `/api/v1/license`
+## 0. Giao thức 2 — `/api/v2/license` (app từ 0.52)
+
+`POST /activate` · `POST /check` · `POST /deactivate`, chỉ qua HTTPS, thân JSON:
+
+| Trường | Ý nghĩa |
+|---|---|
+| `v` | `2` |
+| `key`, `device` | mã giấy phép, id bản cài |
+| `nonce`, `ts` | số ngẫu nhiên dùng một lần, giờ của máy (giây). Lệch quá 300 giây: `clock` |
+| `deviceKey` | khóa công khai P-256 của máy (65 byte, base64). Khóa riêng nằm trong Secure Enclave |
+| `proof` | chữ ký ECDSA (r‖s, base64) trên `XTPR2-REQ`, tên lệnh, sha256(key), sha256(device), nonce, ts, mỗi phần một dòng |
+| `appVersion`, `osVersion`, `info` | cho quản trị viên, không quyết định việc cấp phép |
+
+Trả lời: `{ "answer": "<nội dung>.<chữ ký>", "cert": "<nội dung>.<chữ ký>" }`, nội dung là JSON dạng base64url.
+
+- `answer` ký Ed25519 trên `XTPR2-ANS\n<nội dung>`. Mọi kết quả đều được ký, cả từ chối.
+- `cert` chỉ có khi khóa ký không phải khóa ghim trong app; ký bằng khóa gốc trên `XTPR2-KEY\n<nội dung>`.
+- Nội dung: `v, aud, act, kid, ok, reason, key, dev, dk, nonce, iat, lic, exp, until, max, used`. `key`, `dev`, `dk` là mã băm. `until` là lúc phải hỏi lại máy chủ, tối đa 7 ngày sau `iat`, không quá `exp`.
+- `reason`: `ok, invalid, expired, revoked, locked, device_limit, device_unknown, not_found, device_banned, device_mismatch, app_outdated, proof, clock, replay`.
+- HTTP 400: thân sai dạng. 429: hỏi quá nhiều. 5xx: lỗi tạm thời.
+
+Ví dụ nội dung của `answer`:
+```json
+{"v":2,"aud":"com.xtouchpr.XXTExplorer","act":"check","kid":"7a9c059829a1e022","ok":true,"reason":"ok","key":"…","dev":"…","dk":"…","nonce":"…","iat":1798500000,"lic":"42","exp":null,"until":1799104800,"max":1,"used":1}
+```
+
+## 1. Giao thức 1 — `/api/v1/license` (app tới 0.51, dừng muộn nhất 01-03-2027)
 Không cần đăng nhập. Rate-limit 60 req/phút/IP (app) + 10 r/s burst 20 (nginx).
 
 ### `POST /activate`
@@ -37,7 +63,9 @@ Xác minh lại. Request `{ key, device }`, kèm tuỳ chọn `appVersion`, `osV
 Gỡ gắn thiết bị khỏi license. Request `{ key, device }` → `{ valid, reason:"ok", expires:null }`.
 
 ### `POST /status`
-Trạng thái license cho thiết bị đã gắn (không gắn mới). Request `{ key, device }`.
+Trạng thái license cho thiết bị đã gắn (không gắn mới). Request `{ key, device }`. Trả lời của `status` và `deactivate` không có chữ ký.
+
+Máy đã dùng giao thức 2 bị từ chối ở giao thức 1 (`app_outdated`; khi kiểm tra định kỳ: `device_unknown`).
 
 ### `GET /keys`
 Public key để client xác minh chữ ký offline.
@@ -58,9 +86,10 @@ Public key để client xác minh chữ ký offline.
 Server ký canonical JSON (khóa sắp xếp tăng dần, compact) của `{deviceHash, expiresAt, issuedAt, licenseId, valid}` bằng Ed25519. `deviceHash` = SHA-256 hex của `device`. Client dựng lại đúng chuỗi byte này và xác minh bằng public key theo `kid`.
 
 ## 2. Auth (dashboard) — `/auth`
-- `POST /login` `{email,password}` → set cookie phiên (httpOnly, SameSite=Lax, Secure ở prod) → `{user:{id,email,role,name}}`.
+- `POST /login` `{email,password,code?}` → set cookie phiên (`__Host-`, httpOnly, SameSite=Strict, Secure) → `{user:{id,email,role,name}}`.
 - `GET /me` → `{user, csrfToken}`.
 - `POST /logout` → `{ok:true}`.
+- `POST /password`, `GET /sessions`, `POST /sessions/:id/end`, `POST /sessions/end-others`, `POST /2fa/setup`, `/2fa/enable`, `/2fa/disable`.
 
 ## 3. Admin API — `/admin/api` (role admin, cookie + CSRF)
 | Method · Path | Mô tả |
@@ -72,11 +101,12 @@ Server ký canonical JSON (khóa sắp xếp tăng dần, compact) của `{devic
 | `POST /licenses/:id/renew` `{days}` | Gia hạn |
 | `POST /licenses/:id/lock` · `/unlock` · `/revoke` | Đổi trạng thái |
 | `GET /licenses/:id/devices` | Thiết bị của license |
-| `GET /devices` · `POST /devices/:id/revoke` | Quản lý thiết bị |
-| `GET /users` · `POST /users` | Quản lý người dùng |
+| `GET /devices` · `POST /devices/:id/ban` · `/unban` · `/reset` | Quản lý thiết bị |
+| `GET /users` · `POST /users` · `POST /users/:id/disable` · `/enable` · `/role` · `/password` · `/2fa-off` | Quản lý người dùng |
 | `GET /products` · `GET /versions` · `POST /versions` | Sản phẩm & phiên bản |
 | `GET /logs?kind=events|audit` | Nhật ký |
-| `GET /settings` · `POST /settings/rotate` | Khóa ký & xoay khóa |
+| `GET /settings` · `PATCH /settings` | Chính sách: số ngày ngoại tuyến (1–7), ngày dừng app cũ, bắt buộc xác minh hai lớp |
+| `POST /settings/keys` · `POST /settings/keys/activate` | Chuẩn bị khóa ký, dùng khóa đã có chứng chỉ |
 
 ## 4. Client API — `/client/api` (role bất kỳ, chỉ dữ liệu của chính mình)
 `GET /overview` · `GET /licenses` · `GET /devices` · `GET /history` · `GET /account`.

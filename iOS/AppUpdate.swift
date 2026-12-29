@@ -9,7 +9,7 @@ import UIKit
     enum State: Equatable { case unknown, asking, latest, newer(Release), failed(String) }
     @Published private(set) var state = State.unknown
     private static let asked = "updateAsked"
-    private static var address: URL? { (Bundle.main.object(forInfoDictionaryKey: "MocUpdateURL") as? String).flatMap(URL.init(string:)) }
+    private static var address: URL? { (Bundle.main.object(forInfoDictionaryKey: "MocUpdateURL") as? String).flatMap(UpdatePackage.trusted) }
     static var possible: Bool { address != nil }
 
     var newer: Release? { if case .newer(let r) = state { return r }; return nil }
@@ -24,9 +24,9 @@ import UIKit
         state = .asking
         do {
             let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https" else { throw URLError(.badServerResponse) }
             let r = try JSONDecoder().decode(Release.self, from: data)
-            guard r.url.hasPrefix("https://") else { throw URLError(.badURL) }
+            guard UpdatePackage.trusted(r.url) != nil else { throw URLError(.badURL) }
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.asked)
             let info = Bundle.main.infoDictionary ?? [:], mine = info["CFBundleShortVersionString"] as? String ?? "", build = info["CFBundleVersion"] as? String ?? ""
             let order = UpdatePackage.compare(mine, r.versionName)

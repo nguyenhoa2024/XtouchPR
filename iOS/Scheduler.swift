@@ -40,15 +40,9 @@ final class Scheduler: ObservableObject {
         return backgroundEnabled && tasks.contains { $0.enabled }
     }
 
-    // Cổng hợp lệ (license) ĐỘC LẬP với foreground: app ghi mốc này mỗi khi xác minh đổi.
-    // Mở khoá (không server) -> distantFuture; có license -> hạn license; chưa xác minh/hết hạn -> quá khứ.
-    // Dùng cho cả chạy nền (cold start) lẫn foreground để KHÔNG chạy script khi license không hợp lệ.
-    private static let eligKey = "schedulerEligibleUntil"
-    var eligibleUntil: Date {
-        get { Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: Scheduler.eligKey)) }
-        set { UserDefaults.standard.set(newValue.timeIntervalSince1970, forKey: Scheduler.eligKey) }
-    }
-    func isEligibleNow() -> Bool { Date() < eligibleUntil }
+    /// How long scripts may run, from the signed answer of the licence server (LicenseGuard): nothing here can be set.
+    var eligibleUntil: Date { LicenseGuard.until }
+    func isEligibleNow() -> Bool { LicenseGuard.state.until != nil }
 
     private let storage = DispatchQueue(label: "Moc.scheduler.storage", qos: .utility)
     @Published private(set) var storageError: String?

@@ -63,6 +63,17 @@ enum AnchoredFS {
         return parts.allSatisfy(valid) ? parts : nil
     }
 
+    /// Bytes that can still be written where `dir` is. iOS makes room by clearing caches, which statvfs does not count: the larger number counts. nil = not known.
+    static func room(_ dir: Dir) -> Int64? {
+        var v = statvfs()
+        guard fstatvfs(dir.fd, &v) == 0 else { return nil }
+        var free = Int64(clamping: UInt64(v.f_bavail).multipliedReportingOverflow(by: UInt64(v.f_frsize)).partialValue)
+        #if canImport(Darwin)
+        if let p = path(dir.fd), let more = try? URL(fileURLWithPath: p, isDirectory: true).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage { free = max(free, more) }
+        #endif
+        return free
+    }
+
     /// Mở thư mục gốc (gốc là tin cậy: symlink trong đường dẫn GỐC được phân giải một lần).
     static func openRoot(_ root: URL) throws -> Dir {
         let path = root.standardizedFileURL.resolvingSymlinksInPath().path

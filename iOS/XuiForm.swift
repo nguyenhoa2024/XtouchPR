@@ -202,7 +202,7 @@ final class XuiPage: ObservableObject {
             }
         case .mail(let m): Task { @MainActor in XuiMail.compose(m, bundle: bundle) { self.note = $0 } }
         case .command(let s):
-            guard Scheduler.shared.eligibleUntil > Date() else { note = tr("Chưa xác minh giấy phép."); return }
+            guard Scheduler.shared.isEligibleNow() else { note = tr("Chưa xác minh giấy phép."); return }
             AutomationHost.shared.run(XuiRules.commandScript(s, c), label: c.label.isEmpty ? "RunCommand" : c.label, context: .init(script: nil, bundle: bundle.path)) { ok, message in
                 if ok { NotificationCenter.default.post(name: .xuiChanged, object: c.slot?.defaults) } else { self.note = message }
             }
@@ -214,7 +214,7 @@ final class XuiPage: ObservableObject {
     /// LaunchScript: đường dẫn trong gói, hoặc trong Documents (tương đối thư mục script / tuyệt đối). Tài liệu không nói gốc tương đối — UNVERIFIED.
     private func launch(_ path: String) {
         Task { @MainActor in
-            guard Scheduler.shared.eligibleUntil > Date() else { note = tr("Chưa xác minh giấy phép."); return }
+            guard Scheduler.shared.isEligibleNow() else { note = tr("Chưa xác minh giấy phép."); return }
             start(path)
         }
     }
@@ -750,7 +750,7 @@ private struct XuiLink: View {
         case .interface(let f): XuiNav(theme: theme) { XuiPageView(bundle: page.bundle, file: f, theme: theme) } title: { title }
         case .file(let f):
             if let u = cell["urlFull"]?.string.map({ URL(fileURLWithPath: $0) }) ?? XppPackage.file(page.bundle, f) {
-                XuiNav(theme: theme) { FileViewer(viewer: OpenWith.viewer(for: u), url: u, expiry: Scheduler.shared.eligibleUntil, verified: Scheduler.shared.eligibleUntil > Date()) } title: { title }
+                XuiNav(theme: theme) { FileViewer(viewer: OpenWith.viewer(for: u), url: u, expiry: Scheduler.shared.eligibleUntil, verified: Scheduler.shared.isEligibleNow()) } title: { title }
             } else { Button { page.note = String(format: tr("Gói thiếu tệp %@."), f) } label: { title } }
         case .web(let u):
             Button { web = true } label: { HStack { title; Spacer(); Image(systemName: "safari").foregroundColor(theme.tint("disclosureIndicatorColor") ?? .secondary) }.contentShape(Rectangle()) }

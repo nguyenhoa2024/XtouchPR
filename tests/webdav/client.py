@@ -35,7 +35,7 @@ try:
     r = req("OPTIONS", "/")[2]; check(r.status == 200 and r.getheader("DAV") == "1, 2" and "LOCK" in r.getheader("Allow"), "OPTIONS")
     # ghi/đọc
     check(st("PUT", "/a%20b.txt", "một") == 201 and st("PUT", "/a%20b.txt", "hai") == 204, "PUT tạo/thay")
-    code, data, r = req("GET", "/a%20b.txt"); tag = r.getheader("ETag"); check(data.decode() == "hai" and tag, "GET")
+    code, data, r = req("GET", "/a%20b.txt"); tag = r.getheader("ETag"); check(data.decode() == "hai" and tag, "GET"); check(r.getheader("Content-Security-Policy") == "sandbox" and r.getheader("X-Content-Type-Options") == "nosniff" and "sandbox" in (req("GET", "/")[2].getheader("Content-Security-Policy") or ""), "a page among the files does not run")
     check(st("GET", "/a%20b.txt", If_None_Match=tag) == 304, "304")
     check(st("PUT", "/a%20b.txt", "ba", If_None_Match="*") == 412 and st("PUT", "/a%20b.txt", "ba", If_Match='"x"') == 412 and st("PUT", "/a%20b.txt", "ba", If_Match=tag) == 204, "điều kiện")
     code, data, r = req("HEAD", "/a%20b.txt"); check(code == 200 and data == b"" and r.getheader("Content-Length") == "2", "HEAD")

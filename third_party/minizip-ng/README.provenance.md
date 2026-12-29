@@ -39,3 +39,13 @@ Cờ: `ZLIB_COMPAT` = dùng zlib hệ thống (không cần zlib-ng). `HAVE_WZAE
 
 ## Kiểm thử
 `tests/zipaes.c` (nhóm 3m trong `tests/run-automation.sh`): tạo/giải nén ZIP mật khẩu, AES-256, mật khẩu SAI → lỗi CRC, thiếu mật khẩu → lỗi, archive tiêu chuẩn, tên tệp Unicode, CRC, chống zip-slip (engine), entry lớn (~2.3 MiB round-trip). PASS + ASan/UBSan sạch + strict `-Wall -Wextra -Werror` sạch.
+
+
+## Local changes to the vendored sources (marked `XtouchPR` where a line was added)
+| File | SHA-256 of the file as published in 4.0.7 | Change |
+|---|---|---|
+| `mz_zip.c` | `9bc7bd14a426d5f03249617a3b3b8d9b8019e6c9876e44bb710982ca912b0b9a` | `mz_zip_extrafield_find` counts the 4-byte header of a skipped field, so the search always ends inside the extra field |
+| `mz_zip_rw.c` | `246435279c1716417dab6186cfe4a3258e4d9e89c65b103b6d61ca0c2616f780` | checksum records are read with the size of the chosen algorithm (at most `MZ_HASH_MAX_SIZE`); a packed central directory has a limit (`MZ_ZIP_CD_MAX_SIZE`, 64 MiB) and is unpacked into one buffer of its stated size; an archive over that limit is not opened |
+| `mz_strm_buf.c` | `1bccec528d293cc9535e1c040afddadf587ad646154740c483448d4b4088aa04` | the read buffer always starts empty at a refill |
+
+Keep these when the library is updated; `tests/zipfuzz.c` fails without them.

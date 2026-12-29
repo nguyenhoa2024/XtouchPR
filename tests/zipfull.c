@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/statvfs.h>
+#include <sys/syscall.h>
+#include <sys/statfs.h>
 #include "Bridge.h"
 void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
 void moc_hid_key(const char*n,int d){(void)n;(void)d;}
@@ -22,8 +25,14 @@ int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,siz
 int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,unsigned char**r){(void)u;(void)s;(void)rgb;(void)w;(void)h;(void)r;return 1;}
 
 
+/* A disk with almost no space left, for the question the engine asks about an open file. */
+static int nearly_full = 0;
+int fstatvfs(int fd, struct statvfs *v){
+    struct statfs s; if(syscall(SYS_fstatfs, fd, &s)) return -1;
+    memset(v, 0, sizeof *v); v->f_frsize = v->f_bsize = (unsigned long)s.f_bsize; v->f_blocks = s.f_blocks; v->f_bavail = nearly_full ? 1000 : s.f_bavail; return 0;
+}
 static int run(const char *what, const char *body, const char *dir, int size){
-    char text[2000], out[2048]; snprintf(text, sizeof text, "local D, size = '%s', %d %s", dir, size, body);
+    char text[4000], out[2048]; snprintf(text, sizeof text, "local D, size = '%s', %d %s", dir, size, body);
     int rc = moc_auto_run(text, out, sizeof out); if(rc) printf("FAIL %s, %d bytes: %s\n", what, size, out);
     return rc;
 }
@@ -39,6 +48,18 @@ int main(void){
         setrlimit(RLIMIT_FSIZE, &was);
         bad |= run("room again", "assert(file.zip(D..'/full.zip', D..'/noise') == true and file.unzip(D..'/full.zip', D..'/o') == true and file.read(D..'/o/noise') == file.read(D..'/noise'))", dir, size);
     }
+    /* 48 MiB of zeros in an archive that states another size: written as before while there is room, given up on a disk that is nearly full; a size no disk has is refused before anything is written. */
+    bad |= run("wrong sizes", "local n = 48 << 20 local h = io.open(D..'/zeros', 'wb') for _ = 1, 48 do h:write(('\\0'):rep(1 << 20)) end h:close() assert(file.zip(D..'/z.zip', D..'/zeros') == true)"
+        " local s = file.read(D..'/z.zip') local function with(size) local t, k = s:gsub((('<I8'):pack(n):gsub('%W', '%%%0')), ('<I8'):pack(size)) assert(k > 0) return t end"
+        " file.write(D..'/five.zip', with(5)) file.write(D..'/huge.zip', with(1 << 60)) assert(file.unzip(D..'/five.zip', D..'/five') == true and file.size(D..'/five/zeros') == n)", dir, 0);
+    bad |= run("no disk is so large", "local ok, e = file.unzip(D..'/huge.zip', D..'/huge') assert(ok == false and e:find('Code=-5', 1, true), e) assert(not file.exists(D..'/huge/zeros'))", dir, 0);
+    nearly_full = 1;
+    bad |= run("nearly full", "local ok, e = file.unzip(D..'/five.zip', D..'/part') assert(ok == false and e:find('Code=-5', 1, true), e) assert(file.size(D..'/part/zeros') <= 32 << 20)"
+        " assert(file.unzip(D..'/z.zip', D..'/whole') == true and file.size(D..'/whole/zeros') == 48 << 20, 'an archive with the right size is not concerned')", dir, 0);
+    nearly_full = 0;
+    /* An archive whose packed directory is over the limit of the library is not opened at all. */
+    bad |= run("packed directory", "local h = io.open(D..'/__cdcd__', 'wb') for _ = 1, 65 do h:write(('\\0'):rep(1 << 20)) end h:close() assert(file.zip(D..'/cd.zip', D..'/__cdcd__') == true)"
+        " assert(not file.unzip(D..'/cd.zip', D..'/cd'), 'opened') assert(not file.exists(D..'/cd/__cdcd__'))", dir, 0);
     char cmd[100]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); if(system(cmd)) bad = 1;
     puts(bad ? "ZIPFULL FAILED" : "ZIPFULL OK"); return bad;
 }

@@ -25,7 +25,6 @@
 "Chưa có script nào" = "Noch keine Skripte";
 "Chưa có tác vụ nào bật nên chưa gửi lịch nền." = "Keine Aufgabe ist aktiviert, daher wurde kein Hintergrundzeitplan übermittelt.";
 "Chưa có tác vụ. Nhấn + để thêm." = "Noch keine Aufgaben. Zum Hinzufügen auf + tippen.";
-"Chưa cấu hình máy chủ." = "Server nicht konfiguriert.";
 "Chưa cấu hình địa chỉ thiết bị." = "Geräteadresse nicht konfiguriert.";
 "Chưa đặt" = "Nicht festgelegt";
 "Chạm" = "Tippen";
@@ -56,7 +55,6 @@
 "Danh sách hàm Lua" = "Lua-Funktionen";
 "Di chuyển…" = "Bewegen…";
 "Dùng khoảng trắng thay cho Tab" = "Leerzeichen statt Tabs verwenden";
-"Dùng không cần mã trên thiết bị này." = "Auf diesem Gerät ohne Schlüssel nutzbar.";
 "Dừng" = "Stoppen";
 "Dừng máy chủ" = "Server stoppen";
 "Dữ liệu quá dài" = "Eingabe oder Skript ist zu lang";
@@ -146,7 +144,6 @@
 "Máy chủ" = "Server";
 "Máy chủ đã dừng" = "Server gestoppt";
 "Mã giấy phép" = "Lizenzcode";
-"Mã không hợp lệ, hết hạn, bị thu hồi hoặc đã gắn với thiết bị khác." = "Der Code ist ungültig, abgelaufen, widerrufen oder mit einem anderen Gerät verknüpft.";
 "Mã vượt 256 KiB" = "Code überschreitet 256 KiB";
 "Mùa thu" = "Herbst";
 "Mất kết nối. Hãy xác minh lại để tiếp tục." = "Verbindung unterbrochen. Zum Fortfahren erneut überprüfen.";
@@ -647,7 +644,6 @@
 "Ứng dụng chưa sẵn sàng để mở giao diện" = "Die App ist noch nicht bereit, die Oberfläche anzuzeigen";
 "Số sê-ri" = "Seriennummer";
 "Địa chỉ MAC" = "MAC-Adresse";
-"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi thông tin máy này (các dòng trên, MAC Bluetooth, số hiệu và màn hình) tới máy chủ giấy phép." = "Beim Aktivieren oder Prüfen einer Lizenz sendet die App die Angaben zu diesem Gerät (die Zeilen oben, Bluetooth-MAC, Modellnummer und Bildschirm) an den Lizenzserver.";
 "Đọc thẳng màn hình, không cần bấm ghi" = "Liest den Bildschirm direkt, keine Aufnahme nötig";
 "Bản build này không có phần mở rộng ghi màn hình" = "Dieser Build enthält die Erweiterung für Bildschirmaufnahmen nicht";
 "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi" = "Zum Starten die Aufnahmetaste antippen; iOS zeigt immer eine Aufnahmeanzeige";
@@ -670,6 +666,7 @@
 "Chọn script vừa chạy" = "Das zuletzt ausgeführte Skript auswählen";
 "Còn %ld mục không hiện — dùng ô tìm để lọc." = "%ld weitere Objekte werden nicht angezeigt — zum Filtern das Suchfeld verwenden.";
 "Dữ liệu nhị phân" = "Binärdaten";
+"Không đủ chỗ trống để giải nén." = "Nicht genügend freier Speicherplatz zum Entpacken.";
 "Ghi ZIP thất bại (hết chỗ trống?)." = "Das Schreiben des ZIP ist fehlgeschlagen (kein Speicherplatz?).";
 "Ghi nhật ký ra tệp" = "Protokolle in Dateien sichern";
 "Giao diện màu của trình soạn" = "Farbschema des Editors";
@@ -1036,3 +1033,12 @@
 "Chưa chạy được mọi script nền:" = "Nicht alle Hintergrundskripte konnten gestartet werden:";
 "Chưa dừng được script nền, có thể chúng vẫn đang chạy:" = "Die Hintergrundskripte konnten nicht beendet werden und laufen möglicherweise noch:";
 "Không đọc được liên kết này." = "Dieser Link kann nicht gelesen werden.";
+"Dùng không cần mạng đến" = "Offline nutzbar bis";
+"Vĩnh viễn" = "Unbegrenzt";
+"Giấy phép vĩnh viễn đang có hiệu lực." = "Die unbegrenzte Lizenz ist aktiv.";
+"Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi tên máy, kiểu máy, số hiệu, phiên bản iOS, số sê-ri, UDID và kích thước màn hình tới máy chủ giấy phép. Ứng dụng tự kiểm tra lại mỗi ngày khi có mạng." = "Beim Aktivieren und Prüfen der Lizenz sendet die App Gerätename, Modell, Modellnummer, iOS-Version, Seriennummer, UDID und Bildschirmgröße an den Lizenzserver. Mit Internetverbindung prüft die App einmal täglich.";
+"Thiết bị này đã bị chặn." = "Dieses Gerät ist gesperrt.";
+"Khóa bảo mật của thiết bị đã thay đổi. Liên hệ người bán để đặt lại thiết bị." = "Der Sicherheitsschlüssel des Geräts hat sich geändert. Bitte den Verkäufer, das Gerät zurückzusetzen.";
+"Phiên bản này quá cũ. Hãy cập nhật ứng dụng." = "Diese Version ist zu alt. Bitte die App aktualisieren.";
+"Đã quá thời gian dùng không cần mạng. Kết nối mạng rồi bấm “Kiểm tra lại”." = "Die Zeit für die Offline-Nutzung ist abgelaufen. Mit dem Internet verbinden und „Erneut prüfen“ tippen.";
+"Giờ của máy đã bị lùi. Kết nối mạng rồi bấm “Kiểm tra lại”." = "Die Uhr des Geräts wurde zurückgestellt. Mit dem Internet verbinden und „Erneut prüfen“ tippen.";

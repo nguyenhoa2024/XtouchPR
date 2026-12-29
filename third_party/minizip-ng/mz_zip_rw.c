@@ -26,6 +26,7 @@
 #define MZ_DEFAULT_PROGRESS_INTERVAL    (1000u)
 
 #define MZ_ZIP_CD_FILENAME              ("__cdcd__")
+#define MZ_ZIP_CD_MAX_SIZE              (64 * 1024 * 1024) /* XtouchPR */
 
 /***************************************************************************/
 
@@ -96,7 +97,11 @@ int32_t mz_zip_reader_open(void *handle, void *stream) {
         return err;
     }
 
-    mz_zip_reader_unzip_cd(reader);
+    /* XtouchPR: a packed directory over the limit is an error of the archive, not an archive with one odd entry */
+    if (mz_zip_reader_unzip_cd(reader) == MZ_SUPPORT_ERROR) {
+        mz_zip_reader_close(handle);
+        return MZ_SUPPORT_ERROR;
+    }
     return MZ_OK;
 }
 
@@ -257,6 +262,8 @@ int32_t mz_zip_reader_unzip_cd(void *handle) {
 
     if (strcmp(cd_info->filename, MZ_ZIP_CD_FILENAME) != 0)
         return mz_zip_reader_goto_first_entry(handle);
+    if (cd_info->uncompressed_size > MZ_ZIP_CD_MAX_SIZE) /* XtouchPR: the directory is unpacked into memory */
+        return MZ_SUPPORT_ERROR;
 
     err = mz_zip_reader_entry_open(handle);
     if (err != MZ_OK)
@@ -278,6 +285,7 @@ int32_t mz_zip_reader_unzip_cd(void *handle) {
         return err;
 
     mz_zip_get_cd_mem_stream(reader->zip_handle, &cd_mem_stream);
+    mz_stream_mem_set_grow_size(cd_mem_stream, (int32_t)cd_info->uncompressed_size + 1); /* XtouchPR: not copied again for every piece */
     if (mz_stream_mem_is_open(cd_mem_stream) != MZ_OK)
         mz_stream_mem_open(cd_mem_stream, NULL, MZ_OPEN_MODE_CREATE);
 
@@ -493,7 +501,7 @@ int32_t mz_zip_reader_entry_get_hash(void *handle, uint16_t algorithm, uint8_t *
         if ((err == MZ_OK) && (cur_algorithm == algorithm) && (cur_digest_size <= digest_size) &&
             (cur_digest_size <= MZ_HASH_MAX_SIZE)) {
             /* Read hash digest */
-            if (mz_stream_read(file_extra_stream, digest, digest_size) == cur_digest_size)
+            if (mz_stream_read(file_extra_stream, digest, cur_digest_size) == cur_digest_size) /* XtouchPR: the length of this record */
                 return_err = MZ_OK;
             break;
         } else {
@@ -528,6 +536,8 @@ int32_t mz_zip_reader_entry_get_first_hash(void *handle, uint16_t *algorithm, ui
         err = mz_stream_read_uint16(file_extra_stream, &cur_algorithm);
     if (err == MZ_OK)
         err = mz_stream_read_uint16(file_extra_stream, &cur_digest_size);
+    if ((err == MZ_OK) && (cur_digest_size > MZ_HASH_MAX_SIZE)) /* XtouchPR: no checksum is that long */
+        err = MZ_FORMAT_ERROR;
 
     if (algorithm)
         *algorithm = cur_algorithm;

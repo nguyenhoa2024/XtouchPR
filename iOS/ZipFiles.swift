@@ -109,7 +109,7 @@ enum ZipFiles {
 
     /// Giải nén vào thư mục MỚI tên `folder` (trùng thì thêm số) trong `dir`. Trả tên thư mục đã tạo. `tick` nhận số mục đã xong, trả false = dừng.
     /// `verify` chạy ngay trước khi đặt tên thư mục kết quả (tệp ZIP bị sửa giữa chừng -> không đưa ra).
-    static func extract(_ zip: UpdatePackage.Zip, only ids: Set<Int>? = nil, root: URL, into dir: [String], folder: String,
+    static func extract(_ zip: UpdatePackage.Zip, only ids: Set<Int>? = nil, root: URL, into dir: [String], folder: String, room: Int64? = nil,
                         verify: () throws -> Void = {}, tick: (Int) -> Bool = { _ in true }) throws -> String {
         let items = chosen(try list(zip), ids)
         guard !items.isEmpty else { throw Failure(tr("ZIP không có mục nào để giải nén.")) }
@@ -118,6 +118,10 @@ enum ZipFiles {
         do { try ScriptPackage.validateLayout(items.map { .init(path: ["x"] + $0.path, isDir: $0.isDir, data: Data()) }) }
         catch { throw Failure(tr("ZIP có các tên xung đột nhau nên không giải nén được.") + " (\(error))") }
         let base = try AnchoredFS.openRoot(root), stage = ".zip-" + UUID().uuidString
+        // Before anything is written: a full disk harms every app on the device. `room` = free space for tests.
+        var need: Int64 = 0
+        for it in items where !it.isDir { need = need.addingReportingOverflow(Int64(it.size)).overflow ? .max : need + Int64(it.size) }
+        if let free = room ?? AnchoredFS.room(base), need > free { throw Failure(tr("Không đủ chỗ trống để giải nén.")) }
         try AnchoredFS.makeDirs(root: base, dir + [stage])
         var moved = false
         defer { if !moved { discard(base, dir + [stage]) } }

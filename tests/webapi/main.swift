@@ -817,4 +817,18 @@ do {
     check(WebApiCompat.kernel(box.appendingPathComponent("b"), { remove($0) }) == nil && WebApiCompat.kernel(box, { remove($0) }) == nil, "empty folders go")
 }
 
+// what decides about a request is read in one way only
+do {
+    func got(_ s: String) -> String { switch HTTPRequest.parse(Data(s.utf8)) { case .done(let q): return "\(q.path) \(q.body.count)"; case .bad(let c): return "\(c)"; case .more: return "more" } }
+    let a = "POST /a HTTP/1.1\r\n"
+    check(got(a + "Host: x\r\nHost: x\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\nab") == "/a 2" && got(a + "X: 1\r\nX: 2\r\nX : 3\r\n\r\n") == "/a 0", "repeated, but the same")
+    for h in ["Content-Length: 2\r\nContent-Length: 1", "Host: x\r\nHost: y", "Origin: http://x\r\nOrigin: http://y", "Authorization: a\r\nAuthorization: b", "Transfer-Encoding: chunked\r\nTransfer-Encoding: gzip", "Content-Length : 2", " Content-Length: 2", "Host: x\r\n Host: x",
+              "A: b\nContent-Length: 2", "A: b\rContent-Length: 2", "A: b\0", "Content-Length: 2\r\nTransfer-Encoding: chunked"] { let r = got(a + h + "\r\n\r\nab"); check(r == "400", "two readings: \(h.debugDescription) -> \(r)") }
+    var r = HTTPRequest.Reader()
+    if case .bad(400) = r.receive(Data("PUT /f HTTP/1.1\r\nContent-Length: 2\r\nTransfer-Encoding: chunked\r\n\r\n".utf8), streamed: { _ in true }) {} else { check(false, "two lengths of an upload") }
+    let head = WebApiCompat.responseHead(200, "OK", contentType: "x", bodyCount: 0, extra: ["A": "b\r\nC: d", "E": "f\ng", "H\r\nI": "j", "K": "l"])
+    check(!head.contains("C: d") && !head.contains("f\ng") && !head.contains("I: j") && head.contains("K: l\r\n"), "no line of an answer comes from a value: \(head.debugDescription)")
+    check(WebApiCompat.errorPage(404, "<b>&").contains("404: &lt;b&gt;&amp;</h1>") && WebApiCompat.errorPage(404, "File not found").contains("404: File not found</h1>"), "words of an error page")
+}
+
 if fails == 0 { print("WEBAPI OK") } else { print("WEBAPI FAIL (\(fails))"); exit(1) }

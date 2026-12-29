@@ -37,7 +37,7 @@ enum RespringWatch {
         LaunchClock.mark("main")
         FrameMeter.shared.begin()                                                                 // only with its file in log/: a stutter measured without a special build
         LaunchListing.shared.begin(root: { Explorer.home }, folder: { Explorer.scripts }, display: { .saved() })
-        DispatchQueue.global(qos: .userInitiated).async { _ = LicenseVault.load() }              // opens the connection to the Keychain, `LicenseView.open` finds it warm
+        DispatchQueue.global(qos: .userInitiated).async { _ = LicenseGuard.state }              // opens the connection to the Keychain, `LicenseView.open` finds it warm
         MocApp.main()
     }
 }

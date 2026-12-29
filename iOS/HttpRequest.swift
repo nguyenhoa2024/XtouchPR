@@ -32,8 +32,14 @@ struct HTTPRequest {
         }
     }
 
-    /// Request line and headers. Lenient, as old tools send them: a space inside the address, unknown header lines. nil = unusable.
+    /// Headers that say where the request ends, whom it is for and who sends it: they are read in one way only.
+    private static let decisive: Set<String> = ["content-length", "transfer-encoding", "host", "origin", "authorization"]
+    /// Request line and headers. Lenient, as old tools send them: a space inside the address, unknown header lines. nil = unusable, also when one of the decisive headers comes twice with
+    /// different values or with spaces around its name, and with a zero byte or half a line end in it.
     static func head(_ text: String) -> HttpHead? {
+        var before: UInt8 = 0
+        for b in text.utf8 { if b == 0 || (b == 10) != (before == 13) { return nil }; before = b }
+        guard before != 13 else { return nil }
         var lines = text.components(separatedBy: "\r\n")
         let line = lines.removeFirst().utf8
         guard let a = line.firstIndex(of: 0x20), a > line.startIndex else { return nil }
@@ -44,7 +50,9 @@ struct HTTPRequest {
         var headers: [String: String] = [:]
         for l in lines where !l.isEmpty {
             if let c = l.utf8.firstIndex(of: 0x3A) {
-                headers[l[..<c].trimmingCharacters(in: .whitespaces).lowercased()] = l[l.utf8.index(after: c)...].trimmingCharacters(in: .whitespaces)
+                let name = l[..<c].lowercased(), key = name.trimmingCharacters(in: .whitespaces), value = l[l.utf8.index(after: c)...].trimmingCharacters(in: .whitespaces)
+                if decisive.contains(key), name != key || headers[key] ?? value != value { return nil }
+                headers[key] = value
             }
         }
         return HttpHead(method: String(decoding: line[..<a], as: UTF8.self), target: target, headers: headers, http10: http10)
@@ -82,8 +90,8 @@ struct HTTPRequest {
                 part = Data(buffer[end.upperBound...])
                 buffer = Data()
                 ending = h.ending; english = h.headers["accept-language"]?.lowercased().contains("vi") != true
-                if streamed(h) { return .stream(h, rest: part) }
                 guard h.headers["content-length"] == nil || h.headers["transfer-encoding"] == nil else { return .bad(400) }
+                if streamed(h) { return .stream(h, rest: part) }
                 guard let most = limit(h) else { return .refused(h) }
                 // A body that is described wrongly is refused, never read as an empty one.
                 guard let b = HttpBody(h, limit: most) else { return .bad(h.headers["transfer-encoding"] == nil ? 400 : 501) }

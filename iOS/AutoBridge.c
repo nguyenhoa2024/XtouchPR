@@ -2894,6 +2894,13 @@ static int no_room(const char *path, size_t n){
     if(stat(path,&st) || !S_ISREG(st.st_mode) || !st.st_size || statvfs(path,&v)) return 0;
     return (double)n > (double)v.f_bavail*(double)v.f_frsize + (double)st.st_blocks*512;
 }
+/* An entry that can only fill the disk: larger than the whole disk, or already longer than its archive says (`wrote` against `told`) with less than 256 MiB left.
+   Everything else is written until it is done or the disk says no, as the original does it. */
+static int zip_only_fills(const char *path, int fd, int64_t told, int64_t wrote){
+    struct statvfs v; if(fd < 0 ? statvfs(path,&v) : fstatvfs(fd,&v)) return 0;
+    if(fd < 0) return v.f_blocks && (double)told > (double)v.f_blocks*(double)v.f_frsize;
+    return wrote > told && (double)v.f_bavail*(double)v.f_frsize < 256.0*1024*1024;
+}
 static int file_put(lua_State *L, const char *mode){
     const char *path=path_arg(L,1); size_t n; const char *data=luaL_checklstring(L,2,&n);
     { const char *why = special_path(path); if(why){ lua_pushboolean(L,0); lua_pushstring(L,why); return 2; } }
@@ -6338,7 +6345,12 @@ static const char *PRELUDE =
  "  -- Lines that are no dots of a character are left out without a word, as there.\n"
  "  local function dict_of(text)\n"
  "    local d = matrix_dict.new()\n"
- "    for line in text:gsub('^\\xEF\\xBB\\xBF', ''):gmatch('[^\\r\\n]+') do if line:match('%S') then d:add_with_string(line) end end\n"
+ "    for line in text:gsub('^\\xEF\\xBB\\xBF', ''):gmatch('[^\\r\\n]+') do\n"
+ "      if line:match('%S') then\n"
+ "        local n, why = d:add_with_string(line)\n"
+ "        if n ~= 1 and tostring(why):find('MiB', 1, true) then error('`LoadDict`: ' .. why, 3) end       -- a limit of ours, not a wrong line: half a dictionary would find half the words\n"
+ "      end\n"
+ "    end\n"
  "    return d\n"
  "  end\n"
  "  local function reason(e) return tostring(e):match('cannot obtain information.*') end\n"
@@ -6776,11 +6788,15 @@ static int l_zip_unpack(lua_State *L){
             if(wrong) rc = 3; else { if(!lstat(full,&s)) (void)moc_fs_remove(full,0,NULL); (void)symlink(buf,full); }      /* also a folder makes room */
             continue;
         }
+        full[base] = 0; int huge = zip_only_fills(full,-1,it.size,0); full[base] = '/';
+        if(huge){ (void)moc_host_zip_item_close(z->h); rc = 5; break; }
+        int64_t wrote = 0, asked = 0;
         int fd = open(full, O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NONBLOCK, 0644), got = 0, full_disk = fd < 0 && errno == ENOSPC;
         if(fd < 0 && errno == EACCES){ (void)unlink(full); fd = open(full, O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC, 0644); }
         while(!full_disk && fd >= 0 && (got = moc_host_zip_item_read(z->h,buf,ZIP_PIECE)) > 0){
             if(stop_now()){ close(fd); free(dated); return stop_error(L); }
             for(int done=0; done<got; ){ ssize_t w = write(fd,buf+done,(size_t)(got-done)); if(w<0 && errno==EINTR) continue; if(w<=0){ full_disk = 1; break; } done += (int)w; }
+            if((wrote += got) > it.size && wrote - asked >= 16<<20){ asked = wrote; if(zip_only_fills(NULL,fd,it.size,wrote)) full_disk = 1; }
         }
         if(fd >= 0 && close(fd)) full_disk = 1;
         { struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t); }

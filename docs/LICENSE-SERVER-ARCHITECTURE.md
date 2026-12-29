@@ -9,7 +9,7 @@ XtouchPR License Server — kiến trúc tổng thể.
 
 ## 1. Nguyên tắc
 - **Tách biệt:** server không nhận và không lưu dữ liệu Lua, ảnh OCR, nội dung thiết bị hay dữ liệu cá nhân. Chỉ nhận *license key* và *device id*, và chỉ lưu **digest SHA-256** của chúng.
-- **Fail-safe cho app:** lỗi server không được làm crash app. Client có `LicensePolicy.preserveView` giữ phiên hợp lệ khi server tạm thời không truy cập được.
+- **Fail-safe cho app:** lỗi server không được làm crash app. App dùng tiếp tới 7 ngày từ lần xác nhận gần nhất.
 - **Bí mật chỉ từ môi trường:** không hard-code password/token/private key. Private key ký phản hồi được mã hóa AES-256-GCM khi lưu.
 - **URL sạch:** route thiết kế chỉ dùng chữ thường, số và `/`.
 
@@ -18,7 +18,7 @@ XtouchPR License Server — kiến trúc tổng thể.
 Client (XtouchPR iOS)                 Internet                 Ubuntu 22.04 host
 ┌─────────────────────┐          ┌──────────────┐        ┌───────────────────────────┐
 │ LicenseView         │  HTTPS   │              │        │ nginx (443, TLS, HSTS)     │
-│ LicenseVerifier     │ ───────► │  reverse     │ ─────► │   └─ proxy → 127.0.0.1:8600│
+│ LicenseLease        │ ───────► │  reverse     │ ─────► │   └─ proxy → 127.0.0.1:8600│
 │ (Ed25519 verify)    │  JSON    │  proxy       │        │ systemd: xtouchpr-license  │
 └─────────────────────┘          └──────────────┘        │   Node 24 + Express (TS)   │
                                                           │   └─ License engine        │
@@ -36,15 +36,15 @@ Client (XtouchPR iOS)                 Internet                 Ubuntu 22.04 host
 | License engine | `src/license/engine.ts` | activate/verify/refresh/deactivate/status, device-limit, expiry, lock, revoke, ký phản hồi |
 | Auth | `src/http/auth.ts` | Phiên cookie ký, RBAC admin/client |
 | Security | `src/http/security.ts` | helmet CSP, rate limit, CSRF double-submit |
-| Public API | `src/routes/apiV1.ts` | `/api/v1/license/*` |
+| Public API | `src/routes/apiV1.ts`, `src/license/protocol.ts` | `/api/v1/license/*`, `/api/v2/license/*` |
 | Admin API | `src/routes/admin.ts` | Quản trị license/device/user/product/version/log/setting |
 | Client API | `src/routes/client.ts` | Dữ liệu của chính người dùng |
 | UI (SPA) | `public/*` | Dashboard admin + khách hàng, không CDN, không icon |
 
 ## 4. Luồng chính
-1. **Activate:** app POST `{key, device}` → engine kiểm tra license (tồn tại, không revoked/locked, chưa hết hạn), gắn thiết bị nếu còn slot, trả `{valid, expires, …, signature, kid, licenseId}` đã ký Ed25519.
+1. **Activate:** app POST `{key, device}` → engine kiểm tra license (tồn tại, không revoked/locked, chưa hết hạn), gắn thiết bị nếu còn slot, trả lời có chữ ký Ed25519 ([LICENSE-API](LICENSE-API.md)).
 2. **Verify/refresh:** app định kỳ gọi lại; engine yêu cầu thiết bị đã kích hoạt và còn hiệu lực; cập nhật `last_verified_at`.
-3. **Ký phản hồi:** engine ký canonical JSON `{deviceHash, expiresAt, issuedAt, licenseId, valid}`; client xác minh bằng public key lấy ở `/api/v1/license/keys`.
+3. **Ký phản hồi:** app kiểm bằng khóa ghim sẵn, hoặc khóa có chứng chỉ của khóa gốc.
 
 ## 5. Độc lập & an toàn
 - Server chạy ở `127.0.0.1:8600`; chỉ nginx expose công khai.

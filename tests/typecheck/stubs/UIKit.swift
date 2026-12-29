@@ -486,8 +486,8 @@ public struct SymmetricKeySize { public init(bitCount: Int) {}; public static le
 public struct SymmetricKey { public func withUnsafeBytes<R>(_ b: (UnsafeRawBufferPointer) throws -> R) rethrows -> R { fatalError() }; public init<D: ContiguousBytes>(data: D) {}; public init(size: SymmetricKeySize) {} }
 public struct HMAC<H> { public static func authenticationCode<D: DataProtocol>(for: D, using: SymmetricKey) -> _Digest { fatalError() } }
 public enum P256 { public enum Signing { public struct ECDSASignature { public init<D: DataProtocol>(rawRepresentation: D) throws {}; public var rawRepresentation: Data { Data() } }
-    public struct PrivateKey { public init<D: ContiguousBytes>(rawRepresentation: D) throws {}; public func signature<D: DataProtocol>(for: D) throws -> ECDSASignature { fatalError() } }
-    public struct PublicKey { public init<D: ContiguousBytes>(x963Representation: D) throws {}; public func isValidSignature<D: DataProtocol>(_ s: ECDSASignature, for: D) -> Bool { false } } } }
+    public struct PrivateKey { public init(compactRepresentable: Bool = true) {}; public init<D: ContiguousBytes>(rawRepresentation: D) throws {}; public var rawRepresentation: Data { Data() }; public var publicKey: PublicKey { fatalError() }; public func signature<D: DataProtocol>(for: D) throws -> ECDSASignature { fatalError() } }
+    public struct PublicKey { public init<D: ContiguousBytes>(x963Representation: D) throws {}; public var x963Representation: Data { Data() }; public func isValidSignature<D: DataProtocol>(_ s: ECDSASignature, for: D) -> Bool { false } } } }
 public enum Curve25519 { public enum Signing { public struct PublicKey { public init<D: ContiguousBytes>(rawRepresentation: D) throws {}; public func isValidSignature<S: DataProtocol, D: DataProtocol>(_ s: S, for: D) -> Bool { false } } } }
 public enum AES { public enum GCM { public struct Nonce { public init<D: DataProtocol>(data: D) throws {}; public init() {} }; public struct SealedBox { public init(nonce: Nonce, ciphertext: Data, tag: Data) throws {}; public init<D: DataProtocol>(combined: D) throws {}; public var ciphertext: Data { Data() }; public var tag: Data { Data() }; public var combined: Data? { nil } }
     public static func seal<P: DataProtocol>(_ p: P, using: SymmetricKey, nonce: Nonce? = nil) throws -> SealedBox { fatalError() }; public static func open(_ b: SealedBox, using: SymmetricKey) throws -> Data { Data() } } }
@@ -639,3 +639,13 @@ public final class AVAssetWriter: NSObject {
     public func canApply(outputSettings: [String: Any]?, forMediaType: AVMediaType) -> Bool { false }; public func canAdd(_ i: AVAssetWriterInput) -> Bool { false }; public func add(_ i: AVAssetWriterInput) {}
     @discardableResult public func startWriting() -> Bool { false }; public func startSession(atSourceTime: CMTime) {}; public func endSession(atSourceTime: CMTime) {}; public func cancelWriting() {}; public func finishWriting(completionHandler: @escaping () -> Void) {}
 }
+
+public class SecAccessControl {}
+public struct SecAccessControlCreateFlags: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let privateKeyUsage = Self(rawValue: 1 << 30) }
+public func SecAccessControlCreateWithFlags(_ a: CFAllocator?, _ protection: CFTypeRef, _ flags: SecAccessControlCreateFlags, _ e: UnsafeMutablePointer<Unmanaged<AnyObject>?>?) -> SecAccessControl? { nil }
+public enum SecureEnclave { public static var isAvailable: Bool { false }
+    public enum P256 { public enum Signing { public struct PrivateKey { public init(compactRepresentable: Bool = true, accessControl: SecAccessControl) throws {}; public init(dataRepresentation: Data) throws {}; public var dataRepresentation: Data { Data() }
+        public var publicKey: _SignKey { fatalError() }; public func signature<D: DataProtocol>(for: D) throws -> _SignMade { fatalError() } } } } }
+public typealias _SignKey = P256.Signing.PublicKey; public typealias _SignMade = P256.Signing.ECDSASignature
+public enum tls_protocol_version_t { case TLSv12, TLSv13 }
+extension URLSessionConfiguration { public var tlsMinimumSupportedProtocolVersion: tls_protocol_version_t { get { .TLSv12 } set {} } }

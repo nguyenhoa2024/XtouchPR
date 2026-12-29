@@ -223,6 +223,7 @@ enum MocToast { static func show(_ t: String, orien: Int) { mock_call("toast") }
 enum AppDetails { static func version() -> String { "1.0" } }
 enum DeviceModel { static let identifier = "iPhone8,1" }
 final class BackgroundKeeper { enum Reason { case script, web }; nonisolated(unsafe) static let shared = BackgroundKeeper(); func begin(_ r: Reason) { if r == .web { mock_call("keep on") } }; func end(_ r: Reason) { if r == .web { mock_call("keep off") } } }
+enum LicenseGuard { static var end: Date { Scheduler.shared.eligibleUntil } }
 final class Scheduler { nonisolated(unsafe) static let shared = Scheduler(); var eligibleUntil = Date.distantFuture; func scriptMoved(from: String, to: String) { mock_call("task \(from) > \(to)") }; func isEligibleNow() -> Bool { true } }
 enum Daemons { static func begin() {}; static func changed() { mock_call("daemons") }; static func startupRuns() -> Bool { false }; static func startupInBackground(_ p: String) {} }
 final class AppNotices { nonisolated(unsafe) static let shared = AppNotices(); func fail(_ s: String) {} }

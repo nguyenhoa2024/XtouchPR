@@ -260,6 +260,8 @@ final class WebDav {
             }
             out = Response(status: status, headers: headers, file: File(fd: fd, offset: offset, length: length))
         }
+        // A browser shows files of any kind here, with the password it has kept for this address: pages among them are shown, but do not run.
+        out.headers += [("Content-Security-Policy", "sandbox"), ("X-Content-Type-Options", "nosniff")]
         out.headOnly = q.method == "HEAD"
         return out
     }
@@ -636,6 +638,8 @@ final class DavSession {
     }
 
     var ending: HttpHead.Ending { head?.ending ?? .server }
+    /// Signed in, for writing or for reading.
+    var admitted: Bool { access == .admin || access == .viewer }
     /// Đang nhận thân của một PUT lớn (lớp mạng nới thời hạn).
     var isUploading: Bool { put != nil && !finished }
 

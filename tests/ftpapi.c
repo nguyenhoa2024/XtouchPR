@@ -14,6 +14,7 @@
 #include <signal.h>
 #include <poll.h>
 #include <errno.h>
+#include <time.h>
 #include <sys/stat.h>
 #include "FtpBackend.h"
 
@@ -26,6 +27,7 @@ static int read_line(int fd, char *buf, size_t cap){
     buf[n]=0; return (int)n;
 }
 static void sends(int fd, const char *s){ (void)!send(fd, s, strlen(s), MSG_NOSIGNAL); }
+static int g_elsewhere = 0, g_quiet = 0;   /* PASV names an address where nobody listens; after the data nothing more is said */
 static int g_abort_stor = 0;   /* phiên 3: STOR -> RST kết nối dữ liệu + điều khiển (máy chủ sập) */
 static int g_rst_reached = 0;  /* R33-11/R34-11: 2 = máy chủ nhận >= 64 KiB rồi mới RST (client đang gửi); 1 hết giờ, 3 EOF, 4 lỗi */
 static int write_all(int fd, const void *p, size_t n){
@@ -56,9 +58,9 @@ static void handle_session(int ctrl){
         else if(!strncmp(line,"TYPE",4)) sends(ctrl,"200 type ok\r\n");
         else if(!strncmp(line,"PASV",4)){
             int dport=0; int dl=listen_any(&dport);
-            char msg[128]; snprintf(msg,sizeof msg,"227 Entering Passive Mode (127,0,0,1,%d,%d)\r\n",dport/256,dport%256);
+            char msg[128]; snprintf(msg,sizeof msg,"227 Entering Passive Mode (%s,%d,%d)\r\n",g_elsewhere?"127,0,0,9":"127,0,0,1",dport/256,dport%256);
             sends(ctrl,msg);
-            datafd=accept(dl,NULL,NULL); close(dl);   /* client kết nối ngay sau khi đọc 227 */
+            struct pollfd come={dl,POLLIN,0}; datafd=poll(&come,1,4000)==1?accept(dl,NULL,NULL):-1; close(dl);   /* client kết nối ngay sau khi đọc 227 */
         }
         else if(!strncmp(line,"SIZE",4)){
             char reply[64];
@@ -103,6 +105,7 @@ static void handle_session(int ctrl){
             sends(ctrl,"150 opening data\r\n");
             size_t off=0; while(datafd>=0 && off<g_store_len){ ssize_t w=send(datafd,g_store+off,g_store_len-off,0); if(w<=0) break; off+=(size_t)w; }
             if(datafd>=0){ close(datafd); datafd=-1; }
+            if(g_quiet){ char c; while(recv(ctrl,&c,1,0)>0){} break; }
             sends(ctrl,"226 transfer complete\r\n");
         }
         else if(!strncmp(line,"QUIT",4)){ sends(ctrl,"221 bye\r\n"); break; }
@@ -123,6 +126,14 @@ static void* server_main(void *arg){
     return NULL;
 }
 
+static void *one_session(void *arg){ int l=*(int*)arg, c=accept(l,NULL,NULL); if(c>=0) handle_session(c); return NULL; }
+static double clock_now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (double)t.tv_sec+(double)t.tv_nsec/1e9; }
+/* A file of the server, with its own listener: 0 = done. */
+static int fetch(const char *dst, char *err, size_t cap){
+    int port=0, l=listen_any(&port); pthread_t th; if(l<0 || pthread_create(&th,NULL,one_session,&l)) return -1;
+    int rc=moc_ftp_get("127.0.0.1",port,"u","p","remote.bin",dst,3000,err,cap);
+    pthread_join(th,NULL); close(l); return rc;
+}
 static int stop_now(void *ctx){ (void)ctx; return 1; }
 
 int main(void){
@@ -168,6 +179,12 @@ int main(void){
     pthread_join(th,NULL);
     if(g_rst_reached != 2){ fprintf(stderr,"máy chủ chưa tới nhánh RST khi client đang gửi (g_rst_reached=%d) — test không chứng minh gì\n", g_rst_reached); return 1; }
 
+    /* the data come from the server that was asked, whatever address it names */
+    char two[]="/tmp/moc-ftp-two.XXXXXX"; int tf=mkstemp(two); if(tf<0) return 1; close(tf);
+    g_elsewhere=1; if(fetch(two,why,sizeof why)){ fprintf(stderr,"another address in the PASV answer: %s\n",why); return 1; } g_elsewhere=0;
+    /* a server that says nothing after the data: an error in the time of MOC_FTP_REPLY_MS */
+    alarm(30); g_quiet=1; double began=clock_now(); int quiet=fetch(two,why,sizeof why); double took=clock_now()-began; g_quiet=0; alarm(0); remove(two);
+    if(!quiet || took>10){ fprintf(stderr,"quiet server: rc %d after %.1f s\n",quiet,took); return 1; }
     /* so khớp */
     FILE *f=fopen(dst,"rb"); if(!f){ fprintf(stderr,"open dst fail\n"); return 1; }
     char got[256]; size_t gl=fread(got,1,sizeof got,f); fclose(f);
