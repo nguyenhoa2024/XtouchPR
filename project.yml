@@ -8,6 +8,12 @@ options:
 settings:
   APP_VERSION: "0.51"
   APP_BUILD: "55"
+  # No folder of the machine that builds stays in the application: __FILE__ and assert() start at the top of the repository, and the linker leaves out the entries for debuggers, which name every object
+  # file (-S; the names of functions stay, for crash reports). Only in Release: a debugger needs both.
+  MOC_PATHS_Release: '"-ffile-prefix-map=$(SRCROOT)=."'
+  MOC_LINK_Release: "-Wl,-S"
+  OTHER_CFLAGS: "$(inherited) $(MOC_PATHS_$(CONFIGURATION))"      # C, C++ and Objective-C; the targets add theirs to it
+  OTHER_LDFLAGS: "$(inherited) $(MOC_LINK_$(CONFIGURATION))"
 targets:
   Moc:
     type: application

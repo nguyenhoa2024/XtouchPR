@@ -245,8 +245,8 @@ package.loaded.bit32 = bit32
 local shell = N.find_shell()
 SHELL_EXE_PATH = shell or '/bin/sh'                                       -- the other constants of this kind: system.lua
 local rootfs = lfs.attributes('/rootfs', 'mode')
-local function sh(cmd)                                                    -- the variable forces the built-in shell (tests); so does "/rootfs", which only that shell knows where the folder does not exist
-  if not os.getenv('MOC_NO_SHELL') and not (cmd and not rootfs and cmd:find('/rootfs', 1, true)) then return shell end
+local function sh(cmd)                                                    -- none while a test forces the built-in shell; so does "/rootfs", which only that shell knows where the folder does not exist
+  if N.find_shell() and not (cmd and not rootfs and cmd:find('/rootfs', 1, true)) then return shell end
 end
 local builtin                                                            -- the shell written in Lua, for systems without one (std_shell.lua)
 local function own_shell() builtin = builtin or N.part('shell')(P, N) return builtin end
