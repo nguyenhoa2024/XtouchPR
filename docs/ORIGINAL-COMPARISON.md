@@ -467,7 +467,7 @@ Stays different, on purpose:
 - Recorder: the original cuts coordinates, and the event keeps places as 1/65536 of the screen, so 200 reads 199 (375 stays 375). Ours does the same now. Times count from hid_start_record. RA lines of one event with several fingers stand between `touch.hand_begin` and `touch.hand_end`; device buttons have names (`key.down,"HOMEBUTTON"`). Pressure is written for moves only.
 - Places: `floor(x * scale)`, then turned, then limited to 0..w-1, 0..h-1. `screen.set_scale(kx, ky)` with init 1 and 2: x * ky, y * kx.
 - `:move(x, y)`: start and target cut to whole (scaled) pixels, n = ceil(distance / step_len) steps when n > 1; step i is at (x0 + c * (len * i + 1), y0 + s * len * i - c), c and s = cosine and sine of the way; then the target. Pressure and angle are checked and not used; `:off(x, y, pressure, twist)` uses them.
-- `:press(p[, speed])`: 1, 2, ... p and p once more (ours: at most 100 events or one every 4 ms). Below 1: one move with the natural pressure. The original leaves the finger down after `o:off() o:press(3) o:off()`, ours lifts it.
+- `:press(p[, speed])`: 1, 2, ... p and p once more (ours too since 0.56). Below 1: one move with the natural pressure. The original leaves the finger down after `o:off() o:press(3) o:off()`, ours lifts it.
 - Natural pressure 1 to 17 and an angle of 0 to 360 degrees at random with every event; `set_mode(1)`: angle 0. In move, less than 1 means natural.
 - `send_multi{ {what, finger, x, y[, pressure[, twist]]}, ... }`: 'on', 'off', anything else = move; a move of a finger that is up and 'on' of one that is down do nothing.
 - `setScreenScale(on, w, h)` = `screen.set_scale(750 / w, 1334 / h)`: all three values are needed (integers); pos and its lists stay unscaled.

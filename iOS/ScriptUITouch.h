@@ -69,6 +69,57 @@ static inline int ut_late(MocUiTouches *t, double now, MocUiPoint out[UT_HELD]){
     for(int i = 0; i < n; i++){ if(out[i].phase == 0) t->down++; else if(out[i].phase == 2 && t->down > 0) t->down--; }
     return n;
 }
+/* The same finger in both reports. The system tells this process that a finger came down on its window, but then drops most of the moves and often the end (measured: 14 of 200 events of a swipe of 0.3 s), so
+   a page scrolled half the way and never glided on. The listener hears everything: once both reports of a finger are known to belong together, the listener leads it and the system's moves are dropped. */
+#define UT_NEAR 6.0                                                         /* points between the two places where a finger came down */
+enum { UT_PAIRS = 12, UT_DROP = 0, UT_DELIVER = 1, UT_CHECK = 2 };
+typedef struct { int used, heard, direct, lifted; double x0, y0, x, y; } MocUiPair;       /* heard, direct: number of the finger there, -1 = not reported there */
+typedef struct { MocUiPair pair[UT_PAIRS]; } MocUiPairs;
+static inline MocUiPair *ut_pair(MocUiPairs *t, int direct, int finger){
+    for(int i = 0; i < UT_PAIRS; i++) if(t->pair[i].used && (direct ? t->pair[i].direct : t->pair[i].heard) == finger) return &t->pair[i];
+    return NULL;
+}
+static inline MocUiPair *ut_partner(MocUiPairs *t, int direct, MocUiPoint p){      /* a finger only the other side has reported, down at the same place */
+    MocUiPair *best = NULL; double least = UT_NEAR;
+    for(int i = 0; i < UT_PAIRS; i++){ MocUiPair *q = &t->pair[i]; if(!q->used || (direct ? q->direct : q->heard) >= 0) continue; double d = hypot(q->x0 - p.x, q->y0 - p.y); if(d <= least){ least = d; best = q; } }
+    return best;
+}
+static inline void ut_add(MocUiPairs *t, int direct, MocUiPoint p){
+    MocUiPair *q = NULL; for(int i = 0; i < UT_PAIRS && !q; i++) if(!t->pair[i].used) q = &t->pair[i];
+    for(int i = 0; i < UT_PAIRS && !q; i++) if(t->pair[i].lifted) q = &t->pair[i];
+    if(q) *q = (MocUiPair){1, direct ? -1 : p.finger, direct ? p.finger : -1, 0, p.x, p.y, p.x, p.y};
+}
+/* An event of the listener, in points. 1: deliver *out, which carries the number the system gave the finger. */
+static inline int ut_hear(MocUiPairs *t, MocUiPoint p, int inside, MocUiPoint *out){
+    MocUiPair *q = ut_pair(t, 0, p.finger);
+    if(p.phase == 0){
+        if(q) q->used = 0;                                                  /* an old one whose end nobody waited for */
+        if(!inside) return 0;
+        if((q = ut_partner(t, 0, p))) q->heard = p.finger; else ut_add(t, 0, p);
+        return 0;
+    }
+    if(!q || q->lifted) return 0;
+    q->x = p.x; q->y = p.y;
+    if(q->direct < 0){ if(p.phase == 2) q->lifted = 1; return 0; }          /* the system has not said anything yet */
+    *out = p; out->finger = q->direct;
+    if(p.phase == 2) q->used = 0;
+    return 1;
+}
+/* An event of the system, in points. UT_CHECK: the finger is up; should the listener have missed that, ut_left() says so a moment later. */
+static inline int ut_take(MocUiPairs *t, MocUiPoint p){
+    MocUiPair *q = ut_pair(t, 1, p.finger);
+    if(p.phase == 0){
+        if(q) q->used = 0;
+        q = ut_partner(t, 1, p);
+        if(!q) ut_add(t, 1, p); else if(q->lifted) q->used = 0; else q->direct = p.finger;
+        return UT_DELIVER;
+    }
+    if(!q) return UT_DELIVER;
+    if(q->heard < 0){ if(p.phase == 2) q->used = 0; return UT_DELIVER; }
+    return p.phase == 2 ? UT_CHECK : UT_DROP;
+}
+/* 1: the listener still leads this finger. It is forgotten. */
+static inline int ut_left(MocUiPairs *t, int finger){ MocUiPair *q = ut_pair(t, 1, finger); if(!q) return 0; q->used = 0; return 1; }
 /* The listener is only needed until the source and its places are known. */
 static inline int ut_listening(const MocUiTouches *t){ return !(t->mode == UT_NATIVE || (t->mode == UT_DIRECT && t->space != UT_NO_SPACE)); }
 #endif

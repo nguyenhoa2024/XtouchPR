@@ -33,5 +33,26 @@ int main(void){
     /* a very long first drag does not run over */
     t = fresh(); ut_seen(&t, pt(0, 1, 2), 1, 1, o); for(int i = 0; i < 200; i++) ut_seen(&t, pt(1, i, 2), 1, 1, o);
     CHECK(ut_late(&t, 2, o) == UT_HELD);
+    /* one finger in both reports (7 for the system, 1 for the listener): the listener leads, whoever speaks first */
+    for(int first = 0; first < 2; first++){
+        MocUiPairs u; memset(&u, 0, sizeof u); MocUiPoint sys = pt(0, 100.5, 400), ear = pt(0, 100, 400); sys.finger = 7;
+        if(first){ CHECK(ut_take(&u, sys) == UT_DELIVER); CHECK(!ut_hear(&u, ear, 1, o)); } else { CHECK(!ut_hear(&u, ear, 1, o)); CHECK(ut_take(&u, sys) == UT_DELIVER); }
+        for(int i = 1; i < 200; i++){ ear = pt(1, 100, 400 - i); CHECK(ut_hear(&u, ear, 0, o) == 1 && o[0].finger == 7 && o[0].y == 400 - i && o[0].phase == 1); if(i % 17 == 0){ sys.phase = 1; sys.y = 400 - i / 2; CHECK(ut_take(&u, sys) == UT_DROP); } }
+        if(first){ sys.phase = 2; CHECK(ut_take(&u, sys) == UT_CHECK); }                        /* the system is early with the end */
+        ear = pt(2, 100, 200); CHECK(ut_hear(&u, ear, 0, o) == 1 && o[0].finger == 7 && o[0].phase == 2 && o[0].y == 200); CHECK(!ut_left(&u, 7) && !ut_hear(&u, ear, 0, o));
+    }
+    {   /* the listener missed the end: a moment later the system's counts; never twice */
+        MocUiPairs u; memset(&u, 0, sizeof u); MocUiPoint sys = pt(0, 50, 50); ut_hear(&u, sys, 1, o); CHECK(ut_take(&u, sys) == UT_DELIVER); sys.phase = 2; CHECK(ut_take(&u, sys) == UT_CHECK && ut_left(&u, 1) == 1 && !ut_left(&u, 1));
+        /* the system speaks when the finger is up again: its own events count, as before */
+        sys.phase = 0; ut_hear(&u, sys, 1, o); sys.phase = 2; CHECK(!ut_hear(&u, sys, 1, o)); sys.phase = 0; CHECK(ut_take(&u, sys) == UT_DELIVER); sys.phase = 1; CHECK(ut_take(&u, sys) == UT_DELIVER); sys.phase = 2; CHECK(ut_take(&u, sys) == UT_DELIVER);
+        /* the system alone; the listener alone; a finger beside the windows */
+        memset(&u, 0, sizeof u); for(int i = 0; i < 40; i++) for(int k = 0; k < 3; k++) CHECK(ut_take(&u, pt(k, i, 9)) == UT_DELIVER);
+        for(int i = 0; i < 40; i++) for(int k = 0; k < 3; k++) CHECK(!ut_hear(&u, pt(k, i, 9), i & 1, o));
+        /* two fingers, far apart and crossed in number */
+        memset(&u, 0, sizeof u); MocUiPoint a = pt(0, 10, 10), b = pt(0, 300, 300), A = a, B = b; a.finger = 1; b.finger = 2; A.finger = 2; B.finger = 1; ut_hear(&u, a, 1, o); ut_hear(&u, b, 1, o); ut_take(&u, B); ut_take(&u, A);
+        a.phase = b.phase = 1; CHECK(ut_hear(&u, a, 1, o) && o[0].finger == 2 && o[0].x == 10); CHECK(ut_hear(&u, b, 1, o) && o[0].finger == 1 && o[0].x == 300);
+        /* not the same place: not the same finger */
+        memset(&u, 0, sizeof u); ut_hear(&u, pt(0, 10, 10), 1, o); CHECK(ut_take(&u, pt(0, 30, 10)) == UT_DELIVER && ut_take(&u, pt(1, 31, 10)) == UT_DELIVER && !ut_hear(&u, pt(1, 11, 10), 1, o));
+    }
     puts(bad ? "UI TOUCH FAILED" : "UI TOUCH OK"); return bad != 0;
 }

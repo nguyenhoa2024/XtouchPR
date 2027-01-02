@@ -92,7 +92,10 @@ enum ServiceTouch {
     private static var listening = false, waiting = false, directly = false
     private static var fingers: [Int32: UIWindow] = [:]
     // The system drops events while this process is busy, the first touch of a page keeps it busy for some 60 ms: a finger would never be lifted. The listener hears every finger.
-    private static var places: [Int32: CGPoint] = [:], down: Set<Int32> = [], lifted: [CGPoint] = []
+    private static var places: [Int32: CGPoint] = [:], down: Set<Int32> = [], lifted: [CGPoint] = [], pairs = MocUiPairs()
+    // Moves wait for the next frame, as UIKit does it: a swipe of a script has several hundred in a second, and each costs the page more time than there is between two of them.
+    private static var moves: [Int32: MocUiPoint] = [:], sent = 0.0, planned = false
+    private static let frame = 1.0 / 60
     private static func now() -> Double { ProcessInfo.processInfo.systemUptime }
 
     /// The listener for all input of the device runs only while a window takes touches, and not when UIKit delivers by itself.
@@ -116,8 +119,9 @@ enum ServiceTouch {
         let p = MocUiPoint(phase: phase, finger: finger, x: x / state.scale, y: y / state.scale)
         var out = MocUiPoint()
         let inside = phase == 0 && window(at: CGPoint(x: p.x, y: p.y)) != nil
-        if ut_seen(&state, p, inside ? 1 : 0, now(), &out) != 0 { deliver(out) }
+        if ut_seen(&state, p, inside ? 1 : 0, now(), &out) != 0 { follow(out) }
         else if state.count > 0 { wait() }
+        if ut_hear(&pairs, p, inside ? 1 : 0, &out) != 0, Int(state.mode) == UT_DIRECT, fingers[out.finger] != nil { follow(out) }
         if inside { down.insert(finger) }
         if phase == 2, down.remove(finger) != nil { lifted.append(CGPoint(x: p.x, y: p.y)); if down.isEmpty { settle() } }
     }
@@ -129,7 +133,8 @@ enum ServiceTouch {
             guard down.isEmpty, !fingers.isEmpty, Int(state.mode) != UT_NATIVE else { return }
             for finger in Array(fingers.keys) {
                 let last = places[finger] ?? .zero, at = ends.min { hypot($0.x - last.x, $0.y - last.y) < hypot($1.x - last.x, $1.y - last.y) } ?? last
-                deliver(MocUiPoint(phase: 2, finger: finger, x: Double(at.x), y: Double(at.y)))
+                follow(MocUiPoint(phase: 1, finger: finger, x: Double(at.x), y: Double(at.y)))
+                follow(MocUiPoint(phase: 2, finger: finger, x: Double(at.x), y: Double(at.y)))
             }
         }
     }
@@ -140,15 +145,37 @@ enum ServiceTouch {
             waiting = false
             var list = [MocUiPoint](repeating: MocUiPoint(), count: UT_HELD)
             let n = Int(ut_late(&state, now(), &list))
-            for p in list.prefix(n) { deliver(p) }
+            for p in list.prefix(n) { follow(p) }
             if n == 0, state.count > 0 { wait() }
         }
     }
     static func direct(_ raw: MocUiPoint, _ context: UInt32) {
         let corner = ScriptOverlay.window(context: context)?.frame.origin ?? .zero
         var out = MocUiPoint()
-        if ut_direct(&state, raw, Double(corner.x), Double(corner.y), &out) != 0 { deliver(out) }
+        if ut_direct(&state, raw, Double(corner.x), Double(corner.y), &out) != 0 {
+            switch Int(ut_take(&pairs, out)) {
+            case UT_DELIVER: follow(out)
+            case UT_CHECK: let last = out; DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { if ut_left(&pairs, last.finger) != 0 { follow(last) } }
+            default: break
+            }
+        }
         refresh()
+    }
+    /// Passes a finger on: the newest place once in a frame, a finger that comes down or goes up at once.
+    private static func follow(_ p: MocUiPoint) {
+        guard p.phase == 1 else { flush(); deliver(p); return }
+        moves[p.finger] = p
+        let left = sent + frame - now()
+        if left <= 0 || left > frame { flush(); return }
+        guard !planned else { return }
+        planned = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + left) { planned = false; flush() }
+    }
+    private static func flush() {
+        guard !moves.isEmpty else { return }
+        let list = moves.values.sorted { $0.finger < $1.finger }
+        moves = [:]; sent = now()
+        for p in list { deliver(p) }
     }
     /// UIKit has delivered a touch by itself.
     static func native() {
@@ -186,6 +213,7 @@ enum ServiceTouch {
     }
     static func forget(_ w: UIWindow) {
         moc_ui_app_forget(Unmanaged.passUnretained(w).toOpaque())
+        for (finger, window) in fingers where window === w { moves[finger] = nil }
         fingers = fingers.filter { $0.value !== w }
     }
     static func report() -> [String: Any] {

@@ -107,7 +107,7 @@ static int l_matcher_open(lua_State *L){                                    /* (
 /* ---------- glyph lines of matrix_dict: "BITS$word$left.right.points$height.width", bits column by column ---------- */
 static int l_to_matrix(lua_State *L){
     Img *im=moc_img_live(L,1); size_t wl; const char *word=luaL_checklstring(L,2,&wl); luaL_argcheck(L,wl>0,2,"non-empty string expected"); int w=im->w, h=im->h, points=0, n=0, v=0;
-    if(w<1 || h<1 || w>MD_MAX_SIDE || h>MD_MAX_SIDE || wl>MD_MAX_WORD){ lua_pushnil(L); lua_pushfstring(L,"image:to_matrix: ảnh tối đa %dx%d, chữ tối đa %d byte",MD_MAX_SIDE,MD_MAX_SIDE,MD_MAX_WORD); return 2; }
+    if(w<1 || h<1 || wl>MD_MAX_WORD){ lua_pushnil(L); lua_pushfstring(L,"image:to_matrix: ảnh rỗng, hoặc chữ dài hơn %d byte",MD_MAX_WORD); return 2; }      /* any size, as the original; a dictionary takes glyphs up to MD_MAX_SIDE */
     size_t hex=((size_t)w*(size_t)h+3)/4; luaL_Buffer b; char *out=luaL_buffinitsize(L,&b,hex); im=moc_img_live(L,1);
     for(int x=0;x<w;x++) for(int y=0;y<h;y++){
         const unsigned char *p=im->rgba+4*((size_t)y*(size_t)w+(size_t)x); int on=im->dark_fg?p[0]+p[1]+p[2]<384:(p[0]&p[1]&p[2])==255; points+=on; v=v*2+on;

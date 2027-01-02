@@ -96,10 +96,15 @@ do
   -- One event where the finger is, then a step of `step_len` pixels after every delay. The last step may pass the target; the finger then goes back to it, as in the original. The way is counted in whole
   -- pixels of the screen, also with screen.set_scale, and one that is no longer than a step is gone at once, without a pause. The places in between lie beside the straight line: by the cosine of its angle,
   -- added to x and taken from y (recorded on the original in 25 directions, tests/compat/observed_n4touch.lua).
-  -- A step with a short pause (0.1 ms is the default) takes the original 0.3 to 1.5 ms, 0.85 on average while the screen is being drawn and about 1.1 on an idle phone, whatever the length of the step and
-  -- the pause. A sleep after an event is as uneven here, so the steps follow the clock: the next one waits until its time has come, and one that is late does not wait. After a longer stop the clock starts
-  -- again from there (a list would jump otherwise). Measured on the same phone against 1.3.8-20261225, 29 Dec 2026 and 2 Jan 2027.
+  -- A step with a short pause (0.1 ms is the default) takes the original about 0.85 ms on an idle phone and 1.1 to 2.4 while the screen is being drawn: it sleeps once after every event and a sleep is as long as
+  -- the system makes it. So every step sleeps once here too, and a busy phone slows both down alike; only a sleep that was shorter than usual is made up for, when the finger is more than half a millisecond early.
+  -- (A second sleep to fill up every step overshot and made swipes up to a quarter slower.) Measured on two phones against 1.3.8-20261225, 29 Dec 2026 and 2 Jan 2027.
   local BEAT, SHORT, clock = 0.00085, 0.5, sys.time
+  -- One sleep, and more only while the schedule is more than half a millisecond ahead. Returns when this step was over by the schedule; one that is late starts it again from now.
+  local function pause(ms, due, beat)
+    sleep(ms) due = due + beat local now = clock() local left = due - now if left < 0 or left > 0.01 then return now end      -- also when the clock was set
+    while left > 0.0005 do sleep(min(ms, left * 1000)) left = due - clock() if left > 0.01 then return clock() end end return due
+  end
   local set_scale, get_scale = screen.set_scale, P.view_scale
   local function move_pixel(id, x, y) local kx, ky = get_scale() if kx == 1 and ky == 1 then return move(id, x, y) end set_scale(1, 1) local ok, e = move(id, x, y) set_scale(kx, ky) return ok, e end
   function T:move(...)                                                                         -- pressure and angle are checked, but only :off() uses them
@@ -113,8 +118,7 @@ do
       for i = 1, steps > 1 and steps < HUGE and steps or 0 do
         if delay >= SHORT then sleep(delay)
         elseif delay > 0 then
-          due = due + BEAT local left = due - clock() if left > 2 * BEAT or left < -4 * BEAT then due = clock() left = 0 end      -- the clock was set, or a longer stop
-          while left > 0.00005 and left <= 2 * BEAT do sleep(min(delay, left * 1000)) left = due - clock() end
+          due = pause(delay, due, BEAT)
         end
         ok, e = move_pixel(id, px + ux * (len * i + 1), py + uy * len * i - ux) if not ok then error(e, 2) end
       end
@@ -123,7 +127,8 @@ do
     self._x, self._y = x, y return self
   end
   T.move_to = T.move
-  -- Milliseconds per unit of pressure, measured on the original for the speeds 1..100. One event per unit and the last one again; the original does so above 100 units too, but one every 4 ms is all a screen delivers.
+  -- Milliseconds per unit of pressure on an idle phone, measured on the original for the speeds 1..100. One event per unit and the last one again, a short sleep after each but at speed 100: above a page that listens
+  -- :press(500, 50) takes the original 450 to 480 ms instead of 210.
   local PACE = { { 1, 1.1 }, { 25, 0.57 }, { 50, 0.42 }, { 75, 0.39 }, { 90, 0.35 }, { 99, 0.32 }, { 100, 0.03 } }
   function T:press(...)
     local n, force, speed = select('#', ...), ...
@@ -131,8 +136,11 @@ do
     if not f then bad(1, '1(pressure)', ':press', 'number', plain(n, 1, force)) end if not s then bad(1, '2(speed)', ':press', 'number', plain(n, 2, speed)) end
     f, s = max(0, min(10000, f)), max(1, min(100, s))
     local rate = PACE[1][2] for i = 2, #PACE do local a, b = PACE[i - 1], PACE[i] if s >= a[1] then rate = a[2] + (b[2] - a[2]) * min(1, (s - a[1]) / (b[1] - a[1])) end end
-    local id, total = land(self), f * rate local steps = min(floor(f), max(100, ceil(total / 4)))
-    for i = 1, steps do local ok, e = move(id, self._x, self._y, f * i / steps) if not ok then error(e, 2) end sleep(total / steps) end
+    local id, steps, due = land(self), floor(f), clock()
+    for i = 1, steps do
+      local ok, e = move(id, self._x, self._y, i) if not ok then error(e, 2) end
+      if s < 100 then due = pause(min(0.1, rate), due, rate / 1000) elseif i % 50 == 0 then sleep(0) end      -- Stop is heard there
+    end
     local ok, e = move(id, self._x, self._y, f >= 1 and f or nil) if not ok then error(e, 2) end return self
   end
   function T:off(...)

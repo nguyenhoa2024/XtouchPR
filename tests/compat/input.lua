@@ -55,7 +55,8 @@ do                                                                              
   near(timed(function() local t = touch.on(100, 700):step_len(10):step_delay(50) for i = 1, 10 do t:move(100 + i, 700) end t:off() end), 0, 40, 'short ways without a pause')          -- counted on the phone, 24 Dec 2026
   near(timed(function() touch.on(100, 700):step_len(10):step_delay(10):move(600, 700):off() end), 500, 900, '50 steps of 10 ms') near(timed(function() touch.tap(300, 700) end), 15, 60, 'tap') near(timed(function() touch.tap(300, 700, 100, 100) end), 200, 320, 'tap 100 100')
   near(timed(function() touch.on(300, 700):press(1000, 1):off() end), 1000, 1900, 'press at speed 1') do local best = math.huge for _ = 1, 3 do best = math.min(best, timed(function() touch.on(300, 700):press():off() end)) end near(best, 20, 120, 'press') end      -- the quickest of three: a busy PC only makes it longer
-  s = sent(function() touch.on(300, 700):press(500):off() end) assert(s:find('touch.move(1,300,700,500,0)\ntouch.off', 1, true), s)
+  s = sent(function() touch.on(300, 700):press(500):off() end) assert(s:find('touch.move(1,300,700,500,0)\ntouch.off', 1, true), s) eq(select(2, s:gsub('touch.move', '')), 501, 'one event per unit, and the last again')
+  local t = timed(function() touch.on(300, 700):press(500, 50):off() end) assert(t > 195, 'press(500, 50) took ' .. t)
 end
 eq(sent(function() touch.send_multi { { 'on', 1, 10, 20 }, { 'on', 2, 30, 40 }, { 'move', 3, 5, 5 }, 7 } touch.send_multi { { 'move', 1, 11, 21 }, { 'off', 2, 30, 40 }, { 'on', 1, 50, 50 } } touch.off(1) end),
   'touch.on(1,10,20,0,0)\ntouch.on(2,30,40,0,0)\ntouch.move(1,11,21,0,0)\ntouch.off(2,30,40,0,0)\ntouch.off(1,11,21,0,0)\n')
