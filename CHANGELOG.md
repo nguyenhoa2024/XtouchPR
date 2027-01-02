@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## Chưa phát hành
+## 0.55 (build 59) — 2027-01-02
 
 ### Tối ưu
 - Vuốt từng bước bằng `touch.on(x, y):move()` nhanh hơn, theo nhịp trung bình của bản gốc.
