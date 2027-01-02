@@ -39,7 +39,8 @@ check('app.run again', function(v) return v == 0 end, app.run, target) sys.mslee
 check('app.quit', function(ok, alive) return ok == nil and alive == false end, function() local ok = app.quit(target) sys.msleep(1500) return ok, app.is_running(target) end)
 check('app.open_url', function(ok, b) return ok == true and b == 'com.apple.Preferences' end, function() local ok = app.open_url('prefs:root=General') sys.msleep(2500) local b = app.front_bid() app.close('com.apple.Preferences') return ok, b end)
 check('sys.alert over another app', any, function() app.run('com.apple.Preferences') sys.msleep(1500) local r = sys.alert('XtouchPR api_check', 2, 'test', 'OK') app.close('com.apple.Preferences') return r end)
-check('sys.toast over another app', function(d) return d > 0.0005 end, function() app.run(target) sys.msleep(2000) local d = changed(function() sys.toast('XtouchPR: toast over another application') end) app.close(target) return d end)
+-- As in the original: seen by the user, not by screen.image (0.53).
+check('sys.toast is not in pictures', function(d) return d <= 0.0005 end, function() app.run(target) sys.msleep(2000) local d = changed(function() sys.toast('XtouchPR: toast over another application') end) app.close(target) return d end)
 check('pasteboard', function(v) return v == 'api_check' end, function() local old = pasteboard.read() pasteboard.write('api_check') local v = pasteboard.read() pasteboard.write(old or '') return v end)
 check('http.get', function(c) return c == 200 end, http.get, 'https://www.apple.com/library/test/success.html', 10)
 check("require 'socket.http'", function(t) return type(t) == 'table' end, require, 'socket.http') check("require 'sqlite3'", function(t) return type(t) == 'table' end, require, 'sqlite3') check("require 'lcurl'", function(t) return type(t) == 'table' end, require, 'lcurl')

@@ -404,6 +404,9 @@ static double point_scale(int k){ return (gOrien==1 || gOrien==2)==k ? gScaleX :
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
 static unsigned char *gUpright; static int gUW, gUH;                         /* the picture before turning while gOrien is not 0; its memory is used for the next one */
 static void free_upright(void){ free(gUpright); gUpright = NULL; gUW = gUH = 0; }
+/* The pixels of the last whole picture of the screen whose image was given back: the next picture is drawn there. 4 MB of new pages took a third of the time of screen.image(). */
+static unsigned char *gSpare; static int gSpareW, gSpareH, gWholeW, gWholeH;
+static void free_spare(void){ free(gSpare); gSpare = NULL; gSpareW = gSpareH = 0; }
 /* logic (lx,ly) trong hướng o -> vật lý dọc (x,y); pw,ph = kích thước vật lý. */
 static void orien_to_phys(int o, double pw, double ph, double lx, double ly, double *x, double *y){
     switch(o){
@@ -452,6 +455,7 @@ static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){
 static unsigned char *spare_frame(int *w, int *h){
     unsigned char *p;
     if(gOrien){ p = gUpright; *w = gUW; *h = gUH; gUpright = NULL; gUW = gUH = 0; } else { free_upright(); p = gFrame; *w = gFW; *h = gFH; gFrame = NULL; gFW = gFH = 0; }
+    if(!p && gSpare){ p = gSpare; *w = gSpareW; *h = gSpareH; gSpare = NULL; gSpareW = gSpareH = 0; }
     return p;
 }
 /* Takes over the upright picture p, of which l,t..r,b (current coordinate system) counts. 0 = stopped or no memory. */
@@ -3846,9 +3850,14 @@ static int l_app_can_open(lua_State *L){
 }
 
 /* ---------- image (RGBA8888 trong bộ nhớ; decode từ tệp qua host hook) ---------- */
+static void drop_pixels(Img *im){
+    if(im->rgba && !gSpare && !gClosing && im->w == gWholeW && im->h == gWholeH && im->accounted == (size_t)im->w*(size_t)im->h*4u){ gSpare = im->rgba; gSpareW = im->w; gSpareH = im->h; }
+    else free(im->rgba);
+    im->rgba = NULL;
+}
 static int img_gc(lua_State *L){
     Img *im = (Img*)luaL_checkudata(L,1,IMG_MT);
-    if(im->rgba){ free(im->rgba); im->rgba=NULL; }
+    drop_pixels(im);
     if(im->accounted){ g_img_native_bytes -= im->accounted; im->accounted=0; im->dark_fg=0; }  /* give the budget back */
     return 0;
 }
@@ -3913,7 +3922,7 @@ static int l_screen_image(lua_State *L){                                    /* s
         if(g_img_native_bytes+n>IMG_RUN_BUDGET) lua_gc(L,LUA_GCCOLLECT,0);
         if(g_img_native_bytes+n>IMG_RUN_BUDGET) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
         if(!gFrame) return luaL_error(L,"screen.image: khung đã thay đổi");
-        im->w=gFW; im->h=gFH; im->rgba=gFrame; im->accounted=n; im->opaque=1; g_img_native_bytes+=n; moc_native_grew(L,n); gFrame=NULL; free_frame(); return 1;
+        im->w=gWholeW=gFW; im->h=gWholeH=gFH; im->rgba=gFrame; im->accounted=n; im->opaque=1; g_img_native_bytes+=n; moc_native_grew(L,n); gFrame=NULL; free_frame(); return 1;
     }
     unsigned char *dst=img_create(L,w,h);
     if(!dst) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
@@ -4270,7 +4279,7 @@ static int l_img_draw_image(lua_State *L){           /* img:draw_image(ảnh[, {
 static int in_finalizer(lua_State *L){ return lua_gc(L,LUA_GCCOUNT,0) < 0; }
 static int l_img_destroy(lua_State *L){              /* img:destroy() — giải phóng ngay */
     Img *im = check_img(L,1); if(im->rgba && in_finalizer(L)) return 0;    /* để chính ảnh tự trả bộ nhớ ở lượt thu gom sau */
-    if(im->rgba){ free(im->rgba); im->rgba=NULL; }
+    drop_pixels(im);
     if(im->accounted){ g_img_native_bytes -= im->accounted; im->accounted=0; im->dark_fg=0; }
     im->w = im->h = 0;
     return 0;
@@ -8474,7 +8483,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     release_inputs();
     release_outputs(); g_torch = 0;
     wv_teardown();
-    free_frame(); free_upright(); gKeep = 0;
+    free_frame(); free_upright(); free_spare(); gWholeW = gWholeH = 0; gKeep = 0;
     gClosing = 0;
     xui_leave();        /* trả thư mục làm việc (gói XPP) */
     moc_fs_forget();

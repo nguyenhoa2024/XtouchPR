@@ -28,7 +28,8 @@ int  moc_host_screen_size(double*w,double*h){ *w=6; *h=4; return 0; }
 int  moc_host_should_stop(void){ return 0; }
 static void put(unsigned char *buf,int W,int x,int y,unsigned c){ unsigned char *p=buf+((size_t)y*W+x)*4; p[0]=(c>>16)&255; p[1]=(c>>8)&255; p[2]=c&255; p[3]=255; }
 int  moc_host_capture(int*w,int*h,unsigned char**r){
-    int W=6,H=4; unsigned char *b=calloc((size_t)W*H*4,1); if(!b) return 1;
+    int W=6,H=4; unsigned char *b=*r && *w==W && *h==H ? *r : malloc((size_t)W*H*4); if(!b) return 1;      /* the one handed in is filled again, as on iOS */
+    memset(b,0,(size_t)W*H*4);
     for(int i=0;i<W*H;i++) b[i*4+3]=255;
     g_captures++;
     put(b,W,0,0,(unsigned)(g_captures & 255) << 16);   /* đỏ = số lần chụp */
@@ -75,6 +76,9 @@ int main(void){
         /* chụp mới mỗi lần đọc */
         "local a=screen.get_color(0,0) local b=screen.get_color(0,0)\n"
         "assert(a~=b, 'khung phải được chụp mới mỗi lần đọc')\n"
+        /* the pixels of a destroyed picture are used for the next one; those of a living one never */
+        "do local function at(i) return i:get_color(0,0) end local a=screen.image() local va=at(a) local b=screen.image() local vb=at(b) assert(va~=vb and at(a)==va)\n"
+        "  a:destroy() local c=screen.image() local vc=at(c) assert(vc~=vb and at(b)==vb and not pcall(a.width,a)) c:destroy() b:destroy() for i=1,20 do local x=screen.image() local v=at(x) local y=screen.image() assert(at(x)==v and at(y)~=v) x:destroy() end for i=1,12 do screen.init(i%4) local x=screen.image() assert(x:width()==(i%4%3==0 and 6 or 4)) x:destroy() end screen.init(0) collectgarbage() assert(screen.image():width()==6) end\n"
         /* keep giữ khung */
         "assert(select('#',screen.keep())==0 and screen.is_keeped()==true and not pcall(screen.keep,1))\n"
         "local k1=screen.get_color(0,0) local k2=screen.get_color(0,0) assert(k1==k2, 'keep phải giữ khung')\n"
