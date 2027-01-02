@@ -52,9 +52,10 @@ private func rectangles(_ image: CGImage, _ options: [String: Any]) -> (VNReques
     })
 }
 
-/// Text, kind ("QR", "Code128"…: the name Vision gives it without its prefix) and the upper left corner in pixels; Lua/compat/image.lua sorts and names them as the original does.
-private func codes(_ image: CGImage) -> (VNRequest, () throws -> [String: Any]) {
+/// Text, kind ("QR", "Code128"…: the name Vision gives it without its prefix) and the upper left corner in pixels; Lua/compat/image.lua sorts and names them as the original does. Option "only": "QR" = no other kinds.
+private func codes(_ image: CGImage, _ options: [String: Any]) -> (VNRequest, () throws -> [String: Any]) {
     let request = VNDetectBarcodesRequest()
+    if options["only"] as? String == "QR" { request.symbologies = [.qr] }
     let width = Double(image.width), height = Double(image.height)
     return (request, {
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
@@ -88,7 +89,7 @@ func moc_host_vision(_ kind: UnsafePointer<CChar>?, _ rgba: UnsafePointer<UInt8>
     let work: (VNRequest, () throws -> [String: Any])
     switch name {
     case "rectangles": work = rectangles(image, given)
-    case "codes": work = codes(image)
+    case "codes": work = codes(image, given)
     case "translation":
         guard let second = picture(other, ow, oh) else { return fail("Vision: thiếu ảnh thứ hai") }
         work = translation(image, second)
