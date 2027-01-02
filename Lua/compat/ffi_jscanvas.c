@@ -682,7 +682,7 @@ static Img *image_of(lua_State *L, double id) {                               /*
   if (lua_getfield(L, LUA_REGISTRYINDEX, "moc.js.handles") != LUA_TTABLE) return NULL;
   lua_rawgeti(L, -1, (lua_Integer)id);
   Img *im = luaL_testudata(L, -1, IMG_MT);
-  return im && im->rgba ? im : NULL;
+  return im && im->rgba ? moc_img_live(L, -1) : NULL;
 }
 static int run(lua_State *L) {
   Call *c = lua_touserdata(L, 1);

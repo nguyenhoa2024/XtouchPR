@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "Parallel.h"
 
 /* Test programs without iOS/MatrixDict.c link as well. */
 extern __typeof__(md_dict_new) md_dict_new __attribute__((weak));
@@ -156,59 +157,85 @@ static int axis_make(Axis *a, int src, int dst, int mean){
     return 0;
 }
 static unsigned char even_round(double v){ if(v<=0) return 0; if(v>=255) return 255; double f=floor(v), d=v-f; int i=(int)f; return (unsigned char)(d>0.5 || (d==0.5 && (i&1))?i+1:i); }
+/* One part: some rows of the result. Each part keeps its own rows of the source at the new width, so how many there are never shows. */
+typedef struct { const unsigned char *src; unsigned char *dst; int sw, sh, dw, dh, ch, mean, first, rows, short_of_memory; const Axis *X, *Y; const int *at; } Area;
+static inline void row_mixed(const short *restrict p, const short *restrict q, unsigned char *restrict o, size_t n, short b0, short b1){ MOC_EACH(i,n, o[i]=(unsigned char)(((b0*p[i]>>16)+(b1*q[i]>>16)+2)>>2); ); }
+static inline void row_half(const uint32_t *restrict p, const uint32_t *restrict q, uint32_t *restrict d, size_t w){ MOC_EACH(x,w, uint32_t A=p[2*x], B=p[2*x+1], C=q[2*x], D=q[2*x+1], m=0xff00ffu, l=(A&m)+(B&m)+(C&m)+(D&m)+0x20002u, h=(A>>8&m)+(B>>8&m)+(C>>8&m)+(D>>8&m)+0x20002u; d[x]=(l>>2&m)|(h>>2&m)<<8; ); }
+static inline void row_weigh(const float *restrict l, float *restrict q, size_t n, float g){ MOC_EACH(i,n, q[i]+=l[i]*g; ); }
+static void area_mix_part(void *what, size_t part){                          /* enlarging: 11 bit weights, as OpenCV does for bytes */
+    typedef int I4 __attribute__((vector_size(16))); typedef unsigned char B4 __attribute__((vector_size(4))); typedef short S4 __attribute__((vector_size(8)));
+    Area *k=(Area*)what; const int dw=k->dw, sw=k->sw, sh=k->sh, ch=k->ch, from=k->first+(int)part*k->rows, to=from+k->rows<k->dh?from+k->rows:k->dh; const size_t row=(size_t)dw*(size_t)ch; const int *at=k->at; int have[2]={-1,-1};
+    short *a=(short*)malloc(2*row*sizeof(short)); if(!a){ __atomic_store_n(&k->short_of_memory,1,__ATOMIC_RELAXED); return; }      /* two rows of the source at the new width, 7 bits after the point as OpenCV keeps them */
+    for(int y=from;y<to;y++){
+        int s=k->Y->from[y], t=s+1<sh?s+1:s; double g=k->Y->w[(size_t)y*(size_t)k->Y->n+1]; const short b1=(short)lrint(g*2048), b0=(short)lrint((1-g)*2048);
+        for(int i=0;i<2;i++){ int r=i?t:s; if(have[r&1]==r) continue; have[r&1]=r; short *restrict o=a+(size_t)(r&1)*row; const unsigned char *p=k->src+(size_t)r*(size_t)sw*(size_t)ch;
+            if(ch==4) for(int x=0;x<dw;x++,o+=4){ const int *w=at+4*x; B4 u, v; memcpy(&u,p+w[0],4); memcpy(&v,p+w[1],4); S4 z=__builtin_convertvector((__builtin_convertvector(u,I4)*w[2]+__builtin_convertvector(v,I4)*w[3])>>4,S4); memcpy(o,&z,8); }
+            else for(int x=0;x<dw;x++) for(int c=0;c<ch;c++) *o++=(short)((p[at[4*x]+c]*at[4*x+2]+p[at[4*x+1]+c]*at[4*x+3])>>4); }
+        row_mixed(a+(size_t)(s&1)*row,a+(size_t)(t&1)*row,k->dst+(size_t)y*row,row,b0,b1);
+    }
+    free(a);
+}
+static void area_mean_part(void *what, size_t part){                         /* shrinking */
+    Area *k=(Area*)what; const Axis X=*k->X, Y=*k->Y; const int dw=k->dw, sw=k->sw, ch=k->ch, from=k->first+(int)part*k->rows, to=from+k->rows<k->dh?from+k->rows:k->dh; const size_t row=(size_t)dw*(size_t)ch; const unsigned char *src=k->src;
+    const int kx=sw/dw, ky=k->sh/k->dh, whole=dw*kx==sw && k->dh*ky==k->sh; float *line=whole?NULL:(float*)malloc(2*row*sizeof(float)), *sum=whole?NULL:line+row; if(!whole && !line){ __atomic_store_n(&k->short_of_memory,1,__ATOMIC_RELAXED); return; }
+    for(int y=from;y<to;y++){
+        unsigned char *restrict o=k->dst+(size_t)y*row;
+        if(whole && ch==4 && kx==2 && ky==2){                                /* half size: two channels at a time in one word, rounded half up */
+            const uint32_t *p=(const uint32_t*)(const void*)(src+(size_t)(2*y)*(size_t)sw*4); row_half(p,p+sw,(uint32_t*)(void*)o,(size_t)dw); continue;
+        }
+        if(whole){                                                           /* plain mean of kx x ky pixels; 2x2 rounds half up */
+            float f=1.f/(float)(kx*ky);
+            for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ int64_t t=0; for(int v=0;v<ky;v++){ const unsigned char *p=src+((size_t)(y*ky+v)*(size_t)sw+(size_t)(x*kx))*(size_t)ch+c; for(int u=0;u<kx;u++) t+=p[u*ch]; }
+                *o++=kx==2 && ky==2?(unsigned char)((t+2)>>2):even_round((double)((float)t*f)); }
+            continue;
+        }
+        memset(sum,0,row*sizeof(float));
+        for(int v=0;v<Y.count[y];v++){
+            const unsigned char *p=src+(size_t)(Y.from[y]+v)*(size_t)sw*(size_t)ch; float g=Y.w[(size_t)y*(size_t)Y.n+(size_t)v];
+            if(ch==4) for(int x=0;x<dw;x++){
+                typedef float V4 __attribute__((vector_size(16))); const unsigned char *u=p+(size_t)X.from[x]*4; const float *w=X.w+(size_t)x*(size_t)X.n; V4 t={0,0,0,0};
+                for(int i=X.count[x];i>0;i--,u+=4,w++){ V4 z={(float)u[0],(float)u[1],(float)u[2],(float)u[3]}; t+=z**w; } memcpy(line+4*x,&t,16); }
+            else for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ float t=0; for(int u=0;u<X.count[x];u++) t+=(float)p[(X.from[x]+u)*ch+c]*X.w[(size_t)x*(size_t)X.n+(size_t)u]; line[x*ch+c]=t; }
+            row_weigh(line,sum,row,g);
+        }
+        for(size_t i=0;i<row;i++){ float z=sum[i]; z=z<0?0:z>255?255:z; o[i]=(unsigned char)__builtin_rintf(z); }      /* half to even */
+    }
+    free(line);
+}
 /* src, dst: interleaved bytes, ch channels. 0 = done, 1 = out of memory, 2 = stopped. */
 int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst, int dw, int dh, int ch){
     Axis X, Y; const int mean=dw<=sw && dh<=sh;                              /* one side growing: both sides interpolate, as OpenCV does */
     if(axis_make(&X,sw,dw,mean)) return 1;
     if(axis_make(&Y,sh,dh,mean)){ axis_free(&X); return 1; }
-    int rc=0; size_t row=(size_t)dw*(size_t)ch;
-    if(!mean){                                                               /* 11 bit weights, as OpenCV does for bytes */
-        typedef int I4 __attribute__((vector_size(16))); typedef unsigned char B4 __attribute__((vector_size(4))); typedef short S4 __attribute__((vector_size(8)));
-        int *at=(int*)malloc(4*(size_t)dw*sizeof(int)), have[2]={-1,-1}; short *a=(short*)malloc(2*row*sizeof(short)); if(!a || !at) rc=1;      /* a: two rows of the source at the new width, 7 bits after the point as OpenCV keeps them */
-        for(int x=0;x<dw && !rc;x++){ int u=X.from[x], v=u+1<sw?u+1:u; float f=X.w[(size_t)x*(size_t)X.n+1]; at[4*x]=u*ch; at[4*x+1]=v*ch; at[4*x+2]=(int)lrint((1-f)*2048); at[4*x+3]=(int)lrint(f*2048); }
-        for(int y=0;y<dh && !rc;y++){
-            if(!(y&63) && moc_img_stop()){ rc=2; break; }
-            int s=Y.from[y], t=s+1<sh?s+1:s; double g=Y.w[(size_t)y*(size_t)Y.n+1]; const short b1=(short)lrint(g*2048), b0=(short)lrint((1-g)*2048);
-            for(int k=0;k<2;k++){ int r=k?t:s; if(have[r&1]==r) continue; have[r&1]=r; short *restrict o=a+(size_t)(r&1)*row; const unsigned char *p=src+(size_t)r*(size_t)sw*(size_t)ch;
-                if(ch==4) for(int x=0;x<dw;x++,o+=4){ const int *w=at+4*x; B4 u, v; memcpy(&u,p+w[0],4); memcpy(&v,p+w[1],4); S4 z=__builtin_convertvector((__builtin_convertvector(u,I4)*w[2]+__builtin_convertvector(v,I4)*w[3])>>4,S4); memcpy(o,&z,8); }
-                else for(int x=0;x<dw;x++) for(int c=0;c<ch;c++) *o++=(short)((p[at[4*x]+c]*at[4*x+2]+p[at[4*x+1]+c]*at[4*x+3])>>4); }
-            const short *restrict p=a+(size_t)(s&1)*row, *restrict q=a+(size_t)(t&1)*row; unsigned char *restrict o=dst+(size_t)y*row;
-            for(size_t k=0;k<row;k++) o[k]=(unsigned char)(((b0*p[k]>>16)+(b1*q[k]>>16)+2)>>2);
-        }
-        free(at);
-        free(a);
-    } else {
-        int kx=sw/dw, ky=sh/dh, whole=dw*kx==sw && dh*ky==sh; float *line=(float*)malloc(row*sizeof(float)), *sum=(float*)malloc(row*sizeof(float)); if(!line || !sum) rc=1;
-        for(int y=0;y<dh && !rc;y++){
-            if(!(y&15) && moc_img_stop()){ rc=2; break; }
-            unsigned char *restrict o=dst+(size_t)y*row;
-            if(whole && ch==4 && kx==2 && ky==2){                            /* half size: two channels at a time in one word, rounded half up */
-                const uint32_t *restrict p=(const uint32_t*)(const void*)(src+(size_t)(2*y)*(size_t)sw*4), *restrict q=p+sw; uint32_t *restrict d=(uint32_t*)(void*)o;
-                for(int x=0;x<dw;x++){ uint32_t A=p[2*x], B=p[2*x+1], C=q[2*x], D=q[2*x+1], m=0xff00ffu, l=(A&m)+(B&m)+(C&m)+(D&m)+0x20002u, h=(A>>8&m)+(B>>8&m)+(C>>8&m)+(D>>8&m)+0x20002u; d[x]=(l>>2&m)|(h>>2&m)<<8; }
-                continue;
-            }
-            if(whole){                                                       /* plain mean of kx x ky pixels; 2x2 rounds half up */
-                float k=1.f/(float)(kx*ky);
-                for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ int64_t t=0; for(int v=0;v<ky;v++){ const unsigned char *p=src+((size_t)(y*ky+v)*(size_t)sw+(size_t)(x*kx))*(size_t)ch+c; for(int u=0;u<kx;u++) t+=p[u*ch]; }
-                    *o++=kx==2 && ky==2?(unsigned char)((t+2)>>2):even_round((double)((float)t*k)); }
-                continue;
-            }
-            memset(sum,0,row*sizeof(float));
-            for(int v=0;v<Y.count[y];v++){
-                const unsigned char *p=src+(size_t)(Y.from[y]+v)*(size_t)sw*(size_t)ch; float g=Y.w[(size_t)y*(size_t)Y.n+(size_t)v];
-                if(ch==4) for(int x=0;x<dw;x++){
-                    typedef float V4 __attribute__((vector_size(16))); const unsigned char *u=p+(size_t)X.from[x]*4; const float *w=X.w+(size_t)x*(size_t)X.n; V4 t={0,0,0,0};
-                    for(int k=X.count[x];k>0;k--,u+=4,w++){ V4 z={(float)u[0],(float)u[1],(float)u[2],(float)u[3]}; t+=z**w; } memcpy(line+4*x,&t,16); }
-                else for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ float t=0; for(int u=0;u<X.count[x];u++) t+=(float)p[(X.from[x]+u)*ch+c]*X.w[(size_t)x*(size_t)X.n+(size_t)u]; line[x*ch+c]=t; }
-                for(size_t k=0;k<row;k++) sum[k]+=line[k]*g;
-            }
-            for(size_t k=0;k<row;k++){ float z=sum[k]; z=z<0?0:z>255?255:z; o[k]=(unsigned char)__builtin_rintf(z); }      /* half to even */
-        }
-        free(line); free(sum);
-    }
-    axis_free(&X); axis_free(&Y); return rc;
+    int rc=0, *at=NULL; Area k={src,dst,sw,sh,dw,dh,ch,mean,0,0,0,&X,&Y,NULL};
+    if(!mean){ k.at=at=(int*)malloc(4*(size_t)dw*sizeof(int)); if(!at) rc=1;
+        for(int x=0;x<dw && !rc;x++){ int u=X.from[x], v=u+1<sw?u+1:u; float f=X.w[(size_t)x*(size_t)X.n+1]; at[4*x]=u*ch; at[4*x+1]=v*ch; at[4*x+2]=(int)lrint((1-f)*2048); at[4*x+3]=(int)lrint(f*2048); } }
+    const double each=mean?((double)sw*sh/dh+dw)*ch:(double)dw*ch*3; k.rows=(int)(2e5/each)+1; if(!mean && k.rows<16) k.rows=16;
+    const int most=(int)(2e7/(each*k.rows))+1;                               /* parts between two looks at the Stop button */
+    for(int parts=(dh-1)/k.rows+1,i=0;i<parts && !rc;i+=most){ if(moc_img_stop()){ rc=2; break; } k.first=i*k.rows; moc_parallel((size_t)(parts-i<most?parts-i:most),&k,mean?area_mean_part:area_mix_part); if(k.short_of_memory) rc=1; }
+    free(at); axis_free(&X); axis_free(&Y); return rc;
 }
 #include "image_lanczos.h"
+/* The resize of the original is vImageScale_ARGB8888: on a phone the bytes were the same for all 81 sizes asked on 2 Jan 2027, with the high quality flag only when a side grows. Elsewhere, or should it refuse,
+   resize_lanczos: the same filter, off by one in about one byte of 700. */
+#ifdef __APPLE__
+#include <dlfcn.h>
+#include <pthread.h>
+typedef struct { void *data; unsigned long height, width; size_t rowBytes; } VBuffer;
+static long (*vimage_scale)(const VBuffer*,const VBuffer*,void*,uint32_t);
+static void vimage_open(void){ void *lib=dlopen("/System/Library/Frameworks/Accelerate.framework/Accelerate",RTLD_LAZY); if(lib) *(void**)(void*)&vimage_scale=dlsym(lib,"vImageScale_ARGB8888"); }
+#endif
+static int resize_smooth(const unsigned char *src, int sw, int sh, unsigned char *dst, int dw, int dh){
+#ifdef __APPLE__
+    static pthread_once_t once=PTHREAD_ONCE_INIT; pthread_once(&once,vimage_open);
+    if(vimage_scale && !moc_parallel_off && (sw!=dw || sh!=dh)){
+        if(moc_img_stop()) return 2;
+        VBuffer s={(void*)(uintptr_t)src,(unsigned long)sh,(unsigned long)sw,(size_t)sw*4}, d={dst,(unsigned long)dh,(unsigned long)dw,(size_t)dw*4};
+        if(vimage_scale(&s,&d,NULL,dw<=sw && dh<=sh?0u:32u)==0) return moc_img_stop()?2:0;
+    }
+#endif
+    return resize_lanczos(src,sw,sh,dst,dw,dh);
+}
 /* (image, width, height) -> new image */
 static int l_resize(lua_State *L){
     Img *im=moc_img_live(L,1); const char *who=luaL_optstring(L,4,"resize"); lua_Integer size[2];
@@ -224,7 +251,7 @@ static int l_resize(lua_State *L){
     if(w<1 || h<1 || im->w<1 || im->h<1){ luaL_where(L,3); lua_pushfstring(L,"%s: invalid output size",who); lua_concat(L,2); return lua_error(L); }
     unsigned char *d=moc_img_create(L,(int)w,(int)h); if(!d){ lua_pushnil(L); lua_pushliteral(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
     Img *out=(Img*)lua_touserdata(L,-1); im=moc_img_live(L,1); out->dark_fg=im->dark_fg; const unsigned char *src=moc_img_multiplied(L,im);
-    int rc=strcmp(who,"resize")?moc_resize_area(src,im->w,im->h,d,(int)w,(int)h,4):resize_lanczos(src,im->w,im->h,d,(int)w,(int)h); if(rc==2) return moc_img_stop_error(L);
+    int rc=strcmp(who,"resize")?moc_resize_area(src,im->w,im->h,d,(int)w,(int)h,4):resize_smooth(src,im->w,im->h,d,(int)w,(int)h); if(rc==2) return moc_img_stop_error(L);
     if(rc) return luaL_error(L,"%s: hết bộ nhớ",who);
     if(im->opaque) ((Img*)lua_touserdata(L,-2))->opaque=1; else moc_img_unmultiply(d,(int)w,(int)h);
     lua_pushvalue(L,-2); return 1;

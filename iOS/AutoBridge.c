@@ -319,6 +319,12 @@ static int px_opaque(const unsigned char *p, size_t n){                      /* 
         unsigned char a[4]; memcpy(a,&all,4); if(a[3]!=255) return 0; p+=4*k; n-=k; }
     return 1;
 }
+typedef struct { const unsigned char *p; size_t n; int clear; } PxLook;
+static void px_look_part(void *what, size_t part){ PxLook *k=(PxLook*)what; size_t at=part<<16; if(!__atomic_load_n(&k->clear,__ATOMIC_RELAXED) && !px_opaque(k->p+4*at,k->n-at<65536?k->n-at:65536)) __atomic_store_n(&k->clear,1,__ATOMIC_RELAXED); }
+static int px_all_opaque(const unsigned char *p, size_t n){                  /* the same for a whole picture, shared out over the cores */
+    if(n<262144 || !px_opaque(p,4096)) return px_opaque(p,n);
+    PxLook k={p,n,0}; moc_parallel((n+65535)>>16,&k,px_look_part); return !k.clear;
+}
 /* Whole pictures are shared out over the cores, 65536 pixels to a part; 16 pixels that are all opaque or all transparent are done at once. */
 typedef struct { const unsigned char *src; unsigned char *dst; size_t n; } PxWork;
 static int px_plain(const unsigned char *p){                                 /* 16 pixels: 1 = all opaque, 0 = all transparent, -1 = neither */
@@ -332,11 +338,13 @@ static void px_divide_part(void *what, size_t part){
         for(int i=n<16?(int)n:16;i--;n--,p+=4){ unsigned a=p[3]; if(a && a<255) for(int c=0;c<3;c++){ unsigned q=(p[c]*255u+a/2)/a; p[c]=(unsigned char)(q>255?255:q); } } }
 }
 static void px_unmultiply(unsigned char *p, int w, int h){
-    PxWork k={NULL,p,(size_t)w*(size_t)h}; if(px_opaque(p,k.n)) return;
+    PxWork k={NULL,p,(size_t)w*(size_t)h}; if(px_all_opaque(p,k.n)) return;
     moc_parallel((k.n+65535)>>16,&k,px_divide_part);
 }
 static int img_none(const Img *im){ return !im->rgba || im->w<1 || im->h<1; }      /* destroyed, or empty: nothing for cv.* to work on */
-static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }
+static Img* img_raw(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }      /* the pixels may still have to be turned */
+static void img_settle(lua_State *L, Img *im);
+static Img* check_img(lua_State *L, int idx){ Img *im=img_raw(L,idx); if(im->turned) img_settle(L,im); return im; }
 /* Ngân sách TỔNG bộ nhớ ảnh native mỗi lần chạy (ngoài trần Lua 256 MiB). */
 #define IMG_RUN_BUDGET g_img_room
 static size_t g_img_room = (size_t)128*1024*1024;                       /* set with script_room() */
@@ -451,6 +459,21 @@ static int turn_area(uint32_t *dst, const uint32_t *src, int w, int h, int o, in
     return stop_now();
 }
 static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){ int side=o==1||o==2; return turn_area(dst,src,w,h,o,0,0,(side?h:w)-1,(side?w:h)-1); }
+static void half_turn_part(void *what, size_t part){                         /* 64 rows from the top and the same from the bottom change places */
+    const Turn *k=(const Turn*)what; for(int y=64*(int)part, end=y+64<(k->h+1)/2?y+64:(k->h+1)/2;y<end;y++){
+        uint32_t *a=k->dst+(size_t)y*(size_t)k->w, *b=k->dst+(size_t)(k->h-1-y)*(size_t)k->w+(k->w-1); int n=a+k->w-1==b?k->w/2:k->w; for(int x=0;x<n;x++,a++,b--){ uint32_t v=*a; *a=*b; *b=v; } }
+}
+/* Does the turns of img:turn_* that are still open. Two in a row cost as much as one, and a script that only asks for a few colours none (the original does the same: turning takes it no time). */
+static void img_settle(lua_State *L, Img *im){
+    static const int o[4]={0,2,3,1}; int q=im->turned, w=q&1?im->h:im->w, h=q&1?im->w:im->h; Turn k={NULL,(const uint32_t*)(void*)im->rgba,w,h,o[q],0,0,im->w-1,im->h-1};
+    if(im->rgba && w>0 && h>0){
+        if(q==2){ k.dst=(uint32_t*)(void*)im->rgba; moc_parallel((size_t)((h+1)/2+63)/64,&k,half_turn_part); }
+        else {
+            unsigned char *d=(unsigned char*)malloc((size_t)w*(size_t)h*4u); if(!d){ luaL_error(L,"image: hết bộ nhớ"); return; }
+            k.dst=(uint32_t*)(void*)d; moc_parallel((size_t)(k.B+64)/64,&k,turn_part); free(im->rgba); im->rgba=d; }
+    }
+    im->turned=0;
+}
 /* The memory of the picture before is filled again: a script that looks at the screen all day does not ask the system for 4 MB of new pages every time. */
 static unsigned char *spare_frame(int *w, int *h){
     unsigned char *p;
@@ -4044,15 +4067,15 @@ static void px_multiply_part(void *what, size_t part){
         for(int i=n<16?(int)n:16;i--;n--,p+=4,m+=4){ unsigned a=p[3]; if(a==0 || a==255){ uint32_t v=0; if(a) memcpy(&v,p,4); memcpy(m,&v,4); continue; } for(int c=0;c<3;c++) m[c]=(unsigned char)((p[c]*a+127)/255); m[3]=(unsigned char)a; } }
 }
 /* Điểm ảnh cho host: mọi bộ mã hoá và bộ nhớ tạm của iOS nhận màu ĐÃ nhân alpha. *tmp: bản tạm phải free (NULL = dùng thẳng ảnh). */
-static const unsigned char *img_multiplied(lua_State *L, const Img *im, unsigned char **tmp){
+static const unsigned char *img_multiplied(lua_State *L, Img *im, unsigned char **tmp){
     const unsigned char *px=im->rgba; size_t n=(size_t)im->w*(size_t)im->h*4u; *tmp=NULL;
-    if(px_opaque(px,n/4)) return px;
+    if(im->opaque || (im->opaque=px_all_opaque(px,n/4))) return px;
     unsigned char *m=(unsigned char*)malloc(n); if(!m) luaL_error(L,"image: hết bộ nhớ");
     PxWork k={px,m,n/4}; moc_parallel((k.n+65535)>>16,&k,px_multiply_part);
     return *tmp=m;
 }
 /* Source for interpolation: colour of transparent pixels must not bleed into edges. A slot on the stack owns the temporary copy; *made = 1 means the result needs px_unmultiply. */
-static const unsigned char *img_blend(lua_State *L, const Img *im, int *made){
+static const unsigned char *img_blend(lua_State *L, Img *im, int *made){
     OwnBox *ob = ownbox_new(L); unsigned char *tmp; const unsigned char *px = img_multiplied(L, im, &tmp); ob->p = tmp; *made = tmp != NULL; return px;
 }
 static Img* img_live(lua_State *L, int idx);
@@ -4085,12 +4108,13 @@ static int l_clip_set_image(lua_State *L){   /* clipboard.set_image(img) → boo
     unsigned char *tmp; const unsigned char *px=img_multiplied(L,im,&tmp); int ok=moc_host_clip_set_image(im->w, im->h, px)==0; free(tmp);
     lua_pushboolean(L, ok); return 1;
 }
+static Img *img_sized(lua_State *L){ Img *im=img_raw(L,1); if(!im->rgba) luaL_argerror(L,1,"the image has been destroyed"); return im; }      /* for functions that do not look at the pixels */
 static int l_img_size(lua_State *L){
-    Img *im = img_live(L,1);
+    Img *im = img_sized(L);
     lua_pushinteger(L, im->w); lua_pushinteger(L, im->h); return 2;
 }
-static int l_img_width(lua_State *L){ lua_pushinteger(L, img_live(L,1)->w); return 1; }
-static int l_img_height(lua_State *L){ lua_pushinteger(L, img_live(L,1)->h); return 1; }
+static int l_img_width(lua_State *L){ lua_pushinteger(L, img_sized(L)->w); return 1; }
+static int l_img_height(lua_State *L){ lua_pushinteger(L, img_sized(L)->h); return 1; }
 static int l_image_is(lua_State *L){   /* image.is(v) -> v có phải đối tượng ảnh? */
     int yes=0;
     if(lua_getmetatable(L,1)){ luaL_getmetatable(L,IMG_MT); yes = lua_rawequal(L,-1,-2); lua_pop(L,2); }
@@ -4148,14 +4172,13 @@ static int l_img_set_pixel(lua_State *L){ /* set_pixel(x,y,r,g,b[,a=255]) → tr
     memcpy(im->rgba + (((size_t)(y-1)*im->w) + (x-1))*4, v, 4); if(v[3]!=255) im->opaque=0;
     lua_pushboolean(L,1); return 1;
 }
-static int l_img_copy(lua_State *L){ /* copy() → ảnh mới sao chép toàn bộ pixel */
-    Img *im = check_img(L,1);
-    im = img_live(L,1);
-    unsigned char *buf = img_create(L,im->w,im->h);                          /* an empty picture has a copy too, as observed */
+static int l_img_copy(lua_State *L){ /* copy() → ảnh mới sao chép toàn bộ pixel; turns that are still open stay so in both */
+    Img *im = img_sized(L); const int q=im->turned, flip=q&1, w=flip?im->h:im->w, h=flip?im->w:im->h;
+    unsigned char *buf = img_create(L,w,h);                                  /* an empty picture has a copy too, as observed */
     if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
-    if(!im->rgba || im->w!=check_img(L,-1)->w || im->h!=check_img(L,-1)->h) return luaL_error(L,"ảnh đã thay đổi");
-    memcpy(buf, im->rgba, (size_t)im->w*(size_t)im->h*4u);
-    check_img(L,-1)->dark_fg=im->dark_fg; check_img(L,-1)->opaque=im->opaque;
+    if(!im->rgba || im->turned!=q || (flip?im->h:im->w)!=w || (flip?im->w:im->h)!=h) return luaL_error(L,"ảnh đã thay đổi");
+    memcpy(buf, im->rgba, (size_t)w*(size_t)h*4u); Img *to = img_raw(L,-1); to->w=im->w; to->h=im->h; to->turned=q;
+    to->dark_fg=im->dark_fg; to->opaque=im->opaque;
     return 1;
 }
 /* merge: ghép (alpha-blend) ảnh `top` lên `base` tại (x,y) 1-based, SỬA base tại chỗ,
@@ -4208,13 +4231,14 @@ static Img* img_live(lua_State *L, int idx){
     return im;
 }
 static int l_img_get_color(lua_State *L){            /* img:get_color(x, y) -> 0xRRGGBB, alpha; 0, 0 outside */
-    Img *im = img_live(L,1);
+    Img *im = img_sized(L);
     lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3);
     if(x<0) x=x==LUA_MININTEGER?LUA_MAXINTEGER:-x;                           /* as observed: -1 is the second column, beyond the other side is black */
     if(y<0) y=y==LUA_MININTEGER?LUA_MAXINTEGER:-y;
     if(x<0||y<0||x>=im->w||y>=im->h){ lua_pushinteger(L,0); lua_pushinteger(L,0); return 2; }
     /* Documented: when alpha is not 255 the script divides r, g, b by alpha/255, i.e. the returned colour is premultiplied. img:pixel (extension) returns the straight colour. */
-    const unsigned char *p = im->rgba + (((size_t)y*im->w)+(size_t)x)*4; unsigned char c[3]; img_shown(p,c);
+    int w=im->w; if(im->turned){ lua_Integer X=x, Y=y; int W=im->w, H=im->h; if(im->turned==2){ x=W-1-X; y=H-1-Y; } else { w=H; if(im->turned==1){ x=Y; y=W-1-X; } else { x=H-1-Y; y=X; } } }      /* where that pixel is before the turn */
+    const unsigned char *p = im->rgba + (((size_t)y*(size_t)w)+(size_t)x)*4; unsigned char c[3]; img_shown(p,c);
     lua_pushinteger(L,(lua_Integer)((c[0]<<16)|(c[1]<<8)|c[2])); lua_pushinteger(L,p[3]); return 2;
 }
 /* c + alpha so that get_color returns them again (the image holds straight colour). */
@@ -4278,22 +4302,18 @@ static int l_img_draw_image(lua_State *L){           /* img:draw_image(ảnh[, {
    thu gom. lua_gc từ chối mọi lệnh trong lúc ấy (lapi.c: GCSTPGC/GCSTPCLS). */
 static int in_finalizer(lua_State *L){ return lua_gc(L,LUA_GCCOUNT,0) < 0; }
 static int l_img_destroy(lua_State *L){              /* img:destroy() — giải phóng ngay */
-    Img *im = check_img(L,1); if(im->rgba && in_finalizer(L)) return 0;    /* để chính ảnh tự trả bộ nhớ ở lượt thu gom sau */
+    Img *im = img_raw(L,1); if(im->rgba && in_finalizer(L)) return 0;    /* để chính ảnh tự trả bộ nhớ ở lượt thu gom sau */
     drop_pixels(im);
     if(im->accounted){ g_img_native_bytes -= im->accounted; im->accounted=0; im->dark_fg=0; }
-    im->w = im->h = 0;
+    im->w = im->h = im->turned = 0;
     return 0;
 }
 /* Xoay tại chỗ: dir 1 = trái 90°, 2 = phải 90°, 3 = 180°. Trả img. */
 static int img_turn(lua_State *L, int dir){
-    Img *im = img_live(L,1); if(in_finalizer(L)) return luaL_error(L,"image: không xoay ảnh trong __gc");
-    int W=im->w, H=im->h; size_t n=(size_t)W*(size_t)H*4u;
+    Img *im = img_raw(L,1); if(!im->rgba) return luaL_argerror(L,1,"the image has been destroyed");
+    if(in_finalizer(L)) return luaL_error(L,"image: không xoay ảnh trong __gc");
     if(stop_now()) return stop_error(L);
-    unsigned char *d = (unsigned char*)malloc(n ? n : 1);
-    if(!d) return luaL_error(L,"image: hết bộ nhớ");
-    int NW = dir==3 ? W : H, NH = dir==3 ? H : W;
-    if(turn_pixels((uint32_t*)(void*)d,(const uint32_t*)(void*)im->rgba,W,H,dir)){ free(d); return stop_error(L); }      /* 1 left, 2 right, 3 half a turn: as the screen is turned for screen.init */
-    free(im->rgba); im->rgba = d; im->w = NW; im->h = NH;
+    im->turned=(im->turned+(dir==1?3:dir==2?1:2))&3; if(dir!=3){ int w=im->w; im->w=im->h; im->h=w; }      /* 1 left, 2 right, 3 half a turn; the pixels follow in img_settle */
     lua_settop(L,1); return 1;
 }
 static int l_img_turn_left(lua_State *L){ return img_turn(L,1); }
@@ -4371,10 +4391,10 @@ Img *moc_img_live(lua_State *L, int idx){ return img_live(L, idx); }
 unsigned char *moc_img_blank(lua_State *L, int w, int h){ if(w && h) return moc_img_create(L,w,h); return img_create(L,w,h); }
 unsigned char *moc_img_create(lua_State *L, int w, int h){ if(img_check_dims(L,w,h)){ lua_error(L); return NULL; } return img_create(L,w,h); }
 void moc_img_unmultiply(unsigned char *rgba, int w, int h){ px_unmultiply(rgba,w,h); }
-const unsigned char *moc_img_multiplied(lua_State *L, const Img *im){ int made; return img_blend(L,im,&made); }
+const unsigned char *moc_img_multiplied(lua_State *L, Img *im){ int made; return img_blend(L,im,&made); }
 int moc_img_stop(void){ return stop_now(); }
 int moc_img_stop_error(lua_State *L){ return stop_error(L); }
-static int img_tostring(lua_State *L){ Img *im=check_img(L,1); if(im->rgba) lua_pushfstring(L,"image: %p",(void*)im); else lua_pushliteral(L,"image: destroyed"); return 1; }
+static int img_tostring(lua_State *L){ Img *im=img_raw(L,1); if(im->rgba) lua_pushfstring(L,"image: %p",(void*)im); else lua_pushliteral(L,"image: destroyed"); return 1; }
 /* ---- matrix_dict (từ điển chữ ma trận điểm) + img:dm_find_str / img:dm_ocr — dùng bởi module `dm` (dm.lua gốc).
    Lõi C thuần: iOS/MatrixDict.c (WEAK — harness không link thì matrix_dict.new báo lỗi gọn). Toạ độ 0-based như screen.*.
    Ảnh nhị phân giữ cực tính của điểm chữ, ảnh thường dùng chữ tối. Ngữ nghĩa độ giống: MatrixDict.h. */
@@ -4452,6 +4472,13 @@ static int l_mdict_word(lua_State *L){
     lua_pushlstring(L, s, wl); lua_pushinteger(L, w); lua_pushinteger(L, h); return 3;
 }
 static int md_cancel_cb(void *ctx){ (void)ctx; return g_ctl_req || stop_now(); }
+enum { FG_STEP = 1 << 17 };
+typedef struct { const unsigned char *p; unsigned char *fg; size_t n; int dark; } FgWork;
+static inline void fg_light(const unsigned char *restrict p, unsigned char *restrict fg, size_t n){ MOC_EACH(i, n, uint32_t v; memcpy(&v, p + 4*i, 4); fg[i] = (v & 0xffffff) == 0xffffff; ); }
+static inline void fg_dark(const unsigned char *restrict p, unsigned char *restrict fg, size_t n){ MOC_EACH(i, n, uint32_t v; memcpy(&v, p + 4*i, 4); fg[i] = (v & 255) + (v >> 8 & 255) + (v >> 16 & 255) < 384; ); }
+static void fg_part(void *what, size_t part){
+    const FgWork *k = (const FgWork*)what; size_t from = part * FG_STEP, n = k->n - from < FG_STEP ? k->n - from : FG_STEP; (k->dark ? fg_dark : fg_light)(k->p + 4*from, k->fg + from, n);
+}
 /* ảnh (stack idx) -> mặt nạ điểm chữ (W*H byte) trong bộ đệm GC (đặt ở đỉnh stack); pw, ph nhận cỡ ảnh lúc chép.
    Cấp userdata (có thể chạy GC -> finalizer Lua -> img:destroy) XONG mới lấy lại ảnh bằng img_live; từ đó tới hết
    vòng chép không gọi API Lua nào. Sau hàm này chỉ dùng mặt nạ (bản sao), không dùng lại con trỏ ảnh. */
@@ -4462,7 +4489,7 @@ static unsigned char *img_fg_mask(lua_State *L, int idx, int *pw, int *ph){
     b->p = malloc(n ? n : 1);
     if(!b->p) { luaL_error(L, "dm: hết bộ nhớ"); return NULL; }
     unsigned char *fg = (unsigned char*)b->p;
-    for(size_t i = 0; i < n; i++){ const unsigned char *p = im->rgba + i*4; fg[i] = im->dark_fg ? p[0] + p[1] + p[2] < 384 : (p[0] & p[1] & p[2]) == 255; }
+    FgWork k = { im->rgba, fg, n, im->dark_fg }; moc_parallel((n + FG_STEP - 1) / FG_STEP, &k, fg_part);
     *pw = im->w; *ph = im->h;
     return fg;
 }
@@ -4787,7 +4814,7 @@ static int l_cv_rectangle(lua_State *L){   /* cv.rectangle(img, x1,y1,x2,y2, {r,
             int edge = (th<=0) ? 1 : (xx<x1+th || xx>x2-th || yy<y1+th || yy>y2-th);
             if(!edge) continue;
             unsigned char *d = im->rgba + (((size_t)by*im->w)+bx)*4;
-            d[0]=col[0]; d[1]=col[1]; d[2]=col[2]; d[3]=col[3];
+            d[0]=col[0]; d[1]=col[1]; d[2]=col[2]; d[3]=col[3]; if(col[3]!=255) im->opaque=0;
         }
     }
     lua_settop(L,1); return 1;
@@ -4805,7 +4832,7 @@ static int l_cv_set_to(lua_State *L){      /* cv.set_to(img, {r,g,b[,a]}[, mask]
     size_t total = (size_t)im->w*(size_t)im->h;
     for(size_t i=0;i<total;i++){
         if(mask){ const unsigned char *m = mask->rgba + i*4; if(!(m[0]|m[1]|m[2])) continue; }
-        unsigned char *d = im->rgba + i*4; d[0]=col[0]; d[1]=col[1]; d[2]=col[2]; d[3]=col[3];
+        unsigned char *d = im->rgba + i*4; d[0]=col[0]; d[1]=col[1]; d[2]=col[2]; d[3]=col[3]; if(col[3]!=255) im->opaque=0;
     }
     lua_settop(L,1); return 1;
 }
@@ -7618,14 +7645,25 @@ static int l_hb_img_qr(lua_State *L){                                   /* -> v�
     if(rc || !out[0]){ lua_pushnil(L); return 1; }
     lua_pushstring(L,out); return 1;
 }
+/* brightness = (299 r + 587 g + 114 b + 500) / 1000; 65536 pixels to a part */
+#define LIGHT(P) (((P)&255)*299u + ((P)>>8&255)*587u + ((P)>>16&255)*114u + 500u)
+typedef struct { uint32_t *q; size_t n, *hist; uint32_t least; } GreyWork;
+static void grey_count_part(void *what, size_t part){
+    GreyWork *w=(GreyWork*)what; size_t at=part<<16, end=w->n-at<65536?w->n:at+65536; unsigned char row[4096]; unsigned h[4][256]; memset(h,0,sizeof h);
+    for(;at<end;at+=sizeof row){ size_t z=end-at<sizeof row?end-at:sizeof row, k=0; const uint32_t *p=w->q+at;
+        MOC_EACH(c,z, row[c]=(unsigned char)((LIGHT(p[c])>>3)*33555u>>22); );      /* / 1000, exact up to 255999 */
+        for(k=0;k+4<=z;k+=4){ h[0][row[k]]++; h[1][row[k+1]]++; h[2][row[k+2]]++; h[3][row[k+3]]++; }      /* four tables: equal neighbours do not wait for each other */
+        for(;k<z;k++) h[0][row[k]]++; }
+    for(int i=0;i<256;i++){ size_t c=(size_t)h[0][i]+h[1][i]+h[2][i]+h[3][i]; if(c) __atomic_fetch_add(w->hist+i,c,__ATOMIC_RELAXED); }
+}
+static void grey_split_part(void *what, size_t part){
+    GreyWork *w=(GreyWork*)what; size_t at=part<<16, z=w->n-at<65536?w->n-at:65536; uint32_t *p=w->q+at; const uint32_t least=w->least; MOC_EACH(c,z, p[c]=(p[c]&0xff000000u)|(LIGHT(p[c])>=least?0xffffffu:0u); );
+}
+#undef LIGHT
 static int l_hb_img_binary(lua_State *L){                               /* đen trắng TẠI CHỖ; không có ngưỡng = Otsu. Sáng hơn ngưỡng -> trắng. */
     Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); if(th!=th) th=0; size_t n = (size_t)im->w * im->h, hist[256] = {0}; uint32_t *q = (uint32_t*)(void*)im->rgba;
-    if(!im->opaque && !px_opaque(im->rgba,n)) for(size_t i=0;i<n;i++){ unsigned char *p=im->rgba+4*i, c[3]; if(!(i&65535) && stop_now()) return stop_error(L); if(p[3]!=255){ img_shown(p,c); memcpy(p,c,3); p[3]=255; } }      /* observed: by the colour get_color returns, and the result has no transparent pixels */
-    /* brightness = (299 r + 587 g + 114 b + 500) / 1000 */
-#define LIGHT(P) (((P)&255)*299u + ((P)>>8&255)*587u + ((P)>>16&255)*114u + 500u)
-    if(otsu){ unsigned char row[4096]; for(size_t i=0;i<n;i+=sizeof row){ if(!(i&65535) && stop_now()) return stop_error(L); size_t z = n-i<sizeof row ? n-i : sizeof row; const uint32_t *p = q+i;
-        for(size_t k=0;k<z;k++) row[k] = (unsigned char)((LIGHT(p[k])>>3)*33555u>>22);      /* / 1000, exact up to 255999 */
-        for(size_t k=0;k<z;k++) hist[row[k]]++; } }
+    if(!im->opaque && !px_all_opaque(im->rgba,n)) for(size_t i=0;i<n;i++){ unsigned char *p=im->rgba+4*i, c[3]; if(!(i&65535) && stop_now()) return stop_error(L); if(p[3]!=255){ img_shown(p,c); memcpy(p,c,3); p[3]=255; } }      /* observed: by the colour get_color returns, and the result has no transparent pixels */
+    if(otsu){ GreyWork k={q,n,hist,0}; if(stop_now()) return stop_error(L); moc_parallel((n+65535)>>16,&k,grey_count_part); }
     im->dark_fg=0;
     if(otsu){
         double sum = 0, sb = 0, best = -1; size_t wb = 0; th = 0;
@@ -7634,8 +7672,7 @@ static int l_hb_img_binary(lua_State *L){                               /* đen 
             double d = sb/wb - (sum-sb)/wf, v = (double)wb * wf * d * d; if(v > best){ best = v; th = i; } }
     }
     const uint32_t least = th < 0 ? 0 : !(th < 255) ? 0xffffffffu : ((uint32_t)floor(th) + 1) * 1000u;      /* brighter than th without a division for each pixel */
-    for(size_t i=0;i<n;i+=65536){ if(stop_now()) return stop_error(L); size_t z = n-i<65536 ? n-i : 65536; uint32_t *p = q+i; for(size_t k=0;k<z;k++) p[k] = (p[k] & 0xff000000u) | (LIGHT(p[k]) >= least ? 0xffffffu : 0u); }
-#undef LIGHT
+    GreyWork k={q,n,NULL,least}; if(stop_now()) return stop_error(L); moc_parallel((n+65535)>>16,&k,grey_split_part); im->opaque=1;
     lua_pushvalue(L,1); return 1;
 }
 static int l_hb_img_flat(lua_State *L){                                 /* cả ảnh một màu? */
