@@ -4,6 +4,7 @@
 # Kiểm: marshaling Lua↔C (touch/key/screen/sys), thuật toán ảnh (color/find_color/
 # is_colors/find_image/wait_color/tap_color), nút Dừng, trần RAM, strict compile, cú pháp script.
 set -euo pipefail
+unset SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE      # the checks of lcurl.utils and OpenSSL expect none; some shells set them
 cd "$(dirname "$0")/.."
 . tests/gentle.sh
 dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
