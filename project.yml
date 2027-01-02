@@ -6,8 +6,8 @@ options:
 # project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
 # Version of the app and its extensions. scripts/release/release-tipa.sh raises both; the MARKETING_VERSION the workflows pass on the command line is not used.
 settings:
-  APP_VERSION: "0.54"
-  APP_BUILD: "58"
+  APP_VERSION: "0.55"
+  APP_BUILD: "59"
   # No folder of the machine that builds stays in the application: __FILE__ and assert() start at the top of the repository, and the linker leaves out the entries for debuggers, which name every object
   # file (-S; the names of functions stay, for crash reports). Only in Release: a debugger needs both.
   MOC_PATHS_Release: '"-ffile-prefix-map=$(SRCROOT)=."'
