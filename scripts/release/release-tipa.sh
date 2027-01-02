@@ -19,6 +19,7 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 if [ -z "$file" ]; then
   [ "$(git branch --show-current)" = "$BRANCH" ] || die "switch to $BRANCH first"
   [ -z "$(git status --porcelain)" ] || die "the tree has uncommitted changes"
+  bash tests/compat_embed.sh check || die "an embedded copy is older than its Lua file: the app would run the old one"
   git fetch -q origin "$BRANCH"
   [ "$(git rev-list --count "HEAD..origin/$BRANCH")" = 0 ] || die "GitHub has newer commits"
   old=$(value APP_VERSION) build=$(( $(value APP_BUILD) + 1 ))
