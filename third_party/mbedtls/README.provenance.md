@@ -4,6 +4,7 @@
 - Version: 3.6.8 (LTS), archive sha256 bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
 - Licence: used under Apache-2.0 (LICENSE offers Apache-2.0 or GPL-2.0-or-later)
 - Unmodified except include/mbedtls/mbedtls_config.h: no DTLS, DHE, renegotiation, session cache/tickets, ARIA/Camellia/DES, PSA storage, self tests or network layer; keying material export and pthread locking are on, RSA keys may be made from 512 bits (scripts for old services).
+- library/ecp.c: X25519 is done by library/x25519_hacl.c (one block in ecp_mul_mxz, marked XtouchPR): the verified code of Project Everest (HACL*, Apache-2.0), x25519_hacl_body.h = 3rdparty/everest/library/Hacl_Curve25519.c of Mbed TLS v3.6.5 (sha256 ff662cfae5e65d968d487a687db5fdc05c357ec9b2035ac9e380c9f8ec7eb6eb) without its include and extern lines. Same results as the general code: tests/x25519.sh.
 - library/ holds only the 70 of 109 files that produce code with this configuration.
 
 | file | sha256 (as stored here) |
@@ -142,7 +143,7 @@
 | library/debug_internal.h | 281f30a42928aed6866a47454e8487921809b27ff396cec4e9d472a3f1e4f387 |
 | library/ecdh.c | 4c0bd59f3746f3366abe647771f3ea4bf750201969225789969dbadd0b0234bc |
 | library/ecdsa.c | 09c303aa1ebd00bf770de794e0d7616c0267fc3a14bd7a5662089e1cb2f46f7d |
-| library/ecp.c | 9f2385f20e34df5e469eed28337738c28fdf99925a10492646c1a767bab465e6 |
+| library/ecp.c | ee708ba8aeef61d75824058e4c927d0d510621b3a97668b4c844468164844e1b |
 | library/ecp_curves.c | 32778319943df52c3924dfdf72d891508a288ddc9ca8b878b1ae9ef2484675bc |
 | library/ecp_internal_alt.h | f6d3594e9e3cab0d3d79bb9c3b054ac2558559ba6456299b6b230b0718c5abda |
 | library/ecp_invasive.h | 8acdf27119b10ccded741a5998767ec2425f994dd54fa7a65fb586cb942fab35 |
@@ -236,6 +237,9 @@
 | library/ssl_tls13_server.c | 9d349c6e971c797230e54948a9e30c2a5c9a657ebe3c880f26c861f8e06595c0 |
 | library/threading.c | 07e96688358432839bd84807be09862e25b8c04cf183d76b4e3e6b97327212ff |
 | library/threading_internal.h | 08347420c45a7b160e3b0732be31708f9a3a0d2683d9e3038d77909f010cfe98 |
+| library/x25519_hacl.c | 9823785235f1b0cb4e7083233fe41acca234ad6b84abca02610bcbbcadda0e98 |
+| library/x25519_hacl.h | eb8438e3cf5563d6067c4e5983f149740cf112e74b60dfcb79895df92845a5ea |
+| library/x25519_hacl_body.h | 71b3c55d7cb715e683190ff99e849d02ec32f40d60f2c2d9e8d0a51e3c71de13 |
 | library/x509.c | 22cde45b79f852b5d3f1358239621a821149c7bc68a6c04bc50a5eb211f788db |
 | library/x509_crl.c | faf10b8752408639dd4e931b6011f57b3c863b36c40123efd3b17dc00a64bfe8 |
 | library/x509_crt.c | 3c97372f3d857d44fa88ab68e2a324bdb9ce2db987d9123bb360e6cde7344527 |

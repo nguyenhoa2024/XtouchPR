@@ -69,6 +69,7 @@
 
 #include "bn_mul.h"
 #include "bignum_internal.h"
+#include "x25519_hacl.h"      /* XtouchPR */
 #include "bignum_core.h"
 #include "ecp_invasive.h"
 
@@ -2543,6 +2544,31 @@ static int ecp_mul_mxz(mbedtls_ecp_group *grp, mbedtls_ecp_point *R,
     if (f_rng == NULL) {
         return MBEDTLS_ERR_ECP_BAD_INPUT_DATA;
     }
+
+#if defined(MOC_X25519_HACL)
+    /* XtouchPR: the caller has checked m and P. The same result as below. */
+    if (grp->id == MBEDTLS_ECP_DP_CURVE25519 && mbedtls_mpi_bitlen(&P->X) <= 255) {
+        unsigned char k[32], u[32], q[32], any = 0;
+        ret = mbedtls_mpi_write_binary_le(m, k, sizeof(k));
+        if (ret == 0) {
+            ret = mbedtls_mpi_write_binary_le(&P->X, u, sizeof(u));
+        }
+        if (ret == 0) {
+            moc_x25519(q, k, u);
+            for (i = 0; i < sizeof(q); i++) {
+                any |= q[i];
+            }
+            ret = any ? mbedtls_mpi_read_binary_le(&R->X, q, sizeof(q)) : MBEDTLS_ERR_MPI_NOT_ACCEPTABLE;
+        }
+        if (ret == 0) {
+            ret = mbedtls_mpi_lset(&R->Z, 1);
+        }
+        mbedtls_mpi_free(&R->Y);
+        mbedtls_platform_zeroize(k, sizeof(k));
+        mbedtls_platform_zeroize(q, sizeof(q));
+        goto cleanup;
+    }
+#endif
 
     /* Save PX and read from P before writing to R, in case P == R */
     MPI_ECP_MOV(&PX, &P->X);
