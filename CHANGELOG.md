@@ -2,6 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.57 (build 61) — 2027-01-02
+
+### Sửa lỗi
+- `touch.on(x, y):press()` ở tốc độ mặc định nhanh trở lại như bản gốc (bản 0.56 mất gần nửa giây).
+
 ## 0.56 (build 60) — 2027-01-02
 
 ### Sửa lỗi

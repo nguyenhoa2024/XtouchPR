@@ -136,13 +136,11 @@ do
     if not f then bad(1, '1(pressure)', ':press', 'number', plain(n, 1, force)) end if not s then bad(1, '2(speed)', ':press', 'number', plain(n, 2, speed)) end
     f, s = max(0, min(10000, f)), max(1, min(100, s))
     local rate = PACE[1][2] for i = 2, #PACE do local a, b = PACE[i - 1], PACE[i] if s >= a[1] then rate = a[2] + (b[2] - a[2]) * min(1, (s - a[1]) / (b[1] - a[1])) end end
-    local id, steps, due = land(self), floor(f), clock()
+    -- At speed 100 at most a hundred events: the system takes about two in a millisecond when they keep coming, so a thousand needed 490 ms on an iPhone 6s where the original needs 69 to 156 (2 Jan 2027).
+    local id, units, due = land(self), floor(f), clock() local steps = s < 100 and units or min(units, 100)
     for i = 1, steps do
-      local ok, e = move(id, self._x, self._y, i) if not ok then error(e, 2) end
-      if s < 100 then due = pause(min(0.1, rate), due, rate / 1000)
-      elseif i % 50 == 0 or i == steps then                                                    -- too short to sleep after each: the schedule is kept in groups, and Stop is heard there
-        due = due + rate / 1000 * (i % 50 == 0 and 50 or i % 50) local left = due - clock() if left < 0 or left > 0.5 then due = clock() left = 0 end sleep(left * 1000)
-      end
+      local ok, e = move(id, self._x, self._y, i == steps and units or i * units / steps) if not ok then error(e, 2) end
+      if s < 100 then due = pause(min(0.1, rate), due, rate / 1000) else sleep(units * rate / steps) end
     end
     local ok, e = move(id, self._x, self._y, f >= 1 and f or nil) if not ok then error(e, 2) end return self
   end
