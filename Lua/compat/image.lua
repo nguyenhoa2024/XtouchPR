@@ -129,20 +129,20 @@ local function ean13(s)                                                         
   local n, d, k, check = s:match('^(%d)(%d%d%d%d%d)(%d)(%d)$') if not n then return s end k = tonumber(k)
   local body = k < 3 and d:sub(1, 2) .. k .. '0000' .. d:sub(3) or k == 3 and d:sub(1, 3) .. '00000' .. d:sub(4) or k == 4 and d:sub(1, 4) .. '00000' .. d:sub(5) or d .. '0000' .. k return '0' .. n .. body .. check
 end
-local function codes(self)
-  local r, e = ask('codes', self) if not r then return nil, e end local list, seen, o = r.list, {}, {}
+local function codes(self, options)
+  local r, e = ask('codes', self, options) if not r then return nil, e end local list, seen, o = r.list, {}, {}
   table.sort(list, function(a, b) return a.y > b.y end) for i, c in ipairs(list) do local up = list[i - 1] c.row = not up and 1 or up.y - c.y > 8 and up.row + 1 or up.row end
   table.sort(list, function(a, b) if a.row ~= b.row then return a.row < b.row end if a.x ~= b.x then return a.x > b.x end return a.text < b.text end)
   for _, c in ipairs(list) do
     local kind = KIND[c.kind] or c.kind:match('^Code39') and 'CODE39' or c.kind:match('^Code93') and 'CODE93' or c.kind:match('^I2of5') and 'I25' or c.kind:upper() local text = c.kind == 'UPCE' and ean13(c.text) or kind == 'DATABAR' and #c.text == 14 and '01' .. c.text or c.text
     if FLAT[kind] or not seen[kind .. text] then seen[kind .. text] = true o[#o + 1] = { result = text, type = kind } end
   end
-  return o
+  return o, #list
 end
 IM.qr_scan = method(function(...) local self = living((...), select('#', ...)) local r, e = codes(self) if not r then return {}, e end return r end)
 do
-  local old = IM.qr_decode
-  IM.qr_decode = method(function(...) local self = ... if not is(self) or N.is_destroyed(self) then return old(...) end local r = codes(self) if not r then return old(...) end for _, c in ipairs(r) do if c.type == 'QRCODE' then return c.result end end return nil end)
+  local old = IM.qr_decode                                                                       -- Vision needs a quarter of the time when it looks for QR codes alone; only the order of several depends on the other codes
+  IM.qr_decode = method(function(...) local self = ... if not is(self) or N.is_destroyed(self) then return old(...) end local r, found = codes(self, { only = 'QR' }) if r and found > 1 then r = codes(self) end if not r then return old(...) end for _, c in ipairs(r) do if c.type == 'QRCODE' then return c.result end end return nil end)
 end
 -- -> list of { left top, right top, left bottom, right bottom: x, y each }, list of { payload = the same numbers, confidence =, center = { x, y }, bounding_box = { left, top, right, bottom } }
 -- options: left, top, right, bottom (the last column and row are left out, as in the original), maxCount 1, minSize 0.2, minRatio 0.1, maxRatio 1, quadTolerance 30, confidence 0

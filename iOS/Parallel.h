@@ -5,6 +5,9 @@
 #include <pthread.h>
 #include <stddef.h>
 typedef void (*MocPart)(void *what, size_t part);
+/* MOC_EACH(i, n, statements): for i = 0 ... n - 1, sixteen at a time first. The app is compiled for size (-Os), and for size clang makes vector code only of loops whose length it knows and whose
+   arrays cannot overlap. The second it believes of `restrict` on the arguments of a function, not on a local pointer: such a loop needs a function of its own. */
+#define MOC_EACH(i,n,...) do{ size_t i##0=0; const size_t i##n=(size_t)(n); for(;i##0+16<=i##n;i##0+=16) for(size_t i##1=0;i##1<16;i##1++){ const size_t i=i##0+i##1; __VA_ARGS__ } for(size_t i=i##0;i<i##n;i++){ __VA_ARGS__ } }while(0)
 static int moc_parallel_off;                                                 /* a child of fork: the threads of its parent are gone, and libdispatch ends a process that asks for them */
 static void moc_parallel_child(void){ moc_parallel_off=1; }
 __attribute__((constructor)) static void moc_parallel_start(void){ pthread_atfork(NULL,NULL,moc_parallel_child); }

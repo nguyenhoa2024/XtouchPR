@@ -91,6 +91,9 @@ static int border(int p, int n, int b){
     return p<n?p:t-1+d-p;
 }
 
+static inline void row_swapped(const uint32_t *restrict p, uint32_t *restrict d, size_t n, uint32_t set){ MOC_EACH(i,n, uint32_t v=p[i]; d[i]=(v&0xff00ff00u)|(v>>16&0xffu)|(v&0xffu)<<16|set; ); }
+#include "image_cv_fast.h"
+
 /* ---------- making and reading ---------- */
 static int k_new(lua_State *L){ mat_new(L,(int)luaL_checkinteger(L,1),(int)luaL_checkinteger(L,2),(int)luaL_optinteger(L,3,1),type_arg(L,4,U8)); return 1; }
 static int k_info(lua_State *L){ Mat *m=mat_any(L,1); lua_pushinteger(L,m->rows); lua_pushinteger(L,m->cols); lua_pushinteger(L,m->ch); lua_pushstring(L,TYPE[m->type]); return 4; }
@@ -98,8 +101,7 @@ static int k_get(lua_State *L){ Mat *m=mat_any(L,1); lua_Integer y=luaL_checkint
 static int k_set(lua_State *L){ Mat *m=mat_any(L,1); lua_Integer y=luaL_checkinteger(L,2), x=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4); if(y<0 || x<0 || c<0 || y>=m->rows || x>=m->cols || c>=m->ch) return luaL_error(L,"cv.mat: index out of range"); set_at(m,(int)y,(int)x,(int)c,luaL_checknumber(L,5)); wrote(m,(((size_t)y*(size_t)m->cols+(size_t)x)*(size_t)m->ch+(size_t)c)*SIZE[m->type],SIZE[m->type]); return 0; }
 typedef struct { const unsigned char *p; unsigned char *d; size_t n; } Swapped;
 static void swapped_part(void *what, size_t part){                           /* 65536 pixels: red and blue change places */
-    const Swapped *k=(const Swapped*)what; const size_t at=part<<16, n=k->n-at<65536?k->n-at:65536; const unsigned char *restrict p=k->p+4*at; unsigned char *restrict d=k->d+4*at;
-    for(size_t i=0;i<n;i++){ uint32_t v; memcpy(&v,p+4*i,4); v=(v&0xff00ff00u)|(v>>16&0xffu)|(v&0xffu)<<16; memcpy(d+4*i,&v,4); }
+    const Swapped *k=(const Swapped*)what; const size_t at=part<<16, n=k->n-at<65536?k->n-at:65536; row_swapped((const uint32_t*)(const void*)(k->p+4*at),(uint32_t*)(void*)(k->d+4*at),n,0);
 }
 static int k_from_image(lua_State *L){ Img *im=moc_img_live(L,1); if(im->w<1 || im->h<1) return luaL_error(L,"image.cv: empty image"); Mat *m=mat_new(L,im->h,im->w,4,U8); im=moc_img_live(L,1); const unsigned char *p=moc_img_multiplied(L,im); unsigned char *d=m->data; Swapped k={p,d,(size_t)im->w*(size_t)im->h}; moc_parallel((k.n+65535)>>16,&k,swapped_part); lua_pushvalue(L,-2); return 1; }      /* blue, green, red, alpha, as in the original */
 /* (function) -> a C function that calls it: the caller stays on the stack in tail calls too, so messages name the line and the name used by the script. */
@@ -111,13 +113,14 @@ static int k_assign(lua_State *L){ Mat *a=mat_any(L,1), *b=mat_any(L,2); if(a!=b
     else if(b->in) return luaL_error(L,"cv.mat: the result is shared"); else { mat_drop(a); *a=*b; b->data=NULL; } } lua_settop(L,1); return 1; }
 static int k_to_image(lua_State *L){                                        /* 1 channel -> gray, 3: blue green red, 4: alpha is not taken over, the picture is opaque. Whole numbers: amount, limited to 255; fractions: smallest value 0, largest 255 */
     Mat *m=mat(L,1); if(m->ch!=1 && m->ch!=3 && m->ch!=4) return luaL_error(L,"image.cv.to_image: 1, 3 or 4 channels expected, got %d",m->ch);
-    unsigned char *d=moc_img_create(L,m->cols,m->rows); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); int at=lua_gettop(L); m=mat(L,1);
+    unsigned char *d=moc_img_create(L,m->cols,m->rows); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); int at=lua_gettop(L); m=mat(L,1); ((Img*)lua_touserdata(L,at))->opaque=1;
+    if(m->type==U8){ Shown k={{0},m->data,d,m->cols,m->ch}; int rc=share_rows(&k.s,m->rows,(double)m->cols*0.7,1,shown_part); if(rc) return shared_error(L,rc); return 1; }
     size_t n=(size_t)m->cols*(size_t)m->ch; double *v=room(L,n), lo=INFINITY, hi=-INFINITY; Mat b={1,m->cols,m->ch,U8,NULL}; unsigned char *line=(unsigned char*)lua_newuserdatauv(L,n,0); b.data=line;
     if(m->type>=F32){ for(int y=0;y<m->rows;y++){ get_row(m,y,v); for(size_t i=0;i<n;i++){ if(v[i]<lo) lo=v[i]; if(v[i]>hi) hi=v[i]; } } }
     double k=hi>lo?255*(1./(hi-lo)):0; float fk=(float)k, fb=(float)(0-lo*k);
     for(int y=0;y<m->rows;y++){ const unsigned char *s=m->data+(size_t)y*n; if(m->type!=U8){ get_row(m,y,v); for(size_t i=0;i<n;i++) v[i]=m->type>=F32?fmaf((float)v[i],fk,fb):v[i]; put_row(&b,0,v); s=line; }
         for(int x=0;x<m->cols;x++,s+=m->ch,d+=4){ if(m->ch==1) d[0]=d[1]=d[2]=s[0]; else { d[0]=s[2]; d[1]=s[1]; d[2]=s[0]; } d[3]=255; } }
-    lua_settop(L,at); Img *im=(Img*)lua_touserdata(L,at); if(m->ch==4) moc_img_unmultiply(im->rgba,im->w,im->h); return 1;
+    lua_settop(L,at); return 1;
 }
 static int k_convert(lua_State *L){ Mat *m=mat(L,1); int t=type_arg(L,2,m->type); double a=luaL_optnumber(L,3,1), b=luaL_optnumber(L,4,0); int mag=lua_toboolean(L,5); Mat *o=mat_new(L,m->rows,m->cols,m->ch,t); int narrow=t!=F64 && !((t==S32 || t==F32) && (m->type==S32 || m->type==F64)); size_t n=(size_t)m->cols*(size_t)m->ch; double *v=room(L,n);
     for(int y=0;y<m->rows;y++){ get_row(m,y,v); if(a!=1 || b!=0 || mag) for(size_t i=0;i<n;i++){ v[i]=narrow?fmaf((float)v[i],(float)a,(float)b):v[i]*a+b; if(mag) v[i]=fabs(v[i]); } put_row(o,y,v); } lua_pop(L,1); return 1; }
@@ -182,7 +185,8 @@ static int k_threshold(lua_State *L){                                       /* (
         }
     }
     if(m->type<F32) t=floor(t);
-    Mat *o=mat_new(L,m->rows,m->cols,m->ch,m->type); size_t n=(size_t)m->cols*(size_t)m->ch; double *v=room(L,n);
+    Mat *o=mat_new(L,m->rows,m->cols,m->ch,m->type); size_t n=(size_t)m->cols*(size_t)m->ch;
+    if(m->type==U8){ int rc=split_bytes(m,o,t,top,k); if(rc) return shared_error(L,rc); lua_pushnumber(L,t); return 2; } double *v=room(L,n);
     for(int y=0;y<m->rows;y++){ get_row(m,y,v); for(size_t i=0;i<n;i++){ int up=v[i]>t; v[i]=k==0?(up?top:0):k==1?(up?0:top):k==2?(up?t:v[i]):k==3?(up?v[i]:0):up?0:v[i]; } put_row(o,y,v); }
     lua_pop(L,1); lua_pushnumber(L,t); return 2;
 }
@@ -195,6 +199,7 @@ static int k_filter(lua_State *L){
     Mat *o=mat_new(L,m->rows,m->cols,m->ch,type); int ch=m->ch, w=m->cols; size_t n=(size_t)w*(size_t)ch; double *kx=room(L,(size_t)nx), *ky=room(L,(size_t)ny), *row=room(L,n), *ring=room(L,n*(size_t)ny), *out=room(L,n), *zero=room(L,n);
     for(int i=0;i<nx;i++){ lua_rawgeti(L,2,i+1); kx[i]=lua_tonumber(L,-1); lua_pop(L,1); } for(int i=0;i<ny;i++){ lua_rawgeti(L,3,i+1); ky[i]=lua_tonumber(L,-1); lua_pop(L,1); }
     memset(zero,0,n*sizeof(double)); int ax=nx/2, ay=ny/2; int *have=(int*)lua_newuserdatauv(L,sizeof(int)*(size_t)ny,0); for(int i=0;i<ny;i++) have[i]=-1; int *at=(int*)lua_newuserdatauv(L,sizeof(int)*(size_t)(w+nx),0); for(int i=0;i<w+nx;i++) at[i]=border(i-ax,w,b); double done=0;
+    int rc=sep_bytes(m,o,kx,nx,ky,ny,at,b,scale,add); if(rc>=0){ if(rc) return shared_error(L,rc); lua_pushvalue(L,-9); return 1; }
     for(int y=0;y<m->rows;y++){
         check_stop(L,y); memset(out,0,n*sizeof(double));
         for(int k=0;k<ny;k++){
@@ -323,26 +328,39 @@ static void resize_weights(ResizeWeight *o, int from, int to, int taps, int acro
         o[i].at=k-(taps/2-1); for(int j=0;j<taps;j++) o[i].w[j]=(short)lrintf(c[j]*2048);
     }
 }
-static void resize_bytes(lua_State *L, const Mat *m, Mat *o, int taps, ResizeWeight *X, int *lines){
-    int w=o->cols, h=o->rows, ch=m->ch, sw=m->cols, n=w*ch, held[8]; ResizeWeight *Y=X+w; resize_weights(X,sw,w,taps,1); resize_weights(Y,m->rows,h,taps,0);
-    if(taps==2 && sw==2*w && m->rows==2*h){ for(int y=0;y<h;y++){ const unsigned char *p=m->data+(size_t)(2*y)*(size_t)sw*(size_t)ch, *q=p+(size_t)sw*(size_t)ch; unsigned char *d=o->data+(size_t)y*(size_t)n; for(int x=0;x<w;x++,p+=2*ch,q+=2*ch) for(int c=0;c<ch;c++) *d++=(unsigned char)((p[c]+p[c+ch]+q[c]+q[c+ch]+2)>>2); } return; }
-    for(int k=0;k<taps;k++) held[k]=-1;
-    for(int y=0;y<h;y++){
-        check_stop(L,y); const int *r[8]; unsigned char *d=o->data+(size_t)y*(size_t)n; const short *v=Y[y].w;
-        for(int k=0;k<taps;k++){                                             /* the last rows stay in `lines`, each at its number modulo taps */
-            int at=Y[y].at+k; at=at<0?0:at>=m->rows?m->rows-1:at; int *t=lines+(size_t)(at%taps)*(size_t)n; r[k]=t; if(held[at%taps]==at) continue;
+typedef struct { Share s; const Mat *m; Mat *o; int taps; const ResizeWeight *X, *Y; } Resized;
+static void halved_part(void *what, size_t part){
+    const Resized *k=(const Resized*)what; const int w=k->o->cols, ch=k->m->ch, sw=k->m->cols, n=w*ch; int from, to=share_to(&k->s,part,&from);
+    for(int y=from;y<to;y++){ const unsigned char *p=k->m->data+(size_t)(2*y)*(size_t)sw*(size_t)ch, *q=p+(size_t)sw*(size_t)ch; unsigned char *d=k->o->data+(size_t)y*(size_t)n;
+        if(ch==4) row_half4(p,q,d,(size_t)w); else if(ch==1) row_half1(p,q,d,(size_t)w);
+        else for(int x=0;x<w;x++,p+=2*ch,q+=2*ch) for(int c=0;c<ch;c++) *d++=(unsigned char)((p[c]+p[c+ch]+q[c]+q[c+ch]+2)>>2); }
+}
+static void resized_part(void *what, size_t part){
+    Resized *k=(Resized*)what; const Mat *m=k->m; const int w=k->o->cols, ch=m->ch, sw=m->cols, n=w*ch, taps=k->taps; const ResizeWeight *X=k->X, *Y=k->Y; int held[8], from, to=share_to(&k->s,part,&from);
+    int *lines=(int*)malloc(sizeof(int)*(size_t)taps*(size_t)n); if(!lines){ __atomic_store_n(&k->s.short_of_memory,1,__ATOMIC_RELAXED); return; }
+    for(int i=0;i<taps;i++) held[i]=-1;
+    for(int y=from;y<to;y++){
+        const int *r[8]; unsigned char *d=k->o->data+(size_t)y*(size_t)n; const short *v=Y[y].w;
+        for(int i=0;i<taps;i++){                                             /* the last rows stay in `lines`, each at its number modulo taps */
+            int at=Y[y].at+i; at=at<0?0:at>=m->rows?m->rows-1:at; int *t=lines+(size_t)(at%taps)*(size_t)n; r[i]=t; if(held[at%taps]==at) continue;
             held[at%taps]=at; const unsigned char *p=m->data+(size_t)at*(size_t)sw*(size_t)ch;
-            if(taps==2){ for(int x=0;x<w;x++){ int a=X[x].at, e=a+1<sw?ch:0, f=X[x].w[0], g=X[x].w[1]; const unsigned char *u=p+(size_t)a*(size_t)ch; if(ch==3){ t[0]=u[0]*f+u[e]*g; t[1]=u[1]*f+u[e+1]*g; t[2]=u[2]*f+u[e+2]*g; t+=3; } else for(int c=0;c<ch;c++) *t++=u[c]*f+u[e+c]*g; } continue; }
+            if(taps==2){ for(int x=0;x<w;x++){ int a=X[x].at, e=a+1<sw?ch:0, f=X[x].w[0], g=X[x].w[1]; const unsigned char *u=p+(size_t)a*(size_t)ch; if(ch==3){ t[0]=u[0]*f+u[e]*g; t[1]=u[1]*f+u[e+1]*g; t[2]=u[2]*f+u[e+2]*g; t+=3; } else if(ch==4){ t[0]=u[0]*f+u[e]*g; t[1]=u[1]*f+u[e+1]*g; t[2]=u[2]*f+u[e+2]*g; t[3]=u[3]*f+u[e+3]*g; t+=4; } else for(int c=0;c<ch;c++) *t++=u[c]*f+u[e+c]*g; } continue; }
             for(int x=0;x<w;x++) for(int c=0;c<ch;c++){ int s=0; for(int j=0;j<taps;j++){ int q=X[x].at+j; q=q<0?0:q>=sw?sw-1:q; s+=p[q*ch+c]*X[x].w[j]; } *t++=s; }
         }
-        if(taps==2){ const int *a=r[0], *b=r[1], f=v[0], g=v[1]; for(int x=0;x<n;x++){ int q=(((f*(a[x]>>4))>>16)+((g*(b[x]>>4))>>16)+2)>>2; d[x]=(unsigned char)(q<0?0:q>255?255:q); } continue; }
-        for(int x=0;x<n;x++){ int64_t s=0; for(int k=0;k<taps;k++) s+=(int64_t)r[k][x]*v[k]; s=(s+(1<<21))>>22; d[x]=(unsigned char)(s<0?0:s>255?255:s); }
+        if(taps==2){ row_mix(r[0],r[1],d,(size_t)n,v[0],v[1]); continue; }
+        for(int x=0;x<n;x++){ int64_t s=0; for(int i=0;i<taps;i++) s+=(int64_t)r[i][x]*v[i]; s=(s+(1<<21))>>22; d[x]=(unsigned char)(s<0?0:s>255?255:s); }
     }
+    free(lines);
+}
+static int resize_bytes(const Mat *m, Mat *o, int taps, ResizeWeight *X){
+    Resized k={{0},m,o,taps,X,X+o->cols}; resize_weights(X,m->cols,o->cols,taps,1); resize_weights(X+o->cols,m->rows,o->rows,taps,0); const double n=(double)o->cols*m->ch;
+    if(taps==2 && m->cols==2*o->cols && m->rows==2*o->rows) return share_rows(&k.s,o->rows,n,1,halved_part);
+    return share_rows(&k.s,o->rows,n*taps*2,4*taps,resized_part);
 }
 static int k_resize(lua_State *L){                                          /* (src, width, height, interpolation) */
     Mat *m=mat(L,1); lua_Integer w=luaL_checkinteger(L,2), h=luaL_checkinteger(L,3); int how=interp_arg(L,4); if(w<1 || h<1 || w>65535 || h>65535) return luaL_error(L,"image.cv.resize: invalid output size"); Mat *o=mat_new(L,(int)h,(int)w,m->ch,m->type);
     if(how==3 && m->type==U8){ int rc=moc_resize_area(m->data,m->cols,m->rows,o->data,(int)w,(int)h,m->ch); if(rc==2) return moc_img_stop_error(L); if(rc) return luaL_error(L,"image.cv: hết bộ nhớ"); return 1; }
-    if((how==1 || how==2) && m->type==U8){ int taps=how==1?2:!strcmp(luaL_optstring(L,4,""),"lanczos4")?8:4; ResizeWeight *X=(ResizeWeight*)lua_newuserdatauv(L,sizeof *X*(size_t)(w+h),0); int *lines=(int*)lua_newuserdatauv(L,sizeof(int)*(size_t)taps*(size_t)w*(size_t)m->ch,0); resize_bytes(L,m,o,taps,X,lines); lua_pop(L,2); return 1; }
+    if((how==1 || how==2) && m->type==U8){ int taps=how==1?2:!strcmp(luaL_optstring(L,4,""),"lanczos4")?8:4; ResizeWeight *X=(ResizeWeight*)lua_newuserdatauv(L,sizeof *X*(size_t)(w+h),0); int rc=resize_bytes(m,o,taps,X); if(rc) return shared_error(L,rc); lua_pop(L,1); return 1; }
     double sx=(double)m->cols/(double)w, sy=(double)m->rows/(double)h, *out=room(L,(size_t)w*(size_t)m->ch), none[MAXCH]={0};
     if(how==3 && (sx>1 || sy>1)){ int ch=m->ch; double *row=room(L,(size_t)m->cols*(size_t)ch);
         for(int y=0;y<h;y++){ check_stop(L,y); memset(out,0,(size_t)w*(size_t)ch*sizeof(double)); double a=y*sy, b=fmin(a+sy,m->rows); for(int r=(int)a;r<b;r++){ get_row(m,r,row); double f=fmin(b,r+1)-fmax(a,r); for(int x=0;x<w;x++){ double p=x*sx, q=fmin(p+sx,m->cols); for(int u=(int)p;u<q;u++){ double g=f*(fmin(q,u+1)-fmax(p,u)); for(int c=0;c<ch;c++) out[x*ch+c]+=g*row[u*ch+c]; } } } for(int x=0;x<w;x++){ double p=x*sx, all=(b-a)*(fmin(p+sx,m->cols)-p); for(int c=0;c<ch;c++) out[x*ch+c]/=all; } put_row(o,y,out); }
@@ -398,8 +416,7 @@ static int k_crop(lua_State *L){ Mat *m=mat(L,1); lua_Integer x=luaL_checkintege
 static int k_gray(lua_State *L){                                            /* (bytes with 3 or 4 channels, blue first?) -> brightness, 14 bits as in OpenCV 3.4 */
     Mat *m=mat(L,1); int swap=lua_toboolean(L,2); if(m->type!=U8 || (m->ch!=3 && m->ch!=4)) return luaL_error(L,"image.cv.cvt_color: uint8 with 3 or 4 channels expected");
     Mat *o=mat_new(L,m->rows,m->cols,1,U8); const unsigned a=swap?1868:4899, c=swap?4899:1868; const int ch=m->ch;
-    for(int y=0;y<m->rows;y++){ check_stop(L,y); const unsigned char *restrict p=m->data+(size_t)y*(size_t)m->cols*(size_t)ch; unsigned char *restrict q=o->data+(size_t)y*(size_t)m->cols;
-        if(ch==4) for(int x=0;x<m->cols;x++) q[x]=(unsigned char)((p[4*x]*a+p[4*x+1]*9617u+p[4*x+2]*c+8192)>>14); else for(int x=0;x<m->cols;x++) q[x]=(unsigned char)((p[3*x]*a+p[3*x+1]*9617u+p[3*x+2]*c+8192)>>14); }
+    Bright k={{0},m->data,o->data,m->cols,ch,a,c}; int rc=share_rows(&k.s,m->rows,(double)m->cols*0.7,1,bright_part); if(rc) return shared_error(L,rc);
     return 1;
 }
 static int k_pick(lua_State *L){                                            /* (src, {channel numbers from 0}) */
