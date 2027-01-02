@@ -35,4 +35,5 @@ eq(select(2, file.reads('/dev/null')), 'Not a file', 'device') local ok, e = pca
 -- ---------- text ----------
 eq(('a b/ạ?%~'):encode_uri(), 'a%20b/%E1%BA%A1?%25~', 'encode_uri') eq(('a b/ạ?%~\0'):encode_uri_component(), 'a%20b%2F%E1%BA%A1%3F%25~%00', 'encode_uri_component')
 eq(sys.version(), sys.version(), 'version') eq(select('#', sys.version()), 1, 'one result') eq(select('#', device.type()), 1, 'one result') eq(select('#', screen.scale_factor()), 1, 'one result')
+for _, n in ipairs { 0, 1, 2, 255, 256, 257, 1000, 70001 } do local t = {} for i = 1, n do t[i] = string.char((i * 7 + i // 256) % 256) end t = table.concat(t) local want = t:gsub('.', function(c) return ('%02x'):format(c:byte()) end) eq(t:to_hex(), want, 'to_hex ' .. n) eq(t:to_hex('', ''), want, 'to_hex ' .. n) eq(want:from_hex(), t, 'from_hex ' .. n) end eq(('a\0\xff'):to_hex('<', '>'), '<61><00><ff>', 'to_hex, before and after')
 os.remove(p) os.remove(dir .. '/a/b') os.remove(dir .. '/a') os.remove(dir)

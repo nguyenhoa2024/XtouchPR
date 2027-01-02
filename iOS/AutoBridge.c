@@ -2616,12 +2616,12 @@ static int l_utils_urldec(lua_State *L){
 #undef FAR                                                               /* zconf.h; a name here */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-typedef struct { int kind; union { CC_MD5_CTX md5; CC_SHA1_CTX sha1; CC_SHA256_CTX sha256; } u; } FastHash;
-static void fast_start(FastHash *h, int kind){ h->kind=kind; if(kind==0) CC_MD5_Init(&h->u.md5); else if(kind==1) CC_SHA1_Init(&h->u.sha1); else CC_SHA256_Init(&h->u.sha256); }
+typedef struct { int kind; union { CC_MD5_CTX md5; CC_SHA1_CTX sha1; CC_SHA256_CTX sha256; CC_SHA512_CTX sha512; } u; } FastHash;
+static void fast_start(FastHash *h, int kind){ h->kind=kind; if(kind==0) CC_MD5_Init(&h->u.md5); else if(kind==1) CC_SHA1_Init(&h->u.sha1); else if(kind==4) CC_SHA512_Init(&h->u.sha512); else CC_SHA256_Init(&h->u.sha256); }
 static void fast_add(FastHash *h, const unsigned char *p, size_t n){
-    while(n){ CC_LONG k=n>1u<<30?1u<<30:(CC_LONG)n; if(h->kind==0) CC_MD5_Update(&h->u.md5,p,k); else if(h->kind==1) CC_SHA1_Update(&h->u.sha1,p,k); else CC_SHA256_Update(&h->u.sha256,p,k); p+=k; n-=k; }
+    while(n){ CC_LONG k=n>1u<<30?1u<<30:(CC_LONG)n; if(h->kind==0) CC_MD5_Update(&h->u.md5,p,k); else if(h->kind==1) CC_SHA1_Update(&h->u.sha1,p,k); else if(h->kind==4) CC_SHA512_Update(&h->u.sha512,p,k); else CC_SHA256_Update(&h->u.sha256,p,k); p+=k; n-=k; }
 }
-static size_t fast_end(FastHash *h, unsigned char *out){ if(h->kind==0){ CC_MD5_Final(out,&h->u.md5); return 16; } if(h->kind==1){ CC_SHA1_Final(out,&h->u.sha1); return 20; } CC_SHA256_Final(out,&h->u.sha256); return 32; }
+static size_t fast_end(FastHash *h, unsigned char *out){ if(h->kind==0){ CC_MD5_Final(out,&h->u.md5); return 16; } if(h->kind==1){ CC_SHA1_Final(out,&h->u.sha1); return 20; } if(h->kind==4){ CC_SHA512_Final(out,&h->u.sha512); return 64; } CC_SHA256_Final(out,&h->u.sha256); return 32; }      /* 3 is crc32 in file sums */
 #pragma clang diagnostic pop
 static uint32_t crc_more(uint32_t crc, const unsigned char *p, size_t n){ while(n){ uInt k=n>1u<<30?1u<<30:(uInt)n; crc=(uint32_t)crc32(crc,p,k); p+=k; n-=k; } return crc; }
 #else
@@ -2633,7 +2633,7 @@ static uint32_t crc_more(uint32_t crc, const unsigned char *p, size_t n){
 #endif
 static void push_hex(lua_State *L, const unsigned char *dig, size_t n);
 #ifdef __APPLE__
-static int fast_text(lua_State *L, int kind){ size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n); unsigned char dig[32]; FastHash h; fast_start(&h,kind); fast_add(&h,s,n); push_hex(L,dig,fast_end(&h,dig)); return 1; }
+static int fast_text(lua_State *L, int kind){ size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n); unsigned char dig[64]; FastHash h; fast_start(&h,kind); fast_add(&h,s,n); push_hex(L,dig,fast_end(&h,dig)); return 1; }
 #define FAST_TEXT(kind) return fast_text(L,kind)
 #else
 #define FAST_TEXT(kind) (void)0
@@ -2810,6 +2810,7 @@ static void sha512_block(uint64_t st[8], const unsigned char *p){
     for(int i=0;i<8;i++) st[i]+=v[i];
 }
 static int l_utils_sha512(lua_State *L){
+    FAST_TEXT(4);
     size_t n, i=0; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
     uint64_t st[8]={0x6a09e667f3bcc908ull,0xbb67ae8584caa73bull,0x3c6ef372fe94f82bull,0xa54ff53a5f1d36f1ull,0x510e527fade682d1ull,0x9b05688c2b3e6c1full,0x1f83d9abfb41bd6bull,0x5be0cd19137e2179ull};
     unsigned char blk[256]={0}, dig[64]; size_t full=n/128*128, rem=n-full, len=rem+17<=128?128:256;
