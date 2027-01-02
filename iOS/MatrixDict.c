@@ -1,5 +1,6 @@
 /* MatrixDict — xem MatrixDict.h. Mã tự viết cho XtouchPR (định dạng dòng suy từ client matrix_dict.js của bản gốc). */
 #include "MatrixDict.h"
+#include "Parallel.h"
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -12,10 +13,13 @@ typedef struct {
     int w, h, left, right, points;   /* points = số điểm GHI trong dòng (giữ nguyên khi xuất lại) */
     int on;                          /* số điểm bật THẬT của mẫu */
     unsigned char *bits;             /* h*w, theo hàng, 0/1 */
+    uint64_t *rows;                  /* the same as bits for w <= 64, else NULL: bit c of rows[r] = column c */
     uint64_t hash; int next;         /* order: see below */
 } md_glyph;
 
-struct md_dict { md_glyph *g; int n, cap; size_t cells; int *bucket, buckets, head, linked, *order; };   /* cells = tổng rộng×cao đã giải mã của từ điển */
+/* The last picture that md_ocr_over read with this dictionary and what it found: the same points again (all are compared) need no new search. Gone as soon as the dictionary changes. */
+typedef struct { uint64_t *pk; int W, H, sim, rc, n; double over; md_box *box; } md_last;
+struct md_dict { md_glyph *g; int n, cap; size_t cells; int *bucket, buckets, head, linked, *order; md_last last; atomic_flag busy; };   /* cells = tổng rộng×cao đã giải mã của từ điển */
 static _Atomic size_t g_cells_all;   /* tổng cells của MỌI từ điển đang sống (trần MD_MAX_ALL_CELLS) */
 
 #define MD_MAX_CAND 200000           /* trần số ứng viên của md_ocr */
@@ -27,10 +31,11 @@ static void seterr(char *err, size_t cap, const char *msg) {
 
 md_dict *md_dict_new(void) { md_dict *d = (md_dict *)calloc(1, sizeof(md_dict)); if (d) d->head = -1; return d; }
 
-static void glyph_free(md_glyph *g) { free(g->line); free(g->word); free(g->bits); }
+static void glyph_free(md_glyph *g) { free(g->line); free(g->word); free(g->bits); free(g->rows); }
+static void forget(md_dict *d) { free(d->last.pk); free(d->last.box); memset(&d->last, 0, sizeof d->last); }
 /* bỏ mẫu đã nằm trong từ điển: trả lại phần bộ nhớ điểm đã tính */
 static void dict_drop(md_dict *d, md_glyph *g) {
-    size_t c = (size_t)g->w * (size_t)g->h;
+    size_t c = (size_t)g->w * (size_t)g->h; forget(d);
     d->cells -= c;
     atomic_fetch_sub(&g_cells_all, c);
     glyph_free(g);
@@ -39,7 +44,7 @@ static void dict_drop(md_dict *d, md_glyph *g) {
 void md_dict_free(md_dict *d) {
     if (!d) return;
     for (int i = 0; i < d->n; i++) dict_drop(d, &d->g[i]);
-    free(d->g); free(d->bucket); free(d->order); free(d);
+    forget(d); free(d->g); free(d->bucket); free(d->order); free(d);
 }
 
 int md_dict_count(const md_dict *d) { return d ? d->n : 0; }
@@ -215,18 +220,19 @@ int md_dict_add_line(md_dict *d, const char *text, size_t n, char *err, size_t e
     g.line = line; g.len = len; g.w = w; g.h = h; g.left = left; g.right = right; g.points = points; g.wlen = wlen;
     g.bits = (unsigned char *)calloc(cells + 1, 1);
     g.word = (char *)malloc(wlen + 1);
-    if (d->n == d->cap && g.bits && g.word) {
+    if (w >= 1 && w <= 64) g.rows = (uint64_t *)calloc((size_t)h, sizeof(uint64_t));
+    if (d->n == d->cap && g.bits && g.word && (w < 1 || w > 64 || g.rows)) {
         int nc = d->cap ? d->cap * 2 : 16; if (nc > MD_MAX_GLYPHS) nc = MD_MAX_GLYPHS;
         md_glyph *ng = (md_glyph *)realloc(d->g, (size_t)nc * sizeof(md_glyph)); if (ng) { d->g = ng; d->cap = nc; }
     }
-    if (!g.bits || !g.word || d->n == d->cap) { atomic_fetch_sub(&g_cells_all, cells); glyph_free(&g); seterr(err, errcap, "hết bộ nhớ"); return -2; }
+    if (!g.bits || !g.word || (w >= 1 && w <= 64 && !g.rows) || d->n == d->cap) { atomic_fetch_sub(&g_cells_all, cells); glyph_free(&g); seterr(err, errcap, "hết bộ nhớ"); return -2; }
     memcpy(g.word, word, wlen); g.word[wlen] = 0;
     for (size_t idx = 0; idx < cells && idx < nbits; idx++) {                /* column by column */
         int v = idx < hexn * 4 ? hexval(line[idx / 4]) : 0;
-        if (idx < hexn * 4 ? v >= 0 && (v >> (3 - (int)(idx % 4)) & 1) : tail[idx - hexn * 4] == '1') { g.bits[(idx % (size_t)h) * (size_t)w + idx / (size_t)h] = 1; g.on++; }
+        if (idx < hexn * 4 ? v >= 0 && (v >> (3 - (int)(idx % 4)) & 1) : tail[idx - hexn * 4] == '1') { g.bits[(idx % (size_t)h) * (size_t)w + idx / (size_t)h] = 1; if (g.rows) g.rows[idx % (size_t)h] |= (uint64_t)1 << (idx / (size_t)h); g.on++; }
     }
     g.hash = line_hash(line, len); g.next = -1;
-    d->g[d->n++] = g;
+    forget(d); d->g[d->n++] = g;
     d->cells += cells;
     return 1;
 #undef WRONG
@@ -270,7 +276,8 @@ size_t md_dict_line(const md_dict *d, int i, char *buf, size_t cap) {
 
 /* ---- so khớp ---- */
 typedef struct {
-    const unsigned char *fg; int W, H; uint32_t *ii;
+    const unsigned char *fg; int W, H; uint32_t *ii;      /* ii: points above and to the left, one row and column of zeros before it */
+    uint64_t *pk; size_t pw;         /* the points as bits, pw words in a row (one more than it needs) */
     md_cancel_fn cancel; void *ctx; unsigned long work, next;
 } md_scan;
 
@@ -286,21 +293,30 @@ static int tick(md_scan *s, unsigned long units) {
 }
 static unsigned long cost_of(const md_glyph *g) { return 1ul + ((unsigned long)g->w * (unsigned long)g->h) / 256ul; }
 
+static void scan_free(md_scan *s) { free(s->ii); free(s->pk); s->ii = NULL; s->pk = NULL; }
+static uint64_t eight_bits(uint64_t t) { const uint64_t low = 0x7f7f7f7f7f7f7f7full; return (((((t & low) + low) | t) & ~low) >> 7) * 0x0102040810204080ull >> 56; }      /* bytes other than 0 -> bits, the first one lowest */
 static int scan_init(md_scan *s, const unsigned char *fg, int W, int H, md_cancel_fn cancel, void *ctx) {
     memset(s, 0, sizeof *s);
     s->fg = fg; s->W = W; s->H = H; s->cancel = cancel; s->ctx = ctx; s->next = MD_CANCEL_EVERY;
     if (W < 1 || H < 1 || W > 32768 || H > 32768) return MD_NOTFOUND;
     if (cancel && cancel(ctx)) return MD_CANCELLED;
-    size_t n = (size_t)(W + 1) * (size_t)(H + 1);
-    s->ii = (uint32_t *)calloc(n, sizeof(uint32_t));
-    if (!s->ii) return MD_NOMEM;
+    s->pw = (size_t)W / 64 + 2; s->pk = (uint64_t *)calloc(s->pw * (size_t)H, sizeof(uint64_t));
+    if (!s->pk) return MD_NOMEM;
     for (int y = 0; y < H; y++) {
-        if (tick(s, (unsigned long)W / 16ul + 1ul)) { free(s->ii); s->ii = NULL; return MD_CANCELLED; }
-        uint32_t row = 0;
-        for (int x = 0; x < W; x++) {
-            row += fg[(size_t)y * W + x] ? 1u : 0u;
-            s->ii[(size_t)(y + 1) * (W + 1) + (x + 1)] = s->ii[(size_t)y * (W + 1) + (x + 1)] + row;
-        }
+        if (tick(s, (unsigned long)W / 64ul + 1ul)) { scan_free(s); return MD_CANCELLED; }
+        const unsigned char *p = fg + (size_t)y * (size_t)W; uint64_t *q = s->pk + (size_t)y * s->pw; int x = 0;
+        for (; x + 8 <= W; x += 8) { uint64_t t; memcpy(&t, p + x, 8); if (t) q[x >> 6] |= eight_bits(t) << (x & 63); }
+        for (; x < W; x++) if (p[x]) q[x >> 6] |= (uint64_t)1 << (x & 63);
+    }
+    return MD_FOUND;
+}
+static int scan_sums(md_scan *s) {
+    const int W = s->W, H = s->H; s->ii = (uint32_t *)calloc((size_t)(W + 1) * (size_t)(H + 1), sizeof(uint32_t));
+    if (!s->ii) { scan_free(s); return MD_NOMEM; }
+    for (int y = 0; y < H; y++) {
+        if (tick(s, (unsigned long)W / 16ul + 1ul)) { scan_free(s); return MD_CANCELLED; }
+        const unsigned char *p = s->fg + (size_t)y * (size_t)W; const uint32_t *up = s->ii + (size_t)y * (size_t)(W + 1) + 1; uint32_t *to = s->ii + (size_t)(y + 1) * (size_t)(W + 1) + 1, row = 0;
+        for (int x = 0; x < W; x++) { row += p[x] != 0; to[x] = up[x] + row; }
     }
     return MD_FOUND;
 }
@@ -328,19 +344,56 @@ static int score_of(const md_glyph *g, md_diff d) {
     int num, den; loss_of(g, d, &num, &den);
     return (int)((100LL * (den - num)) / den);
 }
-/* Compares at (x, y); 0 = too different. First the count of points alone. */
-static int fits(const md_scan *s, const md_glyph *g, int x, int y, md_limit l, md_diff *d) {
-    if (g->on < 1 || g->w < 1) return 0;                                     /* nothing to look for */
-    long long f = win_sum(s, x, y, g->w, g->h), on = g->on;
-    if (on - f > l.miss || (f > on ? f - on : on - f) > l.all) return 0;
+/* Compares the points at (x, y); 0 = too different. */
+static int alike(const md_scan *s, const md_glyph *g, int x, int y, md_limit l, md_diff *d) {
     int miss = 0, surplus = 0;
-    for (int r = 0; r < g->h; r++) {
+    if (g->rows) {
+        const uint64_t *p = s->pk + (size_t)y * s->pw + (x >> 6), all = g->w < 64 ? ((uint64_t)1 << g->w) - 1 : ~(uint64_t)0; const int k = x & 63;
+        for (int r = 0; r < g->h; r++, p += s->pw) {
+            const uint64_t v = (p[0] >> k | p[1] << 1 << (63 - k)) & all, e = v ^ g->rows[r]; if (!e) continue;
+            miss += __builtin_popcountll(e & g->rows[r]); surplus += __builtin_popcountll(e & v);
+            if (miss > l.miss || miss + surplus > l.all) return 0;
+        }
+    } else for (int r = 0; r < g->h; r++) {
         const unsigned char *row = s->fg + (size_t)(y + r) * s->W + x, *gr = g->bits + (size_t)r * g->w;
         for (int c = 0; c < g->w; c++) { if (gr[c]) miss += !row[c]; else surplus += row[c] != 0; }
         if (miss > l.miss || miss + surplus > l.all) return 0;
     }
     d->miss = miss; d->surplus = surplus; return 1;
 }
+static int fits(const md_scan *s, const md_glyph *g, int x, int y, md_limit l, md_diff *d) {      /* first the count of points alone */
+    if (g->on < 1 || g->w < 1) return 0;                                     /* nothing to look for */
+    long long f = win_sum(s, x, y, g->w, g->h), on = g->on;
+    if (on - f > l.miss || (f > on ? f - on : on - f) > l.all) return 0;
+    return alike(s, g, x, y, l, d);
+}
+/* A whole row of places at once. row_sums: the points in each window of w x h from (0, y) on; row_hits: 1 where a count may belong to g, as in fits. */
+static inline void sums_row(const uint32_t *restrict a, const uint32_t *restrict b, uint32_t *restrict f, size_t w, size_t n) { MOC_EACH(x, n, f[x] = b[x + w] - b[x] - a[x + w] + a[x]; ); }
+static inline void join_row(const unsigned char *restrict hit, unsigned char *restrict any, size_t n) { MOC_EACH(x, n, any[x] |= hit[x]; ); }
+static void row_sums(const md_scan *s, int y, int w, int h, uint32_t *f) {
+    const size_t step = (size_t)s->W + 1; sums_row(s->ii + (size_t)y * step, s->ii + (size_t)(y + h) * step, f, (size_t)w, (size_t)(s->W - w + 1));
+}
+static int row_hits(const md_glyph *g, md_limit l, const uint32_t *restrict f, int n, unsigned char *restrict hit) {
+    const uint32_t lo = (uint32_t)(g->on - (l.miss < l.all ? l.miss : l.all)), span = (uint32_t)(g->on + l.all) - lo; uint32_t any = 0;
+    MOC_EACH(x, n, uint32_t v = f[x] - lo <= span; hit[x] = (unsigned char)v; any |= v; );
+    return (int)any;
+}
+static int next_hit(const unsigned char *hit, int x, int n) {
+    uint64_t t; while (x + 8 <= n) { memcpy(&t, hit + x, 8); if (t) break; x += 8; }
+    while (x < n && !hit[x]) x++;
+    return x;
+}
+/* any[x] = 1 where one of the glyphs list[0..n) may fit at (x, y); room: 5 bytes for each column. 0 = nowhere in this row. */
+static int row_any(const md_scan *s, const md_dict *d, const int *list, int n, int sim, int y, uint32_t *room, unsigned char *any) {
+    unsigned char *hit = (unsigned char *)(room + s->W); int w = 0, h = 0, some = 0; memset(any, 0, (size_t)s->W);
+    for (int c = 0; c < n; c++) {
+        const md_glyph *g = &d->g[list[c]]; if (g->on < 1 || g->w < 1 || g->w > s->W || y + g->h > s->H) continue;
+        if (g->w != w || g->h != h) { w = g->w; h = g->h; row_sums(s, y, w, h, room); }
+        const int m = s->W - w + 1; if (row_hits(g, limit_of(g, sim), room, m, hit)) { some = 1; join_row(hit, any, (size_t)m); }
+    }
+    return some;
+}
+static unsigned long cost_all(const md_dict *d, const int *list, int n) { unsigned long t = 0; for (int c = 0; c < n; c++) t += cost_of(&d->g[list[c]]); return t; }
 static void put_box(md_box *b, const md_glyph *g, int gi, int x, int y, md_diff d) {
     b->x = x; b->y = y; b->w = g->w; b->h = g->h; b->glyph = gi; b->sim = score_of(g, d); b->line = 0;
 }
@@ -470,48 +523,51 @@ int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int si
     if (!d || !fg || !word || wlen == 0 || d->n == 0) return MD_NOTFOUND;
     if (wlen > MD_MAX_WORD) return MD_TOOMANY;
     md_scan s; int r = scan_init(&s, fg, W, H, cancel, ctx);
+    if (r == MD_FOUND) r = scan_sums(&s);
     if (r != MD_FOUND) return r;
-    int rc = MD_NOTFOUND, nw = 0, *whole = (int *)malloc((size_t)d->n * sizeof(int));
-    if (!whole) { free(s.ii); return MD_NOMEM; }
+    int rc = MD_NOTFOUND, nw = 0, *whole = (int *)malloc((size_t)d->n * sizeof(int)); uint32_t *room = (uint32_t *)malloc((size_t)W * 6); unsigned char *any = (unsigned char *)room + (size_t)W * 5;
+    if (!whole || !room) { free(whole); free(room); scan_free(&s); return MD_NOMEM; }
     for (int i = 0; i < d->n; i++) {
-        if (tick(&s, 1)) { free(whole); free(s.ii); return MD_CANCELLED; }
+        if (tick(&s, 1)) { free(whole); free(room); scan_free(&s); return MD_CANCELLED; }
         if (glyph_is(&d->g[i], word, wlen)) whole[nw++] = i;
     }
     if (nw > 0) {                                   /* mẫu nguyên từ */
-        for (int y = 0; y < H && rc == MD_NOTFOUND; y++)
-            for (int x = 0; x < W && rc == MD_NOTFOUND; x++)
+        const unsigned long cost = cost_all(d, whole, nw) * (unsigned long)W;
+        for (int y = 0; y < H && rc == MD_NOTFOUND; y++) {
+            if (tick(&s, cost)) { rc = MD_CANCELLED; break; }                /* glyphs that are larger than the picture count as well */
+            if (!row_any(&s, d, whole, nw, sim, y, room, any)) continue;
+            for (int x = next_hit(any, 0, W); x < W && rc == MD_NOTFOUND; x = next_hit(any, x + 1, W))
                 for (int c = 0; c < nw; c++) {
-                    const md_glyph *g = &d->g[whole[c]];
-                    if (tick(&s, cost_of(g))) { rc = MD_CANCELLED; break; }     /* đếm cả mẫu không vừa ảnh */
-                    if (x + g->w > W || y + g->h > H) continue;
-                    md_diff m;
-                    if (fits(&s, g, x, y, limit_of(g, sim), &m)) {
-                        if (boxcap > 0 && boxes) { put_box(&boxes[0], g, whole[c], x, y, m); if (nbox) *nbox = 1; }
-                        rc = MD_FOUND; break;
-                    }
+                    const md_glyph *g = &d->g[whole[c]]; md_diff m;
+                    if (x + g->w > W || y + g->h > H || !fits(&s, g, x, y, limit_of(g, sim), &m)) continue;
+                    if (boxcap > 0 && boxes) { put_box(&boxes[0], g, whole[c], x, y, m); if (nbox) *nbox = 1; }
+                    rc = MD_FOUND; break;
                 }
-        free(whole); free(s.ii); return rc;
+        }
+        free(whole); free(room); scan_free(&s); return rc;
     }
     free(whole);
     /* ghép từng ký tự UTF-8 */
     int nch = 0;
     for (size_t i = 0; i < wlen; i = utf8_next(word, wlen, i)) nch++;
-    if (nch < 2) { free(s.ii); return MD_NOTFOUND; }
+    if (nch < 2) { free(room); scan_free(&s); return MD_NOTFOUND; }
     md_chars ch;
     rc = chars_build(&ch, &s, d, word, wlen, nch);
     md_box *chain = rc == MD_FOUND ? (md_box *)calloc((size_t)nch, sizeof(md_box)) : NULL;
     md_iter *it = rc == MD_FOUND ? (md_iter *)calloc((size_t)nch, sizeof(md_iter)) : NULL;
     if (rc == MD_FOUND && (!chain || !it)) rc = MD_NOMEM;
-    if (rc != MD_FOUND) { chars_free(&ch); free(chain); free(it); free(s.ii); return rc; }
+    if (rc != MD_FOUND) { chars_free(&ch); free(chain); free(it); free(room); scan_free(&s); return rc; }
     rc = MD_NOTFOUND;
     md_memo memo = { NULL, 0, 0 };
     long work = 0;
     const int *c0 = ch.pool + ch.start[ch.did[0]]; int n0 = ch.cnt[ch.did[0]];
-    for (int y = 0; y < H && rc == MD_NOTFOUND; y++)
-        for (int x = 0; x < W && rc == MD_NOTFOUND; x++)
+    const unsigned long cost = cost_all(d, c0, n0) * (unsigned long)W;
+    for (int y = 0; y < H && rc == MD_NOTFOUND; y++) {
+        if (tick(&s, cost)) { rc = MD_CANCELLED; break; }
+        if (!row_any(&s, d, c0, n0, sim, y, room, any)) continue;
+        for (int x = next_hit(any, 0, W); x < W && rc == MD_NOTFOUND; x = next_hit(any, x + 1, W))
             for (int c = 0; c < n0 && rc == MD_NOTFOUND; c++) {
                 const md_glyph *g = &d->g[c0[c]];
-                if (tick(&s, cost_of(g))) { rc = MD_CANCELLED; break; }
                 if (x + g->w > W || y + g->h > H) continue;
                 md_diff m;
                 if (!fits(&s, g, x, y, limit_of(g, sim), &m)) continue;
@@ -541,7 +597,8 @@ int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int si
                     if (nbox) *nbox = boxes ? nb : 0;
                 }
             }
-    free(memo.t); chars_free(&ch); free(chain); free(it); free(s.ii);
+    }
+    free(memo.t); chars_free(&ch); free(chain); free(it); free(room); scan_free(&s);
     return rc;
 }
 
@@ -568,6 +625,63 @@ static int box_line_cmp(const void *pa, const void *pb) {
     return a->y < b->y ? -1 : (a->y > b->y);
 }
 
+/* One glyph to look for; sorted by size, so the sums of a window are made once for all of that size. */
+typedef struct { const md_glyph *g; int gi, rank; md_limit l; } md_want;
+static int want_cmp(const void *pa, const void *pb) { const md_glyph *a = ((const md_want *)pa)->g, *b = ((const md_want *)pb)->g; return a->h != b->h ? (a->h < b->h ? -1 : 1) : (a->w > b->w) - (a->w < b->w); }
+/* Looks for all glyphs in some rows: a part has rows of its own and its own list. The order of the finds does not matter, cand_cmp puts them in one that leaves nothing open. */
+typedef struct { md_cand *v; size_t n, cap; } md_found;
+typedef struct { const md_scan *s; const md_want *w; int n, first, step; size_t found; int bad; md_found *out; } md_look;
+static void look_part(void *what, size_t part) {
+    md_look *k = (md_look *)what; const md_scan *s = k->s; md_found *o = &k->out[part]; int y = k->first + (int)part * k->step, to = y + k->step < s->H ? y + k->step : s->H;
+    uint32_t *f = (uint32_t *)malloc((size_t)s->W * 5); unsigned char *hit = (unsigned char *)f + (size_t)s->W * 4; int bad = f ? 0 : MD_NOMEM;
+    for (; y < to && !bad && !__atomic_load_n(&k->bad, __ATOMIC_RELAXED); y++) {
+        int w = 0, h = 0;
+        for (int i = 0; i < k->n && !bad; i++) {
+            const md_want *t = &k->w[i]; const md_glyph *g = t->g; if (y + g->h > s->H) break; if (g->w > s->W) continue;
+            if (g->w != w || g->h != h) { w = g->w; h = g->h; row_sums(s, y, w, h, f); }
+            const int m = s->W - w + 1; if (!row_hits(g, t->l, f, m, hit)) continue;
+            for (int x = next_hit(hit, 0, m); x < m; x = next_hit(hit, x + 1, m)) {
+                md_diff e; if (!alike(s, g, x, y, t->l, &e)) continue;
+                if (__atomic_fetch_add(&k->found, 1, __ATOMIC_RELAXED) >= MD_MAX_CAND) { bad = MD_TOOMANY; break; }
+                if (o->n == o->cap) { size_t cap = o->cap ? 2 * o->cap : 64; md_cand *v = (md_cand *)realloc(o->v, cap * sizeof *v); if (!v) { bad = MD_NOMEM; break; } o->v = v; o->cap = cap; }
+                md_cand *c = &o->v[o->n++]; c->x = x; c->y = y; c->g = t->gi; c->rank = t->rank; c->area = w * h; loss_of(g, e, &c->mis, &c->on);
+            }
+        }
+    }
+    free(f); if (bad) __atomic_store_n(&k->bad, bad, __ATOMIC_RELAXED);
+}
+/* All places where a glyph fits: MD_FOUND (*all, *count; perhaps none) or what went wrong. */
+static int look_all(md_scan *s, const md_dict *d, const int *order, int sim, md_cand **all, size_t *count) {
+    enum { ABREAST = 8 };
+    md_want *w = (md_want *)malloc((size_t)d->n * sizeof *w); if (!w) return MD_NOMEM;
+    int n = 0, rc = MD_FOUND; double each = 0; unsigned long cost = 0; size_t cap = 0;
+    for (int i = 0; i < d->n; i++) { const md_glyph *g = &d->g[order[i]]; cost += cost_of(g); if (g->on < 1 || g->w < 1) continue; w[n].g = g; w[n].gi = order[i]; w[n].rank = i; w[n].l = limit_of(g, sim); n++; each += g->h; }
+    qsort(w, (size_t)n, sizeof *w, want_cmp);
+    md_found out[ABREAST]; memset(out, 0, sizeof out); md_look k = { s, w, n, 0, 1, 0, 0, out };
+    each *= s->W; if (each * 64 > 8e6) { k.step = (int)(8e6 / each); if (k.step < 1) k.step = 1; } else k.step = 64;      /* at most some 10 ms between two looks at cancel */
+    for (; k.first < s->H && rc == MD_FOUND; k.first += ABREAST * k.step) {
+        const int left = (s->H - k.first - 1) / k.step + 1, parts = left < ABREAST ? left : ABREAST, rows = s->H - k.first < parts * k.step ? s->H - k.first : parts * k.step;
+        if (tick(s, cost * (unsigned long)s->W * (unsigned long)rows)) { rc = MD_CANCELLED; break; }
+        moc_parallel((size_t)parts, &k, look_part); if (k.bad) { rc = k.bad; break; }
+        for (int i = 0; i < parts && rc == MD_FOUND; i++) if (out[i].n) {
+            if (*count + out[i].n > cap) { cap = 2 * cap > *count + out[i].n ? 2 * cap : *count + out[i].n; md_cand *v = (md_cand *)realloc(*all, cap * sizeof *v); if (!v) { rc = MD_NOMEM; break; } *all = v; }
+            memcpy(*all + *count, out[i].v, out[i].n * sizeof(md_cand)); *count += out[i].n; out[i].n = 0;
+        }
+    }
+    for (int i = 0; i < ABREAST; i++) free(out[i].v);
+    free(w); return rc;
+}
+static int same_last(const md_dict *d, const md_scan *s, int sim, double over) {
+    const md_last *l = &d->last; return l->pk && l->W == s->W && l->H == s->H && l->sim == sim && l->over == over && !memcmp(l->pk, s->pk, s->pw * (size_t)s->H * 8);
+}
+/* Keeps a result for same_last; takes the points of s. Large pictures and long lists are not kept. */
+static void keep_last(md_dict *d, md_scan *s, int sim, double over, int rc, const md_box *box, int n) {
+    if (n > 4096 || (size_t)s->W * (size_t)s->H > ((size_t)16 << 20) || !s->pk || atomic_flag_test_and_set(&d->busy)) return;
+    md_box *b = n ? (md_box *)malloc((size_t)n * sizeof *b) : NULL; forget(d);
+    if (b || !n) { if (n) memcpy(b, box, (size_t)n * sizeof *b); d->last = (md_last){ s->pk, s->W, s->H, sim, rc, n, over, b }; s->pk = NULL; }
+    atomic_flag_clear(&d->busy);
+}
+
 int md_ocr(const md_dict *d, const unsigned char *fg, int W, int H, int sim, md_box **out, int *nout,
            md_cancel_fn cancel, void *ctx) { return md_ocr_over(d, fg, W, H, sim, 0, out, nout, cancel, ctx); }
 /* over: a match goes when it shares more than this part (common points / points of both together) with a better one */
@@ -578,38 +692,24 @@ int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim
     if (!d || !fg || !out || !nout || d->n == 0) return MD_NOTFOUND;
     md_scan s; int r = scan_init(&s, fg, W, H, cancel, ctx);
     if (r != MD_FOUND) return r;
-    md_cand *cand = NULL; size_t nc = 0, cc = 0; int rc = MD_FOUND;
-    const int *order = order_of((md_dict *)d); if (!order) { free(s.ii); return MD_NOMEM; }
-    for (int rank = 0; rank < d->n && rc == MD_FOUND; rank++) {
-        const int gi = order[rank]; const md_glyph *g = &d->g[gi]; md_limit limit = limit_of(g, sim);
-        unsigned long cost = cost_of(g);
-        if (tick(&s, 1)) { rc = MD_CANCELLED; break; }
-        for (int y = 0; y + g->h <= H && rc == MD_FOUND; y++)
-            for (int x = 0; x + g->w <= W; x++) {
-                if (tick(&s, cost)) { rc = MD_CANCELLED; break; }
-                md_diff m;
-                if (!fits(&s, g, x, y, limit, &m)) continue;
-                if (nc == cc) {
-                    if (cc >= MD_MAX_CAND) { rc = MD_TOOMANY; break; }
-                    size_t ncap = cc ? cc * 2 : 256; if (ncap > MD_MAX_CAND) ncap = MD_MAX_CAND;
-                    md_cand *nn = (md_cand *)realloc(cand, ncap * sizeof(md_cand));
-                    if (!nn) { rc = MD_NOMEM; break; }
-                    cand = nn; cc = ncap;
-                }
-                cand[nc].x = x; cand[nc].y = y; cand[nc].g = gi; cand[nc].rank = rank; loss_of(g, m, &cand[nc].mis, &cand[nc].on);
-                cand[nc].area = g->w * g->h; nc++;
-            }
+    if (!atomic_flag_test_and_set(&((md_dict *)d)->busy)) {
+        const md_last *l = &d->last; int same = same_last(d, &s, sim, over), got = l->rc;
+        if (same && l->n) { if ((*out = (md_box *)malloc((size_t)l->n * sizeof(md_box)))) { memcpy(*out, l->box, (size_t)l->n * sizeof(md_box)); *nout = l->n; } else got = MD_NOMEM; }
+        atomic_flag_clear(&((md_dict *)d)->busy); if (same) { scan_free(&s); return got; }
     }
-    free(s.ii); s.ii = NULL;                          /* s còn dùng để đếm công việc/huỷ ở các pha sau */
-    if (rc != MD_FOUND) { free(cand); return rc; }
-    if (nc == 0) { free(cand); return MD_NOTFOUND; }
+    if ((r = scan_sums(&s)) != MD_FOUND) return r;
+    md_cand *cand = NULL; size_t nc = 0;
+    const int *order = order_of((md_dict *)d); int rc = order ? look_all(&s, d, order, sim, &cand, &nc) : MD_NOMEM;
+    free(s.ii); s.ii = NULL;                          /* s still counts the work of the later steps */
+    if (rc == MD_FOUND && nc == 0) { keep_last((md_dict *)d, &s, sim, over, MD_NOTFOUND, NULL, 0); rc = MD_NOTFOUND; }
+    if (rc != MD_FOUND) { free(cand); scan_free(&s); return rc; }
     qsort(cand, nc, sizeof(md_cand), cand_cmp);
     unsigned char *occ = (unsigned char *)calloc((size_t)W * (size_t)H, 1);
     md_box *acc = (md_box *)malloc(nc * sizeof(md_box)); size_t na = 0;
-    if (!occ || !acc) { free(occ); free(acc); free(cand); return MD_NOMEM; }
+    if (!occ || !acc) { free(occ); free(acc); free(cand); scan_free(&s); return MD_NOMEM; }
     for (size_t k = 0; k < nc; k++) {                 /* chọn tham lam không chồng lấn */
         const md_glyph *g = &d->g[cand[k].g]; int x = cand[k].x, y = cand[k].y, free_ = 1;
-        if (tick(&s, cost_of(g))) { free(occ); free(acc); free(cand); return MD_CANCELLED; }
+        if (tick(&s, cost_of(g))) { free(occ); free(acc); free(cand); scan_free(&s); return MD_CANCELLED; }
         for (int rr = 0; rr < g->h && free_; rr++) {
             const unsigned char *o = occ + (size_t)(y + rr) * W + x;
             for (int c = 0; c < g->w; c++) if (o[c]) { free_ = 0; break; }
@@ -620,7 +720,7 @@ int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim
                 int u = (x + g->w < acc[q].x + acc[q].w ? x + g->w : acc[q].x + acc[q].w) - (x > acc[q].x ? x : acc[q].x), v = (y + g->h < acc[q].y + acc[q].h ? y + g->h : acc[q].y + acc[q].h) - (y > acc[q].y ? y : acc[q].y);
                 if (u > 0 && v > 0 && (double)u * v > over * ((double)g->w * g->h + (double)acc[q].w * acc[q].h - (double)u * v)) break;
             }
-            if (tick(&s, 1 + (unsigned long)q / 64)) { free(occ); free(acc); free(cand); return MD_CANCELLED; }
+            if (tick(&s, 1 + (unsigned long)q / 64)) { free(occ); free(acc); free(cand); scan_free(&s); return MD_CANCELLED; }
             if (q < na) continue;
         }
         for (int rr = 0; rr < g->h; rr++) memset(occ + (size_t)(y + rr) * W + x, 1, (size_t)g->w);
@@ -633,9 +733,9 @@ int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim
     qsort(acc, na, sizeof(md_box), box_top_cmp);
     int *ltop = (int *)malloc(na * sizeof(int)), *lbot = (int *)malloc(na * sizeof(int)), *act = (int *)malloc(na * sizeof(int));
     int nl = 0, nact = 0;
-    if (!ltop || !lbot || !act) { free(ltop); free(lbot); free(act); free(acc); return MD_NOMEM; }
+    if (!ltop || !lbot || !act) { free(ltop); free(lbot); free(act); free(acc); scan_free(&s); return MD_NOMEM; }
     for (size_t k = 0; k < na; k++) {
-        if (tick(&s, 1)) { free(ltop); free(lbot); free(act); free(acc); return MD_CANCELLED; }
+        if (tick(&s, 1)) { free(ltop); free(lbot); free(act); free(acc); scan_free(&s); return MD_CANCELLED; }
         int t = acc[k].y, bt = acc[k].y + acc[k].h, found = -1, w2 = 0;
         for (int q = 0; q < nact; q++) if (lbot[act[q]] > t) act[w2++] = act[q];
         nact = w2;
@@ -652,6 +752,7 @@ int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim
     free(ltop); free(lbot); free(act);
     qsort(acc, na, sizeof(md_box), box_line_cmp);
     for (size_t k = 0; k < na; k++) { const md_glyph *g = &d->g[acc[k].glyph]; acc[k].x += g->left; acc[k].w += g->right - g->left; }      /* left and right move the two sides, as observed */
+    keep_last((md_dict *)d, &s, sim, over, MD_FOUND, acc, (int)na); scan_free(&s);
     *out = acc; *nout = (int)na;
     return MD_FOUND;
 }

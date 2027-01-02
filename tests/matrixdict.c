@@ -343,9 +343,8 @@ int main(void) {
             CHECK(md_ocr(d, full, OW, OH, 100, &out, &no, cancel_count, &c6) == MD_FOUND && no == OW * OH, "ocr 20000 ô");
             free(out); out = NULL;
             long T = c6.calls;
-            /* 20000 vị trí + ảnh tích phân ~ 21300 đơn vị (~5 lần hỏi); hậu xử lý (chọn 20000 ô + gom 20000 ô) ~ 40000 đơn vị
-               (~9 lần hỏi nữa). Lõi cũ không hỏi trong hậu xử lý -> chỉ ~6 lần. */
-            CHECK(T >= 12, "hậu xử lý OCR có hỏi huỷ (số lần hỏi >= 12)");
+            /* The search itself asks once for each round of rows (here 2 or 3 times with the sums); choosing 20000 boxes and making lines of them, some 40000 units, adds about 9. */
+            CHECK(T >= 9, "hậu xử lý OCR có hỏi huỷ (số lần hỏi >= 9)");
             cctr c7 = { 0, T };
             CHECK(md_ocr(d, full, OW, OH, 100, &out, &no, cancel_count, &c7) == MD_CANCELLED && out == NULL, "huỷ ở lần hỏi cuối (hậu xử lý)");
             cctr c8 = { 0, T - 3 };
