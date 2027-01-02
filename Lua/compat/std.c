@@ -47,6 +47,11 @@ static int l_to_hex(lua_State *L) {
     size_t n, a, z; const char *s = luaL_checklstring(L, 1, &n), *pre = luaL_optstring(L, 2, ""), *post = luaL_optstring(L, 3, ""); a = strlen(pre); z = strlen(post); static const char H[] = "0123456789abcdef";
     if (n > ((size_t)512 << 20) / (2 + a + z)) return luaL_error(L, "resulting string too large");
     luaL_Buffer b; char *o = luaL_buffinitsize(L, &b, n * (2 + a + z) + 1), *w = o;
+    if (!(a | z)) {                                                              /* the usual case: two letters at a time out of a table */
+        char t[256][2]; if (n >= 256) { for (int i = 0; i < 256; i++) { t[i][0] = H[i >> 4]; t[i][1] = H[i & 15]; } for (size_t i = 0; i < n; i++) memcpy(o + 2 * i, t[(unsigned char)s[i]], 2); }
+        else for (size_t i = 0; i < n; i++) { o[2 * i] = H[(unsigned char)s[i] >> 4]; o[2 * i + 1] = H[s[i] & 15]; }
+        luaL_pushresultsize(&b, 2 * n); return 1;
+    }
     for (size_t i = 0; i < n; i++) { memcpy(w, pre, a); w += a; *w++ = H[(unsigned char)s[i] >> 4]; *w++ = H[s[i] & 15]; memcpy(w, post, z); w += z; }
     luaL_pushresultsize(&b, (size_t)(w - o)); return 1;
 }
