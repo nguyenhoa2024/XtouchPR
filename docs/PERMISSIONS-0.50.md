@@ -58,7 +58,7 @@ Tự động kiểm: gói đã đóng dùng `AVCaptureDevice`, `PHPhotoLibrary`,
 | cấu hình mạng (`ethconf`, `wificonf`) | `com.apple.SystemConfiguration.SCPreferences-write-access` | Apple duyệt, khoá riêng | lỗi có lý do; root không cần khoá này |
 | VPN của máy, quyền mạng nội bộ của ứng dụng | `com.apple.private.networkextension.configuration` | Apple duyệt, khoá riêng | "iOS từ chối: …" |
 | vị trí giả (`simulated_location`) | `com.apple.locationd.simulation` | Apple duyệt, khoá riêng | `nil` và câu nêu tên khoá thiếu |
-| tự bật thông báo của ứng dụng | `com.apple.bulletinboard.settings` | Apple duyệt, khoá riêng | iOS hỏi người dùng |
+| tự bật thông báo của ứng dụng | `com.apple.bulletinboard.settings` | Apple duyệt, khoá riêng | `app.pop_banner` báo không được phép, không hỏi người dùng |
 | giữ tiến trình nền khi thiếu bộ nhớ | `com.apple.private.memorystatus` | Apple duyệt, khoá riêng | giới hạn bộ nhớ thường của iOS |
 | đọc clipboard khi ở nền | `com.apple.Pasteboard.background-access` | Apple duyệt, khoá riêng; cần thử trên máy | giá trị hệ thống trả, có thể rỗng |
 | không hỏi camera, ảnh, danh bạ | `com.apple.private.tcc.allow` | Apple duyệt, khoá riêng | iOS hỏi như mục 1 |

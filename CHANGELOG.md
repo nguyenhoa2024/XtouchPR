@@ -7,6 +7,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ### Sửa lỗi
 - Vuốt trên trang của `webview.show` cuộn đủ quãng và trôi theo đà như trong Safari.
 - Nhịp của `touch.on():press()` và vuốt từng bước theo đúng cách của bản gốc, kể cả khi màn hình đang vẽ.
+- App không bao giờ hỏi quyền thông báo; `app.pop_banner` chạy ngay trên máy mới cài.
 - `image:to_matrix` nhận ảnh có cạnh trên 512 điểm.
 
 ## 0.55 (build 59) — 2027-01-02

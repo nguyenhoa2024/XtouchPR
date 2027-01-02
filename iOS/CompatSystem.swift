@@ -51,34 +51,33 @@ enum CompatSystem {
     /// Notifications of this app are allowed without the question of iOS. After a fresh installation the system keeps no entry for the app and takes none that is made by hand: the quiet kind of
     /// permission (provisional) is given without a question and makes the entry (tried on iOS 15.8: 55 ms), which is then set to "allowed". Not for the main thread.
     @discardableResult static func allowOwnNotifications() -> Bool {
-        let id = Bundle.main.bundleIdentifier ?? ""
-        if moc_cs_allow_notifications(id) == 0 { return true }
-        let asked = DispatchSemaphore(value: 0)
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .provisional]) { _, _ in asked.signal() }
-        guard asked.wait(timeout: .now() + 5) == .success else { return false }
-        return moc_cs_allow_notifications(id) == 0
+        let id = Bundle.main.bundleIdentifier ?? "", center = UNUserNotificationCenter.current()
+        final class Known { var status: UNAuthorizationStatus?; let done = DispatchSemaphore(value: 0) }
+        func status() -> UNAuthorizationStatus? {
+            let k = Known(); center.getNotificationSettings { k.status = $0.authorizationStatus; k.done.signal() }
+            return k.done.wait(timeout: .now() + 5) == .success ? k.status : nil
+        }
+        // Never asked before (a fresh installation): the system takes the setting, says it is done and throws it away again, because it does not know the application. A provisional request makes it
+        // known, without a question (measured on a new installation: 51 ms).
+        if status() == .notDetermined {
+            let asked = DispatchSemaphore(value: 0)
+            center.requestAuthorization(options: [.alert, .provisional]) { _, _ in asked.signal() }
+            guard asked.wait(timeout: .now() + 5) == .success else { return false }
+        }
+        return moc_cs_allow_notifications(id) == 0 || status() == .authorized
     }
 
     private static func banner(title: String, body: String) throws {
         final class Answer { var error: String?; let done = DispatchSemaphore(value: 0) }
         let center = UNUserNotificationCenter.current(), a = Answer()
         DispatchQueue.main.sync { if center.delegate == nil { center.delegate = presenter } }
-        // The application allows its own notifications (allowOwnNotifications). Where the system does not take that, iOS asks the user, and only an application on the screen can show that
-        // question: the service lets the application ask (seen on a fresh installation: no answer for 60 s).
-        let allowed = allowOwnNotifications()
-        if !allowed, ServiceProcess.on {
-            let known = DispatchSemaphore(value: 0); var fresh = false
-            center.getNotificationSettings { fresh = $0.authorizationStatus == .notDetermined || $0.authorizationStatus == .provisional; known.signal() }
-            if known.wait(timeout: .now() + 5) == .success, fresh { _ = ServiceProcess.call("notify", [:], front: true, stop: { moc_host_should_stop() != 0 }) }
-        }
-        center.requestAuthorization(options: [.alert]) { allowed, error in
-            guard allowed else { a.error = error?.localizedDescription ?? "chưa được phép gửi thông báo"; a.done.signal(); return }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { error in a.error = error?.localizedDescription; a.done.signal() }
-        }
-        guard a.done.wait(timeout: .now() + 60) == .success else { throw NetFailure("thông báo: chưa có trả lời về quyền") }
+        // iOS never asks the user, as with the original: a script could not answer, and the question covers the screen for the commands after it.
+        guard allowOwnNotifications() else { throw NetFailure("thông báo: iOS không cho phép") }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { error in a.error = error?.localizedDescription; a.done.signal() }
+        guard a.done.wait(timeout: .now() + 10) == .success else { throw NetFailure("thông báo: iOS không trả lời") }
         if let e = a.error { throw NetFailure("thông báo: " + e) }
     }
 }
