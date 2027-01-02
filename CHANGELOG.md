@@ -2,6 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.53 (build 57) — 2027-01-02
+
+### Sửa lỗi
+- `sys.toast` không còn lọt vào ảnh chụp màn hình, như bản gốc. Trước đây OCR, tìm màu và tìm ảnh có thể đọc nhầm chữ của toast rồi trả về sai tọa độ.
+
 ## 0.52 (build 56) — 2026-12-29
 
 ### Sửa lỗi

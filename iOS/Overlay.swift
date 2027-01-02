@@ -34,6 +34,8 @@ enum Overlay {
         let x: CGFloat = size.width / 2 + edge.dx * reachX, y: CGFloat = size.height / 2 + edge.dy * reachY
         layer.position = CGPoint(x: x, y: y)
         layer.transform = CATransform3DMakeRotation(angle, 0, 0, 1)
+        // Left out of pictures of the screen, as in the original: a script that reads the screen must not find its own toast.
+        for part in [host, layer] { _ = moc_input_layer_private(Unmanaged.passUnretained(part).toOpaque(), 1) }
         host.addSublayer(layer)
         CATransaction.commit()
         // A context that never takes touches, given back when the text goes. Where the system lacks it: one that stays.

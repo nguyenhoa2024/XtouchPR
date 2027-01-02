@@ -612,6 +612,7 @@ enum MocToast {
                                  y: b.midY + dy * max(0, b.height / 2 - gapY - half))
             box.transform = CGAffineTransform(rotationAngle: theta)
             box.alpha = 0
+            _ = moc_input_layer_private(Unmanaged.passUnretained(box.layer).toOpaque(), 1)   // not in pictures of the screen, see Overlay
             window.addSubview(box); current = box
             UIView.animate(withDuration: 0.2) { box.alpha = 1 }
             // Tổng 2,8 giây kể cả lúc hiện và mờ dần, như handbook.
