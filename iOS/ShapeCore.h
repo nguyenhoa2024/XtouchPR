@@ -41,10 +41,18 @@ static inline int shp_add(ShpList *l, ShpContour **c){
     if(l->n==l->cap){ int cap=l->cap?l->cap*2:16; ShpContour *v=(ShpContour*)realloc(l->v,sizeof *v*(size_t)cap); if(!v) return 1; l->v=v; l->cap=cap; }
     *c=&l->v[l->n]; memset(*c,0,sizeof **c); return 0;
 }
+static inline void shp_points(const unsigned char *__restrict s, signed char *__restrict d, size_t w){ MOC_EACH(x,w, d[x]=s[x]!=0; ); }
 static inline signed char *shp_padded(const unsigned char *m, int w, int h){                  /* 0/1 kèm viền 0 rộng 1 điểm */
     signed char *p=(signed char*)calloc((size_t)(w+2)*(size_t)(h+2),1); if(!p) return NULL;
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++) if(m[(size_t)y*(size_t)w+(size_t)x]) p[(size_t)(y+1)*(size_t)(w+2)+(size_t)x+1]=1;
+    for(int y=0;y<h;y++) shp_points(m+(size_t)y*(size_t)w,p+(size_t)(y+1)*(size_t)(w+2)+1,(size_t)w);
     return p;
+}
+/* The first place from x to end that is not v; end+1 = none. Eight at a time. */
+static inline int shp_other(const signed char *row, int x, int end, int v){
+    const uint64_t all=(uint64_t)(unsigned char)v*0x0101010101010101ull; uint64_t t;
+    while(x+7<=end){ memcpy(&t,row+x,8); if(t!=all) break; x+=8; }
+    while(x<=end && row[x]==v) x++;
+    return x;
 }
 /* Mọi đường biên của ảnh nhị phân. external != 0: chỉ biên ngoài cùng (bỏ lỗ và vùng nằm trong lỗ). 0 = OK, 1 = hết bộ nhớ, 2 = bị dừng. */
 static inline int shp_borders(const unsigned char *m, int w, int h, int external, int simple, int (*stop)(void), ShpList *out){
@@ -55,7 +63,7 @@ static inline int shp_borders(const unsigned char *m, int w, int h, int external
         if(stop && !(y&31) && stop()){ rc=2; break; }
         int prev=0, last=0; signed char *row=img+(size_t)y*(size_t)step;
         for(int x=1;x<=w+1;x++){
-            int p=row[x]; if(p==prev) continue;
+            x=shp_other(row,x,w+1,prev); if(x>w+1) break; int p=row[x];
             int hole=0, start=prev==0 && p==1;
             if(!start && p==0 && prev>=1){ if(prev&-2) last=x-1; hole=start=1; }
             if(start && !(external && (hole || row[last]>0))){
@@ -79,7 +87,7 @@ static inline int shp_contours(const unsigned char *m, int w, int h, int mode, i
         if(stop && !(y&31) && stop()){ rc=2; break; }
         int prev=0, last=0; signed char *row=img+(size_t)y*(size_t)step;
         for(int x=1;x<=w+1;x++){
-            int p=row[x]; if(p==prev) continue;
+            x=shp_other(row,x,w+1,prev); if(x>w+1) break; int p=row[x];
             int hole=0, start=prev==0 && p==1; if(!start && p==0 && prev>=1){ if(prev&-2) last=x-1; hole=start=1; }
             if(start){
                 ShpContour *c; if(l.n+2>cap){ cap=cap?cap*2:64; int *q=(int*)realloc(link,sizeof(int)*4*(size_t)cap); if(!q){ rc=1; break; } link=q; if(l.n==0){ link[0]=link[1]=link[2]=0; link[3]=1; } }
@@ -206,6 +214,49 @@ static inline double shp_rect_iou(const double a[5], const double b[5]){
     double in=n>2?shp_area(u,n):0, un=sa+sb-in; return un>0?in/un:0;
 }
 
+/* Canny with aperture 3, some rows: marks in out the local maxima, 255 above high and 1 above low. Keeps three rows of slopes (an empty place at both ends, empty rows above and below the picture). */
+typedef struct { const unsigned char *g; unsigned char *out; int w, h, low, high, step, first, short_of_memory; } ShpEdges;
+static inline void shp_columns(const unsigned char *__restrict p, const unsigned char *__restrict q, const unsigned char *__restrict n, short *__restrict a, short *__restrict b, size_t w){ MOC_EACH(x,w, a[x]=(short)(p[x]+2*q[x]+n[x]); b[x]=(short)(n[x]-p[x]); ); }
+static inline void shp_rows(const short *__restrict a, const short *__restrict b, short *__restrict dx, short *__restrict dy, short *__restrict m, size_t w){ MOC_EACH(x,w, short u=(short)(a[x+2]-a[x]), v=(short)(b[x]+2*b[x+1]+b[x+2]); dx[x]=u; dy[x]=v; m[x]=(short)((u<0?-u:u)+(v<0?-v:v)); ); }
+static inline void shp_over(const short *__restrict m, unsigned char *__restrict mark, size_t w, short limit){ MOC_EACH(x,w, mark[x]=m[x]>limit; ); }
+static inline void shp_slopes(const ShpEdges *k, int y, short *dx, short *dy, short *m, short *a, short *b){
+    const int w=k->w; const unsigned char *q=k->g+(size_t)y*(size_t)w, *p=y?q-w:q, *n=y+1<k->h?q+w:q;
+    shp_columns(p,q,n,a+1,b+1,(size_t)w);
+    a[0]=a[1]; b[0]=b[1]; a[w+1]=a[w]; b[w+1]=b[w];
+    shp_rows(a,b,dx+1,dy+1,m+1,(size_t)w);
+}
+static inline void shp_edges_part(void *what, size_t part){
+    ShpEdges *k=(ShpEdges*)what; const int w=k->w, h=k->h, from=k->first+(int)part*k->step, to=from+k->step<h?from+k->step:h, low=k->low<0?0:k->low, high=k->high; const size_t n=(size_t)w+2;
+    short *s=(short*)calloc(n*11+(n+7)/2,sizeof(short)), *dx[3], *dy[3], *m[3]; if(!s){ __atomic_store_n(&k->short_of_memory,1,__ATOMIC_RELAXED); return; } unsigned char *over=(unsigned char*)(s+n*11);
+    for(int i=0;i<3;i++){ dx[i]=s+n*(size_t)i; dy[i]=dx[i]+3*n; m[i]=dx[i]+6*n; }
+    for(int y=from?from-1:0;y<=from && y<h;y++) shp_slopes(k,y,dx[y%3],dy[y%3],m[y%3],s+9*n,s+10*n);
+    for(int y=from;y<to;y++){
+        const int i=y%3, j=(y+1)%3; if(y+1<h) shp_slopes(k,y+1,dx[j],dy[j],m[j],s+9*n,s+10*n); else memset(m[j],0,n*sizeof(short));
+        const short *__restrict c=m[i], *up=m[(y+2)%3], *down=m[j], *gx=dx[i], *gy=dy[i]; unsigned char *d=k->out+(size_t)y*(size_t)w;
+        const short limit=(short)(low>32767?32767:low); shp_over(c+1,over,(size_t)w,limit);
+        for(int x=0;x<w;){
+            uint64_t t; if(!over[x]){ if(x+8<=w){ memcpy(&t,over+x,8); if(!t){ x+=8; continue; } } x++; continue; }
+            const int z=++x, v=c[z], ax=abs(gx[z]), ay=abs(gy[z])<<15, t22=ax*13573, t67=t22+(ax<<16); int ok;
+            if(ay<t22) ok=v>c[z-1] && v>=c[z+1]; else if(ay>t67) ok=v>up[z] && v>=down[z]; else { int e=(gx[z]^gy[z])<0?-1:1; ok=v>up[z-e] && v>down[z+e]; }
+            if(ok) d[z-1]=v>high?255:1;
+        }
+    }
+    free(s);
+}
+static inline int shp_edges(const unsigned char *g, int w, int h, int low, int high, int (*stop)(void), unsigned char *out){
+    ShpEdges k={g,out,w,h,low,high,(1<<16)/w+8,0,0}; const int parts=(h-1)/k.step+1, most=64; size_t total=(size_t)w*(size_t)h, room=0, top=0; int *st=NULL;
+    for(int i=0;i<parts;i+=most){ if(stop && stop()) return 2; k.first=i*k.step; moc_parallel((size_t)(parts-i<most?parts-i:most),&k,shp_edges_part); if(k.short_of_memory) return 1; }
+    for(size_t i=0;i<total;i++){                                             /* from each strong one to all that are joined to it */
+        if(stop && !(i&0xfffff) && stop()){ free(st); return 2; }
+        uint64_t t; if(!(i&7) && i+8<=total){ memcpy(&t,out+i,8); if(!(t&0x8080808080808080ull)){ i+=7; continue; } } if(out[i]!=255) continue;
+        for(size_t c=i;;c=(size_t)st[--top]){
+            const int cx=(int)(c%(size_t)w), cy=(int)(c/(size_t)w), l=cx?cx-1:0, r=cx+1<w?cx+1:cx;
+            for(int v=cy?cy-1:0;v<=cy+1 && v<h;v++) for(int u=l;u<=r;u++){ size_t q=(size_t)v*(size_t)w+(size_t)u; if(out[q]!=1) continue; out[q]=255; if(top==room){ room=room?2*room:1024; int *more=(int*)realloc(st,room*sizeof(int)); if(!more){ free(st); return 1; } st=more; } st[top++]=(int)q; }
+            if(!top) break;
+        }
+    }
+    free(st); MOC_EACH(i,total, out[i]=(unsigned char)-(out[i]>>7); ); return 0;
+}
 /* Biên Canny trên ảnh xám 8 bit như cv::Canny (độ lớn |dx|+|dy|), aperture 3, 5 hoặc 7. out: w*h byte 0/255. Mã trả về như trên. */
 static inline int shp_canny(const unsigned char *g, int w, int h, double lo, double hi, int aperture, int (*stop)(void), unsigned char *out){
     static const int DK[3][7]={{-1,0,1},{-1,-2,0,2,1},{-1,-4,-5,0,5,4,1}}, SK[3][7]={{1,2,1},{1,4,6,4,1},{1,6,15,20,15,6,1}};
@@ -213,7 +264,7 @@ static inline int shp_canny(const unsigned char *g, int w, int h, double lo, dou
     if(lo>hi){ double t=lo; lo=hi; hi=t; }
     if(r==3){ lo/=16; hi/=16; }
     int low=(int)floor(fmax(-1,fmin(lo,1e8))), high=(int)floor(fmax(-1,fmin(hi,1e8)));
-    size_t total=(size_t)w*(size_t)h, top=0; int rc=1; memset(out,0,total);
+    size_t total=(size_t)w*(size_t)h, top=0; int rc=1; memset(out,0,total); if(r==1) return total?shp_edges(g,w,h,low,high,stop,out):0;
     short *dx=(short*)malloc(sizeof(short)*total), *dy=(short*)malloc(sizeof(short)*total); int *st=(int*)malloc(sizeof(int)*total), *a=(int*)malloc(sizeof(int)*2*(size_t)w), *b=a?a+w:NULL;
     if(!dx || !dy || !st || !a) goto end;
 #define SHP_CLIP(v,n) ((v)<0?0:(v)>=(n)?(n)-1:(v))
