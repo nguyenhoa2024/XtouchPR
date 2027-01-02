@@ -996,6 +996,7 @@ copied and put under another distribution licence
 """
     private static let mbedtls = """
 Copyright The Mbed TLS Contributors
+X25519 (Project Everest, HACL*): Copyright (c) INRIA and Microsoft Corporation
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in compliance with the License. You may obtain a copy of the License at
 

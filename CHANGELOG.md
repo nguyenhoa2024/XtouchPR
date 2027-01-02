@@ -2,6 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## Chưa phát hành
+
+### Tối ưu
+- Vuốt từng bước bằng `touch.on(x, y):move()` nhanh hơn, theo nhịp trung bình của bản gốc.
+- Kết nối HTTPS mới tốn ít tính toán hơn; `file.sha512` và `string.to_hex` với dữ liệu lớn nhanh hơn.
+
 ## 0.54 (build 58) — 2027-01-02
 
 ### Tối ưu
