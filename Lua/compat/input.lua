@@ -96,10 +96,10 @@ do
   -- One event where the finger is, then a step of `step_len` pixels after every delay. The last step may pass the target; the finger then goes back to it, as in the original. The way is counted in whole
   -- pixels of the screen, also with screen.set_scale, and one that is no longer than a step is gone at once, without a pause. The places in between lie beside the straight line: by the cosine of its angle,
   -- added to x and taken from y (recorded on the original in 25 directions, tests/compat/observed_n4touch.lua).
-  -- A step with a short pause (0.1 ms is the default) lasts 1.1 ms in the original, whatever the pause: 333 pixels take 164 to 198 ms with steps of 2, 92 with 5, 40 with 20. A sleep after an event lasts
-  -- 0.9 to 1.3 ms here, unevenly, so the steps follow the clock: the next one waits until its time has come, and one that is late does not wait. After a longer stop the clock starts again from there (a list
-  -- would jump otherwise). Measured on the same phone against 1.3.8-20261225, 29 Dec 2026.
-  local BEAT, SHORT, clock = 0.0011, 0.5, sys.time
+  -- A step with a short pause (0.1 ms is the default) takes the original 0.3 to 1.5 ms, 0.85 on average while the screen is being drawn and about 1.1 on an idle phone, whatever the length of the step and
+  -- the pause. A sleep after an event is as uneven here, so the steps follow the clock: the next one waits until its time has come, and one that is late does not wait. After a longer stop the clock starts
+  -- again from there (a list would jump otherwise). Measured on the same phone against 1.3.8-20261225, 29 Dec 2026 and 2 Jan 2027.
+  local BEAT, SHORT, clock = 0.00085, 0.5, sys.time
   local set_scale, get_scale = screen.set_scale, P.view_scale
   local function move_pixel(id, x, y) local kx, ky = get_scale() if kx == 1 and ky == 1 then return move(id, x, y) end set_scale(1, 1) local ok, e = move(id, x, y) set_scale(kx, ky) return ok, e end
   function T:move(...)                                                                         -- pressure and angle are checked, but only :off() uses them

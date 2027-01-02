@@ -38,7 +38,7 @@ do local dm = require 'dm' local function E(f, ...) local a = table.pack(...) re
   eq(E(dm.LoadDict, 2), "bad argument #2 to upvalue 'f' (string expected, got no value)") eq(E(dm.LoadDict, 'x', 'a'), "bad argument #1 to upvalue 'f' (integer expected, got string)") eq(E(dm.FindStr, 0, 0, 20, 20, 'a', 'FFFFFF-000000'), "bad argument #7 to upvalue 'f' (number expected, got no value)")
   eq(E(dm.Ocr, 0, 0, 20, 20, 5, .9), 'bad argument #5 to `Ocr` string as `XXXXXX-XXXXXX,...` expected (got `5`)') eq(E(dm.Ocr, 9, 9, 0, 0, 'FFFFFF-000000', .9), 'bad argument rect(9, 9, 0, 0) to `Ocr`') dm.UseDict(9) eq(E(dm.FindStr, 0, 0, 20, 20, 'a', 'FFFFFF-000000', .9), '`FindStr`: no dictionary loaded for index 9') end
 
--- ---------- a swipe keeps its pace: 1.1 ms for a step, whatever the short pause is ----------
+-- ---------- a swipe keeps its pace: 0.85 ms for a step, whatever the short pause is ----------
 do local ms = {} for i, len in ipairs { 2, 5, 20 } do local t = sys.time() touch.on(300, 900):step_len(len):step_delay(0.1):move(300, 567):off() ms[i] = (sys.time() - t) * 1000 end
-  assert(ms[1] > 165 and ms[1] < 400, ms[1]) assert(ms[2] > 65 and ms[2] < 250, ms[2]) assert(ms[3] > 14 and ms[3] < 150, ms[3]) end
+  assert(ms[1] > 140 and ms[1] < 400, ms[1]) assert(ms[2] > 55 and ms[2] < 250, ms[2]) assert(ms[3] > 13 and ms[3] < 150, ms[3]) end
 print('OBSERVED 29 OK')
