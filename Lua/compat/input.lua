@@ -139,7 +139,10 @@ do
     local id, steps, due = land(self), floor(f), clock()
     for i = 1, steps do
       local ok, e = move(id, self._x, self._y, i) if not ok then error(e, 2) end
-      if s < 100 then due = pause(min(0.1, rate), due, rate / 1000) elseif i % 50 == 0 then sleep(0) end      -- Stop is heard there
+      if s < 100 then due = pause(min(0.1, rate), due, rate / 1000)
+      elseif i % 50 == 0 or i == steps then                                                    -- too short to sleep after each: the schedule is kept in groups, and Stop is heard there
+        due = due + rate / 1000 * (i % 50 == 0 and 50 or i % 50) local left = due - clock() if left < 0 or left > 0.5 then due = clock() left = 0 end sleep(left * 1000)
+      end
     end
     local ok, e = move(id, self._x, self._y, f >= 1 and f or nil) if not ok then error(e, 2) end return self
   end
