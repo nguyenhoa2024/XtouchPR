@@ -5,6 +5,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ## 0.54 (build 58) — 2027-01-02
 
 ### Tối ưu
+- HTTPS (`ssl.https`, `ssl`, `wss`, TLS của JavaScript) bắt tay nhanh hơn: các mẩu của một lượt gửi đi cùng lúc thay vì chờ máy chủ xác nhận từng mẩu.
 - `screen.image()` chụp cả màn hình dùng lại bộ nhớ của ảnh vừa hủy thay vì xin mới mỗi lần.
 
 ## 0.53 (build 57) — 2027-01-02
