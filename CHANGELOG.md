@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## Chưa phát hành
+## 0.56 (build 60) — 2027-01-02
 
 ### Sửa lỗi
 - Vuốt trên trang của `webview.show` cuộn đủ quãng và trôi theo đà như trong Safari.
