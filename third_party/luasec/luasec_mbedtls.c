@@ -21,6 +21,7 @@
 #include "lauxlib.h"
 #include "mocpath.h"
 #include "oldtls.h"
+#include "tlsflight.h"
 #include "../luasocket/src/buffer.h"
 #include "../luasocket/src/io.h"
 #include "../luasocket/src/timeout.h"
@@ -67,7 +68,8 @@ typedef struct {
 } Ctx;
 typedef struct { t_socket sock; t_io io; t_buffer buf; t_timeout tm; mbedtls_ssl_context ssl; Ctx *ctx; int state, alive, err, os, sni_strict; char *sni; uint32_t flags[10]; int nflags; unsigned char own[10];      /* own: that certificate signed itself */
     char *host; unsigned host_rules;                                 /* sethost, sethostflags */
-    moc_otls *old; moc_otls_first first; int way, fresh, refused; char *name, why[256]; uint32_t verdict; mbedtls_x509_crt peer; } Conn;
+    moc_otls *old; moc_otls_first first; int way, fresh, refused; char *name, why[256]; uint32_t verdict; mbedtls_x509_crt peer;
+    moc_flight flight; } Conn;
 typedef struct { mbedtls_x509_crt crt; int utf8; } Cert;
 
 static const char *err_text(int e, char *b, size_t n) {
@@ -387,14 +389,15 @@ static int ctx_finish(lua_State *L, Ctx *c) {                                   
 }
 
 /* ---------- connection ---------- */
-static int bio_send(void *p, const unsigned char *b, size_t n) {
+static int sock_send(void *p, const unsigned char *b, size_t n) {
     Conn *c = p; ssize_t r = send(c->sock, b, n, 0
 #ifdef MSG_NOSIGNAL
         | MSG_NOSIGNAL
 #endif
         ); if (r >= 0) return (int)r; c->os = errno; return errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_WRITE : -0x004E;
 }
-static int bio_recv(void *p, unsigned char *b, size_t n) { Conn *c = p; ssize_t r = recv(c->sock, b, n, 0); if (r > 0) { moc_otls_note(&c->first, b, (size_t)r); return (int)r; } if (!r) return MBEDTLS_ERR_SSL_CONN_EOF; return errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_READ : -0x004C; }
+static int bio_send(void *p, const unsigned char *b, size_t n) { return moc_flight_send(&((Conn *)p)->flight, p, sock_send, b, n); }
+static int bio_recv(void *p, unsigned char *b, size_t n) { Conn *c = p; int e = moc_flight_flush(&c->flight, c, sock_send); if (e) return e; ssize_t r = recv(c->sock, b, n, 0); if (r > 0) { moc_otls_note(&c->first, b, (size_t)r); return (int)r; } if (!r) return MBEDTLS_ERR_SSL_CONN_EOF; return errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_READ : -0x004C; }
 static const char *io_text(void *p, int e) {
     static _Thread_local char b[160]; Conn *c = p; if (e != SSL_FAIL) return socket_strerror(e);
     if (c->err == MBEDTLS_ERR_SSL_WANT_READ) return "wantread";
@@ -442,7 +445,7 @@ static int core_create(lua_State *L) {
 static int conn_close(lua_State *L) {
     Conn *c = CONN_CHECK(L); if (c->state == CONNECTED) { if (c->old) moc_otls_bye(c->old); else mbedtls_ssl_close_notify(&c->ssl); }                      /* non-blocking: one try */
     if (c->sock != SOCKET_INVALID) socket_destroy(&c->sock);
-    c->state = CLOSED; if (c->alive) { c->alive = 0; lua_pushnil(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &c->ssl); mbedtls_ssl_free(&c->ssl); mbedtls_x509_crt_free(&c->peer); if (c->old) moc_otls_free(c->old); } c->old = NULL; free(c->sni); free(c->name); free(c->host); c->sni = c->name = c->host = NULL; return 0;
+    c->state = CLOSED; if (c->alive) { c->alive = 0; lua_pushnil(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &c->ssl); mbedtls_ssl_free(&c->ssl); mbedtls_x509_crt_free(&c->peer); if (c->old) moc_otls_free(c->old); } c->old = NULL; moc_flight_drop(&c->flight); free(c->sni); free(c->name); free(c->host); c->sni = c->name = c->host = NULL; return 0;
 }
 /* ---------- TLS 1.0 and 1.1 (oldtls.h) ---------- */
 static long old_send(void *p, const void *b, size_t n) { Conn *c = p; int r = bio_send(c, b, n); if (r > 0) c->os = 0; return r > 0 ? r : r == MBEDTLS_ERR_SSL_WANT_WRITE ? (c->os = 0, MOC_OTLS_WRITE) : MOC_OTLS_BAD; }
@@ -520,8 +523,8 @@ static int shake(lua_State *L, Conn *c) {
         } else { c->fresh = untouched(c->sock); c->way = NEWER; }
     }
     if (c->way == NEWER) {
-        e = mbedtls_ssl_handshake(&c->ssl); if (!e || e == MBEDTLS_ERR_SSL_WANT_READ || e == MBEDTLS_ERR_SSL_WANT_WRITE || !c->fresh || !moc_otls_refused(&c->first, x->versions) || !renew(c)) return e;
-        c->way = DIALING; return MBEDTLS_ERR_SSL_WANT_WRITE;
+        e = moc_flight_handshake(&c->flight, &c->ssl, c, sock_send); if (!e || e == MBEDTLS_ERR_SSL_WANT_READ || e == MBEDTLS_ERR_SSL_WANT_WRITE || !c->fresh || !moc_otls_refused(&c->first, x->versions) || !renew(c)) return e;
+        moc_flight_drop(&c->flight); c->way = DIALING; return MBEDTLS_ERR_SSL_WANT_WRITE;
     }
     if (c->way == DIALING) {
         struct sockaddr_storage a; socklen_t n = sizeof a, k = sizeof e; if (getsockopt(c->sock, SOL_SOCKET, SO_ERROR, &e, &k)) e = errno;

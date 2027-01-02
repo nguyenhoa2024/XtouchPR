@@ -31,6 +31,7 @@ class H(BaseHTTPRequestHandler):
             if self.seen > 1 or self.command == 'POST': self.close_connection = True; return
             return self.out(200, b'on a new connection')
         if p == '/dropped': return self.out(200, json.dumps(DROPPED).encode())
+        if p == '/segs': return self.out(200, str(int.from_bytes(self.connection.getsockopt(6, 11, 232)[152:156], sys.byteorder)).encode())      # data segments from the client so far: tcpi_data_segs_in
         if p.startswith('/status/'): return self.out(int(p[8:]), b'st' if p[8:] not in ('204', '304') else b'')
         if p == '/redir': return self.out(302, b'moved', [('Location', '/echo?from=redir')])
         if p == '/redir307': return self.out(307, b'moved', [('Location', '/echo?from=redir307')])

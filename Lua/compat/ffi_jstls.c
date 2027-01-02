@@ -22,6 +22,7 @@
 #include <sys/socket.h>
 #include <pthread.h>
 #include "mbedtls/ssl.h"
+#include "tlsflight.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/error.h"
@@ -43,7 +44,7 @@ extern int moc_jsnet_owned(void *state, int fd);
 extern int moc_curl_trust(const unsigned char *const *der, const size_t *len, int n, const char *host, long long ms, char *why, size_t cap) __attribute__((weak));
 
 typedef struct Session {
-  int id, fd, server, has_ca, has_own, done; mbedtls_ssl_context ssl; mbedtls_ssl_config conf; mbedtls_x509_crt ca, own; mbedtls_pk_context key; char *alpn[17]; struct Session *next;
+  int id, fd, server, has_ca, has_own, done; mbedtls_ssl_context ssl; mbedtls_ssl_config conf; mbedtls_x509_crt ca, own; mbedtls_pk_context key; char *alpn[17]; moc_flight flight; struct Session *next;
 } Session;
 static mbedtls_entropy_context entropy;
 static mbedtls_ctr_drbg_context rng;
@@ -97,14 +98,14 @@ static Session *session(void *st, Ctx ctx, size_t count, const Val args[]) {
 static void session_free(Session *s) {
   mbedtls_ssl_free(&s->ssl); mbedtls_ssl_config_free(&s->conf); mbedtls_x509_crt_free(&s->ca); mbedtls_x509_crt_free(&s->own); mbedtls_pk_free(&s->key);
   for (int i = 0; i < 16; i++) free(s->alpn[i]);
-  free(s);
+  moc_flight_drop(&s->flight); free(s);
 }
 #if defined(MSG_NOSIGNAL)
 #define SEND_FLAGS MSG_NOSIGNAL
 #else
 #define SEND_FLAGS 0
 #endif
-static int bio_send(void *p, const unsigned char *buf, size_t len) {
+static int sock_send(void *p, const unsigned char *buf, size_t len) {
   Session *s = p;
   ssize_t n;
   do n = send(s->fd, buf, len, SEND_FLAGS); while (n < 0 && errno == EINTR);
@@ -112,9 +113,12 @@ static int bio_send(void *p, const unsigned char *buf, size_t len) {
   if (errno == EAGAIN || errno == EWOULDBLOCK) return MBEDTLS_ERR_SSL_WANT_WRITE;
   return errno == EPIPE || errno == ECONNRESET ? MBEDTLS_ERR_NET_CONN_RESET : MBEDTLS_ERR_NET_SEND_FAILED;
 }
+static int bio_send(void *p, const unsigned char *buf, size_t len) { return moc_flight_send(&((Session *)p)->flight, p, sock_send, buf, len); }
 static int bio_recv(void *p, unsigned char *buf, size_t len) {
   Session *s = p;
   ssize_t n;
+  int e = moc_flight_flush(&s->flight, s, sock_send);
+  if (e) return e;
   do n = recv(s->fd, buf, len, 0); while (n < 0 && errno == EINTR);
   if (n >= 0) return (int)n;
   if (errno == EAGAIN || errno == EWOULDBLOCK) return MBEDTLS_ERR_SSL_WANT_READ;
@@ -204,7 +208,7 @@ NATIVE(n_handshake) {
   STATE;
   Session *s = session(st, ctx, count, args);
   if (!s) return string(ctx, "no such session");
-  int e = mbedtls_ssl_handshake(&s->ssl);
+  int e = moc_flight_handshake(&s->flight, &s->ssl, s, sock_send);
   if (!e) { s->done = 1; return number(ctx, 0); }
   return want(ctx, e, NULL);
 }
